@@ -1,6 +1,6 @@
 # Loops
 
-Original spec sections: §4.18 (new). Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.18 (new). Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.18 Loops — P1
 Agent automations, modelled on Linear Loops: an installed agent runs written instructions on a schedule or when an issue event matches.

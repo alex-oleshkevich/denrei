@@ -1,6 +1,6 @@
 # Open decisions
 
-Original spec sections: §8. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §8. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ---
 

@@ -1,6 +1,6 @@
 # Not planned, tech stack summary and phasing
 
-Original spec sections: §4.16, §6, §7. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.16, §6, §7. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.16 Not planned (explicit)
 Cycles/sprints, Gantt dependencies, initiatives, customer requests, SLAs, insights/analytics, MS Teams, email intake, in-app code review, GitHub issue two-way sync, mobile apps. Revisit after P1. The read-only epics and releases timeline is planned (§4.21, `roadmap.md`).

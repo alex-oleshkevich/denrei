@@ -1,6 +1,6 @@
 # Inbox and triage
 
-Original spec sections: §4.11, §4.12. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.11, §4.12. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.11 Inbox (needs-my-attention) — P0
 - Notification sources: subscriptions (auto on create/assign/mention/comment), explicit subscribe, project-level subscriptions.

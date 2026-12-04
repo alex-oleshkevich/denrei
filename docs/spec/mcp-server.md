@@ -1,6 +1,6 @@
 # MCP server
 
-Original spec sections: §4.10. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.10. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 Protocol facts checked 2026-11-12 against MCP spec `2026-07-28` (latest), the Tasks extension and the Claude Code docs. The SDK is a spike: `tech-stack` skill, backend.md.
 
 ### 4.10 MCP server — P0

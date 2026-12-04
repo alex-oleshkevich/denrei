@@ -1,6 +1,6 @@
 # AI providers and internal agents
 
-Original spec sections: §4.19 (new). Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.19 (new). Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.19 AI providers and internal agents — P1
 

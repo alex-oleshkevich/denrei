@@ -1,6 +1,6 @@
 # Agents and delegation
 
-Original spec sections: §4.9. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.9. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.9 Agents & delegation — P0 (core differentiator)
 **Agent registry** — agents are **apps** (§4.13.1) installed with actor `app` and the `app:assignable` / `app:mentionable` scopes; one model for agents and integrations.

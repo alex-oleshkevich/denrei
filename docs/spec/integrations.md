@@ -1,6 +1,6 @@
 # Integration platform: apps, VCS, CI, chat, webhooks, signals
 
-Original spec sections: §4.13. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.13. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.13 Integration platform — P0 core, providers phased
 Principle: **first-party integrations are built only on the public platform** (apps, scopes, API, outbound webhooks, inbound signals, attachments). Anything we ship, a third party could have built — so GitHub, CircleCI, Slack are reference implementations, not special cases.

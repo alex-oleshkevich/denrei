@@ -1,6 +1,6 @@
 # Todos, acceptance criteria, agent threads, input requests
 
-Original spec sections: §4.15. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.15. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.15 Todos, acceptance criteria, agent threads, input requests — P0
 Structured parts of an issue that humans and agents both update, with provenance. They are **separate records**, not checkboxes inside the description: one record per item means no edit conflicts with the description, every change is attributed (actor, on-behalf-of, session), and items can have state, and criteria and todos link to **evidence** (below).
@@ -51,7 +51,7 @@ Structured parts of an issue that humans and agents both update, with provenance
 - While open: session `awaiting_input`; issue gets the derived **Input needed** flag; addressee's Inbox › Attention; chat DM with buttons. First answer from any surface wins. Unanswered → reminder after N h → notify assignee.
 - Answering on a human's behalf by another agent: allowed for `question`/`select` only with explicit delegation; never for `review`, `approval`, waive.
 
-**UI pattern** — same look as the right sidebar property rows (see ui-design skill, `references/interaction-patterns.md` §8.7):
+**UI pattern** — same look as the right sidebar property rows (see ui-design skill, `interaction-patterns.md` §8.7):
 - Sections in the main column under the description, in order: **Input needed** (only when open), **Todos**, **Acceptance**, **Evidence** (only when evidence exists). Section header = label + compact progress (`3/5`, `1 verified · 1 claimed · 1 pending`) + `+` on hover. Empty sections hidden; add via `+` in the header actions or ⌘K.
 - Each item is a single 32 px clickable row: **state indicator** · text (one line, truncated) · right-aligned meta (actor avatar, evidence count chip `▣ 3`, short state label). Hover shows a drag handle and shortcut hints.
 - **Click the indicator** → state menu (same as the status icon on issue rows). **Click the row** → anchored popover editor (same as property chips). **Click the `▣ 3` chip**, or **`Space`** on a todo or criterion row → peek popover/sheet with that item's evidence gallery (criteria also show history).

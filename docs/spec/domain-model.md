@@ -1,6 +1,6 @@
 # Domain model, workspaces and projects
 
-Original spec sections: §2, §3, §4.1, §4.2. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §2, §3, §4.1, §4.2. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ## 2. Product principles
 1. **Keyboard-first, instant UI** — Linear's feel is the product: optimistic updates, command palette, single-key shortcuts, no spinners on navigation.

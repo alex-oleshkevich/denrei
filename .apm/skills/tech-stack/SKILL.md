@@ -35,7 +35,7 @@ built React SPA. Postgres is the only database. It runs self-hosted (no-auth or 
 | Frontend library: routing, data, forms, hotkeys, editor, themes, lint, tests | `${CLAUDE_SKILL_DIR}/references/frontend.md` |
 | Where a new module, route, collection or component belongs | `${CLAUDE_SKILL_DIR}/references/repo-layout.md` |
 
-Related skills: `product-spec` (what the features need), `ui-components`, the Laravel Rust skills.
+Related: `docs/spec/` (what the features need), skills `ui-components`, the Laravel Rust skills.
 
 ## Done
 

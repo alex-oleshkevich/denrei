@@ -1,6 +1,6 @@
 # Issues, epics, statuses, labels and views
 
-Original spec sections: §4.3, §4.4, §4.5. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.3, §4.4, §4.5. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 Workflow statuses (categories, default workflow) and labels (scope, groups, archive, merge) are defined in `domain-model.md` §3 (Key rules) and per-project settings §4.2; Linear's reference behaviour is in `linear-research.md` §1.2.
 

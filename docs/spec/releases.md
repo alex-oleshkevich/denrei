@@ -1,6 +1,6 @@
 # Apps, builds, releases, planning, CI CLI
 
-Original spec sections: §4.7, §4.8. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.7, §4.8. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 The model has **three nouns**: **App** (something you ship), **Release** (a dated plan covering one or more apps), **Build** (an automatic record from CI). Nothing else is a first-class concept. The shapes shown below are illustrations, not the definition: the model fits one web app, many independent apps, apps shipped together, continuous-only services and libraries alike.
 

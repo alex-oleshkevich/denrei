@@ -1,6 +1,6 @@
 # Workflows
 
-Original spec sections: §4.22 (new; §4.19 is AI providers, §4.20 design, §4.21 Roadmap). Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.22 (new; §4.19 is AI providers, §4.20 design, §4.21 Roadmap). Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.22 Workflow builder — P1
 

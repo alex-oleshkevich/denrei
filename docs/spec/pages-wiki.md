@@ -1,6 +1,6 @@
 # Pages (wiki)
 
-Original spec sections: §4.6. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.6. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.6 Pages (wiki) — P0
 **Break down into issues** (P1, page menu and ⌘K) turns a spec page into issues through the Assistant breakdown card (`assistant.md` §4.17).

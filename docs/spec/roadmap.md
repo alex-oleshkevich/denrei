@@ -1,6 +1,6 @@
 # Roadmap
 
-Original spec sections: §4.21 (new). Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.21 (new). Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.21 Roadmap — P1
 One timeline of a project's **epics and releases by date**. It is a view over data that already exists: no new entity, no initiatives or goals layer, no dependencies or Gantt arrows. Read-only by default; the only edit is changing an epic's dates, by drag or keyboard.

@@ -1,6 +1,6 @@
 # Activity log, audit and live sync (WebSocket protocol)
 
-Original spec sections: §4.14. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §4.14. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ### 4.14 Activity, audit, live sync — P0
 - Append-only event log for every entity change (actor, on-behalf-of, before/after) — powers activity feeds, inbox, webhooks, undo. Event id = monotonic per-workspace **sequence** (`seq`).

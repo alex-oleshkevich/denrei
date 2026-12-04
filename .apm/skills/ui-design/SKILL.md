@@ -66,7 +66,7 @@ Section numbers (§) in the references keep the original numbering.
 | Agent badge, delegation display, session card, elicitations | `${CLAUDE_SKILL_DIR}/references/agents-in-ui.md` | 9 |
 | Lint rules, dev toolbar, accessibility, new view/component/merge checklists | `${CLAUDE_SKILL_DIR}/references/implementation-rules-and-checklists.md` | 10-12 |
 
-Related skills: `ui-components` (which registry component), `product-spec`
+Related skills: `ui-components` (which registry component), `docs/spec/`
 (what the feature does), `tech-stack`.
 
 ## Done

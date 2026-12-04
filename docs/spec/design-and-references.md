@@ -1,6 +1,6 @@
 # Design and references
 
-New section, §4.20. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`. Phase: P1 (see `scope-and-phasing.md`).
+New section, §4.20. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`. Phase: P1 (see `scope-and-phasing.md`).
 
 Design planning has four parts: **references** (files and links) that agents can fetch, **mockups** (live HTML screens an agent generates, a first-class entity), a **Design view** inside a plan where mockups are made, and a **design check** in Review. The UI stays simple: dialogs, never flyouts or side panels. Figma import is not included.
 

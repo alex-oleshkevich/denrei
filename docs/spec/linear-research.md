@@ -1,6 +1,6 @@
 # What Linear does (research)
 
-Original spec sections: §1. Section numbers (§) in this file keep the original spec numbering; see the map in `SKILL.md`.
+Original spec sections: §1. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
 ## 1. What Linear does (research summary)
 

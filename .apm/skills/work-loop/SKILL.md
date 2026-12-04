@@ -11,7 +11,7 @@ Group related tasks into a batch: tasks that touch the same area, share a contra
 verified together. Unrelated work goes in another batch.
 
 Before starting, read the bead (`bd show`) and the decisions already recorded (`bd memories`);
-record each new decision with `bd remember` the moment it is made. The `product-spec` skill says
+record each new decision with `bd remember` the moment it is made. `docs/spec/` says
 how the feature behaves, `tech-stack` says what it is built with and where it goes. A batch with
 a new mechanism starts from a plan per `planning`; a feature with a screen starts with
 `states-first`.
