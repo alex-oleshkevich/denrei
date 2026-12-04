@@ -1,6 +1,7 @@
 # Backend
 
-Status: proposed 2026-12-04. Rows marked **Spike** need a short proof before code depends on them.
+Status: accepted 2026-12-04. Approved crates: `laravel-rust`, `jsonwebtoken`, `utoipa`, `rmcp`,
+`axum` (`ws` feature). Rows marked **Spike** need a short proof before code depends on them.
 
 | Need | Pick | Notes |
 |---|---|---|
@@ -8,8 +9,8 @@ Status: proposed 2026-12-04. Rows marked **Spike** need a short proof before cod
 | Database | **PostgreSQL only** (`database-postgres`) | Full-text search, `LISTEN/NOTIFY`, concurrent writers, the database queue. Self-hosted runs Postgres beside the binary (compose) |
 | Models and queries | Laravel `#[model]`, relationships with explicit `with` loading, `db::query!` for reports | No lazy loading, so no N+1 by design |
 | Migrations | Laravel schema builder in `database/migrations/`, compiled into the binary | `denrei migrate` on a server needs no source tree |
-| Auth | One guard chain of `RequestGuard`s: API token (`dr_` prefix, sha256 stored) → Clerk session JWT → none | product-spec `references/auth-modes.md` §5. API tokens work the same in both modes |
-| Clerk mode | Networkless JWT check against Clerk's JWKS (cached) | Needs a JWT crate (`jsonwebtoken`): approval pending. Clerk supplies identity only |
+| Auth | One guard chain of `RequestGuard`s: API token (`dr_` prefix, sha256 stored) → Clerk session JWT → none | `docs/spec/auth-modes.md` §5. API tokens work the same in both modes |
+| Clerk mode | Networkless JWT check against Clerk's JWKS (cached) | `jsonwebtoken`. Clerk supplies identity only |
 | No-auth mode | Guard returns the local owner | Refuses a non-loopback bind unless `--insecure-public` |
 | Tenancy | `workspace_id` on every owned row; the workspace resolved once per request in middleware | Never fall back to another workspace. A query without the workspace scope is a security bug |
 | Authorization | Laravel policies in `src/policies/` | Same scopes back app installs (`issues:create`, `app:assignable` …) |
@@ -18,9 +19,9 @@ Status: proposed 2026-12-04. Rows marked **Spike** need a short proof before cod
 | API contract | `utoipa` (pinned `=6.0.x`) OpenAPI 3.1 from the handler and input types, exported by `denrei openapi:export` → `openapi-typescript` + `openapi-fetch` in the SPA | Spike passed (2026-12-04). `just api-check` in `verify`: regenerate, Redocly lint, `route:list` vs spec diff, `tsc`. `Sometimes<T>` and `Timestamp` need unchecked `#[schema(value_type = ..)]` overrides until laravel-rust gets an `openapi` feature; response bodies are checked by feature tests against `ApiDoc::openapi()`. TypeScript stays on 5.x |
 | MCP | `rmcp` (pinned `=3.12.x`): a Laravel `POST /mcp` route behind the API-token guard, `legacy_session_mode(false)` + `NeverSessionManager`; stdio via `denrei mcp` | Spike passed (2026-12-04). Wrap `call_tool` and other DB-touching handlers in the captured Laravel `Context::scope`, or DB calls panic. Set `allowed_hosts` from `APP_URL`. Tasks: rmcp has the protocol; we write a Postgres task store |
 | OAuth 2.1 server (apps) | **Spike** before E7 | Auth code + PKCE, client_credentials, Client ID Metadata Documents, RFC 9207 `iss` |
-| Inbound mapping | **Spike**: a CEL crate | product-spec `references/integrations.md` §4.13.6 |
+| Inbound mapping | **Spike**: a CEL crate | `docs/spec/integrations.md` §4.13.6 |
 | Markdown | `pulldown-cmark` | Mentions, issue keys, `[[wikilinks]]`; storage stays markdown |
-| Files | Laravel filesystem: local disk, `s3` feature for S3/R2/MinIO | Presigned uploads; limits per product-spec |
+| Files | Laravel filesystem: local disk, `s3` feature for S3/R2/MinIO | Presigned uploads; limits per `docs/spec/` |
 | Cache and rate limits | Laravel cache (database store) and rate limiting | Redis feature only when one instance is not enough |
 | VCS, chat | Laravel HTTP client against the vendor REST APIs | An SDK only where the API surface is large (`octocrab` for GitHub, approval needed) |
 | Mail | Laravel mail (Resend transport) | Enables the `minijinja` feature for templates |

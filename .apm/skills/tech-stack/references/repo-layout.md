@@ -1,6 +1,6 @@
 # Repo layout
 
-Status: proposed 2026-12-04. The Rust side follows Laravel Rust's own structure, so the framework
+Status: accepted 2026-12-04. The Rust side follows Laravel Rust's own structure, so the framework
 docs and skills apply as written. The SPA lives in `ui/` instead of `resources/js`.
 
 | Path | Contents |
