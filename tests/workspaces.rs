@@ -2,6 +2,7 @@ use app::actions::workspaces::create_with_owner;
 use app::models::{User, Workspace, WorkspaceMember};
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::validation::InvalidInput;
 
 async fn a_user(email: &str) -> User {
     create!(User { name: "Ada", email }).await.expect("a valid user")
@@ -127,22 +128,25 @@ async fn a_workspace_name_with_hidden_characters_is_unprocessable(app: Applicati
 }
 
 // L3: the slug's unique index, not only the form's check, decides who gets a slug.
-// GIVEN no workspace
-// WHEN five requests create the slug "acme" at once
-// THEN one reply is 201 and the other four are 422 on the slug, with no 500
+// Two requests for one free slug can both pass the form's check; the test database shares one connection, so
+// requests can't race there. This holds the first request's insert as already done instead.
+// GIVEN workspace "acme" exists, inserted after a second request's form check passed
+// WHEN that second request creates "acme"
+// THEN it fails as a 422 on the slug, not a 500
 // AND one workspace exists
 #[laravel::test]
-async fn concurrent_creates_of_one_slug_give_one_workspace(app: Application) {
-    let create = || app.post("/api/workspaces").json(json!({ "name": "Acme", "slug": "acme" }));
+async fn a_slug_taken_after_the_form_check_is_unprocessable(app: Application) {
+    let user = a_user("a@example.com").await;
+    a_member(&user, "acme").await;
 
-    let replies = tokio::join!(create(), create(), create(), create(), create());
-    let replies = [replies.0, replies.1, replies.2, replies.3, replies.4];
+    let error = create_with_owner(user.id, "Acme", "acme")
+        .await
+        .expect_err("a taken slug");
 
-    let created = replies.iter().filter(|reply| reply.status() == 201).count();
-    assert_eq!(created, 1);
-    for reply in replies.iter().filter(|reply| reply.status() != 201) {
-        reply.assert_unprocessable().assert_invalid(&["slug"]);
-    }
+    assert_eq!(
+        error.downcast_ref::<InvalidInput>(),
+        Some(&InvalidInput::new().with("slug", "The slug has already been taken."))
+    );
     app.assert_database_count("workspaces", 1).await;
 }
 
@@ -155,5 +159,8 @@ async fn a_slug_with_a_nul_byte_is_not_found(app: Application) {
     let user = a_user("a@example.com").await;
     a_member(&user, "acme").await;
 
-    app.get("/api/workspaces/a%00").acting_as(&user).await.assert_not_found();
+    app.get("/api/workspaces/a%00")
+        .acting_as(&user)
+        .await
+        .assert_not_found();
 }

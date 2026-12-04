@@ -385,7 +385,11 @@ async fn a_post_without_the_csrf_token_is_419(app: Application) {
 // AND a name of exactly 100 characters is accepted
 #[laravel::test(app = app_in_password_mode)]
 async fn a_registration_name_must_fit_and_show_what_it_says(app: Application) {
-    for name in ["x".repeat(101), "Ada\r\nBcc: eve@example.com".to_owned(), "Ada\u{202E}".to_owned()] {
+    for name in [
+        "x".repeat(101),
+        "Ada\r\nBcc: eve@example.com".to_owned(),
+        "Ada\u{202E}".to_owned(),
+    ] {
         app.post("/api/register")
             .json(json!({ "name": name, "email": "ada@example.com", "password": PASSWORD }))
             .await

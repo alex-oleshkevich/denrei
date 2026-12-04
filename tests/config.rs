@@ -104,7 +104,10 @@ fn none_mode_refuses_a_public_bind_without_the_flag() {
 fn local_or_debug_refuses_a_public_bind_without_the_flag() {
     let local = check_debug_bind(&Environment::Local, false, "0.0.0.0", false).unwrap_err();
 
-    assert!(local.contains("APP_ENV=local") && local.contains("APP_DEBUG=true"), "{local}");
+    assert!(
+        local.contains("APP_ENV=local") && local.contains("APP_DEBUG=true"),
+        "{local}"
+    );
     assert!(check_debug_bind(&Environment::Production, true, "192.168.1.5", false).is_err());
     assert!(check_debug_bind(&Environment::Local, true, "0.0.0.0", true).is_ok());
     assert!(check_debug_bind(&Environment::Local, true, "127.0.0.1", false).is_ok());

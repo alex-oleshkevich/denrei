@@ -33,9 +33,9 @@ impl Serve {
         let port = self.port.unwrap_or(app.config().server.port);
 
         let app_config = &app.config().app;
-        let checked = auth.check_bind(&host, self.insecure_public).and_then(|()| {
-            check_debug_bind(&app_config.env, app_config.debug, &host, self.insecure_public)
-        });
+        let checked = auth
+            .check_bind(&host, self.insecure_public)
+            .and_then(|()| check_debug_bind(&app_config.env, app_config.debug, &host, self.insecure_public));
 
         if let Err(message) = checked {
             console.error(message);

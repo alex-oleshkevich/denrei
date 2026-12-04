@@ -130,7 +130,7 @@ async fn verified_subject(token: &str, clerk: &Clerk, app_url: &str) -> laravel:
     let is_for_us = claims.azp.as_deref() == Some(app_url);
 
     // The sub goes into the Backend API URL, so only Clerk's own `user_<id>` shape may get there.
-    Ok(is_for_us.then_some(claims.sub))
+    Ok((is_for_us && is_clerk_user_id(&claims.sub)).then_some(claims.sub))
 }
 
 fn is_clerk_user_id(subject: &str) -> bool {
@@ -179,8 +179,15 @@ async fn fetch_profile(subject: &str, clerk: &Clerk) -> laravel::Result<Profile>
         .ok_or_else(|| laravel::Error::msg("the Clerk user has no email address"))?;
 
     // An unverified address may belong to someone else, who would then own the account it names.
-    if email.verification.as_ref().is_none_or(|verification| verification.status != "verified") {
-        return Err(laravel::abort_with(403, "Verify your email address, then sign in again."));
+    if email
+        .verification
+        .as_ref()
+        .is_none_or(|verification| verification.status != "verified")
+    {
+        return Err(laravel::abort_with(
+            403,
+            "Verify your email address, then sign in again.",
+        ));
     }
 
     let email = email.email_address.to_lowercase();
