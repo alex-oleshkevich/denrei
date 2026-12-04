@@ -20,7 +20,7 @@ a new mechanism starts from a plan per `planning`; a feature with a screen start
 
 Do every task in the batch before verifying any of it. Make surgical edits; rewrite a whole file
 only when most of it changes. Copying from the prototype (`../tasktracker/ui`) follows the
-`ui-components` skill: port, never paste.
+`ui-components` skill: port, never paste. Each component goes through `port-component`.
 
 ## 3. Verify the batch
 

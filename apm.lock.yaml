@@ -1403,6 +1403,57 @@ dependencies:
     .claude/skills/shadcn/scripts/showcase-coverage.mjs: sha256:fb593e0806414d23b51354a46881f0b2873afc226bda0926a22f83cbd60af2fa
   content_hash: sha256:130b2f281b80e72a746f1e6ceb6a198d4c279e149a85aa516b2748afa30f3954
 - repo_url: storybookjs/skills
+  name: component-docs
+  host: github.com
+  resolved_commit: 2c124c53511fe9db437557833f72a1984aa66226
+  version: unknown
+  virtual_path: skills/component-docs
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/component-docs
+  - .agents/skills/component-docs/SKILL.md
+  - .claude/skills/component-docs
+  - .claude/skills/component-docs/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/component-docs/SKILL.md: sha256:a2704a82bd8a2293d0e199c9d398e9073ca920c659944c204438122dfe414e68
+    .claude/skills/component-docs/SKILL.md: sha256:a2704a82bd8a2293d0e199c9d398e9073ca920c659944c204438122dfe414e68
+  content_hash: sha256:bfab04710ac4e9797b1914bf4a969f539b4cd20a6b49bade7e73caa1f80f0fef
+- repo_url: storybookjs/skills
+  name: storybook-setup
+  host: github.com
+  resolved_commit: 2c124c53511fe9db437557833f72a1984aa66226
+  version: unknown
+  virtual_path: skills/storybook-setup
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/storybook-setup
+  - .agents/skills/storybook-setup/SKILL.md
+  - .claude/skills/storybook-setup
+  - .claude/skills/storybook-setup/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/storybook-setup/SKILL.md: sha256:12c01c8b4a57da539984d637a40f60e5b8c1d7a89117dad4b5ad1cd13d816651
+    .claude/skills/storybook-setup/SKILL.md: sha256:12c01c8b4a57da539984d637a40f60e5b8c1d7a89117dad4b5ad1cd13d816651
+  content_hash: sha256:5e5e33cb2b2549a4a2a74314e999d6d119eb72fc332446db3b0bd8d9b3373376
+- repo_url: storybookjs/skills
+  name: storybook-upgrade
+  host: github.com
+  resolved_commit: 2c124c53511fe9db437557833f72a1984aa66226
+  version: unknown
+  virtual_path: skills/storybook-upgrade
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/storybook-upgrade
+  - .agents/skills/storybook-upgrade/SKILL.md
+  - .claude/skills/storybook-upgrade
+  - .claude/skills/storybook-upgrade/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/storybook-upgrade/SKILL.md: sha256:c61c45fac1f064fbbac30982314be3cd1cf4dae9dc363fac94339593bb728ea5
+    .claude/skills/storybook-upgrade/SKILL.md: sha256:c61c45fac1f064fbbac30982314be3cd1cf4dae9dc363fac94339593bb728ea5
+  content_hash: sha256:efe9607405e2ef75ed065eae60e1fce81834b9ef5d9931e437ac7177d1386134
+- repo_url: storybookjs/skills
   name: test-stories
   host: github.com
   resolved_commit: 2c124c53511fe9db437557833f72a1984aa66226
@@ -1419,6 +1470,23 @@ dependencies:
     .agents/skills/test-stories/SKILL.md: sha256:3feb28b1b7cc9c2d5e3a28eeeb26be5bf23ea09623f02a3c8f1730950e1a6cdb
     .claude/skills/test-stories/SKILL.md: sha256:3feb28b1b7cc9c2d5e3a28eeeb26be5bf23ea09623f02a3c8f1730950e1a6cdb
   content_hash: sha256:8c4f5d30b29b55cd8cd84752db79db59f89a683a174e51cd2181047da31cc48c
+- repo_url: storybookjs/skills
+  name: ui-review
+  host: github.com
+  resolved_commit: 2c124c53511fe9db437557833f72a1984aa66226
+  version: unknown
+  virtual_path: skills/ui-review
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/ui-review
+  - .agents/skills/ui-review/SKILL.md
+  - .claude/skills/ui-review
+  - .claude/skills/ui-review/SKILL.md
+  deployed_file_hashes:
+    .agents/skills/ui-review/SKILL.md: sha256:ff72064b5d3e3f43b49d3b8f7eb1eedd10a83a986b1c5ebfeaaf997b939fb4da
+    .claude/skills/ui-review/SKILL.md: sha256:ff72064b5d3e3f43b49d3b8f7eb1eedd10a83a986b1c5ebfeaaf997b939fb4da
+  content_hash: sha256:54ab532e74e9a7bfd5d46091f8a25ed39ab1ffb92073052a20a97dbdc30af43a
 - repo_url: storybookjs/skills
   name: write-stories
   host: github.com
@@ -2458,6 +2526,24 @@ deployments:
   content_hash: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
 - kind: project-relative
   target: claude
+  value: .claude/skills/component-docs
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/component-docs
+  active_owner: storybookjs/skills/skills/component-docs
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/component-docs/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/component-docs
+  active_owner: storybookjs/skills/skills/component-docs
+  content_hash: sha256:a2704a82bd8a2293d0e199c9d398e9073ca920c659944c204438122dfe414e68
+- kind: project-relative
+  target: claude
   value: .claude/skills/database-and-models
   runtime: null
   scope: project
@@ -3014,6 +3100,24 @@ deployments:
   - microsoft/playwright-cli/skills/playwright-cli
   active_owner: microsoft/playwright-cli/skills/playwright-cli
   content_hash: sha256:1c800b897824cb54394c34265d8ebffdbb530adfc8d612c5d798b667a1799f48
+- kind: project-relative
+  target: claude
+  value: .claude/skills/port-component
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/port-component/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:4637cda148d7398d09adb2580506dea7fc814dadbccd25c168e24afbb4b981c0
 - kind: project-relative
   target: claude
   value: .claude/skills/property-based-testing
@@ -4555,6 +4659,42 @@ deployments:
   content_hash: sha256:65383623d78bfca3ef25c0e58011482314a74cab3abfd1ea820110feda89d4ab
 - kind: project-relative
   target: claude
+  value: .claude/skills/storybook-setup
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/storybook-setup
+  active_owner: storybookjs/skills/skills/storybook-setup
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/storybook-setup/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/storybook-setup
+  active_owner: storybookjs/skills/skills/storybook-setup
+  content_hash: sha256:12c01c8b4a57da539984d637a40f60e5b8c1d7a89117dad4b5ad1cd13d816651
+- kind: project-relative
+  target: claude
+  value: .claude/skills/storybook-upgrade
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/storybook-upgrade
+  active_owner: storybookjs/skills/skills/storybook-upgrade
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/storybook-upgrade/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/storybook-upgrade
+  active_owner: storybookjs/skills/skills/storybook-upgrade
+  content_hash: sha256:c61c45fac1f064fbbac30982314be3cd1cf4dae9dc363fac94339593bb728ea5
+- kind: project-relative
+  target: claude
   value: .claude/skills/tailwind-css
   runtime: null
   scope: project
@@ -5587,7 +5727,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:6d853e8e2ee179e7c0daf017e84a8d11548f01acc333ec8d292b2d3a80ad9b24
+  content_hash: sha256:fe2e96ab5b92de5bd5496f880820cbdb15e5580e354af4a9c72d0d2460717443
 - kind: project-relative
   target: claude
   value: .claude/skills/ui-components/references/shared-foundations.md
@@ -5696,6 +5836,24 @@ deployments:
   - .
   active_owner: .
   content_hash: sha256:e2beea01e6e76b73bd7dcbcce3b397e20360ec12bcb1802aef0aaee70b9da7ec
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ui-review
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/ui-review
+  active_owner: storybookjs/skills/skills/ui-review
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/ui-review/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/ui-review
+  active_owner: storybookjs/skills/skills/ui-review
+  content_hash: sha256:ff72064b5d3e3f43b49d3b8f7eb1eedd10a83a986b1c5ebfeaaf997b939fb4da
 - kind: project-relative
   target: claude
   value: .claude/skills/upgrading-laravel-rust
@@ -6055,7 +6213,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:70d88f6244a22d624dafcc94f19eeaf0fae2600c12a556992c41498d2b0fc2ee
+  content_hash: sha256:b4c9d4a895d6a97ece7d1d6ef39a95ffba1e07d325ad399255128171c2fe88b5
 - kind: project-relative
   target: claude
   value: .claude/skills/write-stories
@@ -6470,6 +6628,24 @@ deployments:
   - .
   active_owner: .
   content_hash: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
+- kind: project-relative
+  target: codex
+  value: .agents/skills/component-docs
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/component-docs
+  active_owner: storybookjs/skills/skills/component-docs
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/component-docs/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/component-docs
+  active_owner: storybookjs/skills/skills/component-docs
+  content_hash: sha256:a2704a82bd8a2293d0e199c9d398e9073ca920c659944c204438122dfe414e68
 - kind: project-relative
   target: codex
   value: .agents/skills/database-and-models
@@ -7028,6 +7204,24 @@ deployments:
   - microsoft/playwright-cli/skills/playwright-cli
   active_owner: microsoft/playwright-cli/skills/playwright-cli
   content_hash: sha256:1c800b897824cb54394c34265d8ebffdbb530adfc8d612c5d798b667a1799f48
+- kind: project-relative
+  target: codex
+  value: .agents/skills/port-component
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/port-component/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:4637cda148d7398d09adb2580506dea7fc814dadbccd25c168e24afbb4b981c0
 - kind: project-relative
   target: codex
   value: .agents/skills/property-based-testing
@@ -8569,6 +8763,42 @@ deployments:
   content_hash: sha256:65383623d78bfca3ef25c0e58011482314a74cab3abfd1ea820110feda89d4ab
 - kind: project-relative
   target: codex
+  value: .agents/skills/storybook-setup
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/storybook-setup
+  active_owner: storybookjs/skills/skills/storybook-setup
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/storybook-setup/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/storybook-setup
+  active_owner: storybookjs/skills/skills/storybook-setup
+  content_hash: sha256:12c01c8b4a57da539984d637a40f60e5b8c1d7a89117dad4b5ad1cd13d816651
+- kind: project-relative
+  target: codex
+  value: .agents/skills/storybook-upgrade
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/storybook-upgrade
+  active_owner: storybookjs/skills/skills/storybook-upgrade
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/storybook-upgrade/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/storybook-upgrade
+  active_owner: storybookjs/skills/skills/storybook-upgrade
+  content_hash: sha256:c61c45fac1f064fbbac30982314be3cd1cf4dae9dc363fac94339593bb728ea5
+- kind: project-relative
+  target: codex
   value: .agents/skills/tailwind-css
   runtime: null
   scope: project
@@ -9601,7 +9831,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:6d853e8e2ee179e7c0daf017e84a8d11548f01acc333ec8d292b2d3a80ad9b24
+  content_hash: sha256:fe2e96ab5b92de5bd5496f880820cbdb15e5580e354af4a9c72d0d2460717443
 - kind: project-relative
   target: codex
   value: .agents/skills/ui-components/references/shared-foundations.md
@@ -9710,6 +9940,24 @@ deployments:
   - .
   active_owner: .
   content_hash: sha256:e2beea01e6e76b73bd7dcbcce3b397e20360ec12bcb1802aef0aaee70b9da7ec
+- kind: project-relative
+  target: codex
+  value: .agents/skills/ui-review
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/ui-review
+  active_owner: storybookjs/skills/skills/ui-review
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/ui-review/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - storybookjs/skills/skills/ui-review
+  active_owner: storybookjs/skills/skills/ui-review
+  content_hash: sha256:ff72064b5d3e3f43b49d3b8f7eb1eedd10a83a986b1c5ebfeaaf997b939fb4da
 - kind: project-relative
   target: codex
   value: .agents/skills/upgrading-laravel-rust
@@ -10069,7 +10317,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:70d88f6244a22d624dafcc94f19eeaf0fae2600c12a556992c41498d2b0fc2ee
+  content_hash: sha256:b4c9d4a895d6a97ece7d1d6ef39a95ffba1e07d325ad399255128171c2fe88b5
 - kind: project-relative
   target: codex
   value: .agents/skills/write-stories
@@ -10120,6 +10368,8 @@ local_deployed_files:
 - .agents/skills/code-style/SKILL.md
 - .agents/skills/logging
 - .agents/skills/logging/SKILL.md
+- .agents/skills/port-component
+- .agents/skills/port-component/SKILL.md
 - .agents/skills/tech-stack
 - .agents/skills/tech-stack/SKILL.md
 - .agents/skills/tech-stack/references/backend.md
@@ -10151,6 +10401,8 @@ local_deployed_files:
 - .claude/skills/code-style/SKILL.md
 - .claude/skills/logging
 - .claude/skills/logging/SKILL.md
+- .claude/skills/port-component
+- .claude/skills/port-component/SKILL.md
 - .claude/skills/tech-stack
 - .claude/skills/tech-stack/SKILL.md
 - .claude/skills/tech-stack/references/backend.md
@@ -10181,6 +10433,7 @@ local_deployed_files:
 local_deployed_file_hashes:
   .agents/skills/code-style/SKILL.md: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
   .agents/skills/logging/SKILL.md: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
+  .agents/skills/port-component/SKILL.md: sha256:4637cda148d7398d09adb2580506dea7fc814dadbccd25c168e24afbb4b981c0
   .agents/skills/tech-stack/SKILL.md: sha256:f3b32cd18c22c59eb39f18d0d4654f9ed34c96f83bccbfe637e832742c2becb8
   .agents/skills/tech-stack/references/backend.md: sha256:004c6003e7e8d31d12d7610ebd303a7c9d01d1a70dafbe87f5b945d570931af0
   .agents/skills/tech-stack/references/frontend.md: sha256:3ec1d0ab841ab27857b0023a0097d898ead7237b6770bd0f0a400ed51b3c0c80
@@ -10190,7 +10443,7 @@ local_deployed_file_hashes:
   .agents/skills/ui-components/references/build-ourselves.md: sha256:1a0dedfdc300ae16e68d23bc9453e9f34beec9554547f49dc32a282b76cfd43e
   .agents/skills/ui-components/references/install-plan.md: sha256:403095b4aa682cbf2816b8d6002caf56ed39f75136cf836ba95cc15c016ea221
   .agents/skills/ui-components/references/pages.md: sha256:e15e833dcf83c7dd1666b70559306409c883178813efc4fcc1c63c763134b84b
-  .agents/skills/ui-components/references/porting.md: sha256:6d853e8e2ee179e7c0daf017e84a8d11548f01acc333ec8d292b2d3a80ad9b24
+  .agents/skills/ui-components/references/porting.md: sha256:fe2e96ab5b92de5bd5496f880820cbdb15e5580e354af4a9c72d0d2460717443
   .agents/skills/ui-components/references/shared-foundations.md: sha256:ca889e80bbef8ec34c8cb57b9d3133a49cf88c047f746c0a4b5769563c7e08a9
   .agents/skills/ui-design/SKILL.md: sha256:d3e0b68fda6c1ac465d9d923abedc5fde73773cde7394570a8d81e10ddb2f9ce
   .agents/skills/ui-design/references/agents-in-ui.md: sha256:af15b5a7903377c729bc5cb5b594383da95a96c2d0968cac03b79d23360d6ac3
@@ -10202,9 +10455,10 @@ local_deployed_file_hashes:
   .agents/skills/ui-design/references/layout.md: sha256:8f2ca0f06c5e66acd291cd5a002b8d068e1306e69bb6d1c32cac6c42adb7dcc7
   .agents/skills/ui-design/references/principles.md: sha256:aa9cfcd51eba6f69476c7e6c341a3ade3099d9cf16611c90ffbe156d88aaea8a
   .agents/skills/ui-design/references/typography-space-elevation.md: sha256:e2beea01e6e76b73bd7dcbcce3b397e20360ec12bcb1802aef0aaee70b9da7ec
-  .agents/skills/work-loop/SKILL.md: sha256:70d88f6244a22d624dafcc94f19eeaf0fae2600c12a556992c41498d2b0fc2ee
+  .agents/skills/work-loop/SKILL.md: sha256:b4c9d4a895d6a97ece7d1d6ef39a95ffba1e07d325ad399255128171c2fe88b5
   .claude/skills/code-style/SKILL.md: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
   .claude/skills/logging/SKILL.md: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
+  .claude/skills/port-component/SKILL.md: sha256:4637cda148d7398d09adb2580506dea7fc814dadbccd25c168e24afbb4b981c0
   .claude/skills/tech-stack/SKILL.md: sha256:f3b32cd18c22c59eb39f18d0d4654f9ed34c96f83bccbfe637e832742c2becb8
   .claude/skills/tech-stack/references/backend.md: sha256:004c6003e7e8d31d12d7610ebd303a7c9d01d1a70dafbe87f5b945d570931af0
   .claude/skills/tech-stack/references/frontend.md: sha256:3ec1d0ab841ab27857b0023a0097d898ead7237b6770bd0f0a400ed51b3c0c80
@@ -10214,7 +10468,7 @@ local_deployed_file_hashes:
   .claude/skills/ui-components/references/build-ourselves.md: sha256:1a0dedfdc300ae16e68d23bc9453e9f34beec9554547f49dc32a282b76cfd43e
   .claude/skills/ui-components/references/install-plan.md: sha256:403095b4aa682cbf2816b8d6002caf56ed39f75136cf836ba95cc15c016ea221
   .claude/skills/ui-components/references/pages.md: sha256:e15e833dcf83c7dd1666b70559306409c883178813efc4fcc1c63c763134b84b
-  .claude/skills/ui-components/references/porting.md: sha256:6d853e8e2ee179e7c0daf017e84a8d11548f01acc333ec8d292b2d3a80ad9b24
+  .claude/skills/ui-components/references/porting.md: sha256:fe2e96ab5b92de5bd5496f880820cbdb15e5580e354af4a9c72d0d2460717443
   .claude/skills/ui-components/references/shared-foundations.md: sha256:ca889e80bbef8ec34c8cb57b9d3133a49cf88c047f746c0a4b5769563c7e08a9
   .claude/skills/ui-design/SKILL.md: sha256:d3e0b68fda6c1ac465d9d923abedc5fde73773cde7394570a8d81e10ddb2f9ce
   .claude/skills/ui-design/references/agents-in-ui.md: sha256:af15b5a7903377c729bc5cb5b594383da95a96c2d0968cac03b79d23360d6ac3
@@ -10226,4 +10480,4 @@ local_deployed_file_hashes:
   .claude/skills/ui-design/references/layout.md: sha256:8f2ca0f06c5e66acd291cd5a002b8d068e1306e69bb6d1c32cac6c42adb7dcc7
   .claude/skills/ui-design/references/principles.md: sha256:aa9cfcd51eba6f69476c7e6c341a3ade3099d9cf16611c90ffbe156d88aaea8a
   .claude/skills/ui-design/references/typography-space-elevation.md: sha256:e2beea01e6e76b73bd7dcbcce3b397e20360ec12bcb1802aef0aaee70b9da7ec
-  .claude/skills/work-loop/SKILL.md: sha256:70d88f6244a22d624dafcc94f19eeaf0fae2600c12a556992c41498d2b0fc2ee
+  .claude/skills/work-loop/SKILL.md: sha256:b4c9d4a895d6a97ece7d1d6ef39a95ffba1e07d325ad399255128171c2fe88b5

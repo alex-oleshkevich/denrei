@@ -2,7 +2,8 @@
 
 The prototype at `../tasktracker/ui` is the reference for look and behavior: about 780 files,
 React 19 + Base UI + TanStack, with a mock store as its data layer. **Port, never paste**: each
-component arrives in Denrei reworked to the rules below, smallest pieces first.
+component arrives in Denrei reworked to the rules below, smallest pieces first. Each single
+component goes through the `port-component` skill: find, plan, write, story and live check.
 
 ## Order
 
