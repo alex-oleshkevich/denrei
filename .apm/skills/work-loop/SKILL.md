@@ -1,0 +1,54 @@
+---
+name: work-loop
+description: How to carry a change from start to hand-back in Denrei. Batch related tasks, build the batch, verify it (just verify, a live run of the app in a browser, a security pass for anything reachable from outside), fix findings, at most three rounds, then stop for review. Use for every implementation task, bead or epic, before writing the first line and before saying anything is done.
+---
+
+# Work loop
+
+## 1. Batch
+
+Group related tasks into a batch: tasks that touch the same area, share a contract, or can only be
+verified together. Unrelated work goes in another batch.
+
+Before starting, read the bead (`bd show`) and the decisions already recorded (`bd memories`);
+record each new decision with `bd remember` the moment it is made. The `product-spec` skill says
+how the feature behaves, `tech-stack` says what it is built with and where it goes. A batch with
+a new mechanism starts from a plan per `planning`; a feature with a screen starts with
+`states-first`.
+
+## 2. Build the batch
+
+Do every task in the batch before verifying any of it. Make surgical edits; rewrite a whole file
+only when most of it changes. Copying from the prototype (`../tasktracker/ui`) follows the
+`ui-components` skill: port, never paste.
+
+## 3. Verify the batch
+
+Every round runs all of these against the whole batch:
+
+1. **`just fmt`, then `just verify`.** Zero warnings, zero failures.
+2. **Live run. Always, before reporting.** Start the app and use the change the way a person
+   would: in a real browser through `playwright-cli` for UI, with `curl` for the API. Check both
+   themes, keyboard-only use, an empty state, a long list, and a slow network for anything
+   visual. Judge each result against the spec and the design, never against the code just
+   written. A UI change reported without a screenshot or a quoted run is not done.
+3. **Security pass** for every change to auth, tenancy, policies, tokens, webhooks, MCP, file
+   uploads or anything an outside client can reach: a read-only reviewer with live probes
+   (another workspace's id, a missing scope, an oversized body). Each finding gets a fix or a
+   bead.
+4. **Record findings**: every failure, warning, wrong output, rough edge or gap against the
+   acceptance criteria. Reviewers report correctness and spec gaps; style belongs to the linters.
+   A finding outside the batch's scope becomes a bead, not a fix.
+
+## 4. Fix and iterate
+
+Fix every finding, then run step 3 again on the whole batch. **At most three rounds.**
+
+## 5. Hand back
+
+- **Still failing after three rounds: stop.** Report what fails, what each round tried, and the
+  best hypothesis. Wait for the user.
+- **Clean round: run `accept-work`, then ask the user to review.** Report changed files, what
+  each round found and fixed, and the final evidence (commands and their output, screenshots). Do not close beads or start
+  the next batch until the user has reviewed.
+- **When the user asks "why"**, answer with concrete inputs and outputs, before and after.

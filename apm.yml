@@ -1,0 +1,62 @@
+name: denrei
+version: 0.1.0
+# Agent skills. `just install-skills` installs them into .claude/skills and .agents/skills
+# at the commits pinned in apm.lock.yaml. Denrei's own skills live in .apm/skills/.
+dependencies:
+  apm:
+    # Workflow
+    - microsoft/apm/packages/apm-guide/.apm/skills/apm-usage
+    - gastownhall/beads/internal/templates/skills/beads
+    - multica-ai/andrej-karpathy-skills/skills/karpathy-guidelines
+    - alex-oleshkevich/skills/planning
+    - alex-oleshkevich/skills/spec-precision
+    - alex-oleshkevich/skills/states-first
+    - alex-oleshkevich/skills/accept-work
+    - alex-oleshkevich/skills/adversarial-review
+    - alex-oleshkevich/skills/guided-code-steps
+    - alex-oleshkevich/skills/rest-api
+
+    # Laravel Rust: the framework's own skills, from its application skeleton
+    - laravel/rust/.agents/skills/writing-laravel-rust-apps
+    - laravel/rust/.agents/skills/database-and-models
+    - laravel/rust/.agents/skills/validation-and-input
+    - laravel/rust/.agents/skills/auth-and-authorization
+    - laravel/rust/.agents/skills/queues-and-workflows
+    - laravel/rust/.agents/skills/testing-laravel-rust-apps
+    - laravel/rust/.agents/skills/upgrading-laravel-rust
+
+    # Rust
+    - apollographql/skills/skills/rust-best-practices
+    - trailofbits/skills/plugins/rust-review/skills/rust-review
+    - trailofbits/skills/plugins/sharp-edges/skills/sharp-edges
+    - trailofbits/skills/plugins/property-based-testing/skills/property-based-testing
+    - trailofbits/skills/plugins/mutation-testing/skills/mutation-testing
+    - geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-patterns
+    - geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-troubleshooting
+    - mohitmishra786/low-level-dev-skills/skills/rust/cargo-workflows
+    - mohitmishra786/low-level-dev-skills/skills/rust/rust-debugging
+    - mohitmishra786/low-level-dev-skills/skills/rust/rust-security
+    - mohitmishra786/low-level-dev-skills/skills/rust/rust-profiling
+    - mohitmishra786/low-level-dev-skills/skills/rust/rust-build-times
+    - mohitmishra786/low-level-dev-skills/skills/profilers/flamegraphs
+    - dobroslavradosavljevic/skills/skills/testcontainers
+
+    # Frontend
+    - vercel-labs/agent-skills/skills/react-best-practices
+    - vercel-labs/agent-skills/skills/web-design-guidelines
+    - shadcn/ui/skills/shadcn
+    - shadcn/improve/skills/improve
+    - paulrberg/agent-skills/skills/tailwind-css
+    - antfu/skills/skills/vite
+    - antfu/skills/skills/vitest
+    - deckardger/tanstack-agent-skills/skills/tanstack-router
+    - deckardger/tanstack-agent-skills/skills/tanstack-query
+    - TanStack/db/packages/db/skills/db-core
+    - TanStack/db/packages/react-db/skills/react-db
+    - storybookjs/skills/skills/write-stories
+    - storybookjs/skills/skills/test-stories
+    - microsoft/playwright-cli/skills/playwright-cli
+
+    # Auth (SaaS mode)
+    - clerk/skills/skills/clerk-react-patterns
+    - clerk/skills/skills/clerk-webhooks
