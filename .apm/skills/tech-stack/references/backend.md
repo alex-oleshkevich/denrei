@@ -1,7 +1,8 @@
 # Backend
 
 Status: accepted 2026-12-04. Approved crates: `laravel-rust`, `jsonwebtoken`, `utoipa`, `rmcp`,
-`axum` (`ws` feature). Rows marked **Spike** need a short proof before code depends on them.
+`axum` (`ws` feature),
+`rust-embed` (the SPA in the release binary). Rows marked **Spike** need a short proof before code depends on them.
 
 | Need | Pick | Notes |
 |---|---|---|
@@ -9,6 +10,7 @@ Status: accepted 2026-12-04. Approved crates: `laravel-rust`, `jsonwebtoken`, `u
 | Database | **PostgreSQL only** (`database-postgres`) | Full-text search, `LISTEN/NOTIFY`, concurrent writers, the database queue. Self-hosted runs Postgres beside the binary (compose) |
 | Models and queries | Laravel `#[model]`, relationships with explicit `with` loading, `db::query!` for reports | No lazy loading, so no N+1 by design |
 | Migrations | Laravel schema builder in `database/migrations/`, compiled into the binary | `denrei migrate` on a server needs no source tree |
+| Schema conventions | `uuid` keys (v7, set by the model on create); fixed value sets as text + CHECK (`enumeration()`, `#[derive(Enum)]`), never native enums; `timestamptz`; a membership is ended with `removed_at`, not deleted | A native enum value cannot be removed, and each bound value needs a cast |
 | Auth | One guard chain of `RequestGuard`s: API token (`dr_` prefix, sha256 stored) → Clerk session JWT → none | `docs/spec/auth-modes.md` §5. API tokens work the same in both modes |
 | Clerk mode | Networkless JWT check against Clerk's JWKS (cached) | `jsonwebtoken`. Clerk supplies identity only |
 | No-auth mode | Guard returns the local owner | Refuses a non-loopback bind unless `--insecure-public` |

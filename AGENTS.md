@@ -6,7 +6,7 @@ React SPA. Postgres is the only database. It runs self-hosted (no-auth or Clerk)
 denrei.dev (Clerk), with the same features in both.
 
 **Before any code change, load `karpathy-guidelines` and `code-style`, and follow `work-loop` for
-every task.** `docs/spec/` (start at its README) says how a feature behaves, `tech-stack` what it is built with and
+every task.** `GLOSSARY.md` defines the domain terms. `docs/spec/` (start at its README) says how a feature behaves, `tech-stack` what it is built with and
 where it goes, `ui-design` and `ui-components` how the UI looks and which component to use. The
 Laravel Rust skills (`writing-laravel-rust-apps` and siblings) say how the framework does it;
 its full docs ship in the crate's `docs/` directory.
@@ -54,6 +54,9 @@ them into `.apm/skills/`, then `just install-skills`.
 - **Over ~400 changed lines** (lockfiles and generated files aside): stop and say why before
   going further.
 - **Do not commit, push or `bd dolt push` unless asked.**
+- **No database change without a schema the user approved**: before any migration or model
+  change, propose the tables, columns, types, keys, indexes and constraints, then wait. A new
+  domain term goes into `GLOSSARY.md` first.
 - No secrets in the repo, logs or tests: `.env` stays local; `.env.example` lists names only.
 - No `unwrap`/`expect` outside tests and startup; no blocking call on an async task.
 - US STE English. Descriptive names; ids are `<entity>_id`.
