@@ -80,6 +80,10 @@ describe("generateTheme", () => {
             }
         })
 
+        test(`${mode}: on-solid text meets AA on the indigo solid`, () => {
+            expect(contrastOf(v("--on-solid"), v("--hue-indigo-solid"))).toBeGreaterThanOrEqual(4.6)
+        })
+
         test(`${mode}: brand and error text meet AA on every level`, () => {
             for (const level of levels) {
                 expect(contrastOf(v("--brand-text"), level), level).toBeGreaterThanOrEqual(4.5)

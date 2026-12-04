@@ -22,7 +22,7 @@ flowchart LR
 - **API tokens are independent of the provider** (agents, MCP, CI, CLI work identically in both modes).
 - Workspaces, memberships, roles live in **our DB** (not Clerk Organizations) so every mode has identical features; Clerk supplies identity only (`external_id`, email, name, avatar).
 - `none` mode: single local owner auto-created; optional multiple local users selectable in UI (dev/demo). Refuses to bind non-loopback addresses unless `--insecure-public` is passed.
-- Frontend: `AuthAdapter` interface (`useCurrentUser`, `getToken`, `signOut`) with `ClerkAdapter` and `NoAuthAdapter`; chosen from `/api/config` at boot.
+- Frontend: `AuthAdapter` interface (`getToken`, `signOut`) with a Clerk adapter and a cookie-session adapter (`none` and `password` modes); chosen from `/api/config` at boot.
 - `password` mode: sign up and sign in with email and password; forgot and reset password through the framework's `Passwords<User>` (reset links go to the log when no mail is set up; `denrei user:password <email>` sets one from the console). Sign-in and reset are rate-limited: after 5 failed tries, 429. `AUTH_SIGNUP=closed` refuses new accounts and hides the sign-up link.
 - **Every new account gets its own workspace.** Right after sign-up (any mode; on first boot for the `none` owner) the user names the workspace, prefilled from their name, with a slug derived from it and editable. Submitting creates the workspace and the user's `owner` membership in one transaction. An account without a workspace always lands on this step. Joining another workspace is by invite.
 - `/api/config` returns `{ auth_mode, signup_open }`; the SPA picks its `AuthAdapter` from it.

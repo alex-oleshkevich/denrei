@@ -1,0 +1,17 @@
+use laravel::model::{HasMany, model};
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+
+use crate::models::WorkspaceMember;
+
+#[model(route_key = "slug")]
+pub struct Workspace {
+    pub id: Uuid,
+    pub name: String,
+    pub slug: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[has_many]
+    pub members: HasMany<WorkspaceMember>,
+}

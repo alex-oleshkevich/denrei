@@ -13,11 +13,29 @@
     --font-heading: var(--font-sans);
     --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
-    /* app surfaces: frame = window behind the panels, panel = content */
+    /* app surfaces: frame = window behind the panels, panel = content, band = hover, selected = active sidebar item */
     --color-frame: var(--frame);
     --color-panel: var(--panel);
+    --color-band: var(--band);
+    --color-selected: var(--selected);
     --color-fg-primary: var(--fg-primary);
+    --color-fg-secondary: var(--fg-secondary);
+    --color-fg-tertiary: var(--fg-tertiary);
+    /* fg-quaternary is NOT a text tier (below AA by design): icons, borders, placeholders and disabled states only. */
+    --color-fg-quaternary: var(--fg-quaternary);
+    --color-line-primary: var(--line-primary);
+    --color-line-secondary: var(--line-secondary);
+    /* accent fill and the text on it; text-primary (below) is the accent as text */
+    --color-brand: var(--brand);
+    --color-brand-foreground: var(--brand-foreground);
+    --color-on-solid: var(--on-solid);
+    --color-hue-indigo-solid: var(--hue-indigo-solid);
+    --color-error: var(--error);
     --color-focus: var(--focus);
+    /* settings shell (inverted vs the app): gray panel with white cards in light, darker panel in dark */
+    --color-settings-panel: var(--settings-panel);
+    --color-settings-control: var(--settings-control);
+    --shadow-card: var(--card-ring);
 
     /*
      * The shadcn variable contract, the only way the installed components (src/components/ui, never edited) are
@@ -50,6 +68,7 @@
     --radius-sm: 4px;
     --radius-md: 6px;
     --radius-lg: 8px;
+    --radius-card: 10px;
 
     /*
      * Typography: ONE semantic scale, named by role (docs/ui/design/typography-space-elevation.md §4), every size
@@ -71,6 +90,19 @@
     --text-heading: calc(var(--font-base) + 2px);
     --text-heading--line-height: 1.4;
     --text-heading--letter-spacing: -0.011em;
+    /* base + 4 (18px)/600: the auth card's brand mark and title */
+    --text-subtitle: calc(var(--font-base) + 4px);
+    --text-subtitle--line-height: 1.4;
+    --text-subtitle--letter-spacing: -0.012em;
+    --text-subtitle--font-weight: 600;
+    /* base + 10 (24px)/600: page titles (settings page) */
+    --text-title: calc(var(--font-base) + 10px);
+    --text-title--line-height: 1.25;
+    --text-title--letter-spacing: -0.016em;
+    --text-title--font-weight: 600;
+    /* glyph (line-height 1), proportional to the base: initials in avatars and brand tiles up to 20px */
+    --text-glyph-xs: calc(var(--font-base) * 0.643);
+    --text-glyph-xs--line-height: 1;
     /* the installed components' size names */
     --text-xs: var(--text-meta);
     --text-xs--line-height: var(--text-meta--line-height);
@@ -79,8 +111,18 @@
     --text-base: var(--text-heading);
     --text-base--line-height: var(--text-heading--line-height);
 
-    /* Cards: one padding for every card (p-card). */
+    /*
+     * Density: component heights by ROLE, derived from --font-base so text always has air. Utilities: h-item,
+     * size-control, ... Never hardcode h-7 / h-[34px] for these roles.
+     */
+    --spacing-control: calc(var(--font-base) * 2 + 2px); /* 30: icon buttons, inputs, search field */
+    --spacing-item: calc(var(--font-base) * 2 + 2px); /* 30: sidebar items, menu items */
+    --spacing-toolbar: calc(var(--font-base) * 2 + 16px); /* 44: the sidebar's top row */
+    --spacing-header: calc(var(--font-base) * 2 + 20px); /* 48: view header */
+
+    /* Cards: one padding for every card (p-card), one gap between the elements inside (gap-card-gap). */
     --spacing-card: calc(var(--font-base) + 2px); /* 16 */
+    --spacing-card-gap: calc(var(--font-base) - 2px); /* 12 */
 
     /* weights: body text 450, titles and active items 500 */
     --font-weight-normal: 450;
@@ -102,6 +144,12 @@
     --panel: var(--level-0);
     --band: var(--level-2);
     --card-surface: var(--level-0);
+    --card-ring:
+        0 0 0 1px color-mix(in oklch, var(--fg-primary) 9%, transparent),
+        0 1px 2px color-mix(in oklch, var(--fg-primary) 6%, transparent);
+    /* Settings surfaces, derived from the levels so custom themes follow. */
+    --settings-panel: color-mix(in oklch, var(--level-1) 50%, var(--level-2));
+    --settings-control: color-mix(in oklch, var(--fg-primary) 5%, transparent);
     /* The button's hover tint reads these two by their shadcn names (var(--secondary), var(--foreground)). */
     --secondary: var(--level-2);
     --foreground: var(--fg-primary);
@@ -111,6 +159,9 @@
     --panel: var(--level-1);
     --band: var(--level-3);
     --card-surface: var(--level-2);
+    --card-ring: 0 0.5px 1px 1px color-mix(in oklch, var(--level-0) 60%, transparent);
+    --settings-panel: var(--level-1);
+    --settings-control: color-mix(in oklch, var(--fg-primary) 6%, transparent);
 }
 
 /* Tiny scrollbars (Linear-like): thin translucent thumb, no track, brighter on hover. Firefox uses the standard

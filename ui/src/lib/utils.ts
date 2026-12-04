@@ -2,7 +2,7 @@ import { type ClassValue, clsx } from "clsx"
 import { extendTailwindMerge } from "tailwind-merge"
 
 /** The semantic type scale of index.css (Tailwind's default size names are removed there). */
-export const FONT_SIZE_TOKENS = ["meta", "ui", "heading"] as const
+export const FONT_SIZE_TOKENS = ["meta", "ui", "heading", "subtitle", "title", "glyph-xs"] as const
 
 /**
  * The type scale in index.css is a custom name, so the merge engine has to know it: otherwise

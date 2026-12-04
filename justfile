@@ -43,9 +43,9 @@ migrate:
     cargo run --quiet -- migrate
 
 [group("server")]
-[doc("Server, queue worker and Vite with hot reload through `laravel dev`; open http://localhost:5173")]
+[doc("Server, queue worker and Vite with hot reload; open http://localhost:5173")]
 dev:
-    env PATH="$HOME/.laravel/bin:$PATH" APP_URL=http://localhost:5173 laravel dev
+    scripts/dev.sh
 
 [group("server")]
 [doc("Build the single release binary, with the UI embedded, into target/release/denrei")]

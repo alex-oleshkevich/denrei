@@ -54,6 +54,9 @@ const MIN_CONTRAST_PRIMARY = 7
 /** WCAG AA is 4.5 for normal-size text; the generator aims a hair above so sRGB hex rounding and axe never dip under. */
 const MIN_CONTRAST_TEXT = 4.6
 const MIN_CONTRAST_SECONDARY = MIN_CONTRAST_TEXT
+/** White on `--hue-indigo-solid` (the avatar initials): the same margin. */
+const MIN_CONTRAST_SOLID = 4.6
+const INDIGO_HUE = 279
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
@@ -117,6 +120,14 @@ export function generateTheme(input: ThemeInput): ThemeResult {
     const accentHover = make(brand.l - hoverStep, accent.c, accent.h)
     const brandText = ensureContrast(make(accent.l, accent.c, accent.h), levels, MIN_CONTRAST_TEXT, dir)
 
+    // Indigo fill under on-solid text (the user avatar): lightness pushed down until white meets AA.
+    const indigoSolid = ensureContrast(
+        make(mode === "dark" ? 0.74 : 0.62, mode === "dark" ? 0.14 : 0.15, INDIGO_HUE),
+        [make(1, 0, 0)],
+        MIN_CONTRAST_SOLID,
+        -1,
+    )
+
     // Text: offsets from the base, then forced to AA against the worst surface it sits on. Tertiary is readable text too (meta, descriptions, muted-foreground), so it gets AA; quaternary is for
     // placeholders, disabled and decorative text and stays below it.
     const textL = ladder.text.map((o) => clamp(base.l + dir * o, 0, ladder.textMax))
@@ -166,6 +177,9 @@ export function generateTheme(input: ThemeInput): ThemeResult {
         "--brand-hover": fmt(accentHover),
         "--brand-foreground": fmt(onAccent),
         "--brand-text": fmt(brandText),
+        // text / icons on saturated solids
+        "--on-solid": fmt(onAccent),
+        "--hue-indigo-solid": fmt(indigoSolid),
         "--focus": fmt(accent),
         "--hover": fmt(tp, hoverAlpha),
         "--error": fmt(error),
