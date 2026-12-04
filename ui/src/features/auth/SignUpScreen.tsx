@@ -15,9 +15,9 @@ export function SignUpScreen({ onSubmit }: SignUpScreenProps) {
             title="Create your account"
             footer={
                 <span>
-                    Have an account?{" "}
+                    Already have a workspace?{" "}
                     <Link to="/sign-in" className={LINK_CLASS}>
-                        Sign in
+                        Log in
                     </Link>
                 </span>
             }

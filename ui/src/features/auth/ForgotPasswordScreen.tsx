@@ -24,7 +24,7 @@ export function ForgotPasswordScreen({ onSubmit }: ForgotPasswordScreenProps) {
             description={sent ? undefined : "We will email you a link to choose a new one."}
             footer={
                 <Link to="/sign-in" className={LINK_CLASS}>
-                    Back to sign in
+                    Log in
                 </Link>
             }
         >

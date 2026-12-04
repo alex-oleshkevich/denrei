@@ -4,7 +4,11 @@ import { EmptyState, ViewHeader } from "./chrome"
 
 const meta = preview.meta({
     component: EmptyState,
-    args: { icon: <Inbox />, title: "Notifications that need your attention will show up here." },
+    args: {
+        icon: <Inbox />,
+        title: "Nothing here yet",
+        description: "Notifications that need your attention will show up here.",
+    },
 })
 
 export const Empty = meta.story()

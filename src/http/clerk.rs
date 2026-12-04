@@ -13,8 +13,10 @@ use crate::models::User;
 
 const CLERK_TIMEOUT_SECONDS: i64 = 5;
 const JWKS_CACHE_KEY: &str = "clerk:jwks";
-// A rotated signing key is unknown for up to this long.
 const JWKS_CACHE_MINUTES: i64 = 10;
+const JWKS_REFETCHED_CACHE_KEY: &str = "clerk:jwks:refetched";
+// Anyone can send a token with a made-up `kid`, so this caps how often that can make us call Clerk.
+const JWKS_REFETCH_COOLDOWN_SECONDS: i64 = 30;
 const MAX_NAME_CHARS: usize = 100;
 
 #[derive(Deserialize)]
@@ -81,8 +83,18 @@ async fn verified_subject(token: &str, clerk: &Clerk, request_origin: &str) -> l
     let Some(key_id) = decode_header(token).ok().and_then(|header| header.kid) else {
         return Ok(None);
     };
-    let jwks = jwks(clerk).await?;
-    let Some(key) = jwks.find(&key_id).and_then(|jwk| DecodingKey::from_jwk(jwk).ok()) else {
+    let mut keys = jwks(clerk).await?;
+
+    // Clerk rotated its signing key: the cached set doesn't know this `kid` yet. `add` is atomic, so
+    // concurrent requests can't all refetch.
+    if keys.find(&key_id).is_none()
+        && cache::add(JWKS_REFETCHED_CACHE_KEY, true, JWKS_REFETCH_COOLDOWN_SECONDS.seconds()).await?
+    {
+        cache::forget(JWKS_CACHE_KEY).await?;
+        keys = jwks(clerk).await?;
+    }
+
+    let Some(key) = keys.find(&key_id).and_then(|jwk| DecodingKey::from_jwk(jwk).ok()) else {
         return Ok(None);
     };
 

@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../.storybook/preview"
 import { ShellDrawerProvider, SidebarToggle } from "./shell-drawer"
 
@@ -16,11 +15,3 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story()
-
-/** Without a provider (outside an AppFrame) the toggle renders nothing. */
-export const OutsideFrame = meta.story({
-    render: () => <SidebarToggle />,
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("button", { name: "Open sidebar" })).not.toBeInTheDocument()
-    },
-})

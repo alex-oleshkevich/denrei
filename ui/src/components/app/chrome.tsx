@@ -1,15 +1,16 @@
 import { memo, type ReactNode } from "react"
 
-type EmptyStateProps = { icon: ReactNode; title: ReactNode }
+type EmptyStateProps = { icon: ReactNode; title: ReactNode; description?: ReactNode }
 
 /** Centered calm empty state. */
-export const EmptyState = memo(function EmptyState({ icon, title }: EmptyStateProps) {
+export const EmptyState = memo(function EmptyState({ icon, title, description }: EmptyStateProps) {
     return (
         <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 py-16 text-center">
             <span aria-hidden className="mb-2 text-fg-quaternary [&_svg]:size-8">
                 {icon}
             </span>
             <p className="font-medium text-fg-primary text-heading">{title}</p>
+            {description && <p className="max-w-[44ch] text-fg-tertiary text-ui">{description}</p>}
         </div>
     )
 })

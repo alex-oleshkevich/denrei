@@ -9,7 +9,10 @@ const NETWORK_ERROR_MESSAGE = "Could not reach the server. Try again."
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts()
 
-type TextFieldProps = Pick<AuthTextFieldProps, "label" | "type" | "autoComplete" | "autoFocus" | "prefix"> & {
+type TextFieldProps = Pick<
+    AuthTextFieldProps,
+    "label" | "type" | "autoComplete" | "autoFocus" | "placeholder" | "spellCheck" | "prefix"
+> & {
     description?: string
 }
 

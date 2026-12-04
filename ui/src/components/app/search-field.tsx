@@ -15,7 +15,6 @@ export const SearchField = memo(function SearchField({
     onValueChange,
     label,
     className,
-    onKeyDown,
     ...props
 }: SearchFieldProps) {
     return (
@@ -32,7 +31,6 @@ export const SearchField = memo(function SearchField({
                 aria-label={label}
                 onChange={(e) => onValueChange(e.target.value)}
                 onKeyDown={(e) => {
-                    onKeyDown?.(e)
                     if (e.key === "Escape" && value) onValueChange("")
                 }}
                 className="h-full min-w-0 flex-1 bg-transparent text-fg-primary outline-none placeholder:text-fg-quaternary"

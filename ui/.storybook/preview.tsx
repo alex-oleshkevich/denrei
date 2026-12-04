@@ -47,11 +47,14 @@ export default definePreview({
     },
     initialGlobals: { theme: "light" },
     decorators: [
-        // Stories render on the app's content panel, which is the container components query (`@container/panel`).
+        // Stories render on the app's content panel, which is the container components query (`@container/panel`); a
+        // story with `parameters: { bare: true }` (the shells) gets no inset.
         (Story, context) => (
             <ThemeProvider defaultTheme={context.globals.theme === "dark" ? "dark" : "light"}>
                 <ThemeSync mode={context.globals.theme === "dark" ? "dark" : "light"} />
-                <div className="@container/panel min-h-svh bg-panel p-card text-fg-primary">
+                <div
+                    className={`@container/panel min-h-svh bg-panel text-fg-primary ${context.parameters.bare ? "" : "p-card"}`}
+                >
                     <StoryRouter Story={Story} />
                 </div>
             </ThemeProvider>

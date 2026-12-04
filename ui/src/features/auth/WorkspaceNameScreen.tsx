@@ -1,7 +1,7 @@
 import { useRef } from "react"
 import { useApiForm } from "@/components/app/form"
 import { AuthLayout } from "@/layouts/AuthLayout"
-import { slugify } from "@/lib/slug"
+import { sanitizeSlug, slugify } from "@/lib/slug"
 
 type WorkspaceNameScreenProps = {
     /** Prefilled from the user's name. */
@@ -15,7 +15,10 @@ export function WorkspaceNameScreen({ defaultName, onSubmit }: WorkspaceNameScre
     const slugEdited = useRef(false)
 
     return (
-        <AuthLayout title="Name your workspace" description="Your team's home in Denrei. You can change it later.">
+        <AuthLayout
+            title="Create a new workspace"
+            description="Workspaces hold your projects, issues, releases and agents."
+        >
             <form.AppForm>
                 <form.Form>
                     <form.AppField
@@ -27,13 +30,30 @@ export function WorkspaceNameScreen({ defaultName, onSubmit }: WorkspaceNameScre
                             },
                         }}
                     >
-                        {(field) => <field.TextField label="Workspace name" autoFocus />}
+                        {(field) => (
+                            <field.TextField
+                                label="Workspace name"
+                                autoComplete="organization"
+                                placeholder="Acme Inc."
+                                autoFocus
+                            />
+                        )}
                     </form.AppField>
-                    <form.AppField name="slug" listeners={{ onChange: () => (slugEdited.current = true) }}>
+                    <form.AppField
+                        name="slug"
+                        listeners={{
+                            onChange: ({ value }) => {
+                                slugEdited.current = true
+                                form.setFieldValue("slug", sanitizeSlug(value), { dontRunListeners: true })
+                            },
+                        }}
+                    >
                         {(field) => (
                             <field.TextField
                                 label="Workspace URL"
                                 prefix={`${location.host}/`}
+                                placeholder="acme"
+                                spellCheck={false}
                                 description="Generated from the name; you can change it."
                             />
                         )}

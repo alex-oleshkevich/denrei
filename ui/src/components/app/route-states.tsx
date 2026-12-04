@@ -1,10 +1,11 @@
 // Route-level fallbacks (pure): not found and render error, styled like Linear's empty panes (one large outlined
 // glyph, one muted line, then actions). Inside the app shell they fill the content panel; outside it (`fullScreen`)
 // they cover the window on bg-frame. Links arrive as `render` elements.
-import { Collapsible } from "@base-ui/react/collapsible"
-import { ChevronRight, FileQuestionMark, House, RotateCw, TriangleAlert } from "lucide-react"
+import { useRender } from "@base-ui/react/use-render"
+import { ChevronRight, FileQuestionMark, Inbox, RotateCw, TriangleAlert } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { cn } from "@/lib/utils"
 
 type RouteStateFrameProps = {
@@ -33,20 +34,27 @@ function RouteStateFrame({ fullScreen, glyph, line, actions, children }: RouteSt
     )
 }
 
-type HomeButtonProps = { home: ReactElement; variant?: "default" | "ghost" }
+type HomeLinkProps = { home: ReactElement; variant?: "default" | "ghost" }
 
-function HomeButton({ home, variant }: HomeButtonProps) {
-    return (
-        <Button variant={variant} render={home} nativeButton={false}>
-            <House /> Go home
-        </Button>
-    )
+/** `home` is the router link; it takes the button look, and stays a link for assistive tech. */
+function HomeLink({ home, variant }: HomeLinkProps) {
+    return useRender({
+        render: home,
+        props: {
+            className: buttonVariants({ variant }),
+            children: (
+                <>
+                    <Inbox /> Go to inbox
+                </>
+            ),
+        },
+    })
 }
 
 type NotFoundStateProps = {
     /** Outside the app shell: cover the window instead of the content panel. */
     fullScreen?: boolean
-    /** Link element to the home page, e.g. `<Link to="/" />`. */
+    /** Link element to the inbox, e.g. `<Link to="/$workspace/inbox" params={…} />`. */
     home: ReactElement
 }
 
@@ -57,7 +65,7 @@ export function NotFoundState({ fullScreen, home }: NotFoundStateProps) {
             fullScreen={fullScreen}
             glyph={<FileQuestionMark strokeWidth={1} />}
             line="Page not found"
-            actions={<HomeButton home={home} />}
+            actions={<HomeLink home={home} />}
         />
     )
 }
@@ -67,7 +75,7 @@ type ErrorStateProps = {
     /** Error message shown in the collapsible details block. */
     message: string
     onReload: () => void
-    /** Link element to the home page. */
+    /** Link element to the inbox. */
     home: ReactElement
 }
 
@@ -83,22 +91,22 @@ export function ErrorState({ fullScreen, message, onReload, home }: ErrorStatePr
                     <Button onClick={onReload}>
                         <RotateCw /> Reload
                     </Button>
-                    <HomeButton home={home} variant="ghost" />
+                    <HomeLink home={home} variant="ghost" />
                 </>
             }
         >
             {message && (
-                <Collapsible.Root className="mt-4 flex w-full max-w-[60ch] flex-col items-center">
-                    <Collapsible.Trigger className="flex h-control items-center gap-1.5 rounded-md px-2 text-fg-tertiary text-meta outline-none transition-colors duration-150 hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus data-panel-open:[&>svg]:rotate-90">
+                <Collapsible className="mt-4 flex w-full max-w-[60ch] flex-col items-center">
+                    <CollapsibleTrigger className="flex h-control items-center gap-1.5 rounded-md px-2 text-fg-tertiary text-meta outline-none transition-colors duration-150 hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus data-panel-open:[&>svg]:rotate-90">
                         <ChevronRight className="size-3" />
                         Error details
-                    </Collapsible.Trigger>
-                    <Collapsible.Panel className="mt-2 w-full">
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="mt-2 w-full">
                         <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-band p-3 text-left font-mono text-fg-secondary text-meta">
                             {message}
                         </pre>
-                    </Collapsible.Panel>
-                </Collapsible.Root>
+                    </CollapsibleContent>
+                </Collapsible>
             )}
         </RouteStateFrame>
     )

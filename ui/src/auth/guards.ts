@@ -11,15 +11,15 @@ export function safeRedirect(value: unknown): string | undefined {
     if (typeof value !== "string" || !URL.canParse(value, location.origin)) return undefined
     // The URL parser reads `/\evil.com` and `//evil.com` as another host, so the origin check catches them.
     const url = new URL(value, location.origin)
-    return url.origin === location.origin ? url.pathname + url.search + url.hash : undefined
+    if (url.origin !== location.origin) return undefined
+    // `/.//evil.com` normalizes to `//evil.com`, which a later navigation would read as another host.
+    return url.pathname.startsWith("//") ? undefined : url.pathname + url.search + url.hash
 }
 
 /** Where `/` goes: the user's first workspace, or the name step when the account has none. */
 export function homeRedirect(user: CurrentUser) {
     const first = user.workspaces[0]
-    return first
-        ? redirect({ to: "/$workspace", params: { workspace: first.slug } })
-        : redirect({ to: "/new-workspace" })
+    return first ? redirect({ to: "/$workspace", params: { workspace: first.slug } }) : redirect({ to: "/new" })
 }
 
 /** The cached /api/me while it is fresh; once stale (or invalidated by a 401), the server is asked again. */

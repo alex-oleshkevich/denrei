@@ -12,12 +12,12 @@ export type TextFieldProps = Omit<ComponentProps<"input">, "id"> & {
 }
 
 /** Label + input + hint/error, wired with ids for assistive tech. */
-export function TextField({ label, hint, error, prefix, className, ...props }: TextFieldProps) {
+export function TextField({ label, hint, error, prefix, ...props }: TextFieldProps) {
     const id = useId()
     const noteId = `${id}-note`
     const note = error ?? hint
     return (
-        <div className={cn("flex flex-col gap-1.5", className)}>
+        <div className="flex flex-col gap-1.5">
             <label htmlFor={id} className="font-medium text-fg-secondary text-meta">
                 {label}
             </label>
@@ -33,7 +33,7 @@ export function TextField({ label, hint, error, prefix, className, ...props }: T
                         id={id}
                         aria-invalid={error ? true : undefined}
                         aria-describedby={note ? noteId : undefined}
-                        className="h-full min-w-0 flex-1 bg-transparent pr-2.5 text-fg-primary outline-none placeholder:text-fg-quaternary"
+                        className="h-full w-0 min-w-0 flex-1 bg-transparent pr-2.5 text-fg-primary outline-none placeholder:text-fg-quaternary"
                         {...props}
                     />
                 </div>

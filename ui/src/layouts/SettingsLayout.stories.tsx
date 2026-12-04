@@ -12,7 +12,7 @@ const page = (
 const meta = preview.meta({
     component: SettingsLayout,
     args: { workspace: "acme", children: page },
-    parameters: { docs: { story: { inline: false, iframeHeight: 600 } } },
+    parameters: { bare: true, docs: { story: { inline: false, iframeHeight: 600 } } },
 })
 
 export const Default = meta.story()

@@ -18,7 +18,9 @@ line earns its place; the best code is the code not written.
 
 - **Fast by default.** No N+1 queries (load relations up front), no unbounded reads, no work on
   the request path that a job can do. Lists are virtualized, routes code-split, bundles watched.
-  A change on a hot path states its cost or comes with a measurement.
+  A change on a hot path states its cost or comes with a measurement. Every interaction (a keystroke, click or toggle,
+  or opening a menu, drawer or dialog) reaches the next frame within one 120 Hz frame (8.3 ms, p95). A `Perf` story
+  checks it, and a keystroke re-renders only its own field.
 - **Composed, not configured.** Small pieces, reused: the second copy of anything moves to a
   shared place when both copies sit in files the task already touches; otherwise file a bead.
   UI layers depend downward only (`docs/ui/components/porting.md`).
@@ -64,6 +66,10 @@ them into `.apm/skills/`, then `just install-skills`.
 - **Every in-house component's props are typed**: a named `<Component>Props` type, no `any`, no
   untyped spread. Components installed from a registry (shadcn and the others in `docs/ui/components/`)
   keep their upstream typing.
+- **Every page and every dialog has a Storybook story with sample data.** A route page gets
+  `<feature>/<Screen>.page.stories.tsx`, titled `Pages/<Area>/<Screen>` and mounted with the helpers in
+  `ui/src/test/screen-story.tsx`. A dialog gets a story in its folder that shows it open. `stories-coverage.test.ts`
+  fails when either is missing.
 - US STE English. Descriptive names; ids are `<entity>_id`.
 - Do not commit or push unless the user asks.
 - Search in this order and stop at the first hit: this repo, the standard library and existing dependencies, a popular maintained library, then new code.

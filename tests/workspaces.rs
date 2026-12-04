@@ -33,7 +33,7 @@ async fn creating_a_workspace_makes_the_caller_its_owner(app: Application) {
 }
 
 // GIVEN a workspace with the slug `acme`
-// WHEN a POST has a taken slug, a malformed slug, an empty name, or a name over 64 characters
+// WHEN a POST has a taken slug, a reserved slug, a malformed slug, an empty name, or a name over 64 characters
 // THEN it is 422 with the error on that field and no row is written
 #[laravel::test]
 async fn invalid_input_is_unprocessable_and_writes_nothing(app: Application) {
@@ -46,6 +46,7 @@ async fn invalid_input_is_unprocessable_and_writes_nothing(app: Application) {
         (json!({ "name": "Other", "slug": "acme" }), "slug"),
         (json!({ "name": "Other", "slug": "Bad Slug" }), "slug"),
         (json!({ "name": "Other", "slug": "ab" }), "slug"),
+        (json!({ "name": "Other", "slug": "sign-in" }), "slug"),
         (json!({ "name": "   ", "slug": "other" }), "name"),
         (json!({ "name": "x".repeat(65), "slug": "other" }), "name"),
     ] {

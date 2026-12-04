@@ -2,7 +2,7 @@ import { expect, fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ErrorState, NotFoundState } from "./route-states"
 
-const home = <a href="#home">Go home</a>
+const home = <a href="#inbox">Go to inbox</a>
 
 /** Route-level fallbacks: "Page not found" and "Something went wrong", inside the panel or covering the window. */
 const meta = preview.meta({ component: NotFoundState, args: { fullScreen: false, home } })
@@ -10,16 +10,15 @@ const meta = preview.meta({ component: NotFoundState, args: { fullScreen: false,
 export const NotFound = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Page not found")).toBeVisible()
-        await expect(canvas.getByRole("button", { name: "Go home" })).toHaveAttribute("href", "#home")
+        await expect(canvas.getByRole("link", { name: "Go to inbox" })).toHaveAttribute("href", "#inbox")
     },
 })
 
 /** Outside the app shell: covers the window on bg-frame. */
 export const NotFoundFullScreen = meta.story({ args: { fullScreen: true } })
 
-const stack = `TypeError: Cannot read properties of undefined (reading 'status')
-    at IssueRow (src/components/app/list.tsx:212:31)
-    at renderWithHooks (react-dom.development.js:15486:18)`
+const stack = `Error: Failed to load the workspace
+    at loadWorkspace (src/routes/example.tsx:12:9)`
 
 /** Reload runs `onReload`; "Error details" expands the message. */
 export const ErrorWithDetails = meta.story({
@@ -29,7 +28,7 @@ export const ErrorWithDetails = meta.story({
         const details = canvas.getByRole("button", { name: "Error details" })
         await expect(details).toHaveAttribute("aria-expanded", "false")
         await userEvent.click(details)
-        await expect(await canvas.findByText(/Cannot read properties/)).toBeVisible()
+        await expect(await canvas.findByText(/Failed to load the workspace/)).toBeVisible()
     },
 })
 

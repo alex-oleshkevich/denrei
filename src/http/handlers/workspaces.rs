@@ -1,6 +1,7 @@
 use laravel::http::Created;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::{Field, RuleError, ValidationRule};
 use serde::Serialize;
 
 use crate::actions;
@@ -26,12 +27,48 @@ impl WorkspaceView {
     }
 }
 
+/// Every top-level path the app serves. A workspace with one of these slugs would shadow the page, and `/sign-in`
+/// would redirect back to `/` in a loop.
+const RESERVED_SLUGS: [&str; 9] = [
+    "new",
+    "admin",
+    "manage",
+    "manager",
+    "secure",
+    "security",
+    "denrei",
+    "new-workspace",
+    "sign-in",
+    "sign-up",
+    "forgot-password",
+    "reset-password",
+    "api",
+    "vendor",
+    "up",
+];
+
+struct NotReserved;
+
+impl ValidationRule for NotReserved {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            Some(slug) if RESERVED_SLUGS.contains(&slug) => Err(field.reject("The :attribute is reserved.")),
+            _ => Ok(()),
+        }
+    }
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewWorkspace {
     #[validate(required, max_length(64))]
     name: String,
-    #[validate(required, regex(r"\A[a-z0-9][a-z0-9-]{1,46}[a-z0-9]\z"), unique(Workspace::slug))]
+    #[validate(
+        required,
+        regex(r"\A[a-z0-9][a-z0-9-]{1,46}[a-z0-9]\z"),
+        NotReserved,
+        unique(Workspace::slug)
+    )]
     slug: String,
 }
 

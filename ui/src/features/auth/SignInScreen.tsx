@@ -14,11 +14,11 @@ export function SignInScreen({ onSubmit, signupOpen }: SignInScreenProps) {
 
     return (
         <AuthLayout
-            title="Sign in to Denrei"
+            title="Log in to Denrei"
             footer={
                 signupOpen && (
                     <span>
-                        No account?{" "}
+                        New to Denrei?{" "}
                         <Link to="/sign-up" className={LINK_CLASS}>
                             Sign up
                         </Link>
@@ -29,7 +29,15 @@ export function SignInScreen({ onSubmit, signupOpen }: SignInScreenProps) {
             <form.AppForm>
                 <form.Form>
                     <form.AppField name="email">
-                        {(field) => <field.TextField label="Email" type="email" autoComplete="email" autoFocus />}
+                        {(field) => (
+                            <field.TextField
+                                label="Email"
+                                type="email"
+                                autoComplete="email"
+                                placeholder="you@company.com"
+                                autoFocus
+                            />
+                        )}
                     </form.AppField>
                     <form.AppField name="password">
                         {(field) => (
