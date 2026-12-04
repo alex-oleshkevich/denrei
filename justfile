@@ -66,6 +66,11 @@ ui-install:
     pnpm --dir ui install
 
 [group("ui")]
+[doc("Download the headless Chromium that story tests run in")]
+ui-browsers:
+    pnpm --dir ui exec playwright install --only-shell chromium
+
+[group("ui")]
 [doc("Build the UI into ui/dist")]
 ui-build:
     pnpm --dir ui build
@@ -94,6 +99,16 @@ ui-test *args:
 [doc("Storybook on :6006")]
 storybook:
     pnpm --dir ui storybook
+
+[group("ui")]
+[doc("Build the static Storybook into ui/storybook-static")]
+storybook-build:
+    pnpm --dir ui build-storybook
+
+[group("ui")]
+[doc("Storybook CLI, for the commands the Storybook skills name, e.g. just storybook-cli skills write-stories")]
+storybook-cli +args:
+    pnpm --dir ui exec storybook "$@"
 
 [group("ui")]
 [doc("Add shadcn components, e.g. just ui-add dialog")]

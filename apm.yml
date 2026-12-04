@@ -55,6 +55,10 @@ dependencies:
     - TanStack/db/packages/react-db/skills/react-db
     - storybookjs/skills/skills/write-stories
     - storybookjs/skills/skills/test-stories
+    - storybookjs/skills/skills/storybook-setup
+    - storybookjs/skills/skills/storybook-upgrade
+    - storybookjs/skills/skills/component-docs
+    - storybookjs/skills/skills/ui-review
     - microsoft/playwright-cli/skills/playwright-cli
 
     # Auth (SaaS mode)
