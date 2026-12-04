@@ -2458,24 +2458,6 @@ deployments:
   content_hash: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
 - kind: project-relative
   target: claude
-  value: .claude/skills/codebase-memory
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/codebase-memory/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:8efe4aa10efa92b52148cce5840abac552b92e5dc3af567e5d167a5e33624db1
-- kind: project-relative
-  target: claude
   value: .claude/skills/database-and-models
   runtime: null
   scope: project
@@ -2770,7 +2752,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:60c9b1c60d3a344d6bad2d306824e28613f08102bdd371daf0d1cd2b9ce8a9e9
+  content_hash: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
 - kind: project-relative
   target: claude
   value: .claude/skills/mutation-testing
@@ -3032,204 +3014,6 @@ deployments:
   - microsoft/playwright-cli/skills/playwright-cli
   active_owner: microsoft/playwright-cli/skills/playwright-cli
   content_hash: sha256:1c800b897824cb54394c34265d8ebffdbb530adfc8d612c5d798b667a1799f48
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:be4f184732f7537929c8cd332175d36cb31a5f12304848f1d2079b0b9e668400
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/agents-and-delegation.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:6faa033fc824976b441e319f852c5bdc0122050d86cdfdd4d90d356766fa95c0
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/ai-and-internal-agents.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:af4b025f72b1e7878202bb512c6851edc90ca3f5ceb18323e4f2f392491d3916
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/assistant.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:106a3e1e9765db77b134a38a102abdd28d4d5f9fd1fe6a1050e3f3d5480d7918
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/auth-modes.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:5d8f9d9a11f872b55f15df33fa7a91b1ec3d2fb3dffe6ed29bae8de87d869fa1
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/design-and-references.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:cac074a1637f1cd14567f3e5a4e8d1d89aafe5b174ce22548b8581c269bf5a9f
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/domain-model.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:72541dc3408c177fdfb73d14e3fb4548c7728795fd75e4426dcf55a905e5b1a3
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/inbox-and-triage.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:31bac736e3c772ac8329a50dffbb0f54cdfea6d9eec7fe50a4f6b2b8b29e4fee
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/integrations.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:ce1164dcb6b700b3f596f0964f8903a5e5dfe8a41f0f02e4456bda11a7705684
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/issues-and-epics.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:d71aafa0fc2e1e9b56d703537192db2312b30e820d158a8db729882d0201b924
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/linear-research.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:bb6597b67691c8f2d8449958b4bd35b7fbdc33b9bd3ee3b20f4848228474a48e
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/live-sync.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:717d950b100da39362b665f8ed1089a994120faa3a96a6cf3526b28119819264
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/loops.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:d5e889da0778e1f418b3188dd9dd012c2cc76bede31095221056c84c189f5c54
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/mcp-server.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:d8366a9287d14702af37886e8d933810ae222c82a25d6c775956ef7fc41445e8
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/open-decisions.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:22ddf5cea03a26d5e71b16d3d3a20470077409f23b4f1e5e76e74159344aba60
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/pages-wiki.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:948371b78332f686762d967253ed27832baa45ad8965b3de8eec94523331d614
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/releases.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:aadd36b149801d1616073e13933aeee8e664efa9316a795c4fc02d9d2a8bd3e3
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/roadmap.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:aca926bed91bb1108b7f937d3d79e19b594930d2d6ba812efa863c7a8ac16b64
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/scope-and-phasing.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:05682be9740cd8ae4eb6434706bcdaf9fe7394929c0a41673d6f0dc5223824b0
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/todos-acceptance-requests.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:4e76d151b22bce7083477651dcfe47f8a2f45856e158bef65598c8fdf9cf97fc
-- kind: project-relative
-  target: claude
-  value: .claude/skills/product-spec/references/workflows.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:ee221fe879dba8f47de0f2521f0af3ce9378f7854e5b7bf1e61c5388d0b47c35
 - kind: project-relative
   target: claude
   value: .claude/skills/property-based-testing
@@ -5560,7 +5344,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:16645d89d8ca53ea210219aae297f6eb58a1a0fd4ae7dc2a28368f3304144713
+  content_hash: sha256:f3b32cd18c22c59eb39f18d0d4654f9ed34c96f83bccbfe637e832742c2becb8
 - kind: project-relative
   target: claude
   value: .claude/skills/tech-stack/references/backend.md
@@ -5569,7 +5353,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:a8e35a29896a578bf5185958d975e847471a4cc7e9422bc3c048845cbca8bc77
+  content_hash: sha256:b723b5f5e8fa6e7715191f43bb57e40e9ca1b14eb9b37ee893a2efb3875d44de
 - kind: project-relative
   target: claude
   value: .claude/skills/tech-stack/references/frontend.md
@@ -5578,7 +5362,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:0036f48151f34a49f9c2b42a2fdd806cd523a61fbebbd4eeada855fe1558d5b3
+  content_hash: sha256:3ec1d0ab841ab27857b0023a0097d898ead7237b6770bd0f0a400ed51b3c0c80
 - kind: project-relative
   target: claude
   value: .claude/skills/tech-stack/references/repo-layout.md
@@ -5587,7 +5371,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:9db20214b302f906476900f979e1db4c632d533fcacd5a672bdf0490c13a1d41
+  content_hash: sha256:1ef4d4c24471edb7be328416fe1f79cc43b85b7230330c2a9ba9bf5b49e6bad9
 - kind: project-relative
   target: claude
   value: .claude/skills/test-stories
@@ -5713,7 +5497,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:33b8c24918a3ec5941b161d469e186ca690dc3e32ac54ae74ed61f7e3c16051f
+  content_hash: sha256:e68724a6cd597637d564f6242f56121de8349be0dbe925c84b06502ff8f0f501
 - kind: project-relative
   target: claude
   value: .claude/skills/tokio-patterns
@@ -5830,7 +5614,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:a377c2f14ead2677c3f1d050d346d066166bf3e13c4500b5ab2e93d3dd3ac2d3
+  content_hash: sha256:d3e0b68fda6c1ac465d9d923abedc5fde73773cde7394570a8d81e10ddb2f9ce
 - kind: project-relative
   target: claude
   value: .claude/skills/ui-design/references/agents-in-ui.md
@@ -5839,7 +5623,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:91acdd6a5453c305dcc74755382e4999f1e77851eb006f416feae22898971993
+  content_hash: sha256:af15b5a7903377c729bc5cb5b594383da95a96c2d0968cac03b79d23360d6ac3
 - kind: project-relative
   target: claude
   value: .claude/skills/ui-design/references/color-and-theming.md
@@ -6271,7 +6055,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:faa9325db3dc00e6010cc6cf9b4d01429baaf43dc321f0e70457fdf70d90e8eb
+  content_hash: sha256:70d88f6244a22d624dafcc94f19eeaf0fae2600c12a556992c41498d2b0fc2ee
 - kind: project-relative
   target: claude
   value: .claude/skills/write-stories
@@ -6688,24 +6472,6 @@ deployments:
   content_hash: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
 - kind: project-relative
   target: codex
-  value: .agents/skills/codebase-memory
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/codebase-memory/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:8efe4aa10efa92b52148cce5840abac552b92e5dc3af567e5d167a5e33624db1
-- kind: project-relative
-  target: codex
   value: .agents/skills/database-and-models
   runtime: null
   scope: project
@@ -7000,7 +6766,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:60c9b1c60d3a344d6bad2d306824e28613f08102bdd371daf0d1cd2b9ce8a9e9
+  content_hash: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
 - kind: project-relative
   target: codex
   value: .agents/skills/mutation-testing
@@ -7262,204 +7028,6 @@ deployments:
   - microsoft/playwright-cli/skills/playwright-cli
   active_owner: microsoft/playwright-cli/skills/playwright-cli
   content_hash: sha256:1c800b897824cb54394c34265d8ebffdbb530adfc8d612c5d798b667a1799f48
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:be4f184732f7537929c8cd332175d36cb31a5f12304848f1d2079b0b9e668400
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/agents-and-delegation.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:6faa033fc824976b441e319f852c5bdc0122050d86cdfdd4d90d356766fa95c0
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/ai-and-internal-agents.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:af4b025f72b1e7878202bb512c6851edc90ca3f5ceb18323e4f2f392491d3916
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/assistant.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:106a3e1e9765db77b134a38a102abdd28d4d5f9fd1fe6a1050e3f3d5480d7918
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/auth-modes.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:5d8f9d9a11f872b55f15df33fa7a91b1ec3d2fb3dffe6ed29bae8de87d869fa1
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/design-and-references.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:cac074a1637f1cd14567f3e5a4e8d1d89aafe5b174ce22548b8581c269bf5a9f
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/domain-model.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:72541dc3408c177fdfb73d14e3fb4548c7728795fd75e4426dcf55a905e5b1a3
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/inbox-and-triage.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:31bac736e3c772ac8329a50dffbb0f54cdfea6d9eec7fe50a4f6b2b8b29e4fee
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/integrations.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:ce1164dcb6b700b3f596f0964f8903a5e5dfe8a41f0f02e4456bda11a7705684
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/issues-and-epics.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:d71aafa0fc2e1e9b56d703537192db2312b30e820d158a8db729882d0201b924
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/linear-research.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:bb6597b67691c8f2d8449958b4bd35b7fbdc33b9bd3ee3b20f4848228474a48e
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/live-sync.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:717d950b100da39362b665f8ed1089a994120faa3a96a6cf3526b28119819264
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/loops.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:d5e889da0778e1f418b3188dd9dd012c2cc76bede31095221056c84c189f5c54
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/mcp-server.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:d8366a9287d14702af37886e8d933810ae222c82a25d6c775956ef7fc41445e8
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/open-decisions.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:22ddf5cea03a26d5e71b16d3d3a20470077409f23b4f1e5e76e74159344aba60
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/pages-wiki.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:948371b78332f686762d967253ed27832baa45ad8965b3de8eec94523331d614
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/releases.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:aadd36b149801d1616073e13933aeee8e664efa9316a795c4fc02d9d2a8bd3e3
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/roadmap.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:aca926bed91bb1108b7f937d3d79e19b594930d2d6ba812efa863c7a8ac16b64
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/scope-and-phasing.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:05682be9740cd8ae4eb6434706bcdaf9fe7394929c0a41673d6f0dc5223824b0
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/todos-acceptance-requests.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:4e76d151b22bce7083477651dcfe47f8a2f45856e158bef65598c8fdf9cf97fc
-- kind: project-relative
-  target: codex
-  value: .agents/skills/product-spec/references/workflows.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:ee221fe879dba8f47de0f2521f0af3ce9378f7854e5b7bf1e61c5388d0b47c35
 - kind: project-relative
   target: codex
   value: .agents/skills/property-based-testing
@@ -9790,7 +9358,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:16645d89d8ca53ea210219aae297f6eb58a1a0fd4ae7dc2a28368f3304144713
+  content_hash: sha256:f3b32cd18c22c59eb39f18d0d4654f9ed34c96f83bccbfe637e832742c2becb8
 - kind: project-relative
   target: codex
   value: .agents/skills/tech-stack/references/backend.md
@@ -9799,7 +9367,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:a8e35a29896a578bf5185958d975e847471a4cc7e9422bc3c048845cbca8bc77
+  content_hash: sha256:b723b5f5e8fa6e7715191f43bb57e40e9ca1b14eb9b37ee893a2efb3875d44de
 - kind: project-relative
   target: codex
   value: .agents/skills/tech-stack/references/frontend.md
@@ -9808,7 +9376,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:0036f48151f34a49f9c2b42a2fdd806cd523a61fbebbd4eeada855fe1558d5b3
+  content_hash: sha256:3ec1d0ab841ab27857b0023a0097d898ead7237b6770bd0f0a400ed51b3c0c80
 - kind: project-relative
   target: codex
   value: .agents/skills/tech-stack/references/repo-layout.md
@@ -9817,7 +9385,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:9db20214b302f906476900f979e1db4c632d533fcacd5a672bdf0490c13a1d41
+  content_hash: sha256:1ef4d4c24471edb7be328416fe1f79cc43b85b7230330c2a9ba9bf5b49e6bad9
 - kind: project-relative
   target: codex
   value: .agents/skills/test-stories
@@ -9943,7 +9511,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:33b8c24918a3ec5941b161d469e186ca690dc3e32ac54ae74ed61f7e3c16051f
+  content_hash: sha256:e68724a6cd597637d564f6242f56121de8349be0dbe925c84b06502ff8f0f501
 - kind: project-relative
   target: codex
   value: .agents/skills/tokio-patterns
@@ -10060,7 +9628,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:a377c2f14ead2677c3f1d050d346d066166bf3e13c4500b5ab2e93d3dd3ac2d3
+  content_hash: sha256:d3e0b68fda6c1ac465d9d923abedc5fde73773cde7394570a8d81e10ddb2f9ce
 - kind: project-relative
   target: codex
   value: .agents/skills/ui-design/references/agents-in-ui.md
@@ -10069,7 +9637,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:91acdd6a5453c305dcc74755382e4999f1e77851eb006f416feae22898971993
+  content_hash: sha256:af15b5a7903377c729bc5cb5b594383da95a96c2d0968cac03b79d23360d6ac3
 - kind: project-relative
   target: codex
   value: .agents/skills/ui-design/references/color-and-theming.md
@@ -10501,7 +10069,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:faa9325db3dc00e6010cc6cf9b4d01429baaf43dc321f0e70457fdf70d90e8eb
+  content_hash: sha256:70d88f6244a22d624dafcc94f19eeaf0fae2600c12a556992c41498d2b0fc2ee
 - kind: project-relative
   target: codex
   value: .agents/skills/write-stories
@@ -10550,32 +10118,8 @@ deployments:
 local_deployed_files:
 - .agents/skills/code-style
 - .agents/skills/code-style/SKILL.md
-- .agents/skills/codebase-memory
-- .agents/skills/codebase-memory/SKILL.md
 - .agents/skills/logging
 - .agents/skills/logging/SKILL.md
-- .agents/skills/product-spec
-- .agents/skills/product-spec/SKILL.md
-- .agents/skills/product-spec/references/agents-and-delegation.md
-- .agents/skills/product-spec/references/ai-and-internal-agents.md
-- .agents/skills/product-spec/references/assistant.md
-- .agents/skills/product-spec/references/auth-modes.md
-- .agents/skills/product-spec/references/design-and-references.md
-- .agents/skills/product-spec/references/domain-model.md
-- .agents/skills/product-spec/references/inbox-and-triage.md
-- .agents/skills/product-spec/references/integrations.md
-- .agents/skills/product-spec/references/issues-and-epics.md
-- .agents/skills/product-spec/references/linear-research.md
-- .agents/skills/product-spec/references/live-sync.md
-- .agents/skills/product-spec/references/loops.md
-- .agents/skills/product-spec/references/mcp-server.md
-- .agents/skills/product-spec/references/open-decisions.md
-- .agents/skills/product-spec/references/pages-wiki.md
-- .agents/skills/product-spec/references/releases.md
-- .agents/skills/product-spec/references/roadmap.md
-- .agents/skills/product-spec/references/scope-and-phasing.md
-- .agents/skills/product-spec/references/todos-acceptance-requests.md
-- .agents/skills/product-spec/references/workflows.md
 - .agents/skills/tech-stack
 - .agents/skills/tech-stack/SKILL.md
 - .agents/skills/tech-stack/references/backend.md
@@ -10605,32 +10149,8 @@ local_deployed_files:
 - .agents/skills/work-loop/SKILL.md
 - .claude/skills/code-style
 - .claude/skills/code-style/SKILL.md
-- .claude/skills/codebase-memory
-- .claude/skills/codebase-memory/SKILL.md
 - .claude/skills/logging
 - .claude/skills/logging/SKILL.md
-- .claude/skills/product-spec
-- .claude/skills/product-spec/SKILL.md
-- .claude/skills/product-spec/references/agents-and-delegation.md
-- .claude/skills/product-spec/references/ai-and-internal-agents.md
-- .claude/skills/product-spec/references/assistant.md
-- .claude/skills/product-spec/references/auth-modes.md
-- .claude/skills/product-spec/references/design-and-references.md
-- .claude/skills/product-spec/references/domain-model.md
-- .claude/skills/product-spec/references/inbox-and-triage.md
-- .claude/skills/product-spec/references/integrations.md
-- .claude/skills/product-spec/references/issues-and-epics.md
-- .claude/skills/product-spec/references/linear-research.md
-- .claude/skills/product-spec/references/live-sync.md
-- .claude/skills/product-spec/references/loops.md
-- .claude/skills/product-spec/references/mcp-server.md
-- .claude/skills/product-spec/references/open-decisions.md
-- .claude/skills/product-spec/references/pages-wiki.md
-- .claude/skills/product-spec/references/releases.md
-- .claude/skills/product-spec/references/roadmap.md
-- .claude/skills/product-spec/references/scope-and-phasing.md
-- .claude/skills/product-spec/references/todos-acceptance-requests.md
-- .claude/skills/product-spec/references/workflows.md
 - .claude/skills/tech-stack
 - .claude/skills/tech-stack/SKILL.md
 - .claude/skills/tech-stack/references/backend.md
@@ -10660,42 +10180,20 @@ local_deployed_files:
 - .claude/skills/work-loop/SKILL.md
 local_deployed_file_hashes:
   .agents/skills/code-style/SKILL.md: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
-  .agents/skills/codebase-memory/SKILL.md: sha256:8efe4aa10efa92b52148cce5840abac552b92e5dc3af567e5d167a5e33624db1
-  .agents/skills/logging/SKILL.md: sha256:60c9b1c60d3a344d6bad2d306824e28613f08102bdd371daf0d1cd2b9ce8a9e9
-  .agents/skills/product-spec/SKILL.md: sha256:be4f184732f7537929c8cd332175d36cb31a5f12304848f1d2079b0b9e668400
-  .agents/skills/product-spec/references/agents-and-delegation.md: sha256:6faa033fc824976b441e319f852c5bdc0122050d86cdfdd4d90d356766fa95c0
-  .agents/skills/product-spec/references/ai-and-internal-agents.md: sha256:af4b025f72b1e7878202bb512c6851edc90ca3f5ceb18323e4f2f392491d3916
-  .agents/skills/product-spec/references/assistant.md: sha256:106a3e1e9765db77b134a38a102abdd28d4d5f9fd1fe6a1050e3f3d5480d7918
-  .agents/skills/product-spec/references/auth-modes.md: sha256:5d8f9d9a11f872b55f15df33fa7a91b1ec3d2fb3dffe6ed29bae8de87d869fa1
-  .agents/skills/product-spec/references/design-and-references.md: sha256:cac074a1637f1cd14567f3e5a4e8d1d89aafe5b174ce22548b8581c269bf5a9f
-  .agents/skills/product-spec/references/domain-model.md: sha256:72541dc3408c177fdfb73d14e3fb4548c7728795fd75e4426dcf55a905e5b1a3
-  .agents/skills/product-spec/references/inbox-and-triage.md: sha256:31bac736e3c772ac8329a50dffbb0f54cdfea6d9eec7fe50a4f6b2b8b29e4fee
-  .agents/skills/product-spec/references/integrations.md: sha256:ce1164dcb6b700b3f596f0964f8903a5e5dfe8a41f0f02e4456bda11a7705684
-  .agents/skills/product-spec/references/issues-and-epics.md: sha256:d71aafa0fc2e1e9b56d703537192db2312b30e820d158a8db729882d0201b924
-  .agents/skills/product-spec/references/linear-research.md: sha256:bb6597b67691c8f2d8449958b4bd35b7fbdc33b9bd3ee3b20f4848228474a48e
-  .agents/skills/product-spec/references/live-sync.md: sha256:717d950b100da39362b665f8ed1089a994120faa3a96a6cf3526b28119819264
-  .agents/skills/product-spec/references/loops.md: sha256:d5e889da0778e1f418b3188dd9dd012c2cc76bede31095221056c84c189f5c54
-  .agents/skills/product-spec/references/mcp-server.md: sha256:d8366a9287d14702af37886e8d933810ae222c82a25d6c775956ef7fc41445e8
-  .agents/skills/product-spec/references/open-decisions.md: sha256:22ddf5cea03a26d5e71b16d3d3a20470077409f23b4f1e5e76e74159344aba60
-  .agents/skills/product-spec/references/pages-wiki.md: sha256:948371b78332f686762d967253ed27832baa45ad8965b3de8eec94523331d614
-  .agents/skills/product-spec/references/releases.md: sha256:aadd36b149801d1616073e13933aeee8e664efa9316a795c4fc02d9d2a8bd3e3
-  .agents/skills/product-spec/references/roadmap.md: sha256:aca926bed91bb1108b7f937d3d79e19b594930d2d6ba812efa863c7a8ac16b64
-  .agents/skills/product-spec/references/scope-and-phasing.md: sha256:05682be9740cd8ae4eb6434706bcdaf9fe7394929c0a41673d6f0dc5223824b0
-  .agents/skills/product-spec/references/todos-acceptance-requests.md: sha256:4e76d151b22bce7083477651dcfe47f8a2f45856e158bef65598c8fdf9cf97fc
-  .agents/skills/product-spec/references/workflows.md: sha256:ee221fe879dba8f47de0f2521f0af3ce9378f7854e5b7bf1e61c5388d0b47c35
-  .agents/skills/tech-stack/SKILL.md: sha256:16645d89d8ca53ea210219aae297f6eb58a1a0fd4ae7dc2a28368f3304144713
-  .agents/skills/tech-stack/references/backend.md: sha256:a8e35a29896a578bf5185958d975e847471a4cc7e9422bc3c048845cbca8bc77
-  .agents/skills/tech-stack/references/frontend.md: sha256:0036f48151f34a49f9c2b42a2fdd806cd523a61fbebbd4eeada855fe1558d5b3
-  .agents/skills/tech-stack/references/repo-layout.md: sha256:9db20214b302f906476900f979e1db4c632d533fcacd5a672bdf0490c13a1d41
-  .agents/skills/testing/SKILL.md: sha256:33b8c24918a3ec5941b161d469e186ca690dc3e32ac54ae74ed61f7e3c16051f
+  .agents/skills/logging/SKILL.md: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
+  .agents/skills/tech-stack/SKILL.md: sha256:f3b32cd18c22c59eb39f18d0d4654f9ed34c96f83bccbfe637e832742c2becb8
+  .agents/skills/tech-stack/references/backend.md: sha256:b723b5f5e8fa6e7715191f43bb57e40e9ca1b14eb9b37ee893a2efb3875d44de
+  .agents/skills/tech-stack/references/frontend.md: sha256:3ec1d0ab841ab27857b0023a0097d898ead7237b6770bd0f0a400ed51b3c0c80
+  .agents/skills/tech-stack/references/repo-layout.md: sha256:1ef4d4c24471edb7be328416fe1f79cc43b85b7230330c2a9ba9bf5b49e6bad9
+  .agents/skills/testing/SKILL.md: sha256:e68724a6cd597637d564f6242f56121de8349be0dbe925c84b06502ff8f0f501
   .agents/skills/ui-components/SKILL.md: sha256:c501ad135388e890c54dde331fa146e114f370b5252005023a20faab4ba5f640
   .agents/skills/ui-components/references/build-ourselves.md: sha256:1a0dedfdc300ae16e68d23bc9453e9f34beec9554547f49dc32a282b76cfd43e
   .agents/skills/ui-components/references/install-plan.md: sha256:403095b4aa682cbf2816b8d6002caf56ed39f75136cf836ba95cc15c016ea221
   .agents/skills/ui-components/references/pages.md: sha256:e15e833dcf83c7dd1666b70559306409c883178813efc4fcc1c63c763134b84b
   .agents/skills/ui-components/references/porting.md: sha256:6d853e8e2ee179e7c0daf017e84a8d11548f01acc333ec8d292b2d3a80ad9b24
   .agents/skills/ui-components/references/shared-foundations.md: sha256:ca889e80bbef8ec34c8cb57b9d3133a49cf88c047f746c0a4b5769563c7e08a9
-  .agents/skills/ui-design/SKILL.md: sha256:a377c2f14ead2677c3f1d050d346d066166bf3e13c4500b5ab2e93d3dd3ac2d3
-  .agents/skills/ui-design/references/agents-in-ui.md: sha256:91acdd6a5453c305dcc74755382e4999f1e77851eb006f416feae22898971993
+  .agents/skills/ui-design/SKILL.md: sha256:d3e0b68fda6c1ac465d9d923abedc5fde73773cde7394570a8d81e10ddb2f9ce
+  .agents/skills/ui-design/references/agents-in-ui.md: sha256:af15b5a7903377c729bc5cb5b594383da95a96c2d0968cac03b79d23360d6ac3
   .agents/skills/ui-design/references/color-and-theming.md: sha256:d2a375ac854a4d0b805aad9e468f7bc2682c9d1fe91daed0df91bbbffac55505
   .agents/skills/ui-design/references/detail-pages.md: sha256:fac30ae1c2f8dc1c68655715507130def9ee529a6411e1a9ee28b12aee54824c
   .agents/skills/ui-design/references/icons-and-motion.md: sha256:59a9b1fc11e7b84197126438557757977cab380095c8e0fa887328e45581ecf4
@@ -10704,44 +10202,22 @@ local_deployed_file_hashes:
   .agents/skills/ui-design/references/layout.md: sha256:8f2ca0f06c5e66acd291cd5a002b8d068e1306e69bb6d1c32cac6c42adb7dcc7
   .agents/skills/ui-design/references/principles.md: sha256:aa9cfcd51eba6f69476c7e6c341a3ade3099d9cf16611c90ffbe156d88aaea8a
   .agents/skills/ui-design/references/typography-space-elevation.md: sha256:e2beea01e6e76b73bd7dcbcce3b397e20360ec12bcb1802aef0aaee70b9da7ec
-  .agents/skills/work-loop/SKILL.md: sha256:faa9325db3dc00e6010cc6cf9b4d01429baaf43dc321f0e70457fdf70d90e8eb
+  .agents/skills/work-loop/SKILL.md: sha256:70d88f6244a22d624dafcc94f19eeaf0fae2600c12a556992c41498d2b0fc2ee
   .claude/skills/code-style/SKILL.md: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
-  .claude/skills/codebase-memory/SKILL.md: sha256:8efe4aa10efa92b52148cce5840abac552b92e5dc3af567e5d167a5e33624db1
-  .claude/skills/logging/SKILL.md: sha256:60c9b1c60d3a344d6bad2d306824e28613f08102bdd371daf0d1cd2b9ce8a9e9
-  .claude/skills/product-spec/SKILL.md: sha256:be4f184732f7537929c8cd332175d36cb31a5f12304848f1d2079b0b9e668400
-  .claude/skills/product-spec/references/agents-and-delegation.md: sha256:6faa033fc824976b441e319f852c5bdc0122050d86cdfdd4d90d356766fa95c0
-  .claude/skills/product-spec/references/ai-and-internal-agents.md: sha256:af4b025f72b1e7878202bb512c6851edc90ca3f5ceb18323e4f2f392491d3916
-  .claude/skills/product-spec/references/assistant.md: sha256:106a3e1e9765db77b134a38a102abdd28d4d5f9fd1fe6a1050e3f3d5480d7918
-  .claude/skills/product-spec/references/auth-modes.md: sha256:5d8f9d9a11f872b55f15df33fa7a91b1ec3d2fb3dffe6ed29bae8de87d869fa1
-  .claude/skills/product-spec/references/design-and-references.md: sha256:cac074a1637f1cd14567f3e5a4e8d1d89aafe5b174ce22548b8581c269bf5a9f
-  .claude/skills/product-spec/references/domain-model.md: sha256:72541dc3408c177fdfb73d14e3fb4548c7728795fd75e4426dcf55a905e5b1a3
-  .claude/skills/product-spec/references/inbox-and-triage.md: sha256:31bac736e3c772ac8329a50dffbb0f54cdfea6d9eec7fe50a4f6b2b8b29e4fee
-  .claude/skills/product-spec/references/integrations.md: sha256:ce1164dcb6b700b3f596f0964f8903a5e5dfe8a41f0f02e4456bda11a7705684
-  .claude/skills/product-spec/references/issues-and-epics.md: sha256:d71aafa0fc2e1e9b56d703537192db2312b30e820d158a8db729882d0201b924
-  .claude/skills/product-spec/references/linear-research.md: sha256:bb6597b67691c8f2d8449958b4bd35b7fbdc33b9bd3ee3b20f4848228474a48e
-  .claude/skills/product-spec/references/live-sync.md: sha256:717d950b100da39362b665f8ed1089a994120faa3a96a6cf3526b28119819264
-  .claude/skills/product-spec/references/loops.md: sha256:d5e889da0778e1f418b3188dd9dd012c2cc76bede31095221056c84c189f5c54
-  .claude/skills/product-spec/references/mcp-server.md: sha256:d8366a9287d14702af37886e8d933810ae222c82a25d6c775956ef7fc41445e8
-  .claude/skills/product-spec/references/open-decisions.md: sha256:22ddf5cea03a26d5e71b16d3d3a20470077409f23b4f1e5e76e74159344aba60
-  .claude/skills/product-spec/references/pages-wiki.md: sha256:948371b78332f686762d967253ed27832baa45ad8965b3de8eec94523331d614
-  .claude/skills/product-spec/references/releases.md: sha256:aadd36b149801d1616073e13933aeee8e664efa9316a795c4fc02d9d2a8bd3e3
-  .claude/skills/product-spec/references/roadmap.md: sha256:aca926bed91bb1108b7f937d3d79e19b594930d2d6ba812efa863c7a8ac16b64
-  .claude/skills/product-spec/references/scope-and-phasing.md: sha256:05682be9740cd8ae4eb6434706bcdaf9fe7394929c0a41673d6f0dc5223824b0
-  .claude/skills/product-spec/references/todos-acceptance-requests.md: sha256:4e76d151b22bce7083477651dcfe47f8a2f45856e158bef65598c8fdf9cf97fc
-  .claude/skills/product-spec/references/workflows.md: sha256:ee221fe879dba8f47de0f2521f0af3ce9378f7854e5b7bf1e61c5388d0b47c35
-  .claude/skills/tech-stack/SKILL.md: sha256:16645d89d8ca53ea210219aae297f6eb58a1a0fd4ae7dc2a28368f3304144713
-  .claude/skills/tech-stack/references/backend.md: sha256:a8e35a29896a578bf5185958d975e847471a4cc7e9422bc3c048845cbca8bc77
-  .claude/skills/tech-stack/references/frontend.md: sha256:0036f48151f34a49f9c2b42a2fdd806cd523a61fbebbd4eeada855fe1558d5b3
-  .claude/skills/tech-stack/references/repo-layout.md: sha256:9db20214b302f906476900f979e1db4c632d533fcacd5a672bdf0490c13a1d41
-  .claude/skills/testing/SKILL.md: sha256:33b8c24918a3ec5941b161d469e186ca690dc3e32ac54ae74ed61f7e3c16051f
+  .claude/skills/logging/SKILL.md: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
+  .claude/skills/tech-stack/SKILL.md: sha256:f3b32cd18c22c59eb39f18d0d4654f9ed34c96f83bccbfe637e832742c2becb8
+  .claude/skills/tech-stack/references/backend.md: sha256:b723b5f5e8fa6e7715191f43bb57e40e9ca1b14eb9b37ee893a2efb3875d44de
+  .claude/skills/tech-stack/references/frontend.md: sha256:3ec1d0ab841ab27857b0023a0097d898ead7237b6770bd0f0a400ed51b3c0c80
+  .claude/skills/tech-stack/references/repo-layout.md: sha256:1ef4d4c24471edb7be328416fe1f79cc43b85b7230330c2a9ba9bf5b49e6bad9
+  .claude/skills/testing/SKILL.md: sha256:e68724a6cd597637d564f6242f56121de8349be0dbe925c84b06502ff8f0f501
   .claude/skills/ui-components/SKILL.md: sha256:c501ad135388e890c54dde331fa146e114f370b5252005023a20faab4ba5f640
   .claude/skills/ui-components/references/build-ourselves.md: sha256:1a0dedfdc300ae16e68d23bc9453e9f34beec9554547f49dc32a282b76cfd43e
   .claude/skills/ui-components/references/install-plan.md: sha256:403095b4aa682cbf2816b8d6002caf56ed39f75136cf836ba95cc15c016ea221
   .claude/skills/ui-components/references/pages.md: sha256:e15e833dcf83c7dd1666b70559306409c883178813efc4fcc1c63c763134b84b
   .claude/skills/ui-components/references/porting.md: sha256:6d853e8e2ee179e7c0daf017e84a8d11548f01acc333ec8d292b2d3a80ad9b24
   .claude/skills/ui-components/references/shared-foundations.md: sha256:ca889e80bbef8ec34c8cb57b9d3133a49cf88c047f746c0a4b5769563c7e08a9
-  .claude/skills/ui-design/SKILL.md: sha256:a377c2f14ead2677c3f1d050d346d066166bf3e13c4500b5ab2e93d3dd3ac2d3
-  .claude/skills/ui-design/references/agents-in-ui.md: sha256:91acdd6a5453c305dcc74755382e4999f1e77851eb006f416feae22898971993
+  .claude/skills/ui-design/SKILL.md: sha256:d3e0b68fda6c1ac465d9d923abedc5fde73773cde7394570a8d81e10ddb2f9ce
+  .claude/skills/ui-design/references/agents-in-ui.md: sha256:af15b5a7903377c729bc5cb5b594383da95a96c2d0968cac03b79d23360d6ac3
   .claude/skills/ui-design/references/color-and-theming.md: sha256:d2a375ac854a4d0b805aad9e468f7bc2682c9d1fe91daed0df91bbbffac55505
   .claude/skills/ui-design/references/detail-pages.md: sha256:fac30ae1c2f8dc1c68655715507130def9ee529a6411e1a9ee28b12aee54824c
   .claude/skills/ui-design/references/icons-and-motion.md: sha256:59a9b1fc11e7b84197126438557757977cab380095c8e0fa887328e45581ecf4
@@ -10750,4 +10226,4 @@ local_deployed_file_hashes:
   .claude/skills/ui-design/references/layout.md: sha256:8f2ca0f06c5e66acd291cd5a002b8d068e1306e69bb6d1c32cac6c42adb7dcc7
   .claude/skills/ui-design/references/principles.md: sha256:aa9cfcd51eba6f69476c7e6c341a3ade3099d9cf16611c90ffbe156d88aaea8a
   .claude/skills/ui-design/references/typography-space-elevation.md: sha256:e2beea01e6e76b73bd7dcbcce3b397e20360ec12bcb1802aef0aaee70b9da7ec
-  .claude/skills/work-loop/SKILL.md: sha256:faa9325db3dc00e6010cc6cf9b4d01429baaf43dc321f0e70457fdf70d90e8eb
+  .claude/skills/work-loop/SKILL.md: sha256:70d88f6244a22d624dafcc94f19eeaf0fae2600c12a556992c41498d2b0fc2ee

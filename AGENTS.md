@@ -6,7 +6,7 @@ React SPA. Postgres is the only database. It runs self-hosted (no-auth or Clerk)
 denrei.dev (Clerk), with the same features in both.
 
 **Before any code change, load `karpathy-guidelines` and `code-style`, and follow `work-loop` for
-every task.** `product-spec` says how a feature behaves, `tech-stack` what it is built with and
+every task.** `docs/spec/` (start at its README) says how a feature behaves, `tech-stack` what it is built with and
 where it goes, `ui-design` and `ui-components` how the UI looks and which component to use. The
 Laravel Rust skills (`writing-laravel-rust-apps` and siblings) say how the framework does it;
 its full docs ship in the crate's `docs/` directory.
@@ -56,7 +56,30 @@ them into `.apm/skills/`, then `just install-skills`.
 - **Do not commit, push or `bd dolt push` unless asked.**
 - No secrets in the repo, logs or tests: `.env` stays local; `.env.example` lists names only.
 - No `unwrap`/`expect` outside tests and startup; no blocking call on an async task.
-- US English. Descriptive names; ids are `<entity>_id`.
+- US STE English. Descriptive names; ids are `<entity>_id`.
+- Do not commit or push unless the user asks.
+- Search in this order and stop at the first hit: this repo, the standard library and existing dependencies, a popular maintained library, then new code.
+- A new dependency needs the user's approval. This is a hard stop. Propose it with the current version and the reason, then wait.
+- Write the simplest solution. Earn every line. Delete dead code.
+- Do not add guards or tests for rare edge cases that users never see.
+- Separate logical blocks with blank lines.
+- Put imports at the top of the file. Import inside functions when it the only way. Do not use wildcard imports.
+- Put numeric constants at the top of the file. Do not write magic numbers. Keep strings inline.
+- Use descriptive names.
+- Comment the business rule and the non-obvious why, so that a newcomer understands. Do not comment what the code already says. Give every CLI command a docstring.
+- Text from clients, webhooks and third-party APIs is hostile. Validate it, cap its length, and never trust it in logs or queries.
+- Change docs and skills only when a rule changes. Never use them to record findings or history.
+- In a legacy module that does not follow these rules, keep the local pattern unless the task is the refactor. When a wiki page and the code disagree, follow the code.
+
+## Code graph
+
+The `codebase-memory` MCP server answers questions about code structure: definitions, callers, call chains, subclasses and change impact. Its answers are smaller than the files that grep makes you read.
+
+- Install the `codebase-memory-mcp` binary once per machine with npm, PyPI, Homebrew or AUR: https://github.com/DeusData/codebase-memory-mcp.
+- Claude Code reads the server from `.mcp.json`. Other agents start it with the command `codebase-memory-mcp` and no arguments, over stdio.
+- Index the repository once with the `index_repository` tool and the absolute repository path. The watcher then keeps the graph current, with a delay of about 30 seconds after an edit.
+- Use the graph for "who calls", "what breaks" and "what extends" questions. Use grep for strings, settings and FastAPI routes: the graph does not find every route.
+
 
 ## Finishing
 
@@ -66,81 +89,8 @@ them into `.apm/skills/`, then `just install-skills`.
 3. File beads for remaining work; update the status of what was worked on.
 4. Hand off: changed files, what was verified, bead status, git commands left for the user.
 
-<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
-## Beads Issue Tracker
+## Beads
 
-This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
-
-### Quick Reference
-
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --claim  # Claim work
-bd close <id>         # Complete work
-```
-
-### Rules
-
-- Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
-- Run `bd prime` for detailed command reference and session close protocol
-- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
-
-**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
-
-## Agent Context Profiles
-
-The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
-
-- **Conservative (default)**: Use `bd` for task tracking. Do not run git commits, git pushes, or Dolt remote sync unless explicitly asked. At handoff, report changed files, validation, and suggested next commands.
-- **Minimal**: Keep tool instruction files as pointers to `bd prime`; use the same conservative git policy unless active instructions say otherwise.
-- **Team-maintainer**: Only when the repository explicitly opts in, agents may close beads, run quality gates, commit, and push as part of session close. A current "do not commit" or "do not push" instruction still wins.
-
-## Session Completion
-
-This protocol applies when ending a Beads implementation workflow. It is subordinate to explicit user, repository, and orchestrator instructions.
-
-1. **File issues for remaining work** - Create beads for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **Handle git/sync by active profile**:
-   ```bash
-   # Conservative/minimal/default: report status and proposed commands; wait for approval.
-   git status
-
-   # Team-maintainer opt-in only, unless current instructions forbid it:
-   git pull --rebase
-   git push
-   git status
-   ```
-5. **Hand off** - Summarize changes, validation, issue status, and any blocked sync/commit/push step
-
-**Critical rules:**
-- Explicit user or orchestrator instructions override this Beads block.
-- Do not commit or push without clear authority from the active profile or the current user request.
-- If a required sync or push is blocked, stop and report the exact command and error.
-<!-- END BEADS INTEGRATION -->
-
-<!-- BEGIN BEADS CODEX SETUP: generated by bd setup codex -->
-## Beads Issue Tracker
-
-Use Beads (`bd`) for durable task tracking in repositories that include it. Use the `beads` skill at `.agents/skills/beads/SKILL.md` (project install) or `~/.agents/skills/beads/SKILL.md` (global install) for Beads workflow guidance, then use the `bd` CLI for issue operations.
-
-### Quick Reference
-
-```bash
-bd ready                # Find available work
-bd show <id>            # View issue details
-bd update <id> --claim  # Claim work
-bd close <id>           # Complete work
-bd prime                # Refresh Beads context
-```
-
-### Rules
-
-- Use `bd` for all task tracking; do not create markdown TODO lists.
-- Run `bd prime` when Beads context is missing or stale. Codex 0.129.0+ can load Beads context automatically through native hooks; use `/hooks` to inspect or toggle them.
-- Keep persistent project memory in Beads via `bd remember`; do not create ad hoc memory files.
-
-**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
-<!-- END BEADS CODEX SETUP -->
+Track all work in `bd`: no markdown TODOs, no MEMORY.md, `bd remember` for decisions. Close a
+bead as soon as its work is done and recorded. The `bd prime` session hook injects the
+workflow; run it again if it is missing.
