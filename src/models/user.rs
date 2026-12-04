@@ -1,19 +1,22 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
+use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 #[model]
 #[derive(Authenticatable)]
 pub struct User {
-    pub id: u64,
+    pub id: Uuid,
     pub name: String,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
-    pub password: PasswordHash,
+    pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    pub external_id: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -33,5 +36,12 @@ impl UserFactory {
 
     pub fn unverified(self) -> Self {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
+    }
+}
+
+/// The framework's `Passwords::send_reset_link` needs this to address the reset email.
+impl From<&User> for Address {
+    fn from(user: &User) -> Self {
+        Address::new(&user.email).with_name(&user.name)
     }
 }

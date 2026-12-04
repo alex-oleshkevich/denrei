@@ -1,6 +1,13 @@
+use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, model};
 
+use crate::config::auth::Auth;
+use crate::config::clerk;
+use crate::console::Serve;
+use crate::http::handlers::spa;
+use crate::http::middleware::immutable_hashed_assets;
+use crate::mail::{Smtp, SmtpTransport};
 use crate::models::User;
 use crate::routes;
 
@@ -13,8 +20,30 @@ pub fn configure() -> ApplicationBuilder {
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
-        .with_routing(|routing, _| {
-            routing.web(routes::web::routes).api(routes::api::routes).health("/up");
+        .with_config(|config, env| {
+            clerk::require_keys(env);
+            config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
+        })
+        .with_services(|app| {
+            app.mail().extend("smtp", async |app, _mailer| {
+                Ok(SmtpTransport::connect(app.config().section::<Smtp>()))
+            });
+        })
+        .with_middleware(|middleware, _| {
+            middleware.append(immutable_hashed_assets);
+        })
+        .with_commands(|commands, _| {
+            commands.add::<Serve>();
+        })
+        .with_routing(|routing, config| {
+            // Routes are built later, outside a request, where the config can't be read; so pass it in.
+            let auth = Auth::clone(config.section::<Auth>());
+
+            routing.assets("app", spa::files());
+            routing
+                .web(move |route| routes::web::routes(route, &auth))
+                .api(routes::api::routes)
+                .health("/up");
         })
 }
 

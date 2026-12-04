@@ -43,6 +43,16 @@ migrate:
     cargo run --quiet -- migrate
 
 [group("server")]
+[doc("Server, queue worker and Vite with hot reload through `laravel dev`; open http://localhost:5173")]
+dev:
+    env PATH="$HOME/.laravel/bin:$PATH" APP_URL=http://localhost:5173 laravel dev
+
+[group("server")]
+[doc("Build the single release binary, with the UI embedded, into target/release/denrei")]
+release: ui-build
+    cargo build --release
+
+[group("server")]
 [doc("Run the server on :8040; arguments pass through as a console command, e.g. just run route:list")]
 run *args:
     cargo run -- "$@"
@@ -93,6 +103,16 @@ ui-install:
 [doc("Download the headless Chromium that story tests run in")]
 ui-browsers:
     pnpm --dir ui exec playwright install --only-shell chromium
+
+[group("ui")]
+[doc("Add npm packages at exact versions, e.g. just ui-dep @tanstack/react-query@5.108.4")]
+ui-dep +args:
+    pnpm --dir ui add --save-exact "$@"
+
+[group("ui")]
+[doc("Vite dev server alone on :5173, proxying /api to the server on :8040; it also regenerates the route tree")]
+ui-dev:
+    pnpm --dir ui dev
 
 [group("ui")]
 [doc("Build the UI into ui/dist")]

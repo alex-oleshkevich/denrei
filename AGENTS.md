@@ -54,9 +54,10 @@ them into `.apm/skills/`, then `just install-skills`.
 - **Over ~400 changed lines** (lockfiles and generated files aside): stop and say why before
   going further.
 - **Do not commit, push or `bd dolt push` unless asked.**
-- **No database change without a schema the user approved**: before any migration or model
-  change, propose the tables, columns, types, keys, indexes and constraints, then wait. A new
-  domain term goes into `GLOSSARY.md` first.
+- **No custom table without a schema the user approved**: before a migration or model change to
+  our own tables, propose the tables, columns, types, keys, indexes and constraints, then wait.
+  Tables and columns that ship with Laravel Rust need no approval. A new domain term goes into
+  `GLOSSARY.md` first.
 - No secrets in the repo, logs or tests: `.env` stays local; `.env.example` holds local defaults
   and the names of secrets, never a secret value.
 - No blocking call on an async task.

@@ -1,0 +1,31 @@
+use laravel::prelude::*;
+use serde::Serialize;
+
+use crate::http::handlers::sessions::UserView;
+use crate::http::handlers::workspaces::WorkspaceView;
+use crate::models::{User, WorkspaceMember};
+
+#[derive(Serialize)]
+pub struct Me {
+    #[serde(flatten)]
+    user: UserView,
+    workspaces: Vec<WorkspaceView>,
+}
+
+pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Me>> {
+    let memberships = WorkspaceMember::query()
+        .filter(WorkspaceMember::user_id.eq(user.id) & WorkspaceMember::removed_at.is_null())
+        .with(WorkspaceMember::workspace)
+        .order_by(WorkspaceMember::created_at.asc())
+        .get()
+        .await?;
+    let workspaces = memberships
+        .iter()
+        .map(|member| WorkspaceView::new(&member.workspace, member))
+        .collect();
+
+    Ok(Json(Me {
+        user: UserView::from(&user),
+        workspaces,
+    }))
+}
