@@ -7,7 +7,7 @@ use crate::config::clerk;
 use crate::console::Serve;
 use crate::http::handlers::spa;
 use crate::http::middleware::immutable_hashed_assets;
-use crate::mail::{Smtp, SmtpTransport};
+use crate::mail::{self, Smtp, SmtpTransport};
 use crate::models::User;
 use crate::routes;
 
@@ -22,11 +22,12 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_config(|config, env| {
             clerk::require_keys(env);
+            mail::require_keys(env);
             config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
         })
         .with_services(|app| {
             app.mail().extend("smtp", async |app, _mailer| {
-                Ok(SmtpTransport::connect(app.config().section::<Smtp>()))
+                SmtpTransport::connect(app.config().section::<Smtp>())
             });
         })
         .with_middleware(|middleware, _| {

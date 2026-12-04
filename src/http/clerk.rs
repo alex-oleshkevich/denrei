@@ -11,7 +11,6 @@ use serde::Deserialize;
 use crate::config::clerk::Clerk;
 use crate::models::User;
 
-const CLERK_API_URL: &str = "https://api.clerk.com/v1";
 const CLERK_TIMEOUT_SECONDS: i64 = 5;
 const JWKS_CACHE_KEY: &str = "clerk:jwks";
 // A rotated signing key is unknown for up to this long.
@@ -105,9 +104,10 @@ async fn verified_subject(token: &str, clerk: &Clerk, request_origin: &str) -> l
 
 async fn jwks(clerk: &Clerk) -> laravel::Result<JwkSet> {
     let secret_key = clerk.secret_key()?;
+    let api_url = clerk.api_url()?;
 
     cache::remember(JWKS_CACHE_KEY, JWKS_CACHE_MINUTES.minutes(), async || {
-        let response = client::get(format!("{CLERK_API_URL}/jwks"))
+        let response = client::get(format!("{api_url}/jwks"))
             .token(secret_key)
             .timeout(CLERK_TIMEOUT_SECONDS.seconds())
             .ensure_successful()
@@ -126,7 +126,8 @@ struct Profile {
 /// Reads the name and email from Clerk's Backend API, because the session token carries neither.
 async fn fetch_profile(subject: &str, clerk: &Clerk) -> laravel::Result<Profile> {
     let secret_key = clerk.secret_key()?;
-    let user: ClerkUser = client::get(format!("{CLERK_API_URL}/users/{subject}"))
+    let api_url = clerk.api_url()?;
+    let user: ClerkUser = client::get(format!("{api_url}/users/{subject}"))
         .token(secret_key)
         .timeout(CLERK_TIMEOUT_SECONDS.seconds())
         .ensure_successful()

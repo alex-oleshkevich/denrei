@@ -1,3 +1,3 @@
 mod smtp;
 
-pub use smtp::{Smtp, SmtpTransport};
+pub use smtp::{Smtp, SmtpTransport, require_keys};
