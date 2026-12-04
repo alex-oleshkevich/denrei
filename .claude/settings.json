@@ -44,6 +44,39 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-gate.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.beads-credential-key)",
+      "Edit(/Cargo.lock)",
+      "Edit(/ui/pnpm-lock.yaml)",
+      "Edit(/apm.lock.yaml)",
+      "Edit(/.claude/skills/**)",
+      "Edit(/.agents/skills/**)",
+      "Edit(/apm_modules/**)",
+      "Bash(cargo *)",
+      "Bash(pnpm *)",
+      "Bash(npx *)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(bd dolt push *)",
+      "Edit(/Cargo.toml)",
+      "Edit(/ui/package.json)"
     ]
   }
 }
