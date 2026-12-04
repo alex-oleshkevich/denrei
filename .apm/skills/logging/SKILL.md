@@ -1,29 +1,56 @@
 ---
 name: logging
-description: How Denrei logs and traces with tracing and OpenTelemetry. Wide events, levels, which fields every line carries, what must never be logged. Use when adding or changing a log line, a handler, a job, a retry loop or an integration call, and when deciding a log level.
+description: How Denrei logs and traces: structured events and spans with tracing, JSON in production, OpenTelemetry. Event messages, field names, span context, errors, levels, what must never be logged. Use when adding or changing a log line, a span, a handler, a job, a retry loop or an integration call, and when deciding a log level.
 ---
 
 # Logging
 
-Logs answer "what did Denrei just do, for whom, to what, and how did it end". The framework
-already emits a span per request, query, job, cache lookup and outbound call; we add the domain
-facts, not duplicates of those.
+Logs are structured data, not prose: every line is an event with a fixed message and typed
+fields, nested in spans that carry the context. An aggregator must be able to answer "every
+failed delivery for installation 42" with one field query, never a regex over text.
 
-## Wide events
+Laravel Rust already runs each request, command, job and scheduled task in a span (request id,
+method, route, job name and attempt), logs every 5xx with its cause chain, and writes the
+request summary line. We add the domain facts. Framework docs: `logging.md`, `tracing.md`,
+`context.md`.
 
-One event per meaningful outcome, with everything about it in fields:
+## Events
 
 ```rust
 // src/http/handlers/issues.rs
-info!(workspace_id = %workspace.workspace_id, issue_id = %issue.issue_id, status = ?issue.status, "issue moved");
-warn!(installation_id = %installation_id, attempt, error = format!("{error:#}"), "webhook delivery failed");
+info!(issue_id = %issue.issue_id, from = ?previous, to = ?issue.status, "issue moved");
+warn!(installation_id = %installation_id, attempt, error = %format_args!("{error:#}"), "webhook delivery failed");
 ```
 
-- The message is a short lowercase event (`issue moved`); facts go in fields.
-- Ids are named `<entity>_id`, as in the code.
-- Every line inside a request or job carries `workspace_id` when one exists.
-- Errors: `error = format!("{error:#}")`, the whole chain on one line.
-- Text from outside (titles, webhook bodies, agent output) goes in a `?` field, which escapes it.
+- **The message is a constant**: a short lowercase past-tense event (`issue moved`,
+  `webhook delivery failed`). Values never go into the message string; they go in fields, so
+  every occurrence groups under one message.
+- **Fields are a schema.** snake_case; ids are `<entity>_id` as in the code; units in the name
+  (`duration_ms`, `size_bytes`, `count`); one name means one thing everywhere.
+- **Field values keep their type**: numbers, bools and strings bare; `%` for `Display` (ids,
+  timestamps); `?` for `Debug` (enums, outside text, which `?` escapes).
+- No `println!`/`eprintln!`/`dbg!`: they bypass levels, spans and the JSON format.
+
+## Context lives in spans
+
+Set a fact once where it becomes known; every event below inherits it.
+
+- **Tenancy**: the workspace middleware calls `laravel::context::add("workspace_id", ..)` once;
+  every later line in that request or job carries it. Do not repeat `workspace_id` on events.
+- **A unit of work** (an integration call, a sync fan-out, an agent run step) gets
+  `#[tracing::instrument(skip_all, fields(installation_id = %installation_id))]`. Always
+  `skip_all`, then name the fields: arguments may hold secrets or content.
+- **A value known only later** (a created id, a result count): declare it
+  `fields(issue_id = tracing::field::Empty)` and fill it with `Span::current().record(..)`.
+- Spawn with `laravel::task::spawn`, which carries the context and the span; `tokio::spawn`
+  drops both (and Laravel helpers panic inside it).
+
+## Errors
+
+- A handler returns the error; the framework logs every 5xx once, with its chain. Logging it
+  as well writes it twice. 4xx are expected outcomes, not log lines.
+- Log an error only where it is handled and not returned (a retry, a fallback, a swallowed
+  failure): `error = %format_args!("{error:#}")` keeps the whole chain on one line.
 
 ## Levels
 
@@ -37,8 +64,14 @@ warn!(installation_id = %installation_id, attempt, error = format!("{error:#}"),
 
 A retry loop logs the failure once at `warn`, each attempt at `debug`, the recovery at `info`.
 
+## Output
+
+`LOG_FORMAT=json` in production and in the self-hosted image (one object per line; fields,
+spans and context as keys; `trace_id`/`span_id` when OpenTelemetry is on). `text` locally.
+Tune noise with targets, not by deleting events: `LOG_LEVEL=info,app=debug,sqlx=warn`.
+
 ## Never logged
 
 Tokens, JWTs, cookies, API keys, webhook secrets, passwords, and the content of issues, pages or
-agent transcripts. A type that holds a secret gets a `Debug` impl that prints a label, and a test
-that formats it and checks the secret is absent.
+agent transcripts: log ids and sizes instead. A type that holds a secret gets a `Debug` impl
+that prints a label, and a test that formats it and checks the secret is absent.
