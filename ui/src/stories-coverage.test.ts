@@ -1,0 +1,65 @@
+import { expect, test } from "vitest"
+
+// Guard: every component of the UI layers has a story in its own folder, so pages and Storybook cannot drift apart.
+// In `components/ui` each primitive file has a sibling `<file>.stories.tsx`. Above it, every PascalCase export of a
+// `.tsx` file must be imported by a `*.stories.tsx` in the same folder.
+
+const files = import.meta.glob<string>(["./**/*.tsx", "!./**/*.test.tsx"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+})
+
+const LAYERS = ["components/app/", "containers/", "layouts/", "overlays/", "features/"]
+
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"))
+const isStory = (path: string) => path.endsWith(".stories.tsx")
+
+/** PascalCase `export const|function|class` names: the components a file exports. */
+function components(source: string): string[] {
+    return [...source.matchAll(/^export (?:const|function|class) ([A-Z][A-Za-z0-9]*)\b/gm)]
+        .map((m) => m[1] as string)
+        .filter((name) => /[a-z]/.test(name))
+}
+
+/** Names imported by a module, including `{ A as B }` (A) and default imports. */
+function importedNames(source: string): string[] {
+    return [...source.matchAll(/import\s+(?:type\s+)?([^;]*?)\s+from\s+["'][^"']+["']/g)].flatMap((m) =>
+        (m[1] as string)
+            .replace(/[{}]/g, ",")
+            .split(",")
+            .map(
+                (part) =>
+                    part
+                        .trim()
+                        .replace(/^type\s+/, "")
+                        .split(/\s+as\s+/)[0]
+                        ?.trim() ?? "",
+            )
+            .filter(Boolean),
+    )
+}
+
+test("every primitive in components/ui has a story file", () => {
+    const missing = Object.keys(files)
+        .filter((path) => path.startsWith("./components/ui/") && !isStory(path))
+        .filter((path) => !(path.replace(/\.tsx$/, ".stories.tsx") in files))
+    expect(missing, "add <name>.stories.tsx next to the primitive").toEqual([])
+})
+
+test("every exported component above components/ui has a story in its folder", () => {
+    const covered = new Map<string, Set<string>>()
+    for (const [path, source] of Object.entries(files)) {
+        if (!isStory(path)) continue
+        const set = covered.get(folderOf(path)) ?? new Set<string>()
+        for (const name of importedNames(source)) set.add(name)
+        covered.set(folderOf(path), set)
+    }
+    const missing: string[] = []
+    for (const [path, source] of Object.entries(files)) {
+        if (isStory(path) || !LAYERS.some((layer) => path.startsWith(`./${layer}`))) continue
+        const inFolder = covered.get(folderOf(path)) ?? new Set<string>()
+        for (const name of components(source)) if (!inFolder.has(name)) missing.push(`${path}: ${name}`)
+    }
+    expect(missing, "add a story next to the component that renders it").toEqual([])
+})
