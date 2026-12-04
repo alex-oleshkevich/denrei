@@ -7,7 +7,7 @@ const meta = preview.meta({ component: Label })
 
 export const WithInput = meta.story({
     render: () => (
-        <div className="flex max-w-narrow flex-col gap-2">
+        <div className="flex max-w-md flex-col gap-2">
             <Label htmlFor="title">Title</Label>
             <Input id="title" />
         </div>

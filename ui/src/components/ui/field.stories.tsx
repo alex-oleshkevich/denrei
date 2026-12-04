@@ -8,7 +8,7 @@ const meta = preview.meta({ component: Field })
 
 export const SignInForm = meta.story({
     render: () => (
-        <form className="max-w-narrow">
+        <form className="max-w-md">
             <FieldGroup>
                 <Field>
                     <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -33,7 +33,7 @@ export const SignInForm = meta.story({
 
 export const WithError = meta.story({
     render: () => (
-        <FieldGroup className="max-w-narrow">
+        <FieldGroup className="max-w-md">
             <Field data-invalid="true">
                 <FieldLabel htmlFor="slug">Workspace URL</FieldLabel>
                 <Input id="slug" defaultValue="acme" aria-invalid="true" aria-describedby="slug-error" />
@@ -49,7 +49,7 @@ export const WithError = meta.story({
 /** The label sits beside the control once the group is wide enough, and above it on a narrow panel. */
 export const Responsive = meta.story({
     render: () => (
-        <FieldGroup className="max-w-doc">
+        <FieldGroup className="max-w-xl">
             <Field orientation="responsive">
                 <FieldLabel htmlFor="name">Workspace name</FieldLabel>
                 <Input id="name" defaultValue="Acme Inc" />

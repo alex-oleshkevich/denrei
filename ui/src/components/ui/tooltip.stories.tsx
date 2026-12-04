@@ -31,7 +31,7 @@ export const Default = meta.story({
 /** Rendered open, for visual review. */
 export const Open = meta.story({
     render: (args) => (
-        <div className="p-header">
+        <div className="p-4">
             <Tooltip open>
                 <TooltipTrigger render={<Button variant="outline" />}>Hover me</TooltipTrigger>
                 <TooltipContent {...args} />

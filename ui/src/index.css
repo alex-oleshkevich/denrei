@@ -52,7 +52,7 @@
     --radius-lg: 8px;
 
     /*
-     * Typography: ONE semantic scale, named by role (docs/ui/design/typography-space-elevation.md), every size
+     * Typography: ONE semantic scale, named by role (docs/ui/design/typography-space-elevation.md §4), every size
      * derived from --font-base (14px, set on :root), so one variable rescales the whole UI.
      * Tailwind's default text-xs...9xl are removed; the installed components' text-xs / text-sm / text-base map onto
      * the scale. No arbitrary text-[...] sizes in our code: src/theme/typography.test.ts fails on them. New names must
@@ -102,24 +102,15 @@
     --panel: var(--level-0);
     --band: var(--level-2);
     --card-surface: var(--level-0);
-    --card-ring:
-        0 0 0 1px color-mix(in oklch, var(--fg-primary) 9%, transparent),
-        0 1px 2px color-mix(in oklch, var(--fg-primary) 6%, transparent);
+    /* The button's hover tint reads these two by their shadcn names (var(--secondary), var(--foreground)). */
+    --secondary: var(--level-2);
+    --foreground: var(--fg-primary);
 }
 .dark {
     --frame: var(--level-0);
     --panel: var(--level-1);
     --band: var(--level-3);
     --card-surface: var(--level-2);
-    --card-ring: 0 0.5px 1px 1px color-mix(in oklch, var(--level-0) 60%, transparent);
-}
-
-/* Floating surfaces (menus, sheets) sit on --popover, which equals --band in dark mode.
-   Re-derive the band there as a translucent foreground tint so hover/selected rows stay visible on any surface. */
-[data-slot="dropdown-menu-content"],
-[data-slot="dropdown-menu-sub-content"],
-[data-slot="sheet-content"] {
-    --band: color-mix(in oklch, var(--fg-primary) 8%, transparent);
 }
 
 /* Tiny scrollbars (Linear-like): thin translucent thumb, no track, brighter on hover. Firefox uses the standard

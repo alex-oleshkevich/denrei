@@ -13,4 +13,4 @@ Original sections: §4. Section numbers (§) keep the original numbering. The le
 7. **Environment reach**, PR/CI cards, readiness and train views.
 8. **Live-sync layer** (WS → TanStack DB collections).
 
-Everything else is installed and restyled.
+Everything else is installed and themed through CSS variables, never edited.

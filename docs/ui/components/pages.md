@@ -28,7 +28,7 @@ Original sections: §3. Section numbers (§) keep the original numbering. The le
 ### 3.3 My issues · Project issues (list) · Saved views
 | Need | Source |
 |---|---|
-| Virtualized grouped list with sticky group headers | T `data-table` (TanStack Table + Virtual) restyled to rows. Grouping rows ★ on top |
+| Virtualized grouped list with sticky group headers | T `data-table` (TanStack Table + Virtual) with rows themed through CSS variables. Grouping rows ★ on top |
 | Filter chips (field / operator / value, AND/OR, URL-synced) | **R `filters`** (Linear-style chips) or T filter builder. **Pick: R `filters`**; T's URL sync pattern is borrowed into TanStack Router search params |
 | Display options popover (group, sub-group, order, properties) | ★ build from S `popover`, `select`, `switch`, `toggle-group` |
 | Multi-select + floating bulk bar (`X`, Esc clears) | D `action-bar` (alt Dr `bulk-action-bar`). **Pick: D** |

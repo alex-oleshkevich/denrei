@@ -14,15 +14,16 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined)
 
 const COLOR_SCHEME_QUERY = "(prefers-color-scheme: dark)"
+const STORAGE_KEY = "denrei-theme"
 const CHOICES: readonly ThemeChoice[] = ["light", "dark", "system"]
 
 function systemMode(): ThemeMode {
     return window.matchMedia(COLOR_SCHEME_QUERY).matches ? "dark" : "light"
 }
 
-function readChoice(storageKey: string, fallback: ThemeChoice): ThemeChoice {
+function readChoice(fallback: ThemeChoice): ThemeChoice {
     try {
-        const stored = localStorage.getItem(storageKey)
+        const stored = localStorage.getItem(STORAGE_KEY)
         return CHOICES.find((choice) => choice === stored) ?? fallback
     } catch {
         // Storage is unavailable (private mode, blocked cookies): use the default.
@@ -30,15 +31,14 @@ function readChoice(storageKey: string, fallback: ThemeChoice): ThemeChoice {
     }
 }
 
-export type ThemeProviderProps = {
+type ThemeProviderProps = {
     children: ReactNode
     defaultTheme?: ThemeChoice
-    storageKey?: string
 }
 
-/** Generates the theme tokens for the chosen mode and writes them onto <html>, with the `light`/`dark` class. */
-export function ThemeProvider({ children, defaultTheme = "system", storageKey = "denrei-theme" }: ThemeProviderProps) {
-    const [theme, setThemeState] = useState<ThemeChoice>(() => readChoice(storageKey, defaultTheme))
+/** Generates the theme tokens for the chosen mode and writes them onto <html>, with the `dark` class. */
+export function ThemeProvider({ children, defaultTheme = "system" }: ThemeProviderProps) {
+    const [theme, setThemeState] = useState<ThemeChoice>(() => readChoice(defaultTheme))
     const [system, setSystem] = useState<ThemeMode>(systemMode)
 
     useEffect(() => {
@@ -56,7 +56,6 @@ export function ThemeProvider({ children, defaultTheme = "system", storageKey = 
         const root = document.documentElement
         for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value)
         root.classList.toggle("dark", resolvedTheme === "dark")
-        root.classList.toggle("light", resolvedTheme === "light")
         root.style.colorScheme = resolvedTheme
     }, [vars, resolvedTheme])
 
@@ -66,14 +65,14 @@ export function ThemeProvider({ children, defaultTheme = "system", storageKey = 
             resolvedTheme,
             setTheme: (next) => {
                 try {
-                    localStorage.setItem(storageKey, next)
+                    localStorage.setItem(STORAGE_KEY, next)
                 } catch {
                     // Storage is unavailable: the choice lasts for this page load only.
                 }
                 setThemeState(next)
             },
         }),
-        [theme, resolvedTheme, storageKey],
+        [theme, resolvedTheme],
     )
     return <ThemeContext value={value}>{children}</ThemeContext>
 }

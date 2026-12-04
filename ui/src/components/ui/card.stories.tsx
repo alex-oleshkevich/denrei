@@ -6,7 +6,7 @@ const meta = preview.meta({ component: Card })
 
 export const Default = meta.story({
     render: () => (
-        <Card className="max-w-narrow">
+        <Card className="max-w-md">
             <CardHeader>
                 <CardTitle>Workspace</CardTitle>
                 <CardDescription>The name and URL your team sees.</CardDescription>
@@ -24,7 +24,7 @@ export const Default = meta.story({
 
 export const LongContent = meta.story({
     render: () => (
-        <Card className="max-w-narrow">
+        <Card className="max-w-md">
             <CardHeader>
                 <CardTitle>A very long card title that wraps onto a second line when the panel is narrow</CardTitle>
                 <CardDescription>

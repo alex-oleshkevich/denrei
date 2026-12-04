@@ -1,17 +1,19 @@
 import { describe, expect, test } from "vitest"
 import { FONT_SIZE_TOKENS } from "@/lib/utils"
 import css from "../index.css?raw"
+import { isShadcnFile } from "./shadcn-files"
 
 /**
- * Typography guard: every font size comes from the semantic scale in index.css (text-meta, text-ui, text-body, …).
+ * Typography guard: every font size comes from the semantic scale in index.css (text-meta, text-ui, text-heading).
  * Fails on arbitrary sizes (`text-[13px]`, `text-[0.8rem]`), Tailwind's removed default sizes (`text-sm`, `text-xl`, …)
- * and inline `fontSize` styles, and keeps cn()'s merge config in sync with the CSS tokens.
+ * and inline `fontSize` styles, and keeps cn()'s merge config in sync with the CSS tokens. Installed shadcn files are skipped.
  */
-const sources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}"], {
+const allSources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}"], {
     query: "?raw",
     import: "default",
     eager: true,
 })
+const sources = Object.entries(allSources).filter(([file]) => !isShadcnFile(file))
 
 const FORBIDDEN = [
     // arbitrary font sizes: text-[13px], text-[0.8rem], text-[0.9em], text-[length:…]
@@ -20,17 +22,19 @@ const FORBIDDEN = [
     // Tailwind's default sizes, removed in index.css
     /(?<![\w-])text-(?:xs|sm|base|lg|xl|[2-9]xl)(?![\w-])/,
 ]
+/** Installed shadcn components keep their own size names; index.css maps them onto the scale. */
+const SHADCN_SIZES = ["xs", "sm", "base"]
 /** Inline font sizes in JSX styles. */
 const INLINE_FONT_SIZE = /\bfontSize\s*:/
 
 describe("typography tokens", () => {
     test("scans the source tree", () => {
-        expect(Object.keys(sources)).toContain("../components/ui/button.tsx")
+        expect(sources.map(([file]) => file)).toContain("../components/ui/button.stories.tsx")
     })
 
     test("no arbitrary or removed font-size classes in src", () => {
         const offenders: string[] = []
-        for (const [file, text] of Object.entries(sources)) {
+        for (const [file, text] of sources) {
             text.split("\n").forEach((line, i) => {
                 const inline = file.endsWith(".tsx") && INLINE_FONT_SIZE.test(line)
                 if (inline || FORBIDDEN.some((re) => re.test(line))) {
@@ -47,6 +51,6 @@ describe("typography tokens", () => {
             .map((m) => m[1] as string)
             .filter((name) => !name.includes("--") && !name.startsWith("color-"))
         expect(css).toMatch(/--text-\*:\s*initial;/)
-        expect(defined.sort()).toEqual([...FONT_SIZE_TOKENS].sort())
+        expect(defined.sort()).toEqual([...FONT_SIZE_TOKENS, ...SHADCN_SIZES].sort())
     })
 })

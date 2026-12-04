@@ -5,14 +5,13 @@ import { extendTailwindMerge } from "tailwind-merge"
 export const FONT_SIZE_TOKENS = ["meta", "ui", "heading"] as const
 
 /**
- * The type scale and shadows in index.css are custom names, so the merge engine has to know them: otherwise
+ * The type scale in index.css is a custom name, so the merge engine has to know it: otherwise
  * `text-ui` reads as a text colour and drops the `text-fg-*` before it.
  */
 const merge = extendTailwindMerge({
     extend: {
         classGroups: {
             "font-size": [{ text: [...FONT_SIZE_TOKENS] }],
-            shadow: [{ shadow: ["medium", "high", "card"] }],
         },
     },
 })

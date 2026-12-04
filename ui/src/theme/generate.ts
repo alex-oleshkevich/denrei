@@ -1,7 +1,7 @@
 import { clampChroma, formatCss, interpolate, type Oklch, oklch, parse, wcagContrast } from "culori"
 
 /**
- * Theme generator (ui-design §3.1/§3.2): (base, accent, mode) -> CSS variables.
+ * Theme generator (docs/ui/design/color-and-theming.md §3.1, §3.2): (base, accent, mode) -> CSS variables.
  *
  *   inputs -> neutral ladder (levels / text / borders) -> semantic tokens -> shadcn variables
  *
@@ -20,7 +20,6 @@ export type ThemeInput = {
 }
 
 export type ThemeResult = {
-    mode: ThemeMode
     /** CSS custom properties, `--name` -> value. */
     vars: Record<string, string>
     /** Resolved lightness (OKLCH L, 0..1) per semantic neutral token; used by tests. */
@@ -147,19 +146,6 @@ export function generateTheme(input: ThemeInput): ThemeResult {
     const [tp, ts, tt, tq] = text as [Oklch, Oklch, Oklch, Oklch]
     const [bp, bs] = border as [Oklch, Oklch]
 
-    const shadow =
-        mode === "dark"
-            ? {
-                  medium: "0 4px 24px oklch(0 0 0 / 0.2)",
-                  high: "0 7px 32px oklch(0 0 0 / 0.35)",
-                  overlay: "oklch(0 0 0 / 0.4)",
-              }
-            : {
-                  medium: "0 3px 12px oklch(0 0 0 / 0.09)",
-                  high: "0 7px 24px oklch(0 0 0 / 0.06)",
-                  overlay: "oklch(0 0 0 / 0.1)",
-              }
-
     const vars: Record<string, string> = {
         // semantic: surfaces
         "--level-0": fmt(l0),
@@ -182,14 +168,7 @@ export function generateTheme(input: ThemeInput): ThemeResult {
         "--brand-text": fmt(brandText),
         "--focus": fmt(accent),
         "--hover": fmt(tp, hoverAlpha),
-        // text / icons on saturated solids (brand, error fills)
-        "--on-solid": fmt(onAccent),
-        // modal backdrop (sheet)
-        "--overlay": shadow.overlay,
         "--error": fmt(error),
-        // elevation
-        "--elev-medium": shadow.medium,
-        "--elev-high": shadow.high,
         // shadcn variables the primitives use
         "--background": fmt(l0),
         // Floating surfaces sit above the panel: white in light (the panel colour), one step up in dark.
@@ -198,7 +177,6 @@ export function generateTheme(input: ThemeInput): ThemeResult {
     }
 
     return {
-        mode,
         vars,
         lightness: {
             "level-0": l0.l,

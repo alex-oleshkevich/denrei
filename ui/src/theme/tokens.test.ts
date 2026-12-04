@@ -1,15 +1,17 @@
 import { describe, expect, test } from "vitest"
+import { isShadcnFile } from "./shadcn-files"
 
 /**
  * Colour-token guard: components never hold raw colours. Fails on hex colours in class-like strings and colour style
  * keys, rgb()/hsl()/oklch()/lch() literals, Tailwind palette classes (`bg-red-500`, `text-white`, `bg-black/10`) and
- * arbitrary colour classes (`bg-[#fff]`). Everything comes from the tokens in index.css / theme/generate.ts.
+ * arbitrary colour classes (`bg-[#fff]`). Everything comes from the tokens in index.css / theme/generate.ts. Installed shadcn files are skipped.
  */
-const sources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!../theme/**"], {
+const allSources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!../theme/**"], {
     query: "?raw",
     import: "default",
     eager: true,
 })
+const sources = Object.entries(allSources).filter(([file]) => !isShadcnFile(file))
 
 const PALETTE =
     "red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone"
@@ -32,18 +34,18 @@ const RULES: { name: string; re: RegExp }[] = [
 
 describe("colour tokens", () => {
     test("scans the source tree", () => {
-        expect(Object.keys(sources)).toContain("../components/ui/button.tsx")
+        expect(sources.map(([file]) => file)).toContain("../components/ui/button.stories.tsx")
     })
 
     test("no raw colours outside src/theme", () => {
         const offenders: string[] = []
-        for (const [file, text] of Object.entries(sources)) {
+        for (const [file, text] of sources) {
             text.split("\n").forEach((line, i) => {
                 for (const { name, re } of RULES) {
                     if (re.test(line)) offenders.push(`${file}:${i + 1}: ${name}: ${line.trim()}`)
                 }
             })
         }
-        expect(offenders, "use a colour token from index.css (text-on-solid, bg-overlay, bg-brand, …)").toEqual([])
+        expect(offenders, "use a colour token from index.css (text-fg-primary, bg-panel, text-brand, …)").toEqual([])
     })
 })

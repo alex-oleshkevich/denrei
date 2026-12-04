@@ -5,7 +5,7 @@ const meta = preview.meta({ component: Separator })
 
 export const Horizontal = meta.story({
     render: () => (
-        <div className="flex max-w-narrow flex-col gap-2">
+        <div className="flex max-w-md flex-col gap-2">
             <p>Above</p>
             <Separator />
             <p>Below</p>
@@ -15,7 +15,7 @@ export const Horizontal = meta.story({
 
 export const Vertical = meta.story({
     render: () => (
-        <div className="flex h-control items-center gap-2">
+        <div className="flex h-8 items-center gap-2">
             <span>Issues</span>
             <Separator orientation="vertical" />
             <span>Epics</span>
