@@ -85,7 +85,7 @@ type WorkspaceMenuProps = Pick<SidebarProps, "workspace" | "workspaces" | "onSig
 function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps) {
     const navigate = useNavigate()
     return (
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
             <DropdownMenuTrigger
                 render={
                     <button
@@ -155,7 +155,7 @@ function SidebarFooter({ workspace, user, onSignOut, onCollapse }: SidebarFooter
     const toggleTheme = () => setTheme(resolvedTheme === "dark" ? "light" : "dark")
     return (
         <div className="mt-2 flex items-center gap-0.5 pl-1">
-            <DropdownMenu>
+            <DropdownMenu modal={false}>
                 <DropdownMenuTrigger
                     render={
                         <button

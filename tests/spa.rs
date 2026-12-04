@@ -1,3 +1,4 @@
+use laravel::http::Method;
 use laravel::testing::prelude::*;
 
 // GIVEN the SPA is served by the fallback
@@ -27,4 +28,13 @@ async fn a_missing_hashed_asset_is_not_cached_as_immutable(app: Application) {
             .header("cache-control")
             .is_none_or(|value| !value.contains("immutable"))
     );
+}
+
+// D2: HEAD answers like GET, as monitors and link checkers expect.
+// GIVEN the SPA is served by the fallback
+// WHEN HEAD / is requested
+// THEN the reply is 200
+#[laravel::test]
+async fn head_on_a_page_answers_like_get(app: Application) {
+    app.request(Method::HEAD, "/").await.assert_ok();
 }

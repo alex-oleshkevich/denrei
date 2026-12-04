@@ -21,14 +21,14 @@ function useInboxLink() {
 // Unknown URLs inside the shell resolve to the shell route's Outlet (fuzzy not-found mode), whose match is current
 // here, so the sidebar stays. A `notFoundComponent` on the root route would win that lookup and drop the shell;
 // keep it a router default.
-function RouteNotFound() {
+export function RouteNotFound() {
     // No current match (undefined) means outside the shell.
     const inShell = useMatch({ strict: false, select: ({ routeId }) => isInShell(routeId) })
     const home = useInboxLink()
     return <NotFoundState fullScreen={!inShell} home={home} />
 }
 
-function RouteError({ error, reset }: ErrorComponentProps) {
+export function RouteError({ error, reset }: ErrorComponentProps) {
     // The current match is the route whose boundary caught the error. An error in the shell route itself replaces
     // the shell; only its descendants render inside the panel.
     const inShell = useMatch({ strict: false, select: ({ routeId }) => isShellDescendant(routeId) })

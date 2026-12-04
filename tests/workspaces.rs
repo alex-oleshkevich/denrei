@@ -108,3 +108,52 @@ async fn only_active_members_see_a_workspace(app: Application) {
         .await
         .assert_not_found();
 }
+
+// L2: a workspace name shows on other people's screens.
+// GIVEN no workspace
+// WHEN a POST has a name with a NUL, a line break, a right-to-left override or a zero-width space
+// THEN each reply is 422 on the name and no row is written
+#[laravel::test]
+async fn a_workspace_name_with_hidden_characters_is_unprocessable(app: Application) {
+    for name in ["Ac\u{0000}me", "Ac\nme", "Ac\u{202E}me", "Ac\u{200B}me"] {
+        app.post("/api/workspaces")
+            .json(json!({ "name": name, "slug": "acme" }))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["name"]);
+    }
+
+    app.assert_database_empty("workspaces").await;
+}
+
+// L3: the slug's unique index, not only the form's check, decides who gets a slug.
+// GIVEN no workspace
+// WHEN five requests create the slug "acme" at once
+// THEN one reply is 201 and the other four are 422 on the slug, with no 500
+// AND one workspace exists
+#[laravel::test]
+async fn concurrent_creates_of_one_slug_give_one_workspace(app: Application) {
+    let create = || app.post("/api/workspaces").json(json!({ "name": "Acme", "slug": "acme" }));
+
+    let replies = tokio::join!(create(), create(), create(), create(), create());
+    let replies = [replies.0, replies.1, replies.2, replies.3, replies.4];
+
+    let created = replies.iter().filter(|reply| reply.status() == 201).count();
+    assert_eq!(created, 1);
+    for reply in replies.iter().filter(|reply| reply.status() != 201) {
+        reply.assert_unprocessable().assert_invalid(&["slug"]);
+    }
+    app.assert_database_count("workspaces", 1).await;
+}
+
+// L4: a NUL byte in the slug is a missing workspace, not a server error.
+// GIVEN a member of workspace "acme"
+// WHEN they ask for /api/workspaces/a%00
+// THEN the reply is 404
+#[laravel::test]
+async fn a_slug_with_a_nul_byte_is_not_found(app: Application) {
+    let user = a_user("a@example.com").await;
+    a_member(&user, "acme").await;
+
+    app.get("/api/workspaces/a%00").acting_as(&user).await.assert_not_found();
+}

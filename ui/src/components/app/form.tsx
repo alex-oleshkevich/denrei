@@ -37,7 +37,11 @@ function TextField({ description, ...inputProps }: TextFieldProps) {
 
 type FormProps = { children: ReactNode }
 
-/** The form element: Enter and the submit button run the form's submit, not the browser's. */
+/**
+ * The form element: Enter and the submit button run the form's submit, not the browser's. A submit starts from a clean
+ * slate: the server's messages from the last one are cleared first, because TanStack Form blocks a submit while any
+ * field still holds an error, and a server error leaves its field only when that field is edited.
+ */
 function Form({ children }: FormProps) {
     const form = useFormContext()
     return (
@@ -47,6 +51,7 @@ function Form({ children }: FormProps) {
             className="flex flex-col gap-3"
             onSubmit={(event) => {
                 event.preventDefault()
+                form.setErrorMap({ onSubmit: { fields: {} } })
                 form.handleSubmit()
             }}
         >
@@ -61,13 +66,19 @@ type SubmitButtonProps = { children: string }
 function SubmitButton({ children }: SubmitButtonProps) {
     const form = useFormContext()
     return (
-        <form.Subscribe selector={(state) => [state.isSubmitting, state.errorMap.onSubmit] as const}>
-            {([isSubmitting, formError]) => (
+        // Two subscriptions that select one value each: a selector that returns a new array would re-render the
+        // button on every keystroke, because the store compares what it selects with `===`.
+        <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
+            {(formError) => (
                 <>
                     {typeof formError === "string" && <FieldError>{formError}</FieldError>}
-                    <Button type="submit" disabled={isSubmitting} className="w-full">
-                        {children}
-                    </Button>
+                    <form.Subscribe selector={(state) => state.isSubmitting}>
+                        {(isSubmitting) => (
+                            <Button type="submit" disabled={isSubmitting} className="w-full">
+                                {children}
+                            </Button>
+                        )}
+                    </form.Subscribe>
                 </>
             )}
         </form.Subscribe>
@@ -98,7 +109,6 @@ export function useApiForm<Values extends Record<string, string>>({ defaultValue
     return useAppForm({
         defaultValues,
         onSubmit: async ({ value, formApi }) => {
-            formApi.setErrorMap({ onSubmit: { fields: {} } })
             try {
                 await submit(value)
             } catch (error) {

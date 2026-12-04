@@ -1,6 +1,7 @@
 import { Inbox } from "lucide-react"
 import { expect, waitFor, within } from "storybook/test"
 import { EmptyState, ViewHeader } from "@/components/app/chrome"
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../.storybook/preview"
 import { AppFrame, AppShell } from "./AppShell"
 import { PanelLayout } from "./PanelLayout"
@@ -66,5 +67,22 @@ export const Mobile = meta.story({
         await userEvent.click(await canvas.findByRole("button", { name: "Open sidebar" }))
         const drawer = await within(document.body).findByRole("dialog", { name: "Navigation" })
         await waitFor(() => expect(within(drawer).getByRole("link", { name: "Inbox" })).toBeVisible())
+    },
+})
+
+/** The drawer opens within one 120 Hz frame. */
+export const PerfDrawerOpen = meta.story({
+    tags: ["perf", "!dev"],
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas, userEvent }) => {
+        const open = await canvas.findByRole("button", { name: "Open sidebar" })
+        const p95 = await p95ToFrameReady({
+            prepare: async () => {
+                await userEvent.keyboard("{Escape}")
+                await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull())
+            },
+            run: () => press(open),
+        })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
     },
 })

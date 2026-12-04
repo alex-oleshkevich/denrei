@@ -59,9 +59,7 @@ impl Auth {
 
     /// None mode has no login, so anyone who can reach the port is the owner.
     pub fn check_bind(&self, host: &str, insecure_public: bool) -> Result<(), String> {
-        let is_loopback = host == "localhost" || host.parse::<IpAddr>().is_ok_and(|address| address.is_loopback());
-
-        if self.mode == AuthMode::None && !is_loopback && !insecure_public {
+        if self.mode == AuthMode::None && !is_loopback(host) && !insecure_public {
             return Err(format!(
                 "AUTH_MODE=none has no login, so it refuses to listen on `{host}`. Bind 127.0.0.1, set AUTH_MODE, or pass --insecure-public."
             ));
@@ -69,4 +67,9 @@ impl Auth {
 
         Ok(())
     }
+}
+
+/// Whether only this machine can reach an address.
+pub fn is_loopback(host: &str) -> bool {
+    host == "localhost" || host.parse::<IpAddr>().is_ok_and(|address| address.is_loopback())
 }

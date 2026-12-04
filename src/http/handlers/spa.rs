@@ -12,11 +12,13 @@ pub fn files() -> Embedded {
     laravel::embed!("ui/dist")
 }
 
-/// `index.html` for every GET the server has no route for, so the SPA's router renders the page. It is never
-/// cached, because it names the hashed assets of one build.
+/// `index.html` for every GET (and HEAD, as for any GET route) the server has no route for, so the SPA's router
+/// renders the page. It is never cached, because it names the hashed assets of one build.
 pub async fn show(request: Request) -> laravel::Result<Response> {
+    let is_read = matches!(*request.method(), Method::GET | Method::HEAD);
+
     // A missing asset must stay a 404: answering it with HTML would hide a broken build.
-    if request.method() != Method::GET || request.path().starts_with(ASSET_PATH_PREFIX) {
+    if !is_read || request.path().starts_with(ASSET_PATH_PREFIX) {
         return Err(laravel::abort(404));
     }
 

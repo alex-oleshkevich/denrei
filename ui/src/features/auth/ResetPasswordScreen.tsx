@@ -1,5 +1,9 @@
+import { Link } from "@tanstack/react-router"
+import { useState } from "react"
 import { useApiForm } from "@/components/app/form"
 import { AuthLayout } from "@/layouts/AuthLayout"
+import { ApiError } from "@/lib/api"
+import { LINK_CLASS } from "./link-class"
 
 type ResetPasswordScreenProps = {
     /** From the link in the email (`?email=`). */
@@ -8,10 +12,34 @@ type ResetPasswordScreenProps = {
 }
 
 export function ResetPasswordScreen({ email, onSubmit }: ResetPasswordScreenProps) {
-    const form = useApiForm({ defaultValues: { email, password: "", password_confirmation: "" }, submit: onSubmit })
+    const [linkFailed, setLinkFailed] = useState(false)
+    const form = useApiForm({
+        defaultValues: { email, password: "", password_confirmation: "" },
+        submit: async (values) => {
+            try {
+                await onSubmit(values)
+            } catch (error) {
+                // The server blames the token on the email field, which is read-only here: show it above the button.
+                if (error instanceof ApiError && error.fields.email) {
+                    setLinkFailed(true)
+                    throw new ApiError(error.status, error.fields.email)
+                }
+                throw error
+            }
+        },
+    })
 
     return (
-        <AuthLayout title="Choose a new password">
+        <AuthLayout
+            title="Choose a new password"
+            footer={
+                linkFailed && (
+                    <Link to="/forgot-password" className={LINK_CLASS}>
+                        Request a new link
+                    </Link>
+                )
+            }
+        >
             <form.AppForm>
                 <form.Form>
                     <form.AppField name="email">

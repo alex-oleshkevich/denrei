@@ -18,3 +18,15 @@ async fn two_first_requests_create_one_local_owner(app: Application) {
     assert!(first["user_id"].is_string());
     app.assert_database_count("users", 1).await;
 }
+
+// M1: no other site may read the owner's data from a browser.
+// GIVEN none mode, where /api/me answers without a login
+// WHEN a page on another origin asks for /api/me
+// THEN the reply allows no origin to read it
+#[laravel::test]
+async fn another_origin_may_not_read_me(app: Application) {
+    let response = app.get("/api/me").header("Origin", "https://evil.test").await;
+
+    response.assert_ok();
+    assert_eq!(response.header("access-control-allow-origin"), None);
+}

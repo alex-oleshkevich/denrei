@@ -1,4 +1,6 @@
 use app::config::auth::{Auth, AuthMode, Signup};
+use app::console::serve::check_debug_bind;
+use laravel::config::app::Environment;
 use laravel::testing::prelude::*;
 
 fn app_in_password_mode() -> Application {
@@ -91,6 +93,22 @@ fn none_mode_refuses_a_public_bind_without_the_flag() {
     assert!(none.check_bind("::1", false).is_ok());
     assert!(none.check_bind("localhost", false).is_ok());
     assert!(password.check_bind("0.0.0.0", false).is_ok());
+}
+
+// M2: a local or debug setup stays on this machine, whatever the auth mode.
+// GIVEN APP_ENV=local, or APP_DEBUG=true
+// WHEN serve is asked for a non-loopback address
+// THEN it is refused, naming both variables, unless --insecure-public is passed
+// AND loopback, and production without debug, pass
+#[test]
+fn local_or_debug_refuses_a_public_bind_without_the_flag() {
+    let local = check_debug_bind(&Environment::Local, false, "0.0.0.0", false).unwrap_err();
+
+    assert!(local.contains("APP_ENV=local") && local.contains("APP_DEBUG=true"), "{local}");
+    assert!(check_debug_bind(&Environment::Production, true, "192.168.1.5", false).is_err());
+    assert!(check_debug_bind(&Environment::Local, true, "0.0.0.0", true).is_ok());
+    assert!(check_debug_bind(&Environment::Local, true, "127.0.0.1", false).is_ok());
+    assert!(check_debug_bind(&Environment::Production, false, "0.0.0.0", false).is_ok());
 }
 
 // The SPA's endpoints live in the web group under /api, next to the stateless api group.

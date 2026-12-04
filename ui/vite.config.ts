@@ -8,6 +8,8 @@ import { defineConfig } from "vitest/config"
 // The Rust server (`cargo run -- serve`); in dev, Vite forwards the API to it so cookies stay on one origin.
 const SERVER_URL = "http://127.0.0.1:8040"
 
+const browser = { enabled: true, provider: playwright(), headless: true, instances: [{ browser: "chromium" as const }] }
+
 export default defineConfig(({ command }) => ({
     // The binary serves the built assets under /vendor/app/ and index.html for every page path; the dev server
     // serves both from the root.
@@ -26,18 +28,19 @@ export default defineConfig(({ command }) => ({
                 test: { name: "unit", include: ["src/**/*.test.ts"], environment: "node", css: true },
             },
             {
-                // Every story renders in Chromium and runs its play function and axe checks.
+                // Every story renders in Chromium and runs its play function and axe checks. Perf stories are
+                // timing tests: they run alone and on production React in the `perf` project.
                 extends: true,
-                plugins: [storybookTest()],
-                test: {
-                    name: "storybook",
-                    browser: {
-                        enabled: true,
-                        provider: playwright(),
-                        headless: true,
-                        instances: [{ browser: "chromium" }],
-                    },
-                },
+                plugins: [storybookTest({ tags: { exclude: ["perf"] } })],
+                test: { name: "storybook", browser },
+            },
+            {
+                // `just ui-perf`: one story at a time, so parallel tests cannot disturb the timings.
+                extends: true,
+                // Its own dependency cache: Vite would otherwise reuse the development React of the other projects.
+                cacheDir: "node_modules/.vite-perf",
+                plugins: [storybookTest({ tags: { include: ["perf"] } })],
+                test: { name: "perf", browser, fileParallelism: false, maxWorkers: 1 },
             },
         ],
     },

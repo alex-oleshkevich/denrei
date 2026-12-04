@@ -6,11 +6,13 @@ use laravel::prelude::*;
 
 use crate::http::handlers::sessions::UserView;
 use crate::models::User;
+use crate::rules::NoHiddenCharacters;
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct NewUser {
-    #[validate(required, max_length(255))]
+    // 100 is the users table's own limit on names.
+    #[validate(required, max_length(100), NoHiddenCharacters)]
     name: String,
     // The users table only accepts lowercase emails, so the form lowercases before `unique` looks.
     #[transform(lowercase)]

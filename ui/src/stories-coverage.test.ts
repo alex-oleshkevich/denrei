@@ -63,3 +63,17 @@ test("every exported component above components/ui has a story in its folder", (
     }
     expect(missing, "add a story next to the component that renders it").toEqual([])
 })
+
+test("every route with a page has a page story", () => {
+    const storied = new Set(
+        Object.entries(files)
+            .filter(([path]) => path.endsWith(".page.stories.tsx"))
+            .flatMap(([, source]) => [...source.matchAll(/from\s+["']@\/routes\/([^"']+)["']/g)].map((m) => m[1])),
+    )
+    // `__root` and the `route.tsx` layouts only frame pages (the page stories mount them through the route tree).
+    const missing = Object.entries(files)
+        .filter(([path, source]) => path.startsWith("./routes/") && /\bcomponent:/.test(source))
+        .map(([path]) => path.slice("./routes/".length, -".tsx".length))
+        .filter((route) => route !== "__root" && !route.endsWith("/route") && !storied.has(route))
+    expect(missing, "add a Pages/… story in *.page.stories.tsx that imports the route's Route").toEqual([])
+})

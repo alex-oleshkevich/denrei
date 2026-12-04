@@ -43,7 +43,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
         route.middleware(Authenticate::via::<AppGuard>()).group(|route| {
             route.get("/me", me::show);
             route.post("/workspaces", workspaces::store);
-            route.get("/workspaces/{workspace:slug}", workspaces::show);
+            route.get("/workspaces/{slug}", workspaces::show);
         });
 
         route.fallback(async || laravel::abort(404));

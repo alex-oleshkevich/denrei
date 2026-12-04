@@ -1,10 +1,11 @@
 use laravel::ErrorContext;
 use laravel::config::Section;
+use laravel::config::app::Environment;
 use laravel::console::{Console, clap};
 
-use crate::config::auth::Auth;
+use crate::config::auth::{Auth, is_loopback};
 
-/// Serve the application. Replaces the framework's `serve` to add the bind check for none mode.
+/// Serve the application. Replaces the framework's `serve` to add the bind checks.
 /// Unlike the framework's serve, it does not refuse a captured console: the check is framework-internal.
 #[derive(clap::Parser)]
 #[command(name = "serve")]
@@ -15,7 +16,7 @@ pub struct Serve {
     /// The port to listen on, instead of the server configuration's.
     #[arg(long, value_name = "PORT")]
     port: Option<u16>,
-    /// Allow a non-loopback address in none mode, where nobody has to log in.
+    /// Allow a non-loopback address in none mode, where nobody has to log in, and with APP_ENV=local or APP_DEBUG=true.
     #[arg(long)]
     insecure_public: bool,
 }
@@ -31,7 +32,12 @@ impl Serve {
         let host = self.host.unwrap_or_else(|| app.config().server.host.clone());
         let port = self.port.unwrap_or(app.config().server.port);
 
-        if let Err(message) = auth.check_bind(&host, self.insecure_public) {
+        let app_config = &app.config().app;
+        let checked = auth.check_bind(&host, self.insecure_public).and_then(|()| {
+            check_debug_bind(&app_config.env, app_config.debug, &host, self.insecure_public)
+        });
+
+        if let Err(message) = checked {
             console.error(message);
             return Ok(1);
         }
@@ -43,4 +49,22 @@ impl Serve {
 
         Ok(0)
     }
+}
+
+/// Refuses a non-loopback address when APP_ENV=local or APP_DEBUG=true, in every auth mode. Local skips the
+/// framework's host check, and debug pages show internals, so neither may face the network.
+pub fn check_debug_bind(
+    environment: &Environment,
+    is_debug: bool,
+    host: &str,
+    insecure_public: bool,
+) -> Result<(), String> {
+    if (environment.is_local() || is_debug) && !is_loopback(host) && !insecure_public {
+        return Err(format!(
+            "APP_ENV=local or APP_DEBUG=true is for this machine only, so serve refuses to listen on `{host}`. Bind \
+             127.0.0.1, set APP_ENV=production and APP_DEBUG=false, or pass --insecure-public."
+        ));
+    }
+
+    Ok(())
 }

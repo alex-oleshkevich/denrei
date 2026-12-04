@@ -377,3 +377,54 @@ async fn a_post_without_the_csrf_token_is_419(app: Application) {
         .await
         .assert_status(419);
 }
+
+// L1 and L2: a name fits the users table and holds no control or invisible characters.
+// GIVEN password mode
+// WHEN a POST to /api/register has a name of 101 characters, one with a line break, or one with a right-to-left override
+// THEN each reply is 422 on the name and no row is written
+// AND a name of exactly 100 characters is accepted
+#[laravel::test(app = app_in_password_mode)]
+async fn a_registration_name_must_fit_and_show_what_it_says(app: Application) {
+    for name in ["x".repeat(101), "Ada\r\nBcc: eve@example.com".to_owned(), "Ada\u{202E}".to_owned()] {
+        app.post("/api/register")
+            .json(json!({ "name": name, "email": "ada@example.com", "password": PASSWORD }))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["name"]);
+    }
+    app.assert_database_count("users", 0).await;
+
+    app.post("/api/register")
+        .json(json!({ "name": "x".repeat(100), "email": "ada@example.com", "password": PASSWORD }))
+        .await
+        .assert_created();
+}
+
+// M3: one client can't try one password across many accounts.
+// GIVEN a user, and 20 failed logins from one client, each for a different unknown email
+// WHEN the same client logs in as the user with the right password
+// THEN the reply is 429
+#[laravel::test(app = app_in_password_mode)]
+async fn twenty_failures_across_emails_throttle_the_client(app: Application) {
+    a_user("ada@example.com").await;
+
+    for attempt in 0..20 {
+        login(&app, &format!("nobody{attempt}@example.com"), PASSWORD)
+            .await
+            .assert_unprocessable();
+    }
+
+    login(&app, "ada@example.com", PASSWORD).await.assert_status(429);
+}
+
+// L7: the reset token is in the page's path, so the page must not leak it in a Referer.
+// GIVEN the link from a reset email
+// WHEN the browser opens /reset-password/{token}
+// THEN the page is served with Referrer-Policy: no-referrer
+#[laravel::test(app = app_in_password_mode)]
+async fn the_reset_page_sends_no_referrer(app: Application) {
+    app.get("/reset-password/a-reset-token?email=ada%40example.com")
+        .await
+        .assert_ok()
+        .assert_header("referrer-policy", "no-referrer");
+}

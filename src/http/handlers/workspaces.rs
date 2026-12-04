@@ -2,10 +2,11 @@ use laravel::http::Created;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::{Field, RuleError, ValidationRule};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::actions;
 use crate::models::{User, Workspace, WorkspaceMember};
+use crate::rules::NoHiddenCharacters;
 
 /// A workspace as its member sees it.
 #[derive(Serialize)]
@@ -29,7 +30,7 @@ impl WorkspaceView {
 
 /// Every top-level path the app serves. A workspace with one of these slugs would shadow the page, and `/sign-in`
 /// would redirect back to `/` in a loop.
-const RESERVED_SLUGS: [&str; 9] = [
+const RESERVED_SLUGS: &[&str] = &[
     "new",
     "admin",
     "manage",
@@ -61,7 +62,7 @@ impl ValidationRule for NotReserved {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewWorkspace {
-    #[validate(required, max_length(64))]
+    #[validate(required, max_length(64), NoHiddenCharacters)]
     name: String,
     #[validate(
         required,
@@ -81,11 +82,35 @@ pub async fn store(
     Ok(Created(WorkspaceView::new(&workspace, &member)))
 }
 
+/// A slug from the URL. Text that no slug can hold is a 404 before any query: Postgres rejects a NUL byte with an
+/// error, which would be a 500.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+pub struct SlugParam(String);
+
+impl TryFrom<String> for SlugParam {
+    type Error = &'static str;
+
+    fn try_from(slug: String) -> Result<Self, Self::Error> {
+        if slug
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        {
+            Ok(Self(slug))
+        } else {
+            Err("not a workspace slug")
+        }
+    }
+}
+
 /// Anyone who is not an active member gets the same 404 as a missing workspace.
 pub async fn show(
     Authenticated(user): Authenticated<User>,
-    workspace: Workspace,
+    Params(SlugParam(slug)): Params<SlugParam>,
 ) -> laravel::Result<Json<WorkspaceView>> {
+    let workspace = Workspace::first_where(Workspace::slug.eq(slug))
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
     let member = WorkspaceMember::query()
         .filter(
             WorkspaceMember::workspace_id.eq(workspace.id)

@@ -90,6 +90,11 @@ lint:
 test *args:
     cargo test "$@"
 
+[group("verify")]
+[doc("Known vulnerabilities in Rust and npm dependencies; needs the network, so verify leaves it out")]
+audit:
+    scripts/audit.sh
+
 # ---------------------------------------------------------------------------- #
 #                                      UI                                      #
 # ---------------------------------------------------------------------------- #
@@ -138,6 +143,11 @@ ui-typecheck:
 [doc("Unit and component tests; arguments pass through to vitest")]
 ui-test *args:
     pnpm --dir ui test "$@"
+
+[group("ui")]
+[doc("Interaction-speed stories, one at a time on production React; each p95 must fit one 120 Hz frame")]
+ui-perf *args:
+    scripts/ui-perf.sh "$@"
 
 [group("ui")]
 [doc("Storybook on :6006")]

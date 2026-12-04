@@ -1,4 +1,5 @@
-import { expect, fn, within } from "storybook/test"
+import { expect, fn, userEvent, waitFor, within } from "storybook/test"
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../.storybook/preview"
 import { Sidebar } from "./Sidebar"
 
@@ -64,5 +65,43 @@ export const LongNames = meta.story({
     args: {
         workspace: { name: "A workspace with a name far longer than the sidebar can hold", slug: "long" },
         user: { name: "Alexandria Montgomery-Featherstonehaugh" },
+    },
+})
+
+const menuGone = () => waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull())
+
+/** The user menu opens within one 120 Hz frame. */
+export const PerfUserMenuOpen = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ canvas }) => {
+        const userMenu = await canvas.findByRole("button", { name: /Alex/ })
+        const p95 = await p95ToFrameReady({
+            prepare: async () => {
+                await userEvent.keyboard("{Escape}")
+                await menuGone()
+            },
+            run: () => press(userMenu),
+        })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+/** The theme item in the user menu switches the theme within one 120 Hz frame. */
+export const PerfThemeToggle = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ canvas }) => {
+        const userMenu = await canvas.findByRole("button", { name: /Alex/ })
+        let themeItem: HTMLElement
+        const p95 = await p95ToFrameReady({
+            prepare: async () => {
+                await menuGone()
+                press(userMenu)
+                themeItem = await within(document.body).findByRole("menuitem", { name: /theme/ })
+                // The menu ignores pointers while it animates in.
+                await waitFor(() => expect(themeItem).not.toHaveStyle({ pointerEvents: "none" }))
+            },
+            run: () => press(themeItem),
+        })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
     },
 })

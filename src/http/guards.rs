@@ -27,7 +27,10 @@ impl RequestGuard for AppGuard {
             AuthMode::Password => return request.user().await,
             AuthMode::Clerk => {
                 return match request.bearer_token() {
-                    Some(token) => clerk::user(token, laravel::config().section::<Clerk>(), &request.origin()).await,
+                    Some(token) => {
+                        let config = laravel::config();
+                        clerk::user(token, config.section::<Clerk>(), &config.app.url).await
+                    }
                     None => Ok(None),
                 };
             }

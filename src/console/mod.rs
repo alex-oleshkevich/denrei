@@ -1,6 +1,6 @@
 use laravel::schedule::{self, Schedule};
 
-mod serve;
+pub mod serve;
 mod user_password;
 
 pub use serve::Serve;
