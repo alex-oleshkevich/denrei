@@ -1,0 +1,33 @@
+# Secrets and local env
+.env
+.env.*
+!.env.example
+.envrc
+
+# Rust
+/target/
+
+# Frontend
+node_modules/
+/ui/dist/
+/ui/storybook-static/
+*.tsbuildinfo
+
+# Runtime data
+/storage/
+/var/
+
+# Agent skills, generated from .apm/skills and apm.yml by `just install-skills`
+/.agents/skills/
+/.claude/skills/
+apm_modules/
+
+# Beads / Dolt
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
+
+# codebase-memory graph snapshot (--persistence)
+/.codebase-memory/

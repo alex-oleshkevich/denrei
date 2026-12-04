@@ -1,0 +1,101 @@
+# Denrei task runner. Every workflow starts here: never call cargo or pnpm directly,
+# add or fix a recipe instead. A recipe body is one command; anything with a pipe, `&&`,
+# a loop or a branch goes in scripts/<recipe>.sh, called with "$@".
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+set positional-arguments
+
+[doc("List recipes")]
+@default:
+    just --list --unsorted
+
+# ---------------------------------------------------------------------------- #
+#                                     SETUP                                    #
+# ---------------------------------------------------------------------------- #
+
+[group("setup")]
+[doc("Install the agent skills in apm.yml and .apm/skills into .claude/skills and .agents/skills")]
+install-skills:
+    uvx --from apm-cli==0.35.1 apm install --target claude,codex
+
+[group("setup")]
+[doc("Index a repository into the codebase-memory MCP graph; default this one, e.g. just index ../tasktracker")]
+index repo=justfile_directory():
+    codebase-memory-mcp cli --quiet index_repository --repo-path "{{ repo }}"
+
+# ---------------------------------------------------------------------------- #
+#                                    VERIFY                                    #
+# ---------------------------------------------------------------------------- #
+
+[group("verify")]
+[doc("Everything CI runs: format check, types, lint, tests, for Rust and the UI")]
+verify: fmt-check check lint test ui-lint ui-typecheck ui-test
+
+[group("verify")]
+[doc("Format Rust and the UI in place")]
+fmt: ui-fmt
+    cargo fmt --all
+
+[group("verify")]
+[doc("Fail if anything is unformatted")]
+fmt-check:
+    cargo fmt --all --check
+
+[group("verify")]
+[doc("Type-check every Rust target")]
+check:
+    cargo check --all-targets --all-features
+
+[group("verify")]
+[doc("Clippy, warnings are errors")]
+lint:
+    cargo clippy --all-targets --all-features -- -D warnings
+
+[group("verify")]
+[doc("Rust tests; arguments pass through, e.g. just test issues::")]
+test *args:
+    cargo test "$@"
+
+# ---------------------------------------------------------------------------- #
+#                                      UI                                      #
+# ---------------------------------------------------------------------------- #
+
+[group("ui")]
+[doc("Install the UI's dependencies")]
+ui-install:
+    pnpm --dir ui install
+
+[group("ui")]
+[doc("Build the UI into ui/dist")]
+ui-build:
+    pnpm --dir ui build
+
+[group("ui")]
+[doc("Biome lint and format check; flags pass through, e.g. just ui-lint --write")]
+ui-lint *args:
+    pnpm --dir ui exec biome check "$@"
+
+[group("ui")]
+[doc("Format the UI in place")]
+ui-fmt:
+    pnpm --dir ui exec biome check --write
+
+[group("ui")]
+[doc("TypeScript type check")]
+ui-typecheck:
+    pnpm --dir ui typecheck
+
+[group("ui")]
+[doc("Unit and component tests; arguments pass through to vitest")]
+ui-test *args:
+    pnpm --dir ui test "$@"
+
+[group("ui")]
+[doc("Storybook on :6006")]
+storybook:
+    pnpm --dir ui storybook
+
+[group("ui")]
+[doc("Add shadcn components, e.g. just ui-add dialog")]
+ui-add +args:
+    pnpm --dir ui exec shadcn add "$@"
