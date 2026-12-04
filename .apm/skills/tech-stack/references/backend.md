@@ -26,7 +26,7 @@ Status: accepted 2026-12-04. Approved crates: `laravel-rust`, `jsonwebtoken`, `u
 | VCS, chat | Laravel HTTP client against the vendor REST APIs | An SDK only where the API surface is large (`octocrab` for GitHub, approval needed) |
 | Mail | Laravel mail (Resend transport) | Enables the `minijinja` feature for templates |
 | Observability | `tracing` wide events; `opentelemetry` feature in production | `logging` skill |
-| Tests | `#[laravel::test]` with `refresh_database` on Postgres | `testing` skill |
+| Tests | `#[laravel::test]` with `refresh_database` on Postgres; `test_case` (dev-dependency, approved) for table tests | `testing` skill |
 
 **We run no models.** Agents are external apps that talk to Denrei over the API and MCP. Revisit
 only for small built-in features such as release-note polishing.

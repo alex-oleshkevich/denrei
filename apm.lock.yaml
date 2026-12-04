@@ -5353,7 +5353,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:b723b5f5e8fa6e7715191f43bb57e40e9ca1b14eb9b37ee893a2efb3875d44de
+  content_hash: sha256:004c6003e7e8d31d12d7610ebd303a7c9d01d1a70dafbe87f5b945d570931af0
 - kind: project-relative
   target: claude
   value: .claude/skills/tech-stack/references/frontend.md
@@ -9367,7 +9367,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:b723b5f5e8fa6e7715191f43bb57e40e9ca1b14eb9b37ee893a2efb3875d44de
+  content_hash: sha256:004c6003e7e8d31d12d7610ebd303a7c9d01d1a70dafbe87f5b945d570931af0
 - kind: project-relative
   target: codex
   value: .agents/skills/tech-stack/references/frontend.md
@@ -10182,7 +10182,7 @@ local_deployed_file_hashes:
   .agents/skills/code-style/SKILL.md: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
   .agents/skills/logging/SKILL.md: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
   .agents/skills/tech-stack/SKILL.md: sha256:f3b32cd18c22c59eb39f18d0d4654f9ed34c96f83bccbfe637e832742c2becb8
-  .agents/skills/tech-stack/references/backend.md: sha256:b723b5f5e8fa6e7715191f43bb57e40e9ca1b14eb9b37ee893a2efb3875d44de
+  .agents/skills/tech-stack/references/backend.md: sha256:004c6003e7e8d31d12d7610ebd303a7c9d01d1a70dafbe87f5b945d570931af0
   .agents/skills/tech-stack/references/frontend.md: sha256:3ec1d0ab841ab27857b0023a0097d898ead7237b6770bd0f0a400ed51b3c0c80
   .agents/skills/tech-stack/references/repo-layout.md: sha256:1ef4d4c24471edb7be328416fe1f79cc43b85b7230330c2a9ba9bf5b49e6bad9
   .agents/skills/testing/SKILL.md: sha256:e68724a6cd597637d564f6242f56121de8349be0dbe925c84b06502ff8f0f501
@@ -10206,7 +10206,7 @@ local_deployed_file_hashes:
   .claude/skills/code-style/SKILL.md: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
   .claude/skills/logging/SKILL.md: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
   .claude/skills/tech-stack/SKILL.md: sha256:f3b32cd18c22c59eb39f18d0d4654f9ed34c96f83bccbfe637e832742c2becb8
-  .claude/skills/tech-stack/references/backend.md: sha256:b723b5f5e8fa6e7715191f43bb57e40e9ca1b14eb9b37ee893a2efb3875d44de
+  .claude/skills/tech-stack/references/backend.md: sha256:004c6003e7e8d31d12d7610ebd303a7c9d01d1a70dafbe87f5b945d570931af0
   .claude/skills/tech-stack/references/frontend.md: sha256:3ec1d0ab841ab27857b0023a0097d898ead7237b6770bd0f0a400ed51b3c0c80
   .claude/skills/tech-stack/references/repo-layout.md: sha256:1ef4d4c24471edb7be328416fe1f79cc43b85b7230330c2a9ba9bf5b49e6bad9
   .claude/skills/testing/SKILL.md: sha256:e68724a6cd597637d564f6242f56121de8349be0dbe925c84b06502ff8f0f501
