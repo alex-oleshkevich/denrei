@@ -23,6 +23,30 @@ install-skills:
 index repo=justfile_directory():
     codebase-memory-mcp cli --quiet index_repository --repo-path "{{ repo }}"
 
+[group("setup")]
+[doc("Create .env from .env.example with a fresh APP_KEY")]
+env:
+    cargo run --quiet -- key:generate
+
+# ---------------------------------------------------------------------------- #
+#                                    SERVER                                    #
+# ---------------------------------------------------------------------------- #
+
+[group("server")]
+[doc("Start the local Postgres on 127.0.0.1:55432")]
+db:
+    docker compose up --detach --wait postgres
+
+[group("server")]
+[doc("Run the database migrations")]
+migrate:
+    cargo run --quiet -- migrate
+
+[group("server")]
+[doc("Run the server on :8040; arguments pass through as a console command, e.g. just run route:list")]
+run *args:
+    cargo run -- "$@"
+
 # ---------------------------------------------------------------------------- #
 #                                    VERIFY                                    #
 # ---------------------------------------------------------------------------- #

@@ -12,7 +12,7 @@ verified together. Unrelated work goes in another batch.
 
 Before starting, read the bead (`bd show`) and the decisions already recorded (`bd memories`);
 record each new decision with `bd remember` the moment it is made. `docs/spec/` says
-how the feature behaves, `tech-stack` says what it is built with and where it goes. A batch with
+how the feature behaves, `docs/stack/` says what it is built with and where it goes. A batch with
 a new mechanism starts from a plan per `planning`; a feature with a screen starts with
 `states-first`.
 
@@ -20,7 +20,7 @@ a new mechanism starts from a plan per `planning`; a feature with a screen start
 
 Do every task in the batch before verifying any of it. Make surgical edits; rewrite a whole file
 only when most of it changes. Copying from the prototype (`../tasktracker/ui`) follows the
-`ui-components` skill: port, never paste. Each component goes through `port-component`.
+`docs/ui/components/`: port, never paste. Each component goes through `port-component`.
 
 ## 3. Verify the batch
 
@@ -28,7 +28,7 @@ Every round runs all of these against the whole batch:
 
 1. **`just fmt`, then `just verify`.** Zero warnings, zero failures.
 2. **Live run. Always, before reporting.** Start the app and use the change the way a person
-   would: in a real browser through `playwright-cli` for UI, with `curl` for the API. Check both
+   would: in a real browser through `brr` for UI, with `curl` for the API. Check both
    themes, keyboard-only use, an empty state, a long list, and a slow network for anything
    visual. Judge each result against the spec and the design, never against the code just
    written. A UI change reported without a screenshot or a quoted run is not done.

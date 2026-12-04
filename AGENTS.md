@@ -6,8 +6,8 @@ React SPA. Postgres is the only database. It runs self-hosted (no-auth or Clerk)
 denrei.dev (Clerk), with the same features in both.
 
 **Before any code change, load `karpathy-guidelines` and `code-style`, and follow `work-loop` for
-every task.** `GLOSSARY.md` defines the domain terms. `docs/spec/` (start at its README) says how a feature behaves, `tech-stack` what it is built with and
-where it goes, `ui-design` and `ui-components` how the UI looks and which component to use. The
+every task.** `GLOSSARY.md` defines the domain terms. `docs/spec/` (start at its README) says how a feature behaves, `docs/stack/` what it is built with and
+where it goes, `docs/ui/design/` and `docs/ui/components/` how the UI looks and which component to use. The
 Laravel Rust skills (`writing-laravel-rust-apps` and siblings) say how the framework does it;
 its full docs ship in the crate's `docs/` directory.
 
@@ -21,7 +21,7 @@ line earns its place; the best code is the code not written.
   A change on a hot path states its cost or comes with a measurement.
 - **Composed, not configured.** Small pieces, reused: the second copy of anything moves to a
   shared place when both copies sit in files the task already touches; otherwise file a bead.
-  UI layers depend downward only (`ui-components`, porting.md).
+  UI layers depend downward only (`docs/ui/components/porting.md`).
 - **Secure at every boundary.** Every query is scoped to its workspace; every endpoint has a
   policy; text from outside is hostile until validated and capped.
 - **Excellent UI.** Light and dark themes from one token set, keyboard-first, accessible (axe
@@ -36,7 +36,7 @@ Search in this order and stop at the first hit:
    literals, config and non-code files. The prototype is graph project
    `home-alex-projects-tasktracker`.
 2. **The framework and what `Cargo.lock` / `ui/pnpm-lock.yaml` already has.**
-3. **The prototype** (`../tasktracker/ui`) for UI: port it per `ui-components`, porting.md.
+3. **The prototype** (`../tasktracker/ui`) for UI: port it per `docs/ui/components/porting.md`.
 4. **A popular, maintained, secure package.** Every new crate or npm package needs the user's
    approval: hard stop (the proposal format is in `code-style`).
 
@@ -57,8 +57,12 @@ them into `.apm/skills/`, then `just install-skills`.
 - **No database change without a schema the user approved**: before any migration or model
   change, propose the tables, columns, types, keys, indexes and constraints, then wait. A new
   domain term goes into `GLOSSARY.md` first.
-- No secrets in the repo, logs or tests: `.env` stays local; `.env.example` lists names only.
-- No `unwrap`/`expect` outside tests and startup; no blocking call on an async task.
+- No secrets in the repo, logs or tests: `.env` stays local; `.env.example` holds local defaults
+  and the names of secrets, never a secret value.
+- No blocking call on an async task.
+- **Every in-house component's props are typed**: a named `<Component>Props` type, no `any`, no
+  untyped spread. Components installed from a registry (shadcn and the others in `docs/ui/components/`)
+  keep their upstream typing.
 - US STE English. Descriptive names; ids are `<entity>_id`.
 - Do not commit or push unless the user asks.
 - Search in this order and stop at the first hit: this repo, the standard library and existing dependencies, a popular maintained library, then new code.

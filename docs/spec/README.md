@@ -67,8 +67,8 @@ Section numbers (§) inside the references keep the original spec numbering.
 | AI providers, internal agents, off state, usage and budget | `ai-and-internal-agents.md` | 4.19 |
 | What Linear does and which parts we copy | `linear-research.md` | 1 |
 
-Related skills: `ui-design` (how it looks), `ui-components` (which components),
-`tech-stack` (libraries and layout).
+Related: `docs/ui/design/` (how it looks), `docs/ui/components/` (which components),
+`docs/stack/` (libraries and layout).
 
 ## Done
 

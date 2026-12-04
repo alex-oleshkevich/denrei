@@ -18,7 +18,7 @@ flowchart LR
   P --> A[authz: membership + role + project access]
 ```
 
-- `AUTH_MODE` is `none` (default), `password` or `clerk`. A chain of Laravel Rust guards: API token, then the mode's guard: `password` (the framework session guard), `clerk` (networkless JWT verification against Clerk's JWKS) or `none`. See the `tech-stack` skill, backend.md.
+- `AUTH_MODE` is `none` (default), `password` or `clerk`. A chain of Laravel Rust guards: API token, then the mode's guard: `password` (the framework session guard), `clerk` (networkless JWT verification against Clerk's JWKS) or `none`. See the `docs/stack/backend.md`.
 - **API tokens are independent of the provider** (agents, MCP, CI, CLI work identically in both modes).
 - Workspaces, memberships, roles live in **our DB** (not Clerk Organizations) so every mode has identical features; Clerk supplies identity only (`external_id`, email, name, avatar).
 - `none` mode: single local owner auto-created; optional multiple local users selectable in UI (dev/demo). Refuses to bind non-loopback addresses unless `--insecure-public` is passed.

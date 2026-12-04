@@ -28,7 +28,7 @@ Original sections: §2. Section numbers (§) keep the original numbering. The le
 | Emoji picker (reactions, page icons) | R | `emoji-picker` |
 | Code block | S | `code-block` |
 | Offline / system banner | D | `banner` |
-| Theme toggle | ★ build | generator UI is ours (ui-design skill, `references/color-and-theming.md` §3) |
+| Theme toggle | ★ build | generator UI is ours (`docs/ui/design/color-and-theming.md` §3) |
 | Status / priority / entity icons | ★ build | custom SVG set |
 | **Issue row** (ID, status, title, labels, release reach, assignee/agent, date) | ★ build | composed from `item`, `badge`, `avatar-group`, `badge-overflow` |
 | **Property chip** (click → picker, keyboard letter) | ★ build | `popover` + `combobox` + command registry |

@@ -14,7 +14,8 @@ node_modules/
 *.tsbuildinfo
 
 # Runtime data
-/storage/
+/storage/*/*
+!/storage/*/.gitignore
 /var/
 
 # Agent skills, generated from .apm/skills and apm.yml by `just install-skills`

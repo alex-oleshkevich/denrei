@@ -58,7 +58,7 @@ Original sections: §3. Section numbers (§) keep the original numbering. The le
 | Environment reach row (`internal ✓ · nightly ✓ · prod ◷`) | ★ |
 | Agent session card | **AI `plan`, `task`, `tool`, `queue`, `chain-of-thought`, `confirmation`** on S `trace` / `marker`; stop button S `button` |
 | Delegate vs assignee fields | ★ (two property chips) |
-| Todo / acceptance / input-needed **item rows** (ui-design skill, `references/interaction-patterns.md` §8.7) | S `item` rows + D `sortable` (reorder) + ★ indicator icons |
+| Todo / acceptance / input-needed **item rows** (`docs/ui/design/interaction-patterns.md` §8.7) | S `item` rows + D `sortable` (reorder) + ★ indicator icons |
 | Indicator click → state menu | S `dropdown-menu` (same component as the status menu) |
 | Row click → anchored editor popover (text, assignee, evidence list, verify/reject/waive with inline note step) | S `popover` + D `editable` + S `combobox` + S `textarea` |
 | Criterion peek (evidence + history) | S `sheet` + D `timeline` |

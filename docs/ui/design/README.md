@@ -1,15 +1,3 @@
----
-name: ui-design
-description: >-
-  Denrei UI design system: Linear-inspired look and behavior. Use it
-  whenever you build or restyle a view, component, theme, color, font,
-  spacing, icon, animation, shortcut, context menu, empty state, toast,
-  issue row, todo/acceptance row, agent session card, or review UI for
-  accessibility and polish. Triggers: "make it look like Linear", "dense list",
-  "dark mode", "tokens", "hover state", "keyboard shortcut", "ThemeScope",
-  "design review", "new view checklist".
----
-
 # UI design
 
 How the UI looks, behaves and gets built: Linear's approach adapted to React +
@@ -56,18 +44,18 @@ Section numbers (§) in the references keep the original numbering.
 
 | Task | Read | § |
 |---|---|---|
-| Why: Linear Method, interface and process principles, evidence legend | `${CLAUDE_SKILL_DIR}/references/principles.md` | 1 |
-| App shell, header, sidebar, side panel, density | `${CLAUDE_SKILL_DIR}/references/layout.md` | 2 |
-| Detail page pattern (breadcrumb, title, progress, tabs, aside), no duplicate info or filler labels | `${CLAUDE_SKILL_DIR}/references/detail-pages.md` | – |
-| Theme generator, token tiers, hex reference values, status/priority colors | `${CLAUDE_SKILL_DIR}/references/color-and-theming.md` | 3 |
-| Fonts, text scale, spacing, heights, radius, shadows | `${CLAUDE_SKILL_DIR}/references/typography-space-elevation.md` | 4, 5 |
-| Icon set, durations, easing, motion rules | `${CLAUDE_SKILL_DIR}/references/icons-and-motion.md` | 6, 7 |
-| Keyboard, context menus, filters/display, inbox, feedback, item rows (todos/AC/input needed) | `${CLAUDE_SKILL_DIR}/references/interaction-patterns.md` | 8 |
-| Agent badge, delegation display, session card, elicitations | `${CLAUDE_SKILL_DIR}/references/agents-in-ui.md` | 9 |
-| Lint rules, dev toolbar, accessibility, new view/component/merge checklists | `${CLAUDE_SKILL_DIR}/references/implementation-rules-and-checklists.md` | 10-12 |
+| Why: Linear Method, interface and process principles, evidence legend | `principles.md` | 1 |
+| App shell, header, sidebar, side panel, density | `layout.md` | 2 |
+| Detail page pattern (breadcrumb, title, progress, tabs, aside), no duplicate info or filler labels | `detail-pages.md` | – |
+| Theme generator, token tiers, hex reference values, status/priority colors | `color-and-theming.md` | 3 |
+| Fonts, text scale, spacing, heights, radius, shadows | `typography-space-elevation.md` | 4, 5 |
+| Icon set, durations, easing, motion rules | `icons-and-motion.md` | 6, 7 |
+| Keyboard, context menus, filters/display, inbox, feedback, item rows (todos/AC/input needed) | `interaction-patterns.md` | 8 |
+| Agent badge, delegation display, session card, elicitations | `agents-in-ui.md` | 9 |
+| Lint rules, dev toolbar, accessibility, new view/component/merge checklists | `implementation-rules-and-checklists.md` | 10-12 |
 
-Related skills: `ui-components` (which registry component), `docs/spec/`
-(what the feature does), `tech-stack`.
+Related: `docs/ui/components/` (which registry component), `docs/spec/`
+(what the feature does), `docs/stack/`.
 
 ## Done
 

@@ -59,7 +59,6 @@ dependencies:
     - storybookjs/skills/skills/storybook-upgrade
     - storybookjs/skills/skills/component-docs
     - storybookjs/skills/skills/ui-review
-    - microsoft/playwright-cli/skills/playwright-cli
 
     # Auth (SaaS mode)
     - clerk/skills/skills/clerk-react-patterns

@@ -6,7 +6,7 @@ description: How to bring one UI component into Denrei, ported from the prototyp
 # Port a component
 
 One component at a time, in four steps. Each step ends on its criterion; the next one starts only
-then. Order, layers and what to fix when porting are in the `ui-components` skill, porting.md;
+then. Order, layers and what to fix when porting are in the `docs/ui/components/porting.md`;
 this skill is the loop for a single component.
 
 ## 1. Find what exists
@@ -51,7 +51,7 @@ Write the plan into the bead (`bd update <id> --design "..."`) before any code:
 
 ## 3. Write
 
-Port, never paste (porting.md, Fix on the way in), with the `ui-design` tokens and rules.
+Port, never paste (porting.md, Fix on the way in), with the `docs/ui/design/` tokens and rules.
 
 **Responsive through container queries.** A component answers to the width of the space it is
 given, not to the screen: `@container` on the region that owns the width (a panel, a card, a
@@ -59,26 +59,31 @@ dialog body), `@md:`/`@max-md:` variants inside it, named containers (`@containe
 nesting makes the nearest one ambiguous. Viewport variants (`sm:`, `md:`) and media queries stay
 in the app shell. The same component in a narrow sidebar and a wide page then needs no prop.
 
-**Done when** `just ui-typecheck` and `just ui-lint` pass.
+**Done when** `just ui-typecheck` and `just ui-lint` pass, and a diff against the prototype file
+shows no variant, prop, export, token, helper or branch that nothing in Denrei calls yet.
 
 ## 4. Story and live check
 
 Follow `write-stories` for the stories: one per state a person can meet (empty, loading, error,
 long content, every variant), with a `play` function only where it proves behavior.
 
-Then check it **live**: `just storybook`, and with `playwright-cli` open each story's iframe in
-both themes at both widths, take a screenshot of each of the four, and look at it:
+Then check **in-house** components **live**; a component installed from a registry is never
+live-checked on its own, only through the in-house component or screen that uses it. Run
+`just storybook`, then with the `brr` CLI open each story's iframe in both themes at both widths,
+take a screenshot of each of the four, and look at it:
 
 ```bash
-playwright-cli open "http://localhost:6006/iframe.html?id=<story-id>&globals=theme:light"
-playwright-cli resize 1280 800   # desktop; mobile is 375 812
-playwright-cli screenshot
-playwright-cli goto "http://localhost:6006/iframe.html?id=<story-id>&globals=theme:dark"
+brr profile create denrei-check --template chromium-headless        # once
+brr profile launch denrei-check --url "http://localhost:6006/iframe.html?id=<story-id>&globals=theme:light" --json
+brr tab emulate --tab-id <tab-id> --viewport '{"width":1280,"height":800}'    # mobile: {"width":375,"height":812}
+brr tab screenshot --tab-id <tab-id> -o <scratchpad>/<story-id>-light-1280.png
+brr tab navigate --tab-id <tab-id> "http://localhost:6006/iframe.html?id=<story-id>&globals=theme:dark"
+brr instance stop <instance-id>                                    # when done
 ```
 
-The bare iframe ignores Storybook's viewport toolbar, so the window size is the viewport.
+The bare iframe ignores Storybook's viewport toolbar, so the emulated viewport is the width.
 
-Judge each screenshot against the prototype's story at the same settings and the `ui-design`
+Judge each screenshot against the prototype's story at the same settings and the `docs/ui/design/`
 rules: contrast and tokens in both themes, nothing clipped or overflowing at mobile width, the
 layout switching where the container query says. The `theme` global and the `@container/panel`
 wrapper come from `.storybook/preview.tsx`; if either is missing, add it there once, never per

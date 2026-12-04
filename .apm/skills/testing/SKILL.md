@@ -22,7 +22,7 @@ call reaches the same code.
 | The live-sync wire (`/api/ws`: resume, ordering, reconnect) | `#[laravel::test]` with a real socket client against the running app |
 | UI logic without rendering: selectors, URL state, formatting | Vitest `unit` project |
 | A component or a whole page | a Storybook story; it runs as a browser test with axe set to error |
-| A flow across pages, or the SPA against the real server | `playwright-cli` live run, and an e2e test once the flow is stable |
+| A flow across pages, or the SPA against the real server | a live run in a real browser through the `brr` CLI, and an e2e test once the flow is stable |
 
 Rendered output and user events are the public surface for React.
 

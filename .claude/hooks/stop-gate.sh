@@ -14,7 +14,7 @@ fi
 [ "$(jq -r '.stop_hook_active' <<<"$input")" = "true" ] && exit 0
 max=${DENREI_MAX_DIFF_LINES:-400}
 tracked=$(git diff --numstat HEAD -- . ':!*.lock' ':!*lock.yaml' 2>/dev/null | awk '{n += $1 + $2} END {print n + 0}')
-untracked=$(git ls-files -z --others --exclude-standard | xargs -0 -r cat | wc -l)
+untracked=$(git ls-files -z --others --exclude-standard -- . ':!*.lock' ':!*lock.yaml' | xargs -0 -r cat | wc -l)
 if [ $((tracked + untracked)) -gt "$max" ]; then
   echo "The diff is $((tracked + untracked)) lines (cap $max). Drop every line the task did not ask for; if it must stay this big, say why in your final message." >&2
   exit 2

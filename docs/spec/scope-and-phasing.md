@@ -23,9 +23,9 @@ Still **not planned**: cycles, initiatives and Gantt dependencies (see §4.16 ab
 
 ## 6. Tech stack
 
-Component choices per page: the `ui-components` skill.
+Component choices per page: the `docs/ui/components/`.
 
-The stack table moved to the `tech-stack` skill. Logic stays in Rust; TanStack DB collections + optimistic transactions + live push (§4.14) give most of the local-first feel without a second server.
+The stack table moved to the `docs/stack/`. Logic stays in Rust; TanStack DB collections + optimistic transactions + live push (§4.14) give most of the local-first feel without a second server.
 
 ```mermaid
 flowchart TB
