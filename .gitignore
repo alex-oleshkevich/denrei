@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+/.cargo/config.local.toml
 .envrc
 
 # Rust
