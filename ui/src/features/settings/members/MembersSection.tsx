@@ -139,7 +139,7 @@ export function MembersSection({
                 </select>
                 <Button variant="outline" className="ml-auto" onClick={() => setAddOpen(true)}>
                     <UserPlus />
-                    Add member
+                    <span className="@max-md/panel:sr-only">Add member</span>
                 </Button>
                 <Button onClick={() => setInviteOpen(true)}>
                     <Plus />

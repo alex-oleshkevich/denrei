@@ -1,0 +1,15 @@
+import { Meta } from "@storybook/addon-docs/blocks"
+
+<Meta title="Pages/Overview" />
+
+# Pages
+
+One story per routed screen. A page composes blocks and talks to the API.
+
+## Areas
+
+One area per feature: Auth, Inbox, Settings, Workspace and so on.
+
+## Add a story
+
+Put it in `<feature>/<Page>.page.stories.tsx` and title it `Pages/<Area>/<Page>`. Mount it with the helpers in `ui/src/test/screen-story.tsx`. Mock the API with MSW. A new area updates this page.

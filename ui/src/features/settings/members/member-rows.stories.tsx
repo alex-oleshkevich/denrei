@@ -2,6 +2,7 @@ import { Copy, Shield, UserX } from "lucide-react"
 import { expect, fn } from "storybook/test"
 import type { PersonData } from "@/components/app/people"
 import type { RowMenuAction } from "@/components/app/row-menu"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@/test/perf"
 import preview from "../../../../.storybook/preview"
@@ -98,9 +99,7 @@ export const Default = meta.story({
     render: () => (
         <>
             <MembersToolbar query="" onQueryChange={fn()}>
-                <button type="button" className="ml-auto text-ui">
-                    Invite
-                </button>
+                <Button className="ml-auto">Invite</Button>
             </MembersToolbar>
             <MembersGroup title="Members" header>
                 {rows}

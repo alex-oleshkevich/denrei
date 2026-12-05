@@ -36,7 +36,7 @@ export function MembersToolbar({ query, onQueryChange, children }: MembersToolba
                 onValueChange={onQueryChange}
                 label="Search members"
                 placeholder="Search by name or email"
-                className="w-[28ch] max-w-full"
+                className="w-[28ch] @max-md/panel:w-full"
             />
             {children}
         </div>

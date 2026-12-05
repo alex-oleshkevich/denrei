@@ -75,12 +75,15 @@ them into `.apm/skills/`, then `just install-skills`.
 - **Every in-house component's props are typed**: a named `<Component>Props` type, no `any`, no
   untyped spread. Components installed from a registry (shadcn and the others in `docs/ui/components/`)
   keep their upstream typing.
-- **Every component, view, dialog and screen has a Storybook story with sample data**, under one of
-  four roots: `Components/<Primitives|Forms|Data display|Overlays|Feedback|Layout>/<Name>` (the
-  library), `Views/<Area>/<Name>` (props-driven blocks a screen is built from), `Dialogs/<Area>/<Name>`
-  (shown open) and `Screens/<Area>/<Name>` (a route in `<feature>/<Screen>.page.stories.tsx`, mounted
-  with `ui/src/test/screen-story.tsx`). Build views first, then attach them to screens.
-  `stories-coverage.test.ts` fails on a missing story or a title outside the four roots.
+- **Every component, block and page has a Storybook story with sample data**, under one of these
+  roots, in this order: `Introduction`, `Primitives/<Name>` (`components/ui`), `Layout/<Name>`,
+  `Components/<Name>` (the rest of the library, flat A–Z), `Blocks/<Area>/<Name>` (props-driven app
+  compositions a page is built from) and `Pages/<Area>/<Page>` (a route in
+  `<feature>/<Page>.page.stories.tsx`, mounted with `ui/src/test/screen-story.tsx`, its API mocked
+  with MSW). A dialog sits beside the component or block it belongs to, shown open. Build blocks
+  first, then attach them to pages. Each root has an `Overview` MDX page; a new area updates it,
+  and library components get autodocs.
+  `stories-coverage.test.ts` fails on a missing story or a title outside these roots.
 - US STE English. Descriptive names; ids are `<entity>_id`.
 - Do not commit or push unless the user asks.
 - Search in this order and stop at the first hit: this repo, the standard library and existing dependencies, a popular maintained library, then new code.

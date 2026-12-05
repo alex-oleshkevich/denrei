@@ -32,4 +32,4 @@ USER nonroot:nonroot
 EXPOSE 8040
 
 ENTRYPOINT ["/denrei"]
-CMD ["serve", "--host", "0.0.0.0", "--port", "8040"]
+CMD ["serve", "--host", "0.0.0.0", "--port", "8040", "--migrate"]
