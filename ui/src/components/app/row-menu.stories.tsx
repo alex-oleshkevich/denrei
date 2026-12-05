@@ -24,6 +24,7 @@ const memberActions = (currentRole: string, disabled = false): RowMenuAction[] =
 
 /** Overflow menu of a list row. Items are built only while it is open. */
 const meta = preview.meta({
+    title: "Components/App/Row menu",
     component: RowMenu,
     args: { getActions: () => memberActions("Member"), label: "Member actions" },
     decorators: [

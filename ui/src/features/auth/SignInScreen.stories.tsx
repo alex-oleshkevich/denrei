@@ -4,7 +4,11 @@ import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../../.storybook/preview"
 import { SignInScreen } from "./SignInScreen"
 
-const meta = preview.meta({ component: SignInScreen, title: "Views/Auth/Sign in", args: { signupOpen: true, onSubmit: fn(async () => undefined) } })
+const meta = preview.meta({
+    component: SignInScreen,
+    title: "Views/Auth/Sign in",
+    args: { signupOpen: true, onSubmit: fn(async () => undefined) },
+})
 
 export const Default = meta.story({
     play: async ({ canvas, userEvent, args }) => {

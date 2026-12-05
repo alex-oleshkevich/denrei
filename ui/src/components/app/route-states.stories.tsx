@@ -4,7 +4,11 @@ import { ErrorState, NotFoundState } from "./route-states"
 
 const home = <a href="#inbox">Go to inbox</a>
 
-const meta = preview.meta({ component: NotFoundState, title: "Components/Feedback/Route states", args: { fullScreen: false, home } })
+const meta = preview.meta({
+    component: NotFoundState,
+    title: "Components/Feedback/Route states",
+    args: { fullScreen: false, home },
+})
 
 export const NotFound = meta.story({
     play: async ({ canvas }) => {

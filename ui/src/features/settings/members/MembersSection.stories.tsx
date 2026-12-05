@@ -45,6 +45,7 @@ const sampleMembers: WorkspaceMemberData[] = [
         hue: "indigo",
         role: "guest",
         status: "invited",
+        invited_at: "2026-12-03T09:00:00Z",
     },
     {
         user_id: "u-lena",
@@ -64,13 +65,16 @@ const sampleCandidates = [
 ]
 
 const onInvite = fn(async () => undefined)
-const onAdd = fn()
+const onAdd = fn(async () => undefined)
 const onChangeRole = fn()
 const onDisable = fn()
 const onEnable = fn()
+const onResendInvite = fn()
+const onRevokeInvite = fn()
 
 /** Workspace members page body: toolbar, groups of members by status, invite and add dialogs. */
 const meta = preview.meta({
+    title: "Views/Settings/Members section",
     component: MembersSection,
     parameters: { layout: "padded" },
     args: {
@@ -82,6 +86,8 @@ const meta = preview.meta({
         onChangeRole,
         onDisable,
         onEnable,
+        onResendInvite,
+        onRevokeInvite,
     },
     decorators: [
         (Story) => (

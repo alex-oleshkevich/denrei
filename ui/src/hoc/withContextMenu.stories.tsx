@@ -10,7 +10,7 @@ type SampleRowProps = ComponentProps<"div"> & { title: string }
 
 function SampleRow({ title, ...domProps }: SampleRowProps) {
     return (
-        <div {...domProps} className="w-72 rounded-md border px-3 py-2 text-sm">
+        <div {...domProps} className="w-72 rounded-md border px-3 py-2 text-ui">
             {title}
         </div>
     )
@@ -34,6 +34,7 @@ const SampleRowWithMenu = withContextMenu(SampleRow, () => actions)
 
 /** Right-click menu added around a row component, built only while open. */
 const meta = preview.meta({
+    title: "Components/App/With context menu",
     component: SampleRowWithMenu,
     args: { title: "Right-click this row" },
 })

@@ -3,7 +3,11 @@ import preview from "../../../.storybook/preview"
 import { Pill } from "./pills"
 
 /** Metadata chip. Member roles and statuses: Owner brand, Invited brand with dot, Disabled danger with dot, the rest neutral. */
-const meta = preview.meta({ component: Pill, args: { children: "Member" } })
+const meta = preview.meta({
+    title: "Components/App/Pills",
+    component: Pill,
+    args: { children: "Member" },
+})
 
 export const Default = meta.story()
 

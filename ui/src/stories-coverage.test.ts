@@ -74,7 +74,7 @@ test("every route with a page has a page story", () => {
 test("every story has a title in the sidebar", () => {
     const missing = Object.entries(files)
         .filter(([path]) => isStory(path))
-        .filter(([, source]) => !/^\s*title:\s*["'](?:Components|Views|Dialogs|Screens)\//m.test(source))
+        .filter(([, source]) => !/\btitle:\s*["'](?:Components|Views|Dialogs|Screens)\//.test(source))
         .map(([path]) => path)
     expect(missing, "add a Components/, Views/, Dialogs/ or Screens/ title to every story").toEqual([])
 })

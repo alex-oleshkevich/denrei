@@ -1,5 +1,5 @@
 use app::config::auth::{Auth, AuthMode, Signup};
-use app::console::serve::check_debug_bind;
+use app::console::serve::{check_debug_bind, run_migrations};
 use laravel::config::app::Environment;
 use laravel::testing::prelude::*;
 
@@ -154,4 +154,15 @@ async fn the_web_and_api_groups_share_the_api_prefix(app: Application) {
         .assert_ok()
         .assert_cookie_present("denrei_session");
     app.get("/api/nope").await.assert_not_found();
+}
+
+// The test binary is not the app, so the child `migrate --force` it runs exits with a failure.
+// GIVEN the current binary does not know the migrate command
+// WHEN serve --migrate runs the migrations
+// THEN startup stops with an error naming the exit status
+#[tokio::test]
+async fn failed_migration_stops_startup() {
+    let error = run_migrations().await.unwrap_err();
+
+    assert!(error.to_string().contains("migrate failed: exit status"));
 }

@@ -12,10 +12,11 @@ import {
 const onCopy = fn()
 
 const meta = preview.meta({
+    title: "Components/Primitives/Context menu",
     component: ContextMenu,
     render: (args) => (
         <ContextMenu {...args}>
-            <ContextMenuTrigger className="grid h-32 w-64 place-items-center rounded-md border border-dashed text-sm">
+            <ContextMenuTrigger className="grid h-32 w-64 place-items-center rounded-md border border-dashed text-ui">
                 Right-click here
             </ContextMenuTrigger>
             <ContextMenuContent>

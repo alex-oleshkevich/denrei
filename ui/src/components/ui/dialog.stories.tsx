@@ -59,7 +59,11 @@ function InviteDialog({
     )
 }
 
-const meta = preview.meta({ component: InviteDialog, args: { onOpenChange: fn() } })
+const meta = preview.meta({
+    title: "Components/Primitives/Dialog",
+    component: InviteDialog,
+    args: { onOpenChange: fn() },
+})
 
 export const Default = meta.story({
     play: async ({ args, canvas, userEvent }) => {

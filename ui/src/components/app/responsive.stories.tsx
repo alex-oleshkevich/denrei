@@ -63,7 +63,11 @@ function Panel({ width, children }: { width: number; children: React.ReactNode }
     )
 }
 
-const meta = preview.meta({ component: RowColumn, args: { priority: 1, children: null } })
+const meta = preview.meta({
+    title: "Components/Layout/Responsive columns",
+    component: RowColumn,
+    args: { priority: 1, children: null },
+})
 
 /** p4 and p3 and p2 all show: email, joined date and role. */
 export const Wide = meta.story({

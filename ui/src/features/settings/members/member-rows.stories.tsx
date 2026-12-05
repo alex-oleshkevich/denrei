@@ -78,6 +78,7 @@ const rows = (
 
 /** Members table of workspace settings: search toolbar, a group box with column captions, member rows. */
 const meta = preview.meta({
+    title: "Components/App/Member rows",
     component: MemberRow,
     decorators: [
         (Story) => (

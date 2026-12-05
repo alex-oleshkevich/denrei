@@ -22,7 +22,11 @@ function DemoForm({ submit }: DemoFormProps) {
     )
 }
 
-const meta = preview.meta({ component: DemoForm, title: "Components/Forms/Form", args: { submit: fn(async () => undefined) } })
+const meta = preview.meta({
+    component: DemoForm,
+    title: "Components/Forms/Form",
+    args: { submit: fn(async () => undefined) },
+})
 
 export const Default = meta.story()
 

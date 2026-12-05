@@ -18,6 +18,9 @@ pub struct Serve {
     /// APP_DEBUG=true.
     #[arg(long)]
     insecure_public: bool,
+    /// Run the pending migrations before listening, and stop if one fails.
+    #[arg(long)]
+    migrate: bool,
 }
 
 #[laravel::console::command(long_running)]
@@ -41,6 +44,10 @@ impl Serve {
             return Ok(1);
         }
 
+        if self.migrate {
+            run_migrations().await?;
+        }
+
         app.clone()
             .serve((host.as_str(), port))
             .await
@@ -48,6 +55,20 @@ impl Serve {
 
         Ok(0)
     }
+}
+
+/// The framework gives a command no call into `migrate`, so this binary runs it as a child process.
+pub async fn run_migrations() -> laravel::Result<()> {
+    let status = tokio::process::Command::new(std::env::current_exe()?)
+        .args(["migrate", "--force"])
+        .status()
+        .await?;
+
+    if !status.success() {
+        return Err(laravel::Error::msg(format!("migrate failed: {status}")));
+    }
+
+    Ok(())
 }
 
 /// Local and testing skip the framework's host check, and debug pages show internals.

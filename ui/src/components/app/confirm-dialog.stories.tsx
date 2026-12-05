@@ -15,6 +15,7 @@ const disableMemberArgs = {
 }
 
 const meta = preview.meta({
+    title: "Dialogs/App/Confirm dialog",
     component: ConfirmDialog,
     args: {
         ...disableMemberArgs,

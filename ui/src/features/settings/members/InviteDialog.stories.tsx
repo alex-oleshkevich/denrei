@@ -20,7 +20,11 @@ function InviteDialogDemo({ open = false, ...props }: Partial<InviteDialogProps>
     )
 }
 
-const meta = preview.meta({ component: InviteDialogDemo, parameters: { layout: "centered" } })
+const meta = preview.meta({
+    title: "Dialogs/Settings/Invite member",
+    component: InviteDialogDemo,
+    parameters: { layout: "centered" },
+})
 
 /** Closed: the trigger opens it, Escape closes it. */
 export const Default = meta.story({

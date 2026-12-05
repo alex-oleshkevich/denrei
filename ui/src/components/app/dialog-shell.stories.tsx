@@ -37,7 +37,10 @@ function InviteShell({ email = "", error, open = false, primary, ...props }: Inv
     )
 }
 
-const meta = preview.meta({ component: InviteShell })
+const meta = preview.meta({
+    title: "Dialogs/App/Dialog shell",
+    component: InviteShell,
+})
 
 export const Default = meta.story({
     play: async ({ canvas, userEvent }) => {

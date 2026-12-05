@@ -15,6 +15,7 @@ const disabledMember: PersonData = { name: "Grace Hopper (deleted)", hue: "indig
 
 /** Avatar for members and agents; humans are circles, agents rounded squares with a brand dot. */
 const meta = preview.meta({
+    title: "Components/App/People",
     component: Person,
     args: { person: member, size: 28 },
 })
