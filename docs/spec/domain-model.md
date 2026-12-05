@@ -49,7 +49,7 @@ erDiagram
 ```
 
 Key rules:
-- **Actor** = human user or agent. Every write records `actor_id`, `actor_kind`, and `on_behalf_of` (human who delegated) for agent writes.
+- **Actor** = human user or agent. Every write records `actor_id` and `on_behalf_of` (human who delegated) for agent writes.
 - **Issue key** = `<PROJECT_KEY>-<n>`, `n` per-project monotonic. Moving an issue to another project gives a new key; old key redirects.
 - An issue belongs to **at most one epic**; sub-issues inherit epic by default.
 - **Evidence** is a first-class record on an issue (optionally on its session), linked many-to-many to todos and acceptance criteria; criteria and todos reference evidence ids, never inline refs. Details in `todos-acceptance-requests.md` §4.15.

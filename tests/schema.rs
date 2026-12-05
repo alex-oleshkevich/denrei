@@ -1,5 +1,10 @@
-use app::models::{User, Workspace, WorkspaceMember};
+use app::models::{
+    Activity, Hue, Issue, IssueRelation, IssueType, Label, Project, RelationKind, Status, StatusCategory, User,
+    Workspace, WorkspaceMember,
+};
+use laravel::db;
 use laravel::model::create;
+use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 
 async fn a_user(email: &str) -> User {
@@ -10,6 +15,50 @@ async fn a_workspace(slug: &str) -> Workspace {
     create!(Workspace { name: "Acme", slug })
         .await
         .expect("a valid workspace")
+}
+
+async fn a_project(workspace: &Workspace, key: &str) -> Project {
+    create!(Project {
+        workspace_id: workspace.id,
+        key,
+        name: "Payments",
+        hue: Hue::Blue
+    })
+    .await
+    .expect("a valid project")
+}
+
+async fn a_status(project: &Project, name: &str, category: StatusCategory) -> laravel::Result<Status> {
+    create!(Status {
+        project_id: project.id,
+        name,
+        category,
+        sort_order: 1.0
+    })
+    .await
+}
+
+async fn an_issue(project: &Project, status: &Status, number: i32, reporter: &User) -> laravel::Result<Issue> {
+    create!(Issue {
+        workspace_id: project.workspace_id,
+        project_id: project.id,
+        number,
+        r#type: IssueType::Task,
+        title: "Fix it",
+        status_id: status.id,
+        reporter_id: reporter.id
+    })
+    .await
+}
+
+async fn a_label(workspace: &Workspace, project_id: Option<Uuid>, name: &str) -> laravel::Result<Label> {
+    create!(Label {
+        workspace_id: workspace.id,
+        project_id,
+        name,
+        hue: Hue::Red
+    })
+    .await
 }
 
 // A slug outside the pattern never reaches the table.
@@ -95,4 +144,175 @@ async fn an_email_is_unique_and_lowercase(_app: Application) {
         .await
         .is_err()
     );
+}
+
+// An issue number is taken once per project.
+// GIVEN issue 1 in project PAY
+// WHEN issue 1 is inserted again in PAY, and in project API
+// THEN the first insert fails and the second works
+#[laravel::test]
+async fn issue_numbers_are_unique_per_project(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let (pay, api) = (a_project(&workspace, "PAY").await, a_project(&workspace, "API").await);
+    let pay_status = a_status(&pay, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let api_status = a_status(&api, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    an_issue(&pay, &pay_status, 1, &user).await.expect("the first issue");
+
+    assert!(an_issue(&pay, &pay_status, 1, &user).await.is_err());
+    an_issue(&api, &api_status, 1, &user)
+        .await
+        .expect("the same number elsewhere");
+}
+
+// An issue stays within its own project's statuses.
+// GIVEN a status in project API
+// WHEN an issue in project PAY uses it
+// THEN the insert fails
+#[laravel::test]
+async fn an_issue_cannot_use_another_projects_status(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let (pay, api) = (a_project(&workspace, "PAY").await, a_project(&workspace, "API").await);
+    let foreign = a_status(&api, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+
+    assert!(an_issue(&pay, &foreign, 1, &user).await.is_err());
+}
+
+// An issue stays within its own workspace.
+// GIVEN project API in workspace "beta"
+// WHEN an issue claims workspace "acme" and project API
+// THEN the insert fails
+#[laravel::test]
+async fn an_issue_cannot_point_at_a_project_in_another_workspace(_app: Application) {
+    let (user, acme, beta) = (
+        a_user("ada@example.com").await,
+        a_workspace("acme").await,
+        a_workspace("beta").await,
+    );
+    let api = a_project(&beta, "API").await;
+    let status = a_status(&api, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+
+    let result = create!(Issue {
+        workspace_id: acme.id,
+        project_id: api.id,
+        number: 1,
+        r#type: IssueType::Bug,
+        title: "Fix it",
+        status_id: status.id,
+        reporter_id: user.id
+    })
+    .await;
+
+    assert!(result.is_err());
+}
+
+// A project has one duplicate status.
+// GIVEN project PAY with a duplicate status
+// WHEN a second duplicate status is added to PAY, and one to project API
+// THEN the first insert fails and the second works
+#[laravel::test]
+async fn a_project_can_have_only_one_duplicate_status(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let (pay, api) = (a_project(&workspace, "PAY").await, a_project(&workspace, "API").await);
+    a_status(&pay, "Duplicate", StatusCategory::Duplicate)
+        .await
+        .expect("the first duplicate status");
+
+    assert!(a_status(&pay, "Dupe", StatusCategory::Duplicate).await.is_err());
+    a_status(&api, "Duplicate", StatusCategory::Duplicate)
+        .await
+        .expect("a duplicate status elsewhere");
+}
+
+// Label names are unique within their scope, ignoring case.
+// GIVEN the workspace label "Bug" and the label "Ui" in project PAY
+// WHEN "bug" is added to the workspace, "ui" to PAY, then "Ui" to project API and "Bug" to PAY
+// THEN the first two inserts fail and the last two work
+#[laravel::test]
+async fn label_names_are_unique_per_scope(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let (pay, api) = (a_project(&workspace, "PAY").await, a_project(&workspace, "API").await);
+    a_label(&workspace, None, "Bug").await.expect("a workspace label");
+    a_label(&workspace, Some(pay.id), "Ui").await.expect("a project label");
+
+    assert!(a_label(&workspace, None, "bug").await.is_err());
+    assert!(a_label(&workspace, Some(pay.id), "ui").await.is_err());
+    a_label(&workspace, Some(api.id), "Ui")
+        .await
+        .expect("the same name in another project");
+    a_label(&workspace, Some(pay.id), "Bug")
+        .await
+        .expect("the same name as a workspace label");
+}
+
+// An issue cannot relate to itself.
+// GIVEN an issue
+// WHEN it is made to block itself
+// THEN the insert fails
+#[laravel::test]
+async fn an_issue_cannot_relate_to_itself(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
+
+    let result = create!(IssueRelation {
+        issue_id: issue.id,
+        related_issue_id: issue.id,
+        kind: RelationKind::Blocks
+    })
+    .await;
+
+    assert!(result.is_err());
+}
+
+// An agent acts for a human, never for itself.
+// GIVEN a user and a workspace
+// WHEN activity is recorded with the same user as actor and as on_behalf_of
+// THEN the insert fails
+#[laravel::test]
+async fn activity_cannot_be_on_behalf_of_its_own_actor(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+
+    let result = create!(Activity {
+        workspace_id: workspace.id,
+        actor_id: user.id,
+        on_behalf_of: user.id,
+        kind: "issue.created"
+    })
+    .await;
+
+    assert!(result.is_err());
+}
+
+// Deleting a project removes what it owns.
+// GIVEN a project with a status and an issue using it
+// WHEN the project is deleted
+// THEN the delete works and the status and the issue are gone
+#[laravel::test]
+async fn deleting_a_project_cascades_its_issues_and_statuses(app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    an_issue(&project, &status, 1, &user).await.expect("an issue");
+    let project_id = project.id;
+
+    db::query!("DELETE FROM projects WHERE id = {project_id}")
+        .statement()
+        .await
+        .expect("the project is deleted");
+
+    app.assert_database_empty("issues").await;
+    app.assert_database_empty("statuses").await;
 }

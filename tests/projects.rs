@@ -59,6 +59,28 @@ async fn a_member_creates_a_project(app: Application) {
     assert_eq!(last_sync_id(&workspace).await, sync_before + 1);
 }
 
+// GIVEN workspace "acme" with a member
+// WHEN the member creates a project
+// THEN the project has the six seeded statuses, each in its category
+#[laravel::test]
+async fn a_new_project_gets_the_seeded_statuses(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    a_project(&app, "acme", &member, "Payments", "PAY").await;
+
+    app.assert_database_count("statuses", 6).await;
+    for (name, category) in [
+        ("Backlog", "backlog"),
+        ("Todo", "unstarted"),
+        ("In Progress", "started"),
+        ("Done", "completed"),
+        ("Canceled", "canceled"),
+        ("Duplicate", "duplicate"),
+    ] {
+        app.assert_database_has("statuses", json!({ "name": name, "category": category }))
+            .await;
+    }
+}
+
 // GIVEN projects "Zeta", "Alpha" and "Beta" in "acme"
 // WHEN a member lists the projects
 // THEN they come back ordered by name

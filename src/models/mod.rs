@@ -1,10 +1,24 @@
+mod activity;
+mod comment;
+mod file;
+mod issue;
+mod issue_relation;
+mod label;
 mod project;
+mod status;
 mod user;
 mod workspace;
 mod workspace_invitation;
 mod workspace_member;
 
+pub use activity::Activity;
+pub use comment::{Comment, CommentReaction};
+pub use file::File;
+pub use issue::{Issue, IssueType};
+pub use issue_relation::{IssueRelation, RelationKind};
+pub use label::{IssueLabel, Label};
 pub use project::{Hue, Project};
+pub use status::{Status, StatusCategory};
 pub use user::{User, UserFactory};
 pub use workspace::Workspace;
 pub use workspace_invitation::{INVITATION_DAYS, WorkspaceInvitation};

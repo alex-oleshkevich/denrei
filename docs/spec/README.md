@@ -23,7 +23,7 @@ is our decision.
 
 ## Invariants
 
-- Every write records `actor_id`, `actor_kind` and `on_behalf_of` for agent writes.
+- Every write records `actor_id` and `on_behalf_of` for agent writes.
 - Issue key = `<PROJECT_KEY>-<n>`, `n` monotonic per project; moving an issue
   gives a new key, the old key redirects. An issue has at most one epic.
 - Statuses are per project in fixed categories (`triage, backlog, unstarted,

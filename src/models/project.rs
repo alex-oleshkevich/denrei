@@ -25,6 +25,8 @@ pub struct Project {
     pub key: String,
     pub name: String,
     pub hue: Hue,
+    #[default]
+    pub next_issue_number: i32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

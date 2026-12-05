@@ -9,8 +9,17 @@ use serde::Deserialize;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectView, ensure_key_is_free, find_project};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{Hue, Project, User};
+use crate::models::{Hue, Project, Status, StatusCategory, User};
 use crate::sync::{Action, Change, record_change};
+
+const SEEDED_STATUSES: [(&str, StatusCategory); 6] = [
+    ("Backlog", StatusCategory::Backlog),
+    ("Todo", StatusCategory::Unstarted),
+    ("In Progress", StatusCategory::Started),
+    ("Done", StatusCategory::Completed),
+    ("Canceled", StatusCategory::Canceled),
+    ("Duplicate", StatusCategory::Duplicate),
+];
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -75,6 +84,15 @@ pub async fn store(
             hue: input.hue,
         })
         .await?;
+        for (name, category) in SEEDED_STATUSES {
+            create!(Status {
+                project_id: project.id,
+                name,
+                category,
+                sort_order: 1.0,
+            })
+            .await?;
+        }
         let change = Change {
             model: "projects",
             id: project.id,

@@ -49,6 +49,14 @@ only. A new term goes here before a schema or code uses it.
   other way to classify issues.
   _Avoid_: kind, category
 
+**Status**
+: A named step in a project's workflow, such as "In Progress". It has a category (`backlog`,
+  `unstarted`, `started`, `completed`, `canceled` or `duplicate`) that tells what the step means.
+  Every issue has exactly one.
+
+**Label**
+: A colored tag on issues, owned by the workspace or by one project. An issue can have many.
+
 **Relation**
 : A typed link between two issues: one `blocks` the other (seen from the other side as
   `blocked by`), the two are `related`, or one is a `duplicate` of the other.
@@ -65,9 +73,19 @@ only. A new term goes here before a schema or code uses it.
   records.
   _Avoid_: requirement, AC item
 
+**Comment**
+: A message on an issue, with one level of replies.
+
+**Reaction**
+: An emoji a user puts on a comment. A user gives each emoji once per comment.
+
+**File**
+: An uploaded attachment on an issue or a comment.
+
 **Activity**
-: The append-only record of every change: who made it (a user, or an agent on behalf of a
-  user), when, and what changed. The issue feed shows it.
+: The append-only record of every change: the actor (a user; an agent is a user) and, for agent
+  actions, the human it acted for (`on_behalf_of`), when, and what changed. The issue feed shows
+  it.
   _Avoid_: history, audit log
 
 **Command**
