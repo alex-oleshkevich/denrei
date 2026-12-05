@@ -1,17 +1,18 @@
 import addonA11y from "@storybook/addon-a11y"
 import addonDocs from "@storybook/addon-docs"
-import { withThemeFromJSXProvider } from "@storybook/addon-themes"
+import addonThemes, { withThemeFromJSXProvider } from "@storybook/addon-themes"
 import { definePreview } from "@storybook/react-vite"
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
 import addonMsw from "msw-storybook-addon"
 import { type FunctionComponent, type ReactNode, useState } from "react"
 import addonPseudoStates from "storybook-addon-pseudo-states"
 import "../src/index.css"
-import { type ThemeMode, ThemeProvider } from "../src/theme"
+import { THEME_STORAGE_KEY, type ThemeMode, ThemeProvider } from "../src/theme"
 
 type StoryThemeProviderProps = { theme: { mode: ThemeMode }; children: ReactNode }
 
 function StoryThemeProvider({ theme, children }: StoryThemeProviderProps) {
+    localStorage.setItem(THEME_STORAGE_KEY, theme.mode)
     return (
         <ThemeProvider key={theme.mode} defaultTheme={theme.mode}>
             {children}
@@ -32,7 +33,7 @@ function StoryRouter({ Story }: StoryRouterProps) {
 }
 
 export default definePreview({
-    addons: [addonA11y(), addonDocs(), addonPseudoStates(), addonMsw()],
+    addons: [addonA11y(), addonDocs(), addonThemes(), addonPseudoStates(), addonMsw()],
     decorators: [
         (Story, context) => (
             <div

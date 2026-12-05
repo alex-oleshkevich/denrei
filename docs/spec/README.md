@@ -31,8 +31,9 @@ is our decision.
   5-level enum.
 - Agents are **apps** (one model for agents and integrations); first-party
   integrations use only the public platform (apps, scopes, API, webhooks, signals).
-- Mutations are HTTP; push is WebSocket; the append-only event log (with a
-  per-workspace `seq`) feeds activity, inbox, webhooks and live sync.
+- Mutations are HTTP; push is WebSocket: every change reaches every open client,
+  ordered by a per-workspace `sync_id`. The append-only activity log feeds
+  activity, inbox and webhooks.
 - API tokens work identically in Clerk and no-auth modes; workspaces,
   memberships and roles live in our DB, not Clerk.
 - Todos and acceptance criteria are separate records, never description
@@ -57,7 +58,7 @@ Section numbers (§) inside the references keep the original spec numbering.
 | Roadmap: epics and releases on a timeline, edit dates by drag, risk marks | `roadmap.md` | 4.21 |
 | Workflows: trigger → steps builder, node catalog, dry-run test, runs, guards | `workflows.md` | 4.22 |
 | Apps/OAuth/scopes, VCS, CI, chat, outbound webhooks, inbound signals | `integrations.md` | 4.13 |
-| Event log, WebSocket protocol, topics, resume, resync | `live-sync.md` | 4.14 |
+| Activity log, live sync, WebSocket protocol, reconnect | `live-sync.md` | 4.14 |
 | Clerk vs none, auth middleware, principals | `auth-modes.md` | 5 |
 | Assistant chat, proposal cards, apply/undo, BYOK model provider | `assistant.md` | 4.17 |
 | Loops: agent automations, triggers, runs, templates | `loops.md` | 4.18 |

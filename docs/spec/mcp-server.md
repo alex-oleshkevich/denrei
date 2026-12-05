@@ -57,7 +57,7 @@ One long-lived POST stream per client, opted in per notification type:
 - `resourcesListChanged`, `toolsListChanged` (tool set changes when a token's scopes or the agent's allowed projects change).
 - Task ids (Tasks extension) → `notifications/tasks`.
 
-Fan-out reuses live sync (§4.14): the event log + Postgres `LISTEN/NOTIFY`; each instance serves the streams it holds. Clients surface these to the host app; whether the **model** sees them is client-specific, so waking an idle agent uses §4.10.2–4.10.3, not resource updates alone.
+Fan-out reuses live sync (§4.14): Postgres `LISTEN/NOTIFY`; each instance serves the streams it holds. Clients surface these to the host app; whether the **model** sees them is client-specific, so waking an idle agent uses §4.10.2–4.10.3, not resource updates alone.
 
 #### 4.10.2 Long-running tools: Tasks extension (`io.modelcontextprotocol/tasks`)
 When the request declares the extension, these tools return a task handle (`resultType: "task"`) instead of blocking:
@@ -74,7 +74,7 @@ When the request declares the extension, these tools return a task handle (`resu
 #### 4.10.3 Push into a running Claude Code session: channels (P1, research preview)
 `denrei mcp channel` — a separate stdio server so `denrei mcp` can stay on `2026-07-28`:
 - Declares `experimental["claude/channel"]` and, for approval relay, `experimental["claude/channel/permission"]`; negotiates `2025-11-25`, because Claude Code's v2 runtime does not register channel servers on `2026-07-28`.
-- Holds the WebSocket topics `agent:<id>` and `inbox:<user>` and emits `notifications/claude/channel` with a short markdown body and `meta` `{issue, session_id, kind, url}` for: session created/prompted, input answered, stop, criterion verified/failed, CI failed on the agent's PR.
+- Holds a live-sync WebSocket as the agent's user (its inbox and agent sessions) and emits `notifications/claude/channel` with a short markdown body and `meta` `{issue, session_id, kind, url}` for: session created/prompted, input answered, stop, criterion verified/failed, CI failed on the agent's PR.
 - Two-way through the normal Denrei tools (`activity_emit`, `comment_create`); `instructions` say so. No separate reply tool.
 - Permission relay: `permission_request` becomes an `approval` input request in the addressee's Inbox (§4.9 input requests); the human's verdict goes back as `notifications/claude/channel/permission`. Only people with write access to the issue's project can answer — that is the sender gate. Issue text in events is user content: the `instructions` mark it untrusted.
 - Limits: needs `claude --channels` (custom channels: `--dangerously-load-development-channels` until allowlisted), claude.ai or Console auth, and `channelsEnabled` on Team/Enterprise orgs. The runner stays the default for unattended work.

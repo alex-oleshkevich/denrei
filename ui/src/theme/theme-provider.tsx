@@ -12,7 +12,7 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined)
 
 const COLOR_SCHEME_QUERY = "(prefers-color-scheme: dark)"
-const STORAGE_KEY = "denrei-theme"
+export const THEME_STORAGE_KEY = "denrei-theme"
 const NO_TRANSITIONS_CSS = "*, *::before, *::after { transition: none !important }"
 const CHOICES: readonly ThemeChoice[] = ["light", "dark", "system"]
 
@@ -22,7 +22,7 @@ function systemMode(): ThemeMode {
 
 function readChoice(fallback: ThemeChoice): ThemeChoice {
     try {
-        const stored = localStorage.getItem(STORAGE_KEY)
+        const stored = localStorage.getItem(THEME_STORAGE_KEY)
         return CHOICES.find((choice) => choice === stored) ?? fallback
     } catch {
         return fallback
@@ -70,7 +70,7 @@ export function ThemeProvider({ children, defaultTheme = "system" }: ThemeProvid
             resolvedTheme,
             setTheme: (next) => {
                 try {
-                    localStorage.setItem(STORAGE_KEY, next)
+                    localStorage.setItem(THEME_STORAGE_KEY, next)
                 } catch {}
                 setThemeState(next)
             },
