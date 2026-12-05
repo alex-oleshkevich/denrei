@@ -2,10 +2,10 @@ import { createFileRoute } from "@tanstack/react-router"
 import { SettingsTitle } from "@/components/app/settings/layout"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 
-export const Route = createFileRoute("/$workspace_/settings/profile")({
+export const Route = createFileRoute("/$workspace/settings/workspace")({
     component: () => (
         <SettingsPage>
-            <SettingsTitle title="Profile" description="Your name, email and password will be edited here." />
+            <SettingsTitle title="Workspace" description="The workspace's name and URL will be edited here." />
         </SettingsPage>
     ),
 })

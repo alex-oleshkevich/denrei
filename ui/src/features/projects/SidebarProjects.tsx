@@ -1,18 +1,20 @@
 import { Plus } from "lucide-react"
 import { memo } from "react"
 import { Button } from "@/components/ui/button"
-import { ProjectNavLink } from "./ProjectNavLink"
+import { ProjectTree } from "./ProjectTree"
 import type { ProjectData } from "./projects-data"
 
 export type SidebarProjectsProps = {
     workspace: string
     projects: readonly ProjectData[]
+    revealedProjectId?: string
     onNewProject: () => void
 }
 
 export const SidebarProjects = memo(function SidebarProjects({
     workspace,
     projects,
+    revealedProjectId,
     onNewProject,
 }: SidebarProjectsProps) {
     return (
@@ -31,7 +33,12 @@ export const SidebarProjects = memo(function SidebarProjects({
                 </Button>
             </div>
             {projects.map((project) => (
-                <ProjectNavLink key={project.project_id} workspace={workspace} project={project} />
+                <ProjectTree
+                    key={project.project_id}
+                    workspace={workspace}
+                    project={project}
+                    revealed={project.project_id === revealedProjectId}
+                />
             ))}
         </section>
     )

@@ -1,4 +1,4 @@
-import { Route } from "@/routes/$workspace_/settings/api-tokens"
+import { Route } from "@/routes/$workspace/settings/api-tokens"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"

@@ -2,9 +2,12 @@ import { Inbox } from "lucide-react"
 import { expect, waitFor, within } from "storybook/test"
 import { EmptyState, ViewHeader } from "@/components/app/chrome"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
+import { sampleUser } from "@/test/sample-data"
+import { AppAt, settled } from "@/test/screen-story"
 import preview from "../../.storybook/preview"
 import { AppFrame, AppShell } from "./AppShell"
 import { PanelLayout } from "./PanelLayout"
+import { WorkspaceNav } from "./Sidebar"
 
 const body = (
     <PanelLayout header={<ViewHeader title="Inbox" />}>
@@ -27,6 +30,7 @@ const meta = preview.meta({
         ],
         user: { name: "Alex Rivera" },
         onSignOut: () => {},
+        sidebarNav: <WorkspaceNav workspace="acme" />,
         children: body,
     },
     parameters: { bare: true, docs: { story: { inline: false, iframeHeight: "600px" } } },
@@ -80,5 +84,20 @@ export const PerfDrawerOpen = meta.story({
             run: () => press(open),
         })
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const WorkspaceLabelStaysPut = meta.story({
+    render: () => <AppAt to="/$workspace" params={{ workspace: "acme" }} user={sampleUser} />,
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        await settled({ canvasElement })
+        const label = async () => (await canvas.findByRole("button", { name: /Acme Studio/ })).getBoundingClientRect()
+        const inApp = await label()
+
+        await userEvent.click(await canvas.findByRole("link", { name: "Settings" }))
+        await canvas.findByRole("link", { name: "Back to app" })
+        const inSettings = await label()
+
+        await expect(inSettings.toJSON()).toEqual(inApp.toJSON())
     },
 })

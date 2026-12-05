@@ -4,7 +4,8 @@ import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, settled } from "@/test/screen-story"
 import preview from "../../.storybook/preview"
-import { SettingsLayout, SettingsPage } from "./SettingsLayout"
+import { AppShell } from "./AppShell"
+import { SettingsNav, SettingsPage } from "./SettingsLayout"
 
 const page = (
     <SettingsPage>
@@ -13,9 +14,16 @@ const page = (
 )
 
 const meta = preview.meta({
-    component: SettingsLayout,
+    component: AppShell,
     title: "Blocks/Shell/Settings",
-    args: { workspace: "acme", projectLinks: () => [], children: page },
+    args: {
+        workspace: { name: "Acme Studio", slug: "acme" },
+        workspaces: [{ name: "Acme Studio", slug: "acme" }],
+        user: { name: "Alex Rivera" },
+        panelClassName: "bg-settings-panel",
+        sidebarNav: <SettingsNav workspace="acme" projectLinks={() => []} />,
+        children: page,
+    },
     parameters: { bare: true, docs: { story: { inline: false, iframeHeight: "600px" } } },
 })
 

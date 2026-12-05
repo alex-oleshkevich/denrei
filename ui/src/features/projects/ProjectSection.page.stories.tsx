@@ -1,0 +1,74 @@
+import { HttpResponse, http } from "msw"
+import { expect, within } from "storybook/test"
+import { Route } from "@/routes/$workspace/projects.$key.$section"
+import { sampleUser } from "@/test/sample-data"
+import { AppAt, screen, settled } from "@/test/screen-story"
+import preview from "../../../.storybook/preview"
+
+const sectionAt = (key: string, section: string) => () => (
+    <AppAt to={Route.to} params={{ workspace: "acme", key, section }} user={sampleUser} />
+)
+
+const meta = preview.meta({
+    title: "Pages/Projects/Project section",
+    parameters: screen,
+})
+
+export const Default = meta.story({
+    render: sectionAt("MOB", "epics"),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByText("Mobile app / Epics")).toBeVisible()
+        await expect(context.canvas.getByText("Nothing here yet")).toBeVisible()
+        await expect(context.canvas.getByRole("button", { name: "Mobile app" })).toHaveAttribute(
+            "aria-expanded",
+            "true",
+        )
+        await expect(context.canvas.getByRole("link", { name: "Epics" })).toHaveAttribute("data-status", "active")
+    },
+})
+
+export const Mobile = meta.story({
+    render: sectionAt("MOB", "issues"),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+export const UnknownKey = meta.story({
+    render: sectionAt("NOPE", "issues"),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByText("Page not found")).toBeVisible()
+    },
+})
+
+export const UnknownSection = meta.story({
+    render: sectionAt("MOB", "roadmap"),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByText("Page not found")).toBeVisible()
+    },
+})
+
+export const CreatingAProjectStaysOnThePage = meta.story({
+    render: () => <AppAt to="/$workspace/inbox" params={{ workspace: "acme" }} user={sampleUser} />,
+    beforeEach({ msw }) {
+        msw.use(
+            http.post("/api/workspaces/acme/projects", () =>
+                HttpResponse.json({ project_id: "p-new", key: "NEW", name: "Newbie", hue: "indigo" }),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await userEvent.click(await canvas.findByRole("button", { name: "New project" }))
+        await userEvent.type(await within(document.body).findByLabelText("Name"), "Newbie")
+        await userEvent.click(within(document.body).getByRole("button", { name: "Create project" }))
+
+        await expect(await canvas.findByRole("button", { name: "Newbie" })).toHaveAttribute("aria-expanded", "true")
+        await expect(canvas.getByRole("link", { name: "Issues" })).toBeVisible()
+        await expect(canvas.getByText("Notifications that need your attention will show up here.")).toBeVisible()
+        await expect(canvas.getByRole("link", { name: "Inbox" })).toHaveAttribute("data-status", "active")
+        await expect(canvas.queryByRole("link", { name: "Back to app" })).toBeNull()
+    },
+})

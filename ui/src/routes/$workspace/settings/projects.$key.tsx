@@ -7,7 +7,7 @@ import { ProjectGeneralSettings, useWorkspaceProjects } from "@/features/project
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 
-export const Route = createFileRoute("/$workspace_/settings/projects/$key")({
+export const Route = createFileRoute("/$workspace/settings/projects/$key")({
     component: ProjectSettingsRoute,
 })
 

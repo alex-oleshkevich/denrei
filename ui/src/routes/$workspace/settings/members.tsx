@@ -9,7 +9,7 @@ import { ApiError } from "@/lib/api"
 const HTTP_NOT_FOUND = 404
 const MANAGER_ROLES = ["owner", "admin"]
 
-export const Route = createFileRoute("/$workspace_/settings/members")({
+export const Route = createFileRoute("/$workspace/settings/members")({
     component: MembersRoute,
 })
 

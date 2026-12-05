@@ -1,16 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router"
-import {
-    Check,
-    ChevronDown,
-    LogOut,
-    Moon,
-    PanelLeftClose,
-    Settings,
-    SquarePen,
-    Sun,
-    UserPlus,
-    UserRound,
-} from "lucide-react"
+import { Check, ChevronDown, LogOut, Moon, PanelLeftClose, Settings, Sun, UserRound } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { Person } from "@/components/app/people"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -59,17 +48,7 @@ export const Sidebar = memo(function Sidebar({
                 <WorkspaceMenu workspace={workspace} workspaces={workspaces} onSignOut={onSignOut} />
             </div>
 
-            <nav aria-label="Workspace" className="mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
-                <div className="flex flex-col gap-px">
-                    {primaryLinks.map((l) => (
-                        <Link key={l.to} to={l.to} params={{ workspace: workspace.slug }} className={navItemClass}>
-                            <l.icon />
-                            <span className="truncate">{l.label}</span>
-                        </Link>
-                    ))}
-                </div>
-                {children}
-            </nav>
+            <div className="mt-2 flex min-h-0 flex-1 flex-col">{children}</div>
 
             <SidebarFooter
                 workspace={workspace}
@@ -80,6 +59,24 @@ export const Sidebar = memo(function Sidebar({
         </aside>
     )
 })
+
+type WorkspaceNavProps = { workspace: string; children?: ReactNode }
+
+export function WorkspaceNav({ workspace, children }: WorkspaceNavProps) {
+    return (
+        <nav aria-label="Workspace" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <div className="flex flex-col gap-px">
+                {primaryLinks.map((l) => (
+                    <Link key={l.to} to={l.to} params={{ workspace }} className={navItemClass}>
+                        <l.icon />
+                        <span className="truncate">{l.label}</span>
+                    </Link>
+                ))}
+            </div>
+            {children}
+        </nav>
+    )
+}
 
 type WorkspaceMenuProps = Pick<SidebarProps, "workspace" | "workspaces" | "onSignOut">
 
@@ -107,14 +104,14 @@ function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps)
                         navigate({ to: "/$workspace/settings/workspace", params: { workspace: workspace.slug } })
                     }
                 >
-                    <Settings /> Workspace settings
+                    Workspace settings
                 </DropdownMenuItem>
                 <DropdownMenuItem
                     onClick={() =>
                         navigate({ to: "/$workspace/settings/members", params: { workspace: workspace.slug } })
                     }
                 >
-                    <UserPlus /> Invite and manage members
+                    Members
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
@@ -132,15 +129,11 @@ function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps)
                         </DropdownMenuItem>
                     ))}
                 </DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => navigate({ to: "/new" })}>
-                    <SquarePen /> Create workspace
-                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate({ to: "/new" })}>Create workspace</DropdownMenuItem>
                 {onSignOut && (
                     <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={onSignOut}>
-                            <LogOut /> Log out
-                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={onSignOut}>Log out</DropdownMenuItem>
                     </>
                 )}
             </DropdownMenuContent>

@@ -1,4 +1,4 @@
-import { Route } from "@/routes/$workspace_/settings/workspace"
+import { Route } from "@/routes/$workspace/settings/workspace"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"

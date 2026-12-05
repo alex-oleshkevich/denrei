@@ -1,10 +1,12 @@
-import { createFileRoute, Outlet, useNavigate, useRouter } from "@tanstack/react-router"
+import { createFileRoute, Outlet, useMatch, useRouter } from "@tanstack/react-router"
 import { useState } from "react"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
 import { usePageCommandContext } from "@/commands"
-import { CreateProjectDialog, SidebarProjects, useWorkspaceProjects } from "@/features/projects"
+import { CreateProjectDialog, ProjectNavLink, SidebarProjects, useWorkspaceProjects } from "@/features/projects"
 import { AppShell } from "@/layouts/AppShell"
+import { SettingsNav } from "@/layouts/SettingsLayout"
+import { WorkspaceNav } from "@/layouts/Sidebar"
 
 export const Route = createFileRoute("/$workspace")({
     beforeLoad: async ({ context, params, location }) => {
@@ -19,18 +21,16 @@ export const Route = createFileRoute("/$workspace")({
 function WorkspaceShell() {
     const { config, user, workspace } = Route.useRouteContext()
     const router = useRouter()
-    const navigate = useNavigate()
     const signOut = useSignOut()
     const { projects, createProject } = useWorkspaceProjects(workspace.slug)
     const [isCreatingProject, setIsCreatingProject] = useState(false)
+    const [revealedProjectId, setRevealedProjectId] = useState<string>()
+    const isSettings = useMatch({ from: "/$workspace/settings", shouldThrow: false }) !== undefined
     usePageCommandContext({ projects: { create: () => setIsCreatingProject(true) } })
 
     const create = async (input: Parameters<typeof createProject>[0]) => {
         const project = await createProject(input)
-        await navigate({
-            to: "/$workspace/settings/projects/$key",
-            params: { workspace: workspace.slug, key: project.key },
-        })
+        setRevealedProjectId(project.project_id)
     }
 
     return (
@@ -38,12 +38,33 @@ function WorkspaceShell() {
             workspace={workspace}
             workspaces={user.workspaces}
             user={user}
+            panelClassName={isSettings ? "bg-settings-panel" : undefined}
             sidebarNav={
-                <SidebarProjects
-                    workspace={workspace.slug}
-                    projects={projects}
-                    onNewProject={() => setIsCreatingProject(true)}
-                />
+                isSettings ? (
+                    <SettingsNav
+                        workspace={workspace.slug}
+                        projectLinks={(query) =>
+                            projects
+                                .filter((project) => project.name.toLowerCase().includes(query))
+                                .map((project) => (
+                                    <ProjectNavLink
+                                        key={project.project_id}
+                                        workspace={workspace.slug}
+                                        project={project}
+                                    />
+                                ))
+                        }
+                    />
+                ) : (
+                    <WorkspaceNav workspace={workspace.slug}>
+                        <SidebarProjects
+                            workspace={workspace.slug}
+                            projects={projects}
+                            revealedProjectId={revealedProjectId}
+                            onNewProject={() => setIsCreatingProject(true)}
+                        />
+                    </WorkspaceNav>
+                )
             }
             onSignOut={
                 config.auth_mode === "none"

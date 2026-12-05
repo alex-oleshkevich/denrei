@@ -3,9 +3,7 @@ import { Building2, ChevronLeft, Code, UserRound, Users } from "lucide-react"
 import { memo, type ReactNode, useDeferredValue, useState } from "react"
 import { SearchField } from "@/components/app/search-field"
 import { cn } from "@/lib/utils"
-import { AppFrame } from "./AppShell"
 import { appReturnHref } from "./app-return"
-import { SidebarToggle } from "./shell-drawer"
 import { navItemClass } from "./sidebar-nav"
 
 const settingsGroups = [
@@ -22,21 +20,6 @@ const settingsGroups = [
 
 type ProjectLinks = (query: string) => ReactNode[]
 
-type SettingsLayoutProps = { workspace: string; projectLinks: ProjectLinks; children: ReactNode }
-
-export function SettingsLayout({ workspace, projectLinks, children }: SettingsLayoutProps) {
-    return (
-        <AppFrame
-            panelClassName="bg-settings-panel"
-            sidebar={<SettingsNav workspace={workspace} projectLinks={projectLinks} />}
-            drawerSidebar={<SettingsNav workspace={workspace} projectLinks={projectLinks} drawer />}
-        >
-            <SidebarToggle className="absolute top-2.5 right-3 z-10" />
-            {children}
-        </AppFrame>
-    )
-}
-
 export function SettingsPage({ children }: { children: ReactNode }) {
     return (
         <div className="@container/panel relative min-h-0 flex-1 overflow-auto">
@@ -47,22 +30,15 @@ export function SettingsPage({ children }: { children: ReactNode }) {
 
 const groupLabelClass = "flex h-item items-center px-2.5 font-medium text-fg-tertiary text-ui"
 
-type SettingsNavProps = {
-    workspace: string
-    projectLinks: ProjectLinks
-    drawer?: boolean
-}
+type SettingsNavProps = { workspace: string; projectLinks: ProjectLinks }
 
-const SettingsNav = memo(function SettingsNav({ workspace, projectLinks, drawer }: SettingsNavProps) {
+export const SettingsNav = memo(function SettingsNav({ workspace, projectLinks }: SettingsNavProps) {
     const [query, setQuery] = useState("")
     const q = useDeferredValue(query.trim().toLowerCase())
     const navigate = useNavigate()
     const projects = projectLinks(q)
     return (
-        <aside
-            aria-label="Settings sidebar"
-            className={cn("flex shrink-0 flex-col px-2 pt-2 pb-3", drawer ? "h-full w-full" : "w-[220px]")}
-        >
+        <>
             <a
                 href={appReturnHref(workspace)}
                 onClick={(e) => {
@@ -104,6 +80,6 @@ const SettingsNav = memo(function SettingsNav({ workspace, projectLinks, drawer 
                     </div>
                 )}
             </nav>
-        </aside>
+        </>
     )
 })

@@ -1,6 +1,6 @@
 import { delay, HttpResponse, http } from "msw"
 import { expect, waitFor } from "storybook/test"
-import { Route } from "@/routes/$workspace_/settings/projects.$key"
+import { Route } from "@/routes/$workspace/settings/projects.$key"
 import { sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"

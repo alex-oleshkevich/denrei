@@ -1,6 +1,7 @@
 export { CreateProjectDialog } from "./CreateProjectDialog"
 export { ProjectGeneralSettings } from "./ProjectGeneralSettings"
 export { ProjectNavLink } from "./ProjectNavLink"
+export { projectSections } from "./project-sections"
 export type { ProjectData } from "./projects-data"
 export { useWorkspaceProjects } from "./projects-data"
 export { SidebarProjects } from "./SidebarProjects"

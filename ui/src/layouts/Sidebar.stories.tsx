@@ -1,7 +1,7 @@
 import { expect, fn, userEvent, waitFor, within } from "storybook/test"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../.storybook/preview"
-import { Sidebar } from "./Sidebar"
+import { Sidebar, WorkspaceNav } from "./Sidebar"
 
 const meta = preview.meta({
     component: Sidebar,
@@ -15,6 +15,7 @@ const meta = preview.meta({
         user: { name: "Alex Rivera" },
         onSignOut: fn(),
         onCollapse: fn(),
+        children: <WorkspaceNav workspace="acme" />,
     },
     parameters: { bare: true },
     decorators: [

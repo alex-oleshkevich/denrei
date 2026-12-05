@@ -1,6 +1,6 @@
 import { HttpResponse, http, type JsonBodyType, ws } from "msw"
 import { expect } from "storybook/test"
-import { Route } from "@/routes/$workspace_/settings/members"
+import { Route } from "@/routes/$workspace/settings/members"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
