@@ -3,8 +3,6 @@ use laravel::mail::{Email, SentMessage, Transport};
 use lettre::address::Envelope;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 
-/// Where the `smtp` mailer connects. Plain SMTP without login, which is what MailHog and a local relay speak.
-// ponytail: no TLS or login; add `MAIL_USERNAME`/`MAIL_PASSWORD` and `starttls_relay` when a real provider is used.
 #[derive(Debug, Clone, Section)]
 pub struct Smtp {
     #[env("MAIL_HOST")]
@@ -13,7 +11,6 @@ pub struct Smtp {
     pub port: Option<u16>,
 }
 
-/// Only the `smtp` mailer needs a host and port, so a missing one stops startup there, naming the variable.
 pub fn require_keys(env: &Env) {
     if env.get::<String>("MAIL_MAILER").as_deref() == Some("smtp") {
         let _: String = env.require("MAIL_HOST");
@@ -21,14 +18,12 @@ pub fn require_keys(env: &Env) {
     }
 }
 
-/// Sends the rendered email over SMTP. Laravel Rust 0.2 ships no SMTP transport (mail.md "Writing a transport").
-/// The framework renders the MIME message, so this only addresses the envelope and hands both to lettre.
+/// Laravel Rust 0.2 ships no SMTP transport (mail.md "Writing a transport").
 pub struct SmtpTransport<Client> {
     client: Client,
 }
 
 impl SmtpTransport<AsyncSmtpTransport<Tokio1Executor>> {
-    /// Startup already refused an smtp-mode app without its host and port.
     pub fn connect(config: &Smtp) -> laravel::Result<Self> {
         let (Some(host), Some(port)) = (config.host.as_deref(), config.port) else {
             return Err(laravel::Error::msg("MAIL_HOST and MAIL_PORT are not set"));
@@ -42,7 +37,6 @@ impl SmtpTransport<AsyncSmtpTransport<Tokio1Executor>> {
 }
 
 impl<Client> SmtpTransport<Client> {
-    /// Takes any lettre transport, so tests can pass its stub.
     pub const fn new(client: Client) -> Self {
         Self { client }
     }

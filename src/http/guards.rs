@@ -11,9 +11,7 @@ use crate::models::User;
 const LOCAL_OWNER_EMAIL: &str = "owner@localhost";
 const LOCAL_OWNER_NAME: &str = "Owner";
 
-/// The guard of the SPA's endpoints: the local owner in none mode, the framework's session guard in password mode,
-/// and the Clerk session token (`Authorization: Bearer`) in clerk mode. The `__session` cookie is not read: the web
-/// group's cookie encryption would reject Clerk's unencrypted one.
+/// The `__session` cookie is not read: the web group's cookie encryption would reject Clerk's unencrypted one.
 #[singleton]
 pub struct AppGuard;
 
@@ -36,7 +34,7 @@ impl RequestGuard for AppGuard {
             }
         }
 
-        // The unique email makes two first requests end with one row...
+        // The unique email makes two first requests end with one row.
         let owner = User::first_or_create(
             User::email.eq(LOCAL_OWNER_EMAIL),
             create!(User {

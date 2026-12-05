@@ -10,12 +10,9 @@ use sha2::{Digest, Sha256};
 
 use crate::models::User;
 
-/// Failed sign-ins allowed per minute for one email from one client. The 6th gets a 429.
 const FAILED_LOGINS_PER_MINUTE: u32 = 5;
-/// Failed sign-ins allowed per minute from one client across all emails, so it can't try one password on many accounts.
-const FAILED_LOGINS_PER_CLIENT_PER_MINUTE: u32 = 20;
+const LOGINS_PER_CLIENT_PER_MINUTE: u32 = 20;
 
-/// The signed-in user as the SPA sees them; workspaces come from `/api/me`.
 #[derive(Serialize)]
 pub struct UserView {
     user_id: Uuid,
@@ -45,7 +42,7 @@ pub struct Login {
 
 pub async fn store(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Result<Json<UserView>> {
     let limit = Limit::per_minute(FAILED_LOGINS_PER_MINUTE);
-    let client_limit = Limit::per_minute(FAILED_LOGINS_PER_CLIENT_PER_MINUTE);
+    let client_limit = Limit::per_minute(LOGINS_PER_CLIENT_PER_MINUTE);
     let ip = input.request().ip();
     // Cache keys reach traces as written, so the key holds a digest of the email, never the email.
     let email_digest: String = Sha256::digest(input.email.as_bytes())
@@ -55,20 +52,13 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Res
     let key = format!("login:{email_digest}|{ip}");
     let client_key = format!("login:{ip}");
 
-    rate_limit::check(&key, limit).await??;
-    rate_limit::check(&client_key, client_limit).await??;
+    // `attempt` counts before the password check, atomically, so parallel guesses can't all pass; successful sign-ins count too.
+    rate_limit::attempt(&client_key, client_limit).await??;
+    rate_limit::attempt(&key, limit).await??;
 
-    // Only failures count, so a user who knows their password is never locked out by others' typos.
-    let user = match auth.attempt(&input.email, &input.password).await {
-        Ok(user) => user,
-        Err(error) => {
-            rate_limit::hit(&key, limit).await?;
-            rate_limit::hit(&client_key, client_limit).await?;
-            return Err(error);
-        }
-    };
+    let user = auth.attempt(&input.email, &input.password).await?;
 
-    // The client's count stays: one account the attacker owns must not reset it between guesses at others.
+    // A success forgets this email's failures, but not the client's count: one account the attacker owns must not reset it.
     rate_limit::clear(&key).await?;
 
     Ok(Json(UserView::from(&user)))

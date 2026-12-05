@@ -1,5 +1,6 @@
-use app::actions::workspaces::create_with_owner;
+use app::actions::workspaces::{create_with_owner, is_taken_slug};
 use app::models::{User, Workspace, WorkspaceMember};
+use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::validation::InvalidInput;
@@ -112,11 +113,19 @@ async fn only_active_members_see_a_workspace(app: Application) {
 
 // L2: a workspace name shows on other people's screens.
 // GIVEN no workspace
-// WHEN a POST has a name with a NUL, a line break, a right-to-left override or a zero-width space
+// WHEN a POST has a name with a NUL, a line break, a right-to-left override, a zero-width space, a tag character, or
+// is only a Hangul filler
 // THEN each reply is 422 on the name and no row is written
 #[laravel::test]
 async fn a_workspace_name_with_hidden_characters_is_unprocessable(app: Application) {
-    for name in ["Ac\u{0000}me", "Ac\nme", "Ac\u{202E}me", "Ac\u{200B}me"] {
+    for name in [
+        "Ac\u{0000}me",
+        "Ac\nme",
+        "Ac\u{202E}me",
+        "Ac\u{200B}me",
+        "Ac\u{E0041}me",
+        "\u{3164}",
+    ] {
         app.post("/api/workspaces")
             .json(json!({ "name": name, "slug": "acme" }))
             .await
@@ -148,6 +157,26 @@ async fn a_slug_taken_after_the_form_check_is_unprocessable(app: Application) {
         Some(&InvalidInput::new().with("slug", "The slug has already been taken."))
     );
     app.assert_database_count("workspaces", 1).await;
+}
+
+// L3: only the slug's own index means "the slug has already been taken".
+// GIVEN a user with the email ada@example.com
+// WHEN a second user with that email is inserted
+// THEN the database refuses it as a unique violation
+// AND that violation does not count as a taken slug
+#[laravel::test]
+async fn another_unique_violation_is_not_a_taken_slug(_app: Application) {
+    a_user("ada@example.com").await;
+
+    let error = create!(User {
+        name: "Ada",
+        email: "ada@example.com",
+    })
+    .await
+    .expect_err("a duplicate email");
+
+    assert!(db::is_unique_violation(&error));
+    assert!(!is_taken_slug(&error));
 }
 
 // L4: a NUL byte in the slug is a missing workspace, not a server error.

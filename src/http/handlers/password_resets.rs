@@ -26,7 +26,6 @@ pub struct ResetPassword {
     password: Password,
 }
 
-/// Asks for a reset link. The answer is the same whether or not the email has an account.
 pub async fn create(passwords: Passwords<User>, Valid(form): Valid<ForgotPassword>) -> laravel::Result<Json<Value>> {
     passwords.send_reset_link(&form.email).await?;
 
@@ -35,15 +34,12 @@ pub async fn create(passwords: Passwords<User>, Valid(form): Valid<ForgotPasswor
     ))
 }
 
-/// Where the emailed link points: `/reset-password/{token}?email=...`. The SPA renders the form, so this serves its
-/// `index.html`; the marker tells the framework's link builder the path. The token is in the path, so the page sends
-/// no `Referer`: otherwise every asset host and outgoing link would learn it.
+/// The token is in the path, so the page sends no `Referer`, or a request or link from the page could carry it.
 #[laravel::auth::page(reset_password)]
 pub async fn show(request: Request) -> laravel::Result<Response> {
     Ok(spa::show(request).await?.with_header("referrer-policy", "no-referrer"))
 }
 
-/// Resets the password and signs the user in, so the SPA lands in the app.
 pub async fn update(
     passwords: Passwords<User>,
     auth: Auth<User>,

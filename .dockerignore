@@ -1,0 +1,15 @@
+.git
+.beads
+.claude
+.agents
+apm_modules
+target
+var
+storage
+**/.env
+**/.env.*
+!.env.example
+rust-toolchain.toml
+ui/node_modules
+ui/dist
+ui/storybook-static

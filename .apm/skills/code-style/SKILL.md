@@ -32,10 +32,11 @@ and can say what it does and why it is there. Senior-grade means *plain*, never 
 
 ## Comments
 
-- Each module opens with one `//!` line (TS: one `//` line) saying what it owns, so a newcomer
-  browsing files knows where they are. That is the only "what" comment.
-- Elsewhere, comment only the **why** the code can't show: a vendor quirk, an order that matters,
-  a deliberate omission. One to three lines, the concrete fact.
+- **The default is no comment.** The reader is smart and reads the code. A comment earns its place
+  only when the code cannot show the fact: a vendor quirk, an order that matters, a deliberate
+  omission, a security reason. One line, the concrete fact.
+- No module headers, no doc comments that restate a name or signature, no narration of a block, no
+  comment in a test that repeats the test's name. CLI commands keep a docstring: it is `--help`.
 - A shortcut with a known ceiling says so: `// shortcut: <limit>, <when to upgrade>`.
 - No commented-out code, no TODOs (file a bead).
 

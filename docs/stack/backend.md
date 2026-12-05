@@ -13,7 +13,7 @@ Status: accepted 2026-12-04. Approved crates: `laravel-rust`, `jsonwebtoken`, `u
 | Schema conventions | `uuid` keys (v7, set by the model on create); fixed value sets as text + CHECK (`enumeration()`, `#[derive(Enum)]`), never native enums; `timestamptz`; a membership is ended with `removed_at`, not deleted | A native enum value cannot be removed, and each bound value needs a cast |
 | Auth | One guard chain of `RequestGuard`s: API token (`dr_` prefix, sha256 stored) → Clerk session JWT → none | `docs/spec/auth-modes.md` §5. API tokens work the same in both modes |
 | Clerk mode | Networkless JWT check against Clerk's JWKS (cached) | `jsonwebtoken`. Clerk supplies identity only |
-| No-auth mode | Guard returns the local owner | Refuses a non-loopback bind unless `--insecure-public` |
+| No-auth mode | Guard returns the local owner | `serve` refuses a non-loopback bind in none mode, with `APP_ENV` local or testing, and with `APP_DEBUG=true`, unless `--insecure-public` |
 | Tenancy | `workspace_id` on every owned row; the workspace resolved once per request in middleware | Never fall back to another workspace. A query without the workspace scope is a security bug |
 | Authorization | Laravel policies in `src/policies/` | Same scopes back app installs (`issues:create`, `app:assignable` …) |
 | Jobs and timers | Laravel queues (database driver on Postgres), durable workflows, scheduler | Replaces River. Webhook delivery and retries, notification fan-out, agent timers |

@@ -5,8 +5,6 @@ use laravel::console::{Console, clap};
 
 use crate::config::auth::{Auth, is_loopback};
 
-/// Serve the application. Replaces the framework's `serve` to add the bind checks.
-/// Unlike the framework's serve, it does not refuse a captured console: the check is framework-internal.
 #[derive(clap::Parser)]
 #[command(name = "serve")]
 pub struct Serve {
@@ -16,7 +14,8 @@ pub struct Serve {
     /// The port to listen on, instead of the server configuration's.
     #[arg(long, value_name = "PORT")]
     port: Option<u16>,
-    /// Allow a non-loopback address in none mode, where nobody has to log in, and with APP_ENV=local or APP_DEBUG=true.
+    /// Allow a non-loopback address in none mode, where nobody has to log in, and with APP_ENV=local or testing or
+    /// APP_DEBUG=true.
     #[arg(long)]
     insecure_public: bool,
 }
@@ -51,18 +50,19 @@ impl Serve {
     }
 }
 
-/// Refuses a non-loopback address when APP_ENV=local or APP_DEBUG=true, in every auth mode. Local skips the
-/// framework's host check, and debug pages show internals, so neither may face the network.
+/// Local and testing skip the framework's host check, and debug pages show internals.
 pub fn check_debug_bind(
     environment: &Environment,
     is_debug: bool,
     host: &str,
     insecure_public: bool,
 ) -> Result<(), String> {
-    if (environment.is_local() || is_debug) && !is_loopback(host) && !insecure_public {
+    let is_for_this_machine = matches!(environment, Environment::Local | Environment::Testing) || is_debug;
+
+    if is_for_this_machine && !is_loopback(host) && !insecure_public {
         return Err(format!(
-            "APP_ENV=local or APP_DEBUG=true is for this machine only, so serve refuses to listen on `{host}`. Bind \
-             127.0.0.1, set APP_ENV=production and APP_DEBUG=false, or pass --insecure-public."
+            "APP_ENV=local, APP_ENV=testing or APP_DEBUG=true is for this machine only, so serve refuses to listen on \
+             `{host}`. Bind 127.0.0.1, set APP_ENV=production and APP_DEBUG=false, or pass --insecure-public."
         ));
     }
 

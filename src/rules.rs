@@ -1,21 +1,36 @@
-//! Validation rules that more than one form uses.
-
 use std::ops::RangeInclusive;
 
 use laravel::validation::{Field, RuleError, ValidationRule};
 
-/// Invisible characters that change how text reads: soft hyphen, zero-width characters and marks, bidi embeddings and
-/// isolates, and the byte-order mark. In a name they make it pose as another or display reversed.
-const INVISIBLE_FORMAT_CHARACTERS: [RangeInclusive<char>; 5] = [
+/// In a name they make it pose as another, look empty, or display reversed.
+const INVISIBLE_FORMAT_CHARACTERS: [RangeInclusive<char>; 24] = [
     '\u{00AD}'..='\u{00AD}',
+    '\u{0600}'..='\u{0605}',
+    '\u{061C}'..='\u{061C}',
+    '\u{06DD}'..='\u{06DD}',
+    '\u{070F}'..='\u{070F}',
+    '\u{0890}'..='\u{0891}',
+    '\u{08E2}'..='\u{08E2}',
+    '\u{115F}'..='\u{1160}',
+    '\u{180E}'..='\u{180E}',
     '\u{200B}'..='\u{200F}',
-    '\u{202A}'..='\u{202E}',
-    '\u{2066}'..='\u{2069}',
+    '\u{2028}'..='\u{202E}',
+    '\u{2060}'..='\u{2064}',
+    '\u{2066}'..='\u{206F}',
+    '\u{3164}'..='\u{3164}',
     '\u{FEFF}'..='\u{FEFF}',
+    '\u{FFA0}'..='\u{FFA0}',
+    '\u{FFF9}'..='\u{FFFB}',
+    '\u{110BD}'..='\u{110BD}',
+    '\u{110CD}'..='\u{110CD}',
+    '\u{13430}'..='\u{1343F}',
+    '\u{1BCA0}'..='\u{1BCA3}',
+    '\u{1D173}'..='\u{1D17A}',
+    '\u{E0001}'..='\u{E0001}',
+    '\u{E0020}'..='\u{E007F}',
 ];
 
-/// Rejects text with a control character (NUL, CR, LF...) or an invisible format character. A name reaches email
-/// headers and other people's screens, where those break the message or hide what the name says.
+/// A name reaches email headers and other people's screens, where those break the message or hide what it says.
 pub struct NoHiddenCharacters;
 
 impl ValidationRule for NoHiddenCharacters {
@@ -29,7 +44,6 @@ impl ValidationRule for NoHiddenCharacters {
     }
 }
 
-/// The text without the characters `NoHiddenCharacters` rejects, for names that come from another service.
 pub fn strip_hidden_characters(text: &str) -> String {
     text.chars().filter(|character| !is_hidden(*character)).collect()
 }

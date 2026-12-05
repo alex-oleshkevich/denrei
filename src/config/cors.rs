@@ -5,9 +5,7 @@ use laravel::time::ToSpan;
 #[config::section]
 fn cors() -> Cors {
     Cors {
-        // No path answers cross-origin requests: the SPA calls `/api` from its own origin, and in none mode any other
-        // site could otherwise read the owner's data. Allowed origins will come from the environment once API tokens
-        // exist (dn-ylo.12).
+        // No path answers cross-origin requests: in none mode any other site could otherwise read the owner's data.
         paths: Vec::new(),
         methods: Allowed::Any,
         origins: Allowed::Any,

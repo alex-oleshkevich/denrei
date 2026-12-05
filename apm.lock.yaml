@@ -2484,7 +2484,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
+  content_hash: sha256:3f5fcd39e586c770b400745d52bc19019620f679b2259735275606648e4009ce
 - kind: project-relative
   target: claude
   value: .claude/skills/component-docs
@@ -6291,7 +6291,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
+  content_hash: sha256:3f5fcd39e586c770b400745d52bc19019620f679b2259735275606648e4009ce
 - kind: project-relative
   target: codex
   value: .agents/skills/component-docs
@@ -9739,13 +9739,13 @@ local_deployed_files:
 - .claude/skills/work-loop/SKILL.md
 local_deployed_file_hashes:
   .agents/skills/brr/SKILL.md: sha256:a18da2d3d4afe7acae5146bbbb19bfbf5d3313fde12b1529207156a3e1088132
-  .agents/skills/code-style/SKILL.md: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
+  .agents/skills/code-style/SKILL.md: sha256:3f5fcd39e586c770b400745d52bc19019620f679b2259735275606648e4009ce
   .agents/skills/logging/SKILL.md: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
   .agents/skills/port-component/SKILL.md: sha256:8813b00dd46f069386dba923d83deffc8b3a495579e0dbb029bb4b4fca16ef58
   .agents/skills/testing/SKILL.md: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026
   .agents/skills/work-loop/SKILL.md: sha256:91ed0a7c47b742ffc1bbc9350924e9b825fbb8d6df850a14013df473b8c772e8
   .claude/skills/brr/SKILL.md: sha256:a18da2d3d4afe7acae5146bbbb19bfbf5d3313fde12b1529207156a3e1088132
-  .claude/skills/code-style/SKILL.md: sha256:6e21ee4ec60c28fb3996e22e52521c2aa6d7f5c0f43dccd092addcee6286c1a0
+  .claude/skills/code-style/SKILL.md: sha256:3f5fcd39e586c770b400745d52bc19019620f679b2259735275606648e4009ce
   .claude/skills/logging/SKILL.md: sha256:68cbc672f3a286c298ce4d004169058386c01fcfcfc905400cd9fd4c1772d7d1
   .claude/skills/port-component/SKILL.md: sha256:8813b00dd46f069386dba923d83deffc8b3a495579e0dbb029bb4b4fca16ef58
   .claude/skills/testing/SKILL.md: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026

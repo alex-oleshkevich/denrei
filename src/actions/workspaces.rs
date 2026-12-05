@@ -5,7 +5,8 @@ use laravel::validation::invalid;
 
 use crate::models::{Workspace, WorkspaceMember};
 
-/// Creates a workspace and its owner in one transaction, so a workspace never exists without one.
+const SLUG_UNIQUE_INDEX: &str = "workspaces_slug_unique";
+
 pub async fn create_with_owner(
     owner_id: Uuid,
     name: &str,
@@ -24,9 +25,16 @@ pub async fn create_with_owner(
     })
     .await;
 
-    // Two requests for one free slug both pass the form's `unique` check; the slug's unique index stops the second.
+    // Two requests for one free slug both pass `unique`; the slug's unique index stops the second.
     match created {
-        Err(error) if db::is_unique_violation(&error) => invalid!(slug => "The slug has already been taken."),
+        Err(error) if is_taken_slug(&error) => invalid!(slug => "The slug has already been taken."),
         created => created,
+    }
+}
+
+pub fn is_taken_slug(error: &laravel::Error) -> bool {
+    match error.downcast_ref::<db::sqlx::Error>() {
+        Some(db::sqlx::Error::Database(error)) => error.constraint() == Some(SLUG_UNIQUE_INDEX),
+        _ => false,
     }
 }

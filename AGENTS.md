@@ -24,10 +24,18 @@ line earns its place; the best code is the code not written.
 - **Composed, not configured.** Small pieces, reused: the second copy of anything moves to a
   shared place when both copies sit in files the task already touches; otherwise file a bead.
   UI layers depend downward only (`docs/ui/components/porting.md`).
+- **A reusable component library.** `components/ui` and `components/app` are a library other
+  apps reuse as a workspace package by path: no Denrei domain words, data, API calls or routes;
+  no import from the app; props in, markup out; tokens
+  only. Every library component has a story for each state. A feature needing a variant extends
+  the library component, never forks it. Plan every UI task library first: port or extend the
+  library pieces in Storybook, then compose them in `features/<name>`.
 - **Secure at every boundary.** Every query is scoped to its workspace; every endpoint has a
   policy; text from outside is hostile until validated and capped.
 - **Excellent UI.** Light and dark themes from one token set, keyboard-first, accessible (axe
-  clean), every state designed: empty, loading, error, long content.
+  clean), every state designed: empty, loading, error, long content. Color codes meaning where it
+  speeds scanning (status, role, state, success and error) with the semantic tokens of
+  `docs/ui/design/color-and-theming.md` §3.3, and always beside an icon or text, never alone.
 
 ## Before writing code
 
@@ -80,7 +88,7 @@ them into `.apm/skills/`, then `just install-skills`.
 - Put imports at the top of the file. Import inside functions when it the only way. Do not use wildcard imports.
 - Put numeric constants at the top of the file. Do not write magic numbers. Keep strings inline.
 - Use descriptive names.
-- Comment the business rule and the non-obvious why, so that a newcomer understands. Do not comment what the code already says. Give every CLI command a docstring.
+- **No comment by default.** Write one only when the code cannot show the fact (a vendor quirk, an order that matters, a security reason), in one line. Never restate the code, a name or a test. CLI commands keep a docstring: it is `--help`.
 - Text from clients, webhooks and third-party APIs is hostile. Validate it, cap its length, and never trust it in logs or queries.
 - Change docs and skills only when a rule changes. Never use them to record findings or history.
 - In a legacy module that does not follow these rules, keep the local pattern unless the task is the refactor. When a wiki page and the code disagree, follow the code.
@@ -101,7 +109,8 @@ The `codebase-memory` MCP server answers questions about code structure: definit
 2. Delete dead code your change created; file a bead for older dead code you noticed. Fix any
    doc or skill the change made false.
 3. File beads for remaining work; update the status of what was worked on.
-4. Hand off: changed files, what was verified, bead status, git commands left for the user.
+4. `just deploy-dev` ships the tree to https://dev.denrei.dev (Uncloud); open it and check the change live.
+5. Hand off: changed files, what was verified, bead status, git commands left for the user.
 
 ## Beads
 

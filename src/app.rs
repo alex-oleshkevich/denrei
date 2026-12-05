@@ -4,9 +4,10 @@ use laravel::{Application, model};
 
 use crate::config::auth::Auth;
 use crate::config::clerk;
+use crate::config::proxies::Proxies;
 use crate::console::Serve;
 use crate::http::handlers::spa;
-use crate::http::middleware::immutable_hashed_assets;
+use crate::http::middleware::{app_url_host_only, immutable_hashed_assets};
 use crate::mail::{self, Smtp, SmtpTransport};
 use crate::models::User;
 use crate::routes;
@@ -30,7 +31,17 @@ pub fn configure() -> ApplicationBuilder {
                 SmtpTransport::connect(app.config().section::<Smtp>())
             });
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            let trusted_proxies = &config.section::<Proxies>().trusted;
+
+            // Unset trusts no proxy, so a client can't pick its own IP with `X-Forwarded-For`.
+            if !trusted_proxies.is_empty()
+                && let Err(error) = middleware.try_trust_proxies(trusted_proxies)
+            {
+                panic!("TRUSTED_PROXIES is invalid: {error}");
+            }
+
+            middleware.append(app_url_host_only);
             middleware.append(immutable_hashed_assets);
         })
         .with_commands(|commands, _| {

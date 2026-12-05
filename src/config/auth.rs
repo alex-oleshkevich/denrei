@@ -52,12 +52,10 @@ pub struct Auth {
 }
 
 impl Auth {
-    /// None mode has a single local owner, so nobody signs up.
     pub fn signup_open(&self) -> bool {
         self.mode != AuthMode::None && self.signup == Signup::Open
     }
 
-    /// None mode has no login, so anyone who can reach the port is the owner.
     pub fn check_bind(&self, host: &str, insecure_public: bool) -> Result<(), String> {
         if self.mode == AuthMode::None && !is_loopback(host) && !insecure_public {
             return Err(format!(
@@ -69,7 +67,9 @@ impl Auth {
     }
 }
 
-/// Whether only this machine can reach an address.
+/// An IPv6 address may come in brackets, as in a URL: `[::1]`.
 pub fn is_loopback(host: &str) -> bool {
-    host == "localhost" || host.parse::<IpAddr>().is_ok_and(|address| address.is_loopback())
+    let address = host.trim_start_matches('[').trim_end_matches(']');
+
+    host == "localhost" || address.parse::<IpAddr>().is_ok_and(|address| address.is_loopback())
 }

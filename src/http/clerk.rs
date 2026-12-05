@@ -1,5 +1,3 @@
-//! Clerk mode: turns a Clerk session token into one of our users. Clerk supplies identity only; workspaces stay ours.
-
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use laravel::cache;
@@ -49,7 +47,6 @@ struct ClerkVerification {
     status: String,
 }
 
-/// The user a valid Clerk session token belongs to, created on first sight. `None` means the token is not acceptable.
 pub async fn user(token: &str, clerk: &Clerk, app_url: &str) -> laravel::Result<Option<User>> {
     let Some(subject) = verified_subject(token, clerk, app_url).await? else {
         return Ok(None);
@@ -92,16 +89,14 @@ pub async fn user(token: &str, clerk: &Clerk, app_url: &str) -> laravel::Result<
     Ok(Some(user))
 }
 
-/// The token's `sub` when its signature, expiry, not-before, authorized party and format all check out. There is no
-/// `iss` check: the key comes from our own instance's JWKS, so only our instance can have signed the token.
+/// There is no `iss` check: the key comes from our own instance's JWKS.
 async fn verified_subject(token: &str, clerk: &Clerk, app_url: &str) -> laravel::Result<Option<String>> {
     let Some(key_id) = decode_header(token).ok().and_then(|header| header.kid) else {
         return Ok(None);
     };
     let mut keys = jwks(clerk).await?;
 
-    // Clerk rotated its signing key: the cached set doesn't know this `kid` yet. `add` is atomic, so
-    // concurrent requests can't all refetch.
+    // Clerk rotated its signing key: refetch once; `add` is atomic, so concurrent requests can't all refetch.
     if keys.find(&key_id).is_none()
         && cache::add(JWKS_REFETCHED_CACHE_KEY, true, JWKS_REFETCH_COOLDOWN_SECONDS.seconds()).await?
     {
@@ -125,8 +120,7 @@ async fn verified_subject(token: &str, clerk: &Clerk, app_url: &str) -> laravel:
     };
     let claims = token.claims;
 
-    // Only a token minted for our own origin is accepted, so another app on the same Clerk instance can't sign in
-    // here. APP_URL is that origin: the app serves from the root. The request's Host is not used: a client sets it.
+    // Only a token minted for APP_URL's origin is accepted; the request's Host is not used: a client sets it.
     let is_for_us = claims.azp.as_deref() == Some(app_url);
 
     // The sub goes into the Backend API URL, so only Clerk's own `user_<id>` shape may get there.
@@ -160,7 +154,6 @@ struct Profile {
     email: String,
 }
 
-/// Reads the name and email from Clerk's Backend API, because the session token carries neither.
 async fn fetch_profile(subject: &str, clerk: &Clerk) -> laravel::Result<Profile> {
     let secret_key = clerk.secret_key()?;
     let api_url = clerk.api_url()?;

@@ -168,3 +168,17 @@ storybook-cli +args:
 [doc("Add shadcn components, e.g. just ui-add dialog")]
 ui-add +args:
     pnpm --dir ui exec shadcn add "$@"
+
+# ---------------------------------------------------------------------------- #
+#                                    DEPLOY                                    #
+# ---------------------------------------------------------------------------- #
+
+[group("deploy")]
+[doc("Build, deploy to https://dev.denrei.dev on Uncloud and migrate. Reads secrets from .env.dev")]
+deploy-dev *args:
+    scripts/deploy-dev.sh "$@"
+
+[group("deploy")]
+[doc("Show the dev.denrei.dev logs. Extra words are uc logs flags: just dev-logs --follow")]
+dev-logs *args:
+    scripts/dev-logs.sh "$@"

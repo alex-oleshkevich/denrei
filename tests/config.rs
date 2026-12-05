@@ -7,6 +7,12 @@ fn app_in_password_mode() -> Application {
     app::testing::configure().with_env("AUTH_MODE", "password").create()
 }
 
+fn app_at_localhost_8040() -> Application {
+    app::testing::configure()
+        .with_env("APP_URL", "http://localhost:8040")
+        .create()
+}
+
 fn app_in_closed_password_mode() -> Application {
     app::testing::configure()
         .with_envs([("AUTH_MODE", "password"), ("AUTH_SIGNUP", "closed")])
@@ -95,23 +101,42 @@ fn none_mode_refuses_a_public_bind_without_the_flag() {
     assert!(password.check_bind("0.0.0.0", false).is_ok());
 }
 
-// M2: a local or debug setup stays on this machine, whatever the auth mode.
-// GIVEN APP_ENV=local, or APP_DEBUG=true
+// M2: a local, testing or debug setup stays on this machine, whatever the auth mode.
+// GIVEN APP_ENV=local, APP_ENV=testing, or APP_DEBUG=true
 // WHEN serve is asked for a non-loopback address
-// THEN it is refused, naming both variables, unless --insecure-public is passed
-// AND loopback, and production without debug, pass
+// THEN it is refused, naming the variables, unless --insecure-public is passed
+// AND loopback, also IPv6 in brackets, and production without debug, pass
 #[test]
-fn local_or_debug_refuses_a_public_bind_without_the_flag() {
+fn local_testing_or_debug_refuses_a_public_bind_without_the_flag() {
     let local = check_debug_bind(&Environment::Local, false, "0.0.0.0", false).unwrap_err();
 
     assert!(
-        local.contains("APP_ENV=local") && local.contains("APP_DEBUG=true"),
+        local.contains("APP_ENV=local") && local.contains("APP_ENV=testing") && local.contains("APP_DEBUG=true"),
         "{local}"
     );
+    assert!(check_debug_bind(&Environment::Testing, false, "0.0.0.0", false).is_err());
     assert!(check_debug_bind(&Environment::Production, true, "192.168.1.5", false).is_err());
     assert!(check_debug_bind(&Environment::Local, true, "0.0.0.0", true).is_ok());
     assert!(check_debug_bind(&Environment::Local, true, "127.0.0.1", false).is_ok());
+    assert!(check_debug_bind(&Environment::Local, true, "[::1]", false).is_ok());
     assert!(check_debug_bind(&Environment::Production, false, "0.0.0.0", false).is_ok());
+}
+
+// M2: only APP_URL's host and port are served, even in the testing environment, where the framework checks nothing.
+// GIVEN APP_URL=http://localhost:8040
+// WHEN we ask for /api/config with the Host evil.test, and with localhost on another port
+// THEN each reply is 400
+// AND the Host localhost:8040 gets 200
+#[laravel::test(app = app_at_localhost_8040)]
+async fn a_host_other_than_app_url_is_a_bad_request(app: Application) {
+    for host in ["evil.test", "localhost:8041"] {
+        app.get("/api/config").header("Host", host).await.assert_status(400);
+    }
+
+    app.get("/api/config")
+        .header("Host", "localhost:8040")
+        .await
+        .assert_ok();
 }
 
 // The SPA's endpoints live in the web group under /api, next to the stateless api group.

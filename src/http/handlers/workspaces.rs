@@ -8,7 +8,6 @@ use crate::actions;
 use crate::models::{User, Workspace, WorkspaceMember};
 use crate::rules::NoHiddenCharacters;
 
-/// A workspace as its member sees it.
 #[derive(Serialize)]
 pub struct WorkspaceView {
     workspace_id: Uuid,
@@ -28,8 +27,7 @@ impl WorkspaceView {
     }
 }
 
-/// Every top-level path the app serves. A workspace with one of these slugs would shadow the page, and `/sign-in`
-/// would redirect back to `/` in a loop.
+/// A workspace with one of these slugs would shadow the page.
 const RESERVED_SLUGS: &[&str] = &[
     "new",
     "admin",
@@ -82,8 +80,7 @@ pub async fn store(
     Ok(Created(WorkspaceView::new(&workspace, &member)))
 }
 
-/// A slug from the URL. Text that no slug can hold is a 404 before any query: Postgres rejects a NUL byte with an
-/// error, which would be a 500.
+/// Postgres rejects a NUL byte with an error, which would be a 500.
 #[derive(Deserialize)]
 #[serde(try_from = "String")]
 pub struct SlugParam(String);

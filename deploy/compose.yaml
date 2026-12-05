@@ -1,0 +1,80 @@
+name: denrei
+
+x-hardened: &hardened
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  denrei:
+    <<: *hardened
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: denrei:{{gitsha 7}}
+    command: ["serve", "--host", "0.0.0.0", "--port", "8040"]
+    x-machines:
+      - machine-ckni
+    mem_limit: 512m
+    cpus: 1.0
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: https://${APP_DOMAIN:?set APP_DOMAIN}
+      APP_KEY: ${APP_KEY:?set APP_KEY}
+      AUTH_MODE: clerk
+      CLERK_API_URL: https://api.clerk.com/v1
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?set CLERK_PUBLISHABLE_KEY}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?set CLERK_SECRET_KEY}
+      MAIL_MAILER: log
+      LOG_CHANNEL: stderr
+      LOG_FORMAT: json
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/denrei
+      TRUSTED_PROXIES: 10.210.0.0/16
+    depends_on:
+      - postgres
+    # Cloudflare serves the public certificate (SSL mode Full, not Strict); Caddy cannot get one for this zone.
+    x-caddy: |
+      ${APP_DOMAIN:?set APP_DOMAIN} {
+        tls internal
+        reverse_proxy {{upstreams 8040}} {
+          import common_proxy
+        }
+      }
+
+  postgres:
+    <<: *hardened
+    image: postgres:18-alpine
+    x-machines:
+      - machine-ckni
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+      - /run/postgresql:size=1m
+    cap_drop: []
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    environment:
+      POSTGRES_DB: denrei
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - denrei-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "denrei"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  denrei-postgres:

@@ -22,7 +22,6 @@ pub struct NewUser {
     password: Password,
 }
 
-/// Creates the account and signs it in. The route exists only while sign-up is open. The workspace comes next, from POST /api/workspaces.
 pub async fn store(auth: Auth<User>, Valid(form): Valid<NewUser>) -> laravel::Result<Created<UserView>> {
     let user = create!(User {
         name: &form.name,

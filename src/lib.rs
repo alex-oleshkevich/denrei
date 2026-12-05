@@ -1,5 +1,3 @@
-//! The Denrei application: one binary serving the API, and later MCP, webhooks and the SPA.
-
 pub mod actions;
 mod app;
 pub mod config;

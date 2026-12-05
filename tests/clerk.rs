@@ -8,32 +8,32 @@ use serde_json::Value;
 const TEST_KEY: &[u8] = include_bytes!("fixtures/clerk_test_key.der");
 const TEST_JWKS: &str = include_str!("fixtures/clerk_jwks.json");
 const APP_URL: &str = "http://localhost:8040";
+const HTTPS_APP_URL: &str = "https://localhost:8040";
 const KEY_ID: &str = "ins_test";
 const SUBJECT: &str = "user_2abc";
 const PUBLISHABLE_KEY: &str = "pk_test_not_decoded";
 const API_URL: &str = "https://api.clerk.com/v1";
 const AN_HOUR: u64 = 3600;
-// Past the 5 s leeway, but within the library's 60 s default.
 const EXPIRED_SECONDS_AGO: i64 = 30;
 
 fn app_in_clerk_mode() -> Application {
-    app::testing::configure()
-        .with_envs([
-            ("AUTH_MODE", "clerk"),
-            ("APP_URL", APP_URL),
-            ("CLERK_PUBLISHABLE_KEY", PUBLISHABLE_KEY),
-            ("CLERK_SECRET_KEY", "sk_test_not_a_secret"),
-            ("CLERK_API_URL", API_URL),
-        ])
-        .create()
+    app_in_clerk_mode_with(APP_URL, "open")
 }
 
 fn app_in_clerk_mode_with_closed_sign_up() -> Application {
+    app_in_clerk_mode_with(APP_URL, "closed")
+}
+
+fn app_in_clerk_mode_behind_https() -> Application {
+    app_in_clerk_mode_with(HTTPS_APP_URL, "open")
+}
+
+fn app_in_clerk_mode_with(app_url: &str, signup: &str) -> Application {
     app::testing::configure()
         .with_envs([
             ("AUTH_MODE", "clerk"),
-            ("AUTH_SIGNUP", "closed"),
-            ("APP_URL", APP_URL),
+            ("AUTH_SIGNUP", signup),
+            ("APP_URL", app_url),
             ("CLERK_PUBLISHABLE_KEY", PUBLISHABLE_KEY),
             ("CLERK_SECRET_KEY", "sk_test_not_a_secret"),
             ("CLERK_API_URL", API_URL),
@@ -41,7 +41,6 @@ fn app_in_clerk_mode_with_closed_sign_up() -> Application {
         .create()
 }
 
-/// Serves the JWKS and the Backend API from memory, so no test calls Clerk.
 fn fake_clerk() -> client::HttpFake {
     fake_clerk_serving(jwks_with_kid(KEY_ID))
 }
@@ -58,7 +57,6 @@ fn fake_clerk_with_user(user: Value) -> client::HttpFake {
         .with("api.clerk.com/v1/users/*", user)
 }
 
-/// Clerk's Backend API answer for the test user: the verified primary email is not the first one.
 fn clerk_user() -> Value {
     json!({
         "first_name": "Ada",
@@ -112,7 +110,6 @@ fn token_signed_as(key_id: &str) -> String {
     token_with_kid(key_id, "https://clerk.test", APP_URL, AN_HOUR as i64, -(AN_HOUR as i64))
 }
 
-/// The fixture's JWKS, with its one key published under another `kid`.
 fn jwks_with_kid(key_id: &str) -> Value {
     serde_json::from_str(&TEST_JWKS.replace(KEY_ID, key_id)).unwrap_or_default()
 }
@@ -196,7 +193,6 @@ async fn a_valid_token_provisions_the_user_once(app: Application) {
 #[laravel::test(app = app_in_clerk_mode)]
 async fn unacceptable_tokens_are_unauthorized(app: Application) {
     let _http = fake_clerk();
-    // Change the signature's first character: the last one carries padding bits that don't affect the bytes.
     let valid = valid_token();
     let (payload, signature) = valid.rsplit_once('.').expect("a signed token");
     let first = if signature.starts_with('A') { "B" } else { "A" };
@@ -249,7 +245,12 @@ async fn a_clerk_email_that_belongs_to_another_user_is_a_conflict(app: Applicati
 #[test]
 fn clerk_mode_without_its_keys_stops_startup() {
     let error = app::testing::configure()
-        .with_envs([("AUTH_MODE", "clerk"), ("CLERK_PUBLISHABLE_KEY", PUBLISHABLE_KEY)])
+        .with_envs([
+            ("AUTH_MODE", "clerk"),
+            ("CLERK_PUBLISHABLE_KEY", PUBLISHABLE_KEY),
+            ("CLERK_SECRET_KEY", ""),
+            ("CLERK_API_URL", ""),
+        ])
         .try_create()
         .unwrap_err()
         .to_string();
@@ -282,7 +283,6 @@ async fn an_unknown_kid_refetches_the_jwks_once_per_cooldown(app: Application) {
     me(&app, &token).await.assert_unauthorized();
     me(&app, &token).await.assert_unauthorized();
 
-    // The first fetch fills the cache; the second is the one forced refetch.
     assert_eq!(jwks_fetch_count(&http), 2);
 }
 
@@ -315,23 +315,23 @@ async fn closed_sign_up_refuses_a_new_clerk_identity(app: Application) {
         .assert_json(json!({ "email": "grace@example.com" }));
 }
 
-// M2: the authorized party is checked against APP_URL, never against the Host the client sent.
-// GIVEN a token minted for another app on the same Clerk instance, at http://evil.test
-// WHEN it calls /api/me with the Host header evil.test
+// M2: the authorized party is checked against APP_URL, never against the origin the request arrived on.
+// GIVEN APP_URL=https://localhost:8040, and requests that reach us over plain http on the same host
+// WHEN a token minted for http://localhost:8040, the request's own origin, calls /api/me
 // THEN the reply is 401 and no user is written
-#[laravel::test(app = app_in_clerk_mode)]
-async fn a_token_for_another_origin_is_unauthorized_whatever_the_host(app: Application) {
+// AND a token minted for APP_URL gets 200
+#[laravel::test(app = app_in_clerk_mode_behind_https)]
+async fn the_authorized_party_must_be_app_url_not_the_request_origin(app: Application) {
     let _http = fake_clerk();
-    let token = token_with("https://clerk.test", "http://evil.test", AN_HOUR as i64);
 
-    app.get("/api/me")
-        .header("Accept", "application/json")
-        .header("Host", "evil.test")
-        .header("Authorization", format!("Bearer {token}"))
+    me(&app, &token_with("https://clerk.test", APP_URL, AN_HOUR as i64))
         .await
         .assert_unauthorized();
-
     app.assert_database_count("users", 0).await;
+
+    me(&app, &token_with("https://clerk.test", HTTPS_APP_URL, AN_HOUR as i64))
+        .await
+        .assert_ok();
 }
 
 // A signed-out session's token stops working within seconds, not a minute.
@@ -379,14 +379,15 @@ async fn an_unverified_clerk_email_is_not_provisioned(app: Application) {
 }
 
 // L2: names from Clerk lose the characters a typed name may not have.
-// GIVEN Clerk reports a first name with a right-to-left override and a last name with a NUL and a line break
+// GIVEN Clerk reports a first name with a right-to-left override and a tag character, and a last name with a NUL,
+// a Hangul filler and a line break
 // WHEN the user's valid token calls /api/me
 // THEN the user is saved as "Ada Lovelace"
 #[laravel::test(app = app_in_clerk_mode)]
 async fn hidden_characters_are_stripped_from_clerk_names(app: Application) {
     let mut user = clerk_user();
-    user["first_name"] = json!("\u{202E}Ada");
-    user["last_name"] = json!("Love\u{0000}lace\r\n");
+    user["first_name"] = json!("\u{202E}Ad\u{E0041}a");
+    user["last_name"] = json!("Love\u{0000}la\u{3164}ce\r\n");
     let _http = fake_clerk_with_user(user);
 
     me(&app, &valid_token())
