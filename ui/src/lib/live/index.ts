@@ -1,0 +1,55 @@
+import { type QueryCollectionConfig, queryCollectionOptions } from "@tanstack/query-db-collection"
+import { createCollection } from "@tanstack/react-db"
+import { queryClient } from "@/lib/query-client"
+import type { Change } from "./frames"
+import { createLiveSync, workspaceQueryKey } from "./sync"
+
+export const liveSync = createLiveSync({ queryClient })
+
+type WorkspaceCollectionOptions<T extends object> = {
+    slug: string
+    model: string
+    queryFn: () => Promise<T[]>
+    getKey: (row: T) => string
+    onUpdate?: QueryCollectionConfig<T, () => Promise<T[]>, unknown, readonly unknown[], string>["onUpdate"]
+    onDelete?: QueryCollectionConfig<T, () => Promise<T[]>, unknown, readonly unknown[], string>["onDelete"]
+}
+
+function lastChangePerId(changes: Change[]): Change[] {
+    const latest = new Map<string, Change>()
+    for (const change of changes) {
+        latest.delete(change.id)
+        latest.set(change.id, change)
+    }
+    return [...latest.values()]
+}
+
+export function createWorkspaceCollection<T extends object>({
+    slug,
+    model,
+    queryFn,
+    getKey,
+    onUpdate,
+    onDelete,
+}: WorkspaceCollectionOptions<T>) {
+    const queryKey = workspaceQueryKey(slug, model)
+    const collection = createCollection(
+        queryCollectionOptions({ queryKey, queryFn, queryClient, getKey, onUpdate, onDelete }),
+    )
+
+    const unregister = liveSync.register(slug, model, {
+        queryKey,
+        apply: async (changes) => {
+            // TanStack DB rejects the whole batch on a duplicate key or a delete of a row it does not hold
+            const effective = lastChangePerId(changes).filter(({ action, id }) => action !== "D" || collection.has(id))
+            collection.utils.writeBatch(() => {
+                for (const { action, id, data } of effective) {
+                    if (action === "D") collection.utils.writeDelete(id)
+                    else if (data) collection.utils.writeUpsert(data as Partial<T>)
+                }
+            })
+        },
+    })
+    collection.on("status:cleaned-up", unregister)
+    return collection
+}

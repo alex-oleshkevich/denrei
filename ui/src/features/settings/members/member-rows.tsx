@@ -23,7 +23,7 @@ const COL = {
 export type MembersToolbarProps = {
     query: string
     onQueryChange: (query: string) => void
-    /** Actions after the search field (invite, add existing user). */
+    /** Actions after the search field (add members). */
     children: ReactNode
 }
 

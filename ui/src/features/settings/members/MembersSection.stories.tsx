@@ -1,8 +1,7 @@
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@/test/perf"
 import preview from "../../../../.storybook/preview"
-import type { MemberCandidate } from "./AddMemberDialog"
-import { MembersSection, type WorkspaceMemberData } from "./MembersSection"
+import { type InvitationData, MembersSection, type WorkspaceMemberData } from "./MembersSection"
 
 const CURRENT_USER_ID = "u-alex"
 const longName = "Maximilian Alexander Featherstonehaugh-Wolfeschlegelstein"
@@ -40,15 +39,6 @@ const sampleMembers: WorkspaceMemberData[] = [
         last_seen_at: "2026-12-01T10:00:00Z",
     },
     {
-        user_id: "u-omar",
-        name: "omar@acme.dev",
-        email: "omar@acme.dev",
-        hue: "indigo",
-        role: "guest",
-        status: "invited",
-        invited_at: "2026-12-03T09:00:00Z",
-    },
-    {
         user_id: "u-lena",
         name: "Lena Brandt",
         email: "lena@acme.dev",
@@ -60,30 +50,28 @@ const sampleMembers: WorkspaceMemberData[] = [
     },
 ]
 
-const sampleCandidates: MemberCandidate[] = [
-    { user_id: "u-ines", name: "Ines Duarte", email: "ines@acme.dev", hue: "indigo" },
-    { user_id: "u-paul", name: "Paul Weber", email: "paul@acme.dev", hue: "indigo" },
+const sampleInvitations: InvitationData[] = [
+    { invitation_id: "inv-omar", email: "omar@acme.dev", role: "guest", invited_at: "2026-12-03T09:00:00Z" },
 ]
 
 const onInvite = fn(async () => undefined)
-const onAdd = fn(async () => undefined)
 const onChangeRole = fn()
 const onDisable = fn()
 const onEnable = fn()
 const onResendInvite = fn()
 const onRevokeInvite = fn()
 
-/** Workspace members page body: toolbar, groups of members by status, invite and add dialogs. */
+/** Workspace members page body: toolbar, groups of members by status, invite dialog. */
 const meta = preview.meta({
     title: "Blocks/Members/Members",
     component: MembersSection,
     parameters: { layout: "padded" },
     args: {
         members: sampleMembers,
+        invitations: sampleInvitations,
         current_user_id: CURRENT_USER_ID,
-        candidates: sampleCandidates,
+        canManage: true,
         onInvite,
-        onAdd,
         onChangeRole,
         onDisable,
         onEnable,
@@ -111,13 +99,13 @@ export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
 
-export const Empty = meta.story({ args: { members: [] } })
+export const Empty = meta.story({ args: { members: [], invitations: [] } })
 
-export const Loading = meta.story({ args: { members: [], isLoading: true } })
+export const Loading = meta.story({ args: { members: [], invitations: [], isLoading: true } })
 
 export const ErrorState = meta.story({
     name: "Error",
-    args: { members: [], error: "Could not load members. Try again." },
+    args: { members: [], invitations: [], error: "Could not load members. Try again." },
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("alert")).toHaveTextContent("Could not load members")
     },
@@ -166,15 +154,27 @@ export const Disable = meta.story({
 
 export const InviteOpen = meta.story({
     play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Invite" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Add members" }))
         await screen.findByRole("dialog", { name: "Invite to workspace" })
     },
 })
 
-export const AddOpen = meta.story({
+/** Members and guests see the list and no controls: no add button, only "Copy email" in a row menu. */
+export const ReadOnly = meta.story({
+    args: { canManage: false },
     play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add member" }))
-        await screen.findByRole("dialog")
+        await expect(canvas.queryByRole("button", { name: "Add members" })).toBeNull()
+        await userEvent.click(canvas.getByRole("button", { name: "Actions for Noah Fischer" }))
+        await expect(await screen.findAllByRole("menuitem")).toHaveLength(1)
+    },
+})
+
+/** Revoking an invitation calls back with the invitation id, not a user id. */
+export const RevokeInvitation = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Actions for omar@acme.dev" }))
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Revoke invite" }))
+        await waitFor(() => expect(onRevokeInvite).toHaveBeenCalledWith("inv-omar"))
     },
 })
 
@@ -192,7 +192,7 @@ export const PerfSearch = meta.story({
 export const PerfInviteDialog = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "Invite" })
+        const trigger = await canvas.findByRole("button", { name: "Add members" })
         const p95 = await p95ToFrameReady({
             prepare: async () => {
                 const dialog = screen.queryByRole("dialog")

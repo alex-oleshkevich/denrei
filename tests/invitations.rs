@@ -6,7 +6,7 @@ use app::models::{WorkspaceInvitation, WorkspaceMember};
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace, invite, join, last_sync_id};
+use roster::{a_user, a_workspace, invite, join, join_disabled, last_sync_id};
 
 const TOKEN: &str = "known0token0for0tests";
 
@@ -349,14 +349,7 @@ async fn resending_makes_the_resender_the_inviter(app: Application) {
 async fn a_disabled_member_accepting_is_told_they_are_disabled(app: Application) {
     let (owner, ada) = (a_user("owner@example.com").await, a_user("ada@example.com").await);
     let workspace = a_workspace(&owner, "acme").await;
-    create!(WorkspaceMember {
-        workspace_id: workspace.id,
-        user_id: ada.id,
-        role: "member",
-        removed_at: laravel::now(),
-    })
-    .await
-    .expect("a disabled member");
+    join_disabled(&workspace, &ada).await;
     let invitation = invite(&workspace, &owner, "ada@example.com", TOKEN).await;
 
     let reply = app

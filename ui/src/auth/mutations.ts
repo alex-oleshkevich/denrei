@@ -64,6 +64,20 @@ export function useCreateWorkspace() {
     })
 }
 
+export function useAcceptInvitation(token: string) {
+    const { send, refreshMe } = useAuthedApi()
+    return useMutation({
+        mutationFn: async () => {
+            const accepted = await send<{ workspace: { slug: string } }>(
+                "POST",
+                `/api/invitations/${encodeURIComponent(token)}/accept`,
+            )
+            await refreshMe()
+            return accepted.workspace.slug
+        },
+    })
+}
+
 export function useSignOut() {
     const queryClient = useQueryClient()
     const { signOut } = useAuthAdapter()

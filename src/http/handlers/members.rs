@@ -1,0 +1,199 @@
+use laravel::db;
+use laravel::http::Created;
+use laravel::model::update;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use laravel::validation::InvalidInput;
+use serde::{Deserialize, Serialize};
+
+use crate::actions::members::{
+    InvitationView, MemberView, issue, lock_workspace, manager, member_view, member_views, take_invitation_quota,
+};
+use crate::http::handlers::workspaces::{SlugParam, active_membership};
+use crate::models::{User, WorkspaceInvitation, WorkspaceMember};
+use crate::sync::{Action, Change, record_change};
+
+#[derive(Serialize)]
+pub struct MemberList {
+    members: Vec<MemberView>,
+    invitations: Vec<InvitationView>,
+}
+
+#[derive(Serialize)]
+pub struct MembersInvited {
+    invited: Vec<InvitationView>,
+    sync_id: i64,
+}
+
+#[derive(Serialize)]
+pub struct MemberChanged {
+    member: MemberView,
+    sync_id: i64,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewMembers {
+    #[validate(bail, required, max_items(20), each(required, email, max_length(254)))]
+    emails: Vec<String>,
+    #[validate(required, one_of("admin", "member", "guest"))]
+    role: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct MemberChange {
+    #[validate(one_of("admin", "member", "guest"))]
+    role: Option<String>,
+    #[validate(one_of("active", "disabled"))]
+    status: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct MemberParams {
+    slug: SlugParam,
+    user_id: Uuid,
+}
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+) -> laravel::Result<Json<MemberList>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let invitations = WorkspaceInvitation::query()
+        .filter(WorkspaceInvitation::workspace_id.eq(workspace.id) & WorkspaceInvitation::is_pending())
+        .order_by(WorkspaceInvitation::created_at.asc())
+        .order_by(WorkspaceInvitation::id.asc())
+        .get()
+        .await?;
+
+    Ok(Json(MemberList {
+        members: member_views(workspace.id).await?,
+        invitations: invitations.iter().map(InvitationView::from).collect(),
+    }))
+}
+
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    Valid(input): Valid<NewMembers>,
+) -> laravel::Result<Created<MembersInvited>> {
+    let (workspace, _) = manager(&user, &slug).await?;
+    let mut emails: Vec<String> = input.emails.iter().map(|email| email.to_lowercase()).collect();
+    emails.sort();
+    emails.dedup();
+
+    let invited = db::transaction(async |tx| {
+        lock_workspace(workspace.id).await?;
+        reject_current_members(workspace.id, &emails).await?;
+        take_invitation_quota(user.id, emails.len()).await?;
+
+        let mut invited = Vec::new();
+        let mut changes = Vec::new();
+        for email in &emails {
+            let (invitation, action) = issue(&workspace, &user, email, &input.role).await?;
+            changes.push(Change {
+                model: "workspace_invitations",
+                id: invitation.id,
+                action,
+            });
+            invited.push(InvitationView::from(&invitation));
+        }
+
+        let sync_id = record_change(tx, workspace.id, &changes).await?;
+
+        Ok(MembersInvited { invited, sync_id })
+    })
+    .await?;
+
+    Ok(Created(invited))
+}
+
+async fn reject_current_members(workspace_id: Uuid, emails: &[String]) -> laravel::Result<()> {
+    let accounts = User::query().filter(User::email.is_in(emails.to_vec())).get().await?;
+    let members = WorkspaceMember::query()
+        .filter(
+            WorkspaceMember::workspace_id.eq(workspace_id)
+                & WorkspaceMember::user_id.is_in(accounts.iter().map(|account| account.id).collect::<Vec<_>>()),
+        )
+        .get()
+        .await?;
+
+    let current = accounts.iter().find_map(|account| {
+        members
+            .iter()
+            .find(|member| member.user_id == account.id)
+            .map(|member| (account, member))
+    });
+    if let Some((account, member)) = current {
+        let problem = if member.removed_at.is_some() {
+            "is disabled; enable them instead"
+        } else {
+            "is already a member"
+        };
+
+        return Err(InvalidInput::new()
+            .with("emails", format!("{} {problem}", account.email))
+            .into());
+    }
+
+    Ok(())
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    Params(MemberParams {
+        slug: SlugParam(slug),
+        user_id,
+    }): Params<MemberParams>,
+    Valid(change): Valid<MemberChange>,
+) -> laravel::Result<Json<MemberChanged>> {
+    let (workspace, _) = manager(&user, &slug).await?;
+    let target = WorkspaceMember::query()
+        .filter(WorkspaceMember::workspace_id.eq(workspace.id) & WorkspaceMember::user_id.eq(user_id))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if target.user_id == user.id || target.role == "owner" {
+        return Err(laravel::abort(403));
+    }
+
+    let changed = db::transaction(async |tx| {
+        lock_workspace(workspace.id).await?;
+        // The key is user_id alone, and a user is in many workspaces, so every write names the workspace.
+        let target_row = || {
+            WorkspaceMember::query()
+                .filter(WorkspaceMember::workspace_id.eq(workspace.id) & WorkspaceMember::user_id.eq(user_id))
+        };
+        if let Some(role) = &change.role {
+            update!(target_row() { role: role.as_str() }).await?;
+        }
+        match change.status.as_deref() {
+            Some("disabled") => update!(target_row() { removed_at: laravel::now() }).await?,
+            Some(_) => update!(target_row() { removed_at: None::<Timestamp> }).await?,
+            None => 0,
+        };
+
+        let member = member_view(workspace.id, user_id)
+            .await?
+            .ok_or_else(|| laravel::Error::msg("the member vanished"))?;
+        let sync_id = record_change(
+            tx,
+            workspace.id,
+            &[Change {
+                model: "workspace_members",
+                id: user_id,
+                action: Action::Update,
+            }],
+        )
+        .await?;
+
+        Ok(MemberChanged { member, sync_id })
+    })
+    .await?;
+
+    Ok(Json(changed))
+}

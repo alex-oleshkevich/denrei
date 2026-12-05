@@ -1,5 +1,5 @@
-// Workspace members: search and filter, groups (active / invited / disabled), role select, invite and add dialogs.
-import { Copy, Mail, Plus, RotateCcw, UserCheck, UserPlus, UserX } from "lucide-react"
+// Workspace members: search and filter, groups (active / invited / disabled), role select, invite dialog.
+import { Copy, Mail, Plus, RotateCcw, UserCheck, UserX } from "lucide-react"
 import { memo, type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react"
 import type { AvatarHue, PersonData } from "@/components/app/people"
 import type { RowMenuAction } from "@/components/app/row-menu"
@@ -9,7 +9,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
 import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
-import { AddMemberDialog, type AddMemberDialogProps } from "./AddMemberDialog"
 import { InviteDialog, type InviteDialogProps } from "./InviteDialog"
 import { MemberRow, MembersGroup, MembersToolbar, matchesMember } from "./member-rows"
 import { type InviteRole, type MemberRole, type MemberStatus, ROLE_LABEL, ROLES } from "./roles"
@@ -24,18 +23,24 @@ const DAYS_BEFORE_DATE = 35
 
 export type { InviteRole, MemberRole, MemberStatus }
 
-/** A workspace member as the members API returns it. A pending invite has `status: "invited"` and no `joined_at`. */
+/** A workspace member as the members API returns it. */
 export type WorkspaceMemberData = {
     user_id: string
     name: string
     email: string
     hue: AvatarHue
     role: MemberRole
-    status: MemberStatus
+    status: Exclude<MemberStatus, "invited">
     joined_at?: string
     last_seen_at?: string
-    /** When the invite was sent; set while `status` is "invited". */
-    invited_at?: string
+}
+
+/** A pending invitation; it has no account yet, so it is keyed by its own id. */
+export type InvitationData = {
+    invitation_id: string
+    email: string
+    role: InviteRole
+    invited_at: string
 }
 
 type Filter = "all" | MemberStatus
@@ -70,34 +75,31 @@ function ago(iso: string): string {
 
 export type MembersSectionProps = {
     members: readonly WorkspaceMemberData[]
+    invitations: readonly InvitationData[]
     /** The signed-in user: their row has no role or disable actions. */
     current_user_id: string
+    /** Owners and admins manage; everyone else sees the list without controls. */
+    canManage: boolean
     isLoading?: boolean
     /** Message shown when the members failed to load. */
     error?: string
-    /** Users who can still be added; the add dialog lists them. */
-    candidates: AddMemberDialogProps["candidates"]
-    candidatesError?: string
     onInvite: InviteDialogProps["onInvite"]
-    /** Resolves once the user is added, which closes the dialog; on failure it rejects and the dialog stays open. */
-    onAdd: (user_id: string) => Promise<unknown>
     onChangeRole: (user_id: string, role: InviteRole) => void
     /** Members are never deleted: disabling keeps the row. `onEnable` is the Undo of it. */
     onDisable: (user_id: string) => void
     onEnable: (user_id: string) => void
-    onResendInvite: (user_id: string) => void
-    onRevokeInvite: (user_id: string) => void
+    onResendInvite: (invitation_id: string) => void
+    onRevokeInvite: (invitation_id: string) => void
 }
 
 export function MembersSection({
     members,
+    invitations,
     current_user_id,
+    canManage,
     isLoading = false,
     error,
-    candidates,
-    candidatesError,
     onInvite,
-    onAdd,
     onChangeRole,
     onDisable,
     onEnable,
@@ -107,20 +109,22 @@ export function MembersSection({
     const [query, setQuery] = useState("")
     const [filter, setFilter] = useState<Filter>("all")
     const [inviteOpen, setInviteOpen] = useState(false)
-    const [addOpen, setAddOpen] = useState(false)
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     const groups = useMemo(() => {
-        const shown = members.filter((member) => matchesMember(deferredQuery, member.name, member.email))
-        return GROUPS.map((group) => ({ ...group, members: shown.filter((m) => m.status === group.status) })).filter(
-            (group) => (filter === "all" || filter === group.status) && group.members.length > 0,
+        const shownMembers = members.filter((member) => matchesMember(deferredQuery, member.name, member.email))
+        const shownInvitations = invitations.filter((invitation) =>
+            matchesMember(deferredQuery, invitation.email, invitation.email),
         )
-    }, [members, deferredQuery, filter])
-
-    const addMember = async (user_id: string) => {
-        await onAdd(user_id)
-        setAddOpen(false)
-    }
+        return GROUPS.map((group) => {
+            const groupMembers = shownMembers.filter((member) => member.status === group.status)
+            const groupInvitations = group.status === "invited" ? shownInvitations : []
+            return { ...group, members: groupMembers, invitations: groupInvitations }
+        }).filter(
+            (group) =>
+                (filter === "all" || filter === group.status) && group.members.length + group.invitations.length > 0,
+        )
+    }, [members, invitations, deferredQuery, filter])
 
     return (
         <div className="@container/panel flex flex-col [&>section:first-of-type]:mt-0 [&>section]:mt-6">
@@ -137,14 +141,12 @@ export function MembersSection({
                         </option>
                     ))}
                 </select>
-                <Button variant="outline" className="ml-auto" onClick={() => setAddOpen(true)}>
-                    <UserPlus />
-                    <span className="@max-md/panel:sr-only">Add member</span>
-                </Button>
-                <Button onClick={() => setInviteOpen(true)}>
-                    <Plus />
-                    Invite
-                </Button>
+                {canManage && (
+                    <Button className="ml-auto" onClick={() => setInviteOpen(true)}>
+                        <Plus />
+                        Add members
+                    </Button>
+                )}
             </MembersToolbar>
 
             {isLoading && (
@@ -164,8 +166,8 @@ export function MembersSection({
             )}
             {!isLoading && !error && groups.length === 0 && (
                 <p className="py-10 text-center text-fg-tertiary text-ui">
-                    {members.length === 0
-                        ? "No members yet. Invite someone to get started."
+                    {members.length + invitations.length === 0
+                        ? "No members yet. Add someone to get started."
                         : `No members match “${query}”`}
                 </p>
             )}
@@ -175,7 +177,9 @@ export function MembersSection({
                     title={
                         <>
                             {group.label}{" "}
-                            <span className="tabular font-normal text-fg-tertiary">{group.members.length}</span>
+                            <span className="tabular font-normal text-fg-tertiary">
+                                {group.members.length + group.invitations.length}
+                            </span>
                         </>
                     }
                     header={index === 0}
@@ -185,9 +189,17 @@ export function MembersSection({
                             key={member.user_id}
                             member={member}
                             isCurrentUser={member.user_id === current_user_id}
+                            canManage={canManage}
                             onChangeRole={onChangeRole}
                             onDisable={onDisable}
                             onEnable={onEnable}
+                        />
+                    ))}
+                    {group.invitations.map((invitation) => (
+                        <InvitationRow
+                            key={invitation.invitation_id}
+                            invitation={invitation}
+                            canManage={canManage}
                             onResendInvite={onResendInvite}
                             onRevokeInvite={onRevokeInvite}
                         />
@@ -195,39 +207,91 @@ export function MembersSection({
                 </MembersGroup>
             ))}
 
-            <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} onInvite={onInvite} />
-            <AddMemberDialog
-                open={addOpen}
-                onOpenChange={setAddOpen}
-                candidates={candidates}
-                error={candidatesError}
-                onAdd={addMember}
-            />
+            {canManage && <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} onInvite={onInvite} />}
         </div>
     )
 }
 
+const copyEmailAction = (email: string): RowMenuAction => ({
+    id: "copy-email",
+    label: "Copy email",
+    icon: <Copy />,
+    onSelect: () => copyToClipboard(email, "email"),
+})
+
+type InvitationRowProps = {
+    invitation: InvitationData
+    canManage: boolean
+    onResendInvite: MembersSectionProps["onResendInvite"]
+    onRevokeInvite: MembersSectionProps["onRevokeInvite"]
+}
+
+const InvitationRow = memo(function InvitationRow({
+    invitation,
+    canManage,
+    onResendInvite,
+    onRevokeInvite,
+}: InvitationRowProps) {
+    const { invitation_id, email, role, invited_at } = invitation
+
+    const getActions = useCallback((): RowMenuAction[] => {
+        if (!canManage) return [copyEmailAction(email)]
+        return [
+            copyEmailAction(email),
+            {
+                id: "resend",
+                label: "Resend invite",
+                icon: <Mail />,
+                onSelect: () => {
+                    onResendInvite(invitation_id)
+                    toast.add({ title: `Invite resent to ${email}` })
+                },
+            },
+            {
+                id: "revoke",
+                label: "Revoke invite",
+                icon: <UserX />,
+                destructive: true,
+                onSelect: () => {
+                    onRevokeInvite(invitation_id)
+                    toast.add({ title: `Invite to ${email} revoked` })
+                },
+            },
+        ]
+    }, [canManage, email, invitation_id, onResendInvite, onRevokeInvite])
+
+    return (
+        <MemberRow
+            name={email}
+            description={`Invited ${ago(invited_at)}`}
+            inactive
+            memberRole={role}
+            status="invited"
+            joined="Pending"
+            lastSeen="—"
+            getActions={getActions}
+        />
+    )
+})
+
 type WorkspaceMemberRowProps = {
     member: WorkspaceMemberData
     isCurrentUser: boolean
+    canManage: boolean
     onChangeRole: MembersSectionProps["onChangeRole"]
     onDisable: MembersSectionProps["onDisable"]
     onEnable: MembersSectionProps["onEnable"]
-    onResendInvite: MembersSectionProps["onResendInvite"]
-    onRevokeInvite: MembersSectionProps["onRevokeInvite"]
 }
 
 const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
     member,
     isCurrentUser,
+    canManage,
     onChangeRole,
     onDisable,
     onEnable,
-    onResendInvite,
-    onRevokeInvite,
 }: WorkspaceMemberRowProps) {
-    const isInvited = member.status === "invited"
-    const person: PersonData | undefined = isInvited ? undefined : { name: member.name, hue: member.hue }
+    const person: PersonData = { name: member.name, hue: member.hue }
     const isOnline = member.last_seen_at && Date.now() - Date.parse(member.last_seen_at) < ONLINE_WINDOW_MS
 
     const changeRole = useCallback(
@@ -239,37 +303,8 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
     )
 
     const getActions = useCallback((): RowMenuAction[] => {
-        const copyEmail: RowMenuAction = {
-            id: "copy-email",
-            label: "Copy email",
-            icon: <Copy />,
-            onSelect: () => copyToClipboard(member.email, "email"),
-        }
-        if (isCurrentUser || member.role === "owner") return [copyEmail]
-        if (member.status === "invited") {
-            return [
-                copyEmail,
-                {
-                    id: "resend",
-                    label: "Resend invite",
-                    icon: <Mail />,
-                    onSelect: () => {
-                        onResendInvite(member.user_id)
-                        toast.add({ title: `Invite resent to ${member.email}` })
-                    },
-                },
-                {
-                    id: "revoke",
-                    label: "Revoke invite",
-                    icon: <UserX />,
-                    destructive: true,
-                    onSelect: () => {
-                        onRevokeInvite(member.user_id)
-                        toast.add({ title: `Invite to ${member.email} revoked` })
-                    },
-                },
-            ]
-        }
+        const copyEmail = copyEmailAction(member.email)
+        if (!canManage || isCurrentUser || member.role === "owner") return [copyEmail]
         if (member.status === "disabled") {
             return [
                 copyEmail,
@@ -304,7 +339,7 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
                 },
             },
         ]
-    }, [member, isCurrentUser, changeRole, onDisable, onEnable, onResendInvite, onRevokeInvite])
+    }, [member, canManage, isCurrentUser, changeRole, onDisable, onEnable])
 
     let lastSeen: ReactNode = "—"
     if (isOnline) {
@@ -320,14 +355,13 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
     return (
         <MemberRow
             person={person}
-            name={isInvited ? member.email : member.name}
-            description={isInvited ? `Invited ${member.invited_at ? ago(member.invited_at) : ""}`.trim() : member.email}
-            inactive={isInvited}
+            name={member.name}
+            description={member.email}
             isCurrentUser={isCurrentUser}
             isDisabled={member.status === "disabled"}
             memberRole={member.role}
             status={member.status}
-            joined={isInvited ? "Pending" : formatDate(member.joined_at)}
+            joined={formatDate(member.joined_at)}
             lastSeen={lastSeen}
             getActions={getActions}
         />

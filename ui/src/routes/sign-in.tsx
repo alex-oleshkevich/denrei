@@ -25,7 +25,7 @@ function SignInRoute() {
     if (config.auth_mode === "clerk") {
         return (
             <Suspense fallback={null}>
-                <ClerkSignIn refusal={refusal} />
+                <ClerkSignIn refusal={refusal} redirect={redirect} />
             </Suspense>
         )
     }

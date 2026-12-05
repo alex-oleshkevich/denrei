@@ -13,7 +13,7 @@ use tokio::sync::OnceCell;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 
 use crate::actions::members::{InvitationView, member_view};
-use crate::models::Workspace;
+use crate::models::{Workspace, WorkspaceInvitation};
 
 const WORKSPACE_BUFFER: usize = 256;
 const LISTENER_RETRY: Duration = Duration::from_secs(1);
@@ -190,10 +190,16 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .await?
             .map(serde_json::to_value)
             .transpose()?,
-        "workspace_invitations" => InvitationView::load(workspace_id, id)
+        "workspace_invitations" => {
+            WorkspaceInvitation::first_where(
+                WorkspaceInvitation::workspace_id.eq(workspace_id) & WorkspaceInvitation::id.eq(id),
+            )
             .await?
+            .as_ref()
+            .map(InvitationView::from)
             .map(serde_json::to_value)
-            .transpose()?,
+            .transpose()?
+        }
         _ => None,
     })
 }

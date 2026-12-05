@@ -20,6 +20,7 @@ import { Route as WorkspaceInboxRouteImport } from './routes/$workspace/inbox'
 import { Route as WorkspaceMyIssuesRouteImport } from './routes/$workspace/my-issues'
 import { Route as WorkspaceViewsRouteImport } from './routes/$workspace/views'
 import { Route as WorkspaceSettingsRouteRouteImport } from './routes/$workspace_/settings/route'
+import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
 import { Route as WorkspaceSettingsIndexRouteImport } from './routes/$workspace_/settings/index'
 import { Route as WorkspaceSettingsApiTokensRouteImport } from './routes/$workspace_/settings/api-tokens'
@@ -82,6 +83,11 @@ const WorkspaceSettingsRouteRoute = WorkspaceSettingsRouteRouteImport.update({
   path: '/$workspace/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordTokenRoute = ResetPasswordTokenRouteImport.update({
   id: '/reset-password/$token',
   path: '/reset-password/$token',
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/inbox': typeof WorkspaceInboxRoute
   '/$workspace/my-issues': typeof WorkspaceMyIssuesRoute
   '/$workspace/views': typeof WorkspaceViewsRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/$workspace/inbox': typeof WorkspaceInboxRoute
   '/$workspace/my-issues': typeof WorkspaceMyIssuesRoute
   '/$workspace/views': typeof WorkspaceViewsRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace': typeof WorkspaceIndexRoute
   '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/$workspace/inbox': typeof WorkspaceInboxRoute
   '/$workspace/my-issues': typeof WorkspaceMyIssuesRoute
   '/$workspace/views': typeof WorkspaceViewsRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace_/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/$workspace/inbox'
     | '/$workspace/my-issues'
     | '/$workspace/views'
+    | '/invite/$token'
     | '/reset-password/$token'
     | '/$workspace/'
     | '/$workspace/settings/api-tokens'
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
     | '/$workspace/inbox'
     | '/$workspace/my-issues'
     | '/$workspace/views'
+    | '/invite/$token'
     | '/reset-password/$token'
     | '/$workspace'
     | '/$workspace/settings/api-tokens'
@@ -222,6 +233,7 @@ export interface FileRouteTypes {
     | '/$workspace/inbox'
     | '/$workspace/my-issues'
     | '/$workspace/views'
+    | '/invite/$token'
     | '/reset-password/$token'
     | '/$workspace/'
     | '/$workspace_/settings/api-tokens'
@@ -239,6 +251,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   WorkspaceSettingsRouteRoute: typeof WorkspaceSettingsRouteRouteWithChildren
+  InviteTokenRoute: typeof InviteTokenRoute
   ResetPasswordTokenRoute: typeof ResetPasswordTokenRoute
 }
 
@@ -319,6 +332,13 @@ declare module '@tanstack/react-router' {
       path: '/$workspace/settings'
       fullPath: '/$workspace/settings'
       preLoaderRoute: typeof WorkspaceSettingsRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password/$token': {
@@ -414,6 +434,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   WorkspaceSettingsRouteRoute: WorkspaceSettingsRouteRouteWithChildren,
+  InviteTokenRoute: InviteTokenRoute,
   ResetPasswordTokenRoute: ResetPasswordTokenRoute,
 }
 export const routeTree = rootRouteImport

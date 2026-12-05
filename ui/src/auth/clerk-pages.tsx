@@ -22,23 +22,29 @@ const appearance = {
 // Hash routing keeps Clerk's multi-step screens (factor, verify) inside our one /sign-in route.
 type ClerkSignInProps = {
     refusal?: string
+    redirect?: string
 }
 
-export function ClerkSignIn({ refusal }: ClerkSignInProps) {
+export function ClerkSignIn({ refusal, redirect }: ClerkSignInProps) {
     return (
         <div className="grid min-h-svh place-items-center bg-frame p-card">
             <div className="flex flex-col items-center gap-3">
                 {refusal && <FieldError>{refusal}</FieldError>}
-                <SignIn appearance={appearance} routing="hash" signUpUrl="/sign-up" forceRedirectUrl="/" />
+                <SignIn
+                    appearance={appearance}
+                    routing="hash"
+                    signUpUrl="/sign-up"
+                    forceRedirectUrl={redirect ?? "/"}
+                />
             </div>
         </div>
     )
 }
 
-export function ClerkSignUp() {
+export function ClerkSignUp({ redirect }: { redirect?: string }) {
     return (
         <div className="grid min-h-svh place-items-center bg-frame p-card">
-            <SignUp appearance={appearance} routing="hash" signInUrl="/sign-in" forceRedirectUrl="/" />
+            <SignUp appearance={appearance} routing="hash" signInUrl="/sign-in" forceRedirectUrl={redirect ?? "/"} />
         </div>
     )
 }

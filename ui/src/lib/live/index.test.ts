@@ -65,3 +65,11 @@ test("GIVEN the collection was cleaned up THEN later deltas neither throw nor bl
     socket.receive({ type: "delta", sync_id: 5, changes: [change("a", "U", 9)] })
     await liveSync.waitFor(5)
 })
+
+test("GIVEN an update for a row the client never listed THEN the row is inserted", async () => {
+    const { collection, socket } = await setup()
+    socket.receive({ type: "delta", sync_id: 1, changes: [change("hidden", "U", 4)] })
+    await liveSync.waitFor(1)
+    await flushed()
+    expect(collection.get("hidden")?.n).toBe(4)
+})

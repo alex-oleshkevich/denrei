@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use laravel::db::{self, AnyTransaction};
+use laravel::db::AnyTransaction;
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -100,17 +100,6 @@ impl From<&WorkspaceInvitation> for InvitationView {
     }
 }
 
-impl InvitationView {
-    pub async fn load(workspace_id: Uuid, invitation_id: Uuid) -> laravel::Result<Option<Self>> {
-        let invitation = WorkspaceInvitation::query()
-            .filter(WorkspaceInvitation::workspace_id.eq(workspace_id) & WorkspaceInvitation::id.eq(invitation_id))
-            .first()
-            .await?;
-
-        Ok(invitation.as_ref().map(Self::from))
-    }
-}
-
 pub async fn manager(user: &User, slug: &str) -> laravel::Result<(Workspace, WorkspaceMember)> {
     let (workspace, membership) = active_membership(slug, user.id)
         .await?
@@ -121,15 +110,13 @@ pub async fn manager(user: &User, slug: &str) -> laravel::Result<(Workspace, Wor
 }
 
 /// Concurrent adds, accepts and resends of one workspace take turns on this row lock until commit.
-pub async fn lock_workspace(workspace_id: Uuid) -> laravel::Result<()> {
+pub async fn lock_workspace(workspace_id: Uuid) -> laravel::Result<Workspace> {
     Workspace::query()
         .filter(Workspace::id.eq(workspace_id))
         .lock_for_update()
         .first()
         .await?
-        .ok_or_else(|| laravel::abort(404))?;
-
-    Ok(())
+        .ok_or_else(|| laravel::abort(404))
 }
 
 pub async fn take_invitation_quota(user_id: Uuid, count: usize) -> laravel::Result<()> {
@@ -140,17 +127,6 @@ pub async fn take_invitation_quota(user_id: Uuid, count: usize) -> laravel::Resu
     }
 
     Ok(())
-}
-
-/// A race that slips past the workspace lock and hits a unique index is the caller's mistake, not a 500.
-pub fn unique_as_invalid(error: laravel::Error, field: &'static str) -> laravel::Error {
-    if db::is_unique_violation(&error) {
-        InvalidInput::new()
-            .with(field, "That is already a member or invited.")
-            .into()
-    } else {
-        error
-    }
 }
 
 pub async fn issue(
@@ -170,7 +146,17 @@ pub async fn issue(
 
     let (invitation, token, action) = match existing {
         Some(mut invitation) => {
-            let token = reissue(&mut invitation, role, inviter.id).await?;
+            let token = WorkspaceInvitation::new_token();
+            let token_hash = WorkspaceInvitation::hash_token(&token);
+            let expires_at = WorkspaceInvitation::new_expiry();
+            let invited_by = inviter.id;
+            update!(invitation {
+                role,
+                token_hash,
+                expires_at,
+                invited_by
+            })
+            .await?;
             (invitation, token, Action::Update)
         }
         None => {
@@ -190,32 +176,6 @@ pub async fn issue(
     queue_email(workspace, inviter, &invitation, &token).await?;
 
     Ok((invitation, action))
-}
-
-pub async fn resend_link(
-    workspace: &Workspace,
-    inviter: &User,
-    invitation: &mut WorkspaceInvitation,
-) -> laravel::Result<()> {
-    let role = invitation.role.clone();
-    let token = reissue(invitation, &role, inviter.id).await?;
-
-    queue_email(workspace, inviter, invitation, &token).await
-}
-
-async fn reissue(invitation: &mut WorkspaceInvitation, role: &str, invited_by: Uuid) -> laravel::Result<String> {
-    let token = WorkspaceInvitation::new_token();
-    let token_hash = WorkspaceInvitation::hash_token(&token);
-    let expires_at = WorkspaceInvitation::new_expiry();
-    update!(invitation {
-        role,
-        token_hash,
-        expires_at,
-        invited_by
-    })
-    .await?;
-
-    Ok(token)
 }
 
 async fn queue_email(
@@ -240,34 +200,18 @@ pub struct InvitationAccepted {
     sync_id: i64,
 }
 
-pub fn accept_changes(user_id: Uuid, invitation_id: Uuid) -> [Change; 2] {
-    [
-        Change {
-            model: "workspace_members",
-            id: user_id,
-            action: Action::Insert,
-        },
-        Change {
-            model: "workspace_invitations",
-            id: invitation_id,
-            action: Action::Delete,
-        },
-    ]
-}
-
 pub async fn accept_invitation(
     tx: &mut AnyTransaction<'_>,
     user: &User,
     workspace_id: Uuid,
     token: &str,
 ) -> laravel::Result<InvitationAccepted> {
-    lock_workspace(workspace_id).await?;
+    let workspace = lock_workspace(workspace_id).await?;
     let mut invitation = WorkspaceInvitation::query()
         .filter(
             WorkspaceInvitation::token_hash.eq(WorkspaceInvitation::hash_token(token))
                 & WorkspaceInvitation::is_pending(),
         )
-        .lock_for_update()
         .first()
         .await?
         .ok_or_else(|| laravel::abort(404))?;
@@ -290,7 +234,6 @@ pub async fn accept_invitation(
         return Err(InvalidInput::new().with("email", problem).into());
     }
 
-    let workspace = Workspace::find_or_fail(workspace_id).await?;
     let member = create!(WorkspaceMember {
         workspace_id,
         user_id: user.id,
@@ -301,7 +244,19 @@ pub async fn accept_invitation(
         accepted_at: laravel::now()
     })
     .await?;
-    let sync_id = record_change(tx, workspace_id, &accept_changes(user.id, invitation.id)).await?;
+    let changes = [
+        Change {
+            model: "workspace_members",
+            id: user.id,
+            action: Action::Insert,
+        },
+        Change {
+            model: "workspace_invitations",
+            id: invitation.id,
+            action: Action::Delete,
+        },
+    ];
+    let sync_id = record_change(tx, workspace_id, &changes).await?;
 
     Ok(InvitationAccepted {
         workspace: WorkspaceView::new(&workspace, &member),

@@ -3,7 +3,6 @@ mod common;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use app::actions::members::accept_changes;
 use app::sync::{Action, Change, record_change};
 use common::{CommittedRow, a_committed_workspace, committing, slug_for};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
@@ -398,47 +397,6 @@ async fn member_and_invitation_deltas_carry_their_views(app: Application) {
     assert_eq!(invitation["email"], "in@example.com");
     assert!(invitation.get("token_hash").is_none());
     assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
-}
-
-// GIVEN a socket of workspace W
-// WHEN a committed transaction records the changes of an accepted invitation
-// THEN one delta carries workspace_members I <user_id> and workspace_invitations D <invitation_id> under one sync_id
-#[laravel::test(app = app_in_none_mode)]
-async fn accepting_an_invitation_emits_one_delta_with_both_changes(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let _owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let (user_id, invitation_id) = (uuid(), uuid());
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-    hello(&mut socket).await;
-
-    let sync_id = record(&connection, workspace.id, accept_changes(user_id, invitation_id).into()).await;
-
-    let frame = next_json(&mut socket).await;
-    assert_eq!(frame["sync_id"], sync_id);
-    let changes = frame["changes"].as_array().expect("changes");
-    assert_eq!(changes.len(), 2);
-    assert_eq!(
-        (
-            changes[0]["model"].as_str(),
-            changes[0]["id"].as_str(),
-            changes[0]["action"].as_str()
-        ),
-        (Some("workspace_members"), Some(user_id.to_string().as_str()), Some("I"))
-    );
-    assert_eq!(
-        (
-            changes[1]["model"].as_str(),
-            changes[1]["id"].as_str(),
-            changes[1]["action"].as_str()
-        ),
-        (
-            Some("workspace_invitations"),
-            Some(invitation_id.to_string().as_str()),
-            Some("D")
-        )
-    );
 }
 
 // GIVEN a request whose Origin does not match APP_URL

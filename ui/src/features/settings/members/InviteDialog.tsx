@@ -85,7 +85,7 @@ function InviteForm({ onClose, onInvite }: InviteFormProps) {
             await onInvite(emails, role)
             onClose()
         } catch (failure) {
-            setError(failure instanceof ApiError ? failure.message : NETWORK_ERROR_MESSAGE)
+            setError(failure instanceof ApiError ? (failure.fields.emails ?? failure.message) : NETWORK_ERROR_MESSAGE)
             setSending(false)
         }
     }

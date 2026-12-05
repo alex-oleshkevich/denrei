@@ -23,6 +23,17 @@ pub async fn join(workspace: &Workspace, user: &User, role: &str) {
     .expect("a member");
 }
 
+pub async fn join_disabled(workspace: &Workspace, user: &User) {
+    create!(WorkspaceMember {
+        workspace_id: workspace.id,
+        user_id: user.id,
+        role: "member",
+        removed_at: laravel::now(),
+    })
+    .await
+    .expect("a disabled member");
+}
+
 pub async fn invite(workspace: &Workspace, inviter: &User, email: &str, token: &str) -> WorkspaceInvitation {
     create!(WorkspaceInvitation {
         workspace_id: workspace.id,

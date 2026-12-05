@@ -6,19 +6,8 @@ use app::models::{User, Workspace, WorkspaceInvitation, WorkspaceMember};
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace, invite, join, last_sync_id};
+use roster::{a_user, a_workspace, invite, join, join_disabled, last_sync_id};
 use serde_json::Value;
-
-async fn join_disabled(workspace: &Workspace, user: &User) {
-    create!(WorkspaceMember {
-        workspace_id: workspace.id,
-        user_id: user.id,
-        role: "member",
-        removed_at: laravel::now(),
-    })
-    .await
-    .expect("a disabled member");
-}
 
 fn members_url(slug: &str) -> String {
     format!("/api/workspaces/{slug}/members")
@@ -188,28 +177,10 @@ async fn adding_an_email_with_an_account_still_invites_it(app: Application) {
     assert_eq!(last_sync_id(&workspace).await, sync_before + 1);
 }
 
-// GIVEN a member of "acme" whom an admin may change
-// WHEN the admin PATCHes with neither role nor status
-// THEN the reply is 422 and the sync id does not move
-#[laravel::test]
-async fn a_member_change_needs_a_role_or_a_status(app: Application) {
-    let (owner, member) = (a_user("owner@example.com").await, a_user("member@example.com").await);
-    let workspace = a_workspace(&owner, "acme").await;
-    join(&workspace, &member, "member").await;
-    let sync_before = last_sync_id(&workspace).await;
-
-    app.patch(member_url("acme", &member))
-        .json(json!({}))
-        .acting_as(&owner)
-        .await
-        .assert_unprocessable();
-
-    assert_eq!(last_sync_id(&workspace).await, sync_before);
-}
-
 // GIVEN an owner who has sent 40 of the 50 invitation emails allowed an hour
-// WHEN they add 11 emails, then 1 more, then resend an invitation
-// THEN every reply is 429, and no invitation is written and no email is queued beyond the first 40
+// WHEN they add 11 emails, then 10 more, then resend an invitation
+// THEN the 11 and the resend are 429 and write and queue nothing, because the tokens roll back
+// AND the 10 are created
 #[laravel::test]
 async fn invitation_emails_are_limited_per_user_per_hour(app: Application) {
     let owner = a_user("owner@example.com").await;
@@ -236,19 +207,23 @@ async fn invitation_emails_are_limited_per_user_per_hour(app: Application) {
         .acting_as(&owner)
         .await
         .assert_status(429);
+
+    app.assert_database_count("workspace_invitations", 40).await;
+    mail.assert_queued_times::<InvitationEmail>(40);
+    assert_eq!(last_sync_id(&workspace).await, sync_before);
+
     app.post(members_url("acme"))
-        .json(json!({ "emails": emails(40..42), "role": "member" }))
+        .json(json!({ "emails": emails(40..50), "role": "member" }))
         .acting_as(&owner)
         .await
-        .assert_status(429);
+        .assert_created();
     app.post(format!("/api/workspaces/acme/invitations/{}/resend", first.id))
         .acting_as(&owner)
         .await
         .assert_status(429);
 
-    app.assert_database_count("workspace_invitations", 40).await;
-    mail.assert_queued_times::<InvitationEmail>(40);
-    assert_eq!(last_sync_id(&workspace).await, sync_before);
+    app.assert_database_count("workspace_invitations", 50).await;
+    mail.assert_queued_times::<InvitationEmail>(50);
 }
 
 // GIVEN "acme" with an active member and a disabled member

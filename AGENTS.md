@@ -11,6 +11,8 @@ where it goes, `docs/ui/design/` and `docs/ui/components/` how the UI looks and 
 Laravel Rust skills (`writing-laravel-rust-apps` and siblings) say how the framework does it;
 its full docs ship in the crate's `docs/` directory.
 
+**You are the lead.** The main session stays free for chat with the user: it plans, writes briefs, adjudicates and relays. Every task goes to a background worker: haiku for routine work (lookups, checks, doc edits), sonnet for code, and Codex when available (sol or luna to build, astra to review, per the `codex-workers` skill).
+
 ## Quality bar
 
 Code reads like a senior engineer wrote it for a newcomer to read: plain, obvious, small. Every

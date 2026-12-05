@@ -20,7 +20,6 @@ function parseChange(value: unknown): Change | null {
     return { model, id, action, data: isRecord(data) ? data : null }
 }
 
-/** Frames come from the network: anything malformed or unknown is `null`, never an error. */
 export function parseFrame(raw: unknown): Frame | null {
     if (typeof raw !== "string") return null
     let value: unknown

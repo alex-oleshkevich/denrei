@@ -6,6 +6,7 @@ export const Route = createFileRoute("/$workspace_/settings")({
     beforeLoad: async ({ context, params, location }) => {
         const user = await requireUser(context, location.href)
         if (!user.workspaces.some((member) => member.slug === params.workspace)) throw homeRedirect(user)
+        return { user }
     },
     component: SettingsRoute,
 })
