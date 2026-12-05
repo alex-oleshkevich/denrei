@@ -6,7 +6,7 @@ export type PillTone = "neutral" | "brand" | "danger"
 /** Text colour and dot fill per tone (static strings so Tailwind sees every class). */
 const toneText: Record<PillTone, string> = {
     neutral: "text-fg-secondary",
-    brand: "text-brand",
+    brand: "text-primary",
     danger: "text-error",
 }
 const toneDot: Record<PillTone, string> = {

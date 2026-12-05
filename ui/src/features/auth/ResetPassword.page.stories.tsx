@@ -5,7 +5,7 @@ import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
 const meta = preview.meta({
-    title: "Screens/Auth/Reset password",
+    title: "Pages/Auth/Reset password",
     parameters: screen,
     render: () => (
         <AppAt to={Route.to} params={{ token: "sample-token" }} search={{ email: sampleUser.email }} user={null} />

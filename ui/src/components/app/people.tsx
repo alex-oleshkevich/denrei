@@ -3,7 +3,9 @@ import { type CSSProperties, memo, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 /** Anything shaped like a person or agent; `initials` default to the first letters of the name. */
-export type PersonData = { name: string; hue: string; initials?: string; agent?: boolean }
+/** The hues `index.css` defines a `--hue-*-solid` colour for. */
+export type AvatarHue = "indigo"
+export type PersonData = { name: string; hue: AvatarHue; initials?: string; agent?: boolean }
 export type AvatarSize = 16 | 18 | 20 | 24 | 28 | 32 | 40
 
 const MAX_SINGLE_INITIAL_SIZE = 18
@@ -49,8 +51,8 @@ const dotClass: Record<AvatarSize, string> = {
 }
 
 /** One style object per hue, created once, so avatars never allocate per render. */
-const avatarStyles = new Map<string, CSSProperties>()
-function avatarStyle(hue: string): CSSProperties {
+const avatarStyles = new Map<AvatarHue, CSSProperties>()
+function avatarStyle(hue: AvatarHue): CSSProperties {
     let style = avatarStyles.get(hue)
     if (!style) {
         style = { background: `var(--hue-${hue}-solid)` }

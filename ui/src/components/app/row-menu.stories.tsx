@@ -1,5 +1,5 @@
 import { Copy, Shield, UserX } from "lucide-react"
-import { expect, fn, within } from "storybook/test"
+import { expect, fn, waitFor, within } from "storybook/test"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../../.storybook/preview"
 import { RowMenu, type RowMenuAction } from "./row-menu"
@@ -24,7 +24,8 @@ const memberActions = (currentRole: string, disabled = false): RowMenuAction[] =
 
 /** Overflow menu of a list row. Items are built only while it is open. */
 const meta = preview.meta({
-    title: "Components/App/Row menu",
+    title: "Components/Row menu",
+    tags: ["autodocs"],
     component: RowMenu,
     args: { getActions: () => memberActions("Member"), label: "Member actions" },
     decorators: [
@@ -41,7 +42,8 @@ export const Closed = meta.story()
 export const Open = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Member actions" }))
-        await expect(await within(document.body).findByRole("menuitem", { name: "Copy email" })).toBeVisible()
+        const item = await within(document.body).findByRole("menuitem", { name: "Copy email" })
+        await waitFor(() => expect(item).toBeVisible())
     },
 })
 

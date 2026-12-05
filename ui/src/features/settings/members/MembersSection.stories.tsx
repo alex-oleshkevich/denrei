@@ -1,6 +1,7 @@
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@/test/perf"
 import preview from "../../../../.storybook/preview"
+import type { MemberCandidate } from "./AddMemberDialog"
 import { MembersSection, type WorkspaceMemberData } from "./MembersSection"
 
 const CURRENT_USER_ID = "u-alex"
@@ -59,7 +60,7 @@ const sampleMembers: WorkspaceMemberData[] = [
     },
 ]
 
-const sampleCandidates = [
+const sampleCandidates: MemberCandidate[] = [
     { user_id: "u-ines", name: "Ines Duarte", email: "ines@acme.dev", hue: "indigo" },
     { user_id: "u-paul", name: "Paul Weber", email: "paul@acme.dev", hue: "indigo" },
 ]
@@ -74,7 +75,7 @@ const onRevokeInvite = fn()
 
 /** Workspace members page body: toolbar, groups of members by status, invite and add dialogs. */
 const meta = preview.meta({
-    title: "Views/Settings/Members section",
+    title: "Blocks/Members/Members",
     component: MembersSection,
     parameters: { layout: "padded" },
     args: {

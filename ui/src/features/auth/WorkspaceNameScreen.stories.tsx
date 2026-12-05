@@ -6,7 +6,7 @@ import { WorkspaceNameScreen } from "./WorkspaceNameScreen"
 
 const meta = preview.meta({
     component: WorkspaceNameScreen,
-    title: "Views/Auth/Workspace name",
+    title: "Blocks/Auth/Workspace name form",
     args: { defaultName: "Alex's workspace", onSubmit: fn(async () => undefined) },
 })
 

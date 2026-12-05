@@ -1,10 +1,12 @@
-import { ShieldCheck } from "lucide-react"
+import { Ban, CircleCheck, ShieldCheck } from "lucide-react"
+import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Pill } from "./pills"
 
-/** Metadata chip. Member roles and statuses: Owner brand, Invited brand with dot, Disabled danger with dot, the rest neutral. */
+/** Metadata chip. Roles: Owner brand, the rest neutral. Statuses: Invited brand dot; Active and Disabled neutral with an icon. */
 const meta = preview.meta({
-    title: "Components/App/Pills",
+    title: "Components/Pill",
+    tags: ["autodocs"],
     component: Pill,
     args: { children: "Member" },
 })
@@ -15,26 +17,51 @@ export const Brand = meta.story({ args: { tone: "brand", children: "Owner", icon
 
 export const InvitedDot = meta.story({ args: { tone: "brand", dot: true, children: "Invited" } })
 
-export const DisabledDot = meta.story({ args: { tone: "danger", dot: true, children: "Disabled" } })
+export const DisabledIcon = meta.story({ args: { icon: <Ban />, children: "Disabled" } })
 
-/** One member row's chips, side by side, so tone differences are visible in both themes. */
-export const MemberRow = meta.story({
-    render: () => (
-        <div className="flex flex-wrap items-center gap-2">
-            <span className="text-fg-primary text-ui">Priya Raman (deleted)</span>
+const memberChips = [
+    {
+        name: "Alex Morgan",
+        role: (
             <Pill icon={<ShieldCheck />} tone="brand">
                 Owner
             </Pill>
-            <Pill>Admin</Pill>
+        ),
+        status: <Pill icon={<CircleCheck />}>Active</Pill>,
+    },
+    {
+        name: "Priya Raman",
+        role: <Pill>Admin</Pill>,
+        status: (
             <Pill dot tone="brand">
                 Invited
             </Pill>
-            <Pill dot tone="danger">
-                Disabled
-            </Pill>
+        ),
+    },
+    { name: "Sam Ortiz (deleted)", role: <Pill>Member</Pill>, status: <Pill icon={<Ban />}>Disabled</Pill> },
+]
+
+/** One role and one status per member, as in the members table, so tones compare in both themes. */
+export const MemberChips = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Owner")).toBeVisible()
+        await expect(canvas.getByText("Invited")).toBeVisible()
+        await expect(canvas.getByText("Disabled")).toBeVisible()
+    },
+    render: () => (
+        <div className="flex flex-col gap-2">
+            {memberChips.map((row) => (
+                <div key={row.name} className="flex items-center gap-2">
+                    <span className="w-44 text-fg-primary text-ui">{row.name}</span>
+                    {row.role}
+                    {row.status}
+                </div>
+            ))}
         </div>
     ),
 })
+
+export const Dark = meta.story({ ...MemberChips.input, globals: { theme: "dark" } })
 
 /** Long text stays on one line inside a narrow container; the parent decides truncation. */
 export const LongContent = meta.story({

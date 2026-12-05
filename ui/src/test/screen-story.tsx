@@ -10,7 +10,7 @@ import { sampleConfigs } from "./sample-data"
 
 const SETTLE_TIMEOUT_MS = 5000
 
-export const screen = { bare: true, docs: { story: { inline: false, iframeHeight: 600 } } }
+export const screen = { bare: true, docs: { story: { inline: false, iframeHeight: "600px" } } }
 
 type AppAtProps = {
     to: string
@@ -67,16 +67,3 @@ export async function settled({ canvasElement }: { canvasElement: HTMLElement })
 }
 
 export const clerkSession: AuthAdapter = { getToken: async () => "sample-token", signOut: fn(async () => undefined) }
-
-export function serverAnswers(status: number, message: string) {
-    return () => {
-        const realFetch = globalThis.fetch
-        globalThis.fetch = fn(
-            async () =>
-                new Response(JSON.stringify({ message }), { status, headers: { "Content-Type": "application/json" } }),
-        )
-        return () => {
-            globalThis.fetch = realFetch
-        }
-    }
-}

@@ -3,6 +3,19 @@
 import type { ComponentProps, ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
+type SettingsTitleProps = { title: ReactNode; description?: ReactNode }
+
+export function SettingsTitle({ title, description }: SettingsTitleProps) {
+    return (
+        <header className="mb-6 flex items-end gap-4 px-4">
+            <div className="flex min-w-0 flex-col gap-1">
+                <h1 className="font-medium text-fg-primary text-title">{title}</h1>
+                {description && <p className="text-fg-tertiary text-ui">{description}</p>}
+            </div>
+        </header>
+    )
+}
+
 type SettingsGroupProps = {
     title?: ReactNode
     description?: ReactNode
@@ -75,7 +88,9 @@ export function SettingsRow({ title, description, control, icon, columns }: Sett
                 <span
                     className={cn(
                         "flex shrink-0 items-center",
-                        columns ? "gap-3" : "@max-md/card:w-full @max-md/card:shrink @max-md/card:flex-wrap gap-1.5",
+                        columns
+                            ? "gap-3 @max-md/card:gap-1"
+                            : "@max-md/card:w-full @max-md/card:shrink @max-md/card:flex-wrap gap-1.5",
                     )}
                 >
                     {control}
@@ -90,7 +105,7 @@ type SettingsTableHeaderProps = { label?: ReactNode; children: ReactNode }
 /** Column captions above table-like SettingsRows: label left, fixed-width captions right. */
 export function SettingsTableHeader({ label, children }: SettingsTableHeaderProps) {
     return (
-        <div className="flex h-band items-center gap-3 border-settings-line border-b px-4 text-fg-tertiary text-meta">
+        <div className="flex h-band items-center gap-3 border-settings-line border-b px-4 text-fg-tertiary text-meta @max-md/card:hidden">
             <span className="flex-1">{label}</span>
             <span className="flex shrink-0 items-center gap-3">{children}</span>
         </div>

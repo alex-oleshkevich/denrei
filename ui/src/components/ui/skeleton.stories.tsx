@@ -1,7 +1,7 @@
 import preview from "../../../.storybook/preview"
 import { Skeleton } from "./skeleton"
 
-const meta = preview.meta({ component: Skeleton, title: "Components/Primitives/Skeleton" })
+const meta = preview.meta({ component: Skeleton, title: "Primitives/Skeleton", tags: ["autodocs"] })
 
 export const Rows = meta.story({
     render: () => (

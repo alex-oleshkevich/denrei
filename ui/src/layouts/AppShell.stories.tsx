@@ -18,7 +18,7 @@ const body = (
 
 const meta = preview.meta({
     component: AppShell,
-    title: "Views/Shell/App shell",
+    title: "Blocks/Shell/App shell",
     args: {
         workspace: { name: "Acme Studio", slug: "acme" },
         workspaces: [
@@ -29,7 +29,7 @@ const meta = preview.meta({
         onSignOut: () => {},
         children: body,
     },
-    parameters: { bare: true, docs: { story: { inline: false, iframeHeight: 600 } } },
+    parameters: { bare: true, docs: { story: { inline: false, iframeHeight: "600px" } } },
 })
 
 export const Default = meta.story()

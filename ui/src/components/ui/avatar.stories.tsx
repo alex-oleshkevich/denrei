@@ -2,7 +2,7 @@ import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Avatar, AvatarFallback } from "./avatar"
 
-const meta = preview.meta({ component: Avatar, title: "Components/Primitives/Avatar" })
+const meta = preview.meta({ component: Avatar, title: "Primitives/Avatar", tags: ["autodocs"] })
 
 /** No image: the initials show. */
 export const Initials = meta.story({

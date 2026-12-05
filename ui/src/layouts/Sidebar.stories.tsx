@@ -5,7 +5,7 @@ import { Sidebar } from "./Sidebar"
 
 const meta = preview.meta({
     component: Sidebar,
-    title: "Views/Shell/Sidebar",
+    title: "Blocks/Shell/Sidebar",
     args: {
         workspace: { name: "Acme Studio", slug: "acme" },
         workspaces: [

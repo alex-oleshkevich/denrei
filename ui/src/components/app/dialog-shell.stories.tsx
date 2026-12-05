@@ -38,7 +38,8 @@ function InviteShell({ email = "", error, open = false, primary, ...props }: Inv
 }
 
 const meta = preview.meta({
-    title: "Dialogs/App/Dialog shell",
+    title: "Components/Dialog shell",
+    tags: ["autodocs"],
     component: InviteShell,
 })
 

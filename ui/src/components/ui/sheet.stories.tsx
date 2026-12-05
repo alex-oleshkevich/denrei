@@ -14,7 +14,8 @@ import {
 
 const meta = preview.meta({
     component: SheetContent,
-    title: "Components/Primitives/Sheet",
+    title: "Primitives/Sheet",
+    tags: ["autodocs"],
     args: { side: "right" },
     render: (args) => (
         <Sheet>

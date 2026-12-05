@@ -5,7 +5,7 @@ import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
 const meta = preview.meta({
-    title: "Screens/Auth/New workspace",
+    title: "Pages/Auth/New workspace",
     parameters: screen,
     render: () => <AppAt to={Route.to} user={sampleUser} />,
     play: async ({ canvas }) => {

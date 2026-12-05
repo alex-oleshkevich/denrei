@@ -24,7 +24,8 @@ function DemoForm({ submit }: DemoFormProps) {
 
 const meta = preview.meta({
     component: DemoForm,
-    title: "Components/Forms/Form",
+    title: "Components/Form",
+    tags: ["autodocs"],
     args: { submit: fn(async () => undefined) },
 })
 

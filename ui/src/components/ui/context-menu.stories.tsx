@@ -12,7 +12,8 @@ import {
 const onCopy = fn()
 
 const meta = preview.meta({
-    title: "Components/Primitives/Context menu",
+    title: "Primitives/Context menu",
+    tags: ["autodocs"],
     component: ContextMenu,
     render: (args) => (
         <ContextMenu {...args}>

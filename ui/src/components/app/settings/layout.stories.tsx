@@ -1,73 +1,73 @@
-import { Ban, CircleCheck } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import preview from "../../../../.storybook/preview"
-import { SettingsBox, SettingsGroup, SettingsRow, SettingsTableHeader } from "./layout"
+import { SettingsBox, SettingsGroup, SettingsRow, SettingsTableHeader, SettingsTitle } from "./layout"
 
-type Member = { name: string; email: string; role: "Owner" | "Admin" | "Member"; is_disabled: boolean }
+const longTitle = "Bartholomew Featherstonehaugh-Wolcott the Third's personal notification preferences"
 
-const members: Member[] = [
-    { name: "Alex Morgan", email: "alex@denrei.dev", role: "Owner", is_disabled: false },
-    { name: "Priya Raman", email: "priya@denrei.dev", role: "Admin", is_disabled: false },
-    { name: "Sam Ortiz", email: "sam@denrei.dev", role: "Member", is_disabled: true },
-]
+type SettingsPageProps = { title: string; description?: string; rows: { title: string; description?: string }[] }
 
-const longMember: Member = {
-    name: "Bartholomew Featherstonehaugh-Wolcott the Third",
-    email: "bartholomew.featherstonehaugh-wolcott.the-third@a-very-long-company-domain.example.com",
-    role: "Member",
-    is_disabled: false,
-}
-
-type MembersTableProps = { rows: Member[]; state?: "ready" | "loading" | "error" }
-
-/** Story-local stand-in for the members page: shows how the frame composes. */
-function MembersTable({ rows, state = "ready" }: MembersTableProps) {
+function SettingsPageSample({ title, description, rows }: SettingsPageProps) {
     return (
         <div className="@container/panel max-w-3xl p-6">
-            <SettingsGroup title="Members" description="People and agents with access to this workspace.">
+            <SettingsTitle title={title} description={description} />
+            <SettingsGroup title="Notifications" description="Where Denrei reaches you.">
                 <SettingsBox>
-                    <SettingsTableHeader label="Name">
-                        <span className="w-20">Role</span>
-                        <span className="w-24">Status</span>
-                    </SettingsTableHeader>
-                    {state === "loading" && <SettingsRow title="Loading members..." />}
-                    {state === "error" && <SettingsRow title="Could not load members" description="Try again." />}
-                    {state === "ready" && rows.length === 0 && <SettingsRow title="No members yet" />}
-                    {state === "ready" &&
-                        rows.map((member) => (
-                            <SettingsRow
-                                key={member.email}
-                                columns
-                                title={member.is_disabled ? `${member.name} (deleted)` : member.name}
-                                description={member.email}
-                                control={
-                                    <>
-                                        <span className="w-20 text-fg-secondary text-ui">{member.role}</span>
-                                        <span className="flex w-24 items-center gap-1.5 text-fg-secondary text-ui">
-                                            {member.is_disabled ? (
-                                                <Ban className="size-4 text-fg-tertiary" />
-                                            ) : (
-                                                <CircleCheck className="size-4 text-fg-tertiary" />
-                                            )}
-                                            {member.is_disabled ? "Disabled" : "Active"}
-                                        </span>
-                                    </>
-                                }
-                            />
-                        ))}
+                    {rows.map((row) => (
+                        <SettingsRow
+                            key={row.title}
+                            title={row.title}
+                            description={row.description}
+                            control={<Button variant="outline">Edit</Button>}
+                        />
+                    ))}
                 </SettingsBox>
             </SettingsGroup>
         </div>
     )
 }
 
-const meta = preview.meta({ component: MembersTable, title: "Components/App/Settings/Members table" })
+/** Page title, group and card with rows; below 28rem a row stacks its control under the label. */
+const meta = preview.meta({
+    component: SettingsPageSample,
+    tags: ["autodocs"],
+    title: "Layout/Settings",
+    args: {
+        title: "Profile",
+        description: "Your name, email and password will be edited here.",
+        rows: [
+            { title: "Email", description: "alex@acme.dev" },
+            { title: "Digest", description: "A daily summary of what your agents did" },
+        ],
+    },
+})
 
-export const Default = meta.story({ args: { rows: members } })
+export const Default = meta.story()
 
-export const Empty = meta.story({ args: { rows: [] } })
+export const WithoutDescription = meta.story({ args: { description: undefined } })
 
-export const Loading = meta.story({ args: { rows: [], state: "loading" } })
+export const Dark = meta.story({ globals: { theme: "dark" } })
 
-export const LoadFailed = meta.story({ args: { rows: [], state: "error" } })
+export const LongContent = meta.story({
+    args: { title: longTitle, rows: [{ title: longTitle, description: longTitle }] },
+})
 
-export const LongContent = meta.story({ args: { rows: [longMember, ...members] } })
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
+/** Column captions above table-like rows; they hide below 28rem, where each row names its own values. */
+export const TableHeader = meta.story({
+    render: () => (
+        <div className="@container/panel max-w-3xl p-6">
+            <SettingsBox>
+                <SettingsTableHeader label="Name">
+                    <span className="w-20">Plan</span>
+                </SettingsTableHeader>
+                <SettingsRow
+                    columns
+                    title="Acme"
+                    description="acme.denrei.dev"
+                    control={<span className="w-20">Team</span>}
+                />
+            </SettingsBox>
+        </div>
+    ),
+})

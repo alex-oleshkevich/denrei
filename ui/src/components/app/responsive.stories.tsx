@@ -64,7 +64,8 @@ function Panel({ width, children }: { width: number; children: React.ReactNode }
 }
 
 const meta = preview.meta({
-    title: "Components/Layout/Responsive columns",
+    title: "Layout/Row column",
+    tags: ["autodocs"],
     component: RowColumn,
     args: { priority: 1, children: null },
 })

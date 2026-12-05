@@ -11,11 +11,12 @@ const longName: PersonData = {
     name: "Maximilian Alexander Featherstonehaugh-Cholmondeley the Third",
     hue: "indigo",
 }
-const disabledMember: PersonData = { name: "Grace Hopper (deleted)", hue: "indigo", initials: "GH" }
+const oneWordName: PersonData = { name: "Madonna", hue: "indigo" }
 
 /** Avatar for members and agents; humans are circles, agents rounded squares with a brand dot. */
 const meta = preview.meta({
-    title: "Components/App/People",
+    title: "Components/Person",
+    tags: ["autodocs"],
     component: Person,
     args: { person: member, size: 28 },
 })
@@ -33,9 +34,6 @@ export const Agent = meta.story({
     },
 })
 
-/** Disabled members keep their avatar; "(deleted)" follows the name in the row, not here. */
-export const DisabledMember = meta.story({ args: { person: disabledMember } })
-
 /** Initials come from the first and last word of the name, however long. */
 export const LongName = meta.story({ args: { person: longName } })
 
@@ -51,13 +49,17 @@ export const AllSizes = meta.story({
         await expect(medium).toHaveTextContent(/^A$/)
     },
     render: () => (
-        <div className="flex items-center gap-4">
+        <div className="flex flex-col gap-3">
             {SIZES.map((size) => (
-                <Person key={size} person={member} size={size} />
-            ))}
-            {SIZES.map((size) => (
-                <Person key={`agent-${size}`} person={agent} size={size} />
+                <div key={size} className="flex items-center gap-3 text-fg-tertiary text-meta">
+                    <span className="tabular w-6">{size}</span>
+                    <Person person={member} size={size} />
+                    <Person person={oneWordName} size={size} />
+                    <Person person={agent} size={size} />
+                </div>
             ))}
         </div>
     ),
 })
+
+export const Dark = meta.story({ ...AllSizes.input, globals: { theme: "dark" } })

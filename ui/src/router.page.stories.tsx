@@ -4,7 +4,7 @@ import { sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../.storybook/preview"
 
-const meta = preview.meta({ title: "Screens/Routes/States", parameters: screen })
+const meta = preview.meta({ title: "Pages/Routes/States", parameters: screen })
 
 export const NotFoundInShell = meta.story({
     render: () => <AppAt to="/acme/missing" user={sampleUser} />,

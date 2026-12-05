@@ -34,7 +34,7 @@ const longCandidate: MemberCandidate = {
 }
 
 const meta = preview.meta({
-    title: "Dialogs/Settings/Add member",
+    title: "Blocks/Members/Add member dialog",
     component: AddMemberDialog,
     args: { open: true, onOpenChange: fn(), candidates, onAdd },
 })

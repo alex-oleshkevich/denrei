@@ -5,7 +5,7 @@ import type { RowMenuAction } from "@/components/app/row-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@/test/perf"
 import preview from "../../../../.storybook/preview"
-import { MemberRow, MembersGroup, MembersToolbar, RoleText } from "./member-rows"
+import { MemberRow, MembersGroup, MembersToolbar } from "./member-rows"
 
 const alex: PersonData = { name: "Alex Oleshkevich", hue: "indigo" }
 const mira: PersonData = { name: "Mira Kowal", hue: "indigo" }
@@ -27,7 +27,8 @@ const rows = (
             name={alex.name}
             description="alex@acme.dev"
             isCurrentUser
-            roleCell={<RoleText>Owner</RoleText>}
+            memberRole="owner"
+            status="active"
             joined="Mar 4"
             lastSeen={
                 <>
@@ -40,7 +41,8 @@ const rows = (
             person={mira}
             name={mira.name}
             description="mira@acme.dev"
-            roleCell={<RoleText>Member</RoleText>}
+            memberRole="admin"
+            status="active"
             joined="Apr 12"
             lastSeen="2h"
             getActions={actions}
@@ -49,7 +51,8 @@ const rows = (
             person={codex}
             name={codex.name}
             description="codex@agents.acme.dev"
-            roleCell={<RoleText muted>Agent</RoleText>}
+            memberRole="member"
+            status="active"
             joined="May 2"
             lastSeen="5m"
             getActions={actions}
@@ -59,7 +62,8 @@ const rows = (
             name="Noah Fischer"
             description="noah@acme.dev"
             isDisabled
-            roleCell={<RoleText>Member</RoleText>}
+            memberRole="member"
+            status="disabled"
             joined="Jan 9"
             lastSeen="3w"
             getActions={actions}
@@ -68,7 +72,8 @@ const rows = (
             name="omar@acme.dev"
             description="Invited 3d ago"
             inactive
-            roleCell={<RoleText>Member</RoleText>}
+            memberRole="member"
+            status="invited"
             joined="Pending"
             lastSeen="—"
             getActions={actions}
@@ -78,7 +83,7 @@ const rows = (
 
 /** Members table of workspace settings: search toolbar, a group box with column captions, member rows. */
 const meta = preview.meta({
-    title: "Components/App/Member rows",
+    title: "Blocks/Members/Members table",
     component: MemberRow,
     decorators: [
         (Story) => (
@@ -164,7 +169,8 @@ export const LongContent = meta.story({
                 name={longName}
                 description={longEmail}
                 inactive
-                roleCell={<RoleText>Member</RoleText>}
+                memberRole="member"
+                status="active"
                 joined="Apr 12"
                 lastSeen="2h"
                 getActions={actions}
@@ -172,6 +178,8 @@ export const LongContent = meta.story({
         </MembersGroup>
     ),
 })
+
+export const LongContentDark = meta.story({ ...LongContent.input, globals: { theme: "dark" } })
 
 /** Opening the row menu shows within one 120 Hz frame. */
 export const PerfMenu = meta.story({

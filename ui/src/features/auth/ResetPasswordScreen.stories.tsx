@@ -6,7 +6,7 @@ import { ResetPasswordScreen } from "./ResetPasswordScreen"
 
 const meta = preview.meta({
     component: ResetPasswordScreen,
-    title: "Views/Auth/Reset password",
+    title: "Blocks/Auth/Reset password form",
     args: { email: "alex@example.com", onSubmit: fn(async () => undefined) },
 })
 

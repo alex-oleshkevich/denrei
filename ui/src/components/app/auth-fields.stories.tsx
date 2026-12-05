@@ -5,7 +5,8 @@ import { TextField } from "./auth-fields"
 
 const meta = preview.meta({
     component: TextField,
-    title: "Components/Forms/Auth fields",
+    title: "Components/Auth fields",
+    tags: ["autodocs"],
     args: { label: "Email" },
     decorators: [
         (Story) => (

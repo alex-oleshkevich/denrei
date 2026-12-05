@@ -3,7 +3,7 @@ import { fn } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { Checkbox, CommitInput, Field, inputClass } from "./controls"
 
-const meta = preview.meta({ title: "Components/App/Settings/Controls", parameters: { layout: "padded" } })
+const meta = preview.meta({ title: "Components/Settings controls", parameters: { layout: "padded" } })
 
 const longName = "Featherstonehaugh-Wolcott Interplanetary Logistics and Freight Forwarding Cooperative"
 

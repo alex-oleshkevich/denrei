@@ -6,7 +6,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
 const meta = preview.meta({
     component: TooltipContent,
-    title: "Components/Primitives/Tooltip",
+    title: "Primitives/Tooltip",
+    tags: ["autodocs"],
     args: { children: "New issue" },
     render: (args) => (
         <Tooltip>

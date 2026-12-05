@@ -4,7 +4,8 @@ import { EmptyState, ViewHeader } from "./chrome"
 
 const meta = preview.meta({
     component: EmptyState,
-    title: "Components/Layout/Chrome",
+    title: "Layout/Chrome",
+    tags: ["autodocs"],
     args: {
         icon: <Inbox />,
         title: "Nothing here yet",

@@ -1,14 +1,14 @@
 import { Check } from "lucide-react"
 import { type KeyboardEvent, memo, useDeferredValue, useId, useMemo, useState } from "react"
 import { DialogShell } from "@/components/app/dialog-shell"
-import { Person } from "@/components/app/people"
+import { type AvatarHue, Person } from "@/components/app/people"
 import { SearchField } from "@/components/app/search-field"
 import { Skeleton } from "@/components/ui/skeleton"
 
 const SKELETON_ROW_IDS = ["first", "second", "third", "fourth"]
 
 /** A user who is not yet a member of this workspace. */
-export type MemberCandidate = { user_id: string; name: string; email: string; hue: string }
+export type MemberCandidate = { user_id: string; name: string; email: string; hue: AvatarHue }
 
 export type AddMemberDialogProps = {
     open: boolean

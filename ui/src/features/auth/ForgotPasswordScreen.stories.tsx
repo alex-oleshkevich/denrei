@@ -6,7 +6,7 @@ import { ForgotPasswordScreen } from "./ForgotPasswordScreen"
 
 const meta = preview.meta({
     component: ForgotPasswordScreen,
-    title: "Views/Auth/Forgot password",
+    title: "Blocks/Auth/Forgot password form",
     args: { onSubmit: fn(async () => undefined) },
 })
 

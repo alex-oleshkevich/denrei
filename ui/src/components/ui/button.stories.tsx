@@ -5,7 +5,8 @@ import { Button } from "./button"
 
 const meta = preview.meta({
     component: Button,
-    title: "Components/Primitives/Button",
+    title: "Primitives/Button",
+    tags: ["autodocs"],
     args: { children: "Create issue", onClick: fn() },
 })
 
@@ -52,6 +53,23 @@ export const WithIcon = meta.story({
             </>
         ),
     },
+})
+
+export const States = meta.story({
+    parameters: { pseudo: { hover: "#state-hover", focusVisible: "#state-focus", active: "#state-active" } },
+    render: (args) => (
+        <div className="flex flex-wrap items-center gap-2">
+            <Button {...args} id="state-hover">
+                Hover
+            </Button>
+            <Button {...args} id="state-focus">
+                Focus visible
+            </Button>
+            <Button {...args} id="state-active">
+                Active
+            </Button>
+        </div>
+    ),
 })
 
 export const Disabled = meta.story({

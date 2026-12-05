@@ -4,7 +4,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsib
 
 const meta = preview.meta({
     component: Collapsible,
-    title: "Components/Primitives/Collapsible",
+    title: "Primitives/Collapsible",
+    tags: ["autodocs"],
     render: (args) => (
         <Collapsible {...args} className="w-72">
             <CollapsibleTrigger>Details</CollapsibleTrigger>

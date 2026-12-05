@@ -6,7 +6,8 @@ import { SearchField } from "./search-field"
 
 const meta = preview.meta({
     component: SearchField,
-    title: "Components/Forms/Search field",
+    title: "Components/Search field",
+    tags: ["autodocs"],
     args: { label: "Search settings", placeholder: "Search…", value: "", onValueChange: () => {} },
     render: function Render(args) {
         const [value, setValue] = useState(args.value)

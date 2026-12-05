@@ -6,7 +6,8 @@ const home = <a href="#inbox">Go to inbox</a>
 
 const meta = preview.meta({
     component: NotFoundState,
-    title: "Components/Feedback/Route states",
+    title: "Components/Route states",
+    tags: ["autodocs"],
     args: { fullScreen: false, home },
 })
 

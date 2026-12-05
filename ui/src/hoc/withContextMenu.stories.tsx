@@ -34,7 +34,8 @@ const SampleRowWithMenu = withContextMenu(SampleRow, () => actions)
 
 /** Right-click menu added around a row component, built only while open. */
 const meta = preview.meta({
-    title: "Components/App/With context menu",
+    title: "Components/Context menu",
+    tags: ["autodocs"],
     component: SampleRowWithMenu,
     args: { title: "Right-click this row" },
 })

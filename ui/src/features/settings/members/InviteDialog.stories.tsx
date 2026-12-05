@@ -21,7 +21,7 @@ function InviteDialogDemo({ open = false, ...props }: Partial<InviteDialogProps>
 }
 
 const meta = preview.meta({
-    title: "Dialogs/Settings/Invite member",
+    title: "Blocks/Members/Invite dialog",
     component: InviteDialogDemo,
     parameters: { layout: "centered" },
 })

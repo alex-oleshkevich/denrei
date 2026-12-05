@@ -6,7 +6,7 @@ import { SignInScreen } from "./SignInScreen"
 
 const meta = preview.meta({
     component: SignInScreen,
-    title: "Views/Auth/Sign in",
+    title: "Blocks/Auth/Sign in form",
     args: { signupOpen: true, onSubmit: fn(async () => undefined) },
 })
 

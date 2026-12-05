@@ -4,7 +4,7 @@ import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
 const meta = preview.meta({
-    title: "Screens/Settings/API tokens",
+    title: "Pages/Settings/API tokens",
     parameters: screen,
     render: () => <AppAt to={Route.to} params={{ workspace: "acme" }} user={sampleUser} />,
     play: settled,

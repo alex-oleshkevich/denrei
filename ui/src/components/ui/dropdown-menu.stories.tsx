@@ -19,7 +19,8 @@ const onSignOut = fn()
 
 const meta = preview.meta({
     component: DropdownMenu,
-    title: "Components/Primitives/Dropdown menu",
+    title: "Primitives/Dropdown menu",
+    tags: ["autodocs"],
     render: (args) => (
         <DropdownMenu {...args}>
             <DropdownMenuTrigger render={<Button variant="outline" />}>Alex Kim</DropdownMenuTrigger>
@@ -56,3 +57,21 @@ export const Default = meta.story({
 
 /** Rendered open, for visual review. */
 export const Open = meta.story({ args: { defaultOpen: true } })
+
+export const States = meta.story({
+    parameters: { pseudo: { hover: "#state-hover", focusVisible: "#state-focus", active: "#state-active" } },
+    render: () => (
+        <div className="flex flex-wrap items-center gap-2">
+            {(["hover", "focus", "active"] as const).map((state) => (
+                <DropdownMenu key={state}>
+                    <DropdownMenuTrigger id={`state-${state}`} render={<Button variant="outline" />}>
+                        {state}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                        <DropdownMenuItem>Settings</DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            ))}
+        </div>
+    ),
+})

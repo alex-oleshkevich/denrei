@@ -15,7 +15,8 @@ const disableMemberArgs = {
 }
 
 const meta = preview.meta({
-    title: "Dialogs/App/Confirm dialog",
+    title: "Components/Confirm dialog",
+    tags: ["autodocs"],
     component: ConfirmDialog,
     args: {
         ...disableMemberArgs,
@@ -26,7 +27,8 @@ const meta = preview.meta({
 export const Open = meta.story({
     args: { open: true, children: undefined },
     play: async () => {
-        await expect(await within(document.body).findByRole("alertdialog")).toBeVisible()
+        const dialog = await within(document.body).findByRole("alertdialog")
+        await waitFor(() => expect(dialog).toBeVisible())
     },
 })
 

@@ -60,7 +60,8 @@ function InviteDialog({
 }
 
 const meta = preview.meta({
-    title: "Components/Primitives/Dialog",
+    title: "Primitives/Dialog",
+    tags: ["autodocs"],
     component: InviteDialog,
     args: { onOpenChange: fn() },
 })

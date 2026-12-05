@@ -3,7 +3,7 @@ import { ShellDrawerProvider, SidebarToggle } from "./shell-drawer"
 
 const meta = preview.meta({
     component: ShellDrawerProvider,
-    title: "Views/Shell/Mobile drawer",
+    title: "Blocks/Shell/Mobile drawer",
     args: {
         drawer: (
             <nav aria-label="Demo" className="p-3 text-fg-secondary text-ui">

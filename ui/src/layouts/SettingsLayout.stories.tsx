@@ -1,5 +1,5 @@
 import { expect } from "storybook/test"
-import { SettingsTitle } from "@/components/app/settings-layout"
+import { SettingsTitle } from "@/components/app/settings/layout"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, settled } from "@/test/screen-story"
@@ -14,9 +14,9 @@ const page = (
 
 const meta = preview.meta({
     component: SettingsLayout,
-    title: "Views/Shell/Settings layout",
+    title: "Blocks/Shell/Settings",
     args: { workspace: "acme", children: page },
-    parameters: { bare: true, docs: { story: { inline: false, iframeHeight: 600 } } },
+    parameters: { bare: true, docs: { story: { inline: false, iframeHeight: "600px" } } },
 })
 
 export const Default = meta.story()

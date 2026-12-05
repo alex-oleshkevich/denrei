@@ -3,7 +3,7 @@ import preview from "../../../.storybook/preview"
 import { Input } from "./input"
 import { Label } from "./label"
 
-const meta = preview.meta({ component: Label, title: "Components/Primitives/Label" })
+const meta = preview.meta({ component: Label, title: "Primitives/Label", tags: ["autodocs"] })
 
 export const WithInput = meta.story({
     render: () => (

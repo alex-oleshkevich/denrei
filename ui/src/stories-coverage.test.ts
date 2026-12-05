@@ -68,13 +68,13 @@ test("every route with a page has a page story", () => {
         .filter(([path, source]) => path.startsWith("./routes/") && /\bcomponent:/.test(source))
         .map(([path]) => path.slice("./routes/".length, -".tsx".length))
         .filter((route) => route !== "__root" && !route.endsWith("/route") && !storied.has(route))
-    expect(missing, "add a Screens/… story in *.page.stories.tsx that imports the route's Route").toEqual([])
+    expect(missing, "add a Pages/… story in *.page.stories.tsx that imports the route's Route").toEqual([])
 })
 
 test("every story has a title in the sidebar", () => {
     const missing = Object.entries(files)
         .filter(([path]) => isStory(path))
-        .filter(([, source]) => !/\btitle:\s*["'](?:Components|Views|Dialogs|Screens)\//.test(source))
+        .filter(([, source]) => !/\btitle:\s*["'](?:Primitives|Layout|Components|Blocks|Pages)\//.test(source))
         .map(([path]) => path)
-    expect(missing, "add a Components/, Views/, Dialogs/ or Screens/ title to every story").toEqual([])
+    expect(missing, "add a Primitives/, Layout/, Components/, Blocks/ or Pages/ title to every story").toEqual([])
 })

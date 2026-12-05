@@ -12,6 +12,7 @@ import {
     UserRound,
 } from "lucide-react"
 import { memo } from "react"
+import { Person } from "@/components/app/people"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
     DropdownMenu,
@@ -161,9 +162,7 @@ function SidebarFooter({ workspace, user, onSignOut, onCollapse }: SidebarFooter
                         />
                     }
                 >
-                    <span className="grid size-5 shrink-0 place-items-center rounded-full bg-hue-indigo-solid font-semibold text-glyph-xs text-on-solid">
-                        {user.name.charAt(0).toUpperCase()}
-                    </span>
+                    <Person person={{ name: user.name, hue: "indigo" }} size={20} />
                     <span className="truncate font-medium text-fg-tertiary text-ui">{user.name.split(" ")[0]}</span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top">

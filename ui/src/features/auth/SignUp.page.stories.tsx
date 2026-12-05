@@ -4,7 +4,7 @@ import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
 const meta = preview.meta({
-    title: "Screens/Auth/Sign up",
+    title: "Pages/Auth/Sign up",
     parameters: screen,
     render: () => <AppAt to={Route.to} user={null} />,
     play: async ({ canvas }) => {

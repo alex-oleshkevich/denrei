@@ -1,7 +1,7 @@
 import preview from "../../../.storybook/preview"
 import { Separator } from "./separator"
 
-const meta = preview.meta({ component: Separator, title: "Components/Primitives/Separator" })
+const meta = preview.meta({ component: Separator, title: "Primitives/Separator", tags: ["autodocs"] })
 
 export const Horizontal = meta.story({
     render: () => (

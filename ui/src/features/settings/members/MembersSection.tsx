@@ -1,17 +1,18 @@
 // Workspace members: search and filter, groups (active / invited / disabled), role select, invite and add dialogs.
 import { Copy, Mail, Plus, RotateCcw, UserCheck, UserPlus, UserX } from "lucide-react"
 import { memo, type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react"
-import type { PersonData } from "@/components/app/people"
+import type { AvatarHue, PersonData } from "@/components/app/people"
 import type { RowMenuAction } from "@/components/app/row-menu"
 import { inputClass } from "@/components/app/settings/controls"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
 import { copyToClipboard } from "@/lib/clipboard"
+import { cn } from "@/lib/utils"
 import { AddMemberDialog, type AddMemberDialogProps } from "./AddMemberDialog"
 import { InviteDialog, type InviteDialogProps } from "./InviteDialog"
-import { MemberRow, MembersGroup, MembersToolbar, matchesMember, RoleText } from "./member-rows"
-import { type InviteRole, type MemberRole, ROLE_LABEL, ROLES } from "./roles"
+import { MemberRow, MembersGroup, MembersToolbar, matchesMember } from "./member-rows"
+import { type InviteRole, type MemberRole, type MemberStatus, ROLE_LABEL, ROLES } from "./roles"
 
 const SKELETON_ROW_IDS = ["first", "second", "third"]
 const ONLINE_WINDOW_MS = 15 * 60_000
@@ -21,15 +22,14 @@ const HOURS_PER_DAY = 24
 const DAYS_PER_WEEK = 7
 const DAYS_BEFORE_DATE = 35
 
-export type { InviteRole, MemberRole }
-export type MemberStatus = "active" | "invited" | "disabled"
+export type { InviteRole, MemberRole, MemberStatus }
 
 /** A workspace member as the members API returns it. A pending invite has `status: "invited"` and no `joined_at`. */
 export type WorkspaceMemberData = {
     user_id: string
     name: string
     email: string
-    hue: string
+    hue: AvatarHue
     role: MemberRole
     status: MemberStatus
     joined_at?: string
@@ -67,8 +67,6 @@ function ago(iso: string): string {
     if (days < DAYS_BEFORE_DATE) return `${Math.floor(days / DAYS_PER_WEEK)}w ago`
     return `on ${shortDate.format(new Date(iso))}`
 }
-
-const selectClass = `${inputClass} w-fit border-transparent bg-transparent text-fg-secondary`
 
 export type MembersSectionProps = {
     members: readonly WorkspaceMemberData[]
@@ -131,7 +129,7 @@ export function MembersSection({
                     aria-label="Filter members"
                     value={filter}
                     onChange={(event) => setFilter(event.target.value as Filter)}
-                    className={`${inputClass} w-fit`}
+                    className={cn(inputClass, "w-fit")}
                 >
                     {FILTERS.map((option) => (
                         <option key={option.value} value={option.value}>
@@ -230,7 +228,6 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
 }: WorkspaceMemberRowProps) {
     const isInvited = member.status === "invited"
     const person: PersonData | undefined = isInvited ? undefined : { name: member.name, hue: member.hue }
-    const isRoleFixed = isCurrentUser || member.role === "owner" || member.status === "disabled"
     const isOnline = member.last_seen_at && Date.now() - Date.parse(member.last_seen_at) < ONLINE_WINDOW_MS
 
     const changeRole = useCallback(
@@ -309,31 +306,11 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
         ]
     }, [member, isCurrentUser, changeRole, onDisable, onEnable, onResendInvite, onRevokeInvite])
 
-    let roleCell: ReactNode
-    if (isRoleFixed) {
-        roleCell = <RoleText>{ROLE_LABEL[member.role]}</RoleText>
-    } else {
-        roleCell = (
-            <select
-                aria-label={`Role of ${isInvited ? member.email : member.name}`}
-                value={member.role}
-                onChange={(event) => changeRole(event.target.value as InviteRole)}
-                className={selectClass}
-            >
-                {ROLES.map((role) => (
-                    <option key={role.value} value={role.value}>
-                        {role.label}
-                    </option>
-                ))}
-            </select>
-        )
-    }
-
     let lastSeen: ReactNode = "—"
     if (isOnline) {
         lastSeen = (
             <>
-                <span aria-hidden className="size-1.5 rounded-full bg-success" /> Online
+                <span aria-hidden className="size-1.5 rounded-full bg-brand" /> Online
             </>
         )
     } else if (member.last_seen_at) {
@@ -348,7 +325,8 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
             inactive={isInvited}
             isCurrentUser={isCurrentUser}
             isDisabled={member.status === "disabled"}
-            roleCell={roleCell}
+            memberRole={member.role}
+            status={member.status}
             joined={isInvited ? "Pending" : formatDate(member.joined_at)}
             lastSeen={lastSeen}
             getActions={getActions}
