@@ -190,16 +190,14 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .await?
             .map(serde_json::to_value)
             .transpose()?,
-        "workspace_invitations" => {
-            WorkspaceInvitation::first_where(
-                WorkspaceInvitation::workspace_id.eq(workspace_id) & WorkspaceInvitation::id.eq(id),
-            )
-            .await?
-            .as_ref()
-            .map(InvitationView::from)
-            .map(serde_json::to_value)
-            .transpose()?
-        }
+        "workspace_invitations" => WorkspaceInvitation::first_where(
+            WorkspaceInvitation::workspace_id.eq(workspace_id) & WorkspaceInvitation::id.eq(id),
+        )
+        .await?
+        .as_ref()
+        .map(InvitationView::from)
+        .map(serde_json::to_value)
+        .transpose()?,
         _ => None,
     })
 }

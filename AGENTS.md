@@ -38,7 +38,10 @@ line earns its place; the best code is the code not written.
 - **Excellent UI.** Light and dark themes from one token set, keyboard-first, accessible (axe
   clean), every state designed: empty, loading, error, long content. Color codes meaning where it
   speeds scanning (status, role, state, success and error) with the semantic tokens of
-  `docs/ui/design/color-and-theming.md` §3.3, and always beside an icon or text, never alone.
+  `docs/ui/design/color-and-theming.md` §3.3, and always beside an icon or text, never alone. Show
+  only what the user needs to act: no counters beside headings, groups, filters or tabs ("Active",
+  never "Active 1"), no tally badges, summaries or decorative chrome, even when the
+  prototype has them.
 
 ## Before writing code
 

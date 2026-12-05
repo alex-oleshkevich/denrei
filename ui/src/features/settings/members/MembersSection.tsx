@@ -172,18 +172,7 @@ export function MembersSection({
                 </p>
             )}
             {groups.map((group, index) => (
-                <MembersGroup
-                    key={group.status}
-                    title={
-                        <>
-                            {group.label}{" "}
-                            <span className="tabular font-normal text-fg-tertiary">
-                                {group.members.length + group.invitations.length}
-                            </span>
-                        </>
-                    }
-                    header={index === 0}
-                >
+                <MembersGroup key={group.status} title={group.label} header={index === 0}>
                     {group.members.map((member) => (
                         <WorkspaceMemberRow
                             key={member.user_id}

@@ -2,9 +2,9 @@
 mod roster;
 
 use app::mail::InvitationEmail;
-use app::models::{WorkspaceInvitation, WorkspaceMember};
+use app::models::WorkspaceInvitation;
 use laravel::mail;
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, invite, join, join_disabled, last_sync_id};
 
