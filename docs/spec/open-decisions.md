@@ -6,7 +6,7 @@ Original spec sections: §8. Section numbers (§) in this file keep the original
 
 ## 8. Open decisions
 1. **"Workspace" / "branch" in project meta** — does "workspace" mean the agent's local checkout path (assumed above), or something else?
-2. **Epic as entity vs issue type** — spec models Epic as a separate entity (Linear-project-like). Jira-style "issue with type=epic" is the alternative (simpler schema, epics get all issue features).
+2. **Epic as entity vs issue type** — settled 2026-12-05: Epic is a separate entity inside a project, and its state is derived from its issues (`issues-and-epics.md` §4.4). Issue type is `bug` or `task` only.
 3. **Multi-app releases** — a release covers one or more apps (§4.8). Keep, or restrict to one app per release?
 4. **Page storage format** — markdown canonical (agent/Obsidian friendly, slight loss of exotic blocks) vs ProseMirror JSON canonical (lossless editor, Rust-side markdown conversion needed for MCP).
 5. **Real-time co-editing of pages** — Yjs needs a collaboration server (Hocuspocus is Node); Rust-native options (`yrs`) need a spike. Spec assumes single-editor + conflict detection until P2.

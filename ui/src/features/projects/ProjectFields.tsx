@@ -1,0 +1,71 @@
+import { useRef } from "react"
+import type { useApiForm } from "@/components/app/form"
+import { HuePicker } from "@/components/app/hue-picker"
+import { InitialMark } from "@/components/app/initial-mark"
+import { Field } from "@/components/app/settings/controls"
+import { KEY_PATTERN, MAX_NAME_LENGTH, sanitizeKey, suggestKey } from "./project-key"
+import type { ProjectInput } from "./projects-data"
+
+export type ProjectForm = ReturnType<typeof useApiForm<ProjectInput>>
+
+export type ProjectFieldsProps = {
+    form: ProjectForm
+    keyHint: string
+    deriveKeyFromName?: boolean
+}
+
+export function ProjectFields({ form, keyHint, deriveKeyFromName }: ProjectFieldsProps) {
+    const isKeyEdited = useRef(!deriveKeyFromName)
+
+    return (
+        <>
+            <div className="flex items-end gap-3">
+                <form.Subscribe selector={(state) => state.values}>
+                    {({ name, hue }) => <InitialMark name={name || "?"} hue={hue} className="mb-2 size-6 text-ui" />}
+                </form.Subscribe>
+                <div className="min-w-0 flex-1">
+                    <form.AppField
+                        name="name"
+                        listeners={{
+                            onChange: ({ value }) => {
+                                if (!isKeyEdited.current)
+                                    form.setFieldValue("key", suggestKey(value), { dontRunListeners: true })
+                            },
+                        }}
+                    >
+                        {(field) => (
+                            <field.TextField
+                                label="Name"
+                                placeholder="e.g. Payments"
+                                maxLength={MAX_NAME_LENGTH}
+                                autoFocus={deriveKeyFromName}
+                            />
+                        )}
+                    </form.AppField>
+                </div>
+            </div>
+            <form.AppField
+                name="key"
+                validators={{
+                    onChange: ({ value }) =>
+                        KEY_PATTERN.test(value) ? undefined : "2–5 letters or digits, starting with a letter",
+                }}
+                listeners={{
+                    onChange: ({ value }) => {
+                        isKeyEdited.current = true
+                        form.setFieldValue("key", sanitizeKey(value), { dontRunListeners: true })
+                    },
+                }}
+            >
+                {(field) => <field.TextField label="Key" spellCheck={false} description={keyHint} />}
+            </form.AppField>
+            <form.AppField name="hue">
+                {(field) => (
+                    <Field label="Color" group>
+                        <HuePicker value={field.state.value} onChange={field.handleChange} />
+                    </Field>
+                )}
+            </form.AppField>
+        </>
+    )
+}

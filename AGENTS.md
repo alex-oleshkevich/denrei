@@ -13,6 +13,8 @@ its full docs ship in the crate's `docs/` directory.
 
 **You are the lead.** The main session stays free for chat with the user: it plans, writes briefs, adjudicates and relays. Every task goes to a background worker: haiku for routine work (lookups, checks, doc edits), sonnet for code, and Codex when available (sol or luna to build, astra to review, per the `codex-workers` skill).
 
+**Report status in a fixed structure.** At each worker report and each milestone, the lead posts a status to the user: a table of Done, In progress and Next (task, owner, state), then a short list of risks and blockers. No prose recap.
+
 ## Quality bar
 
 Code reads like a senior engineer wrote it for a newcomer to read: plain, obvious, small. Every

@@ -65,17 +65,18 @@ export function NotFoundState({ fullScreen, home }: NotFoundStateProps) {
 
 type ErrorStateProps = {
     fullScreen?: boolean
-    message: string
+    line?: string
+    message?: string
     onReload: () => void
     home: ReactElement
 }
 
-export function ErrorState({ fullScreen, message, onReload, home }: ErrorStateProps) {
+export function ErrorState({ fullScreen, line = "Something went wrong", message, onReload, home }: ErrorStateProps) {
     return (
         <RouteStateFrame
             fullScreen={fullScreen}
             glyph={<TriangleAlert strokeWidth={1} />}
-            line="Something went wrong"
+            line={line}
             actions={
                 <>
                     <Button onClick={onReload}>

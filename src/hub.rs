@@ -13,6 +13,7 @@ use tokio::sync::OnceCell;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 
 use crate::actions::members::{InvitationView, member_view};
+use crate::actions::projects::{ProjectView, find_project};
 use crate::models::{Workspace, WorkspaceInvitation};
 
 const WORKSPACE_BUFFER: usize = 256;
@@ -198,6 +199,12 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
         .map(InvitationView::from)
         .map(serde_json::to_value)
         .transpose()?,
+        "projects" => find_project(workspace_id, id)
+            .await?
+            .as_ref()
+            .map(ProjectView::from)
+            .map(serde_json::to_value)
+            .transpose()?,
         _ => None,
     })
 }

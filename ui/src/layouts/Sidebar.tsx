@@ -11,7 +11,7 @@ import {
     UserPlus,
     UserRound,
 } from "lucide-react"
-import { memo } from "react"
+import { memo, type ReactNode } from "react"
 import { Person } from "@/components/app/people"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
@@ -38,6 +38,7 @@ export type SidebarProps = {
     onSignOut?: () => void
     onCollapse?: () => void
     drawer?: boolean
+    children?: ReactNode
 }
 
 export const Sidebar = memo(function Sidebar({
@@ -47,6 +48,7 @@ export const Sidebar = memo(function Sidebar({
     onSignOut,
     onCollapse,
     drawer,
+    children,
 }: SidebarProps) {
     return (
         <aside
@@ -66,6 +68,7 @@ export const Sidebar = memo(function Sidebar({
                         </Link>
                     ))}
                 </div>
+                {children}
             </nav>
 
             <SidebarFooter

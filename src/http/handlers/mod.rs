@@ -4,6 +4,7 @@ pub mod live;
 pub mod me;
 pub mod members;
 pub mod password_resets;
+pub mod projects;
 pub mod registrations;
 pub mod sessions;
 pub mod spa;

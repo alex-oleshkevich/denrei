@@ -14,7 +14,7 @@ export function createOfflineTracker(onChange: (offline: boolean) => void) {
         reset,
         stop: reset,
         update(state: SocketState) {
-            if (state === "open") return reset()
+            if (state === "open" || state === "forbidden") return reset()
             timer ??= setTimeout(() => onChange(true), OFFLINE_AFTER_MS)
         },
     }

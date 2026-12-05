@@ -11,7 +11,7 @@ const { fieldContext, formContext, useFieldContext, useFormContext } = createFor
 
 type TextFieldProps = Pick<
     AuthTextFieldProps,
-    "label" | "type" | "autoComplete" | "autoFocus" | "placeholder" | "spellCheck" | "prefix"
+    "label" | "type" | "autoComplete" | "autoFocus" | "placeholder" | "spellCheck" | "prefix" | "maxLength"
 > & {
     description?: string
 }
@@ -34,9 +34,16 @@ function TextField({ description, ...inputProps }: TextFieldProps) {
     )
 }
 
-type FormProps = { children: ReactNode }
+type SubmittableForm = Pick<ReturnType<typeof useFormContext>, "setErrorMap" | "handleSubmit">
 
 /** TanStack Form blocks a submit while a field holds an error, so a submit first clears the server's messages. */
+export function submitApiForm(form: SubmittableForm) {
+    form.setErrorMap({ onSubmit: { fields: {} } })
+    void form.handleSubmit()
+}
+
+type FormProps = { children: ReactNode }
+
 function Form({ children }: FormProps) {
     const form = useFormContext()
     return (
@@ -46,12 +53,20 @@ function Form({ children }: FormProps) {
             className="flex flex-col gap-3"
             onSubmit={(event) => {
                 event.preventDefault()
-                form.setErrorMap({ onSubmit: { fields: {} } })
-                form.handleSubmit()
+                submitApiForm(form)
             }}
         >
             {children}
         </form>
+    )
+}
+
+function FormError() {
+    const form = useFormContext()
+    return (
+        <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
+            {(formError) => typeof formError === "string" && <FieldError>{formError}</FieldError>}
+        </form.Subscribe>
     )
 }
 
@@ -60,21 +75,16 @@ type SubmitButtonProps = { children: string }
 function SubmitButton({ children }: SubmitButtonProps) {
     const form = useFormContext()
     return (
-        // Two subscriptions that select one value each: a selector returning a new array would re-render on every keystroke.
-        <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
-            {(formError) => (
-                <>
-                    {typeof formError === "string" && <FieldError>{formError}</FieldError>}
-                    <form.Subscribe selector={(state) => state.isSubmitting}>
-                        {(isSubmitting) => (
-                            <Button type="submit" disabled={isSubmitting} className="w-full">
-                                {children}
-                            </Button>
-                        )}
-                    </form.Subscribe>
-                </>
-            )}
-        </form.Subscribe>
+        <>
+            <FormError />
+            <form.Subscribe selector={(state) => state.isSubmitting}>
+                {(isSubmitting) => (
+                    <Button type="submit" disabled={isSubmitting} className="w-full">
+                        {children}
+                    </Button>
+                )}
+            </form.Subscribe>
+        </>
     )
 }
 
@@ -82,7 +92,7 @@ const { useAppForm } = createFormHook({
     fieldContext,
     formContext,
     fieldComponents: { TextField },
-    formComponents: { Form, SubmitButton },
+    formComponents: { Form, FormError, SubmitButton },
 })
 
 type ApiFormOptions<Values extends Record<string, string>> = {

@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
-    config, invitations, live, me, members, password_resets, registrations, sessions, spa, workspaces,
+    config, invitations, live, me, members, password_resets, projects, registrations, sessions, spa, workspaces,
 };
 
 const PASSWORD_RESET_PER_MINUTE: u32 = 5;
@@ -55,6 +55,9 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 invitations::resend,
             );
             route.delete("/workspaces/{slug}/invitations/{invitation_id}", invitations::destroy);
+            route.get("/workspaces/{slug}/projects", projects::index);
+            route.post("/workspaces/{slug}/projects", projects::store);
+            route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
             route.post("/invitations/{token}/accept", invitations::accept);
         });
 

@@ -79,7 +79,7 @@ async fn a_non_member_gets_404_on_every_endpoint(app: Application) {
             .await
             .assert_not_found();
         app.patch(member_url(slug, &owner))
-            .json(json!({ "role": "guest" }))
+            .json(json!({ "role": "admin" }))
             .acting_as(&outsider)
             .await
             .assert_not_found();
@@ -94,46 +94,42 @@ async fn a_non_member_gets_404_on_every_endpoint(app: Application) {
     }
 }
 
-// GIVEN a member and a guest of "acme", and a pending invitation
-// WHEN each of them adds a member, changes a role, resends or revokes the invitation
+// GIVEN a member of "acme" and a pending invitation
+// WHEN they add a member, change a role, resend or revoke the invitation
 // THEN every reply is 403 and no row changes
 #[laravel::test]
-async fn a_member_or_guest_cannot_manage_members(app: Application) {
-    let (owner, member, guest, target) = (
+async fn a_member_cannot_manage_members(app: Application) {
+    let (owner, member, target) = (
         a_user("owner@example.com").await,
         a_user("member@example.com").await,
-        a_user("guest@example.com").await,
         a_user("target@example.com").await,
     );
     let workspace = a_workspace(&owner, "acme").await;
     join(&workspace, &member, "member").await;
-    join(&workspace, &guest, "guest").await;
     join(&workspace, &target, "member").await;
     let invitation = invite(&workspace, &owner, "pending@example.com", "pending").await;
     let sync_before = last_sync_id(&workspace).await;
 
-    for actor in [&member, &guest] {
-        app.post(members_url("acme"))
-            .json(json!({ "emails": ["new@example.com"], "role": "member" }))
-            .acting_as(actor)
-            .await
-            .assert_forbidden();
-        app.patch(member_url("acme", &target))
-            .json(json!({ "role": "admin" }))
-            .acting_as(actor)
-            .await
-            .assert_forbidden();
-        app.post(format!("/api/workspaces/acme/invitations/{}/resend", invitation.id))
-            .acting_as(actor)
-            .await
-            .assert_forbidden();
-        app.delete(format!("/api/workspaces/acme/invitations/{}", invitation.id))
-            .acting_as(actor)
-            .await
-            .assert_forbidden();
-    }
+    app.post(members_url("acme"))
+        .json(json!({ "emails": ["new@example.com"], "role": "member" }))
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+    app.patch(member_url("acme", &target))
+        .json(json!({ "role": "admin" }))
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+    app.post(format!("/api/workspaces/acme/invitations/{}/resend", invitation.id))
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+    app.delete(format!("/api/workspaces/acme/invitations/{}", invitation.id))
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
 
-    app.assert_database_count("workspace_members", 4).await;
+    app.assert_database_count("workspace_members", 3).await;
     app.assert_database_count("workspace_invitations", 1).await;
     app.assert_database_has("workspace_members", json!({ "user_id": target.id, "role": "member" }))
         .await;
@@ -141,7 +137,7 @@ async fn a_member_or_guest_cannot_manage_members(app: Application) {
 }
 
 // GIVEN an admin of "acme" and a user with an account who is in no workspace
-// WHEN the admin adds that user's email, typed in capitals, as a guest
+// WHEN the admin adds that user's email, typed in capitals, as a member
 // THEN the reply lists an invitation like any other and has no "added" field
 // AND the user has no membership row, and one email is queued to them
 // AND the reply's sync id is the workspace's last sync id, one more than before
@@ -159,13 +155,13 @@ async fn adding_an_email_with_an_account_still_invites_it(app: Application) {
 
     let reply = app
         .post(members_url("acme"))
-        .json(json!({ "emails": ["BOB@Example.com"], "role": "guest" }))
+        .json(json!({ "emails": ["BOB@Example.com"], "role": "member" }))
         .acting_as(&admin)
         .await
         .assert_created()
         .assert_json_count_at("invited", 1)
         .assert_json_path("invited.0.email", "bob@example.com")
-        .assert_json_path("invited.0.role", "guest")
+        .assert_json_path("invited.0.role", "member")
         .json();
 
     assert!(reply.get("added").is_none());
@@ -298,6 +294,24 @@ async fn invalid_member_input_is_unprocessable(app: Application) {
     assert_eq!(last_sync_id(&workspace).await, 0);
 }
 
+// GIVEN a disabled former guest, who the migration left as a disabled member
+// WHEN an owner of "acme" enables them
+// THEN the reply is 200 and they are an active member
+#[laravel::test]
+async fn a_disabled_former_guest_can_be_enabled(app: Application) {
+    let (owner, former_guest) = (a_user("owner@example.com").await, a_user("guest@example.com").await);
+    let workspace = a_workspace(&owner, "acme").await;
+    join_disabled(&workspace, &former_guest).await;
+
+    app.patch(member_url("acme", &former_guest))
+        .json(json!({ "status": "active" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("member.role", "member")
+        .assert_json_path("member.status", "active");
+}
+
 // GIVEN a member who is in both "acme" and "beta"
 // WHEN an owner of "acme" makes them an admin, then disables them, then enables them
 // THEN each reply shows the new role and status with a sync id one higher than before
@@ -322,7 +336,7 @@ async fn a_manager_changes_a_members_role_and_status(app: Application) {
     for (body, role, status) in [
         (json!({ "role": "admin" }), "admin", "active"),
         (json!({ "status": "disabled" }), "admin", "disabled"),
-        (json!({ "status": "active", "role": "guest" }), "guest", "active"),
+        (json!({ "status": "active", "role": "member" }), "member", "active"),
     ] {
         let reply = app
             .patch(member_url("acme", &member))
@@ -366,7 +380,7 @@ async fn a_manager_cannot_change_themselves_an_owner_or_a_stranger(app: Applicat
     let sync_before = last_sync_id(&workspace).await;
     let patch = |url: String, body: Value| app.patch(url).json(body).acting_as(&admin);
 
-    patch(member_url("acme", &admin), json!({ "role": "guest" }))
+    patch(member_url("acme", &admin), json!({ "role": "member" }))
         .await
         .assert_forbidden();
     patch(member_url("acme", &owner), json!({ "status": "disabled" }))
@@ -378,13 +392,16 @@ async fn a_manager_cannot_change_themselves_an_owner_or_a_stranger(app: Applicat
     patch(member_url("acme", &member), json!({ "status": "gone" }))
         .await
         .assert_unprocessable();
-    patch(member_url("acme", &stranger), json!({ "role": "guest" }))
+    patch(member_url("acme", &stranger), json!({ "role": "member" }))
         .await
         .assert_not_found();
     for id in ["not-a-uuid", "%00", "00000000-0000-0000-0000-000000000000"] {
-        patch(format!("/api/workspaces/acme/members/{id}"), json!({ "role": "guest" }))
-            .await
-            .assert_not_found();
+        patch(
+            format!("/api/workspaces/acme/members/{id}"),
+            json!({ "role": "member" }),
+        )
+        .await
+        .assert_not_found();
     }
 
     app.assert_database_has("workspace_members", json!({ "user_id": admin.id, "role": "admin" }))
@@ -411,4 +428,25 @@ async fn odd_path_values_never_reach_the_database(app: Application) {
         let reply = app.get(members_url(slug)).acting_as(&owner).await;
         assert!(matches!(reply.status().as_u16(), 404 | 422), "slug {slug}");
     }
+}
+
+// GIVEN an admin of "acme" and a member
+// WHEN the admin invites with the role guest, or sets a member's role to guest
+// THEN both replies are 422 on that field
+#[laravel::test]
+async fn the_guest_role_is_gone(app: Application) {
+    let (owner, member) = (a_user("owner@example.com").await, a_user("member@example.com").await);
+    let workspace = a_workspace(&owner, "acme").await;
+    join(&workspace, &member, "member").await;
+
+    app.post(members_url("acme"))
+        .json(json!({ "emails": ["new@example.com"], "role": "guest" }))
+        .acting_as(&owner)
+        .await
+        .assert_invalid(&["role"]);
+    app.patch(member_url("acme", &member))
+        .json(json!({ "role": "guest" }))
+        .acting_as(&owner)
+        .await
+        .assert_invalid(&["role"]);
 }

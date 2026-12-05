@@ -1,9 +1,11 @@
-import { HttpResponse, http, type JsonBodyType } from "msw"
+import { HttpResponse, http, type JsonBodyType, ws } from "msw"
 import { expect } from "storybook/test"
 import { Route } from "@/routes/$workspace_/settings/members"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
+
+const liveSocket = ws.link("ws://*/api/workspaces/*/ws")
 
 const membersList = {
     members: [
@@ -36,7 +38,7 @@ const membersList = {
         {
             invitation_id: "inv-omar",
             email: "omar@acme.dev",
-            role: "guest",
+            role: "member",
             invited_at: "2026-12-03T09:00:00Z",
             expires_at: "2026-12-10T09:00:00Z",
         },
@@ -68,5 +70,15 @@ export const LoadError = meta.story({
     play: async (context) => {
         await settled(context)
         await expect(await context.canvas.findByRole("alert")).toHaveTextContent("Could not load members")
+    },
+})
+
+export const AccessRevoked = meta.story({
+    beforeEach({ msw }) {
+        msw.use(liveSocket.addEventListener("connection", ({ client }) => client.close(4403, "revoked")))
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("You no longer have access to this workspace.")).toBeVisible()
+        await expect(canvas.queryByText("Offline")).toBeNull()
     },
 })

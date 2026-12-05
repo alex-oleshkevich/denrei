@@ -24,7 +24,7 @@ function MembersRoute() {
     if (!hasAccess) {
         return (
             <ErrorState
-                message="You no longer have access to this workspace."
+                line="You no longer have access to this workspace."
                 onReload={() => location.reload()}
                 home={home}
             />

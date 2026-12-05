@@ -5,6 +5,7 @@ import type { AuthAdapter } from "@/auth/adapter"
 import { loadConfig } from "@/auth/guards"
 import { Pill } from "@/components/app/pills"
 import { useLiveSync } from "@/layouts/use-live-sync"
+import { OverlayHost } from "@/overlays/OverlayHost"
 
 export type RouterContext = { queryClient: QueryClient; auth: AuthAdapter }
 
@@ -18,6 +19,7 @@ function RootLayout() {
         <>
             <LiveStatus />
             <Outlet />
+            <OverlayHost />
         </>
     )
 }

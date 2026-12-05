@@ -29,7 +29,15 @@
     --color-brand: var(--brand);
     --color-brand-foreground: var(--brand-foreground);
     --color-on-solid: var(--on-solid);
+    --color-hue-red-solid: var(--hue-red-solid);
+    --color-hue-orange-solid: var(--hue-orange-solid);
+    --color-hue-amber-solid: var(--hue-amber-solid);
+    --color-hue-green-solid: var(--hue-green-solid);
+    --color-hue-teal-solid: var(--hue-teal-solid);
+    --color-hue-blue-solid: var(--hue-blue-solid);
     --color-hue-indigo-solid: var(--hue-indigo-solid);
+    --color-hue-purple-solid: var(--hue-purple-solid);
+    --color-hue-pink-solid: var(--hue-pink-solid);
     --color-error: var(--error);
     --color-focus: var(--focus);
     /* settings shell (inverted vs the app): gray panel with white cards in light, darker panel in dark */

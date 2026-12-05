@@ -1,5 +1,6 @@
 import { Copy, Mail, Plus, RotateCcw, UserCheck, UserX } from "lucide-react"
 import { memo, useCallback, useDeferredValue, useMemo, useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import type { AvatarHue, PersonData } from "@/components/app/people"
 import type { RowMenuAction } from "@/components/app/row-menu"
 import { inputClass } from "@/components/app/settings/controls"
@@ -103,6 +104,7 @@ export function MembersSection({
     const [query, setQuery] = useState("")
     const [filter, setFilter] = useState<Filter>("all")
     const [inviteOpen, setInviteOpen] = useState(false)
+    usePageCommandContext({ members: canManage ? { invite: () => setInviteOpen(true) } : undefined })
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     const groups = useMemo(() => {

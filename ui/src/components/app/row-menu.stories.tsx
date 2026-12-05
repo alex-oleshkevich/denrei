@@ -6,7 +6,7 @@ import { RowMenu, type RowMenuAction } from "./row-menu"
 
 const onSelect = fn()
 
-const roles = ["Owner", "Admin", "Member", "Guest"]
+const roles = ["Owner", "Admin", "Member"]
 
 /** Actions of one member row: change role, copy email, disable (never delete). */
 const memberActions = (currentRole: string, disabled = false): RowMenuAction[] => [
@@ -44,6 +44,7 @@ export const Open = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Member actions" }))
         const item = await within(document.body).findByRole("menuitem", { name: "Copy email" })
         await waitFor(() => expect(item).toBeVisible())
+        await expect(within(document.body).getByRole("menuitem", { name: "Change role" })).toBeVisible()
     },
 })
 

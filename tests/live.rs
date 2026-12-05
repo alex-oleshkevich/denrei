@@ -183,6 +183,20 @@ async fn owner_in_workspaces(connection: &AnyConnection, url: &str, workspaces: 
     owner
 }
 
+async fn a_project(connection: &AnyConnection, url: &str, workspace: &CommittedRow, key: &str) -> CommittedRow {
+    let project_id = uuid();
+    let workspace_id = workspace.id;
+    db::query!(
+        connection,
+        "INSERT INTO projects (id, workspace_id, key, name, hue, created_at, updated_at) VALUES ({project_id}, {workspace_id}, {key}, 'Payments', 'blue', now(), now())"
+    )
+    .statement()
+    .await
+    .expect("an inserted project");
+
+    CommittedRow::new(project_id, "projects", url)
+}
+
 async fn an_invitation(
     connection: &AnyConnection,
     url: &str,
@@ -396,6 +410,42 @@ async fn member_and_invitation_deltas_carry_their_views(app: Application) {
     assert_eq!(invitation["invitation_id"], own_invitation.id.to_string());
     assert_eq!(invitation["email"], "in@example.com");
     assert!(invitation.get("token_hash").is_none());
+    assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
+}
+
+// GIVEN workspaces W and V, and a project in each
+// WHEN committed changes name W's project, and V's project under W
+// THEN the first delta carries the project view and the second carries null
+#[laravel::test(app = app_in_none_mode)]
+async fn project_deltas_carry_their_view_and_never_a_foreign_one(app: Application) {
+    let (connection, url) = committing().await;
+    let (workspace, other) = (
+        a_committed_workspace(&connection, &url).await,
+        a_committed_workspace(&connection, &url).await,
+    );
+    let _owner = owner_in_workspaces(&connection, &url, &[&workspace, &other]).await;
+    let (own_project, foreign_project) = (
+        a_project(&connection, &url, &workspace, "PAY").await,
+        a_project(&connection, &url, &other, "API").await,
+    );
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+
+    for id in [own_project.id, foreign_project.id] {
+        record(
+            &connection,
+            workspace.id,
+            vec![a_change("projects", id, Action::Update)],
+        )
+        .await;
+    }
+
+    let project = next_json(&mut socket).await["changes"][0]["data"].clone();
+    assert_eq!(
+        project,
+        json!({ "project_id": own_project.id.to_string(), "key": "PAY", "name": "Payments", "hue": "blue" })
+    );
     assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
 }
 

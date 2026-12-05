@@ -54,9 +54,19 @@ const MIN_CONTRAST_PRIMARY = 7
 /** WCAG AA is 4.5 for normal-size text; the generator aims a hair above so sRGB hex rounding and axe never dip under. */
 const MIN_CONTRAST_TEXT = 4.6
 const MIN_CONTRAST_SECONDARY = MIN_CONTRAST_TEXT
-/** White on `--hue-indigo-solid` (the avatar initials): the same margin. */
+/** White on a `--hue-*-solid` fill (avatar initials, project marks): the same margin. */
 const MIN_CONTRAST_SOLID = 4.6
-const INDIGO_HUE = 279
+export const HUE_ANGLE = {
+    red: 25,
+    orange: 55,
+    amber: 90,
+    green: 150,
+    teal: 190,
+    blue: 245,
+    indigo: 279,
+    purple: 310,
+    pink: 350,
+} as const
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
@@ -120,12 +130,18 @@ export function generateTheme(input: ThemeInput): ThemeResult {
     const accentHover = make(brand.l - hoverStep, accent.c, accent.h)
     const brandText = ensureContrast(make(accent.l, accent.c, accent.h), levels, MIN_CONTRAST_TEXT, dir)
 
-    // Indigo fill under on-solid text (the user avatar): lightness pushed down until white meets AA.
-    const indigoSolid = ensureContrast(
-        make(mode === "dark" ? 0.74 : 0.62, mode === "dark" ? 0.14 : 0.15, INDIGO_HUE),
-        [make(1, 0, 0)],
-        MIN_CONTRAST_SOLID,
-        -1,
+    // Hue fills under on-solid text (avatars, project marks): lightness pushed down until white meets AA.
+    const hueSolids = Object.entries(HUE_ANGLE).map(
+        ([name, angle]) =>
+            [
+                name,
+                ensureContrast(
+                    make(mode === "dark" ? 0.74 : 0.62, mode === "dark" ? 0.14 : 0.15, angle),
+                    [make(1, 0, 0)],
+                    MIN_CONTRAST_SOLID,
+                    -1,
+                ),
+            ] as const,
     )
 
     // Text: offsets from the base, then forced to AA against the worst surface it sits on. Tertiary is readable text too (meta, descriptions, muted-foreground), so it gets AA; quaternary is for
@@ -179,7 +195,7 @@ export function generateTheme(input: ThemeInput): ThemeResult {
         "--brand-text": fmt(brandText),
         // text / icons on saturated solids
         "--on-solid": fmt(onAccent),
-        "--hue-indigo-solid": fmt(indigoSolid),
+        ...Object.fromEntries(hueSolids.map(([name, solid]) => [`--hue-${name}-solid`, fmt(solid)])),
         "--focus": fmt(accent),
         "--hover": fmt(tp, hoverAlpha),
         "--error": fmt(error),

@@ -211,7 +211,7 @@ async fn an_invitation_preview_is_only_for_a_pending_token(app: Application) {
         .assert_exact_json(json!({
             "workspace": { "name": "Acme", "slug": "acme" },
             "email": "new@example.com",
-            "role": "guest",
+            "role": "member",
             "invited_by_name": "Ada",
         }));
 
@@ -228,9 +228,9 @@ async fn an_invitation_preview_is_only_for_a_pending_token(app: Application) {
     }
 }
 
-// GIVEN a pending invitation for ada@example.com as a guest
+// GIVEN a pending invitation for ada@example.com as a member
 // WHEN a signed-in user with that email accepts it
-// THEN they are an active guest of "acme", the invitation is accepted, and the reply names the workspace
+// THEN they are an active member of "acme", the invitation is accepted, and the reply names the workspace
 // AND the sync id grew by one
 // WHEN they accept it again
 // THEN the reply is 404
@@ -248,12 +248,12 @@ async fn accepting_an_invitation_makes_the_user_a_member(app: Application) {
         .await
         .assert_ok()
         .assert_json_path("workspace.slug", "acme")
-        .assert_json_path("workspace.role", "guest")
+        .assert_json_path("workspace.role", "member")
         .json();
 
     app.assert_database_has(
         "workspace_members",
-        json!({ "workspace_id": workspace.id, "user_id": ada.id, "role": "guest", "removed_at": null }),
+        json!({ "workspace_id": workspace.id, "user_id": ada.id, "role": "member", "removed_at": null }),
     )
     .await;
     assert!(reload(&invitation).await.accepted_at.is_some());

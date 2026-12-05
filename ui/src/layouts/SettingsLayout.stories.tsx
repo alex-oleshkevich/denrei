@@ -15,7 +15,7 @@ const page = (
 const meta = preview.meta({
     component: SettingsLayout,
     title: "Blocks/Shell/Settings",
-    args: { workspace: "acme", children: page },
+    args: { workspace: "acme", projectLinks: () => [], children: page },
     parameters: { bare: true, docs: { story: { inline: false, iframeHeight: "600px" } } },
 })
 

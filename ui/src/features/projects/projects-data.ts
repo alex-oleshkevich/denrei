@@ -1,0 +1,68 @@
+import { useLiveQuery } from "@tanstack/react-db"
+import { useMemo } from "react"
+import { useAuthAdapter } from "@/auth/adapter"
+import type { Hue } from "@/components/app/initial-mark"
+import { api, type TokenGetter } from "@/lib/api"
+import { createWorkspaceCollection } from "@/lib/live"
+import { workspaceQueryKey } from "@/lib/live/sync"
+import { queryClient } from "@/lib/query-client"
+
+const PROJECTS_MODEL = "projects"
+
+export type ProjectData = { project_id: string; key: string; name: string; hue: Hue }
+export type ProjectInput = Pick<ProjectData, "name" | "key" | "hue">
+
+type ProjectCollection = ReturnType<typeof createProjectCollection>
+
+const projectsPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}/projects`
+
+function createProjectCollection(slug: string, getToken: TokenGetter) {
+    return createWorkspaceCollection<ProjectData>({
+        slug,
+        model: PROJECTS_MODEL,
+        queryFn: () => api<ProjectData[]>("GET", projectsPath(slug), undefined, getToken),
+        getKey: (project) => project.project_id,
+    })
+}
+
+const cache = new Map<string, ProjectCollection>()
+
+function collectionFor(slug: string, getToken: TokenGetter): ProjectCollection {
+    const cached = cache.get(slug)
+    if (cached) return cached
+
+    const collection = createProjectCollection(slug, getToken)
+    collection.on("status:cleaned-up", () => cache.delete(slug))
+    cache.set(slug, collection)
+    return collection
+}
+
+export function useWorkspaceProjects(slug: string) {
+    const { getToken } = useAuthAdapter()
+    const collection = collectionFor(slug, getToken)
+    const query = useLiveQuery(collection)
+
+    const projects = useMemo(() => [...query.data].sort((a, b) => a.name.localeCompare(b.name)), [query.data])
+    const actions = useMemo(() => {
+        const save = (project: ProjectData) => {
+            collection.utils.writeUpsert(project)
+            return project
+        }
+        return {
+            createProject: async (input: ProjectInput) =>
+                save(await api<ProjectData>("POST", projectsPath(slug), input, getToken)),
+            updateProject: async (project_id: string, change: Partial<ProjectInput>) =>
+                save(await api<ProjectData>("PATCH", `${projectsPath(slug)}/${project_id}`, change, getToken)),
+        }
+    }, [collection, slug, getToken])
+
+    return {
+        projects,
+        isLoading: query.isLoading,
+        error:
+            query.isSyncError || query.isLoadingError
+                ? queryClient.getQueryState(workspaceQueryKey(slug, PROJECTS_MODEL))?.error
+                : undefined,
+        ...actions,
+    }
+}

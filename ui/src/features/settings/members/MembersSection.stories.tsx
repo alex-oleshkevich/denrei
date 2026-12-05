@@ -43,7 +43,7 @@ const sampleMembers: WorkspaceMemberData[] = [
 ]
 
 const sampleInvitations: InvitationData[] = [
-    { invitation_id: "inv-omar", email: "omar@acme.dev", role: "guest", invited_at: "2026-12-03T09:00:00Z" },
+    { invitation_id: "inv-omar", email: "omar@acme.dev", role: "member", invited_at: "2026-12-03T09:00:00Z" },
 ]
 
 const onInvite = fn(async () => undefined)

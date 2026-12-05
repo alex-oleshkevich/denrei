@@ -1,0 +1,126 @@
+use laravel::db;
+use laravel::http::Created;
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::validation::Sometimes;
+use serde::Deserialize;
+
+use crate::actions::members::lock_workspace;
+use crate::actions::projects::{ProjectView, ensure_key_is_free, find_project};
+use crate::http::handlers::workspaces::{SlugParam, active_membership};
+use crate::models::{Hue, Project, User};
+use crate::sync::{Action, Change, record_change};
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewProject {
+    #[validate(required, max_length(64))]
+    name: String,
+    #[validate(required, regex(r"\A[A-Z][A-Z0-9]{1,4}\z"))]
+    key: String,
+    hue: Hue,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ProjectChange {
+    #[validate(required, max_length(64))]
+    name: Sometimes<String>,
+    #[validate(required, regex(r"\A[A-Z][A-Z0-9]{1,4}\z"))]
+    key: Sometimes<String>,
+    hue: Sometimes<Hue>,
+}
+
+#[derive(Deserialize)]
+pub struct ProjectParams {
+    slug: SlugParam,
+    project_id: Uuid,
+}
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+) -> laravel::Result<Json<Vec<ProjectView>>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    let projects = Project::query()
+        .filter(Project::workspace_id.eq(workspace.id))
+        .order_by(Project::name.asc())
+        .order_by(Project::id.asc())
+        .get()
+        .await?;
+
+    Ok(Json(projects.iter().map(ProjectView::from).collect()))
+}
+
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    Valid(input): Valid<NewProject>,
+) -> laravel::Result<Created<ProjectView>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    let project = db::transaction(async |tx| {
+        lock_workspace(workspace.id).await?;
+        ensure_key_is_free(workspace.id, &input.key, None).await?;
+        let project = create!(Project {
+            workspace_id: workspace.id,
+            key: input.key.as_str(),
+            name: input.name.as_str(),
+            hue: input.hue,
+        })
+        .await?;
+        let change = Change {
+            model: "projects",
+            id: project.id,
+            action: Action::Insert,
+        };
+        record_change(tx, workspace.id, &[change]).await?;
+
+        Ok(ProjectView::from(&project))
+    })
+    .await?;
+
+    Ok(Created(project))
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    Params(ProjectParams {
+        slug: SlugParam(slug),
+        project_id,
+    }): Params<ProjectParams>,
+    Valid(change): Valid<ProjectChange>,
+) -> laravel::Result<Json<ProjectView>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    let project = db::transaction(async |tx| {
+        lock_workspace(workspace.id).await?;
+        let mut project = find_project(workspace.id, project_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let key = change.key.present().unwrap_or(&project.key).clone();
+        let name = change.name.present().unwrap_or(&project.name).clone();
+        let hue = change.hue.present().copied().unwrap_or(project.hue);
+        ensure_key_is_free(workspace.id, &key, Some(project.id)).await?;
+        update!(project { name, key, hue }).await?;
+        let change = Change {
+            model: "projects",
+            id: project.id,
+            action: Action::Update,
+        };
+        record_change(tx, workspace.id, &[change]).await?;
+
+        Ok(ProjectView::from(&project))
+    })
+    .await?;
+
+    Ok(Json(project))
+}

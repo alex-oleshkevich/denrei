@@ -38,7 +38,7 @@ pub async fn invite(workspace: &Workspace, inviter: &User, email: &str, token: &
     create!(WorkspaceInvitation {
         workspace_id: workspace.id,
         email,
-        role: "guest",
+        role: "member",
         token_hash: WorkspaceInvitation::hash_token(token),
         invited_by: inviter.id,
         expires_at: laravel::now().plus(7.days()).timestamp(),

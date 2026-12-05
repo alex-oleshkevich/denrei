@@ -1,0 +1,60 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { useRef } from "react"
+import { ErrorState, NotFoundState } from "@/components/app/route-states"
+import { Skeleton } from "@/components/ui/skeleton"
+import { toast } from "@/components/ui/toast"
+import { ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
+import { SettingsPage } from "@/layouts/SettingsLayout"
+import { useWorkspaceAccess } from "@/layouts/use-live-sync"
+
+export const Route = createFileRoute("/$workspace_/settings/projects/$key")({
+    component: ProjectSettingsRoute,
+})
+
+function ProjectSettingsRoute() {
+    const { workspace, key } = Route.useParams()
+    const navigate = useNavigate()
+    const hasAccess = useWorkspaceAccess(workspace)
+    const { projects, isLoading, error, updateProject } = useWorkspaceProjects(workspace)
+    const rekeyedProjectId = useRef<string | undefined>(undefined)
+    const project =
+        projects.find((candidate) => candidate.key === key) ??
+        projects.find((candidate) => candidate.project_id === rekeyedProjectId.current)
+    const home = <Link to="/" />
+
+    if (!hasAccess) {
+        return (
+            <ErrorState
+                line="You no longer have access to this workspace."
+                onReload={() => location.reload()}
+                home={home}
+            />
+        )
+    }
+    if (error) return <ErrorState line="Could not load projects." onReload={() => location.reload()} home={home} />
+    if (isLoading)
+        return (
+            <SettingsPage>
+                <Skeleton className="h-6 w-48" />
+                <Skeleton className="mt-6 h-48 w-full" />
+            </SettingsPage>
+        )
+    if (!project) return <NotFoundState home={home} />
+
+    const save = async (change: Parameters<typeof updateProject>[1]) => {
+        rekeyedProjectId.current = project.project_id
+        try {
+            const saved = await updateProject(project.project_id, change)
+            toast.add({ title: "Project updated" })
+            if (saved.key !== key) await navigate({ to: Route.to, params: { workspace, key: saved.key } })
+        } finally {
+            rekeyedProjectId.current = undefined
+        }
+    }
+
+    return (
+        <SettingsPage>
+            <ProjectGeneralSettings key={project.project_id} project={project} onSave={save} />
+        </SettingsPage>
+    )
+}

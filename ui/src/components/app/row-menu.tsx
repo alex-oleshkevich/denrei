@@ -37,7 +37,7 @@ function ActionItems({ actions }: ActionItemsProps) {
                 <DropdownMenuSub key={action.id}>
                     <DropdownMenuSubTrigger>
                         <span className="grid size-4 place-items-center">{action.icon}</span>
-                        {action.label}
+                        <span className="truncate">{action.label}</span>
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="max-h-80">
                         <ActionItems actions={action.items} />

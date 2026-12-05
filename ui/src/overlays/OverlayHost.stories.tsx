@@ -1,0 +1,129 @@
+import { HttpResponse, http } from "msw"
+import { expect, screen, waitFor } from "storybook/test"
+import { closeOverlay } from "@/commands"
+import { Route as HomeRoute } from "@/routes/$workspace/index"
+import { Route as MembersRoute } from "@/routes/$workspace_/settings/members"
+import { Route as ProfileRoute } from "@/routes/$workspace_/settings/profile"
+import { sampleUser } from "@/test/sample-data"
+import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
+import preview from "../../.storybook/preview"
+import { OverlayHost } from "./OverlayHost"
+
+const meta = preview.meta({
+    component: OverlayHost,
+    title: "Blocks/Shell/OverlayHost",
+    parameters: screenParameters,
+    beforeEach({ msw }) {
+        msw.use(http.get("/api/workspaces/acme/members", () => HttpResponse.json({ members: [], invitations: [] })))
+        return closeOverlay
+    },
+})
+
+const MembersPage = () => <AppAt to={MembersRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
+const HomePage = () => <AppAt to={HomeRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
+const ProfilePage = () => <AppAt to={ProfileRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
+
+export const CommandMenuFlow = meta.story({
+    render: MembersPage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        const input = await screen.findByRole("combobox")
+        await context.userEvent.type(input, "go to settings")
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+        await expect(await context.canvas.findByRole("heading", { name: "Profile" })).toBeVisible()
+    },
+})
+
+export const InviteOnMembersPage = meta.story({
+    render: MembersPage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("i")
+        const dialog = await screen.findByRole("dialog", { name: /invite/i })
+        await waitFor(() => expect(dialog).toBeVisible())
+    },
+})
+
+export const InviteListedInMenuOnMembersPage = meta.story({
+    render: MembersPage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        const option = await screen.findByRole("option", { name: /Invite members/ })
+        await waitFor(() => expect(option).toBeVisible())
+    },
+})
+
+export const InviteAbsentElsewhere = meta.story({
+    render: ProfilePage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("i")
+        await expect(screen.queryByRole("dialog")).toBeNull()
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await screen.findByRole("combobox")
+        await expect(screen.queryByRole("option", { name: /Invite members/ })).toBeNull()
+    },
+})
+
+export const GoToSequence = meta.story({
+    render: ProfilePage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("gm")
+        await expect(await context.canvas.findByRole("heading", { name: "Members" })).toBeVisible()
+    },
+})
+
+export const HotkeysIgnoredWhileTyping = meta.story({
+    render: MembersPage,
+    play: async (context) => {
+        await settled(context)
+        const filter = await context.canvas.findByPlaceholderText("Search by name or email")
+        await context.userEvent.type(filter, "i?gs")
+        await expect(filter).toHaveValue("i?gs")
+        await expect(screen.queryByRole("dialog")).toBeNull()
+        await expect(context.canvas.getByRole("heading", { name: "Members" })).toBeVisible()
+    },
+})
+
+export const ShortcutSheetFlow = meta.story({
+    render: MembersPage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("?")
+        const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
+        for (const section of ["Navigation", "General", "Members"]) {
+            await expect(sheet.querySelector(`section[aria-label="${section}"]`)).not.toBeNull()
+        }
+        await expect(sheet.querySelectorAll("kbd").length).toBeGreaterThan(0)
+        await expect(sheet).toHaveTextContent("Invite members")
+        await expect(sheet).not.toHaveTextContent("Sign out")
+    },
+})
+
+export const HotkeysPausedWhileSheetIsOpen = meta.story({
+    render: ProfilePage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("?")
+        await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
+        await context.userEvent.keyboard("gm")
+        await waitFor(() => expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible())
+        await expect(context.canvas.queryByRole("heading", { name: "Members" })).toBeNull()
+    },
+})
+
+export const NewProjectFromCommandMenu = meta.story({
+    render: HomePage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "new project")
+        await context.userEvent.keyboard("{Enter}")
+        const dialog = await screen.findByRole("dialog", { name: "New project" })
+        await waitFor(() => expect(dialog).toBeVisible())
+    },
+})

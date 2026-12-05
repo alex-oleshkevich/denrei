@@ -1,7 +1,7 @@
 import { formatCss, interpolate, oklch, parse, wcagContrast } from "culori"
 import { describe, expect, test } from "vitest"
 import css from "../index.css?raw"
-import { generateTheme, PRESETS, type ThemeMode } from "./generate"
+import { generateTheme, HUE_ANGLE, PRESETS, type ThemeMode } from "./generate"
 
 const modes: ThemeMode[] = ["light", "dark"]
 
@@ -80,8 +80,10 @@ describe("generateTheme", () => {
             }
         })
 
-        test(`${mode}: on-solid text meets AA on the indigo solid`, () => {
-            expect(contrastOf(v("--on-solid"), v("--hue-indigo-solid"))).toBeGreaterThanOrEqual(4.6)
+        test(`${mode}: on-solid text meets AA on every hue solid`, () => {
+            for (const name of Object.keys(HUE_ANGLE)) {
+                expect(contrastOf(v("--on-solid"), v(`--hue-${name}-solid`)), name).toBeGreaterThanOrEqual(4.6)
+            }
         })
 
         test(`${mode}: brand and error text meet AA on every level`, () => {

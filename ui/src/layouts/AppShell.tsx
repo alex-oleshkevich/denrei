@@ -32,12 +32,15 @@ export function AppFrame({ sidebar, drawerSidebar, panelClassName, children }: A
     )
 }
 
-type AppShellProps = Pick<SidebarProps, "workspace" | "workspaces" | "user" | "onSignOut"> & { children: ReactNode }
+type AppShellProps = Pick<SidebarProps, "workspace" | "workspaces" | "user" | "onSignOut"> & {
+    sidebarNav?: ReactNode
+    children: ReactNode
+}
 
-export function AppShell({ workspace, workspaces, user, onSignOut, children }: AppShellProps) {
+export function AppShell({ workspace, workspaces, user, onSignOut, sidebarNav, children }: AppShellProps) {
     const [collapsed, setCollapsed] = useState(false)
     const toggleSidebar = useCallback(() => setCollapsed((c) => !c), [])
-    const sidebarProps = { workspace, workspaces, user, onSignOut }
+    const sidebarProps = { workspace, workspaces, user, onSignOut, children: sidebarNav }
     return (
         <AppFrame
             drawerSidebar={<Sidebar {...sidebarProps} drawer />}

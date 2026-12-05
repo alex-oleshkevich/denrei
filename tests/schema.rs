@@ -28,7 +28,7 @@ async fn a_workspace_with_a_bad_slug_is_rejected(_app: Application) {
     a_workspace("acme-1").await;
 }
 
-// A role outside the four never reaches the table.
+// A role outside the three never reaches the table.
 // GIVEN a user and a workspace
 // WHEN a membership is inserted with the role `boss`
 // THEN the insert fails

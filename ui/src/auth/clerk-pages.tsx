@@ -1,4 +1,5 @@
 import { SignIn, SignUp } from "@clerk/react"
+import logo from "@/assets/logo.svg"
 import { FieldError } from "@/components/ui/field"
 
 // Clerk accepts CSS variables as values, so the prebuilt forms follow our theme, light or dark, as it switches.
@@ -17,6 +18,8 @@ const appearance = {
         fontFamily: "inherit",
         borderRadius: "0.5rem",
     },
+    options: { logoImageUrl: logo },
+    elements: { logoImage: "size-16! [image-rendering:pixelated]" },
 }
 
 // Hash routing keeps Clerk's multi-step screens (factor, verify) inside our one /sign-in route.

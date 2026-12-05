@@ -33,3 +33,4 @@ apm_modules/
 
 # codebase-memory graph snapshot (--persistence)
 /.codebase-memory/
+.playwright-cli

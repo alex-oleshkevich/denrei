@@ -8,7 +8,7 @@ const flushed = () => new Promise((resolve) => setTimeout(resolve, 0))
 const ada = { user_id: "u1", name: "Ada", email: "ada@acme.dev", role: "member", status: "active" }
 const list = {
     members: [ada],
-    invitations: [{ invitation_id: "i1", email: "x@acme.dev", role: "guest", invited_at: "2026-12-01T00:00:00Z" }],
+    invitations: [{ invitation_id: "i1", email: "x@acme.dev", role: "member", invited_at: "2026-12-01T00:00:00Z" }],
 }
 
 function setup(patch: () => Response) {

@@ -62,11 +62,13 @@ flowchart TB
 
 | Phase | Scope |
 |---|---|
-| 1 — Core tracker | auth (both modes), workspaces, projects + meta fields, statuses, labels, issues, epics, list/board views, ⌘K, shortcuts, activity log, WebSocket live sync |
-| 2 — Platform + Agents + MCP | apps/OAuth/scopes/manifests, outbound webhooks (+ delivery log), canonical inbound signals, attachments; agents as apps, delegation, sessions/activities/plan/signals, guidance, promptContext, MCP server, `denrei agent run`, Inbox |
+| 1 — Core tracker | auth (both modes), workspaces, projects with statuses and labels; issues (type, create, edit, sub-issues, relations, archive, trash with 30-day restore, move between projects); list and board views (Active / Backlog / All, grouping, ordering, manual drag order, filters in the URL); My issues; epics list and detail; comments (markdown, stored @mentions, one reply level); activity log; todos and acceptance criteria with the done gate (no agents, no evidence); ⌘K command palette and shortcuts from one command registry; WebSocket live sync for every entity |
+| 2 — Platform + Agents + MCP | project meta fields, apps/OAuth/scopes/manifests, outbound webhooks (+ delivery log), canonical inbound signals, attachments; agents as apps, delegation, sessions/activities/plan/signals, guidance, promptContext, MCP server, `denrei agent run`, Inbox |
 | 3 — Releases | apps (planned/continuous, tracks, rollout), builds, multi-app releases (stages, freeze), issue reach, status automations, planner, readiness, release notes, changelog, `denrei build report` / `denrei release` CLI, `deploy` signal |
 | 4 — Code + CI + Pages | GitHub/GitLab VCS providers, GitHub Actions/GitLab CI/CircleCI providers + templates, PR/CI cards; Pages wiki with wikilinks/backlinks, history |
 | 3 — Releases (cont.) | Definition of Ready and dependency-aware planning ship with the planner (P0) |
 | 5 — Chat + P1 sweep | chat capability layer → Slack, Discord, Telegram; CEL-mapped inbound webhooks; directory for public apps; triage + rules, Assistant, Loops, spec → issues and re-plan proposals, OAuth for MCP, push/email, page history/import/export |
 
 Pages could swap with Releases if documentation matters sooner.
+
+Saved views and search come after phase 1; their phase is not set yet.

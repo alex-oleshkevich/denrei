@@ -22,8 +22,7 @@ only. A new term goes here before a schema or code uses it.
   Accepting it makes the user a member.
 
 **Role**
-: What a member can do in a workspace: `owner`, `admin`, `member` or `guest`. A guest sees only
-  the projects they are given.
+: What a member can do in a workspace: `owner`, `admin` or `member`. Every member sees every project.
 
 **Owner**
 : The role of the user who created the workspace: full control, including deleting the
@@ -36,9 +35,45 @@ only. A new term goes here before a schema or code uses it.
 **Epic**
 : A set of issues toward one goal, inside a project. An issue is in at most one epic.
 
+**Epic state**
+: Where an epic stands, derived from its issues: `planned`, `in_progress` or `done`. Nobody sets
+  it by hand. Canceled issues do not count toward its progress.
+  _Avoid_: epic status
+
 **Issue**
 : A unit of work of one type, `bug` or `task`. Its key is `<PROJECT_KEY>-<n>`, for example
   `DEN-12`.
+
+**Issue type**
+: The kind of work an issue is: `bug` or `task`. Every issue has exactly one. Labels hold every
+  other way to classify issues.
+  _Avoid_: kind, category
+
+**Relation**
+: A typed link between two issues: one `blocks` the other (seen from the other side as
+  `blocked by`), the two are `related`, or one is a `duplicate` of the other.
+  _Avoid_: link, dependency
+
+**Todo**
+: One step of work on an issue, kept as its own record with a state. Not a checkbox in the
+  description.
+  _Avoid_: task, checklist item
+
+**Acceptance criterion**
+: A condition an issue must meet before it is done. A human verifies or waives it. Completing
+  an issue while a criterion is still open needs a confirmed override, which its activity
+  records.
+  _Avoid_: requirement, AC item
+
+**Activity**
+: The append-only record of every change: who made it (a user, or an agent on behalf of a
+  user), when, and what changed. The issue feed shows it.
+  _Avoid_: history, audit log
+
+**Command**
+: An action a person can run, defined once and offered in the command palette (`⌘K`), by its
+  shortcut, in the shortcut sheet and in context menus.
+  _Avoid_: action, menu item
 
 **Agent**
 : An AI agent that works as a teammate: an external app that works through the API and MCP, and

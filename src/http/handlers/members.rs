@@ -37,14 +37,14 @@ pub struct MemberChanged {
 pub struct NewMembers {
     #[validate(bail, required, max_items(20), each(required, email, max_length(254)))]
     emails: Vec<String>,
-    #[validate(required, one_of("admin", "member", "guest"))]
+    #[validate(required, one_of("admin", "member"))]
     role: String,
 }
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct MemberChange {
-    #[validate(one_of("admin", "member", "guest"))]
+    #[validate(one_of("admin", "member"))]
     role: Option<String>,
     #[validate(one_of("active", "disabled"))]
     status: Option<String>,

@@ -20,14 +20,16 @@ const settingsGroups = [
     },
 ] as const
 
-type SettingsLayoutProps = { workspace: string; children: ReactNode }
+type ProjectLinks = (query: string) => ReactNode[]
 
-export function SettingsLayout({ workspace, children }: SettingsLayoutProps) {
+type SettingsLayoutProps = { workspace: string; projectLinks: ProjectLinks; children: ReactNode }
+
+export function SettingsLayout({ workspace, projectLinks, children }: SettingsLayoutProps) {
     return (
         <AppFrame
             panelClassName="bg-settings-panel"
-            sidebar={<SettingsNav workspace={workspace} />}
-            drawerSidebar={<SettingsNav workspace={workspace} drawer />}
+            sidebar={<SettingsNav workspace={workspace} projectLinks={projectLinks} />}
+            drawerSidebar={<SettingsNav workspace={workspace} projectLinks={projectLinks} drawer />}
         >
             <SidebarToggle className="absolute top-2.5 right-3 z-10" />
             {children}
@@ -47,13 +49,15 @@ const groupLabelClass = "flex h-item items-center px-2.5 font-medium text-fg-ter
 
 type SettingsNavProps = {
     workspace: string
+    projectLinks: ProjectLinks
     drawer?: boolean
 }
 
-const SettingsNav = memo(function SettingsNav({ workspace, drawer }: SettingsNavProps) {
+const SettingsNav = memo(function SettingsNav({ workspace, projectLinks, drawer }: SettingsNavProps) {
     const [query, setQuery] = useState("")
     const q = useDeferredValue(query.trim().toLowerCase())
     const navigate = useNavigate()
+    const projects = projectLinks(q)
     return (
         <aside
             aria-label="Settings sidebar"
@@ -93,6 +97,12 @@ const SettingsNav = memo(function SettingsNav({ workspace, drawer }: SettingsNav
                         </div>
                     )
                 })}
+                {projects.length > 0 && (
+                    <div className="mt-2.5 flex flex-col gap-px">
+                        <h2 className={groupLabelClass}>Projects</h2>
+                        {projects}
+                    </div>
+                )}
             </nav>
         </aside>
     )

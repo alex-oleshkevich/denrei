@@ -27,6 +27,7 @@ import { Route as WorkspaceSettingsApiTokensRouteImport } from './routes/$worksp
 import { Route as WorkspaceSettingsMembersRouteImport } from './routes/$workspace_/settings/members'
 import { Route as WorkspaceSettingsProfileRouteImport } from './routes/$workspace_/settings/profile'
 import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$workspace_/settings/workspace'
+import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace_/settings/projects.$key'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -122,6 +123,12 @@ const WorkspaceSettingsWorkspaceRoute =
     path: '/workspace',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsProjectsKeyRoute =
+  WorkspaceSettingsProjectsKeyRouteImport.update({
+    id: '/projects/$key',
+    path: '/projects/$key',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
+  '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -160,6 +168,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/settings': typeof WorkspaceSettingsIndexRoute
+  '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -181,6 +190,7 @@ export interface FileRoutesById {
   '/$workspace_/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace_/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace_/settings/': typeof WorkspaceSettingsIndexRoute
+  '/$workspace_/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/profile'
     | '/$workspace/settings/workspace'
     | '/$workspace/settings/'
+    | '/$workspace/settings/projects/$key'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -221,6 +232,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/profile'
     | '/$workspace/settings/workspace'
     | '/$workspace/settings'
+    | '/$workspace/settings/projects/$key'
   id:
     | '__root__'
     | '/'
@@ -241,6 +253,7 @@ export interface FileRouteTypes {
     | '/$workspace_/settings/profile'
     | '/$workspace_/settings/workspace'
     | '/$workspace_/settings/'
+    | '/$workspace_/settings/projects/$key'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -383,6 +396,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsWorkspaceRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace_/settings/projects/$key': {
+      id: '/$workspace_/settings/projects/$key'
+      path: '/projects/$key'
+      fullPath: '/$workspace/settings/projects/$key'
+      preLoaderRoute: typeof WorkspaceSettingsProjectsKeyRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
   }
 }
 
@@ -410,6 +430,7 @@ interface WorkspaceSettingsRouteRouteChildren {
   WorkspaceSettingsProfileRoute: typeof WorkspaceSettingsProfileRoute
   WorkspaceSettingsWorkspaceRoute: typeof WorkspaceSettingsWorkspaceRoute
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute
+  WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRoute
 }
 
 const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
@@ -419,6 +440,7 @@ const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
     WorkspaceSettingsProfileRoute: WorkspaceSettingsProfileRoute,
     WorkspaceSettingsWorkspaceRoute: WorkspaceSettingsWorkspaceRoute,
     WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
+    WorkspaceSettingsProjectsKeyRoute: WorkspaceSettingsProjectsKeyRoute,
   }
 
 const WorkspaceSettingsRouteRouteWithChildren =

@@ -5,10 +5,10 @@ Original spec sections: §4.3, §4.4, §4.5. Section numbers (§) in this file k
 Workflow statuses (categories, default workflow) and labels (scope, groups, archive, merge) are defined in `domain-model.md` §3 (Key rules) and per-project settings §4.2; Linear's reference behaviour is in `linear-research.md` §1.2.
 
 ### 4.3 Issues — P0
-- Fields: title, description (markdown/Tiptap), status, priority (fixed 5-level enum), assignee (human), **delegate** (agent), labels, due date, epic, parent, apps (affected), release (planned/shipped, with per-app reach) + derived environment reach, relations (blocks/blocked-by/related/duplicate; feed dependency warnings in planning, §4.8), subscribers, attachments, git links.
+- Fields: title, **type** (required: `bug` or `task`; labels cover every other classification), description (markdown/Tiptap), status, priority (fixed 5-level enum), assignee (human), **delegate** (agent), labels, due date, epic, parent, apps (affected), release (planned/shipped, with per-app reach) + derived environment reach, relations (blocks/blocked-by/related/duplicate; feed dependency warnings in planning, §4.8), subscribers, attachments, git links.
 - Create: `C` anywhere, modal with property chips, "create more" (`⌘⇧↵`), templates per project.
 - Issue view: full page and **peek** (side panel, `Space`). Activity feed interleaves comments, property changes, git events, agent session cards.
-- Comments: threaded, markdown, @mentions of users/agents/issues/pages, reactions. @mention of an agent opens an agent session (§4.9).
+- Comments: one level of replies, markdown, @mentions of users/agents/issues/pages, reactions. @mention of an agent opens an agent session (§4.9).
 - Bulk: multi-select (`X`, `Shift`-click), bulk edit via context menu / `⌘K`.
 - Duplicate merge: moves subscribers + git links to canonical issue; source → `duplicate`.
 - Archive/restore; soft-delete with 30-day trash.
@@ -19,8 +19,9 @@ Workflow statuses (categories, default workflow) and labels (scope, groups, arch
   - Formats (`lib/format`): `formatUsd` `$0.42`, `$12.30`, `$1.2k`; `formatTokens` `842`, `12.4k`, `1.2M`; `formatDuration` `45s`, `12m`, `2h 5m`.
 
 ### 4.4 Epics — P0
-- Project-scoped container: title, description, lead, status (`planned, in_progress, done, canceled`), start/target date, color.
-- Progress bar from child issues (count); breakdown by status category.
+- Project-scoped container: title, description, lead, start/target date, color.
+- **State is derived from its issues**, never set by hand. Canceled and duplicate issues do not count. `planned`: no counted issue has started or completed (also an epic with no issues). `in_progress`: a counted issue has started or completed, and a counted issue is still open. `done`: the epic has issues and none is open (every issue is completed, canceled or duplicate).
+- Progress bar from its issues (count): completed issues of the counted issues; breakdown by status category.
 - Epic page shows issues (list/board), linked pages, planned releases, activity.
 - Can be delegated to an agent for **breakdown** ("split this epic into issues") — agent session on the epic, output = created issues.
 - **Break down into issues** (P1) on epics and pages (spec → issues): opens the Assistant issue breakdown card (issues with acceptance criteria and `blockedBy`), created only on Apply (`assistant.md` §4.17).

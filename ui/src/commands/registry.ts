@@ -1,0 +1,115 @@
+import type { Hotkey } from "@tanstack/react-hotkeys"
+import type { UseNavigateResult } from "@tanstack/react-router"
+import { Keyboard, LogOut, type LucideIcon, Moon, Plus, Search, Settings, UserPlus, Users } from "lucide-react"
+import { openOverlay, toggleOverlay } from "./overlay-store"
+
+export type CommandSection = "Navigation" | "General" | "Members"
+export type CommandScope = "global" | "members" | "projects"
+
+export type CommandContext = { members?: { invite(): void }; projects?: { create(): void } }
+
+export type CommandEnv = {
+    navigate: UseNavigateResult<string>
+    workspace?: string
+    toggleTheme(): void
+    signOut?(): void
+}
+
+export type CommandRunContext = CommandEnv & CommandContext
+type CommandRun = Required<CommandRunContext>
+
+export type Command = {
+    id: string
+    title: string
+    section: CommandSection
+    icon: LucideIcon
+    hotkey?: Hotkey
+    scope: CommandScope
+    inOverlay?: true
+    when?(ctx: CommandRunContext): boolean
+    run(ctx: CommandRun): void
+}
+
+const hasWorkspace = (ctx: CommandRunContext) => ctx.workspace !== undefined
+
+const goTo =
+    (to: "/$workspace/settings" | "/$workspace/settings/members") =>
+    ({ navigate, workspace }: CommandRun) =>
+        navigate({ to, params: { workspace } })
+
+export const commands: readonly Command[] = [
+    {
+        id: "go-settings",
+        title: "Go to settings",
+        section: "Navigation",
+        icon: Settings,
+        hotkey: ["G", "S"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/settings"),
+    },
+    {
+        id: "go-members",
+        title: "Go to members",
+        section: "Navigation",
+        icon: Users,
+        hotkey: ["G", "M"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/settings/members"),
+    },
+    {
+        id: "open-command-menu",
+        title: "Open command menu",
+        section: "General",
+        icon: Search,
+        hotkey: "Mod+K",
+        scope: "global",
+        inOverlay: true,
+        run: () => toggleOverlay("command"),
+    },
+    {
+        id: "toggle-theme",
+        title: "Toggle theme",
+        section: "General",
+        icon: Moon,
+        hotkey: "Mod+Shift+L",
+        scope: "global",
+        run: ({ toggleTheme }) => toggleTheme(),
+    },
+    {
+        id: "show-shortcuts",
+        title: "Show keyboard shortcuts",
+        section: "General",
+        icon: Keyboard,
+        hotkey: "?",
+        scope: "global",
+        run: () => openOverlay("shortcuts"),
+    },
+    {
+        id: "sign-out",
+        title: "Sign out",
+        section: "General",
+        icon: LogOut,
+        scope: "global",
+        when: ({ signOut }) => signOut !== undefined,
+        run: ({ signOut }) => signOut(),
+    },
+    {
+        id: "invite-members",
+        title: "Invite members",
+        section: "Members",
+        icon: UserPlus,
+        hotkey: "I",
+        scope: "members",
+        run: ({ members }) => members.invite(),
+    },
+    {
+        id: "new-project",
+        title: "New project",
+        section: "General",
+        icon: Plus,
+        scope: "projects",
+        run: ({ projects }) => projects.create(),
+    },
+]
