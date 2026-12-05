@@ -141,7 +141,7 @@ export function useWorkspaceMembers(slug: string) {
     return {
         members: memberQuery.data,
         invitations: invitationQuery.data,
-        isLoading: list.isPending || memberQuery.isLoading || invitationQuery.isLoading,
+        isLoading: !list.error && (list.isPending || memberQuery.isLoading || invitationQuery.isLoading),
         error: list.error,
         handlers,
     }
