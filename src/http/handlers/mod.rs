@@ -1,6 +1,8 @@
 pub mod config;
+pub mod invitations;
 pub mod live;
 pub mod me;
+pub mod members;
 pub mod password_resets;
 pub mod registrations;
 pub mod sessions;

@@ -4,6 +4,7 @@ use laravel::config::app::Environment;
 use laravel::console::{Console, clap};
 
 use crate::config::auth::{Auth, is_loopback};
+use crate::hub::Hub;
 
 #[derive(clap::Parser)]
 #[command(name = "serve")]
@@ -47,6 +48,10 @@ impl Serve {
         if self.migrate {
             run_migrations().await?;
         }
+
+        // Started outside any request, so the listener does not keep the first socket's request context.
+        app.scope(async || laravel::resolve::<Hub>().await?.start().await)
+            .await?;
 
         app.clone()
             .serve((host.as_str(), port))

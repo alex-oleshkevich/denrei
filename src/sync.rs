@@ -23,7 +23,7 @@ pub struct Change {
     pub action: Action,
 }
 
-/// Call it as the last statement of the transaction, so the workspace row lock is held only until commit.
+/// Call it as the last statement of the transaction. Its UPDATE locks the workspace row until commit, as `lock_workspace` does from the start.
 pub async fn record_change(
     tx: &mut AnyTransaction<'_>,
     workspace_id: Uuid,

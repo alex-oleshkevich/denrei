@@ -4,6 +4,23 @@ export default defineMain({
     framework: "@storybook/react-vite",
     stories: ["../src/**/*.mdx", "../src/**/*.stories.tsx"],
     staticDirs: ["./public"],
+    storySorts: [
+        {
+            order: [
+                "Introduction",
+                "Primitives",
+                ["Overview"],
+                "Layout",
+                ["Overview"],
+                "Components",
+                ["Overview"],
+                "Blocks",
+                ["Overview"],
+                "Pages",
+                ["Overview"],
+            ],
+        },
+    ],
     addons: [
         "@storybook/addon-a11y",
         "@storybook/addon-vitest",

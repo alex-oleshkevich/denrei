@@ -3,6 +3,7 @@ mod common;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use app::actions::members::accept_changes;
 use app::sync::{Action, Change, record_change};
 use common::{CommittedRow, a_committed_workspace, committing, slug_for};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
@@ -183,6 +184,27 @@ async fn owner_in_workspaces(connection: &AnyConnection, url: &str, workspaces: 
     owner
 }
 
+async fn an_invitation(
+    connection: &AnyConnection,
+    url: &str,
+    workspace: &CommittedRow,
+    invited_by: Uuid,
+    email: &str,
+) -> CommittedRow {
+    let invitation_id = uuid();
+    let workspace_id = workspace.id;
+    let token_hash = invitation_id.to_string();
+    db::query!(
+        connection,
+        "INSERT INTO workspace_invitations (id, workspace_id, email, role, token_hash, invited_by, created_at, expires_at) VALUES ({invitation_id}, {workspace_id}, {email}, 'member', {token_hash}, {invited_by}, now(), now() + interval '7 days')"
+    )
+    .statement()
+    .await
+    .expect("an inserted invitation");
+
+    CommittedRow::new(invitation_id, "workspace_invitations", url)
+}
+
 fn a_change(model: &'static str, id: Uuid, action: Action) -> Change {
     Change { model, id, action }
 }
@@ -337,6 +359,86 @@ async fn a_removed_member_socket_closes_with_4403(app: Application) {
         .expect("a commit");
 
     assert_eq!(closed_with(&mut socket).await, Some((FORBIDDEN, "revoked".to_owned())));
+}
+
+// GIVEN workspaces W and V, and an invitation in each
+// WHEN committed changes name a W member, a W invitation, and V's invitation under W
+// THEN the deltas carry the member view and the invitation view, and null for V's invitation
+#[laravel::test(app = app_in_none_mode)]
+async fn member_and_invitation_deltas_carry_their_views(app: Application) {
+    let (connection, url) = committing().await;
+    let (workspace, other) = (
+        a_committed_workspace(&connection, &url).await,
+        a_committed_workspace(&connection, &url).await,
+    );
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace, &other]).await;
+    let (own_invitation, foreign_invitation) = (
+        an_invitation(&connection, &url, &workspace, owner.id, "in@example.com").await,
+        an_invitation(&connection, &url, &other, owner.id, "out@example.com").await,
+    );
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+
+    for (model, id) in [
+        ("workspace_members", owner.id),
+        ("workspace_invitations", own_invitation.id),
+        ("workspace_invitations", foreign_invitation.id),
+    ] {
+        record(&connection, workspace.id, vec![a_change(model, id, Action::Update)]).await;
+    }
+
+    let member = next_json(&mut socket).await["changes"][0]["data"].clone();
+    assert_eq!(member["user_id"], owner.id.to_string());
+    assert_eq!(member["email"], "owner@localhost");
+    assert_eq!(member["role"], "owner");
+    assert_eq!(member["status"], "active");
+    let invitation = next_json(&mut socket).await["changes"][0]["data"].clone();
+    assert_eq!(invitation["invitation_id"], own_invitation.id.to_string());
+    assert_eq!(invitation["email"], "in@example.com");
+    assert!(invitation.get("token_hash").is_none());
+    assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
+}
+
+// GIVEN a socket of workspace W
+// WHEN a committed transaction records the changes of an accepted invitation
+// THEN one delta carries workspace_members I <user_id> and workspace_invitations D <invitation_id> under one sync_id
+#[laravel::test(app = app_in_none_mode)]
+async fn accepting_an_invitation_emits_one_delta_with_both_changes(app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let _owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let (user_id, invitation_id) = (uuid(), uuid());
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+
+    let sync_id = record(&connection, workspace.id, accept_changes(user_id, invitation_id).into()).await;
+
+    let frame = next_json(&mut socket).await;
+    assert_eq!(frame["sync_id"], sync_id);
+    let changes = frame["changes"].as_array().expect("changes");
+    assert_eq!(changes.len(), 2);
+    assert_eq!(
+        (
+            changes[0]["model"].as_str(),
+            changes[0]["id"].as_str(),
+            changes[0]["action"].as_str()
+        ),
+        (Some("workspace_members"), Some(user_id.to_string().as_str()), Some("I"))
+    );
+    assert_eq!(
+        (
+            changes[1]["model"].as_str(),
+            changes[1]["id"].as_str(),
+            changes[1]["action"].as_str()
+        ),
+        (
+            Some("workspace_invitations"),
+            Some(invitation_id.to_string().as_str()),
+            Some("D")
+        )
+    );
 }
 
 // GIVEN a request whose Origin does not match APP_URL

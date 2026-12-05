@@ -63,7 +63,8 @@ Key rules:
 ### 4.1 Workspaces & members — P0
 - A user belongs to many workspaces; switcher + `⌘K → Switch workspace`. URL: `/<workspace-slug>/…`.
 - Roles: `owner`, `admin`, `member`, `guest` (guest = selected projects only).
-- Invite by email (Clerk mode) or by link/token (no-auth mode: local users only, see §5). Members → Invite also offers a shareable **invite link**: one per workspace, with its own role (default Member), Copy link and Reset link (confirm; the old link stops working, no undo).
+- **Add members by exact email**, with a role; there is no list of users to pick from. Every email gets an invitation, with or without an account, so no account is exposed and nobody joins without consent (7 days; resend issues a new link and expiry, revoke ends it; at most 50 invitation emails per user per hour). Accepting needs a signed-in user with the invited email. Owners and admins manage members; nobody changes their own role or status, nobody changes an owner, and `owner` is never granted here. Members are disabled, never deleted. Every active member sees the member list and pending invitations, live.
+- Later: Members → Invite also offers a shareable **invite link**: one per workspace, with its own role (default Member), Copy link and Reset link (confirm; the old link stops working, no undo).
 - Workspace settings: name, slug, members, global labels, agents, integrations, agent guidance, API (one settings section: base URL and docs, personal tokens with scopes/expiry, OAuth applications, who may create keys).
 
 ### 4.2 Projects — P0

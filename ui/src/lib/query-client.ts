@@ -10,10 +10,14 @@ export function setOnSessionEnded(callback: () => void) {
     onSessionEnded = callback
 }
 
+export function notifySessionEnded() {
+    onSessionEnded()
+}
+
 function invalidateMeOnUnauthorized(error: Error) {
     if (error instanceof ApiError && error.status === HTTP_UNAUTHORIZED) {
         void queryClient.invalidateQueries({ queryKey: meQueryKey })
-        onSessionEnded()
+        notifySessionEnded()
     }
 }
 

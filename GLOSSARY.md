@@ -16,6 +16,11 @@ only. A new term goes here before a schema or code uses it.
 : A user in a workspace, with one role. A member who leaves or is removed keeps the record,
   marked as removed.
 
+**Invitation**
+: An offer, sent by email, for someone without an account in the workspace to join it with a
+  role. It expires after 7 days; an admin can resend it (new link, new expiry) or revoke it.
+  Accepting it makes the user a member.
+
 **Role**
 : What a member can do in a workspace: `owner`, `admin`, `member` or `guest`. A guest sees only
   the projects they are given.

@@ -4,7 +4,9 @@ use laravel::prelude::*;
 
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
-use crate::http::handlers::{config, live, me, password_resets, registrations, sessions, spa, workspaces};
+use crate::http::handlers::{
+    config, invitations, live, me, members, password_resets, registrations, sessions, spa, workspaces,
+};
 
 const PASSWORD_RESET_PER_MINUTE: u32 = 5;
 const REGISTER_PER_MINUTE: u32 = 5;
@@ -36,6 +38,8 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 });
         }
 
+        route.get("/invitations/{token}", invitations::show);
+
         // Not behind Authenticate: a Clerk socket proves itself with its first frame.
         route.get("/workspaces/{slug}/ws", live::show);
 
@@ -43,6 +47,15 @@ pub fn routes(route: &mut Router, auth: &Auth) {
             route.get("/me", me::show);
             route.post("/workspaces", workspaces::store);
             route.get("/workspaces/{slug}", workspaces::show);
+            route.get("/workspaces/{slug}/members", members::index);
+            route.post("/workspaces/{slug}/members", members::store);
+            route.patch("/workspaces/{slug}/members/{user_id}", members::update);
+            route.post(
+                "/workspaces/{slug}/invitations/{invitation_id}/resend",
+                invitations::resend,
+            );
+            route.delete("/workspaces/{slug}/invitations/{invitation_id}", invitations::destroy);
+            route.post("/invitations/{token}/accept", invitations::accept);
         });
 
         route.fallback(async || laravel::abort(404));
@@ -50,6 +63,8 @@ pub fn routes(route: &mut Router, auth: &Auth) {
 
     // The link in the reset email; the framework needs the route in every mode.
     route.get("/reset-password/{token}", password_resets::show);
+
+    route.get("/invite/{token}", invitations::page);
 
     // A fallback only handles paths under its group's prefix, so the route above keeps unknown `/api` paths a 404.
     route.fallback(spa::show).without_middleware::<PreventRequestForgery>();

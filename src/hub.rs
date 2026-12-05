@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 
-use crate::models::{Workspace, WorkspaceMember};
+use crate::actions::members::{InvitationView, member_view};
+use crate::models::Workspace;
 
 const WORKSPACE_BUFFER: usize = 256;
 const LISTENER_RETRY: Duration = Duration::from_secs(1);
@@ -185,18 +186,14 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
         "workspaces" if id == workspace_id => Workspace::first_where(Workspace::id.eq(id))
             .await?
             .map(|workspace| json!({ "id": workspace.id, "name": workspace.name, "slug": workspace.slug })),
-        "workspace_members" => WorkspaceMember::query()
-            .filter(WorkspaceMember::workspace_id.eq(workspace_id) & WorkspaceMember::user_id.eq(id))
-            .first()
+        "workspace_members" => member_view(workspace_id, id)
             .await?
-            .map(|member| {
-                json!({
-                    "workspace_id": member.workspace_id,
-                    "user_id": member.user_id,
-                    "role": member.role,
-                    "removed_at": member.removed_at,
-                })
-            }),
+            .map(serde_json::to_value)
+            .transpose()?,
+        "workspace_invitations" => InvitationView::load(workspace_id, id)
+            .await?
+            .map(serde_json::to_value)
+            .transpose()?,
         _ => None,
     })
 }

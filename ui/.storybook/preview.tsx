@@ -3,6 +3,7 @@ import addonDocs from "@storybook/addon-docs"
 import addonThemes, { withThemeFromJSXProvider } from "@storybook/addon-themes"
 import { definePreview } from "@storybook/react-vite"
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+import { ws } from "msw"
 import addonMsw from "msw-storybook-addon"
 import { type FunctionComponent, type ReactNode, useState } from "react"
 import addonPseudoStates from "storybook-addon-pseudo-states"
@@ -32,7 +33,16 @@ function StoryRouter({ Story }: StoryRouterProps) {
     return <RouterProvider router={router} />
 }
 
+const liveSync = ws.link("ws://*/api/workspaces/*/ws")
+
 export default definePreview({
+    beforeEach({ msw }) {
+        msw.use(
+            liveSync.addEventListener("connection", ({ client }) =>
+                client.send(JSON.stringify({ v: 1, type: "hello", sync_id: 0 })),
+            ),
+        )
+    },
     addons: [addonA11y(), addonDocs(), addonThemes(), addonPseudoStates(), addonMsw()],
     decorators: [
         (Story, context) => (
@@ -50,23 +60,6 @@ export default definePreview({
     ],
     parameters: {
         layout: "fullscreen",
-        options: {
-            storySort: {
-                order: [
-                    "Introduction",
-                    "Primitives",
-                    ["Overview"],
-                    "Layout",
-                    ["Overview"],
-                    "Components",
-                    ["Overview"],
-                    "Blocks",
-                    ["Overview"],
-                    "Pages",
-                    ["Overview"],
-                ],
-            },
-        },
         a11y: {
             test: "error",
             // Base UI's focus guards are aria-hidden spans with tabindex=0 by design (they redirect focus).

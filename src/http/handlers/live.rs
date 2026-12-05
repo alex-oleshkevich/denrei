@@ -143,10 +143,7 @@ async fn user_from_auth_frame(socket: &mut WebSocket) -> Result<User, Close> {
 fn revokes(change: &crate::hub::Change, user_id: laravel::str::Uuid) -> bool {
     change.model == "workspace_members"
         && change.id == user_id
-        && change
-            .data
-            .as_ref()
-            .is_none_or(|member| !member["removed_at"].is_null())
+        && change.data.as_ref().is_none_or(|member| member["status"] == "disabled")
 }
 
 async fn send(socket: &mut WebSocket, kind: &str, mut body: Value) -> Result<(), Close> {
