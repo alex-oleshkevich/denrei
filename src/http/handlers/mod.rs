@@ -1,4 +1,5 @@
 pub mod config;
+pub mod live;
 pub mod me;
 pub mod password_resets;
 pub mod registrations;

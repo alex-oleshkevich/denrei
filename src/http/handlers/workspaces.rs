@@ -41,6 +41,7 @@ const RESERVED_SLUGS: &[&str] = &[
     "sign-up",
     "forgot-password",
     "reset-password",
+    "app",
     "api",
     "vendor",
     "up",
@@ -83,7 +84,7 @@ pub async fn store(
 /// Postgres rejects a NUL byte with an error, which would be a 500.
 #[derive(Deserialize)]
 #[serde(try_from = "String")]
-pub struct SlugParam(String);
+pub struct SlugParam(pub(crate) String);
 
 impl TryFrom<String> for SlugParam {
     type Error = &'static str;
@@ -105,18 +106,25 @@ pub async fn show(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
 ) -> laravel::Result<Json<WorkspaceView>> {
-    let workspace = Workspace::first_where(Workspace::slug.eq(slug))
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    let member = WorkspaceMember::query()
-        .filter(
-            WorkspaceMember::workspace_id.eq(workspace.id)
-                & WorkspaceMember::user_id.eq(user.id)
-                & WorkspaceMember::removed_at.is_null(),
-        )
-        .first()
+    let (workspace, member) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
     Ok(Json(WorkspaceView::new(&workspace, &member)))
+}
+
+pub async fn active_membership(slug: &str, user_id: Uuid) -> laravel::Result<Option<(Workspace, WorkspaceMember)>> {
+    let Some(workspace) = Workspace::first_where(Workspace::slug.eq(slug)).await? else {
+        return Ok(None);
+    };
+    let member = WorkspaceMember::query()
+        .filter(
+            WorkspaceMember::workspace_id.eq(workspace.id)
+                & WorkspaceMember::user_id.eq(user_id)
+                & WorkspaceMember::removed_at.is_null(),
+        )
+        .first()
+        .await?;
+
+    Ok(member.map(|member| (workspace, member)))
 }

@@ -1,0 +1,48 @@
+use laravel::db::{self, AnyTransaction};
+use laravel::str::Uuid;
+use serde::Serialize;
+use serde_json::json;
+
+// A change is at most about 100 bytes, so 64 of them stay under the 8000-byte NOTIFY limit.
+const CHANGES_PER_NOTIFICATION: usize = 64;
+
+#[derive(Serialize)]
+pub enum Action {
+    #[serde(rename = "I")]
+    Insert,
+    #[serde(rename = "U")]
+    Update,
+    #[serde(rename = "D")]
+    Delete,
+}
+
+#[derive(Serialize)]
+pub struct Change {
+    pub model: &'static str,
+    pub id: Uuid,
+    pub action: Action,
+}
+
+/// Call it as the last statement of the transaction, so the workspace row lock is held only until commit.
+pub async fn record_change(
+    tx: &mut AnyTransaction<'_>,
+    workspace_id: Uuid,
+    changes: &[Change],
+) -> laravel::Result<i64> {
+    let sync_id = db::query!(
+        tx,
+        "UPDATE workspaces SET last_sync_id = last_sync_id + 1 WHERE id = {workspace_id} RETURNING last_sync_id"
+    )
+    .scalar::<i64>()
+    .await?
+    .ok_or_else(|| laravel::Error::msg("the workspace does not exist"))?;
+
+    for chunk in changes.chunks(CHANGES_PER_NOTIFICATION) {
+        let payload = json!({ "workspace_id": workspace_id, "sync_id": sync_id, "changes": chunk }).to_string();
+        db::query!(tx, "SELECT pg_notify('sync', {payload})")
+            .statement()
+            .await?;
+    }
+
+    Ok(sync_id)
+}

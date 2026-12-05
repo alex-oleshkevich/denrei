@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
-use crate::http::handlers::{config, me, password_resets, registrations, sessions, spa, workspaces};
+use crate::http::handlers::{config, live, me, password_resets, registrations, sessions, spa, workspaces};
 
 const PASSWORD_RESET_PER_MINUTE: u32 = 5;
 const REGISTER_PER_MINUTE: u32 = 5;
@@ -35,6 +35,9 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     route.post("/reset-password", password_resets::update);
                 });
         }
+
+        // Not behind Authenticate: a Clerk socket proves itself with its first frame.
+        route.get("/workspaces/{slug}/ws", live::show);
 
         route.middleware(Authenticate::via::<AppGuard>()).group(|route| {
             route.get("/me", me::show);

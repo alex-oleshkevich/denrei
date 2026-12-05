@@ -1,0 +1,206 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use laravel::config::database::Source;
+use laravel::container::singleton;
+use laravel::db;
+use laravel::db::sqlx::postgres::{PgConnectOptions, PgListener, PgPoolOptions};
+use laravel::str::Uuid;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::OnceCell;
+use tokio::sync::broadcast::{self, Receiver, Sender};
+
+use crate::models::{Workspace, WorkspaceMember};
+
+const WORKSPACE_BUFFER: usize = 256;
+const LISTENER_RETRY: Duration = Duration::from_secs(1);
+pub const SOCKETS_PER_USER: usize = 20;
+
+#[derive(Serialize, Deserialize)]
+pub struct Change {
+    pub model: String,
+    pub id: Uuid,
+    pub action: String,
+    #[serde(default)]
+    pub data: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct Notification {
+    workspace_id: Uuid,
+    sync_id: i64,
+    changes: Vec<Change>,
+}
+
+pub enum Event {
+    Delta { sync_id: i64, changes: Vec<Change> },
+    Resync(&'static str),
+}
+
+#[derive(Default)]
+struct Registry {
+    listening: OnceCell<()>,
+    channels: Mutex<HashMap<Uuid, Sender<Arc<Event>>>>,
+    sockets: Mutex<HashMap<Uuid, usize>>,
+}
+
+#[derive(Clone)]
+pub struct Hub(Arc<Registry>);
+
+/// Holds one of the user's socket slots and the workspace's broadcast receiver until dropped.
+pub struct Subscription {
+    hub: Hub,
+    workspace_id: Uuid,
+    user_id: Uuid,
+    pub events: Receiver<Arc<Event>>,
+}
+
+#[singleton]
+async fn hub() -> laravel::Result<Hub> {
+    Ok(Hub(Arc::default()))
+}
+
+async fn listen(hub: Hub, mut listener: PgListener) {
+    loop {
+        match listener.try_recv().await {
+            Ok(Some(notification)) => {
+                if let Err(error) = hub.publish(notification.payload()).await {
+                    tracing::error!(%error, "could not publish a sync notification");
+                }
+            }
+            Ok(None) => hub.resync_everyone("reconnected"),
+            Err(error) => {
+                tracing::error!(%error, "the sync listener failed");
+                tokio::time::sleep(LISTENER_RETRY).await;
+            }
+        }
+    }
+}
+
+impl Hub {
+    pub async fn start(&self) -> laravel::Result<()> {
+        self.0
+            .listening
+            .get_or_try_init(|| async {
+                let mut listener = PgListener::connect_with(&direct_pool().await?).await?;
+                listener.listen("sync").await?;
+                laravel::task::spawn(listen(self.clone(), listener));
+
+                Ok(())
+            })
+            .await
+            .copied()
+    }
+
+    pub fn join(&self, workspace_id: Uuid, user_id: Uuid) -> Option<Subscription> {
+        let mut sockets = lock(&self.0.sockets);
+        let open = sockets.entry(user_id).or_default();
+        if *open >= SOCKETS_PER_USER {
+            return None;
+        }
+        *open += 1;
+
+        let events = lock(&self.0.channels)
+            .entry(workspace_id)
+            .or_insert_with(|| broadcast::channel(WORKSPACE_BUFFER).0)
+            .subscribe();
+
+        Some(Subscription {
+            hub: self.clone(),
+            workspace_id,
+            user_id,
+            events,
+        })
+    }
+
+    fn resync_everyone(&self, reason: &'static str) {
+        for channel in lock(&self.0.channels).values() {
+            let _ = channel.send(Arc::new(Event::Resync(reason)));
+        }
+    }
+
+    async fn publish(&self, payload: &str) -> laravel::Result<()> {
+        let Notification {
+            workspace_id,
+            sync_id,
+            mut changes,
+        } = serde_json::from_str(payload)?;
+        let Some(channel) = lock(&self.0.channels).get(&workspace_id).cloned() else {
+            return Ok(());
+        };
+
+        for change in &mut changes {
+            change.data = match change.action.as_str() {
+                "D" => None,
+                _ => load(&change.model, change.id, workspace_id).await?,
+            };
+        }
+        let _ = channel.send(Arc::new(Event::Delta { sync_id, changes }));
+
+        Ok(())
+    }
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        {
+            let mut channels = lock(&self.hub.0.channels);
+            // Our own receiver is still alive here. `join` takes `sockets` before `channels`, so never hold both here.
+            if channels
+                .get(&self.workspace_id)
+                .is_some_and(|channel| channel.receiver_count() <= 1)
+            {
+                channels.remove(&self.workspace_id);
+            }
+        }
+
+        let mut sockets = lock(&self.hub.0.sockets);
+        if let Some(open) = sockets.get_mut(&self.user_id) {
+            *open -= 1;
+            if *open == 0 {
+                sockets.remove(&self.user_id);
+            }
+        }
+    }
+}
+
+/// LISTEN needs a connection of its own, not one from the app's pool. Naming the current database keeps a test's database copy.
+async fn direct_pool() -> laravel::Result<laravel::db::sqlx::PgPool> {
+    let Source::Url(url) = db::default_connection()?.configuration().source.clone() else {
+        return Err(laravel::Error::msg("live sync needs a database URL"));
+    };
+    let database = db::query!("SELECT current_database()")
+        .scalar::<String>()
+        .await?
+        .ok_or_else(|| laravel::Error::msg("the database has no name"))?;
+    let options = url.parse::<PgConnectOptions>()?.database(&database);
+
+    Ok(PgPoolOptions::new().max_connections(1).connect_with(options).await?)
+}
+
+async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Option<Value>> {
+    Ok(match model {
+        "workspaces" if id == workspace_id => Workspace::first_where(Workspace::id.eq(id))
+            .await?
+            .map(|workspace| json!({ "id": workspace.id, "name": workspace.name, "slug": workspace.slug })),
+        "workspace_members" => WorkspaceMember::query()
+            .filter(WorkspaceMember::workspace_id.eq(workspace_id) & WorkspaceMember::user_id.eq(id))
+            .first()
+            .await?
+            .map(|member| {
+                json!({
+                    "workspace_id": member.workspace_id,
+                    "user_id": member.user_id,
+                    "role": member.role,
+                    "removed_at": member.removed_at,
+                })
+            }),
+        _ => None,
+    })
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
