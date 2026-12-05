@@ -1,4 +1,5 @@
 import { SignIn, SignUp } from "@clerk/react"
+import { FieldError } from "@/components/ui/field"
 
 // Clerk accepts CSS variables as values, so the prebuilt forms follow our theme, light or dark, as it switches.
 const appearance = {
@@ -19,11 +20,17 @@ const appearance = {
 }
 
 // Hash routing keeps Clerk's multi-step screens (factor, verify) inside our one /sign-in route.
-// Both land on `/`, which sends the user to their workspace or to the name step.
-export function ClerkSignIn() {
+type ClerkSignInProps = {
+    refusal?: string
+}
+
+export function ClerkSignIn({ refusal }: ClerkSignInProps) {
     return (
         <div className="grid min-h-svh place-items-center bg-frame p-card">
-            <SignIn appearance={appearance} routing="hash" signUpUrl="/sign-up" forceRedirectUrl="/" />
+            <div className="flex flex-col items-center gap-3">
+                {refusal && <FieldError>{refusal}</FieldError>}
+                <SignIn appearance={appearance} routing="hash" signUpUrl="/sign-up" forceRedirectUrl="/" />
+            </div>
         </div>
     )
 }

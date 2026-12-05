@@ -4,9 +4,8 @@ import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
-/** The /reset-password/$token route, outside the workspace shell. */
 const meta = preview.meta({
-    title: "Pages/Auth/ResetPassword",
+    title: "Screens/Auth/Reset password",
     parameters: screen,
     render: () => (
         <AppAt to={Route.to} params={{ token: "sample-token" }} search={{ email: sampleUser.email }} user={null} />

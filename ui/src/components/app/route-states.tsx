@@ -1,6 +1,3 @@
-// Route-level fallbacks (pure): not found and render error, styled like Linear's empty panes (one large outlined
-// glyph, one muted line, then actions). Inside the app shell they fill the content panel; outside it (`fullScreen`)
-// they cover the window on bg-frame. Links arrive as `render` elements.
 import { useRender } from "@base-ui/react/use-render"
 import { ChevronRight, FileQuestionMark, Inbox, RotateCw, TriangleAlert } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
@@ -36,7 +33,6 @@ function RouteStateFrame({ fullScreen, glyph, line, actions, children }: RouteSt
 
 type HomeLinkProps = { home: ReactElement; variant?: "default" | "ghost" }
 
-/** `home` is the router link; it takes the button look, and stays a link for assistive tech. */
 function HomeLink({ home, variant }: HomeLinkProps) {
     return useRender({
         render: home,
@@ -52,13 +48,10 @@ function HomeLink({ home, variant }: HomeLinkProps) {
 }
 
 type NotFoundStateProps = {
-    /** Outside the app shell: cover the window instead of the content panel. */
     fullScreen?: boolean
-    /** Link element to the inbox, e.g. `<Link to="/$workspace/inbox" params={…} />`. */
     home: ReactElement
 }
 
-/** "Page not found" for unknown URLs. */
 export function NotFoundState({ fullScreen, home }: NotFoundStateProps) {
     return (
         <RouteStateFrame
@@ -72,14 +65,11 @@ export function NotFoundState({ fullScreen, home }: NotFoundStateProps) {
 
 type ErrorStateProps = {
     fullScreen?: boolean
-    /** Error message shown in the collapsible details block. */
     message: string
     onReload: () => void
-    /** Link element to the inbox. */
     home: ReactElement
 }
 
-/** "Something went wrong" for errors thrown while loading or rendering a route. */
 export function ErrorState({ fullScreen, message, onReload, home }: ErrorStateProps) {
     return (
         <RouteStateFrame

@@ -1,9 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { redirect } from "@tanstack/react-router"
+import { ApiError } from "@/lib/api"
 import type { AuthAdapter } from "./adapter"
-import { type AppConfig, type CurrentUser, configQuery, meQuery } from "./queries"
+import { type AppConfig, type CurrentUser, configQuery, meQuery, meQueryKey } from "./queries"
 
-/** What the guards need from the router context. */
 export type GuardContext = { queryClient: QueryClient; auth: AuthAdapter }
 
 /** A `?redirect=` value is only followed when it is a path on this site; anything else could send users away. */
@@ -16,16 +16,44 @@ export function safeRedirect(value: unknown): string | undefined {
     return url.pathname.startsWith("//") ? undefined : url.pathname + url.search + url.hash
 }
 
-/** Where `/` goes: the user's first workspace, or the name step when the account has none. */
 export function homeRedirect(user: CurrentUser) {
     const first = user.workspaces[0]
     return first ? redirect({ to: "/$workspace", params: { workspace: first.slug } }) : redirect({ to: "/new" })
 }
 
-/** The cached /api/me while it is fresh; once stale (or invalidated by a 401), the server is asked again. */
-const currentUser = ({ queryClient, auth }: GuardContext) => queryClient.fetchQuery(meQuery(auth.getToken))
+const HTTP_FORBIDDEN = 403
 
-/** For a page that needs a session: without one, go to sign-in and come back afterwards (`/` needs no way back). */
+/** Why the server refused a session, as the `?refused=` code of /sign-in; the code, not text, so a link cannot write the message. */
+export type RefusalReason = "closed" | "rejected"
+
+export const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
+    closed: "Sign-up is closed.",
+    rejected: "The server did not accept your session. Sign in again.",
+}
+
+/** Ending a refused session once and caching "no user" stops /api/me and /sign-in from sending the user back and forth. */
+async function refuse({ queryClient, auth }: GuardContext, reason: RefusalReason): Promise<never> {
+    // The session may already be gone; sign-in is the destination either way.
+    await auth.signOut().catch(() => undefined)
+    queryClient.setQueryData(meQueryKey, null)
+    throw redirect({ to: "/sign-in", search: { refused: reason } })
+}
+
+async function currentUser(context: GuardContext): Promise<CurrentUser | null> {
+    const { queryClient, auth } = context
+    try {
+        const cachedAt = queryClient.getQueryState(meQueryKey)?.dataUpdatedAt
+        const user = await queryClient.fetchQuery(meQuery(auth.getToken))
+        // A 401 to a request that carried a token is a refused session; the "no user" that `refuse` caches must not be judged again.
+        const asked = queryClient.getQueryState(meQueryKey)?.dataUpdatedAt !== cachedAt
+        if (!user && asked && (await auth.getToken())) return await refuse(context, "rejected")
+        return user
+    } catch (error) {
+        if (error instanceof ApiError && error.status === HTTP_FORBIDDEN) return await refuse(context, "closed")
+        throw error
+    }
+}
+
 export async function requireUser(context: GuardContext, href: string): Promise<CurrentUser> {
     const user = await currentUser(context)
     if (!user) {
@@ -35,7 +63,6 @@ export async function requireUser(context: GuardContext, href: string): Promise<
     return user
 }
 
-/** For sign-in, sign-up and the password pages: none mode has no such pages and a signed-in user has no need. */
 export async function requireGuest(context: GuardContext, config: AppConfig) {
     if (config.auth_mode === "none") throw redirect({ to: "/" })
     if (await currentUser(context)) throw redirect({ to: "/" })

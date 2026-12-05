@@ -6,6 +6,7 @@ import { WorkspaceNameScreen } from "./WorkspaceNameScreen"
 
 const meta = preview.meta({
     component: WorkspaceNameScreen,
+    title: "Views/Auth/Workspace name",
     args: { defaultName: "Alex's workspace", onSubmit: fn(async () => undefined) },
 })
 
@@ -15,7 +16,6 @@ export const Default = meta.story({
     },
 })
 
-/** The slug follows the name until the user edits the slug; after that the name leaves it alone. */
 export const SlugFollowsName = meta.story({
     play: async ({ canvas, userEvent }) => {
         const name = canvas.getByLabelText("Workspace name")
@@ -43,7 +43,6 @@ export const SlugTaken = meta.story({
     },
 })
 
-/** Submitting answers with the server's field errors within one 120 Hz frame. */
 export const PerfSubmitWithErrors = meta.story({
     tags: ["perf", "!dev"],
     args: {
@@ -59,7 +58,6 @@ export const PerfSubmitWithErrors = meta.story({
     },
 })
 
-/** A keystroke in the name also rewrites the slug, and both show within one 120 Hz frame. */
 export const PerfNameToSlug = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {

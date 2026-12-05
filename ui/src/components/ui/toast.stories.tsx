@@ -19,6 +19,7 @@ function ShowToast({ label, ...options }: ShowToastProps) {
 const onUndo = fn()
 
 const meta = preview.meta({
+    title: "Components/Primitives/Toast",
     component: ShowToast,
     args: { label: "Show toast", title: "Issue created", description: "DEN-151 Crash when saving a draft", timeout: 0 },
     decorators: [

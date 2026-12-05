@@ -5,7 +5,7 @@ import { ResetPasswordScreen } from "@/features/auth"
 
 const MAX_EMAIL_LENGTH = 254
 
-// The link in the email: /reset-password/<token>?email=<email>. Both come from outside, so the email is capped.
+// Both come from outside, so the email is capped.
 export const Route = createFileRoute("/reset-password/$token")({
     validateSearch: (search): { email: string } => ({
         email: typeof search.email === "string" ? search.email.slice(0, MAX_EMAIL_LENGTH) : "",

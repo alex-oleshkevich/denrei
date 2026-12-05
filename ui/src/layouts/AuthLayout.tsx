@@ -8,7 +8,6 @@ type AuthLayoutProps = {
     footer?: ReactNode
 }
 
-/** Pages outside the workspace (sign-in, sign-up, password reset, naming the workspace): one centered narrow card. */
 export function AuthLayout({ title, description, children, footer }: AuthLayoutProps) {
     return (
         <div className="grid min-h-svh place-items-center bg-frame px-4 py-12">

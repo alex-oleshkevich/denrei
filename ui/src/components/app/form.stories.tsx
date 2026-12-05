@@ -22,7 +22,7 @@ function DemoForm({ submit }: DemoFormProps) {
     )
 }
 
-const meta = preview.meta({ component: DemoForm, args: { submit: fn(async () => undefined) } })
+const meta = preview.meta({ component: DemoForm, title: "Components/Forms/Form", args: { submit: fn(async () => undefined) } })
 
 export const Default = meta.story()
 
@@ -41,7 +41,6 @@ export const FieldError422 = meta.story({
     },
 })
 
-/** A server message on one field must not block a resubmit after the user fixes a different field. */
 export const ResubmitAfterFieldError = meta.story({
     name: "Resubmit after a server error",
     play: async ({ args, canvas, userEvent }) => {
@@ -76,7 +75,6 @@ export const NetworkFailure = meta.story({
     },
 })
 
-/** A keystroke shows within one 120 Hz frame. */
 export const PerfTyping = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {
@@ -86,14 +84,12 @@ export const PerfTyping = meta.story({
     },
 })
 
-/** Renders after mount, per part of the form, counted by React's `<Profiler>`. */
 const commits: Record<string, number> = {}
 
 const countCommit: ProfilerOnRenderCallback = (id) => {
     commits[id] = (commits[id] ?? 0) + 1
 }
 
-/** Renders when the form component does: its children are new elements every time. */
 function ShellProbe() {
     return null
 }
@@ -126,7 +122,6 @@ function ProfiledForm() {
 
 const KEYSTROKES = "hello, world"
 
-/** Typing into one field re-renders that field only: not its sibling, the submit button or the form around them. */
 export const RenderCountWhileTyping = meta.story({
     render: () => <ProfiledForm />,
     play: async ({ canvas, userEvent }) => {

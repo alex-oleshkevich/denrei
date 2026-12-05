@@ -25,7 +25,8 @@ line earns its place; the best code is the code not written.
   shared place when both copies sit in files the task already touches; otherwise file a bead.
   UI layers depend downward only (`docs/ui/components/porting.md`).
 - **A reusable component library.** `components/ui` and `components/app` are a library other
-  apps reuse as a workspace package by path: no Denrei domain words, data, API calls or routes;
+  apps reuse by path, as `packages/kit` in the root pnpm workspace beside the app in `ui/`: no
+  Denrei domain words, data, API calls or routes;
   no import from the app; props in, markup out; tokens
   only. Every library component has a story for each state. A feature needing a variant extends
   the library component, never forks it. Plan every UI task library first: port or extend the
@@ -74,10 +75,12 @@ them into `.apm/skills/`, then `just install-skills`.
 - **Every in-house component's props are typed**: a named `<Component>Props` type, no `any`, no
   untyped spread. Components installed from a registry (shadcn and the others in `docs/ui/components/`)
   keep their upstream typing.
-- **Every page and every dialog has a Storybook story with sample data.** A route page gets
-  `<feature>/<Screen>.page.stories.tsx`, titled `Pages/<Area>/<Screen>` and mounted with the helpers in
-  `ui/src/test/screen-story.tsx`. A dialog gets a story in its folder that shows it open. `stories-coverage.test.ts`
-  fails when either is missing.
+- **Every component, view, dialog and screen has a Storybook story with sample data**, under one of
+  four roots: `Components/<Primitives|Forms|Data display|Overlays|Feedback|Layout>/<Name>` (the
+  library), `Views/<Area>/<Name>` (props-driven blocks a screen is built from), `Dialogs/<Area>/<Name>`
+  (shown open) and `Screens/<Area>/<Name>` (a route in `<feature>/<Screen>.page.stories.tsx`, mounted
+  with `ui/src/test/screen-story.tsx`). Build views first, then attach them to screens.
+  `stories-coverage.test.ts` fails on a missing story or a title outside the four roots.
 - US STE English. Descriptive names; ids are `<entity>_id`.
 - Do not commit or push unless the user asks.
 - Search in this order and stop at the first hit: this repo, the standard library and existing dependencies, a popular maintained library, then new code.

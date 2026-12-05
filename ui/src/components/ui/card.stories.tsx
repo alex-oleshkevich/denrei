@@ -2,7 +2,7 @@ import preview from "../../../.storybook/preview"
 import { Button } from "./button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./card"
 
-const meta = preview.meta({ component: Card })
+const meta = preview.meta({ component: Card, title: "Components/Primitives/Card" })
 
 export const Default = meta.story({
     render: () => (

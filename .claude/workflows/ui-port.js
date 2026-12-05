@@ -108,7 +108,8 @@ const port = (c) =>
   agent(
     `Port ${c.prototype_file} (prototype ${PROTOTYPE}) to ${c.target_file} for the feature "${args.feature}".
 ${RULES}
-Write a story file beside it with realistic sample data covering every state (empty, loading, error,
+Write a story file beside it with an explicit title under Components/<Primitives|Forms|Data display|Overlays|Feedback|Layout>/, Views/<Area>/,
+Dialogs/<Area>/ or Screens/<Area>/ (AGENTS.md), and realistic sample data covering every state (empty, loading, error,
 long content, light and dark). ${c.interactive ? 'It is interactive: add a Perf story tagged ["perf", "!dev"] using ui/src/test/perf.ts.' : ''}
 Create only your own files; put sample data in your story file. Notes: ${c.notes}
 Return: files written, and anything you could not port.`,

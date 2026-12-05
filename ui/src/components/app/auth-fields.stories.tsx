@@ -3,9 +3,9 @@ import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@/test/perf"
 import preview from "../../../.storybook/preview"
 import { TextField } from "./auth-fields"
 
-/** Label, input, hint or error, wired with ids for assistive tech. */
 const meta = preview.meta({
     component: TextField,
+    title: "Components/Forms/Auth fields",
     args: { label: "Email" },
     decorators: [
         (Story) => (
@@ -26,7 +26,6 @@ export const WithError = meta.story({ args: { label: "Display name", error: "Nam
 
 export const Disabled = meta.story({ args: { label: "Disabled", defaultValue: "locked", disabled: true } })
 
-/** A keystroke shows within one 120 Hz frame. */
 export const PerfTyping = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {

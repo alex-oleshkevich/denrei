@@ -4,12 +4,10 @@ import { AuthLayout } from "@/layouts/AuthLayout"
 import { sanitizeSlug, slugify } from "@/lib/slug"
 
 type WorkspaceNameScreenProps = {
-    /** Prefilled from the user's name. */
     defaultName: string
     onSubmit: (values: { name: string; slug: string }) => Promise<unknown>
 }
 
-/** Every new account names its workspace; the URL slug follows the name until the user edits the slug. */
 export function WorkspaceNameScreen({ defaultName, onSubmit }: WorkspaceNameScreenProps) {
     const form = useApiForm({ defaultValues: { name: defaultName, slug: slugify(defaultName) }, submit: onSubmit })
     const slugEdited = useRef(false)

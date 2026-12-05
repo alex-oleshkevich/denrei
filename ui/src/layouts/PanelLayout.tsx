@@ -3,12 +3,6 @@ import { SidebarToggle } from "./shell-drawer"
 
 type PanelLayoutProps = { header: ReactNode; children: ReactNode }
 
-/**
- * Content of the inset panel: a fixed header, then the body. Below `lg` the header gets a `SidebarToggle` (drawer
- * button). The area under the header is the `@container/panel` every responsive primitive queries. Children that
- * virtualize or scroll on their own render a `min-h-0 flex-1 overflow-auto` element; the body never grows past the
- * panel.
- */
 export function PanelLayout({ header, children }: PanelLayoutProps) {
     return (
         <div className="@container/panel flex min-h-0 flex-1 flex-col">

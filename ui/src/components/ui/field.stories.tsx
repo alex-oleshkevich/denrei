@@ -4,7 +4,7 @@ import { Button } from "./button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "./field"
 import { Input } from "./input"
 
-const meta = preview.meta({ component: Field })
+const meta = preview.meta({ component: Field, title: "Components/Primitives/Field" })
 
 export const SignInForm = meta.story({
     render: () => (

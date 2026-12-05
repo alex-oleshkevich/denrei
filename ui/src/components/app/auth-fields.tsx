@@ -4,14 +4,11 @@ import { cn } from "@/lib/utils"
 
 export type TextFieldProps = Omit<ComponentProps<"input">, "id"> & {
     label: ReactNode
-    /** Muted line under the input; replaced by `error` when set. */
     hint?: ReactNode
     error?: ReactNode
-    /** Fixed text before the input, e.g. `denrei.app/`. */
     prefix?: ReactNode
 }
 
-/** Label + input + hint/error, wired with ids for assistive tech. */
 export function TextField({ label, hint, error, prefix, ...props }: TextFieldProps) {
     const id = useId()
     const noteId = `${id}-note`

@@ -4,7 +4,7 @@ import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../../.storybook/preview"
 import { ForgotPasswordScreen } from "./ForgotPasswordScreen"
 
-const meta = preview.meta({ component: ForgotPasswordScreen, args: { onSubmit: fn(async () => undefined) } })
+const meta = preview.meta({ component: ForgotPasswordScreen, title: "Views/Auth/Forgot password", args: { onSubmit: fn(async () => undefined) } })
 
 export const Default = meta.story()
 
@@ -17,7 +17,6 @@ export const Sent = meta.story({
     },
 })
 
-/** Submitting answers with the server's field errors within one 120 Hz frame. */
 export const PerfSubmitWithErrors = meta.story({
     tags: ["perf", "!dev"],
     args: {

@@ -4,14 +4,11 @@ import { Button } from "@/components/ui/button"
 import { api, type TokenGetter } from "@/lib/api"
 import { configQuery } from "./queries"
 
-/** How the SPA proves who is signed in and ends the session (docs/spec/auth-modes.md §5). */
 export type AuthAdapter = {
-    /** The bearer token for the API; `null` when the session cookie is the proof. */
     getToken: TokenGetter
     signOut: () => Promise<void>
 }
 
-/** None and password modes: the server's session cookie is the proof. None mode shows no sign-out. */
 export const sessionAdapter: AuthAdapter = {
     getToken: async () => null,
     signOut: () => api<void>("POST", "/api/logout"),
@@ -26,7 +23,6 @@ export function useAuthAdapter(): AuthAdapter {
 // Clerk's SDK is large: it loads only when the server runs in clerk mode.
 const ClerkAuth = lazy(() => import("./clerk-auth"))
 
-/** Reads /api/config, then provides the mode's adapter; nothing renders until the mode is known. */
 export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: config, isError, refetch } = useQuery(configQuery)
 

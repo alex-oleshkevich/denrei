@@ -16,9 +16,9 @@ const body = (
     </PanelLayout>
 )
 
-/** Workspace shell: collapsible sidebar plus the inset `bg-panel` content. */
 const meta = preview.meta({
     component: AppShell,
+    title: "Views/Shell/App shell",
     args: {
         workspace: { name: "Acme Studio", slug: "acme" },
         workspaces: [
@@ -36,7 +36,6 @@ export const Default = meta.story()
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
-/** The collapse button swaps the sidebar for a 40px rail with an expand button. */
 export const Collapsed = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Collapse sidebar" }))
@@ -44,7 +43,6 @@ export const Collapsed = meta.story({
     },
 })
 
-/** The bare window chrome (`AppFrame`) with arbitrary navigation content. */
 export const Frame = meta.story({
     render: () => (
         <AppFrame
@@ -60,7 +58,6 @@ export const Frame = meta.story({
     ),
 })
 
-/** Below `lg` the sidebar is a drawer: the header's menu button opens it. */
 export const Mobile = meta.story({
     globals: { viewport: { value: "mobile1", isRotated: false } },
     play: async ({ canvas, userEvent }) => {
@@ -70,7 +67,6 @@ export const Mobile = meta.story({
     },
 })
 
-/** The drawer opens within one 120 Hz frame. */
 export const PerfDrawerOpen = meta.story({
     tags: ["perf", "!dev"],
     globals: { viewport: { value: "mobile1", isRotated: false } },

@@ -12,9 +12,9 @@ const page = (
     </SettingsPage>
 )
 
-/** Settings shell: its own navigation instead of the app sidebar, on the settings panel surface. */
 const meta = preview.meta({
     component: SettingsLayout,
+    title: "Views/Shell/Settings layout",
     args: { workspace: "acme", children: page },
     parameters: { bare: true, docs: { story: { inline: false, iframeHeight: 600 } } },
 })
@@ -23,7 +23,6 @@ export const Default = meta.story()
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
-/** Choosing a settings page shows it within one 120 Hz frame; the real route tree, so the page's chunk loads too. */
 export const PerfNavClick = meta.story({
     tags: ["perf", "!dev"],
     render: () => <AppAt to="/$workspace/settings/profile" params={{ workspace: "acme" }} user={sampleUser} />,

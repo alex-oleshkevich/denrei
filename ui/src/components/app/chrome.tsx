@@ -2,7 +2,6 @@ import { memo, type ReactNode } from "react"
 
 type EmptyStateProps = { icon: ReactNode; title: ReactNode; description?: ReactNode }
 
-/** Centered calm empty state. */
 export const EmptyState = memo(function EmptyState({ icon, title, description }: EmptyStateProps) {
     return (
         <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 py-16 text-center">
@@ -17,7 +16,6 @@ export const EmptyState = memo(function EmptyState({ icon, title, description }:
 
 type ViewHeaderProps = { title: ReactNode }
 
-/** Top bar of a view: the title left. */
 export const ViewHeader = memo(function ViewHeader({ title }: ViewHeaderProps) {
     return (
         <header className="flex h-header shrink-0 items-center gap-2 px-4">

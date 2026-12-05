@@ -4,6 +4,7 @@ import { EmptyState, ViewHeader } from "./chrome"
 
 const meta = preview.meta({
     component: EmptyState,
+    title: "Components/Layout/Chrome",
     args: {
         icon: <Inbox />,
         title: "Nothing here yet",
@@ -13,7 +14,6 @@ const meta = preview.meta({
 
 export const Empty = meta.story()
 
-/** The top bar of a view over its content. */
 export const Header = meta.story({
     render: (args) => (
         <div className="flex h-[400px] flex-col">

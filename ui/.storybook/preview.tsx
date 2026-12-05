@@ -7,10 +7,9 @@ import { type ThemeMode, ThemeProvider, useTheme } from "../src/theme"
 
 type ThemeSyncProps = { mode: ThemeMode }
 
-/** Keeps the app's theme in step with the toolbar's `theme` global. */
 function ThemeSync({ mode }: ThemeSyncProps) {
     const { setTheme } = useTheme()
-    // An effect event, so choosing a theme inside a story is not reverted: only the toolbar's `mode` re-syncs.
+    // An effect event, so choosing a theme inside a story is not reverted.
     const syncTheme = useEffectEvent((next: ThemeMode) => setTheme(next))
     useLayoutEffect(() => syncTheme(mode), [mode])
     return null
@@ -18,7 +17,6 @@ function ThemeSync({ mode }: ThemeSyncProps) {
 
 type StoryRouterProps = { Story: FunctionComponent }
 
-/** Components that render router `Link`s need a router above them: a memory router whose one route is the story. */
 function StoryRouter({ Story }: StoryRouterProps) {
     const [router] = useState(() =>
         createRouter({
@@ -47,8 +45,6 @@ export default definePreview({
     },
     initialGlobals: { theme: "light" },
     decorators: [
-        // Stories render on the app's content panel, which is the container components query (`@container/panel`); a
-        // story with `parameters: { bare: true }` (the shells) gets no inset.
         (Story, context) => (
             <ThemeProvider defaultTheme={context.globals.theme === "dark" ? "dark" : "light"}>
                 <ThemeSync mode={context.globals.theme === "dark" ? "dark" : "light"} />
@@ -62,8 +58,18 @@ export default definePreview({
     ],
     parameters: {
         layout: "fullscreen",
+        options: {
+            storySort: {
+                order: [
+                    "Components",
+                    ["Primitives", "Forms", "Data display", "Overlays", "Feedback", "Layout"],
+                    "Views",
+                    "Dialogs",
+                    "Screens",
+                ],
+            },
+        },
         a11y: {
-            // An accessibility violation fails the story's test, not just the panel.
             test: "error",
             // Base UI's focus guards are aria-hidden spans with tabindex=0 by design (they redirect focus).
             context: { exclude: ["[data-base-ui-focus-guard]"] },

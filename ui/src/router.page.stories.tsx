@@ -4,10 +4,8 @@ import { sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../.storybook/preview"
 
-/** The router's fallbacks: an unknown URL and a page whose guard fails. */
-const meta = preview.meta({ title: "Pages/Routes/States", parameters: screen })
+const meta = preview.meta({ title: "Screens/Routes/States", parameters: screen })
 
-/** Inside a workspace the sidebar stays and the panel says the page is missing. */
 export const NotFoundInShell = meta.story({
     render: () => <AppAt to="/acme/missing" user={sampleUser} />,
     play: async (context) => {
@@ -23,7 +21,6 @@ export const NotFoundInShellMobile = meta.story({
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
-/** Outside a workspace the message covers the window. */
 export const NotFound = meta.story({
     render: () => <AppAt to="/sign-in/missing" user={null} />,
     play: async ({ canvas }) => {
@@ -31,7 +28,6 @@ export const NotFound = meta.story({
     },
 })
 
-/** The server answered something the page cannot read (a workspace without a name), so the shell fails to render. */
 const malformedUser = { ...sampleUser, workspaces: [{ ...sampleWorkspaces[0], name: null }] } as unknown as CurrentUser
 
 export const ServerError = meta.story({

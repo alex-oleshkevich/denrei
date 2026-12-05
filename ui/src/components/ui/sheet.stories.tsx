@@ -14,6 +14,7 @@ import {
 
 const meta = preview.meta({
     component: SheetContent,
+    title: "Components/Primitives/Sheet",
     args: { side: "right" },
     render: (args) => (
         <Sheet>

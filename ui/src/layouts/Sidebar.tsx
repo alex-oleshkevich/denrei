@@ -32,13 +32,10 @@ type WorkspaceSummary = { name: string; slug: string }
 
 export type SidebarProps = {
     workspace: WorkspaceSummary
-    /** Every workspace the user belongs to, for the switcher. */
     workspaces: readonly WorkspaceSummary[]
     user: { name: string }
-    /** Absent in none mode, where there is no session to end. */
     onSignOut?: () => void
     onCollapse?: () => void
-    /** Full-width inside the shell drawer (no collapse button) instead of the 228px docked column. */
     drawer?: boolean
 }
 
@@ -85,7 +82,7 @@ type WorkspaceMenuProps = Pick<SidebarProps, "workspace" | "workspaces" | "onSig
 function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps) {
     const navigate = useNavigate()
     return (
-        <DropdownMenu modal={false}>
+        <DropdownMenu>
             <DropdownMenuTrigger
                 render={
                     <button
@@ -155,7 +152,7 @@ function SidebarFooter({ workspace, user, onSignOut, onCollapse }: SidebarFooter
     const toggleTheme = () => setTheme(resolvedTheme === "dark" ? "light" : "dark")
     return (
         <div className="mt-2 flex items-center gap-0.5 pl-1">
-            <DropdownMenu modal={false}>
+            <DropdownMenu>
                 <DropdownMenuTrigger
                     render={
                         <button

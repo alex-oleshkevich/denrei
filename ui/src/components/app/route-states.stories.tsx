@@ -4,8 +4,7 @@ import { ErrorState, NotFoundState } from "./route-states"
 
 const home = <a href="#inbox">Go to inbox</a>
 
-/** Route-level fallbacks: "Page not found" and "Something went wrong", inside the panel or covering the window. */
-const meta = preview.meta({ component: NotFoundState, args: { fullScreen: false, home } })
+const meta = preview.meta({ component: NotFoundState, title: "Components/Feedback/Route states", args: { fullScreen: false, home } })
 
 export const NotFound = meta.story({
     play: async ({ canvas }) => {
@@ -14,13 +13,11 @@ export const NotFound = meta.story({
     },
 })
 
-/** Outside the app shell: covers the window on bg-frame. */
 export const NotFoundFullScreen = meta.story({ args: { fullScreen: true } })
 
 const stack = `Error: Failed to load the workspace
     at loadWorkspace (src/routes/example.tsx:12:9)`
 
-/** Reload runs `onReload`; "Error details" expands the message. */
 export const ErrorWithDetails = meta.story({
     render: (args) => <ErrorState {...args} message={stack} onReload={fn()} />,
     play: async ({ canvas, userEvent }) => {
@@ -32,7 +29,6 @@ export const ErrorWithDetails = meta.story({
     },
 })
 
-/** Without a message there is no details block. */
 export const ErrorNoMessage = meta.story({
     name: "Error without message",
     render: (args) => <ErrorState {...args} message="" onReload={fn()} />,

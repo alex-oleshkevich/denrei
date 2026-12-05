@@ -14,11 +14,6 @@ type AppFrameProps = {
     children: ReactNode
 }
 
-/**
- * Window chrome shared by the app and settings: a navigation column on `bg-frame` and the content as an inset panel
- * (`bg-panel` unless `panelClassName` says otherwise). The root is the `@container/shell`. From `lg` up `sidebar` is
- * docked; below it `drawerSidebar` opens in a left drawer (`SidebarToggle`).
- */
 export function AppFrame({ sidebar, drawerSidebar, panelClassName, children }: AppFrameProps) {
     return (
         <ShellDrawerProvider drawer={drawerSidebar}>
@@ -39,7 +34,6 @@ export function AppFrame({ sidebar, drawerSidebar, panelClassName, children }: A
 
 type AppShellProps = Pick<SidebarProps, "workspace" | "workspaces" | "user" | "onSignOut"> & { children: ReactNode }
 
-/** Workspace shell: collapsible sidebar + inset content panel. */
 export function AppShell({ workspace, workspaces, user, onSignOut, children }: AppShellProps) {
     const [collapsed, setCollapsed] = useState(false)
     const toggleSidebar = useCallback(() => setCollapsed((c) => !c), [])
@@ -72,7 +66,6 @@ export function AppShell({ workspace, workspaces, user, onSignOut, children }: A
     )
 }
 
-/** Remembers the app location so leaving settings returns there; isolated so only it re-renders per navigation. */
 function AppLocationRecorder() {
     const pathname = useLocation({ select: (l) => l.pathname })
     const href = useLocation({ select: (l) => l.href })

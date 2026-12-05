@@ -2,7 +2,6 @@ import type { ReactNode } from "react"
 
 type SettingsTitleProps = { title: ReactNode; description?: ReactNode }
 
-/** Settings page header: large title and an optional intro line; text aligns with row content. */
 export function SettingsTitle({ title, description }: SettingsTitleProps) {
     return (
         <header className="mb-6 flex items-end gap-4 px-4">

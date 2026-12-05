@@ -1,5 +1,3 @@
-// Story-only sample data: what the server's /api/me and /api/config answer, so page stories seed the query cache
-// instead of mocking the network. Only story files import this module.
 import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries"
 
 export const sampleWorkspaces: WorkspaceMembership[] = [
@@ -14,10 +12,8 @@ export const sampleUser: CurrentUser = {
     workspaces: sampleWorkspaces,
 }
 
-/** A signed-in account that has not created a workspace yet. */
 export const sampleUserWithoutWorkspace: CurrentUser = { ...sampleUser, workspaces: [] }
 
-/** The /api/config answer of each auth mode. */
 export const sampleConfigs: Record<AppConfig["auth_mode"], AppConfig> = {
     none: { auth_mode: "none", signup_open: false, clerk_publishable_key: null },
     password: { auth_mode: "password", signup_open: true, clerk_publishable_key: null },

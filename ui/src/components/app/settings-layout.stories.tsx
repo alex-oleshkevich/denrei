@@ -3,6 +3,7 @@ import { SettingsTitle } from "./settings-layout"
 
 const meta = preview.meta({
     component: SettingsTitle,
+    title: "Components/Layout/Settings layout",
     args: { title: "Profile", description: "Your name, email and password will be edited here." },
 })
 

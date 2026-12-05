@@ -6,6 +6,7 @@ import { ResetPasswordScreen } from "./ResetPasswordScreen"
 
 const meta = preview.meta({
     component: ResetPasswordScreen,
+    title: "Views/Auth/Reset password",
     args: { email: "alex@example.com", onSubmit: fn(async () => undefined) },
 })
 
@@ -40,7 +41,6 @@ export const BadToken = meta.story({
     },
 })
 
-/** A mismatched confirmation lands on the password field; fixing only the confirmation still resubmits. */
 export const ResubmitAfterMismatch = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         mocked(args.onSubmit).mockRejectedValueOnce(
@@ -58,7 +58,6 @@ export const ResubmitAfterMismatch = meta.story({
     },
 })
 
-/** Submitting answers with the server's field errors within one 120 Hz frame. */
 export const PerfSubmitWithErrors = meta.story({
     tags: ["perf", "!dev"],
     args: {

@@ -4,9 +4,7 @@ import { generateTheme, PRESETS, type ThemeMode } from "./generate"
 export type ThemeChoice = ThemeMode | "system"
 
 type ThemeContextValue = {
-    /** The user's choice, which may be "system". */
     theme: ThemeChoice
-    /** The mode on screen: the choice, or the system's when the choice is "system". */
     resolvedTheme: ThemeMode
     setTheme: (theme: ThemeChoice) => void
 }
@@ -15,6 +13,7 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined)
 
 const COLOR_SCHEME_QUERY = "(prefers-color-scheme: dark)"
 const STORAGE_KEY = "denrei-theme"
+const NO_TRANSITIONS_CSS = "*, *::before, *::after { transition: none !important }"
 const CHOICES: readonly ThemeChoice[] = ["light", "dark", "system"]
 
 function systemMode(): ThemeMode {
@@ -26,7 +25,6 @@ function readChoice(fallback: ThemeChoice): ThemeChoice {
         const stored = localStorage.getItem(STORAGE_KEY)
         return CHOICES.find((choice) => choice === stored) ?? fallback
     } catch {
-        // Storage is unavailable (private mode, blocked cookies): use the default.
         return fallback
     }
 }
@@ -36,7 +34,6 @@ type ThemeProviderProps = {
     defaultTheme?: ThemeChoice
 }
 
-/** Generates the theme tokens for the chosen mode and writes them onto <html>, with the `dark` class. */
 export function ThemeProvider({ children, defaultTheme = "system" }: ThemeProviderProps) {
     const [theme, setThemeState] = useState<ThemeChoice>(() => readChoice(defaultTheme))
     const [system, setSystem] = useState<ThemeMode>(systemMode)
@@ -51,12 +48,20 @@ export function ThemeProvider({ children, defaultTheme = "system" }: ThemeProvid
     const resolvedTheme = theme === "system" ? system : theme
     const vars = useMemo(() => generateTheme(PRESETS[resolvedTheme]).vars, [resolvedTheme])
 
-    // A layout effect, so the tokens land before the first paint.
+    // A layout effect, so tokens land before first paint; transitions are off meanwhile, or every colored element animates.
     useLayoutEffect(() => {
         const root = document.documentElement
+        const noTransitions = document.createElement("style")
+        noTransitions.textContent = NO_TRANSITIONS_CSS
+        document.head.append(noTransitions)
+
         for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value)
         root.classList.toggle("dark", resolvedTheme === "dark")
         root.style.colorScheme = resolvedTheme
+
+        // Reading a style forces the restyle to run before the rule is removed.
+        getComputedStyle(root).color
+        noTransitions.remove()
     }, [vars, resolvedTheme])
 
     const value = useMemo<ThemeContextValue>(
@@ -66,9 +71,7 @@ export function ThemeProvider({ children, defaultTheme = "system" }: ThemeProvid
             setTheme: (next) => {
                 try {
                     localStorage.setItem(STORAGE_KEY, next)
-                } catch {
-                    // Storage is unavailable: the choice lasts for this page load only.
-                }
+                } catch {}
                 setThemeState(next)
             },
         }),

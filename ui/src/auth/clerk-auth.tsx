@@ -4,7 +4,6 @@ import { type AuthAdapter, AuthAdapterContext } from "./adapter"
 
 type ClerkAuthProps = { publishableKey: string; children: ReactNode }
 
-/** Default export: it is the lazy chunk's entry. Clerk's own session proves identity; our DB holds the rest. */
 export default function ClerkAuth({ publishableKey, children }: ClerkAuthProps) {
     return (
         <ClerkProvider publishableKey={publishableKey}>

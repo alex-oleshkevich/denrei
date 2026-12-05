@@ -3,7 +3,7 @@ import { expect, fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "./button"
 
-const meta = preview.meta({ component: Button, args: { children: "Create issue", onClick: fn() } })
+const meta = preview.meta({ component: Button, title: "Components/Primitives/Button", args: { children: "Create issue", onClick: fn() } })
 
 export const Default = meta.story({
     play: async ({ args, canvas, userEvent }) => {

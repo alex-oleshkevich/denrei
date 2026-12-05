@@ -5,15 +5,10 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 
-/** Viewport rule of the app shell: docked sidebar from `lg` (1024px), left drawer below. */
 const DOCKED_QUERY = "(min-width: 1024px)"
 
 const ShellDrawerContext = createContext<{ toggle: () => void } | undefined>(undefined)
 
-/**
- * Provides the drawer's toggle and renders `drawer` in a left sheet. The drawer closes on route change and when the
- * viewport grows to the docked width.
- */
 export function ShellDrawerProvider({ drawer, children }: { drawer: ReactNode; children: ReactNode }) {
     const [open, setOpen] = useState(false)
     const toggle = useCallback(() => setOpen((o) => !o), [])
@@ -44,7 +39,6 @@ export function ShellDrawerProvider({ drawer, children }: { drawer: ReactNode; c
     )
 }
 
-/** Menu button that opens the sidebar drawer; shown only below `lg` and only inside an AppFrame. */
 export function SidebarToggle({ className }: { className?: string }) {
     const context = use(ShellDrawerContext)
     if (!context) throw new Error("SidebarToggle must be used within a ShellDrawerProvider")

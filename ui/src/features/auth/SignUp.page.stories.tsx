@@ -3,9 +3,8 @@ import { Route } from "@/routes/sign-up"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
-/** The /sign-up route, outside the workspace shell. */
 const meta = preview.meta({
-    title: "Pages/Auth/SignUp",
+    title: "Screens/Auth/Sign up",
     parameters: screen,
     render: () => <AppAt to={Route.to} user={null} />,
     play: async ({ canvas }) => {

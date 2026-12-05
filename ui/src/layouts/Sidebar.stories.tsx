@@ -3,9 +3,9 @@ import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../.storybook/preview"
 import { Sidebar } from "./Sidebar"
 
-/** The workspace navigation column: workspace menu, primary links, user menu and footer actions. */
 const meta = preview.meta({
     component: Sidebar,
+    title: "Views/Shell/Sidebar",
     args: {
         workspace: { name: "Acme Studio", slug: "acme" },
         workspaces: [
@@ -42,7 +42,6 @@ export const SettingsLink = meta.story({
     },
 })
 
-/** The user menu's theme item switches the app theme. */
 export const ThemeToggle = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(await canvas.findByRole("button", { name: /Alex/ }))
@@ -51,7 +50,6 @@ export const ThemeToggle = meta.story({
     },
 })
 
-/** None mode has no session to end: no log out entries. */
 export const NoSignOut = meta.story({ name: "None mode (no sign out)", args: { onSignOut: undefined } })
 
 export const CollapseButton = meta.story({
@@ -70,7 +68,6 @@ export const LongNames = meta.story({
 
 const menuGone = () => waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull())
 
-/** The user menu opens within one 120 Hz frame. */
 export const PerfUserMenuOpen = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {
@@ -86,7 +83,6 @@ export const PerfUserMenuOpen = meta.story({
     },
 })
 
-/** The theme item in the user menu switches the theme within one 120 Hz frame. */
 export const PerfThemeToggle = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {
@@ -97,7 +93,6 @@ export const PerfThemeToggle = meta.story({
                 await menuGone()
                 press(userMenu)
                 themeItem = await within(document.body).findByRole("menuitem", { name: /theme/ })
-                // The menu ignores pointers while it animates in.
                 await waitFor(() => expect(themeItem).not.toHaveStyle({ pointerEvents: "none" }))
             },
             run: () => press(themeItem),

@@ -1,15 +1,16 @@
 import { Link } from "@tanstack/react-router"
 import { useApiForm } from "@/components/app/form"
+import { FieldError } from "@/components/ui/field"
 import { AuthLayout } from "@/layouts/AuthLayout"
 import { LINK_CLASS } from "./link-class"
 
 type SignInScreenProps = {
     onSubmit: (values: { email: string; password: string }) => Promise<unknown>
-    /** `AUTH_SIGNUP=closed` hides the way to sign up. */
     signupOpen: boolean
+    refusal?: string
 }
 
-export function SignInScreen({ onSubmit, signupOpen }: SignInScreenProps) {
+export function SignInScreen({ onSubmit, signupOpen, refusal }: SignInScreenProps) {
     const form = useApiForm({ defaultValues: { email: "", password: "" }, submit: onSubmit })
 
     return (
@@ -26,6 +27,7 @@ export function SignInScreen({ onSubmit, signupOpen }: SignInScreenProps) {
                 )
             }
         >
+            {refusal && <FieldError>{refusal}</FieldError>}
             <form.AppForm>
                 <form.Form>
                     <form.AppField name="email">

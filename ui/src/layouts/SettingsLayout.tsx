@@ -8,7 +8,6 @@ import { appReturnHref } from "./app-return"
 import { SidebarToggle } from "./shell-drawer"
 import { navItemClass } from "./sidebar-nav"
 
-/** Settings navigation, grouped like Linear's. */
 const settingsGroups = [
     { label: "Personal", items: [{ to: "/$workspace/settings/profile", label: "Profile", icon: UserRound }] },
     {
@@ -23,10 +22,6 @@ const settingsGroups = [
 
 type SettingsLayoutProps = { workspace: string; children: ReactNode }
 
-/**
- * Settings shell: its own navigation instead of the app sidebar, on the settings panel surface. "Back to app" returns
- * to the last app location.
- */
 export function SettingsLayout({ workspace, children }: SettingsLayoutProps) {
     return (
         <AppFrame
@@ -40,10 +35,6 @@ export function SettingsLayout({ workspace, children }: SettingsLayoutProps) {
     )
 }
 
-/**
- * Scrolling page of the settings panel and its `@container/panel`: centered 640px column with `px-6`, shrinking to
- * `px-4` below `@xl/panel`.
- */
 export function SettingsPage({ children }: { children: ReactNode }) {
     return (
         <div className="@container/panel relative min-h-0 flex-1 overflow-auto">
@@ -56,7 +47,6 @@ const groupLabelClass = "flex h-item items-center px-2.5 font-medium text-fg-ter
 
 type SettingsNavProps = {
     workspace: string
-    /** Full-width inside the shell drawer instead of the 220px docked column. */
     drawer?: boolean
 }
 

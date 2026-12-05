@@ -19,6 +19,7 @@ const onSignOut = fn()
 
 const meta = preview.meta({
     component: DropdownMenu,
+    title: "Components/Primitives/Dropdown menu",
     render: (args) => (
         <DropdownMenu {...args}>
             <DropdownMenuTrigger render={<Button variant="outline" />}>Alex Kim</DropdownMenuTrigger>

@@ -4,6 +4,7 @@ import { Input } from "./input"
 
 const meta = preview.meta({
     component: Input,
+    title: "Components/Primitives/Input",
     args: { "aria-label": "Issue title", placeholder: "Issue title", onChange: fn() },
 })
 

@@ -4,9 +4,9 @@ import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@/test/perf"
 import preview from "../../../.storybook/preview"
 import { SearchField } from "./search-field"
 
-/** Settings search: the settings-control fill, full width of its column. Escape clears. */
 const meta = preview.meta({
     component: SearchField,
+    title: "Components/Forms/Search field",
     args: { label: "Search settings", placeholder: "Search…", value: "", onValueChange: () => {} },
     render: function Render(args) {
         const [value, setValue] = useState(args.value)
@@ -28,7 +28,6 @@ export const Filled = meta.story({
     },
 })
 
-/** A keystroke shows within one 120 Hz frame. */
 export const PerfTyping = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {

@@ -34,7 +34,10 @@
     --color-focus: var(--focus);
     /* settings shell (inverted vs the app): gray panel with white cards in light, darker panel in dark */
     --color-settings-panel: var(--settings-panel);
+    --color-settings-card: var(--settings-card);
     --color-settings-control: var(--settings-control);
+    --color-settings-line: var(--settings-line);
+    --shadow-settings-card: var(--settings-card-ring);
     --shadow-card: var(--card-ring);
 
     /*
@@ -86,6 +89,10 @@
     --text-ui: var(--font-base);
     --text-ui--line-height: 1.5;
     --text-ui--letter-spacing: -0.01em;
+    /* base + 1 (15px): long-form reading; also initials in 40px avatars */
+    --text-body: calc(var(--font-base) + 1px);
+    --text-body--line-height: 1.6;
+    --text-body--letter-spacing: -0.006em;
     /* base + 2 (16px): section headings inside a view, dialog and sheet titles */
     --text-heading: calc(var(--font-base) + 2px);
     --text-heading--line-height: 1.4;
@@ -116,7 +123,9 @@
      * size-control, ... Never hardcode h-7 / h-[34px] for these roles.
      */
     --spacing-control: calc(var(--font-base) * 2 + 2px); /* 30: icon buttons, inputs, search field */
+    --spacing-pill: calc(var(--font-base) + 8px); /* 22: pills, chips, kbd, inline status tags */
     --spacing-item: calc(var(--font-base) * 2 + 2px); /* 30: sidebar items, menu items */
+    --spacing-band: calc(var(--font-base) * 2 + 8px); /* 36: group bands, table headers */
     --spacing-toolbar: calc(var(--font-base) * 2 + 16px); /* 44: the sidebar's top row */
     --spacing-header: calc(var(--font-base) * 2 + 20px); /* 48: view header */
 
@@ -149,7 +158,10 @@
         0 1px 2px color-mix(in oklch, var(--fg-primary) 6%, transparent);
     /* Settings surfaces, derived from the levels so custom themes follow. */
     --settings-panel: color-mix(in oklch, var(--level-1) 50%, var(--level-2));
+    --settings-card: var(--level-0);
+    --settings-card-ring: 0 1px 2px color-mix(in oklch, var(--fg-primary) 5%, transparent);
     --settings-control: color-mix(in oklch, var(--fg-primary) 5%, transparent);
+    --settings-line: color-mix(in oklch, var(--fg-primary) 6%, transparent);
     /* The button's hover tint reads these two by their shadcn names (var(--secondary), var(--foreground)). */
     --secondary: var(--level-2);
     --foreground: var(--fg-primary);
@@ -161,7 +173,10 @@
     --card-surface: var(--level-2);
     --card-ring: 0 0.5px 1px 1px color-mix(in oklch, var(--level-0) 60%, transparent);
     --settings-panel: var(--level-1);
+    --settings-card: color-mix(in oklch, var(--fg-primary) 3.5%, var(--level-1));
+    --settings-card-ring: none;
     --settings-control: color-mix(in oklch, var(--fg-primary) 6%, transparent);
+    --settings-line: color-mix(in oklch, var(--fg-primary) 4%, transparent);
 }
 
 /* Tiny scrollbars (Linear-like): thin translucent thumb, no track, brighter on hover. Firefox uses the standard

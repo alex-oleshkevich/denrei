@@ -4,7 +4,7 @@ import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../../.storybook/preview"
 import { SignUpScreen } from "./SignUpScreen"
 
-const meta = preview.meta({ component: SignUpScreen, args: { onSubmit: fn(async () => undefined) } })
+const meta = preview.meta({ component: SignUpScreen, title: "Views/Auth/Sign up", args: { onSubmit: fn(async () => undefined) } })
 
 export const Default = meta.story({
     play: async ({ canvas, userEvent, args }) => {
@@ -35,7 +35,6 @@ export const EmailTaken = meta.story({
     },
 })
 
-/** Submitting answers with the server's field errors within one 120 Hz frame. */
 export const PerfSubmitWithErrors = meta.story({
     tags: ["perf", "!dev"],
     args: {

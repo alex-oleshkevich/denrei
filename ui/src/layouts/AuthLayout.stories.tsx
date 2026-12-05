@@ -4,6 +4,7 @@ import preview from "../../.storybook/preview"
 import { AuthLayout } from "./AuthLayout"
 
 const meta = preview.meta({
+    title: "Views/Shell/Auth layout",
     component: AuthLayout,
     args: {
         title: "Welcome to Denrei",

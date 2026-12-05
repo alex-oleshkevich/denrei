@@ -8,7 +8,6 @@ type NewAccount = Credentials & { name: string }
 type PasswordReset = Credentials & { token: string; password_confirmation: string }
 type NewWorkspace = { name: string; slug: string }
 
-/** `api` with the auth adapter's token, plus a way to read /api/me again after the session changed. */
 function useAuthedApi() {
     const queryClient = useQueryClient()
     const { getToken } = useAuthAdapter()
@@ -44,7 +43,6 @@ export function useForgotPassword() {
     return useMutation({ mutationFn: (email: string) => send("POST", "/api/forgot-password", { email }) })
 }
 
-/** The server signs the user in after a reset, so /api/me is read again before the page goes home. */
 export function useResetPassword() {
     const { send, refreshMe } = useAuthedApi()
     return useMutation({
@@ -66,7 +64,6 @@ export function useCreateWorkspace() {
     })
 }
 
-/** Ends the session, then forgets everything the signed-in user could see, so the next user starts clean. */
 export function useSignOut() {
     const queryClient = useQueryClient()
     const { signOut } = useAuthAdapter()

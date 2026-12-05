@@ -6,7 +6,6 @@ import { ApiError } from "@/lib/api"
 import { LINK_CLASS } from "./link-class"
 
 type ResetPasswordScreenProps = {
-    /** From the link in the email (`?email=`). */
     email: string
     onSubmit: (values: { email: string; password: string; password_confirmation: string }) => Promise<unknown>
 }

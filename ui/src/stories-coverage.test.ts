@@ -1,9 +1,5 @@
 import { expect, test } from "vitest"
 
-// Guard: every component of the UI layers has a story in its own folder, so pages and Storybook cannot drift apart.
-// In `components/ui` each primitive file has a sibling `<file>.stories.tsx`. Above it, every PascalCase export of a
-// `.tsx` file must be imported by a `*.stories.tsx` in the same folder.
-
 const files = import.meta.glob<string>(["./**/*.tsx", "!./**/*.test.tsx"], {
     query: "?raw",
     import: "default",
@@ -15,14 +11,12 @@ const LAYERS = ["components/app/", "containers/", "layouts/", "overlays/", "feat
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"))
 const isStory = (path: string) => path.endsWith(".stories.tsx")
 
-/** PascalCase `export const|function|class` names: the components a file exports. */
 function components(source: string): string[] {
     return [...source.matchAll(/^export (?:const|function|class) ([A-Z][A-Za-z0-9]*)\b/gm)]
         .map((m) => m[1] as string)
         .filter((name) => /[a-z]/.test(name))
 }
 
-/** Names imported by a module, including `{ A as B }` (A) and default imports. */
 function importedNames(source: string): string[] {
     return [...source.matchAll(/import\s+(?:type\s+)?([^;]*?)\s+from\s+["'][^"']+["']/g)].flatMap((m) =>
         (m[1] as string)
@@ -70,10 +64,17 @@ test("every route with a page has a page story", () => {
             .filter(([path]) => path.endsWith(".page.stories.tsx"))
             .flatMap(([, source]) => [...source.matchAll(/from\s+["']@\/routes\/([^"']+)["']/g)].map((m) => m[1])),
     )
-    // `__root` and the `route.tsx` layouts only frame pages (the page stories mount them through the route tree).
     const missing = Object.entries(files)
         .filter(([path, source]) => path.startsWith("./routes/") && /\bcomponent:/.test(source))
         .map(([path]) => path.slice("./routes/".length, -".tsx".length))
         .filter((route) => route !== "__root" && !route.endsWith("/route") && !storied.has(route))
-    expect(missing, "add a Pages/… story in *.page.stories.tsx that imports the route's Route").toEqual([])
+    expect(missing, "add a Screens/… story in *.page.stories.tsx that imports the route's Route").toEqual([])
+})
+
+test("every story has a title in the sidebar", () => {
+    const missing = Object.entries(files)
+        .filter(([path]) => isStory(path))
+        .filter(([, source]) => !/^\s*title:\s*["'](?:Components|Views|Dialogs|Screens)\//m.test(source))
+        .map(([path]) => path)
+    expect(missing, "add a Components/, Views/, Dialogs/ or Screens/ title to every story").toEqual([])
 })

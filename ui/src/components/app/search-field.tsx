@@ -5,11 +5,9 @@ import { cn } from "@/lib/utils"
 type SearchFieldProps = Omit<ComponentProps<"input">, "value" | "onChange" | "type"> & {
     value: string
     onValueChange: (value: string) => void
-    /** Accessible name; the placeholder alone does not name the input. */
     label: string
 }
 
-/** Search field: 28px, search glyph on the settings-control fill, Escape clears. Spreads input props. */
 export const SearchField = memo(function SearchField({
     value,
     onValueChange,

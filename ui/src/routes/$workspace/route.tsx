@@ -23,7 +23,6 @@ function WorkspaceShell() {
             workspace={workspace}
             workspaces={user.workspaces}
             user={user}
-            // None mode has no session to end.
             onSignOut={
                 config.auth_mode === "none"
                     ? undefined

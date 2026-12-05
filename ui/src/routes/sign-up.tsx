@@ -9,7 +9,6 @@ const ClerkSignUp = lazy(() => import("@/auth/clerk-pages").then((page) => ({ de
 export const Route = createFileRoute("/sign-up")({
     beforeLoad: async ({ context }) => {
         await requireGuest(context, context.config)
-        // AUTH_SIGNUP=closed: the page does not exist.
         if (!context.config.signup_open) throw redirect({ to: "/sign-in", search: {} })
     },
     component: SignUpRoute,
