@@ -1,39 +1,31 @@
 import { useLiveQuery } from "@tanstack/react-db"
-import { useQuery } from "@tanstack/react-query"
-import { useEffect, useMemo } from "react"
+import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
-import type { AvatarHue } from "@/components/app/people"
 import { toast } from "@/components/ui/toast"
-import { ApiError, api, type TokenGetter } from "@/lib/api"
+import { api, type TokenGetter } from "@/lib/api"
 import { createWorkspaceCollection, liveSync } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
 import type { InvitationData, WorkspaceMemberData } from "./MembersSection"
-import type { InviteRole } from "./roles"
+import { type InviteRole, ROLE_LABEL } from "./roles"
 
 const MEMBERS_MODEL = "workspace_members"
 const INVITATIONS_MODEL = "workspace_invitations"
 const LIST_KEY = "members-list"
 
-type MemberView = Omit<WorkspaceMemberData, "hue">
-const AVATAR_HUE: AvatarHue = "indigo"
 type SyncResponse = { sync_id: number }
-type MemberList = { members: MemberView[]; invitations: InvitationData[] }
-
-export function splitMemberList(list: MemberList) {
-    return { members: list.members.map((member) => ({ ...member, hue: AVATAR_HUE })), invitations: list.invitations }
-}
+type MemberList = { members: WorkspaceMemberData[]; invitations: InvitationData[] }
+type ToastOptions = Parameters<typeof toast.add>[0]
+type Collections = ReturnType<typeof createMemberCollections>
 
 const listQuery = (slug: string, getToken: TokenGetter) => ({
     queryKey: workspaceQueryKey(slug, LIST_KEY),
-    retry: false,
     queryFn: () => api<MemberList>("GET", `/api/workspaces/${encodeURIComponent(slug)}/members`, undefined, getToken),
 })
 
 export function createMemberCollections(slug: string, getToken: TokenGetter) {
     const base = `/api/workspaces/${encodeURIComponent(slug)}`
-    // Both collections and the page read one request: a fetch already in flight is shared, a later one asks again.
-    const fetchList = () => queryClient.fetchQuery(listQuery(slug, getToken)).then(splitMemberList)
+    const fetchList = () => queryClient.fetchQuery(listQuery(slug, getToken))
 
     const members = createWorkspaceCollection<WorkspaceMemberData>({
         slug,
@@ -68,81 +60,89 @@ export function createMemberCollections(slug: string, getToken: TokenGetter) {
     return { members, invitations }
 }
 
-type Collections = ReturnType<typeof createMemberCollections>
-type CacheEntry = { collections: Collections; holders: number }
+const cache = new Map<string, Collections>()
 
-const cache = new Map<string, CacheEntry>()
+function collectionsFor(slug: string, getToken: TokenGetter): Collections {
+    const cached = cache.get(slug)
+    if (cached) return cached
 
-function acquire(slug: string, getToken: TokenGetter): CacheEntry {
-    let entry = cache.get(slug)
-    if (!entry) {
-        entry = { collections: createMemberCollections(slug, getToken), holders: 0 }
-        cache.set(slug, entry)
-    }
-    return entry
+    const collections = createMemberCollections(slug, getToken)
+    collections.members.on("status:cleaned-up", () => cache.delete(slug))
+    cache.set(slug, collections)
+    return collections
 }
 
-// StrictMode unmounts and remounts at once, so teardown waits a tick to see whether anyone still holds the collections.
-function release(slug: string, entry: CacheEntry) {
-    entry.holders--
-    setTimeout(() => {
-        if (entry.holders > 0 || cache.get(slug) !== entry) return
-        cache.delete(slug)
-        void entry.collections.members.cleanup()
-        void entry.collections.invitations.cleanup()
-        for (const key of [MEMBERS_MODEL, INVITATIONS_MODEL, LIST_KEY]) {
-            queryClient.removeQueries({ queryKey: workspaceQueryKey(slug, key) })
-        }
-    })
-}
-
-function reportFailure(promise: Promise<unknown>) {
-    promise.catch((error) => {
-        if (error instanceof ApiError) toast.add({ title: error.message, type: "error" })
-    })
+function reportFailure(promise: Promise<unknown>, success?: ToastOptions) {
+    promise.then(
+        () => success && toast.add(success),
+        (error) => toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" }),
+    )
 }
 
 export function useWorkspaceMembers(slug: string) {
     const { getToken } = useAuthAdapter()
-    const entry = acquire(slug, getToken)
-
-    useEffect(() => {
-        entry.holders++
-        return () => release(slug, entry)
-    }, [slug, entry])
-
-    const list = useQuery(listQuery(slug, getToken))
-    const memberQuery = useLiveQuery(entry.collections.members)
-    const invitationQuery = useLiveQuery(entry.collections.invitations)
+    const collections = collectionsFor(slug, getToken)
+    const memberQuery = useLiveQuery(collections.members)
+    const invitationQuery = useLiveQuery(collections.invitations)
 
     const handlers = useMemo(() => {
-        const { members, invitations } = entry.collections
+        const { members, invitations } = collections
         const base = `/api/workspaces/${encodeURIComponent(slug)}`
-        const setMember = (user_id: string, change: Partial<Pick<MemberView, "role" | "status">>) =>
-            reportFailure(members.update(user_id, (draft) => void Object.assign(draft, change)).when("settled"))
+        const setMember = (
+            user_id: string,
+            change: Partial<Pick<WorkspaceMemberData, "role" | "status">>,
+            success?: ToastOptions,
+        ) =>
+            reportFailure(
+                members.update(user_id, (draft) => void Object.assign(draft, change)).when("settled"),
+                success,
+            )
+        const onEnable = (user_id: string) => setMember(user_id, { status: "active" })
 
         return {
             onInvite: async (emails: string[], role: InviteRole) => {
                 await liveSync.confirmed(() => api<SyncResponse>("POST", `${base}/members`, { emails, role }, getToken))
             },
-            onChangeRole: (user_id: string, role: InviteRole) => setMember(user_id, { role }),
-            onDisable: (user_id: string) => setMember(user_id, { status: "disabled" }),
-            onEnable: (user_id: string) => setMember(user_id, { status: "active" }),
+            onChangeRole: (user_id: string, role: InviteRole) =>
+                setMember(
+                    user_id,
+                    { role },
+                    {
+                        title: `${members.get(user_id)?.name} is now ${ROLE_LABEL[role].toLowerCase()}`,
+                    },
+                ),
+            onDisable: (user_id: string) =>
+                setMember(
+                    user_id,
+                    { status: "disabled" },
+                    {
+                        title: `${members.get(user_id)?.name} disabled`,
+                        actionProps: { children: "Undo", onClick: () => onEnable(user_id) },
+                    },
+                ),
+            onEnable,
             onResendInvite: (invitation_id: string) =>
                 reportFailure(
                     liveSync.confirmed(() =>
                         api<SyncResponse>("POST", `${base}/invitations/${invitation_id}/resend`, {}, getToken),
                     ),
+                    { title: `Invite resent to ${invitations.get(invitation_id)?.email}` },
                 ),
-            onRevokeInvite: (invitation_id: string) => reportFailure(invitations.delete(invitation_id).when("settled")),
+            onRevokeInvite: (invitation_id: string) => {
+                const title = `Invite to ${invitations.get(invitation_id)?.email} revoked`
+                reportFailure(invitations.delete(invitation_id).when("settled"), { title })
+            },
         }
-    }, [entry, slug, getToken])
+    }, [collections, slug, getToken])
 
     return {
         members: memberQuery.data,
         invitations: invitationQuery.data,
-        isLoading: !list.error && (list.isPending || memberQuery.isLoading || invitationQuery.isLoading),
-        error: list.error,
+        isLoading: memberQuery.isLoading || invitationQuery.isLoading,
+        error:
+            memberQuery.isSyncError || invitationQuery.isSyncError
+                ? queryClient.getQueryState(workspaceQueryKey(slug, LIST_KEY))?.error
+                : undefined,
         handlers,
     }
 }

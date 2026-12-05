@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
+import { Pill } from "@/components/app/pills"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { FieldError } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -10,7 +11,7 @@ import { ApiError } from "@/lib/api"
 const NETWORK_ERROR_MESSAGE = "Could not reach the server. Try again."
 
 export type InvitationPreview = {
-    workspace: { name: string; slug: string }
+    workspace: { name: string }
     email: string
     role: keyof typeof ROLE_LABEL
     invited_by_name: string
@@ -27,11 +28,13 @@ type InviteScreenProps = {
 
 export function InviteScreen({ invitation, viewer, signupOpen, returnTo, onAccept, onSignOut }: InviteScreenProps) {
     const { workspace, email, role, invited_by_name } = invitation
-    const description = `${invited_by_name} invited ${email} to join as ${ROLE_LABEL[role].toLowerCase()}.`
+    const description = `${invited_by_name} invited ${email}.`
+    const header = <InviteHeader role={role} />
 
     if (!viewer) {
         return (
             <AuthLayout title={`Join ${workspace.name}`} description={description}>
+                {header}
                 <Link to="/sign-in" search={{ redirect: returnTo }} className={buttonVariants({ size: "lg" })}>
                     Sign in to accept
                 </Link>
@@ -55,6 +58,7 @@ export function InviteScreen({ invitation, viewer, signupOpen, returnTo, onAccep
                 description={`This invitation was sent to ${email}, but you are signed in as ${viewer.email}.`}
                 footer="Sign in with the invited address to accept it."
             >
+                {header}
                 <Button size="lg" variant="outline" onClick={onSignOut}>
                     Sign out
                 </Button>
@@ -62,12 +66,28 @@ export function InviteScreen({ invitation, viewer, signupOpen, returnTo, onAccep
         )
     }
 
-    return <AcceptCard workspaceName={workspace.name} description={description} onAccept={onAccept} />
+    return <AcceptCard workspaceName={workspace.name} description={description} header={header} onAccept={onAccept} />
 }
 
-type AcceptCardProps = { workspaceName: string; description: string; onAccept: () => Promise<unknown> }
+type InviteHeaderProps = { role: InvitationPreview["role"] }
 
-function AcceptCard({ workspaceName, description, onAccept }: AcceptCardProps) {
+function InviteHeader({ role }: InviteHeaderProps) {
+    return (
+        <div className="flex items-center justify-between gap-3 text-fg-tertiary text-ui">
+            Joining as
+            <Pill>{ROLE_LABEL[role]}</Pill>
+        </div>
+    )
+}
+
+type AcceptCardProps = {
+    workspaceName: string
+    description: string
+    header: ReactNode
+    onAccept: () => Promise<unknown>
+}
+
+function AcceptCard({ workspaceName, description, header, onAccept }: AcceptCardProps) {
     const [error, setError] = useState<string>()
     const [accepting, setAccepting] = useState(false)
 
@@ -84,6 +104,7 @@ function AcceptCard({ workspaceName, description, onAccept }: AcceptCardProps) {
 
     return (
         <AuthLayout title={`Join ${workspaceName}`} description={description}>
+            {header}
             {error && <FieldError>{error}</FieldError>}
             <Button size="lg" disabled={accepting} onClick={accept}>
                 {accepting ? "Joining…" : "Accept invitation"}

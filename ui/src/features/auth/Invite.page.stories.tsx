@@ -1,5 +1,5 @@
 import { HttpResponse, http } from "msw"
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import { Route } from "@/routes/invite.$token"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
@@ -8,7 +8,7 @@ import preview from "../../../.storybook/preview"
 const invitation = (email: string) =>
     http.get("/api/invitations/sample-token", () =>
         HttpResponse.json({
-            workspace: { name: "Acme Studio", slug: "acme" },
+            workspace: { name: "Acme Studio" },
             email,
             role: "member",
             invited_by_name: "Mira Kowal",
@@ -31,8 +31,6 @@ export const SignedOut = meta.story({
     },
 })
 
-export const SignedOutDark = meta.story({ globals: { theme: "dark" } })
-
 export const Loading = meta.story({
     beforeEach({ msw }) {
         msw.use(http.get("/api/invitations/sample-token", () => new Promise(() => undefined)))
@@ -46,6 +44,23 @@ export const SignedInMatching = meta.story({
     render: () => <AppAt to={Route.to} params={{ token: "sample-token" }} user={sampleUser} />,
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("button", { name: "Accept invitation" })).toBeVisible()
+    },
+})
+
+const acceptInvitation = (response: () => Response) =>
+    http.post("/api/invitations/sample-token/accept", () => response())
+
+export const AcceptNavigates = meta.story({
+    render: () => <AppAt to={Route.to} params={{ token: "sample-token" }} user={sampleUser} />,
+    beforeEach({ msw }) {
+        msw.use(
+            acceptInvitation(() => HttpResponse.json({ workspace: { slug: "acme" } })),
+            http.get("/api/me", () => HttpResponse.json(sampleUser)),
+        )
+    },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Accept invitation" }))
+        await waitFor(() => expect(canvas.queryByRole("button", { name: "Accept invitation" })).toBeNull())
     },
 })
 

@@ -1,5 +1,5 @@
 // Members table of workspace settings: search toolbar, group box with column captions, member row.
-import { Ban, CircleCheck, ShieldCheck } from "lucide-react"
+import { ShieldCheck } from "lucide-react"
 import { type ComponentProps, memo, type ReactNode } from "react"
 import { Person, type PersonData } from "@/components/app/people"
 import { Pill } from "@/components/app/pills"
@@ -9,14 +9,12 @@ import { SearchField } from "@/components/app/search-field"
 import { SettingsBox, SettingsGroup, SettingsRow, SettingsTableHeader } from "@/components/app/settings/layout"
 import { type ContextMenuAction, withContextMenu } from "@/hoc/withContextMenu"
 import { cn } from "@/lib/utils"
-import { type MemberRole, type MemberStatus, ROLE_LABEL } from "./roles"
+import { type MemberRole, ROLE_LABEL } from "./roles"
 
 /** Column widths shared by the header and the rows; the date columns are RowColumns. */
 const COL = {
     role: "w-[96px] shrink-0 @max-md/card:w-auto",
-    status: "w-[88px] shrink-0 @max-md/card:w-auto",
     joined: "w-[64px] shrink-0",
-    seen: "w-[72px] shrink-0",
     menu: "w-[28px] shrink-0",
 }
 
@@ -64,12 +62,8 @@ export function MembersGroup({ title, description, header, children }: MembersGr
                 {header && (
                     <SettingsTableHeader label="Name">
                         <span className={COL.role}>Role</span>
-                        <span className={COL.status}>Status</span>
                         <RowColumn priority={4}>
                             <span className={COL.joined}>Joined</span>
-                        </RowColumn>
-                        <RowColumn priority={3}>
-                            <span className={COL.seen}>Last seen</span>
                         </RowColumn>
                         <span className={COL.menu} />
                     </SettingsTableHeader>
@@ -88,35 +82,11 @@ export type MemberRowProps = Omit<ComponentProps<"div">, "title"> & {
     /** Suspended member or pending invite: muted name, grey avatar. */
     inactive?: boolean
     isCurrentUser?: boolean
-    /** Disabled members are never deleted; they stay listed with "(deleted)" after the name. */
     isDisabled?: boolean
     memberRole: MemberRole
-    status: MemberStatus
     joined: ReactNode
-    lastSeen: ReactNode
     /** Actions of the "…" menu and the right-click menu: change role, disable. */
     getActions: () => readonly RowMenuAction[]
-}
-
-type StatusLabelProps = { status: MemberStatus }
-
-const statusLabel: Record<MemberStatus, string> = { active: "Active", invited: "Invited", disabled: "Disabled" }
-
-/** Status as icon and text; invited gets the brand dot, disabled is muted. */
-function StatusLabel({ status }: StatusLabelProps) {
-    return (
-        <span
-            className={cn(
-                "flex items-center gap-1.5 whitespace-nowrap text-meta [&_svg]:size-3.5",
-                status === "disabled" ? "text-fg-tertiary" : "text-fg-secondary",
-            )}
-        >
-            {status === "active" && <CircleCheck aria-hidden />}
-            {status === "invited" && <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand" />}
-            {status === "disabled" && <Ban aria-hidden />}
-            {statusLabel[status]}
-        </span>
-    )
 }
 
 const MemberRowView = memo(function MemberRowView({
@@ -127,9 +97,7 @@ const MemberRowView = memo(function MemberRowView({
     isCurrentUser,
     isDisabled,
     memberRole,
-    status,
     joined,
-    lastSeen,
     getActions,
     ...props
 }: MemberRowProps) {
@@ -159,9 +127,6 @@ const MemberRowView = memo(function MemberRowView({
                         {isCurrentUser && (
                             <span className="shrink-0 whitespace-pre font-normal text-fg-tertiary"> (you)</span>
                         )}
-                        {isDisabled && (
-                            <span className="shrink-0 whitespace-pre font-normal text-fg-tertiary"> (deleted)</span>
-                        )}
                     </span>
                 }
                 description={
@@ -171,28 +136,16 @@ const MemberRowView = memo(function MemberRowView({
                 }
                 control={
                     <>
-                        <span className="flex items-center gap-3 @max-md/card:flex-col @max-md/card:items-end @max-md/card:gap-1">
-                            <span className={COL.role}>
-                                <Pill
-                                    tone={memberRole === "owner" ? "brand" : "neutral"}
-                                    icon={memberRole === "owner" ? <ShieldCheck /> : undefined}
-                                >
-                                    {ROLE_LABEL[memberRole]}
-                                </Pill>
-                            </span>
-                            <span className={COL.status}>
-                                <StatusLabel status={status} />
-                            </span>
+                        <span className={COL.role}>
+                            <Pill
+                                tone={memberRole === "owner" ? "brand" : "neutral"}
+                                icon={memberRole === "owner" ? <ShieldCheck /> : undefined}
+                            >
+                                {ROLE_LABEL[memberRole]}
+                            </Pill>
                         </span>
                         <RowColumn priority={4}>
                             <span className={cn(COL.joined, "tabular text-fg-tertiary text-meta")}>{joined}</span>
-                        </RowColumn>
-                        <RowColumn priority={3}>
-                            <span
-                                className={cn(COL.seen, "tabular flex items-center gap-1.5 text-fg-tertiary text-meta")}
-                            >
-                                {lastSeen}
-                            </span>
                         </RowColumn>
                         <span className={COL.menu}>
                             <RowMenu label={`Actions for ${name}`} getActions={getActions} />

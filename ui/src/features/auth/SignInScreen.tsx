@@ -8,9 +8,10 @@ type SignInScreenProps = {
     onSubmit: (values: { email: string; password: string }) => Promise<unknown>
     signupOpen: boolean
     refusal?: string
+    redirect?: string
 }
 
-export function SignInScreen({ onSubmit, signupOpen, refusal }: SignInScreenProps) {
+export function SignInScreen({ onSubmit, signupOpen, refusal, redirect }: SignInScreenProps) {
     const form = useApiForm({ defaultValues: { email: "", password: "" }, submit: onSubmit })
 
     return (
@@ -20,7 +21,7 @@ export function SignInScreen({ onSubmit, signupOpen, refusal }: SignInScreenProp
                 signupOpen && (
                     <span>
                         New to Denrei?{" "}
-                        <Link to="/sign-up" className={LINK_CLASS}>
+                        <Link to="/sign-up" search={{ redirect }} className={LINK_CLASS}>
                             Sign up
                         </Link>
                     </span>

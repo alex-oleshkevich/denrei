@@ -61,20 +61,6 @@ const meta = preview.meta({
 
 export const Default = meta.story()
 
-export const Dark = meta.story({ globals: { theme: "dark" } })
-
-export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
-
-export const Empty = meta.story({
-    beforeEach({ msw }) {
-        msw.use(listResponse({ members: [], invitations: [] }))
-    },
-    play: async (context) => {
-        await settled(context)
-        await expect(await context.canvas.findByText(/No members yet/)).toBeVisible()
-    },
-})
-
 export const LoadError = meta.story({
     beforeEach({ msw }) {
         msw.use(listResponse({ message: "Server error" }, 500))

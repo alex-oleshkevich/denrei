@@ -4,7 +4,6 @@ import { useAuthAdapter } from "@/auth/adapter"
 import { useAcceptInvitation, useSignOut } from "@/auth/mutations"
 import { meQuery } from "@/auth/queries"
 import { type InvitationPreview, InviteLoadingScreen, InviteScreen, InviteUnavailableScreen } from "@/features/auth"
-
 import { ApiError, api } from "@/lib/api"
 
 const HTTP_NOT_FOUND = 404

@@ -15,7 +15,7 @@ function setup(patch: () => Response) {
     vi.stubGlobal("document", { hidden: false, cookie: "" })
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback, 0))
     const fetchMock = vi.fn(async (_url: string, init: RequestInit) =>
-        init.method === "PATCH" ? patch() : Response.json(list),
+        init.method === "GET" ? Response.json(list) : patch(),
     )
     vi.stubGlobal("fetch", fetchMock)
     FakeSocket.instances = []
@@ -40,7 +40,6 @@ test("GIVEN one GET THEN members and invitations are split and the list is fetch
     const { collections, fetchMock } = setup(() => Response.json({}))
     await Promise.all([collections.members.preload(), collections.invitations.preload()])
 
-    expect(collections.members.get("u1")?.hue).toBe("indigo")
     expect(collections.invitations.has("i1")).toBe(true)
     expect(fetchMock).toHaveBeenCalledTimes(1)
 })
@@ -77,4 +76,22 @@ test("GIVEN the server refuses a role change THEN the row rolls back", async () 
     })
     await expect(tx.when("settled")).rejects.toBeDefined()
     expect(collections.members.get("u1")?.role).toBe("member")
+})
+
+test("GIVEN a revoked invitation WHEN its delete delta arrives THEN it stays gone once settled", async () => {
+    const { collections, socket } = setup(() => Response.json({ sync_id: 1 }))
+    await collections.invitations.preload()
+    await socket.open()
+    socket.receive({ type: "hello", sync_id: 0 })
+
+    const tx = collections.invitations.delete("i1")
+    await flushed()
+    socket.receive({
+        type: "delta",
+        sync_id: 1,
+        changes: [{ model: "workspace_invitations", id: "i1", action: "D", data: null }],
+    })
+    await tx.when("settled")
+
+    expect(collections.invitations.has("i1")).toBe(false)
 })

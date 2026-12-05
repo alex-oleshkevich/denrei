@@ -1,5 +1,4 @@
 import type { QueryClient } from "@tanstack/react-query"
-import { toast } from "@/components/ui/toast"
 import type { TokenGetter } from "@/lib/api"
 import { type Change, parseFrame } from "./frames"
 import { openLiveSocket, type SocketState } from "./socket"
@@ -87,9 +86,7 @@ export function createLiveSync({
         if (!isOpen) {
             const remaining = OFFLINE_AFTER_MS - (Date.now() - downSince)
             if (remaining <= 0 || !(await waitForOpen(remaining))) {
-                const message = "You are offline. Changes are not saved."
-                toast.add({ title: message, type: "error" })
-                throw new Error(message)
+                throw new Error("You are offline. Changes are not saved.")
             }
         }
         const { sync_id } = await request()

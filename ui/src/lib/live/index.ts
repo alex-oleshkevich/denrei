@@ -18,7 +18,6 @@ type WorkspaceCollectionOptions<T extends object> = {
 function lastChangePerId(changes: Change[]): Change[] {
     const latest = new Map<string, Change>()
     for (const change of changes) {
-        latest.delete(change.id)
         latest.set(change.id, change)
     }
     return [...latest.values()]
@@ -34,14 +33,15 @@ export function createWorkspaceCollection<T extends object>({
 }: WorkspaceCollectionOptions<T>) {
     const queryKey = workspaceQueryKey(slug, model)
     const collection = createCollection(
-        queryCollectionOptions({ queryKey, queryFn, queryClient, getKey, onUpdate, onDelete }),
+        queryCollectionOptions({ queryKey, queryFn, queryClient, getKey, onUpdate, onDelete, retry: false }),
     )
 
     const unregister = liveSync.register(slug, model, {
         queryKey,
         apply: async (changes) => {
             // TanStack DB rejects the whole batch on a duplicate key or a delete of a row it does not hold
-            const effective = lastChangePerId(changes).filter(({ action, id }) => action !== "D" || collection.has(id))
+            const synced = new Set((queryClient.getQueryData<T[]>(queryKey) ?? []).map(getKey))
+            const effective = lastChangePerId(changes).filter(({ action, id }) => action !== "D" || synced.has(id))
             collection.utils.writeBatch(() => {
                 for (const { action, id, data } of effective) {
                     if (action === "D") collection.utils.writeDelete(id)

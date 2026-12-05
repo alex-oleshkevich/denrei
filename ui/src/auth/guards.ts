@@ -63,9 +63,10 @@ export async function requireUser(context: GuardContext, href: string): Promise<
     return user
 }
 
-export async function requireGuest(context: GuardContext, config: AppConfig) {
-    if (config.auth_mode === "none") throw redirect({ to: "/" })
-    if (await currentUser(context)) throw redirect({ to: "/" })
+export async function requireGuest(context: GuardContext, config: AppConfig, redirectTo?: string) {
+    const target = safeRedirect(redirectTo)
+    const signedIn = config.auth_mode === "none" || (await currentUser(context))
+    if (signedIn) throw target ? redirect({ href: target }) : redirect({ to: "/" })
 }
 
 export const loadConfig = (queryClient: QueryClient) => queryClient.ensureQueryData(configQuery)

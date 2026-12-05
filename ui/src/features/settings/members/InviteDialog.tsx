@@ -90,14 +90,14 @@ function InviteForm({ onClose, onInvite }: InviteFormProps) {
         }
     }
 
-    const label = sending ? "Sending…" : `Send ${emails.length > 1 ? `${emails.length} invites` : "invite"}`
+    const label = sending ? "Sending…" : "Send invites"
     const primary = useMemo(() => ({ label, disabled: !valid || sending }), [label, valid, sending])
 
     return (
         <DialogShell
             open
             onOpenChange={(next) => !next && onClose()}
-            title="Invite to workspace"
+            title="Invite members"
             width={480}
             onSubmit={send}
             primary={primary}

@@ -11,7 +11,7 @@ export const Route = createFileRoute("/sign-in")({
         redirect: safeRedirect(search.redirect),
         refused: search.refused === "closed" || search.refused === "rejected" ? search.refused : undefined,
     }),
-    beforeLoad: ({ context }) => requireGuest(context, context.config),
+    beforeLoad: ({ context, search }) => requireGuest(context, context.config, search.redirect),
     component: SignInRoute,
 })
 
@@ -32,6 +32,7 @@ function SignInRoute() {
     return (
         <SignInScreen
             signupOpen={config.signup_open}
+            redirect={redirect}
             refusal={refusal}
             onSubmit={async (credentials) => {
                 await signIn.mutateAsync(credentials)

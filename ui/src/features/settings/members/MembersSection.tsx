@@ -1,20 +1,18 @@
-// Workspace members: search and filter, groups (active / invited / disabled), role select, invite dialog.
 import { Copy, Mail, Plus, RotateCcw, UserCheck, UserX } from "lucide-react"
-import { memo, type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react"
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react"
 import type { AvatarHue, PersonData } from "@/components/app/people"
 import type { RowMenuAction } from "@/components/app/row-menu"
 import { inputClass } from "@/components/app/settings/controls"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { toast } from "@/components/ui/toast"
 import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { InviteDialog, type InviteDialogProps } from "./InviteDialog"
 import { MemberRow, MembersGroup, MembersToolbar, matchesMember } from "./member-rows"
-import { type InviteRole, type MemberRole, type MemberStatus, ROLE_LABEL, ROLES } from "./roles"
+import { type InviteRole, type MemberRole, type MemberStatus, ROLES } from "./roles"
 
+const AVATAR_HUE: AvatarHue = "indigo"
 const SKELETON_ROW_IDS = ["first", "second", "third"]
-const ONLINE_WINDOW_MS = 15 * 60_000
 const MS_PER_MINUTE = 60_000
 const MINUTES_PER_HOUR = 60
 const HOURS_PER_DAY = 24
@@ -28,14 +26,11 @@ export type WorkspaceMemberData = {
     user_id: string
     name: string
     email: string
-    hue: AvatarHue
     role: MemberRole
     status: Exclude<MemberStatus, "invited">
-    joined_at?: string
-    last_seen_at?: string
+    joined_at: string
 }
 
-/** A pending invitation; it has no account yet, so it is keyed by its own id. */
 export type InvitationData = {
     invitation_id: string
     email: string
@@ -58,7 +53,7 @@ const GROUPS: { status: MemberStatus; label: string }[] = [
 ]
 
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
-const formatDate = (iso?: string) => (iso ? shortDate.format(new Date(iso)) : "—")
+const formatDate = (iso: string) => shortDate.format(new Date(iso))
 
 /** "just now", "5m ago", "3h ago", "2d ago", "1w ago", then "on Dec 5". */
 function ago(iso: string): string {
@@ -78,7 +73,6 @@ export type MembersSectionProps = {
     invitations: readonly InvitationData[]
     /** The signed-in user: their row has no role or disable actions. */
     current_user_id: string
-    /** Owners and admins manage; everyone else sees the list without controls. */
     canManage: boolean
     isLoading?: boolean
     /** Message shown when the members failed to load. */
@@ -144,7 +138,7 @@ export function MembersSection({
                 {canManage && (
                     <Button className="ml-auto" onClick={() => setInviteOpen(true)}>
                         <Plus />
-                        Add members
+                        Invite members
                     </Button>
                 )}
             </MembersToolbar>
@@ -165,11 +159,7 @@ export function MembersSection({
                 </p>
             )}
             {!isLoading && !error && groups.length === 0 && (
-                <p className="py-10 text-center text-fg-tertiary text-ui">
-                    {members.length + invitations.length === 0
-                        ? "No members yet. Add someone to get started."
-                        : `No members match “${query}”`}
-                </p>
+                <p className="py-10 text-center text-fg-tertiary text-ui">No members match “{query}”</p>
             )}
             {groups.map((group, index) => (
                 <MembersGroup key={group.status} title={group.label} header={index === 0}>
@@ -231,20 +221,14 @@ const InvitationRow = memo(function InvitationRow({
                 id: "resend",
                 label: "Resend invite",
                 icon: <Mail />,
-                onSelect: () => {
-                    onResendInvite(invitation_id)
-                    toast.add({ title: `Invite resent to ${email}` })
-                },
+                onSelect: () => onResendInvite(invitation_id),
             },
             {
                 id: "revoke",
                 label: "Revoke invite",
                 icon: <UserX />,
                 destructive: true,
-                onSelect: () => {
-                    onRevokeInvite(invitation_id)
-                    toast.add({ title: `Invite to ${email} revoked` })
-                },
+                onSelect: () => onRevokeInvite(invitation_id),
             },
         ]
     }, [canManage, email, invitation_id, onResendInvite, onRevokeInvite])
@@ -255,9 +239,7 @@ const InvitationRow = memo(function InvitationRow({
             description={`Invited ${ago(invited_at)}`}
             inactive
             memberRole={role}
-            status="invited"
             joined="Pending"
-            lastSeen="—"
             getActions={getActions}
         />
     )
@@ -280,16 +262,7 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
     onDisable,
     onEnable,
 }: WorkspaceMemberRowProps) {
-    const person: PersonData = { name: member.name, hue: member.hue }
-    const isOnline = member.last_seen_at && Date.now() - Date.parse(member.last_seen_at) < ONLINE_WINDOW_MS
-
-    const changeRole = useCallback(
-        (role: InviteRole) => {
-            onChangeRole(member.user_id, role)
-            toast.add({ title: `${member.name} is now ${ROLE_LABEL[role].toLowerCase()}` })
-        },
-        [member.user_id, member.name, onChangeRole],
-    )
+    const person: PersonData = { name: member.name, hue: AVATAR_HUE }
 
     const getActions = useCallback((): RowMenuAction[] => {
         const copyEmail = copyEmailAction(member.email)
@@ -311,7 +284,7 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
                     id: role.value,
                     label: role.label,
                     checked: member.role === role.value,
-                    onSelect: () => changeRole(role.value),
+                    onSelect: () => onChangeRole(member.user_id, role.value),
                 })),
             },
             {
@@ -319,27 +292,10 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
                 label: "Disable member",
                 icon: <UserX />,
                 destructive: true,
-                onSelect: () => {
-                    onDisable(member.user_id)
-                    toast.add({
-                        title: `${member.name} disabled`,
-                        actionProps: { children: "Undo", onClick: () => onEnable(member.user_id) },
-                    })
-                },
+                onSelect: () => onDisable(member.user_id),
             },
         ]
-    }, [member, canManage, isCurrentUser, changeRole, onDisable, onEnable])
-
-    let lastSeen: ReactNode = "—"
-    if (isOnline) {
-        lastSeen = (
-            <>
-                <span aria-hidden className="size-1.5 rounded-full bg-brand" /> Online
-            </>
-        )
-    } else if (member.last_seen_at) {
-        lastSeen = ago(member.last_seen_at)
-    }
+    }, [member, canManage, isCurrentUser, onChangeRole, onDisable, onEnable])
 
     return (
         <MemberRow
@@ -349,9 +305,7 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
             isCurrentUser={isCurrentUser}
             isDisabled={member.status === "disabled"}
             memberRole={member.role}
-            status={member.status}
             joined={formatDate(member.joined_at)}
-            lastSeen={lastSeen}
             getActions={getActions}
         />
     )

@@ -25,6 +25,9 @@ type ClerkSignInProps = {
     redirect?: string
 }
 
+const pathWithRedirect = (path: string, redirect?: string) =>
+    redirect ? `${path}?redirect=${encodeURIComponent(redirect)}` : path
+
 export function ClerkSignIn({ refusal, redirect }: ClerkSignInProps) {
     return (
         <div className="grid min-h-svh place-items-center bg-frame p-card">
@@ -33,7 +36,7 @@ export function ClerkSignIn({ refusal, redirect }: ClerkSignInProps) {
                 <SignIn
                     appearance={appearance}
                     routing="hash"
-                    signUpUrl="/sign-up"
+                    signUpUrl={pathWithRedirect("/sign-up", redirect)}
                     forceRedirectUrl={redirect ?? "/"}
                 />
             </div>
@@ -44,7 +47,12 @@ export function ClerkSignIn({ refusal, redirect }: ClerkSignInProps) {
 export function ClerkSignUp({ redirect }: { redirect?: string }) {
     return (
         <div className="grid min-h-svh place-items-center bg-frame p-card">
-            <SignUp appearance={appearance} routing="hash" signInUrl="/sign-in" forceRedirectUrl={redirect ?? "/"} />
+            <SignUp
+                appearance={appearance}
+                routing="hash"
+                signInUrl={pathWithRedirect("/sign-in", redirect)}
+                forceRedirectUrl={redirect ?? "/"}
+            />
         </div>
     )
 }

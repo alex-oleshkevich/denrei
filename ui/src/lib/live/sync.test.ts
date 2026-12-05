@@ -1,6 +1,5 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { toast } from "@/components/ui/toast"
 import { FakeSocket } from "./fake-socket"
 import type { Change } from "./frames"
 import { createLiveSync, workspaceQueryKey } from "./sync"
@@ -186,9 +185,8 @@ test("GIVEN a waiter WHEN resync arrives THEN it settles", async () => {
     await waiting
 })
 
-test("GIVEN the socket was down for 5 s WHEN a mutation is confirmed THEN it toasts once and rejects; before that it waits for open", async () => {
+test("GIVEN the socket was down for 5 s WHEN a mutation is confirmed THEN it rejects; before that it waits for open", async () => {
     vi.useFakeTimers()
-    const add = vi.spyOn(toast, "add").mockReturnValue("t")
     const { socket, sync } = setup()
     const request = vi.fn(async () => ({ sync_id: 1 }))
 
@@ -205,7 +203,6 @@ test("GIVEN the socket was down for 5 s WHEN a mutation is confirmed THEN it toa
     const late = sync.confirmed(request).catch((error: Error) => error.message)
     await vi.advanceTimersByTimeAsync(1000)
     expect(await late).toContain("offline")
-    expect(add).toHaveBeenCalledOnce()
     expect(request).toHaveBeenCalledOnce()
 })
 

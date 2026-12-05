@@ -30,7 +30,7 @@ const meta = preview.meta({
 export const Default = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Invite members" }))
-        await screen.findByRole("dialog", { name: "Invite to workspace" })
+        await screen.findByRole("dialog", { name: "Invite members" })
         await userEvent.keyboard("{Escape}")
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
     },
@@ -40,7 +40,7 @@ export const Default = meta.story({
 export const Open = meta.story({
     args: { open: true },
     play: async () => {
-        await expect(await screen.findByRole("button", { name: "Send invite" })).toBeDisabled()
+        await expect(await screen.findByRole("button", { name: "Send invites" })).toBeDisabled()
     },
 })
 
@@ -52,7 +52,7 @@ export const InvalidAddress = meta.story({
     play: async ({ userEvent }) => {
         await userEvent.type(await screen.findByLabelText("Email addresses"), "jane@acme.dev, omar@acme")
         await expect(screen.getByText("Not an email: omar@acme")).toBeVisible()
-        await expect(screen.getByRole("button", { name: "Send 2 invites" })).toBeDisabled()
+        await expect(screen.getByRole("button", { name: "Send invites" })).toBeDisabled()
     },
 })
 
@@ -63,7 +63,7 @@ export const SeveralAddresses = meta.story({
             await screen.findByLabelText("Email addresses"),
             "jane@acme.dev, omar@acme.dev\nJANE@acme.dev",
         )
-        await expect(screen.getByRole("button", { name: "Send 2 invites" })).toBeEnabled()
+        await expect(screen.getByRole("button", { name: "Send invites" })).toBeEnabled()
     },
 })
 
@@ -72,7 +72,7 @@ export const Sending = meta.story({
     args: { open: true, onInvite: () => new Promise(() => undefined) },
     play: async ({ userEvent }) => {
         await userEvent.type(await screen.findByLabelText("Email addresses"), "jane@acme.dev")
-        await userEvent.click(screen.getByRole("button", { name: "Send invite" }))
+        await userEvent.click(screen.getByRole("button", { name: "Send invites" }))
         await expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled()
     },
 })
@@ -87,7 +87,7 @@ export const ServerError = meta.story({
     },
     play: async ({ userEvent }) => {
         await userEvent.type(await screen.findByLabelText("Email addresses"), "jane@acme.dev")
-        await userEvent.click(screen.getByRole("button", { name: "Send invite" }))
+        await userEvent.click(screen.getByRole("button", { name: "Send invites" }))
         await expect(await screen.findByText("jane@acme.dev is already a member.")).toBeVisible()
     },
 })
@@ -101,7 +101,7 @@ export const NetworkError = meta.story({
     },
     play: async ({ userEvent }) => {
         await userEvent.type(await screen.findByLabelText("Email addresses"), "jane@acme.dev")
-        await userEvent.click(screen.getByRole("button", { name: "Send invite" }))
+        await userEvent.click(screen.getByRole("button", { name: "Send invites" }))
         await waitFor(() => expect(screen.getByText("Could not reach the server. Try again.")).toBeVisible())
     },
 })
@@ -115,7 +115,7 @@ export const LongContent = meta.story({
     args: { open: true },
     play: async ({ userEvent }) => {
         await userEvent.type(await screen.findByLabelText("Email addresses"), longAddresses)
-        await expect(screen.getByRole("button", { name: "Send 12 invites" })).toBeEnabled()
+        await expect(screen.getByRole("button", { name: "Send invites" })).toBeEnabled()
     },
 })
 

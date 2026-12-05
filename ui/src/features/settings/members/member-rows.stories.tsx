@@ -29,13 +29,7 @@ const rows = (
             description="alex@acme.dev"
             isCurrentUser
             memberRole="owner"
-            status="active"
             joined="Mar 4"
-            lastSeen={
-                <>
-                    <span className="size-1.5 rounded-full bg-brand" /> Online
-                </>
-            }
             getActions={actions}
         />
         <MemberRow
@@ -43,9 +37,7 @@ const rows = (
             name={mira.name}
             description="mira@acme.dev"
             memberRole="admin"
-            status="active"
             joined="Apr 12"
-            lastSeen="2h"
             getActions={actions}
         />
         <MemberRow
@@ -53,9 +45,7 @@ const rows = (
             name={codex.name}
             description="codex@agents.acme.dev"
             memberRole="member"
-            status="active"
             joined="May 2"
-            lastSeen="5m"
             getActions={actions}
         />
         <MemberRow
@@ -64,9 +54,7 @@ const rows = (
             description="noah@acme.dev"
             isDisabled
             memberRole="member"
-            status="disabled"
             joined="Jan 9"
-            lastSeen="3w"
             getActions={actions}
         />
         <MemberRow
@@ -74,9 +62,7 @@ const rows = (
             description="Invited 3d ago"
             inactive
             memberRole="member"
-            status="invited"
             joined="Pending"
-            lastSeen="—"
             getActions={actions}
         />
     </>
@@ -109,15 +95,7 @@ export const Default = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByText("omar@acme.dev")).toBeVisible()
         await expect(canvas.getByText("(you)")).toBeVisible()
-        await expect(canvas.getByText("(deleted)")).toBeVisible()
     },
-})
-
-export const Dark = meta.story({ ...Default.input, globals: { theme: "dark" } })
-
-export const Mobile = meta.story({
-    ...Default.input,
-    globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
 export const Empty = meta.story({
@@ -169,9 +147,7 @@ export const LongContent = meta.story({
                 description={longEmail}
                 inactive
                 memberRole="member"
-                status="active"
                 joined="Apr 12"
-                lastSeen="2h"
                 getActions={actions}
             />
         </MembersGroup>

@@ -8,9 +8,9 @@ const ClerkSignUp = lazy(() => import("@/auth/clerk-pages").then((page) => ({ de
 
 export const Route = createFileRoute("/sign-up")({
     validateSearch: (search): { redirect?: string } => ({ redirect: safeRedirect(search.redirect) }),
-    beforeLoad: async ({ context }) => {
-        await requireGuest(context, context.config)
-        if (!context.config.signup_open) throw redirect({ to: "/sign-in", search: {} })
+    beforeLoad: async ({ context, search }) => {
+        await requireGuest(context, context.config, search.redirect)
+        if (!context.config.signup_open) throw redirect({ to: "/sign-in", search: { redirect: search.redirect } })
     },
     component: SignUpRoute,
 })
