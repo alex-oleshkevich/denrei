@@ -63,3 +63,10 @@ export const AllSizes = meta.story({
 })
 
 export const Dark = meta.story({ ...AllSizes.input, globals: { theme: "dark" } })
+
+export const Unassigned = meta.story({
+    render: () => <Person size={28} />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("img", { name: "Unassigned" })).toBeVisible()
+    },
+})

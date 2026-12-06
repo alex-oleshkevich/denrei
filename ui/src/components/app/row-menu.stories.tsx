@@ -48,6 +48,23 @@ export const Open = meta.story({
     },
 })
 
+export const TextOnly = meta.story({
+    args: {
+        getActions: () => [
+            { id: "copy-id", label: "Copy ID", onSelect },
+            { id: "copy-link", label: "Copy link", onSelect },
+            { type: "separator", id: "separator" },
+            { id: "delete", label: "Delete", destructive: true, onSelect },
+        ],
+    },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Member actions" }))
+        const item = await within(document.body).findByRole("menuitem", { name: "Copy ID" })
+        await waitFor(() => expect(item).toBeVisible())
+        await expect(item.querySelector("span.grid")).toBeNull()
+    },
+})
+
 export const SelectsAction = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Member actions" }))

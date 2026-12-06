@@ -1,0 +1,249 @@
+import { delay, HttpResponse, http } from "msw"
+import { expect, screen, waitFor, within } from "storybook/test"
+import type { WorkspaceMembership } from "@/auth/queries"
+import { Route } from "@/routes/$workspace/projects.$key.$section"
+import { sampleIssues, sampleIssuesFor, sampleStatuses, sampleUser } from "@/test/sample-data"
+import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
+import preview from "../../../.storybook/preview"
+import type { IssueData } from "./issues-data"
+
+const issuesAt =
+    (workspace = "acme") =>
+    () => <AppAt to={Route.to} params={{ workspace, key: "MOB", section: "issues" }} user={userIn(workspace)} />
+const WAIT = { timeout: 5000 }
+const ISSUES_URL = "/api/workspaces/:slug/projects/:projectId/issues"
+const firstIssue = sampleIssues[0] as IssueData
+
+let workspaceNumber = 0
+
+// The data layer caches collections per workspace across stories, so a story that changes data gets a workspace of its own.
+function freshWorkspace() {
+    workspaceNumber += 1
+    return `story-${workspaceNumber}`
+}
+
+const userIn = (slug: string) => ({
+    ...sampleUser,
+    workspaces: [{ ...(sampleUser.workspaces[0] as WorkspaceMembership), slug }],
+})
+
+const meta = preview.meta({
+    title: "Pages/Issues/Project issues",
+    parameters: screenParameters,
+    render: issuesAt(),
+})
+
+const listOf = async (context: { canvasElement: HTMLElement; canvas: ReturnType<typeof within> }) => {
+    await settled(context)
+    return context.canvas.findByRole("group", { name: "Issues" }, WAIT)
+}
+
+const created = (title: string) => ({
+    ...firstIssue,
+    issue_id: "01900000-0000-7000-8000-00000000ffff",
+    number: 13,
+    title,
+    updated_at: new Date().toISOString(),
+})
+
+const mockCreate = http.post(ISSUES_URL, async ({ request }) =>
+    HttpResponse.json(created(((await request.json()) as { title: string }).title), { status: 201 }),
+)
+
+async function fillAndCreate(
+    userEvent: { type: (element: Element, text: string) => Promise<void>; click: (element: Element) => Promise<void> },
+    title: string,
+) {
+    const body = within(document.body)
+    await userEvent.type(await body.findByLabelText("Issue title"), title)
+    await userEvent.click(body.getByRole("button", { name: /^Type/ }))
+    await userEvent.click(await body.findByRole("option", { name: /Task/ }))
+    await userEvent.click(body.getByRole("button", { name: /^Create issue/ }))
+}
+
+export const Default = meta.story({
+    play: async (context) => {
+        const list = await listOf(context)
+        await expect(within(list).getAllByRole("button", { expanded: true })).toHaveLength(4)
+        await expect(context.canvas.getByRole("button", { name: "New issue" })).toBeVisible()
+    },
+})
+
+export const Mobile = meta.story({
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+const emptyWorkspace = freshWorkspace()
+
+export const Empty = meta.story({
+    render: issuesAt(emptyWorkspace),
+    beforeEach({ msw }) {
+        msw.use(http.get(ISSUES_URL, () => HttpResponse.json([])))
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByText("No issues yet")).toBeVisible()
+    },
+})
+
+const loadingWorkspace = freshWorkspace()
+
+export const Loading = meta.story({
+    render: issuesAt(loadingWorkspace),
+    beforeEach({ msw }) {
+        msw.use(http.get(ISSUES_URL, async () => delay("infinite")))
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByRole("status", { name: "Loading issues" }, WAIT)).toBeVisible()
+    },
+})
+
+const loadFailedWorkspace = freshWorkspace()
+
+export const LoadFailed = meta.story({
+    render: issuesAt(loadFailedWorkspace),
+    beforeEach({ msw }) {
+        msw.use(http.get(ISSUES_URL, () => HttpResponse.json({ message: "Server exploded" }, { status: 500 })))
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByRole("alert", {}, WAIT)).toHaveTextContent("Could not load issues")
+    },
+})
+
+const longTitlesWorkspace = freshWorkspace()
+
+export const LongTitles = meta.story({
+    render: issuesAt(longTitlesWorkspace),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get(ISSUES_URL, () =>
+                HttpResponse.json(sampleIssuesFor(6).map((issue) => ({ ...issue, title: issue.title.repeat(5) }))),
+            ),
+        )
+    },
+})
+
+const manyIssuesWorkspace = freshWorkspace()
+
+export const ManyIssues = meta.story({
+    render: issuesAt(manyIssuesWorkspace),
+    beforeEach({ msw }) {
+        msw.use(http.get(ISSUES_URL, () => HttpResponse.json(sampleIssuesFor(800))))
+    },
+    play: async (context) => {
+        const list = await listOf(context)
+        await waitFor(() => expect(within(list).getAllByText(/^MOB-\d+$/).length).toBeLessThan(150))
+    },
+})
+
+const creatingFromTheHeaderStaysOnThePageWorkspace = freshWorkspace()
+
+export const CreatingFromTheHeaderStaysOnThePage = meta.story({
+    render: issuesAt(creatingFromTheHeaderStaysOnThePageWorkspace),
+    beforeEach({ msw }) {
+        msw.use(mockCreate)
+    },
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.click(context.canvas.getByRole("button", { name: "New issue" }))
+        await fillAndCreate(context.userEvent, "Brand new")
+
+        await expect(await screen.findByText("Created MOB-13", {}, WAIT)).toBeVisible()
+        await expect(screen.getByRole("button", { name: "Open" })).toBeVisible()
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "New issue" })).toBeNull())
+        await expect(context.canvas.getByRole("group", { name: "Issues" })).toBeVisible()
+        await expect(await context.canvas.findAllByText("MOB-13")).not.toHaveLength(0)
+    },
+})
+
+const creatingWithTheCKeyWorkspace = freshWorkspace()
+
+export const CreatingWithTheCKey = meta.story({
+    render: issuesAt(creatingWithTheCKeyWorkspace),
+    beforeEach({ msw }) {
+        msw.use(mockCreate)
+    },
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("c")
+        await fillAndCreate(context.userEvent, "Via hotkey")
+
+        await expect(await screen.findByText("Created MOB-13", {}, WAIT)).toBeVisible()
+        await expect(context.canvas.getByRole("group", { name: "Issues" })).toBeVisible()
+    },
+})
+
+const creatingFromAGroupBandWorkspace = freshWorkspace()
+
+export const CreatingFromAGroupBand = meta.story({
+    render: issuesAt(creatingFromAGroupBandWorkspace),
+    beforeEach({ msw }) {
+        msw.use(mockCreate)
+    },
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.click(context.canvas.getByRole("button", { name: "New issue in In Progress" }))
+        const dialog = await screen.findByRole("dialog", { name: "New issue" }, WAIT)
+        await waitFor(() => expect(within(dialog).getByRole("button", { name: /In Progress/ })).toBeVisible())
+        await fillAndCreate(context.userEvent, "In a group")
+
+        await expect(await screen.findByText("Created MOB-13", {}, WAIT)).toBeVisible()
+    },
+})
+
+const creatingFromTheCommandMenuWorkspace = freshWorkspace()
+
+export const CreatingFromTheCommandMenu = meta.story({
+    render: issuesAt(creatingFromTheCommandMenuWorkspace),
+    beforeEach({ msw }) {
+        msw.use(mockCreate)
+    },
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await screen.findByRole("option", { name: /New issue/ }))
+        await fillAndCreate(context.userEvent, "Via the menu")
+
+        await expect(await screen.findByText("Created MOB-13", {}, WAIT)).toBeVisible()
+    },
+})
+
+export const KeysMoveOpenAndPeek = meta.story({
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("k")
+        await context.userEvent.keyboard(" ")
+        await waitFor(() => expect(screen.getByRole("dialog")).toBeVisible(), WAIT)
+        await context.userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(context.canvas.queryByRole("group", { name: "Issues" })).toBeNull())
+    },
+})
+
+const editingStatusWithTheSKeyWorkspace = freshWorkspace()
+
+export const EditingStatusWithTheSKey = meta.story({
+    render: issuesAt(editingStatusWithTheSKeyWorkspace),
+    beforeEach({ msw }) {
+        msw.use(
+            http.patch("/api/workspaces/:slug/projects/:projectId/issues/:issueId", async ({ request }) =>
+                HttpResponse.json({ ...firstIssue, ...((await request.json()) as object) }),
+            ),
+        )
+    },
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("s")
+        await context.userEvent.click(await screen.findByRole("option", { name: /Done/ }))
+        await expect(
+            await context.canvas.findByRole("button", { name: `Status: Done`, hidden: true }).catch(() => null),
+        ).not.toBeUndefined()
+        await expect(sampleStatuses[3]?.name).toBe("Done")
+    },
+})

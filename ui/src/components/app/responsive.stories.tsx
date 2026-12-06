@@ -1,6 +1,8 @@
 import { CircleCheck, CircleSlash } from "lucide-react"
+import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { RowColumn } from "./responsive"
+import { PropGroup, PropRow } from "./properties"
+import { RowColumn, SplitView } from "./responsive"
 
 type MemberSample = { name: string; email: string; role: string; status: "Active" | "Disabled"; joined: string }
 
@@ -100,3 +102,41 @@ export const Narrow = meta.story({
 export const WideDark = meta.story({ ...Wide.input, globals: { theme: "dark" } })
 
 export const NarrowDark = meta.story({ ...Narrow.input, globals: { theme: "dark" } })
+
+const splitArgs = {
+    main: <p className="p-6 text-fg-secondary text-ui">Main content</p>,
+    aside: (
+        <PropGroup title="Properties">
+            <PropRow icon={<span className="size-3.5 rounded-full bg-fg-quaternary" />}>Backlog</PropRow>
+        </PropGroup>
+    ),
+    asideLabel: "Properties",
+    storageKey: "story.split-view",
+}
+
+const Split = ({ summary }: { summary?: string }) => (
+    <div className="@container/panel flex h-[480px]">
+        <SplitView {...splitArgs} asideSummary={summary && <span>{summary}</span>} />
+    </div>
+)
+
+export const SplitDefault = meta.story({ render: () => <Split /> })
+
+export const SplitStacked = meta.story({
+    decorators: [
+        (Story) => (
+            <div className="w-[375px]">
+                <Story />
+            </div>
+        ),
+    ],
+    render: () => <Split summary="Backlog" />,
+    play: async ({ canvas, userEvent }) => {
+        const toggle = canvas.getByRole("button", { name: /Properties/ })
+        await expect(toggle).toHaveAttribute("aria-expanded", "false")
+        await userEvent.click(toggle)
+        await expect(toggle).toHaveAttribute("aria-expanded", "true")
+    },
+})
+
+export const SplitStackedDark = meta.story({ ...SplitStacked.input, play: undefined, globals: { theme: "dark" } })

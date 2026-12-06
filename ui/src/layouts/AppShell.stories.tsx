@@ -87,17 +87,27 @@ export const PerfDrawerOpen = meta.story({
     },
 })
 
-export const WorkspaceLabelStaysPut = meta.story({
+export const SettingsDrawerHasNoWorkspaceSwitcher = meta.story({
+    render: () => <AppAt to="/$workspace/settings" params={{ workspace: "acme" }} user={sampleUser} />,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        await settled({ canvasElement })
+        await userEvent.click(await canvas.findByRole("button", { name: "Open sidebar" }))
+        const drawer = await within(document.body).findByRole("dialog", { name: "Navigation" })
+        await waitFor(() => expect(within(drawer).getByRole("link", { name: "Back to app" })).toBeVisible())
+        await expect(within(drawer).queryByRole("button", { name: /Acme Studio/ })).toBeNull()
+    },
+})
+
+export const SettingsHasNoWorkspaceSwitcher = meta.story({
     render: () => <AppAt to="/$workspace" params={{ workspace: "acme" }} user={sampleUser} />,
     play: async ({ canvas, canvasElement, userEvent }) => {
         await settled({ canvasElement })
-        const label = async () => (await canvas.findByRole("button", { name: /Acme Studio/ })).getBoundingClientRect()
-        const inApp = await label()
+        await expect(await canvas.findByRole("button", { name: /Acme Studio/ })).toBeVisible()
 
         await userEvent.click(await canvas.findByRole("link", { name: "Settings" }))
         await canvas.findByRole("link", { name: "Back to app" })
-        const inSettings = await label()
 
-        await expect(inSettings.toJSON()).toEqual(inApp.toJSON())
+        await expect(canvas.queryByRole("button", { name: /Acme Studio/ })).toBeNull()
     },
 })

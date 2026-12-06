@@ -197,6 +197,41 @@ async fn a_project(connection: &AnyConnection, url: &str, workspace: &CommittedR
     CommittedRow::new(project_id, "projects", url)
 }
 
+async fn a_status(connection: &AnyConnection, project: &CommittedRow) -> Uuid {
+    let status_id = uuid();
+    let project_id = project.id;
+    db::query!(
+        connection,
+        "INSERT INTO statuses (id, project_id, name, category, sort_order, created_at, updated_at) VALUES ({status_id}, {project_id}, 'Backlog', 'backlog', 1, now(), now())"
+    )
+    .statement()
+    .await
+    .expect("an inserted status");
+
+    status_id
+}
+
+async fn an_issue(
+    connection: &AnyConnection,
+    url: &str,
+    workspace: &CommittedRow,
+    project: &CommittedRow,
+    reporter_id: Uuid,
+) -> CommittedRow {
+    let issue_id = uuid();
+    let status_id = a_status(connection, project).await;
+    let (workspace_id, project_id) = (workspace.id, project.id);
+    db::query!(
+        connection,
+        "INSERT INTO issues (id, workspace_id, project_id, number, type, title, status_id, reporter_id, created_at, updated_at) VALUES ({issue_id}, {workspace_id}, {project_id}, 1, 'task', 'Pay', {status_id}, {reporter_id}, now(), now())"
+    )
+    .statement()
+    .await
+    .expect("an inserted issue");
+
+    CommittedRow::new(issue_id, "issues", url)
+}
+
 async fn an_invitation(
     connection: &AnyConnection,
     url: &str,
@@ -446,6 +481,37 @@ async fn project_deltas_carry_their_view_and_never_a_foreign_one(app: Applicatio
         project,
         json!({ "project_id": own_project.id.to_string(), "key": "PAY", "name": "Payments", "hue": "blue" })
     );
+    assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
+}
+
+// GIVEN workspaces W and V, each with a project and an issue
+// WHEN committed changes name W's issue, and V's issue under W
+// THEN the first delta carries the issue view and the second carries null
+#[laravel::test(app = app_in_none_mode)]
+async fn issue_deltas_carry_their_view_and_never_a_foreign_one(app: Application) {
+    let (connection, url) = committing().await;
+    let (workspace, other) = (
+        a_committed_workspace(&connection, &url).await,
+        a_committed_workspace(&connection, &url).await,
+    );
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace, &other]).await;
+    let (own_project, foreign_project) = (
+        a_project(&connection, &url, &workspace, "PAY").await,
+        a_project(&connection, &url, &other, "API").await,
+    );
+    let own_issue = an_issue(&connection, &url, &workspace, &own_project, owner.id).await;
+    let foreign_issue = an_issue(&connection, &url, &other, &foreign_project, owner.id).await;
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+
+    for (model, id) in [("issues", own_issue.id), ("issues", foreign_issue.id)] {
+        record(&connection, workspace.id, vec![a_change(model, id, Action::Update)]).await;
+    }
+
+    let issue = next_json(&mut socket).await["changes"][0]["data"].clone();
+    assert_eq!(issue["issue_id"], own_issue.id.to_string());
+    assert_eq!(issue["title"], "Pay");
     assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
 }
 

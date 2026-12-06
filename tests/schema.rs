@@ -316,3 +316,37 @@ async fn deleting_a_project_cascades_its_issues_and_statuses(app: Application) {
     app.assert_database_empty("issues").await;
     app.assert_database_empty("statuses").await;
 }
+
+// A status with issues cannot be deleted.
+// GIVEN a status that an issue uses, and a second status in the same project
+// WHEN the first status is deleted, then the issue moves to the second status and it is deleted again
+// THEN the first delete fails and the second works
+#[laravel::test]
+async fn a_status_in_use_cannot_be_deleted(app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let todo = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let done = a_status(&project, "Done", StatusCategory::Completed)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &todo, 1, &user).await.expect("an issue");
+    let (todo_id, done_id, issue_id) = (todo.id, done.id, issue.id);
+
+    let blocked = db::query!("DELETE FROM statuses WHERE id = {todo_id}")
+        .statement()
+        .await;
+    assert!(blocked.is_err());
+
+    db::query!("UPDATE issues SET status_id = {done_id} WHERE id = {issue_id}")
+        .statement()
+        .await
+        .expect("the issue moves");
+    db::query!("DELETE FROM statuses WHERE id = {todo_id}")
+        .statement()
+        .await
+        .expect("the status is deleted");
+
+    app.assert_database_count("statuses", 1).await;
+}

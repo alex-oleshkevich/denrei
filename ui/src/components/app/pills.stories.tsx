@@ -1,7 +1,7 @@
-import { Ban, CircleCheck, ShieldCheck } from "lucide-react"
+import { Ban, CircleCheck, Rocket, ShieldCheck } from "lucide-react"
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { Pill } from "./pills"
+import { Chip, Pill } from "./pills"
 
 /** Metadata chip. Roles: Owner brand, the rest neutral. Statuses: Invited brand dot; Active and Disabled neutral with an icon. */
 const meta = preview.meta({
@@ -71,4 +71,16 @@ export const LongContent = meta.story({
             <Pill {...args} />
         </div>
     ),
+})
+
+export const PropertyChip = meta.story({
+    render: () => (
+        <div className="flex max-w-xs flex-wrap items-center gap-1.5">
+            <Chip icon={<Rocket />} label="Release" />
+            <Chip label="A property value with a very long name that truncates" />
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Release" })).toBeVisible()
+    },
 })

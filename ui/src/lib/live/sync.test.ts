@@ -285,3 +285,38 @@ test("GIVEN the workspace changes before a scheduled frame runs THEN the old con
     await flushed()
     expect(applied).toEqual(["b:from-b"])
 })
+
+test("GIVEN a slow hello catch-up of workspace A WHEN the user switches to B THEN A finishing does not move B's sync id", async () => {
+    const queryClient = new QueryClient()
+    const sync = createLiveSync({ queryClient })
+    const connect = (slug: string) =>
+        sync.connect({
+            slug,
+            getToken: async () => null,
+            onState: () => {},
+            onSessionEnded: () => {},
+            createSocket: FakeSocket.create,
+        })
+    let finishRefetch = () => {}
+    let calls = 0
+    new QueryObserver(queryClient, {
+        queryKey: workspaceQueryKey("a", "member"),
+        queryFn: () => {
+            calls++
+            return calls === 1 ? [] : new Promise<never[]>((resolve) => (finishRefetch = () => resolve([])))
+        },
+    }).subscribe(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 5))
+
+    connect("a")
+    const socketA = FakeSocket.instances.at(-1) as FakeSocket
+    await socketA.open()
+    socketA.receive({ type: "hello", sync_id: 9 })
+    await flushed()
+    connect("b")
+    finishRefetch()
+    await flushed()
+
+    const settled = await Promise.race([sync.waitFor(5).then(() => true), flushed().then(() => false)])
+    expect(settled).toBe(false)
+})

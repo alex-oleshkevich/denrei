@@ -1,0 +1,101 @@
+import { Plus } from "lucide-react"
+import { expect, fn } from "storybook/test"
+import { GroupBand, List } from "@/components/app/list"
+import { Button } from "@/components/ui/button"
+import preview from "../../../.storybook/preview"
+import { IssueRow } from "./IssueRow"
+
+const ada = { name: "Ada Lovelace", hue: "indigo" } as const
+
+const meta = preview.meta({
+    title: "Blocks/Issues/Issue row",
+    tags: ["autodocs"],
+    component: IssueRow,
+    args: {
+        issueKey: "PAY-12",
+        title: "Refunds fail when the card was replaced",
+        type: "task",
+        status: { name: "In Progress", category: "started" },
+        priority: 2,
+        assignee: ada,
+        updated: "2h",
+    },
+    decorators: [
+        (Story) => (
+            <div className="@container/panel w-full">
+                <Story />
+            </div>
+        ),
+    ],
+})
+
+export const Row = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.getAllByText("PAY-12")[0]).toBeVisible()
+        await expect(canvas.getByRole("img", { name: "In Progress" })).toBeVisible()
+    },
+})
+
+export const BugRow = meta.story({ args: { type: "bug", priority: 1 } })
+
+export const Unassigned = meta.story({ args: { assignee: undefined, priority: 0 } })
+
+export const LongTitle = meta.story({
+    args: {
+        title: "Checkout totals drift by one cent whenever a discount code, a gift card and store credit are combined on a split shipment to a different country",
+    },
+})
+
+export const Focused = meta.story({ args: { focused: true } })
+
+export const Selected = meta.story({ args: { selected: true } })
+
+export const Narrow = meta.story({
+    decorators: [
+        (Story) => (
+            <div className="@container/panel w-[375px]">
+                <Story />
+            </div>
+        ),
+    ],
+    args: {
+        type: "bug",
+        title: "Checkout totals drift by one cent whenever a discount code is combined with a gift card",
+    },
+})
+
+export const RowDark = meta.story({ ...Row.input, globals: { theme: "dark" } })
+
+export const Grouped = meta.story({
+    render: (args) => (
+        <List aria-label="Issues">
+            <GroupBand
+                label="In Progress"
+                onToggle={fn()}
+                actions={
+                    <Button variant="ghost" size="icon-sm" aria-label="New issue in In Progress">
+                        <Plus />
+                    </Button>
+                }
+            />
+            <IssueRow {...args} />
+            <IssueRow {...args} issueKey="PAY-11" type="bug" title="Webhook retries stop after one day" />
+            <GroupBand label="Backlog" collapsed onToggle={fn()} />
+        </List>
+    ),
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.tab()
+        await expect(canvas.getByRole("button", { name: "In Progress" })).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Backlog" })).toHaveAttribute("aria-expanded", "false")
+    },
+})
+
+export const WithPickerTriggers = meta.story({
+    args: {
+        wrapProperty: (_property, trigger) => trigger,
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: /Priority: High/ })).toBeVisible()
+        await expect(canvas.getByRole("button", { name: /Assignee: Ada Lovelace/ })).toBeVisible()
+    },
+})

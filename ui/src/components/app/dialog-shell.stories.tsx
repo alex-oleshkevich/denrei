@@ -92,6 +92,23 @@ export const DisableMember = meta.story({
     ),
 })
 
+export const CreateMore = meta.story({
+    render: () => (
+        <DialogShell
+            open
+            onOpenChange={fn()}
+            title="New item"
+            createMore={{ checked: false, onChange: fn() }}
+            primary={{ label: "Create" }}
+        >
+            <p className="text-fg-secondary text-ui">Fields go here.</p>
+        </DialogShell>
+    ),
+    play: async () => {
+        await expect(await screen.findByRole("switch", { name: "Create more" })).toBeInTheDocument()
+    },
+})
+
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {

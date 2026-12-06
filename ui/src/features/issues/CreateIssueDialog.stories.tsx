@@ -1,0 +1,128 @@
+import { expect, fn, screen, waitFor } from "storybook/test"
+import { ApiError } from "@/lib/api"
+import { sampleIssues, sampleMembers, sampleProjects, sampleStatuses } from "@/test/sample-data"
+import preview from "../../../.storybook/preview"
+import { CreateIssueDialog } from "./CreateIssueDialog"
+
+const [created] = sampleIssues
+const people = sampleMembers.map((member) => ({
+    id: member.user_id,
+    name: member.name,
+    email: member.email,
+    hue: "indigo" as const,
+}))
+
+const meta = preview.meta({
+    title: "Blocks/Issues/Create issue dialog",
+    component: CreateIssueDialog,
+    args: {
+        open: true,
+        onOpenChange: fn(),
+        projects: sampleProjects,
+        projectId: sampleProjects[1]?.project_id ?? "",
+        onProjectChange: fn(),
+        statuses: sampleStatuses,
+        people,
+        assignable: people,
+        onCreate: fn(async () => created ?? sampleIssues[0] ?? Promise.reject(new Error("no sample issue"))),
+        onOpenIssue: fn(),
+    },
+    parameters: { layout: "fullscreen" },
+})
+
+const dialog = () => screen.findByRole("dialog", { name: "New issue" })
+
+export const Open = meta.story({
+    play: async () => {
+        await dialog()
+        await waitFor(async () => expect(await dialog()).toBeVisible())
+        await expect(screen.getByRole("button", { name: /^Create issue/ })).toBeDisabled()
+    },
+})
+
+export const CreatesWithTitleAndType = meta.story({
+    play: async ({ args, userEvent }) => {
+        await dialog()
+        await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
+        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await expect(args.onCreate).toHaveBeenCalledWith(
+            expect.objectContaining({ title: "Fix login", type: "bug", priority: 0 }),
+        )
+        await expect(args.onOpenChange).toHaveBeenCalledWith(false)
+    },
+})
+
+export const SubmitsWithTheKeyboard = meta.story({
+    play: async ({ args, userEvent }) => {
+        await dialog()
+        await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
+        await userEvent.keyboard("{Meta>}{Enter}{/Meta}")
+        await expect(args.onCreate).not.toHaveBeenCalled()
+        await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
+        await userEvent.click(screen.getByLabelText("Issue title"))
+        await userEvent.keyboard("{Control>}{Enter}{/Control}")
+        await expect(args.onCreate).toHaveBeenCalledTimes(1)
+    },
+})
+
+export const SubmitWithoutTypeOpensTheTypePicker = meta.story({
+    play: async ({ args, userEvent }) => {
+        await dialog()
+        await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await expect(await screen.findByRole("option", { name: /Bug/ })).toBeInTheDocument()
+        await expect(args.onCreate).not.toHaveBeenCalled()
+    },
+})
+
+export const CreateMoreKeepsTheDialogOpen = meta.story({
+    play: async ({ args, userEvent }) => {
+        await dialog()
+        await userEvent.click(screen.getByRole("switch", { name: "Create more" }))
+        await userEvent.type(screen.getByLabelText("Issue title"), "One")
+        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await expect(await screen.findByLabelText("Issue title")).toHaveValue("")
+        await expect(args.onOpenChange).not.toHaveBeenCalled()
+    },
+})
+
+export const ServerError = meta.story({
+    args: {
+        onCreate: fn(async () => {
+            throw new ApiError(422, "Invalid", { title: "The title field is required." })
+        }),
+    },
+    play: async ({ userEvent }) => {
+        await dialog()
+        await userEvent.type(screen.getByLabelText("Issue title"), "x")
+        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await expect(await screen.findByRole("alert")).toHaveTextContent("The title field is required.")
+    },
+})
+
+export const DefaultStatusFromGroup = meta.story({
+    args: { defaultStatusId: sampleStatuses[2]?.status_id },
+    play: async () => {
+        await waitFor(async () => expect(await screen.findByRole("button", { name: /In Progress/ })).toBeVisible())
+    },
+})
+
+export const Narrow = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
+export const StatusesFailedToLoad = meta.story({
+    args: { statuses: [], hasStatusesError: true, onRetryStatuses: fn() },
+    play: async ({ args, userEvent }) => {
+        await dialog()
+        await expect(await screen.findByRole("alert")).toHaveTextContent("Could not load statuses.")
+        await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+        await expect(args.onRetryStatuses).toHaveBeenCalledTimes(1)
+    },
+})
+
+export const LoadingStatuses = meta.story({ args: { statuses: [], isLoadingStatuses: true } })
