@@ -1,6 +1,6 @@
+import { Button } from "@denrei/kit/components/ui/button"
 import { Plus } from "lucide-react"
 import { memo } from "react"
-import { Button } from "@/components/ui/button"
 import { ProjectTree } from "./ProjectTree"
 import type { ProjectData } from "./projects-data"
 

@@ -17,11 +17,11 @@ docs and skills apply as written. The SPA lives in `ui/` instead of `resources/j
 | `src/console/` | `denrei` commands and the schedule |
 | `database/migrations/`, `database/seeders/` | schema and demo data |
 | `tests/<area>.rs` | HTTP-level tests through the public routes |
-| `ui/src/components/ui/` | primitives: shadcn on Base UI, owned source |
-| `ui/src/components/app/` | pure composed components: props in, JSX out, no data access |
+| `packages/kit/src/components/ui/` | primitives: shadcn on Base UI, owned source |
+| `packages/kit/src/components/app/` | pure composed components: props in, JSX out, no data access |
 | `ui/src/containers/` | components connected to data |
 | `ui/src/features/<name>/` | one product surface each, imported only through its `index.ts` |
 | `ui/src/routes/` | TanStack Router file routes; thin, they compose features |
 | `ui/src/collections/` | TanStack DB collections and the live-sync client |
 | `ui/src/commands/`, `ui/src/overlays/` | command registry, hotkeys, ⌘K, overlay stack |
-| `ui/src/theme/` | OKLCH theme generator, provider, scopes |
+| `packages/kit/src/theme/` | OKLCH theme generator, provider, scopes |

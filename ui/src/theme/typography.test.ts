@@ -1,18 +1,26 @@
+import css from "@denrei/kit/index.css?raw"
+import { FONT_SIZE_TOKENS } from "@denrei/kit/lib/utils"
+import { isShadcnFile } from "@denrei/kit/theme/shadcn-files"
 import { describe, expect, test } from "vitest"
-import { FONT_SIZE_TOKENS } from "@/lib/utils"
-import css from "../index.css?raw"
-import { isShadcnFile } from "./shadcn-files"
 
 /**
  * Typography guard: every font size comes from the semantic scale in index.css (text-meta, text-ui, text-heading).
  * Fails on arbitrary sizes (`text-[13px]`, `text-[0.8rem]`), Tailwind's removed default sizes (`text-sm`, `text-xl`, …)
  * and inline `fontSize` styles, and keeps cn()'s merge config in sync with the CSS tokens. Installed shadcn files are skipped.
  */
-const allSources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}"], {
-    query: "?raw",
-    import: "default",
-    eager: true,
-})
+const allSources = import.meta.glob<string>(
+    [
+        "../**/*.{ts,tsx}",
+        "!../**/*.test.{ts,tsx}",
+        "../../../packages/kit/src/**/*.{ts,tsx}",
+        "!../../../packages/kit/src/**/*.test.{ts,tsx}",
+    ],
+    {
+        query: "?raw",
+        import: "default",
+        eager: true,
+    },
+)
 const sources = Object.entries(allSources).filter(([file]) => !isShadcnFile(file))
 
 const FORBIDDEN = [
@@ -29,7 +37,7 @@ const INLINE_FONT_SIZE = /\bfontSize\s*:/
 
 describe("typography tokens", () => {
     test("scans the source tree", () => {
-        expect(sources.map(([file]) => file)).toContain("../components/ui/button.stories.tsx")
+        expect(sources.map(([file]) => file)).toContain("../../../packages/kit/src/components/ui/button.stories.tsx")
     })
 
     test("no arbitrary or removed font-size classes in src", () => {

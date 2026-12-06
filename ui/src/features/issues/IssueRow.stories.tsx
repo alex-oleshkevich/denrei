@@ -1,7 +1,7 @@
+import { GroupBand, List } from "@denrei/kit/components/app/list"
+import { Button } from "@denrei/kit/components/ui/button"
 import { Plus } from "lucide-react"
 import { expect, fn } from "storybook/test"
-import { GroupBand, List } from "@/components/app/list"
-import { Button } from "@/components/ui/button"
 import preview from "../../../.storybook/preview"
 import { IssueRow } from "./IssueRow"
 

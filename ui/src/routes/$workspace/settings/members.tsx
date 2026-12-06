@@ -1,6 +1,6 @@
+import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
+import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { ErrorState, NotFoundState } from "@/components/app/route-states"
-import { SettingsTitle } from "@/components/app/settings/layout"
 import { MembersSection, useWorkspaceMembers } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"

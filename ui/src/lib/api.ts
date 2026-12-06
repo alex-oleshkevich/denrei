@@ -1,17 +1,11 @@
+import { ApiError } from "@denrei/kit/lib/api-error"
+
 /** The server's validation messages are text from outside: show them, but cap their length. */
 const MAX_MESSAGE_LENGTH = 300
 const XSRF_COOKIE = "XSRF-TOKEN"
 const XSRF_HEADER = "X-XSRF-TOKEN"
 
-export class ApiError extends Error {
-    constructor(
-        readonly status: number,
-        message: string,
-        readonly fields: Record<string, string> = {},
-    ) {
-        super(message)
-    }
-}
+export { ApiError }
 
 export type TokenGetter = () => Promise<string | null>
 

@@ -1,6 +1,6 @@
+import { Kbd, KbdGroup } from "@denrei/kit/components/ui/kbd"
 import { formatForDisplay, type HotkeyChord, type HotkeySequence } from "@tanstack/react-hotkeys"
 import { Fragment } from "react"
-import { Kbd, KbdGroup } from "@/components/ui/kbd"
 
 export type HotkeyHintProps = { hotkey: string | readonly string[] }
 

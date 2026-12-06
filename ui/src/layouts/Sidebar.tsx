@@ -1,8 +1,5 @@
-import { Link, useNavigate } from "@tanstack/react-router"
-import { Check, ChevronDown, LogOut, Moon, PanelLeftClose, Settings, Sun, UserRound } from "lucide-react"
-import { memo, type ReactNode } from "react"
-import { Person } from "@/components/app/people"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Person } from "@denrei/kit/components/app/people"
+import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -11,9 +8,12 @@ import {
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { cn } from "@/lib/utils"
-import { useTheme } from "@/theme"
+} from "@denrei/kit/components/ui/dropdown-menu"
+import { cn } from "@denrei/kit/lib/utils"
+import { useTheme } from "@denrei/kit/theme"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { Check, ChevronDown, LogOut, Moon, PanelLeftClose, Settings, Sun, UserRound } from "lucide-react"
+import { memo, type ReactNode } from "react"
 import { navItemClass, primaryLinks } from "./sidebar-nav"
 
 const iconButtonClass = "size-control text-fg-tertiary hover:text-fg-primary"

@@ -102,7 +102,7 @@ audit:
 [group("ui")]
 [doc("Install the UI's dependencies")]
 ui-install:
-    pnpm --dir ui install
+    pnpm install
 
 [group("ui")]
 [doc("Download the headless Chromium that story tests run in")]
@@ -127,12 +127,12 @@ ui-build:
 [group("ui")]
 [doc("Biome lint and format check; flags pass through, e.g. just ui-lint --write")]
 ui-lint *args:
-    pnpm --dir ui exec biome check "$@"
+    pnpm --dir ui exec biome check --config-path=.. --max-diagnostics=none ../ui ../packages "$@"
 
 [group("ui")]
 [doc("Format the UI in place")]
 ui-fmt:
-    pnpm --dir ui exec biome check --write
+    pnpm --dir ui exec biome check --config-path=.. --write ../ui ../packages
 
 [group("ui")]
 [doc("TypeScript type check")]
@@ -167,7 +167,7 @@ storybook-cli +args:
 [group("ui")]
 [doc("Add shadcn components, e.g. just ui-add dialog")]
 ui-add +args:
-    pnpm --dir ui exec shadcn add "$@"
+    pnpm --dir packages/kit exec shadcn add "$@"
 
 # ---------------------------------------------------------------------------- #
 #                                    DEPLOY                                    #

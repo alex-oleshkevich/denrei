@@ -1,6 +1,6 @@
+import { Button } from "@denrei/kit/components/ui/button"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api"
 import preview from "../../../.storybook/preview"
 import { CreateProjectDialog, type CreateProjectDialogProps } from "./CreateProjectDialog"

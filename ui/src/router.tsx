@@ -1,6 +1,6 @@
+import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { createRouter, type ErrorComponentProps, Link, useMatch, useParams, useRouter } from "@tanstack/react-router"
 import { sessionAdapter } from "@/auth/adapter"
-import { ErrorState, NotFoundState } from "@/components/app/route-states"
 import { queryClient } from "@/lib/query-client"
 import { routeTree } from "./routeTree.gen"
 

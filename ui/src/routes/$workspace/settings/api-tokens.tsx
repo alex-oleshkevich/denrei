@@ -1,5 +1,5 @@
+import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { createFileRoute } from "@tanstack/react-router"
-import { SettingsTitle } from "@/components/app/settings/layout"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 
 export const Route = createFileRoute("/$workspace/settings/api-tokens")({

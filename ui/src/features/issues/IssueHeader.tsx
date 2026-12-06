@@ -1,10 +1,10 @@
+import { Breadcrumb, ViewHeader } from "@denrei/kit/components/app/chrome"
+import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { Button } from "@denrei/kit/components/ui/button"
+import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { Link } from "@tanstack/react-router"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { memo, type ReactNode, useMemo } from "react"
-import { Breadcrumb, ViewHeader } from "@/components/app/chrome"
-import { RowMenu, type RowMenuAction } from "@/components/app/row-menu"
-import { Button } from "@/components/ui/button"
-import { copyToClipboard } from "@/lib/clipboard"
 import { StatusIcon, type StatusIconData } from "./issue-icons"
 
 export type IssueHeaderProps = {

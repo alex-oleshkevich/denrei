@@ -10,10 +10,17 @@ const sources = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.test.ts"],
     eager: true,
 })
 
+const kitSources = import.meta.glob<string>(
+    ["../../packages/kit/src/**/*.{ts,tsx}", "!../../packages/kit/src/**/*.test.ts"],
+    {
+        query: "?raw",
+        import: "default",
+        eager: true,
+    },
+)
+
 /** Layer (path prefix under src/) → `@/` paths it must never import. */
 const FORBIDDEN: Record<string, string[]> = {
-    "components/ui/": ["components/app", "containers", "features", "collections", "layouts", "overlays", "routes"],
-    "components/app/": ["containers", "features", "collections", "layouts", "overlays", "routes"],
     "containers/": ["features", "layouts", "overlays", "routes"],
 }
 
@@ -23,7 +30,23 @@ function aliasImports(text: string): string[] {
 }
 
 test("scans the source tree", () => {
-    expect(Object.keys(sources)).toContain("./components/ui/button.tsx")
+    expect(Object.keys(sources)).toContain("./layouts/AppShell.tsx")
+    expect(Object.keys(kitSources)).toContain("../../packages/kit/src/components/ui/button.tsx")
+})
+
+test("the library imports nothing from the app", () => {
+    const bad: string[] = []
+    for (const [file, text] of Object.entries(kitSources)) {
+        const rel = file.slice("../../packages/kit/src/".length)
+        for (const match of text.matchAll(/(?:from\s+|import\(\s*)["']([^"']+)["']/g)) {
+            const spec = match[1] as string
+            const target = new URL(spec, `file:///kit/${rel}`).pathname
+            const escapes = spec.startsWith(".") && !target.startsWith("/kit/") && !spec.endsWith("/.storybook/preview")
+            const intoApp = rel.startsWith("components/ui/") && target.startsWith("/kit/components/app")
+            if (spec.startsWith("@/") || escapes || intoApp) bad.push(`${rel} → ${spec}`)
+        }
+    }
+    expect(bad, "the library depends only on itself and npm packages: move the shared piece into it").toEqual([])
 })
 
 test("a layer never imports a layer above it", () => {

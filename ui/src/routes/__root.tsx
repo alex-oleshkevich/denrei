@@ -1,10 +1,10 @@
+import { Pill } from "@denrei/kit/components/app/pills"
+import { Toaster } from "@denrei/kit/components/ui/toast"
 import type { QueryClient } from "@tanstack/react-query"
 import { createRootRouteWithContext, Outlet } from "@tanstack/react-router"
 import { WifiOff } from "lucide-react"
 import type { AuthAdapter } from "@/auth/adapter"
 import { loadConfig } from "@/auth/guards"
-import { Pill } from "@/components/app/pills"
-import { Toaster } from "@/components/ui/toast"
 import { useLiveSync } from "@/layouts/use-live-sync"
 import { OverlayHost } from "@/overlays/OverlayHost"
 

@@ -2,15 +2,18 @@
 
 FROM node:24-alpine AS ui
 
-WORKDIR /src/ui
+WORKDIR /src
 
 RUN npm install -g pnpm@11.10.0
 
-COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY ui/package.json ./ui/
+COPY packages/kit/package.json ./packages/kit/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 
-COPY ui/ ./
-RUN pnpm build
+COPY ui/ ./ui/
+COPY packages/ ./packages/
+RUN pnpm --dir ui build
 
 FROM rust:1.100-bookworm AS build
 

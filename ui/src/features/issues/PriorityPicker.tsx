@@ -1,11 +1,11 @@
-import { memo } from "react"
 import {
     type PickerBaseProps,
     PickerList,
     type PickerOption,
     PickerPopover,
     usePickerOpen,
-} from "@/components/app/pickers"
+} from "@denrei/kit/components/app/pickers"
+import { memo } from "react"
 import { PRIORITY_LABELS, PriorityIcon } from "./issue-icons"
 
 export type PriorityPickerProps = PickerBaseProps & {

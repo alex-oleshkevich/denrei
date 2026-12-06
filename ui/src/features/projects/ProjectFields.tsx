@@ -1,8 +1,8 @@
+import type { useApiForm } from "@denrei/kit/components/app/form"
+import { HuePicker } from "@denrei/kit/components/app/hue-picker"
+import { InitialMark } from "@denrei/kit/components/app/initial-mark"
+import { Field } from "@denrei/kit/components/app/settings/controls"
 import { useRef } from "react"
-import type { useApiForm } from "@/components/app/form"
-import { HuePicker } from "@/components/app/hue-picker"
-import { InitialMark } from "@/components/app/initial-mark"
-import { Field } from "@/components/app/settings/controls"
 import { KEY_PATTERN, MAX_NAME_LENGTH, sanitizeKey, suggestKey } from "./project-key"
 import type { ProjectInput } from "./projects-data"
 

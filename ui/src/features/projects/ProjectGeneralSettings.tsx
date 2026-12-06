@@ -1,5 +1,5 @@
-import { useApiForm } from "@/components/app/form"
-import { SettingsBox, SettingsGroup, SettingsTitle } from "@/components/app/settings/layout"
+import { useApiForm } from "@denrei/kit/components/app/form"
+import { SettingsBox, SettingsGroup, SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { ProjectFields } from "./ProjectFields"
 import type { ProjectData, ProjectInput } from "./projects-data"
 

@@ -1,5 +1,5 @@
+import { Textarea } from "@denrei/kit/components/ui/textarea"
 import { memo, useEffect, useRef } from "react"
-import { Textarea } from "@/components/ui/textarea"
 import type { IssueData } from "./issues-data"
 import type { IssueChangeHandler } from "./use-issue-properties"
 

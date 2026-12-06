@@ -1,8 +1,8 @@
+import { Button } from "@denrei/kit/components/ui/button"
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../../../.storybook/preview"
 import { InviteDialog, type InviteDialogProps } from "./InviteDialog"
 

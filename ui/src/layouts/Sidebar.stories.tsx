@@ -1,5 +1,5 @@
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { expect, fn, userEvent, waitFor, within } from "storybook/test"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../.storybook/preview"
 import { Sidebar, WorkspaceNav } from "./Sidebar"
 

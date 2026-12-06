@@ -1,9 +1,9 @@
+import { InitialMark } from "@denrei/kit/components/app/initial-mark"
+import { cn } from "@denrei/kit/lib/utils"
 import { Link, useParams } from "@tanstack/react-router"
 import { ChevronDown, Settings } from "lucide-react"
 import { useState } from "react"
-import { InitialMark } from "@/components/app/initial-mark"
 import { navActiveClass, navItemClass } from "@/layouts/sidebar-nav"
-import { cn } from "@/lib/utils"
 import { projectSections } from "./project-sections"
 import type { ProjectData } from "./projects-data"
 

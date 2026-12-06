@@ -1,7 +1,7 @@
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { Keyboard, Moon, Search, Settings } from "lucide-react"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../.storybook/preview"
 import { CommandMenu, type CommandMenuItem } from "./CommandMenu"
 

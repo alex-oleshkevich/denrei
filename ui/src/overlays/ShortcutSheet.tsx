@@ -1,4 +1,4 @@
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@denrei/kit/components/ui/sheet"
 import { groupBySection } from "./group-by-section"
 import { HotkeyHint, type HotkeyHintProps } from "./HotkeyHint"
 

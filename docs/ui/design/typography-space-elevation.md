@@ -14,7 +14,7 @@ Original design sections: §4, §5. Section numbers (§) keep the original numbe
 | `font-semibold` | 600 | headings, titles |
 | `font-bold` | 680 | logo glyphs only |
 
-**One semantic scale** (`ui/src/index.css` `@theme`, Tailwind's `text-xs…9xl` removed with `--text-*: initial`).
+**One semantic scale** (`packages/kit/src/index.css` `@theme`, Tailwind's `text-xs…9xl` removed with `--text-*: initial`).
 Default UI text is 14 px (user decision 2026-11-12): one step larger than Linear's 13 px rows; meta is 12 px like Linear's.
 
 | Token | Size / line height | Tracking | Default weight | Use |
@@ -34,7 +34,7 @@ Default UI text is 14 px (user decision 2026-11-12): one step larger than Linear
 
 Rules:
 - Pick by **role**, never by pixel size. A page document and an issue description are both `text-body`; a page title and an issue title are both `text-title`.
-- No arbitrary sizes (`text-[13px]`, `text-[0.8rem]`), no Tailwind defaults (`text-sm`), no inline `fontSize`. The guard test `ui/src/theme/typography.test.ts` fails on them, and checks that `cn()` (`ui/src/lib/utils.ts`, `FONT_SIZE_TOKENS`) knows every token; a new token goes into both.
+- No arbitrary sizes (`text-[13px]`, `text-[0.8rem]`), no Tailwind defaults (`text-sm`), no inline `fontSize`. The guard test `ui/src/theme/typography.test.ts` fails on them, and checks that `cn()` (`packages/kit/src/lib/utils.ts`, `FONT_SIZE_TOKENS`) knows every token; a new token goes into both.
 - shadcn parts added later arrive with `text-sm` / `text-xs` / `text-base`: rename them to `text-ui` / `text-meta`, and `text-base` to `text-heading` (titles) or `text-ui` (inputs).
 - Tokens carry line height and tracking; don't add `leading-*` / `tracking-*` next to them except for a real exception (IDs: `tracking-[-0.02em]`; OTP digits).
 - Avatar initials: `text-glyph-xs` up to 20 px, `text-meta` at 28 px, `text-body` at 40 px, `text-glyph-md` at 56 px.

@@ -1,5 +1,3 @@
-import { Check } from "lucide-react"
-import { type ComponentType, memo, type ReactNode, useState } from "react"
 import {
     ContextMenu,
     ContextMenuContent,
@@ -9,8 +7,10 @@ import {
     ContextMenuSubContent,
     ContextMenuSubTrigger,
     ContextMenuTrigger,
-} from "@/components/ui/context-menu"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+} from "@denrei/kit/components/ui/context-menu"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
+import { Check } from "lucide-react"
+import { type ComponentType, memo, type ReactNode, useState } from "react"
 
 /** One entry of a context menu. `checked` shows a check (the current choice). */
 export type ContextMenuAction =

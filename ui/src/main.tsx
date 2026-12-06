@@ -4,9 +4,9 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { AuthProvider, useAuthAdapter } from "./auth/adapter"
 import "./index.css"
+import { ThemeProvider } from "@denrei/kit/theme"
 import { queryClient, setOnSessionEnded } from "./lib/query-client"
 import { router } from "./router"
-import { ThemeProvider } from "./theme"
 
 // Guards run on navigation only: rerun them on a 401 and on tab focus to notice an ended session.
 setOnSessionEnded(() => void router.invalidate())

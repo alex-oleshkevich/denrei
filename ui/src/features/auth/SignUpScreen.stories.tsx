@@ -1,6 +1,6 @@
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { expect, fn } from "storybook/test"
 import { ApiError } from "@/lib/api"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@/test/perf"
 import preview from "../../../.storybook/preview"
 import { SignUpScreen } from "./SignUpScreen"
 

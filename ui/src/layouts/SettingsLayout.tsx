@@ -1,8 +1,8 @@
+import { SearchField } from "@denrei/kit/components/app/search-field"
+import { cn } from "@denrei/kit/lib/utils"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Building2, ChevronLeft, Code, UserRound, Users } from "lucide-react"
 import { memo, type ReactNode, useDeferredValue, useState } from "react"
-import { SearchField } from "@/components/app/search-field"
-import { cn } from "@/lib/utils"
 import { appReturnHref } from "./app-return"
 import { navItemClass } from "./sidebar-nav"
 

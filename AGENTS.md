@@ -53,7 +53,7 @@ Search in this order and stop at the first hit:
    changes) go to the `codebase-memory-mcp` graph first (skill `codebase-memory`); `rg` is for
    literals, config and non-code files. The prototype is graph project
    `home-alex-projects-tasktracker`.
-2. **The framework and what `Cargo.lock` / `ui/pnpm-lock.yaml` already has.**
+2. **The framework and what `Cargo.lock` / `pnpm-lock.yaml` already has.**
 3. **The prototype** (`../tasktracker/ui`) for UI: port it per `docs/ui/components/porting.md`.
 4. **A popular, maintained, secure package.** Every new crate or npm package needs the user's
    approval: hard stop (the proposal format is in `code-style`).

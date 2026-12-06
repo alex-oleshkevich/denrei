@@ -27,7 +27,12 @@ export default defineConfig(({ command }) => ({
             {
                 // `css: true` because Vitest otherwise stubs CSS imports, and the typography guard reads index.css as `?raw`.
                 extends: true,
-                test: { name: "unit", include: ["src/**/*.test.ts"], environment: "node", css: true },
+                test: {
+                    name: "unit",
+                    include: ["src/**/*.test.ts", "../packages/kit/src/**/*.test.ts"],
+                    environment: "node",
+                    css: true,
+                },
             },
             {
                 extends: true,

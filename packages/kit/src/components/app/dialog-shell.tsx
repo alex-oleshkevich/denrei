@@ -1,0 +1,150 @@
+import { X } from "lucide-react"
+import { type FormEvent, memo, type ReactNode } from "react"
+import { cn } from "../../lib/utils"
+import { Button } from "../ui/button"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog"
+import { Switch } from "../ui/switch"
+
+const DEFAULT_WIDTH_PX = 640
+
+export type DialogShellProps = {
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    title: string
+    description?: ReactNode
+    crumb?: ReactNode
+    children: ReactNode
+    onSubmit?: () => void
+    secondary?: { label?: string; onClick?: () => void } | false
+    primary?: {
+        label: string
+        icon?: ReactNode
+        hint?: ReactNode
+        disabled?: boolean
+        tone?: "danger"
+        onClick?: () => void
+    }
+    footer?: ReactNode
+    footerStart?: ReactNode
+    createMore?: { checked: boolean; onChange: (checked: boolean) => void }
+    width?: number
+    className?: string
+}
+
+const solidDangerClass = (primary: NonNullable<DialogShellProps["primary"]>) =>
+    primary.tone === "danger" && !primary.disabled && "bg-error text-on-solid shadow-none hover:bg-error"
+
+export const DialogShell = memo(function DialogShell({
+    open,
+    onOpenChange,
+    title,
+    description,
+    crumb,
+    children,
+    onSubmit,
+    secondary,
+    primary,
+    footer,
+    footerStart,
+    createMore,
+    width = DEFAULT_WIDTH_PX,
+    className,
+}: DialogShellProps) {
+    const submit = (event: FormEvent) => {
+        event.preventDefault()
+        onSubmit?.()
+    }
+    const hasFooter = Boolean(footer || primary || footerStart || createMore || secondary !== false)
+    const inner = (
+        <>
+            <header className="flex h-header shrink-0 items-center gap-1.5 px-5 text-ui">
+                {crumb != null && (
+                    <>
+                        <span className="font-medium text-fg-secondary">{crumb}</span>
+                        <span aria-hidden className="text-fg-tertiary">
+                            ›
+                        </span>
+                    </>
+                )}
+                <DialogTitle className="font-normal text-fg-primary text-ui">{title}</DialogTitle>
+                <DialogClose render={<Button variant="ghost" size="icon-sm" className="ml-auto" />}>
+                    <X />
+                    <span className="sr-only">Close</span>
+                </DialogClose>
+            </header>
+            <div className="flex min-h-0 flex-col gap-4 p-5 pt-2">
+                {description && (
+                    <DialogDescription className="text-fg-tertiary text-ui">{description}</DialogDescription>
+                )}
+                {children}
+            </div>
+            {hasFooter && (
+                <footer className="flex shrink-0 items-center gap-2 border-line-secondary border-t px-5 py-4">
+                    {footerStart}
+                    {createMore && (
+                        // biome-ignore lint/a11y/noLabelWithoutControl: Base UI Switch renders the control inside the label
+                        <label className="flex items-center gap-2 whitespace-nowrap text-fg-secondary text-ui">
+                            <Switch
+                                className="dark:data-unchecked:bg-fg-quaternary"
+                                size="sm"
+                                aria-label="Create more"
+                                checked={createMore.checked}
+                                onCheckedChange={createMore.onChange}
+                            />
+                            Create more
+                        </label>
+                    )}
+                    <span className="ml-auto flex items-center gap-2">
+                        {footer ?? (
+                            <>
+                                {secondary !== false &&
+                                    (secondary?.onClick ? (
+                                        <Button variant="ghost" type="button" onClick={secondary.onClick}>
+                                            {secondary.label ?? "Cancel"}
+                                        </Button>
+                                    ) : (
+                                        <DialogClose render={<Button variant="ghost" type="button" />}>
+                                            {secondary?.label ?? "Cancel"}
+                                        </DialogClose>
+                                    ))}
+                                {primary && (
+                                    <Button
+                                        type={onSubmit ? "submit" : "button"}
+                                        className={solidDangerClass(primary) || undefined}
+                                        disabled={primary.disabled}
+                                        onClick={primary.onClick}
+                                    >
+                                        {primary.icon}
+                                        {primary.label}
+                                        {primary.hint}
+                                    </Button>
+                                )}
+                            </>
+                        )}
+                    </span>
+                </footer>
+            )}
+        </>
+    )
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent
+                showCloseButton={false}
+                style={{ maxWidth: `min(${width}px, calc(100% - 2rem))` }}
+                className={cn(
+                    "top-[12%] w-full translate-y-0 gap-0 p-0 text-fg-secondary text-ui shadow-high ring-line-primary sm:max-w-none",
+                    className,
+                )}
+            >
+                {onSubmit ? (
+                    <form onSubmit={submit} className="flex flex-col">
+                        {inner}
+                    </form>
+                ) : (
+                    <div className="flex flex-col">{inner}</div>
+                )}
+            </DialogContent>
+        </Dialog>
+    )
+})

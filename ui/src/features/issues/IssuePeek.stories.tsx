@@ -1,6 +1,6 @@
+import { Sheet, SheetContent } from "@denrei/kit/components/ui/sheet"
 import { delay, HttpResponse, http } from "msw"
 import { expect, fn, screen } from "storybook/test"
-import { Sheet, SheetContent } from "@/components/ui/sheet"
 import type { ProjectData } from "@/features/projects"
 import { sampleIssue, sampleMembers, sampleProjects, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"

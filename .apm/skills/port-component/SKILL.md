@@ -16,7 +16,7 @@ new need:
 
 - `just storybook-cli tools docs list`, then `docs show --id <id>` for every candidate (the
   `component-docs` skill).
-- The code graph and `rg` over `ui/src/components`, `ui/src/containers`, `ui/src/features`, for
+- The code graph and `rg` over `packages/kit/src/components`, `ui/src/containers`, `ui/src/features`, for
   the same markup, the same props, the same name under another word.
 
 Each candidate ends in one verdict:

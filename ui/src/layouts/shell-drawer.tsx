@@ -1,9 +1,9 @@
+import { Button } from "@denrei/kit/components/ui/button"
+import { Sheet, SheetContent, SheetTitle } from "@denrei/kit/components/ui/sheet"
+import { cn } from "@denrei/kit/lib/utils"
 import { useLocation } from "@tanstack/react-router"
 import { PanelLeft } from "lucide-react"
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
-import { cn } from "@/lib/utils"
 
 const DOCKED_QUERY = "(min-width: 1024px)"
 

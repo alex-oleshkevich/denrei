@@ -1,12 +1,12 @@
-import { memo, useMemo } from "react"
-import { InitialMark } from "@/components/app/initial-mark"
+import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import {
     type PickerBaseProps,
     PickerList,
     type PickerOption,
     PickerPopover,
     usePickerOpen,
-} from "@/components/app/pickers"
+} from "@denrei/kit/components/app/pickers"
+import { memo, useMemo } from "react"
 import type { ProjectData } from "@/features/projects"
 
 export type ProjectPickerProps = PickerBaseProps & {

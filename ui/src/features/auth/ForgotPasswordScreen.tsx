@@ -1,6 +1,6 @@
+import { useApiForm } from "@denrei/kit/components/app/form"
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
-import { useApiForm } from "@/components/app/form"
 import { AuthLayout } from "@/layouts/AuthLayout"
 import { LINK_CLASS } from "./link-class"
 

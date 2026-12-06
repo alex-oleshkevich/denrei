@@ -8,8 +8,8 @@ import addonMsw from "msw-storybook-addon"
 import { type FunctionComponent, type ReactNode, useState } from "react"
 import addonPseudoStates from "storybook-addon-pseudo-states"
 import "../src/index.css"
+import { THEME_STORAGE_KEY, type ThemeMode, ThemeProvider } from "@denrei/kit/theme"
 import { sampleIssues, sampleMembers, sampleProjects, sampleStatuses } from "../src/test/sample-data"
-import { THEME_STORAGE_KEY, type ThemeMode, ThemeProvider } from "../src/theme"
 
 type StoryThemeProviderProps = { theme: { mode: ThemeMode }; children: ReactNode }
 

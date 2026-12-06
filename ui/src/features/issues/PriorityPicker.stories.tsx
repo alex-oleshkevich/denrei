@@ -1,6 +1,6 @@
+import { Button } from "@denrei/kit/components/ui/button"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { Button } from "@/components/ui/button"
 import preview from "../../../.storybook/preview"
 import { PRIORITY_LABELS, PriorityIcon } from "./issue-icons"
 import { PriorityPicker, type PriorityPickerProps } from "./PriorityPicker"

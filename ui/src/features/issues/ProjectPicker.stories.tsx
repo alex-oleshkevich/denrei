@@ -1,5 +1,5 @@
+import { Chip } from "@denrei/kit/components/app/pills"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { Chip } from "@/components/app/pills"
 import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { ProjectPicker } from "./ProjectPicker"

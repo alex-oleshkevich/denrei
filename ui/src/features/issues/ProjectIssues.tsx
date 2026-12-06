@@ -1,7 +1,7 @@
+import { toast } from "@denrei/kit/components/ui/toast"
 import { useNavigate } from "@tanstack/react-router"
 import { useCallback, useState } from "react"
 import { openOverlay } from "@/commands"
-import { toast } from "@/components/ui/toast"
 import type { ProjectData } from "@/features/projects"
 import { IssueList } from "./IssueList"
 import { IssuePeek } from "./IssuePeek"

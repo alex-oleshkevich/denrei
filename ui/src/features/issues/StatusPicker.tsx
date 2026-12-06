@@ -1,11 +1,11 @@
-import { memo, useMemo } from "react"
 import {
     type PickerBaseProps,
     PickerList,
     type PickerOption,
     PickerPopover,
     usePickerOpen,
-} from "@/components/app/pickers"
+} from "@denrei/kit/components/app/pickers"
+import { memo, useMemo } from "react"
 import { StatusIcon, type StatusIconData } from "./issue-icons"
 
 export type StatusPickerStatus = StatusIconData & { id: string }

@@ -1,10 +1,24 @@
 import { expect, test } from "vitest"
 
-const files = import.meta.glob<string>(["./**/*.tsx", "!./**/*.test.tsx"], {
-    query: "?raw",
-    import: "default",
-    eager: true,
-})
+const KIT = "../../packages/kit/src/"
+
+const files = Object.fromEntries(
+    Object.entries(
+        import.meta.glob<string>(
+            [
+                "./**/*.tsx",
+                "../../packages/kit/src/**/*.tsx",
+                "!./**/*.test.tsx",
+                "!../../packages/kit/src/**/*.test.tsx",
+            ],
+            {
+                query: "?raw",
+                import: "default",
+                eager: true,
+            },
+        ),
+    ).map(([path, source]) => [path.startsWith(KIT) ? `./${path.slice(KIT.length)}` : path, source]),
+)
 
 const LAYERS = ["components/app/", "containers/", "layouts/", "overlays/", "features/"]
 

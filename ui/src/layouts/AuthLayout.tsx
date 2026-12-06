@@ -1,6 +1,6 @@
+import { Card, CardContent } from "@denrei/kit/components/ui/card"
 import type { ReactNode } from "react"
 import logo from "@/assets/logo.svg"
-import { Card, CardContent } from "@/components/ui/card"
 
 type AuthLayoutProps = {
     title: string

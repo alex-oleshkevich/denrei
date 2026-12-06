@@ -23,7 +23,7 @@ The template uses shadcn style **`base-nova`** (Base UI primitives; the polymorp
 
 **Rules**
 1. Prefer, in order: shadcn → Dice/ReUI/tablecn/drift-ui (Base builds) → coss → Kibo (primitive-free only) → write our own.
-2. Installed code is third-party and never edited: `shadcn add` writes the files and nobody touches them. Theme them only through the CSS variables in `ui/src/index.css` (`docs/ui/design/color-and-theming.md` §3).
+2. Installed code is third-party and never edited: `shadcn add` writes the files and nobody touches them. `just ui-add` installs into `packages/kit`, which imports by relative path only: change the `@/components/ui/...` imports the CLI writes to `./...`, the one allowed edit. Theme them only through the CSS variables in `packages/kit/src/index.css` (`docs/ui/design/color-and-theming.md` §3).
 3. Two registries offering the same widget: pick one per widget, record it here, delete the other.
 4. Kibo components with Radix refs (editor 10, dialog-stack 11, tree 9, mini-calendar 7, snippet 3…) are **not** installed. A Base equivalent is listed for each.
 
@@ -43,5 +43,5 @@ Related: `docs/ui/design/` (tokens, behavior), `docs/stack/` (frontend libraries
 
 ## Done
 
-Every new component came from the preferred source for that widget, is themed through `ui/src/index.css` only, uses `render=` (not `asChild`), and the other
+Every new component came from the preferred source for that widget, is themed through `packages/kit/src/index.css` only, uses `render=` (not `asChild`), and the other
 registry's duplicate of the same widget is not installed.

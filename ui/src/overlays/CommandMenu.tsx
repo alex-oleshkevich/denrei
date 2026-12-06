@@ -1,4 +1,3 @@
-import type { LucideIcon } from "lucide-react"
 import {
     Command,
     CommandEmpty,
@@ -7,8 +6,9 @@ import {
     CommandItem,
     CommandList,
     CommandShortcut,
-} from "@/components/ui/command"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+} from "@denrei/kit/components/ui/command"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@denrei/kit/components/ui/dialog"
+import type { LucideIcon } from "lucide-react"
 import { groupBySection } from "./group-by-section"
 import { HotkeyHint, type HotkeyHintProps } from "./HotkeyHint"
 

@@ -1,7 +1,7 @@
+import { useTheme } from "@denrei/kit/theme"
 import { useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router"
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { useSignOut } from "@/auth/mutations"
-import { useTheme } from "@/theme"
 import type { Command, CommandContext, CommandEnv, CommandRunContext } from "./registry"
 
 type ContextRef = { current: CommandContext }

@@ -1,14 +1,20 @@
 // Members table of workspace settings: search toolbar, group box with column captions, member row.
+
+import { Person, type PersonData } from "@denrei/kit/components/app/people"
+import { Pill } from "@denrei/kit/components/app/pills"
+import { RowColumn } from "@denrei/kit/components/app/responsive"
+import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { SearchField } from "@denrei/kit/components/app/search-field"
+import {
+    SettingsBox,
+    SettingsGroup,
+    SettingsRow,
+    SettingsTableHeader,
+} from "@denrei/kit/components/app/settings/layout"
+import { cn } from "@denrei/kit/lib/utils"
 import { ShieldCheck } from "lucide-react"
 import { type ComponentProps, memo, type ReactNode } from "react"
-import { Person, type PersonData } from "@/components/app/people"
-import { Pill } from "@/components/app/pills"
-import { RowColumn } from "@/components/app/responsive"
-import { RowMenu, type RowMenuAction } from "@/components/app/row-menu"
-import { SearchField } from "@/components/app/search-field"
-import { SettingsBox, SettingsGroup, SettingsRow, SettingsTableHeader } from "@/components/app/settings/layout"
 import { type ContextMenuAction, withContextMenu } from "@/hoc/withContextMenu"
-import { cn } from "@/lib/utils"
 import { type MemberRole, ROLE_LABEL } from "./roles"
 
 /** Column widths shared by the header and the rows; the date columns are RowColumns. */

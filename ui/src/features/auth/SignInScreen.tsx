@@ -1,6 +1,6 @@
+import { useApiForm } from "@denrei/kit/components/app/form"
+import { FieldError } from "@denrei/kit/components/ui/field"
 import { Link } from "@tanstack/react-router"
-import { useApiForm } from "@/components/app/form"
-import { FieldError } from "@/components/ui/field"
 import { AuthLayout } from "@/layouts/AuthLayout"
 import { LINK_CLASS } from "./link-class"
 

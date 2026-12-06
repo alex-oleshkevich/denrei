@@ -1,8 +1,8 @@
+import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
+import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
+import { cn } from "@denrei/kit/lib/utils"
 import { useMemo, useState } from "react"
-import { DialogShell } from "@/components/app/dialog-shell"
-import { Field, inputClass } from "@/components/app/settings/controls"
 import { ApiError } from "@/lib/api"
-import { cn } from "@/lib/utils"
 import { type InviteRole, ROLES } from "./roles"
 
 const NETWORK_ERROR_MESSAGE = "Could not reach the server. Try again."

@@ -1,7 +1,7 @@
+import { toast } from "@denrei/kit/components/ui/toast"
 import { useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
-import { toast } from "@/components/ui/toast"
 import { api, type TokenGetter } from "@/lib/api"
 import { createWorkspaceCollection, liveSync } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"

@@ -1,6 +1,6 @@
+import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
+import { submitApiForm, useApiForm } from "@denrei/kit/components/app/form"
 import { useStore } from "@tanstack/react-form"
-import { DialogShell } from "@/components/app/dialog-shell"
-import { submitApiForm, useApiForm } from "@/components/app/form"
 import { ProjectFields } from "./ProjectFields"
 import type { ProjectInput } from "./projects-data"
 

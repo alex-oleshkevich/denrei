@@ -1,5 +1,5 @@
+import { Chip } from "@denrei/kit/components/app/pills"
 import { expect, fn, screen } from "storybook/test"
-import { Chip } from "@/components/app/pills"
 import { sampleIssue, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssuePropertyPickers, ReporterPicker } from "./IssuePropertyPickers"

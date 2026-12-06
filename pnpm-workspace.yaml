@@ -1,0 +1,7 @@
+packages:
+    - ui
+    - packages/*
+
+# esbuild installs its platform binary in a postinstall script; Storybook bundles with it.
+allowBuilds:
+    esbuild: true

@@ -7,6 +7,6 @@ cd "$(dirname "$0")/.."
 
 status=0
 cargo audit || status=1
-pnpm --dir ui audit || status=1
+pnpm audit || status=1
 
 exit "$status"

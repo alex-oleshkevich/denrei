@@ -1,6 +1,6 @@
+import { Button } from "@denrei/kit/components/ui/button"
 import { useQuery } from "@tanstack/react-query"
 import { createContext, lazy, type ReactNode, Suspense, use } from "react"
-import { Button } from "@/components/ui/button"
 import { api, type TokenGetter } from "@/lib/api"
 import { configQuery } from "./queries"
 

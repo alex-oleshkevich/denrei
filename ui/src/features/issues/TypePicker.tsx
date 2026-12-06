@@ -1,11 +1,11 @@
-import { memo } from "react"
 import {
     type PickerBaseProps,
     PickerList,
     type PickerOption,
     PickerPopover,
     usePickerOpen,
-} from "@/components/app/pickers"
+} from "@denrei/kit/components/app/pickers"
+import { memo } from "react"
 import { TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueType } from "./issues-data"
 

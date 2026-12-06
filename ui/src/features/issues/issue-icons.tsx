@@ -1,6 +1,6 @@
+import { cn } from "@denrei/kit/lib/utils"
 import { Bug, CircleCheck } from "lucide-react"
 import { memo } from "react"
-import { cn } from "@/lib/utils"
 import type { IssueType, StatusCategory } from "./issues-data"
 
 export type StatusIconData = { name: string; category: StatusCategory }

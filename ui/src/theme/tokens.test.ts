@@ -1,16 +1,26 @@
+import { isShadcnFile } from "@denrei/kit/theme/shadcn-files"
 import { describe, expect, test } from "vitest"
-import { isShadcnFile } from "./shadcn-files"
 
 /**
  * Colour-token guard: components never hold raw colours. Fails on hex colours in class-like strings and colour style
  * keys, rgb()/hsl()/oklch()/lch() literals, Tailwind palette classes (`bg-red-500`, `text-white`, `bg-black/10`) and
  * arbitrary colour classes (`bg-[#fff]`). Everything comes from the tokens in index.css / theme/generate.ts. Installed shadcn files are skipped.
  */
-const allSources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!../theme/**"], {
-    query: "?raw",
-    import: "default",
-    eager: true,
-})
+const allSources = import.meta.glob<string>(
+    [
+        "../**/*.{ts,tsx}",
+        "!../**/*.test.{ts,tsx}",
+        "!../theme/**",
+        "../../../packages/kit/src/**/*.{ts,tsx}",
+        "!../../../packages/kit/src/**/*.test.{ts,tsx}",
+        "!../../../packages/kit/src/theme/**",
+    ],
+    {
+        query: "?raw",
+        import: "default",
+        eager: true,
+    },
+)
 const sources = Object.entries(allSources).filter(([file]) => !isShadcnFile(file))
 
 const PALETTE =
@@ -34,7 +44,7 @@ const RULES: { name: string; re: RegExp }[] = [
 
 describe("colour tokens", () => {
     test("scans the source tree", () => {
-        expect(sources.map(([file]) => file)).toContain("../components/ui/button.stories.tsx")
+        expect(sources.map(([file]) => file)).toContain("../../../packages/kit/src/components/ui/button.stories.tsx")
     })
 
     test("no raw colours outside src/theme", () => {

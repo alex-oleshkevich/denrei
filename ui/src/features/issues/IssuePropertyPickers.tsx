@@ -1,5 +1,5 @@
+import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
 import { memo, type ReactElement, useMemo } from "react"
-import { type PersonOption, PersonPicker } from "@/components/app/pickers"
 import type { IssueChange, IssueType, StatusData } from "./issues-data"
 import { PriorityPicker } from "./PriorityPicker"
 import { StatusPicker } from "./StatusPicker"

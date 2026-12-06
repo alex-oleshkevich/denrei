@@ -1,5 +1,5 @@
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@/test/perf"
 import preview from "../../../../.storybook/preview"
 import { type InvitationData, MembersSection, type WorkspaceMemberData } from "./MembersSection"
 

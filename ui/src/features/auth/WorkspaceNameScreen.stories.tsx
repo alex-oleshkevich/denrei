@@ -1,6 +1,6 @@
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
 import { expect, fn, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@/test/perf"
 import preview from "../../../.storybook/preview"
 import { WorkspaceNameScreen } from "./WorkspaceNameScreen"
 

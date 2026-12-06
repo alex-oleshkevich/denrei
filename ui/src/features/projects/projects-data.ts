@@ -1,7 +1,7 @@
+import type { Hue } from "@denrei/kit/components/app/initial-mark"
 import { useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
-import type { Hue } from "@/components/app/initial-mark"
 import { api, type TokenGetter } from "@/lib/api"
 import { createWorkspaceCollection } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"

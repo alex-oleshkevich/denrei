@@ -1,6 +1,6 @@
+import { Button } from "@denrei/kit/components/ui/button"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { Button } from "@/components/ui/button"
 import preview from "../../../.storybook/preview"
 import { TYPE_LABELS, TypeIcon } from "./issue-icons"
 import { TypePicker, type TypePickerProps } from "./TypePicker"

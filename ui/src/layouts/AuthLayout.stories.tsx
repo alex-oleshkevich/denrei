@@ -1,5 +1,5 @@
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Button } from "@denrei/kit/components/ui/button"
+import { Input } from "@denrei/kit/components/ui/input"
 import preview from "../../.storybook/preview"
 import { AuthLayout } from "./AuthLayout"
 

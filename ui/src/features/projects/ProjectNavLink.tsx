@@ -1,5 +1,5 @@
+import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Link } from "@tanstack/react-router"
-import { InitialMark } from "@/components/app/initial-mark"
 import { navItemClass } from "@/layouts/sidebar-nav"
 import type { ProjectData } from "./projects-data"
 

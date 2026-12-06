@@ -1,5 +1,5 @@
+import { useApiForm } from "@denrei/kit/components/app/form"
 import { useRef } from "react"
-import { useApiForm } from "@/components/app/form"
 import { AuthLayout } from "@/layouts/AuthLayout"
 import { sanitizeSlug, slugify } from "@/lib/slug"
 
