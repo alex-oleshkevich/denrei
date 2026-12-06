@@ -35,6 +35,12 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.query("CREATE INDEX files_deleted_at_index ON files (deleted_at) WHERE deleted_at IS NOT NULL")
         .statement()
         .await?;
+    tx.query("CREATE INDEX files_issue_id_index ON files (issue_id) WHERE issue_id IS NOT NULL")
+        .statement()
+        .await?;
+    tx.query("CREATE INDEX files_comment_id_index ON files (comment_id) WHERE comment_id IS NOT NULL")
+        .statement()
+        .await?;
 
     Ok(())
 }

@@ -5,7 +5,8 @@ use laravel::prelude::*;
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
-    config, invitations, live, me, members, password_resets, projects, registrations, sessions, spa, workspaces,
+    config, invitations, issue_restores, issues, live, me, members, password_resets, projects, registrations, sessions,
+    spa, workspaces,
 };
 
 const PASSWORD_RESET_PER_MINUTE: u32 = 5;
@@ -58,6 +59,22 @@ pub fn routes(route: &mut Router, auth: &Auth) {
             route.get("/workspaces/{slug}/projects", projects::index);
             route.post("/workspaces/{slug}/projects", projects::store);
             route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
+            route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
+            route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
+            route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);
+            route.get("/workspaces/{slug}/issues/{key}", issues::show);
+            route.patch(
+                "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}",
+                issues::update,
+            );
+            route.delete(
+                "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}",
+                issues::destroy,
+            );
+            route.post(
+                "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/restore",
+                issue_restores::store,
+            );
             route.post("/invitations/{token}/accept", invitations::accept);
         });
 

@@ -29,4 +29,5 @@ pub struct Issue {
     pub parent_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+    pub deleted_at: Option<Timestamp>,
 }

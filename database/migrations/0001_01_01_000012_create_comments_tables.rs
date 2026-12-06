@@ -20,6 +20,10 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         })
         .await?;
 
+    tx.query("CREATE INDEX comments_parent_id_index ON comments (parent_id) WHERE parent_id IS NOT NULL")
+        .statement()
+        .await?;
+
     tx.schema()
         .create("comment_reactions", |table| {
             table.foreign_uuid("comment_id").references("comments").cascade_on_delete();

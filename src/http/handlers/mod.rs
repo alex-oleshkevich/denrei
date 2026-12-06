@@ -1,5 +1,7 @@
 pub mod config;
 pub mod invitations;
+pub mod issue_restores;
+pub mod issues;
 pub mod live;
 pub mod me;
 pub mod members;

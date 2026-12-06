@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 
+use crate::actions::issues::{IssueView, find_issue};
 use crate::actions::members::{InvitationView, member_view};
 use crate::actions::projects::{ProjectView, find_project};
 use crate::models::{Workspace, WorkspaceInvitation};
@@ -203,6 +204,12 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .await?
             .as_ref()
             .map(ProjectView::from)
+            .map(serde_json::to_value)
+            .transpose()?,
+        "issues" => find_issue(workspace_id, id)
+            .await?
+            .as_ref()
+            .map(IssueView::from)
             .map(serde_json::to_value)
             .transpose()?,
         _ => None,

@@ -1,12 +1,15 @@
 import { useSyncExternalStore } from "react"
 
-export type OverlayName = "command" | "shortcuts"
+export type OverlayName = "command" | "shortcuts" | "createIssue"
+export type CreateIssueDefaults = { statusId?: string }
 
-let active: OverlayName | null = null
+type ActiveOverlay = { name: OverlayName | null; seq: number; defaults?: CreateIssueDefaults }
+
+let active: ActiveOverlay = { name: null, seq: 0 }
 const listeners = new Set<() => void>()
 
-function setActive(next: OverlayName | null) {
-    active = next
+function setActive(name: OverlayName | null, defaults?: CreateIssueDefaults) {
+    active = { name, seq: active.seq + 1, defaults }
     for (const listener of listeners) listener()
 }
 
@@ -15,10 +18,14 @@ function subscribe(listener: () => void) {
     return () => listeners.delete(listener)
 }
 
-export const openOverlay = (name: OverlayName) => setActive(name)
+export const openOverlay = (name: OverlayName, defaults?: CreateIssueDefaults) => setActive(name, defaults)
 export const closeOverlay = () => setActive(null)
-export const toggleOverlay = (name: OverlayName) => setActive(active === name ? null : name)
+export const toggleOverlay = (name: OverlayName) => (active.name === name ? setActive(null) : setActive(name))
 
 export function useActiveOverlay(): OverlayName | null {
+    return useSyncExternalStore(subscribe, () => active.name)
+}
+
+export function useOverlayRequest(): ActiveOverlay {
     return useSyncExternalStore(subscribe, () => active)
 }

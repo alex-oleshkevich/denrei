@@ -2,6 +2,7 @@ import { X } from "lucide-react"
 import { type FormEvent, memo, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 
 const DEFAULT_WIDTH_PX = 640
@@ -18,12 +19,14 @@ export type DialogShellProps = {
     primary?: {
         label: string
         icon?: ReactNode
+        hint?: ReactNode
         disabled?: boolean
         tone?: "danger"
         onClick?: () => void
     }
     footer?: ReactNode
     footerStart?: ReactNode
+    createMore?: { checked: boolean; onChange: (checked: boolean) => void }
     width?: number
     className?: string
 }
@@ -43,6 +46,7 @@ export const DialogShell = memo(function DialogShell({
     primary,
     footer,
     footerStart,
+    createMore,
     width = DEFAULT_WIDTH_PX,
     className,
 }: DialogShellProps) {
@@ -50,7 +54,7 @@ export const DialogShell = memo(function DialogShell({
         event.preventDefault()
         onSubmit?.()
     }
-    const hasFooter = Boolean(footer || primary || footerStart || secondary !== false)
+    const hasFooter = Boolean(footer || primary || footerStart || createMore || secondary !== false)
     const inner = (
         <>
             <header className="flex h-header shrink-0 items-center gap-1.5 px-5 text-ui">
@@ -77,6 +81,19 @@ export const DialogShell = memo(function DialogShell({
             {hasFooter && (
                 <footer className="flex shrink-0 items-center gap-2 border-line-secondary border-t px-5 py-4">
                     {footerStart}
+                    {createMore && (
+                        // biome-ignore lint/a11y/noLabelWithoutControl: Base UI Switch renders the control inside the label
+                        <label className="flex items-center gap-2 whitespace-nowrap text-fg-secondary text-ui">
+                            <Switch
+                                className="dark:data-unchecked:bg-fg-quaternary"
+                                size="sm"
+                                aria-label="Create more"
+                                checked={createMore.checked}
+                                onCheckedChange={createMore.onChange}
+                            />
+                            Create more
+                        </label>
+                    )}
                     <span className="ml-auto flex items-center gap-2">
                         {footer ?? (
                             <>
@@ -99,6 +116,7 @@ export const DialogShell = memo(function DialogShell({
                                     >
                                         {primary.icon}
                                         {primary.label}
+                                        {primary.hint}
                                     </Button>
                                 )}
                             </>

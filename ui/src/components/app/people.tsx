@@ -73,7 +73,8 @@ function initialsOf(person: PersonData, size: AvatarSize): string {
 }
 
 export type PersonProps = {
-    person: PersonData
+    /** Undefined renders the dashed "Unassigned" placeholder. */
+    person?: PersonData
     size?: AvatarSize
     /** Badge slot: content (a 10px glyph) shown in a 14px panel-ringed circle at the bottom-right corner. */
     badge?: ReactNode
@@ -82,6 +83,20 @@ export type PersonProps = {
 
 /** Avatar: solid hue circle (humans) or rounded square with a brand dot (agents); optional badge. */
 export const Person = memo(function Person({ person, size = 18, badge, className }: PersonProps) {
+    if (!person) {
+        return (
+            <span
+                role="img"
+                aria-label="Unassigned"
+                title="Unassigned"
+                className={cn(
+                    "inline-block shrink-0 rounded-full border border-fg-tertiary border-dashed",
+                    dimClass[size],
+                    className,
+                )}
+            />
+        )
+    }
     const label = person.agent ? `${person.name} · agent` : person.name
 
     return (

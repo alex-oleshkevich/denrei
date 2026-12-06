@@ -1,9 +1,13 @@
 use laravel::schedule::{self, Schedule};
 
+use crate::actions::issues::purge_deleted_issues;
+
 pub mod serve;
 mod user_password;
 
 pub use serve::Serve;
 
 #[schedule::tasks]
-fn schedule(_schedule: &mut Schedule) {}
+fn schedule(schedule: &mut Schedule) {
+    schedule.call(purge_deleted_issues).daily();
+}

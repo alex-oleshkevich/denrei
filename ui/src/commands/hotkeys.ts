@@ -2,7 +2,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys"
 import { type CommandEnv, commands } from "./registry"
 import { isCommandAvailable, runCommand, useMountedPagesVersion } from "./use-commands"
 
-const isOverlayOpen = () => document.querySelector('[role="dialog"]') !== null
+export const isOverlayOpen = () => document.querySelector('[role="dialog"]:not([data-slot="toast"])') !== null
 
 export function useCommandHotkeys(env: CommandEnv) {
     useMountedPagesVersion()

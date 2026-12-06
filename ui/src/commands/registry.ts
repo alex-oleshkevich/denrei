@@ -4,9 +4,13 @@ import { Keyboard, LogOut, type LucideIcon, Moon, Plus, Search, Settings, UserPl
 import { openOverlay, toggleOverlay } from "./overlay-store"
 
 export type CommandSection = "Navigation" | "General" | "Members"
-export type CommandScope = "global" | "members" | "projects"
+export type CommandScope = "global" | "members" | "projects" | "issues"
 
-export type CommandContext = { members?: { invite(): void }; projects?: { create(): void } }
+export type CommandContext = {
+    members?: { invite(): void }
+    projects?: { create(): void }
+    issues?: { create(): void }
+}
 
 export type CommandEnv = {
     navigate: UseNavigateResult<string>
@@ -103,6 +107,15 @@ export const commands: readonly Command[] = [
         hotkey: "I",
         scope: "members",
         run: ({ members }) => members.invite(),
+    },
+    {
+        id: "new-issue",
+        title: "New issue",
+        section: "General",
+        icon: Plus,
+        hotkey: "C",
+        scope: "issues",
+        run: ({ issues }) => issues.create(),
     },
     {
         id: "new-project",

@@ -55,7 +55,7 @@ Key rules:
 - **Evidence** is a first-class record on an issue (optionally on its session), linked many-to-many to todos and acceptance criteria; criteria and todos reference evidence ids, never inline refs. Details in `todos-acceptance-requests.md` §4.15.
 - **Reference** is a file or link with a text summary, attached to any number of targets (project, plan, issue); a project's `brand` references form that project's brand kit (a project setting). An issue inherits issue → plan → project → brand kit (the project's references, then its brand kit). Bytes in object storage by content hash, metadata in the DB. Details in `design-and-references.md` §4.20.
 - **Mockup** (`MCK-n`) belongs to a project and optionally a plan: device, versions of live HTML, comments, an approved version, optional variant-of link. Issues link to it (`mockupKeys`); approving adds the criterion "Matches mockup MCK-n". It is referenced from pages and comments (`[[mockup:MCK-1]]`). Details in `design-and-references.md` §4.20.3.
-- Statuses: per-project, categories fixed as Linear (`triage, backlog, unstarted, started, completed, canceled` + system `duplicate`). New project seeds a default workflow (copyable from a template project).
+- Statuses: per-project, categories fixed as Linear (`backlog, unstarted, started, completed, canceled` + system `duplicate`). New project seeds a default workflow (copyable from a template project).
 - Labels: workspace-scope or project-scope; label groups single/multi-select; archive & merge. Project-scope label names may shadow workspace labels only after explicit "convert" (avoid two `bug` labels).
 
 ---
@@ -74,7 +74,7 @@ Self-contained unit (Jira-project semantics).
   - built-ins: `repositories[]` (provider + owner/name), `default_branch`, `branch_format` (e.g. `{user}/{key}-{slug}`), `local_workspace` (path hint for local agents). Environments are not a meta field: they have their own model (see releases.md §4.7a) and are rendered into agent context and exposed via MCP alongside the meta fields.
   - custom: text, url, select, number, date, user.
   - All meta fields are rendered into agent `promptContext` and exposed via MCP.
-- Per-project settings: workflow statuses (CRUD, reorder within category, default status, triage on/off), labels, apps, git automation map, agent guidance, triage rules, Definition of done (default criteria; "Claims need evidence", default on; "Todos completed by agents need evidence", default off), evidence quota.
+- Per-project settings: workflow statuses (CRUD, reorder within category, default status), labels, apps, git automation map, agent guidance, triage rules, Definition of done (default criteria; "Claims need evidence", default on; "Todos completed by agents need evidence", default off), evidence quota.
 - Project templates: create project from another (copy statuses, labels, apps, guidance).
 
 #### Project features — P0
