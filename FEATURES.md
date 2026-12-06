@@ -1,0 +1,81 @@
+# Features
+
+✅ built (on `main` unless a branch is named) · 🚧 building · 📋 planned · 💤 deferred
+
+## Accounts and sign-in
+
+- ✅ Sign-in modes: none, password, Clerk (dn-ylo)
+- ✅ Register, sign in, sign out, password reset (dn-ylo)
+- 📋 Block lookalike Unicode emails (dn-ylo.26)
+- 📋 Harden Clerk key checks and the reset-page referrer (dn-ylo.19)
+- 📋 Email verification, invites, social sign-in, API tokens (dn-ylo.12)
+
+## Workspaces and members
+
+- ✅ Create a workspace (dn-ylo)
+- ✅ Members list and add member (dn-ylo)
+- ✅ Invitations by email and accept link (dn-ylo)
+
+## Projects
+
+- ✅ Create a project, sidebar project tree
+- ✅ Project sections: Issues, Epics, Pages, Settings (Epics and Pages are placeholders)
+- ✅ Project settings
+- 📋 Project epics: Epic group on the issue, Epics section (branch `issues/10-epics`, dn-0rv)
+- 📋 Releases: Release group on the issue, release detail (branch `issues/11-releases`, dn-xne)
+
+## Issues
+
+- 🚧 Issue list grouped by status, create dialog, issue page, peek, property pickers, keyboard navigation (in review on `issues/01-core`, dn-h4b)
+- 🚧 Issue type and reporter (in review on `issues/01-core`, dn-h4b)
+- 🚧 Previous and next issue, issue menu (in review on `issues/01-core`, dn-h4b)
+- 🚧 Soft delete with restore and 30-day purge (in review on `issues/01-core`, dn-h4b)
+- 🚧 Per-project statuses (in review on `issues/01-core`, dn-h4b)
+- 🚧 Issue data model for later epics (activity, comments, labels, relations, files) (in review on `issues/01-core`, dn-h4b)
+- 📋 Rich body editor (next, branch `issues/02-editor`, dn-667)
+- 📋 Activity and comments (branch `issues/03-activity`, dn-9d1)
+- 📋 Labels (branch `issues/04-labels`, dn-ecd)
+- 📋 Cost (branch `issues/05-cost`, dn-810)
+- 📋 Board view and list/board switch (branch `issues/06-board`, dn-m6i)
+- 📋 Sub-issues (branch `issues/07-sub-issues`, dn-791)
+- 📋 Relations (branch `issues/08-relations`, dn-3aj)
+- 📋 Media and files (branch `issues/09-files`, dn-of6)
+- 📋 Due date with a date picker (branch `issues/12-due-date`, dn-2ou)
+- 📋 References and Mentioned in on the issue page (branch `issues/13-references`, dn-k1f)
+- 📋 Notifications: header bell and Inbox (branch `issues/14-notifications`, dn-4fm)
+- 💤 Git integration (dn-a6c)
+
+## Settings
+
+- ✅ Workspace settings
+- ✅ Members settings (dn-ylo)
+- 📋 Preferences: theme light, dark or system (dn-ylo.20)
+- 📋 API tokens page (placeholder) (dn-ylo.12)
+
+## Navigation and commands
+
+- ✅ Sidebar with project tree
+- ✅ Command palette (Cmd+K) and hotkeys
+- 📋 Inbox page (placeholder) (dn-4fm)
+- 📋 My issues, Views, Profile pages (placeholders) (no bead)
+
+## Live sync
+
+- ✅ Socket endpoint, change counter, hub, client layer into TanStack DB (dn-th4)
+- 📋 End-to-end check with one model in two tabs (dn-th4.4)
+- 📋 Ephemeral messages: presence, typing, agent activity (dn-th4.5)
+- 📋 Fix: a split sync id confirms only on its last part (dn-th4.6)
+
+## Platform
+
+- ✅ Single binary serving API and SPA (dn-ylo)
+- ✅ Light and dark themes from one token set (dn-ylo)
+- ✅ SMTP mail, local MailHog (dn-ylo)
+- ✅ Dev deploy to dev.denrei.dev
+- 🚧 Daily scheduler (purge of deleted issues) (in review on `issues/01-core`, dn-h4b)
+- 📋 Theme tokens on first paint (dn-ylo.15)
+- 📋 Content-Security-Policy for SPA and API (dn-ylo.27)
+- 📋 Interaction speed checks (Perf stories) (dn-ylo.24)
+- 📋 Dark-mode axe checks in stories (dn-ylo.14)
+- 📋 CI running `just verify` (dn-ylo.7)
+- 📋 Focus the first invalid field after a failed submit (dn-ylo.21)
