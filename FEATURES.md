@@ -26,12 +26,12 @@
 
 ## Issues
 
-- 🚧 Issue list grouped by status, create dialog, issue page, peek, property pickers, keyboard navigation (in review on `issues/01-core`, dn-h4b)
-- 🚧 Issue type and reporter (in review on `issues/01-core`, dn-h4b)
-- 🚧 Previous and next issue, issue menu (in review on `issues/01-core`, dn-h4b)
-- 🚧 Soft delete with restore and 30-day purge (in review on `issues/01-core`, dn-h4b)
-- 🚧 Per-project statuses (in review on `issues/01-core`, dn-h4b)
-- 🚧 Issue data model for later epics (activity, comments, labels, relations, files) (in review on `issues/01-core`, dn-h4b)
+- ✅ Issue list grouped by status, create dialog, issue page, peek, property pickers, keyboard navigation (on `issues/01-core`, dn-h4b)
+- ✅ Issue type and reporter (on `issues/01-core`, dn-h4b)
+- ✅ Previous and next issue, issue menu (on `issues/01-core`, dn-h4b)
+- ✅ Soft delete with restore and 30-day purge (on `issues/01-core`, dn-h4b)
+- ✅ Per-project statuses (on `issues/01-core`, dn-h4b)
+- ✅ Issue data model for later epics (activity, comments, labels, relations, files) (on `issues/01-core`, dn-h4b)
 - 📋 Rich body editor (next, branch `issues/02-editor`, dn-667)
 - 📋 Activity and comments (branch `issues/03-activity`, dn-9d1)
 - 📋 Labels (branch `issues/04-labels`, dn-ecd)
@@ -72,7 +72,7 @@
 - ✅ Light and dark themes from one token set (dn-ylo)
 - ✅ SMTP mail, local MailHog (dn-ylo)
 - ✅ Dev deploy to dev.denrei.dev
-- 🚧 Daily scheduler (purge of deleted issues) (in review on `issues/01-core`, dn-h4b)
+- ✅ Daily scheduler (purge of deleted issues) (on `issues/01-core`, dn-h4b)
 - 📋 Theme tokens on first paint (dn-ylo.15)
 - 📋 Content-Security-Policy for SPA and API (dn-ylo.27)
 - 📋 Interaction speed checks (Perf stories) (dn-ylo.24)
