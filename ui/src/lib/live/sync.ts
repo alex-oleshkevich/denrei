@@ -46,8 +46,8 @@ export function createLiveSync({
 
     const modelKey = (slug: string, model: string) => `${slug}/${model}`
 
-    function register(slug: string, model: string, entry: LiveModel) {
-        const key = modelKey(slug, model)
+    function register(slug: string, model: string, entry: LiveModel, scope = "") {
+        const key = `${modelKey(slug, model)}/${scope}`
         models.set(key, entry)
         return () => {
             if (models.get(key) === entry) models.delete(key)
@@ -117,14 +117,18 @@ export function createLiveSync({
         try {
             await Promise.all(
                 [...byModel].map(async ([model, changes]) => {
-                    const entry = models.get(modelKey(slug, model))
-                    if (!entry) return
-                    if (queryClient.isFetching({ queryKey: entry.queryKey, exact: true }) > 0) {
-                        dirtyQueries.add(JSON.stringify(entry.queryKey))
-                    }
-                    await Promise.resolve()
-                        .then(() => entry.apply(changes))
-                        .catch(() => undefined)
+                    const prefix = `${modelKey(slug, model)}/`
+                    const entries = [...models].filter(([key]) => key.startsWith(prefix)).map(([, entry]) => entry)
+                    await Promise.all(
+                        entries.map(async (entry) => {
+                            if (queryClient.isFetching({ queryKey: entry.queryKey, exact: true }) > 0) {
+                                dirtyQueries.add(JSON.stringify(entry.queryKey))
+                            }
+                            await Promise.resolve()
+                                .then(() => entry.apply(changes))
+                                .catch(() => undefined)
+                        }),
+                    )
                 }),
             )
         } finally {
@@ -150,9 +154,11 @@ export function createLiveSync({
             return
         }
 
+        const frameGeneration = generation
         const applied = pending.length > 0 ? flush(slug) : Promise.resolve()
         void applied
             .then(() => {
+                if (frameGeneration !== generation) return
                 const behind = frame.type === "resync" || (lastSyncId !== null && frame.syncId > lastSyncId)
                 const isFirstHello = frame.type === "hello" && firstHello
                 if (frame.type === "hello") firstHello = false
@@ -160,6 +166,7 @@ export function createLiveSync({
                 if (isFirstHello) return refetchWorkspace(slug, openedAt)
             })
             .finally(() => {
+                if (frameGeneration !== generation) return
                 if (frame.type === "resync") return settleWaiters(Number.POSITIVE_INFINITY)
                 lastSyncId = Math.max(lastSyncId ?? 0, frame.syncId)
                 settleWaiters()

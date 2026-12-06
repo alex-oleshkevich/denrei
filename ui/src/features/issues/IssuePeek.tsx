@@ -1,0 +1,76 @@
+import { useNavigate } from "@tanstack/react-router"
+import { SearchX } from "lucide-react"
+import { useCallback } from "react"
+import { EmptyState } from "@/components/app/chrome"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
+import { toast } from "@/components/ui/toast"
+import type { ProjectData } from "@/features/projects"
+import { IssuePeekBody } from "./IssuePeekBody"
+import { issueKey } from "./issue-format"
+import { useWorkspacePeople } from "./issue-people"
+import { type IssueChange, useProjectIssues } from "./issues-data"
+
+export type IssuePeekProps = {
+    workspace: string
+    project: ProjectData
+    issueId: string | undefined
+    onClose: () => void
+}
+
+export function IssuePeek({ workspace, project, issueId, onClose }: IssuePeekProps) {
+    const navigate = useNavigate()
+    const { issues, statuses, isLoading, updateIssue } = useProjectIssues(workspace, project.project_id)
+    const { people, assignable } = useWorkspacePeople(workspace)
+    const issue = issues.find((candidate) => candidate.issue_id === issueId)
+    const onChange = useCallback(
+        (change: IssueChange) => {
+            if (!issueId) return
+            updateIssue(issueId, change).catch((error) =>
+                toast.add({
+                    title: error instanceof Error ? error.message : "Could not save the change",
+                    type: "error",
+                }),
+            )
+        },
+        [issueId, updateIssue],
+    )
+
+    return (
+        <Sheet open={issueId !== undefined} onOpenChange={(next) => !next && onClose()}>
+            <SheetContent
+                side="right"
+                showCloseButton={false}
+                className="max-w-full gap-0 border-line-primary border-l bg-panel p-0 text-fg-secondary shadow-high data-[side=right]:w-full data-[side=right]:sm:max-w-full data-[side=right]:md:w-[600px] data-[side=right]:md:max-w-[600px]"
+            >
+                {issue ? (
+                    <IssuePeekBody
+                        workspace={workspace}
+                        issueKey={issueKey(project, issue)}
+                        issue={issue}
+                        statuses={statuses}
+                        people={people}
+                        assignable={assignable}
+                        onChange={onChange}
+                        onExpand={() => {
+                            onClose()
+                            navigate({
+                                to: "/$workspace/issue/$key",
+                                params: { workspace, key: issueKey(project, issue) },
+                            })
+                        }}
+                    />
+                ) : (
+                    <>
+                        <SheetTitle className="sr-only">Issue</SheetTitle>
+                        {isLoading ? (
+                            <Skeleton role="status" aria-label="Loading issue" className="m-6 h-8 w-2/3" />
+                        ) : (
+                            <EmptyState icon={<SearchX />} title="Issue not found" />
+                        )}
+                    </>
+                )}
+            </SheetContent>
+        </Sheet>
+    )
+}

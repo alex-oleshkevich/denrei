@@ -36,7 +36,7 @@ function ActionItems({ actions }: ActionItemsProps) {
             return (
                 <DropdownMenuSub key={action.id}>
                     <DropdownMenuSubTrigger>
-                        <span className="grid size-4 place-items-center">{action.icon}</span>
+                        {action.icon && <span className="grid size-4 place-items-center">{action.icon}</span>}
                         <span className="truncate">{action.label}</span>
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="max-h-80">
@@ -52,7 +52,7 @@ function ActionItems({ actions }: ActionItemsProps) {
                 disabled={action.disabled}
                 onClick={action.onSelect}
             >
-                <span className="grid size-4 place-items-center">{action.icon}</span>
+                {action.icon && <span className="grid size-4 place-items-center">{action.icon}</span>}
                 <span className="truncate">{action.label}</span>
                 {action.checked && <Check className="ml-auto" />}
             </DropdownMenuItem>

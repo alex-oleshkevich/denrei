@@ -27,6 +27,7 @@ export type SidebarProps = {
     onSignOut?: () => void
     onCollapse?: () => void
     drawer?: boolean
+    showWorkspaceMenu?: boolean
     children?: ReactNode
 }
 
@@ -37,6 +38,7 @@ export const Sidebar = memo(function Sidebar({
     onSignOut,
     onCollapse,
     drawer,
+    showWorkspaceMenu = true,
     children,
 }: SidebarProps) {
     return (
@@ -44,11 +46,13 @@ export const Sidebar = memo(function Sidebar({
             aria-label="Sidebar"
             className={cn("flex shrink-0 flex-col px-2 pt-2 pb-3", drawer ? "h-full w-full" : "w-[228px]")}
         >
-            <div className="flex h-toolbar items-center gap-2 pr-2">
-                <WorkspaceMenu workspace={workspace} workspaces={workspaces} onSignOut={onSignOut} />
-            </div>
+            {showWorkspaceMenu && (
+                <div className="flex h-toolbar items-center gap-2 pr-2">
+                    <WorkspaceMenu workspace={workspace} workspaces={workspaces} onSignOut={onSignOut} />
+                </div>
+            )}
 
-            <div className="mt-2 flex min-h-0 flex-1 flex-col">{children}</div>
+            <div className={cn("flex min-h-0 flex-1 flex-col", showWorkspaceMenu && "mt-2")}>{children}</div>
 
             <SidebarFooter
                 workspace={workspace}

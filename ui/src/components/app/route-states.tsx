@@ -49,15 +49,16 @@ function HomeLink({ home, variant }: HomeLinkProps) {
 
 type NotFoundStateProps = {
     fullScreen?: boolean
+    line?: string
     home: ReactElement
 }
 
-export function NotFoundState({ fullScreen, home }: NotFoundStateProps) {
+export function NotFoundState({ fullScreen, line = "Page not found", home }: NotFoundStateProps) {
     return (
         <RouteStateFrame
             fullScreen={fullScreen}
             glyph={<FileQuestionMark strokeWidth={1} />}
-            line="Page not found"
+            line={line}
             actions={<HomeLink home={home} />}
         />
     )

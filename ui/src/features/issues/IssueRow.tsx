@@ -1,0 +1,141 @@
+import { useRender } from "@base-ui/react/use-render"
+import type { ComponentProps, ReactElement, ReactNode } from "react"
+import { memo } from "react"
+import { ListRow } from "@/components/app/list"
+import { Person, type PersonData } from "@/components/app/people"
+import { RowColumn } from "@/components/app/responsive"
+import { cn } from "@/lib/utils"
+import { PRIORITY_LABELS, PriorityIcon, StatusIcon, type StatusIconData, TypeIcon } from "./issue-icons"
+import type { IssueType } from "./issues-data"
+
+export type IssueProperty = "status" | "priority" | "assignee"
+
+/** Wraps a property trigger (a real button that spreads props and ref) in a picker. Keep it stable so memoized rows skip re-rendering. */
+export type WrapProperty = (property: IssueProperty, trigger: ReactElement) => ReactNode
+
+const propertyName: Record<IssueProperty, string> = {
+    status: "Status",
+    priority: "Priority",
+    assignee: "Assignee",
+}
+
+const triggerClass =
+    "relative z-[1] rounded-md transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band"
+
+/** The button is named by its content behind a visually hidden "Property: " prefix, so the name always contains the visible text. */
+function propertyTrigger(
+    wrap: WrapProperty | undefined,
+    property: IssueProperty,
+    label: string,
+    className: string,
+    children: ReactNode,
+): ReactNode {
+    if (!wrap) return <span className={className}>{children}</span>
+    return wrap(
+        property,
+        <button type="button" title={label} className={cn(triggerClass, className)}>
+            <span className="sr-only">{`${propertyName[property]}: `}</span>
+            {children}
+        </button>,
+    )
+}
+
+const stretchedLink =
+    "min-w-0 font-medium text-fg-secondary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus focus-visible:after:-outline-offset-2"
+
+type RowTitleLinkProps = { link?: ReactElement; className?: string; children: ReactNode }
+
+function RowTitleLink({ link, className, children }: RowTitleLinkProps) {
+    return useRender({
+        defaultTagName: link ? "a" : "span",
+        render: link,
+        props: { className: cn(stretchedLink, className), children },
+    })
+}
+
+export type IssueRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
+    /** Issue identifier, e.g. "MOB-142" (`key` is reserved by React). */
+    issueKey: string
+    title: string
+    type?: IssueType
+    status: StatusIconData | undefined
+    priority: number
+    assignee?: PersonData
+    /** Relative time, e.g. "2h". */
+    updated: string
+    link?: ReactElement
+    wrapProperty?: WrapProperty
+    selected?: boolean
+    focused?: boolean
+}
+
+/**
+ * Below `@md/panel`, where the key and value columns are hidden, the row grows to two lines: the title, then the key and
+ * the assignee (virtualized lists must measure rows rather than assume `h-row`).
+ */
+export const IssueRow = memo(function IssueRow({
+    issueKey,
+    title,
+    type,
+    status,
+    priority,
+    assignee,
+    updated,
+    link,
+    wrapProperty,
+    className,
+    ...props
+}: IssueRowProps) {
+    const assigneeMark = <Person person={assignee} />
+    return (
+        <ListRow {...props} className={cn("@max-md/panel:h-[calc(var(--spacing-row)*1.6)]", className)}>
+            {propertyTrigger(
+                wrapProperty,
+                "priority",
+                `Priority: ${PRIORITY_LABELS[priority] ?? PRIORITY_LABELS[0]}`,
+                "-m-1 grid shrink-0 place-items-center p-1",
+                <PriorityIcon priority={priority} />,
+            )}
+            <RowColumn priority={1}>
+                <span className="tabular w-[9ch] shrink-0 whitespace-nowrap text-fg-tertiary text-meta tracking-[-0.02em]">
+                    {issueKey}
+                </span>
+            </RowColumn>
+            {propertyTrigger(
+                wrapProperty,
+                "status",
+                `Status: ${status?.name ?? "None"}`,
+                "-m-1 grid shrink-0 place-items-center p-1",
+                <StatusIcon status={status} />,
+            )}
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex min-w-0 items-center gap-2">
+                    <RowTitleLink link={link} className="truncate">
+                        {title}
+                    </RowTitleLink>
+                    {type === "bug" && <TypeIcon type="bug" />}
+                </span>
+                <span className="@max-md/panel:flex hidden min-w-0 items-center gap-2 text-fg-tertiary text-meta">
+                    <span className="tabular whitespace-nowrap tracking-[-0.02em]">{issueKey}</span>
+                    <span className="ml-auto flex shrink-0 items-center">{assigneeMark}</span>
+                </span>
+            </span>
+            <span className="ml-auto flex shrink-0 items-center gap-3">
+                <RowColumn priority={3}>
+                    {propertyTrigger(
+                        wrapProperty,
+                        "assignee",
+                        `Assignee: ${assignee?.name ?? "Unassigned"}`,
+                        "-my-0.5 -mr-0.5 ml-1 flex items-center rounded-full p-0.5",
+                        assigneeMark,
+                    )}
+                </RowColumn>
+                <RowColumn priority={2}>
+                    <span className="tabular w-[6ch] shrink-0 whitespace-nowrap text-right text-fg-secondary text-meta">
+                        {updated}
+                    </span>
+                </RowColumn>
+            </span>
+        </ListRow>
+    )
+})

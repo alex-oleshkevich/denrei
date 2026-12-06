@@ -39,6 +39,15 @@
     --color-hue-purple-solid: var(--hue-purple-solid);
     --color-hue-pink-solid: var(--hue-pink-solid);
     --color-error: var(--error);
+    --color-hover: var(--hover);
+    --color-status-backlog: var(--status-backlog);
+    --color-status-unstarted: var(--status-unstarted);
+    --color-status-started: var(--status-started);
+    --color-status-completed: var(--status-completed);
+    --color-status-canceled: var(--status-canceled);
+    --color-urgent: var(--urgent);
+    --shadow-medium: var(--elev-medium);
+    --shadow-high: var(--elev-high);
     --color-focus: var(--focus);
     /* settings shell (inverted vs the app): gray panel with white cards in light, darker panel in dark */
     --color-settings-panel: var(--settings-panel);
@@ -133,7 +142,9 @@
     --spacing-control: calc(var(--font-base) * 2 + 2px); /* 30: icon buttons, inputs, search field */
     --spacing-pill: calc(var(--font-base) + 8px); /* 22: pills, chips, kbd, inline status tags */
     --spacing-item: calc(var(--font-base) * 2 + 2px); /* 30: sidebar items, menu items */
+    --spacing-prop: calc(var(--font-base) * 2 + 4px); /* 32: property rows */
     --spacing-band: calc(var(--font-base) * 2 + 8px); /* 36: group bands, table headers */
+    --spacing-row: calc(var(--font-base) * 2 + 12px); /* 40: list rows */
     --spacing-toolbar: calc(var(--font-base) * 2 + 16px); /* 44: the sidebar's top row */
     --spacing-header: calc(var(--font-base) * 2 + 20px); /* 48: view header */
 
@@ -185,6 +196,21 @@
     --settings-card-ring: none;
     --settings-control: color-mix(in oklch, var(--fg-primary) 6%, transparent);
     --settings-line: color-mix(in oklch, var(--fg-primary) 4%, transparent);
+}
+
+/* Floating surfaces sit on --popover, which equals --band in dark mode: re-derive the band as a translucent foreground tint. */
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="context-menu-content"],
+[data-slot="context-menu-sub-content"],
+[data-slot="combobox-content"],
+[data-slot="select-content"],
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"],
+[data-slot="sheet-content"],
+[data-slot="command"] {
+    --band: color-mix(in oklch, var(--fg-primary) 8%, transparent);
 }
 
 /* Tiny scrollbars (Linear-like): thin translucent thumb, no track, brighter on hover. Firefox uses the standard
@@ -244,4 +270,13 @@
         animation-duration: 1ms;
         transition-duration: 1ms;
     }
+}
+
+@utility tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+[data-slot="toast-description"] {
+    color: var(--fg-secondary);
 }

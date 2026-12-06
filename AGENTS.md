@@ -123,7 +123,9 @@ The `codebase-memory` MCP server answers questions about code structure: definit
    doc or skill the change made false.
 3. File beads for remaining work; update the status of what was worked on.
 4. `just deploy-dev` ships the tree to https://dev.denrei.dev (Uncloud); open it and check the change live.
-5. Hand off: changed files, what was verified, bead status, git commands left for the user.
+5. `FEATURES.md` lists each feature as Built, Building or Planned. When you start, finish or plan a
+   feature, update its line in the same change: one line per feature, plain words, no history.
+6. Hand off: changed files, what was verified, bead status, git commands left for the user.
 
 ## Beads
 

@@ -1,0 +1,114 @@
+import { memo, type ReactElement, useMemo } from "react"
+import { type PersonOption, PersonPicker } from "@/components/app/pickers"
+import type { IssueChange, IssueType, StatusData } from "./issues-data"
+import { PriorityPicker } from "./PriorityPicker"
+import { StatusPicker } from "./StatusPicker"
+import { TypePicker } from "./TypePicker"
+import type { PropertyPicker } from "./use-issue-properties"
+
+export type IssuePropertyValues = {
+    status_id?: string
+    priority: number
+    type?: IssueType
+    assignee_id: string | null
+    reporter_id?: string
+}
+
+export type IssuePropertyState = { status?: StatusData; assignee?: PersonOption; reporter?: PersonOption }
+
+export type IssuePropertyPickersProps = {
+    values: IssuePropertyValues
+    statuses: readonly StatusData[]
+    people: readonly PersonOption[]
+    assignable: readonly PersonOption[]
+    onChange: (change: IssueChange) => void
+    trigger: (property: PropertyPicker, state: IssuePropertyState) => ReactElement
+    withReporter?: boolean
+    open?: PropertyPicker | null
+    onOpenChange?: (picker: PropertyPicker) => (next: boolean) => void
+}
+
+export type ReporterPickerProps = {
+    value?: string
+    people: readonly PersonOption[]
+    onChange: (reporter_id: string) => void
+    open?: boolean
+    onOpenChange?: (next: boolean) => void
+    children: ReactElement
+}
+
+export function ReporterPicker({ value, people, onChange, ...props }: ReporterPickerProps) {
+    return (
+        <PersonPicker
+            value={value}
+            people={people}
+            onChange={(reporter_id) => reporter_id && onChange(reporter_id)}
+            placeholder="Set reporter to…"
+            noneLabel={null}
+            hotkey="R"
+            {...props}
+        />
+    )
+}
+
+export const IssuePropertyPickers = memo(function IssuePropertyPickers({
+    values,
+    statuses,
+    people,
+    assignable,
+    onChange,
+    trigger,
+    withReporter,
+    open,
+    onOpenChange,
+}: IssuePropertyPickersProps) {
+    const statusOptions = useMemo(() => statuses.map((status) => ({ ...status, id: status.status_id })), [statuses])
+    const state: IssuePropertyState = {
+        status: statuses.find((status) => status.status_id === values.status_id),
+        assignee: people.find((person) => person.id === values.assignee_id),
+        reporter: people.find((person) => person.id === values.reporter_id),
+    }
+    const control = (picker: PropertyPicker) =>
+        onOpenChange ? { open: open === picker, onOpenChange: onOpenChange(picker) } : {}
+
+    return (
+        <>
+            <StatusPicker
+                value={values.status_id ?? ""}
+                statuses={statusOptions}
+                onChange={(status_id) => onChange({ status_id })}
+                {...control("status")}
+            >
+                {trigger("status", state)}
+            </StatusPicker>
+            <PriorityPicker
+                value={values.priority}
+                onChange={(priority) => onChange({ priority })}
+                {...control("priority")}
+            >
+                {trigger("priority", state)}
+            </PriorityPicker>
+            <TypePicker value={values.type} onChange={(type) => onChange({ type })} {...control("type")}>
+                {trigger("type", state)}
+            </TypePicker>
+            <PersonPicker
+                value={values.assignee_id ?? undefined}
+                people={assignable}
+                onChange={(assignee_id) => onChange({ assignee_id: assignee_id ?? null })}
+                {...control("assignee")}
+            >
+                {trigger("assignee", state)}
+            </PersonPicker>
+            {withReporter && (
+                <ReporterPicker
+                    value={values.reporter_id}
+                    people={assignable}
+                    onChange={(reporter_id) => onChange({ reporter_id })}
+                    {...control("reporter")}
+                >
+                    {trigger("reporter", state)}
+                </ReporterPicker>
+            )}
+        </>
+    )
+})

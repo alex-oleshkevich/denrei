@@ -4,6 +4,7 @@ import { WifiOff } from "lucide-react"
 import type { AuthAdapter } from "@/auth/adapter"
 import { loadConfig } from "@/auth/guards"
 import { Pill } from "@/components/app/pills"
+import { Toaster } from "@/components/ui/toast"
 import { useLiveSync } from "@/layouts/use-live-sync"
 import { OverlayHost } from "@/overlays/OverlayHost"
 
@@ -16,11 +17,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootLayout() {
     return (
-        <>
+        <Toaster>
             <LiveStatus />
             <Outlet />
             <OverlayHost />
-        </>
+        </Toaster>
     )
 }
 

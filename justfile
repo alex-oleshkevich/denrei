@@ -43,7 +43,7 @@ migrate:
     cargo run --quiet -- migrate
 
 [group("server")]
-[doc("Server, queue worker and Vite with hot reload; open http://localhost:5173")]
+[doc("Server, queue worker, scheduler and Vite with hot reload; open http://localhost:5173")]
 dev:
     scripts/dev.sh
 

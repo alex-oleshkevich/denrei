@@ -171,6 +171,12 @@ export function generateTheme(input: ThemeInput): ThemeResult {
     const error = ensureContrast(make(mode === "dark" ? 0.7 : 0.58, 0.2, 25), levels, MIN_CONTRAST_TEXT, dir)
 
     const [tp, ts, tt, tq] = text as [Oklch, Oklch, Oklch, Oklch]
+    const started = make(mode === "dark" ? 0.82 : 0.72, 0.15, 88)
+    const urgent = ensureContrast(make(mode === "dark" ? 0.7 : 0.6, 0.19, 38), levels, MIN_CONTRAST_TEXT, dir)
+    const elevation =
+        mode === "dark"
+            ? { medium: "0 4px 24px oklch(0 0 0 / 0.2)", high: "0 7px 32px oklch(0 0 0 / 0.35)" }
+            : { medium: "0 3px 12px oklch(0 0 0 / 0.09)", high: "0 7px 24px oklch(0 0 0 / 0.06)" }
     const [bp, bs] = border as [Oklch, Oklch]
 
     const vars: Record<string, string> = {
@@ -199,6 +205,15 @@ export function generateTheme(input: ThemeInput): ThemeResult {
         "--focus": fmt(accent),
         "--hover": fmt(tp, hoverAlpha),
         "--error": fmt(error),
+        // status categories (ui-design §3.3); duplicate shares canceled's color
+        "--status-backlog": fmt(tt),
+        "--status-unstarted": fmt(ts),
+        "--status-started": fmt(started),
+        "--status-completed": fmt(accent),
+        "--status-canceled": fmt(tq),
+        "--urgent": fmt(urgent),
+        "--elev-medium": elevation.medium,
+        "--elev-high": elevation.high,
         // shadcn variables the primitives use
         "--background": fmt(l0),
         // Floating surfaces sit above the panel: white in light (the panel colour), one step up in dark.

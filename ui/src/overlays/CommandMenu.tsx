@@ -46,7 +46,7 @@ export function CommandMenu<T extends CommandMenuItem>({
                 <Command>
                     <CommandInput placeholder="Type a command or search…" />
                     <CommandEmpty>No results</CommandEmpty>
-                    <CommandList>
+                    <CommandList className="max-h-[min(420px,56vh)] scroll-py-2 px-2 py-2">
                         {groupBySection(commands).map(([section, items]) => (
                             <CommandGroup key={section} heading={section}>
                                 {items.map((command) => (

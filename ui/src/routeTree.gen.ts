@@ -22,6 +22,7 @@ import { Route as WorkspaceSettingsRouteRouteImport } from './routes/$workspace/
 import { Route as WorkspaceViewsRouteImport } from './routes/$workspace/views'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
+import { Route as WorkspaceIssueKeyRouteImport } from './routes/$workspace/issue.$key'
 import { Route as WorkspaceSettingsIndexRouteImport } from './routes/$workspace/settings/index'
 import { Route as WorkspaceSettingsApiTokensRouteImport } from './routes/$workspace/settings/api-tokens'
 import { Route as WorkspaceSettingsMembersRouteImport } from './routes/$workspace/settings/members'
@@ -95,6 +96,11 @@ const ResetPasswordTokenRoute = ResetPasswordTokenRouteImport.update({
   path: '/reset-password/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WorkspaceIssueKeyRoute = WorkspaceIssueKeyRouteImport.update({
+  id: '/issue/$key',
+  path: '/issue/$key',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
 const WorkspaceSettingsIndexRoute = WorkspaceSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -151,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/invite/$token': typeof InviteTokenRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
+  '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
@@ -171,6 +178,7 @@ export interface FileRoutesByTo {
   '/invite/$token': typeof InviteTokenRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace': typeof WorkspaceIndexRoute
+  '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/invite/$token': typeof InviteTokenRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
+  '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
@@ -218,6 +227,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/reset-password/$token'
     | '/$workspace/'
+    | '/$workspace/issue/$key'
     | '/$workspace/settings/api-tokens'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
@@ -238,6 +248,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/reset-password/$token'
     | '/$workspace'
+    | '/$workspace/issue/$key'
     | '/$workspace/settings/api-tokens'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
@@ -260,6 +271,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/reset-password/$token'
     | '/$workspace/'
+    | '/$workspace/issue/$key'
     | '/$workspace/settings/api-tokens'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
@@ -373,6 +385,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$workspace/issue/$key': {
+      id: '/$workspace/issue/$key'
+      path: '/issue/$key'
+      fullPath: '/$workspace/issue/$key'
+      preLoaderRoute: typeof WorkspaceIssueKeyRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
     '/$workspace/settings/': {
       id: '/$workspace/settings/'
       path: '/'
@@ -455,6 +474,7 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceMyIssuesRoute: typeof WorkspaceMyIssuesRoute
   WorkspaceViewsRoute: typeof WorkspaceViewsRoute
   WorkspaceIndexRoute: typeof WorkspaceIndexRoute
+  WorkspaceIssueKeyRoute: typeof WorkspaceIssueKeyRoute
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
 }
 
@@ -464,6 +484,7 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceMyIssuesRoute: WorkspaceMyIssuesRoute,
   WorkspaceViewsRoute: WorkspaceViewsRoute,
   WorkspaceIndexRoute: WorkspaceIndexRoute,
+  WorkspaceIssueKeyRoute: WorkspaceIssueKeyRoute,
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,
 }
 

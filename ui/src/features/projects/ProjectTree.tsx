@@ -9,6 +9,9 @@ import type { ProjectData } from "./projects-data"
 
 const subItemClass = cn(navItemClass, "pl-7")
 
+const isIssueKeyOf = (issueKey: string, projectKey: string) =>
+    issueKey.startsWith(`${projectKey}-`) && /^\d+$/.test(issueKey.slice(projectKey.length + 1))
+
 export type ProjectTreeProps = {
     workspace: string
     project: ProjectData
@@ -16,7 +19,8 @@ export type ProjectTreeProps = {
 }
 
 export function ProjectTree({ workspace, project, revealed = false }: ProjectTreeProps) {
-    const isCurrent = useParams({ strict: false }).key === project.key
+    const routeKey = useParams({ strict: false }).key ?? ""
+    const isCurrent = routeKey === project.key || isIssueKeyOf(routeKey, project.key)
     const shouldOpen = isCurrent || revealed
     const [isOpen, setIsOpen] = useState(shouldOpen)
     const [didShouldOpen, setDidShouldOpen] = useState(shouldOpen)

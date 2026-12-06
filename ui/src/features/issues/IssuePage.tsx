@@ -1,0 +1,219 @@
+import { Link } from "@tanstack/react-router"
+import { Trash2 } from "lucide-react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { EmptyState, ViewHeader } from "@/components/app/chrome"
+import { Person } from "@/components/app/people"
+import type { PersonOption } from "@/components/app/pickers"
+import { SplitView } from "@/components/app/responsive"
+import { ErrorState, NotFoundState } from "@/components/app/route-states"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { toast } from "@/components/ui/toast"
+import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { PanelLayout } from "@/layouts/PanelLayout"
+import { ApiError } from "@/lib/api"
+import { IssueHeader } from "./IssueHeader"
+import { IssueMain } from "./IssueMain"
+import { IssueProperties } from "./IssueProperties"
+import { issueKey as formatIssueKey } from "./issue-format"
+import { PriorityIcon, StatusIcon } from "./issue-icons"
+import { useWorkspacePeople } from "./issue-people"
+import { type IssueChange, type IssueData, listOrder, type StatusData, useProjectIssues } from "./issues-data"
+
+export type IssuePageProps = { workspace: string; issueKey: string }
+
+function parseKey(key: string): { projectKey: string; number: number } | undefined {
+    const dash = key.lastIndexOf("-")
+    const number = Number(key.slice(dash + 1))
+    if (dash < 1 || !Number.isInteger(number) || number < 1) return undefined
+    return { projectKey: key.slice(0, dash).toUpperCase(), number }
+}
+
+export function IssuePage({ workspace, issueKey }: IssuePageProps) {
+    const { projects, isLoading } = useWorkspaceProjects(workspace)
+    const parsed = parseKey(issueKey)
+    const project = parsed && projects.find((candidate) => candidate.key === parsed.projectKey)
+
+    if (parsed && project)
+        return (
+            <ProjectIssuePage
+                key={`${workspace}:${project.project_id}:${parsed.number}`}
+                workspace={workspace}
+                project={project}
+                number={parsed.number}
+            />
+        )
+    if (parsed && isLoading) return <IssueLoading />
+    return <IssueNotFound workspace={workspace} />
+}
+
+function IssueLoading() {
+    return (
+        <PanelLayout header={<ViewHeader title={<Skeleton className="h-4 w-40" />} />}>
+            <div role="status" aria-label="Loading issue" className="flex flex-col gap-3 px-10 pt-8">
+                <Skeleton className="h-8 w-2/3" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-1/2" />
+            </div>
+        </PanelLayout>
+    )
+}
+
+function IssueNotFound({ workspace }: { workspace: string }) {
+    return (
+        <PanelLayout header={<ViewHeader title="Issue not found" />}>
+            <NotFoundState line="Issue not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
+        </PanelLayout>
+    )
+}
+
+type ProjectIssuePageProps = { workspace: string; project: ProjectData; number: number }
+
+function ProjectIssuePage({ workspace, project, number }: ProjectIssuePageProps) {
+    const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
+        useProjectIssues(workspace, project.project_id)
+    const { people, assignable } = useWorkspacePeople(workspace)
+    const issue = allIssues.find((candidate) => candidate.number === number)
+    const ordered = useMemo(() => listOrder(issues, statuses), [issues, statuses])
+    const position = ordered.findIndex((candidate) => candidate.number === number)
+    const key = formatIssueKey(project, { number })
+    const [isPickerOpen, setPickerOpen] = useState(false)
+    const [loadError, setLoadError] = useState<unknown>()
+    const [error, setError] = useState<string>()
+
+    useEffect(() => {
+        if (isLoading || issue) return
+        loadIssueByKey(key).catch(setLoadError)
+    }, [isLoading, issue, key, loadIssueByKey])
+
+    const issueId = issue?.issue_id
+    const onChange = useCallback(
+        (change: IssueChange) => {
+            if (!issueId) return
+            updateIssue(issueId, change).then(
+                () => setError(undefined),
+                (failure) => setError(failure instanceof Error ? failure.message : "Could not save the change"),
+            )
+        },
+        [issueId, updateIssue],
+    )
+
+    const restore = useCallback(
+        () =>
+            restoreIssue(issueId ?? "").catch((failure) =>
+                toast.add({
+                    title: failure instanceof Error ? failure.message : "Could not restore the issue",
+                    type: "error",
+                }),
+            ),
+        [issueId, restoreIssue],
+    )
+    const onDelete = useCallback(() => {
+        deleteIssue(issueId ?? "").then(
+            () =>
+                toast.add({
+                    title: `${key} deleted`,
+                    actionProps: { children: "Undo", onClick: restore },
+                }),
+            (failure) =>
+                toast.add({
+                    title: failure instanceof Error ? failure.message : "Could not delete the issue",
+                    type: "error",
+                }),
+        )
+    }, [issueId, deleteIssue, restore, key])
+
+    if (!issue) {
+        if (loadError === undefined) return <IssueLoading />
+        if (loadError instanceof ApiError && loadError.status === 404) return <IssueNotFound workspace={workspace} />
+        return (
+            <ErrorState
+                message={loadError instanceof Error ? loadError.message : undefined}
+                onReload={() => location.reload()}
+                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+            />
+        )
+    }
+
+    const neighborKey = (offset: number) => {
+        const neighbor = position >= 0 ? ordered[position + offset] : undefined
+        return neighbor && formatIssueKey(project, neighbor)
+    }
+    const header = (
+        <IssueHeader
+            workspace={workspace}
+            projectKey={project.key}
+            projectName={project.name}
+            issueKey={key}
+            title={issue.title}
+            status={statuses.find((candidate) => candidate.status_id === issue.status_id)}
+            previousKey={neighborKey(-1)}
+            nextKey={neighborKey(1)}
+            onDelete={issue.deleted_at ? undefined : onDelete}
+        />
+    )
+
+    if (issue.deleted_at) {
+        return (
+            <PanelLayout header={header}>
+                <EmptyState
+                    icon={<Trash2 />}
+                    title={`${key} is deleted`}
+                    action={
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="ghost"
+                                render={
+                                    <Link
+                                        to="/$workspace/projects/$key/$section"
+                                        params={{ workspace, key: project.key, section: "issues" }}
+                                    />
+                                }
+                            >
+                                Back to issues
+                            </Button>
+                            <Button onClick={restore}>Restore</Button>
+                        </div>
+                    }
+                />
+            </PanelLayout>
+        )
+    }
+
+    return (
+        <PanelLayout header={header}>
+            <SplitView
+                asideLabel="Properties"
+                asideFirstWhenStacked
+                storageKey="denrei.issue.properties"
+                asideForcedOpen={isPickerOpen}
+                asideSummary={<IssueSummary issue={issue} statuses={statuses} people={people} />}
+                main={<IssueMain issue={issue} onChange={onChange} error={error} />}
+                aside={
+                    <IssueProperties
+                        issue={issue}
+                        statuses={statuses}
+                        people={people}
+                        assignable={assignable}
+                        onChange={onChange}
+                        onPickerOpenChange={setPickerOpen}
+                    />
+                }
+            />
+        </PanelLayout>
+    )
+}
+
+type IssueViewProps = { issue: IssueData; statuses: readonly StatusData[]; people: readonly PersonOption[] }
+
+function IssueSummary({ issue, statuses, people }: IssueViewProps) {
+    const status = statuses.find((candidate) => candidate.status_id === issue.status_id)
+    const assignee = people.find((person) => person.id === issue.assignee_id)
+    return (
+        <>
+            <StatusIcon status={status} />
+            <PriorityIcon priority={issue.priority} />
+            <Person person={assignee} size={16} />
+        </>
+    )
+}

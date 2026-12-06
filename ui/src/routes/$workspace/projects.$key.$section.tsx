@@ -1,6 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { Plus } from "lucide-react"
+import { openOverlay } from "@/commands"
 import { EmptyState, ViewHeader } from "@/components/app/chrome"
 import { NotFoundState } from "@/components/app/route-states"
+import { Button } from "@/components/ui/button"
+import { IssueListLoading, ProjectIssues } from "@/features/issues"
 import { projectSections, useWorkspaceProjects } from "@/features/projects"
 import { PanelLayout } from "@/layouts/PanelLayout"
 
@@ -16,8 +20,37 @@ function ProjectSectionRoute() {
 
     if (!section || (!isLoading && !project)) return <NotFoundState home={<Link to="/" />} />
 
+    const title = project ? `${project.name} / ${section.label}` : section.label
+
+    if (section.id === "issues" && project) {
+        return (
+            <PanelLayout
+                header={
+                    <ViewHeader
+                        title={title}
+                        actions={
+                            <Button onClick={() => openOverlay("createIssue")}>
+                                <Plus /> New issue
+                            </Button>
+                        }
+                    />
+                }
+            >
+                <ProjectIssues workspace={workspace} project={project} />
+            </PanelLayout>
+        )
+    }
+
+    if (section.id === "issues") {
+        return (
+            <PanelLayout header={<ViewHeader title={title} />}>
+                <IssueListLoading />
+            </PanelLayout>
+        )
+    }
+
     return (
-        <PanelLayout header={<ViewHeader title={project ? `${project.name} / ${section.label}` : section.label} />}>
+        <PanelLayout header={<ViewHeader title={title} />}>
             <EmptyState
                 icon={<section.icon />}
                 title="Nothing here yet"

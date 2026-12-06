@@ -1,0 +1,220 @@
+import { useLiveQuery } from "@tanstack/react-db"
+import { useCallback, useMemo } from "react"
+import { useAuthAdapter } from "@/auth/adapter"
+import { api, type TokenGetter } from "@/lib/api"
+import { createWorkspaceCollection } from "@/lib/live"
+import { workspaceQueryKey } from "@/lib/live/sync"
+import { queryClient } from "@/lib/query-client"
+
+const ISSUES_MODEL = "issues"
+const STATUSES_MODEL = "statuses"
+
+export type IssueType = "bug" | "task"
+export type StatusCategory = "backlog" | "unstarted" | "started" | "completed" | "canceled" | "duplicate"
+
+export type IssueData = {
+    issue_id: string
+    project_id: string
+    number: number
+    type: IssueType
+    title: string
+    description: string
+    status_id: string
+    priority: number
+    assignee_id: string | null
+    reporter_id: string
+    created_at: string
+    updated_at: string
+    deleted_at: string | null
+}
+
+export type StatusData = {
+    status_id: string
+    project_id: string
+    name: string
+    category: StatusCategory
+    sort_order: number
+}
+
+export type IssueInput = {
+    title: string
+    type: IssueType
+    description?: string
+    status_id?: string
+    priority?: number
+    assignee_id?: string | null
+}
+
+export type IssueChange = Partial<
+    Pick<IssueData, "title" | "description" | "type" | "status_id" | "priority" | "assignee_id" | "reporter_id">
+>
+
+type IssueCollections = ReturnType<typeof createIssueCollections>
+
+const projectPath = (slug: string, project_id: string) =>
+    `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}`
+
+type IssueCollection = ReturnType<typeof createWorkspaceCollection<IssueData>>
+
+function createIssueCollections(slug: string, project_id: string, getToken: TokenGetter) {
+    const issues: IssueCollection = createWorkspaceCollection<IssueData>({
+        slug,
+        model: ISSUES_MODEL,
+        scope: project_id,
+        queryFn: () => api<IssueData[]>("GET", `${projectPath(slug, project_id)}/issues`, undefined, getToken),
+        getKey: (issue) => issue.issue_id,
+        accepts: (issue) => issue.project_id === project_id,
+        onUpdate: async ({ transaction }) => {
+            await Promise.all(
+                transaction.mutations.map(async ({ key, changes }) =>
+                    issues.utils.writeUpsert(
+                        await api<IssueData>(
+                            "PATCH",
+                            `${projectPath(slug, project_id)}/issues/${key}`,
+                            changes,
+                            getToken,
+                        ),
+                    ),
+                ),
+            )
+        },
+    })
+    const statuses = createWorkspaceCollection<StatusData>({
+        slug,
+        model: STATUSES_MODEL,
+        scope: project_id,
+        queryFn: () => api<StatusData[]>("GET", `${projectPath(slug, project_id)}/statuses`, undefined, getToken),
+        getKey: (status) => status.status_id,
+        accepts: (status) => status.project_id === project_id,
+    })
+    return { issues, statuses }
+}
+
+const cache = new Map<string, IssueCollections>()
+
+function collectionsFor(slug: string, project_id: string, getToken: TokenGetter): IssueCollections {
+    const cacheKey = `${slug}:${project_id}`
+    const cached = cache.get(cacheKey)
+    if (cached) return cached
+
+    const collections = createIssueCollections(slug, project_id, getToken)
+    collections.issues.on("status:cleaned-up", () => cache.delete(cacheKey))
+    cache.set(cacheKey, collections)
+    return collections
+}
+
+const CATEGORY_ORDER: StatusCategory[] = ["backlog", "unstarted", "started", "completed", "canceled", "duplicate"]
+
+const NO_PRIORITY_RANK = 5
+
+const priorityRank = (priority: number) => (priority === 0 ? NO_PRIORITY_RANK : priority)
+
+export function listOrder(issues: readonly IssueData[], statuses: readonly StatusData[]): IssueData[] {
+    const statusRank = new Map(statuses.map((status, index) => [status.status_id, index]))
+    return [...issues].sort(
+        (a, b) =>
+            (statusRank.get(a.status_id) ?? 0) - (statusRank.get(b.status_id) ?? 0) ||
+            priorityRank(a.priority) - priorityRank(b.priority) ||
+            b.updated_at.localeCompare(a.updated_at),
+    )
+}
+
+export const byCategoryThenOrder = (a: StatusData, b: StatusData) =>
+    CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.sort_order - b.sort_order
+
+const queryErrorOf = (slug: string, project_id: string, model: string, failed: boolean) =>
+    failed ? queryClient.getQueryState(workspaceQueryKey(slug, model, project_id))?.error : undefined
+
+export function useProjectStatuses(slug: string, project_id: string) {
+    const { getToken } = useAuthAdapter()
+    const collection = collectionsFor(slug, project_id, getToken).statuses
+    const query = useLiveQuery(collection)
+    const statuses = useMemo(() => [...query.data].sort(byCategoryThenOrder), [query.data])
+
+    return {
+        statuses,
+        isLoading: query.isLoading,
+        error: queryErrorOf(slug, project_id, STATUSES_MODEL, query.isSyncError || query.isLoadingError),
+        retry: () => void collection.utils.refetch(),
+    }
+}
+
+export function useCreateIssue(slug: string, project_id: string) {
+    const { getToken } = useAuthAdapter()
+    return useCallback(
+        async (input: IssueInput) => {
+            const issue = await api<IssueData>("POST", `${projectPath(slug, project_id)}/issues`, input, getToken)
+            const { issues } = collectionsFor(slug, project_id, getToken)
+            if (issues.status !== "idle") issues.utils.writeUpsert(issue)
+            return issue
+        },
+        [slug, project_id, getToken],
+    )
+}
+
+export function useProjectIssues(slug: string, project_id: string) {
+    const { getToken } = useAuthAdapter()
+    const collections = collectionsFor(slug, project_id, getToken)
+    const issueQuery = useLiveQuery(collections.issues)
+    const { statuses, isLoading: isLoadingStatuses, error: statusError } = useProjectStatuses(slug, project_id)
+
+    const actions = useMemo(() => {
+        const { issues } = collections
+        return {
+            updateIssue: async (issue_id: string, change: IssueChange) => {
+                if ("title" in change || "description" in change) {
+                    const issue = await api<IssueData>(
+                        "PATCH",
+                        `${projectPath(slug, project_id)}/issues/${issue_id}`,
+                        change,
+                        getToken,
+                    )
+                    issues.utils.writeUpsert(issue)
+                    return
+                }
+                await issues.update(issue_id, (draft) => void Object.assign(draft, change)).when("settled")
+            },
+            deleteIssue: async (issue_id: string) =>
+                issues.utils.writeUpsert(
+                    await api<IssueData>(
+                        "DELETE",
+                        `${projectPath(slug, project_id)}/issues/${issue_id}`,
+                        undefined,
+                        getToken,
+                    ),
+                ),
+            restoreIssue: async (issue_id: string) =>
+                issues.utils.writeUpsert(
+                    await api<IssueData>(
+                        "POST",
+                        `${projectPath(slug, project_id)}/issues/${issue_id}/restore`,
+                        undefined,
+                        getToken,
+                    ),
+                ),
+            loadIssueByKey: async (key: string) => {
+                const issue = await api<IssueData>(
+                    "GET",
+                    `/api/workspaces/${encodeURIComponent(slug)}/issues/${key}`,
+                    undefined,
+                    getToken,
+                )
+                issues.utils.writeUpsert(issue)
+                return issue
+            },
+        }
+    }, [collections, slug, project_id, getToken])
+
+    const issues = useMemo(() => issueQuery.data.filter((issue) => !issue.deleted_at), [issueQuery.data])
+
+    return {
+        issues,
+        allIssues: issueQuery.data,
+        statuses,
+        isLoading: issueQuery.isLoading || isLoadingStatuses,
+        error:
+            queryErrorOf(slug, project_id, ISSUES_MODEL, issueQuery.isSyncError || issueQuery.isLoadingError) ??
+            statusError,
+        ...actions,
+    }
+}

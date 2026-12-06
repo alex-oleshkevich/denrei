@@ -1,0 +1,118 @@
+import { Link2, Maximize2, X } from "lucide-react"
+import { memo } from "react"
+import { CopyButton } from "@/components/app/copy-button"
+import { Person } from "@/components/app/people"
+import type { PersonOption } from "@/components/app/pickers"
+import { Chip } from "@/components/app/pills"
+import { Button } from "@/components/ui/button"
+import { SheetClose, SheetTitle } from "@/components/ui/sheet"
+import { cn } from "@/lib/utils"
+import { IssuePropertyPickers } from "./IssuePropertyPickers"
+import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
+import type { IssueData, StatusData } from "./issues-data"
+import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
+
+export type IssuePeekBodyProps = {
+    workspace: string
+    issueKey: string
+    issue: IssueData
+    statuses: readonly StatusData[]
+    people: readonly PersonOption[]
+    assignable: readonly PersonOption[]
+    onChange: IssueChangeHandler
+    onExpand: () => void
+}
+
+export const IssuePeekBody = memo(function IssuePeekBody({
+    workspace,
+    issueKey,
+    issue,
+    statuses,
+    people,
+    assignable,
+    onChange,
+    onExpand,
+}: IssuePeekBodyProps) {
+    const { open, openChange } = useIssueProperties(true)
+    const status = statuses.find((candidate) => candidate.status_id === issue.status_id)
+
+    return (
+        <>
+            <header className="flex h-header shrink-0 items-center gap-2 px-4">
+                <StatusIcon status={status} />
+                <span className="tabular text-fg-tertiary text-ui">{issueKey}</span>
+                <span className="ml-auto flex items-center gap-0.5">
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Open issue"
+                        title="Open issue"
+                        onClick={onExpand}
+                    >
+                        <Maximize2 />
+                    </Button>
+                    <CopyButton
+                        text={() => `${location.origin}/${workspace}/issue/${issueKey}`}
+                        what="issue URL"
+                        label="Copy link"
+                        icon={<Link2 />}
+                    />
+                    <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Close peek" />}>
+                        <X />
+                    </SheetClose>
+                </span>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-3 pb-10">
+                <SheetTitle className="break-words font-semibold text-fg-primary text-title">{issue.title}</SheetTitle>
+                <p
+                    className={cn(
+                        "mt-2 whitespace-pre-wrap break-words text-body",
+                        issue.description ? "text-fg-secondary" : "text-fg-tertiary",
+                    )}
+                >
+                    {issue.description || "No description"}
+                </p>
+
+                <div className="mt-5 flex flex-wrap items-center gap-1.5">
+                    <IssuePropertyPickers
+                        values={issue}
+                        statuses={statuses}
+                        people={people}
+                        assignable={assignable}
+                        onChange={onChange}
+                        withReporter
+                        open={open}
+                        onOpenChange={openChange}
+                        trigger={(property, { status: current, assignee, reporter }) => {
+                            if (property === "status")
+                                return <Chip icon={<StatusIcon status={current} />} label={current?.name ?? "Status"} />
+                            if (property === "priority")
+                                return (
+                                    <Chip
+                                        icon={<PriorityIcon priority={issue.priority} />}
+                                        label={PRIORITY_LABELS[issue.priority]}
+                                    />
+                                )
+                            if (property === "type")
+                                return <Chip icon={<TypeIcon type={issue.type} />} label={TYPE_LABELS[issue.type]} />
+                            const person = property === "assignee" ? assignee : reporter
+                            const fallback = property === "assignee" ? "Unassigned" : "Reporter"
+                            return (
+                                <Chip
+                                    icon={<Person person={person} size={16} />}
+                                    label={
+                                        person
+                                            ? property === "reporter"
+                                                ? `Reported by ${person.name}`
+                                                : person.name
+                                            : fallback
+                                    }
+                                />
+                            )
+                        }}
+                    />
+                </div>
+            </div>
+        </>
+    )
+})

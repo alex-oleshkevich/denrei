@@ -2,7 +2,8 @@ import { createFileRoute, Outlet, useMatch, useRouter } from "@tanstack/react-ro
 import { useState } from "react"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
-import { usePageCommandContext } from "@/commands"
+import { openOverlay, usePageCommandContext } from "@/commands"
+import { CreateIssueHost } from "@/features/issues"
 import { CreateProjectDialog, ProjectNavLink, SidebarProjects, useWorkspaceProjects } from "@/features/projects"
 import { AppShell } from "@/layouts/AppShell"
 import { SettingsNav } from "@/layouts/SettingsLayout"
@@ -26,7 +27,15 @@ function WorkspaceShell() {
     const [isCreatingProject, setIsCreatingProject] = useState(false)
     const [revealedProjectId, setRevealedProjectId] = useState<string>()
     const isSettings = useMatch({ from: "/$workspace/settings", shouldThrow: false }) !== undefined
-    usePageCommandContext({ projects: { create: () => setIsCreatingProject(true) } })
+    const projectMatch = useMatch({ from: "/$workspace/projects/$key/$section", shouldThrow: false })
+    const issueMatch = useMatch({ from: "/$workspace/issue/$key", shouldThrow: false })
+    const routeProjectKey =
+        projectMatch?.params.key ??
+        issueMatch?.params.key.slice(0, issueMatch.params.key.lastIndexOf("-")).toUpperCase()
+    usePageCommandContext({
+        projects: { create: () => setIsCreatingProject(true) },
+        issues: { create: () => openOverlay("createIssue") },
+    })
 
     const create = async (input: Parameters<typeof createProject>[0]) => {
         const project = await createProject(input)
@@ -38,6 +47,7 @@ function WorkspaceShell() {
             workspace={workspace}
             workspaces={user.workspaces}
             user={user}
+            showWorkspaceMenu={!isSettings}
             panelClassName={isSettings ? "bg-settings-panel" : undefined}
             sidebarNav={
                 isSettings ? (
@@ -73,6 +83,7 @@ function WorkspaceShell() {
             }
         >
             <Outlet />
+            <CreateIssueHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>
     )
