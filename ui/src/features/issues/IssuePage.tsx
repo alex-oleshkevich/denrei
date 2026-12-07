@@ -294,6 +294,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                 }
                 aside={
                     <IssueProperties
+                        workspace={workspace}
                         issue={issue}
                         projectKey={project.key}
                         issues={issues}

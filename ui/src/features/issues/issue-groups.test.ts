@@ -21,6 +21,12 @@ describe("groupIssues", () => {
         expect(groups.at(-1)?.group_id).toBe(UNASSIGNED)
     })
 
+    it("keeps empty groups on request", () => {
+        const groups = groupIssues([], sampleStatuses, [], { keepEmpty: true })
+        expect(groups.map((group) => group.group_id)).toEqual(sampleStatuses.map((s) => s.status_id))
+        expect(groupIssues([], sampleStatuses, [])).toEqual([])
+    })
+
     it("orders by created, newest first", () => {
         const older = { ...sampleIssues[0], created_at: "2026-01-01T00:00:00Z", updated_at: "2026-03-01T00:00:00Z" }
         const newer = { ...sampleIssues[1], created_at: "2026-02-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }

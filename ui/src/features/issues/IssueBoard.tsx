@@ -255,7 +255,7 @@ export function IssueBoard({
     )
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-        useSensor(KeyboardSensor, { coordinateGetter: moveToNextColumn }),
+        useSensor(KeyboardSensor, { coordinateGetter: moveToNextColumn, scrollBehavior: "auto" }),
     )
 
     const onDragStart = ({ active }: DragStartEvent) => setDragged(issues.find((issue) => issue.issue_id === active.id))

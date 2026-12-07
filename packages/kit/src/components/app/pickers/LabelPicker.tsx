@@ -8,7 +8,7 @@ export type LabelPickerProps = PickerBaseProps & {
     labels: readonly LabelOption[]
     value: readonly string[]
     onChange: (labelIds: string[]) => void
-    onCreate?: (name: string) => Promise<unknown> | void
+    onCreate?: (name: string) => unknown
 }
 
 const LABEL_NAME_MAX_LENGTH = 64

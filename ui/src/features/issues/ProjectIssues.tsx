@@ -26,7 +26,7 @@ export function ProjectIssues({ workspace, project, search }: ProjectIssuesProps
             updateIssue(issueId, change).catch((caught) =>
                 toast.add({
                     title: caught instanceof Error ? caught.message : "Could not save the change",
-                    type: "error",
+                    type: "error", timeout: 0, title: "x",
                 }),
             )
         },

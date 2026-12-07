@@ -38,15 +38,19 @@ export const BoardColumn = memo(function BoardColumn({
 
     if (collapsed) {
         return (
-            <section ref={setNodeRef} aria-label={title} className={cn("shrink-0", surface, className)}>
+            <section
+                ref={setNodeRef}
+                aria-label={title}
+                className={cn("flex min-h-32 w-10 shrink-0 flex-col items-center gap-2 py-3", surface, className)}
+            >
+                <span aria-hidden>{icon}</span>
                 <button
                     type="button"
                     aria-label={`Show ${title}`}
                     aria-expanded={false}
                     onClick={() => onCollapsedChange?.(false)}
-                    className={`flex h-full min-h-32 w-10 flex-col items-center gap-2 rounded-card py-3 text-fg-secondary text-ui outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus ${hover}`}
+                    className={`flex min-h-0 flex-1 flex-col items-center gap-2 rounded-card text-fg-secondary text-ui outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus ${hover}`}
                 >
-                    <span aria-hidden inert>{icon}</span>
                     <span className="max-h-48 truncate font-medium [writing-mode:vertical-rl]">{title}</span>
                     <ChevronsRight aria-hidden className="mt-auto size-3.5 text-fg-tertiary" />
                 </button>

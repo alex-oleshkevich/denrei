@@ -158,10 +158,10 @@ export const DragByPriorityChangesPriority = meta.story({
 export const DragByAssigneeToUnassigned = meta.story({
     args: { search: { layout: "board", groupBy: "assignee" } },
     play: async ({ canvas, args, userEvent }) => {
-        const [card] = cardsIn(canvas, people[0]?.name ?? "")
+        const [card] = cardsIn(canvas, people[1]?.name ?? "")
         card?.focus()
         await userEvent.keyboard(" ")
-        for (let column = 0; column < people.length; column++) await userEvent.keyboard("{ArrowRight}")
+        for (let column = 0; column < people.length - 1; column++) await userEvent.keyboard("{ArrowRight}")
         await userEvent.keyboard(" ")
         await waitFor(() => expect(args.onChange).toHaveBeenCalledWith(expect.any(String), { assignee_id: null }))
     },

@@ -301,3 +301,75 @@ export const DisplayOptionsUpdateTheUrl = meta.story({
         await waitFor(() => expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress", "Done"]))
     },
 })
+
+const BOARD = { layout: "board" }
+const PATCH_URL = "/api/workspaces/:slug/projects/:projectId/issues/:issueId"
+const [backlogStatus, , , doneStatus] = sampleStatuses
+const numberedIssues = sampleIssues.map((issue, index) => ({ ...issue, title: `${issue.title} #${index + 1}` }))
+const numberedIssueById = new Map(numberedIssues.map((issue) => [issue.issue_id, issue]))
+const serveNumberedIssues = http.get(ISSUES_URL, () => HttpResponse.json(numberedIssues))
+
+type BoardPlay = Parameters<typeof settled>[0] & {
+    canvas: ReturnType<typeof within>
+    userEvent: { keyboard: (keys: string) => Promise<void> }
+}
+
+const cardIn = (canvas: ReturnType<typeof within>, column: string | undefined, title: string) =>
+    within(canvas.getByRole("region", { name: column })).queryByRole("group", { name: title })
+
+const boardOf = async (context: BoardPlay) => {
+    await settled(context)
+    return context.canvas.findByRole("region", { name: backlogStatus?.name }, WAIT)
+}
+
+async function dragFirstBacklogCardToDone(context: BoardPlay) {
+    const [card] = within(await boardOf(context)).getAllByRole("group")
+    const title = card?.getAttribute("aria-label") ?? ""
+    card?.focus()
+    await context.userEvent.keyboard(" ")
+    for (let column = 0; column < 3; column++) await context.userEvent.keyboard("{ArrowRight}")
+    await context.userEvent.keyboard(" ")
+    return title
+}
+
+const boardFromTheUrlWorkspace = freshWorkspace()
+
+export const BoardFromTheUrl = meta.story({
+    render: issuesAt(boardFromTheUrlWorkspace, BOARD),
+    play: async (context) => {
+        await boardOf(context)
+        await expect(context.canvas.getAllByRole("region").length).toBeGreaterThanOrEqual(4)
+        await expect(context.canvas.queryByRole("group", { name: "Issues" })).toBeNull()
+    },
+})
+
+export const BoardMobile = meta.story({
+    render: issuesAt("acme", BOARD),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+const boardDragWorkspace = freshWorkspace()
+
+/** GIVEN board by status WHEN a card is dragged to Done THEN the status updates optimistically, the toast offers Undo, and Undo restores it. */
+export const BoardDragToDoneAndUndo = meta.story({
+    render: issuesAt(boardDragWorkspace, BOARD),
+    beforeEach({ msw }) {
+        msw.use(
+            serveNumberedIssues,
+            http.patch(PATCH_URL, async ({ request, params }) =>
+                HttpResponse.json({
+                    ...numberedIssueById.get(String(params.issueId)),
+                    ...((await request.json()) as object),
+                }),
+            ),
+        )
+    },
+    play: async (context) => {
+        const title = await dragFirstBacklogCardToDone(context)
+        await waitFor(() => expect(cardIn(context.canvas, doneStatus?.name, title)).toBeVisible(), WAIT)
+
+        await context.userEvent.click(await screen.findByRole("button", { name: "Undo" }, WAIT))
+        await waitFor(() => expect(cardIn(context.canvas, backlogStatus?.name, title)).toBeVisible(), WAIT)
+        await expect(cardIn(context.canvas, doneStatus?.name, title)).toBeNull()
+    },
+})

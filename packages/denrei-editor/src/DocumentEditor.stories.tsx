@@ -11,6 +11,7 @@ import type { ReferenceSource } from "./types"
 const PERF_BLOCK_COUNT = 500
 const PERF_REFERENCE_EVERY = 10
 const COMMIT_WAIT_MS = 1500
+const SETTLE_MS = 300
 const CARET_TOLERANCE_PX = 2
 
 const LONG_CONTENT = `# Release checklist for the spring update
@@ -550,6 +551,32 @@ export const HandlesOff = meta.story({
         await userEvent.hover(editor.querySelector("p") as HTMLElement)
         // AC4 handles={false} renders no handle
         await expect(canvas.queryByRole("button", { name: /actions$/ })).not.toBeInTheDocument()
+    },
+})
+
+const pointerFailures: string[] = []
+
+export const PointerBeforeMount = meta.story({
+    name: "Pointer before mount",
+    ...blockStory,
+    beforeEach() {
+        pointerFailures.length = 0
+        const record = (event: ErrorEvent) => pointerFailures.push(event.message)
+        window.addEventListener("error", record)
+        const timer = window.setInterval(() => {
+            document
+                .querySelector("[data-slot=rich-editor]")
+                ?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }))
+        }, 0)
+        return () => {
+            window.clearInterval(timer)
+            window.removeEventListener("error", record)
+        }
+    },
+    play: async ({ canvas }) => {
+        await canvas.findByRole("textbox", { name: "Description" })
+        await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
+        await expect(pointerFailures).toEqual([])
     },
 })
 

@@ -141,7 +141,7 @@ export type PickerListProps = {
     hotkey?: string
     searchable?: boolean
     emptyText?: string
-    onCreate?: (name: string) => Promise<unknown> | void
+    onCreate?: (name: string) => unknown
     maxLength?: number
 }
 

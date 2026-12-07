@@ -1,5 +1,7 @@
+import { Toaster } from "@denrei/kit/components/ui/toast"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/test/perf"
-import { expect, fn, screen } from "storybook/test"
+import { HttpResponse, http } from "msw"
+import { expect, fn, screen, waitFor } from "storybook/test"
 import { sampleIssue, sampleIssues, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueProperties } from "./IssueProperties"
@@ -27,9 +29,11 @@ const meta = preview.meta({
     },
     decorators: [
         (Story) => (
-            <div className="w-72 p-4">
-                <Story />
-            </div>
+            <Toaster>
+                <div className="w-72 p-4">
+                    <Story />
+                </div>
+            </Toaster>
         ),
     ],
 })
@@ -92,6 +96,64 @@ export const ManyLabelsWrap = meta.story({
             ...issue,
             label_ids: labelIds("Bug", "Performance", "Frontend", "Backend", "iOS", "Legacy"),
         },
+    },
+})
+
+const LABELS_URL = "/api/workspaces/create-label/labels"
+
+export const CreatesLabelFromQuery = meta.story({
+    args: { workspace: "create-label" },
+    beforeEach({ msw }) {
+        msw.use(
+            http.post(LABELS_URL, async ({ request }) => {
+                const input = (await request.json()) as { name: string; hue: string }
+                return HttpResponse.json(
+                    {
+                        ...input,
+                        label_id: "new-label",
+                        project_id: null,
+                        group_name: null,
+                        description: "",
+                        archived_at: null,
+                    },
+                    { status: 201 },
+                )
+            }),
+        )
+    },
+    play: async ({ canvas, args, userEvent }) => {
+        // GIVEN the issue properties labels row WHEN a new name is typed and Enter is pressed THEN POST creates the workspace label and the issue PATCH includes the new label id, and the pill shows
+        await userEvent.click(canvas.getByRole("button", { name: "Add label" }))
+        await userEvent.type(await screen.findByPlaceholderText("Add labels…"), "Urgent{Enter}")
+        await waitFor(() =>
+            expect(args.onChange).toHaveBeenCalledWith({ label_ids: [...issue.label_ids, "new-label"] }),
+        )
+    },
+})
+
+export const CreateLabelFails = meta.story({
+    args: { workspace: "create-label" },
+    beforeEach({ msw }) {
+        msw.use(
+            http.post(LABELS_URL, () =>
+                HttpResponse.json(
+                    {
+                        message: "The given data was invalid.",
+                        errors: { name: ["A label with this name already exists."] },
+                    },
+                    { status: 422 },
+                ),
+            ),
+        )
+    },
+    play: async ({ canvas, args, userEvent }) => {
+        // GIVEN the API returns 422 THEN an error toast shows and the picker keeps the query
+        await userEvent.click(canvas.getByRole("button", { name: "Add label" }))
+        const input = await screen.findByPlaceholderText("Add labels…")
+        await userEvent.type(input, "Urgent{Enter}")
+        await expect(await screen.findByText(/invalid|already exists/i)).toBeVisible()
+        await expect(input).toHaveValue("Urgent")
+        await expect(args.onChange).not.toHaveBeenCalled()
     },
 })
 
