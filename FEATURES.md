@@ -53,7 +53,15 @@
 - ✅ Workspace settings
 - ✅ Members settings (dn-ylo)
 - 📋 Preferences: theme light, dark or system (dn-ylo.20)
-- 📋 API tokens page (placeholder) (dn-ylo.12)
+- ✅ API keys: personal read or write keys, list and revoke (on `issues/02-editor`, dn-vn7)
+- ✅ Agents list with Remove (on `issues/02-editor`, dn-vn7)
+
+## Agents
+
+- ✅ OAuth for agents: client registration, consent, rotating tokens (on `issues/02-editor`, dn-vn7)
+- ✅ MCP endpoint: project, issue and comment tools (on `issues/02-editor`, dn-vn7)
+- 📋 Device login and `denrei token` for CLI agents (dn-vn7.9)
+- 📋 Runner: spawn an ACP agent, live agent state on Settings -> Agents (dn-dmp)
 
 ## Navigation and commands
 
