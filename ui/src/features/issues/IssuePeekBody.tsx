@@ -119,6 +119,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                         }}
                     />
                     <LabelsChip
+                        workspace={workspace}
                         labels={offered}
                         picked={issueLabels}
                         onChange={(label_ids) => onChange({ label_ids })}

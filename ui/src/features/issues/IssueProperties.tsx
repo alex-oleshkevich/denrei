@@ -9,10 +9,11 @@ import { IssuePropertyPickers, ReporterPicker } from "./IssuePropertyPickers"
 import { issueKey } from "./issue-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueData, StatusData } from "./issues-data"
-import { labelMap, labelsOf, offeredLabels, type WorkspaceLabel } from "./labels-data"
+import { labelMap, labelsOf, offeredLabels, useCreateLabel, type WorkspaceLabel } from "./labels-data"
 import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
 
 export type IssuePropertiesProps = {
+    workspace?: string
     issue: IssueData
     projectKey: string
     issues: readonly IssueData[]
@@ -25,6 +26,7 @@ export type IssuePropertiesProps = {
 }
 
 export const IssueProperties = memo(function IssueProperties({
+    workspace,
     issue,
     projectKey,
     issues,
@@ -39,6 +41,8 @@ export const IssueProperties = memo(function IssueProperties({
     const reporter = people.find((person) => person.id === issue.reporter_id)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
+    const onChangeLabels = (label_ids: string[]) => onChange({ label_ids })
+    const onCreateLabel = useCreateLabel(workspace, offered, issue.label_ids, onChangeLabels)
     const parent = issues.find((candidate) => candidate.issue_id === issue.parent_id)
     const unavailableParents = useMemo(
         () => [
@@ -117,7 +121,8 @@ export const IssueProperties = memo(function IssueProperties({
                 <LabelPicker
                     value={issue.label_ids}
                     labels={offered}
-                    onChange={(label_ids) => onChange({ label_ids })}
+                    onChange={onChangeLabels}
+                    onCreate={onCreateLabel}
                     open={open === "labels"}
                     onOpenChange={openChange("labels")}
                 >

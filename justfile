@@ -115,6 +115,11 @@ ui-dep +args:
     pnpm --dir ui add --save-exact "$@"
 
 [group("ui")]
+[doc("Add npm packages at exact versions to a workspace package, e.g. just package-dep @denrei/editor @tiptap/core@3.35.1")]
+package-dep package +args:
+    pnpm --filter "$1" add --save-exact "${@:2}"
+
+[group("ui")]
 [doc("Vite dev server alone on :5173, proxying /api to the server on :8040; it also regenerates the route tree")]
 ui-dev:
     pnpm --dir ui dev

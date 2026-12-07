@@ -82,6 +82,10 @@ only. A new term goes here before a schema or code uses it.
 **File**
 : An uploaded attachment on an issue or a comment.
 
+**Reference**
+: A file or link with a one-line summary, attached to an issue as context for people and agents.
+  One reference can attach to several issues; removing the last attachment deletes it.
+
 **Activity**
 : The append-only record of every change: the actor (a user; an agent is a user) and, for agent
   actions, the human it acted for (`on_behalf_of`), when, and what changed. The issue feed shows

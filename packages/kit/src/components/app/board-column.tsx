@@ -46,7 +46,7 @@ export const BoardColumn = memo(function BoardColumn({
                     onClick={() => onCollapsedChange?.(false)}
                     className={`flex h-full min-h-32 w-10 flex-col items-center gap-2 rounded-card py-3 text-fg-secondary text-ui outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus ${hover}`}
                 >
-                    <span aria-hidden>{icon}</span>
+                    <span aria-hidden inert>{icon}</span>
                     <span className="max-h-48 truncate font-medium [writing-mode:vertical-rl]">{title}</span>
                     <ChevronsRight aria-hidden className="mt-auto size-3.5 text-fg-tertiary" />
                 </button>

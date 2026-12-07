@@ -95,9 +95,15 @@ export function PickerPopover({
     )
 }
 
-type PickerInputProps = { value: string; onValueChange: (value: string) => void; placeholder: string; hotkey?: string }
+type PickerInputProps = {
+    value: string
+    onValueChange: (value: string) => void
+    placeholder: string
+    hotkey?: string
+    maxLength?: number
+}
 
-function PickerInput({ value, onValueChange, placeholder, hotkey }: PickerInputProps) {
+function PickerInput({ value, onValueChange, placeholder, hotkey, maxLength }: PickerInputProps) {
     return (
         <div className="flex h-control shrink-0 items-center gap-2 border-line-primary border-b px-3">
             <CommandPrimitive.Input
@@ -105,6 +111,7 @@ function PickerInput({ value, onValueChange, placeholder, hotkey }: PickerInputP
                 value={value}
                 onValueChange={onValueChange}
                 placeholder={placeholder}
+                maxLength={maxLength}
                 className="h-full min-w-0 flex-1 bg-transparent text-fg-primary text-ui outline-none placeholder:text-fg-tertiary"
             />
             {hotkey && <Kbd>{hotkey}</Kbd>}
@@ -134,7 +141,11 @@ export type PickerListProps = {
     hotkey?: string
     searchable?: boolean
     emptyText?: string
+    onCreate?: (name: string) => Promise<unknown> | void
+    maxLength?: number
 }
+
+const CREATE_VALUE = "__create__"
 
 export const PickerList = memo(function PickerList({
     options,
@@ -144,8 +155,21 @@ export const PickerList = memo(function PickerList({
     hotkey,
     searchable = true,
     emptyText = "No results",
+    onCreate,
+    maxLength,
 }: PickerListProps) {
     const [search, setSearch] = useState("")
+    const newName = search.trim()
+    const canCreate =
+        onCreate !== undefined &&
+        newName !== "" &&
+        !options.some((option) => option.label.toLowerCase() === newName.toLowerCase())
+    const create = () => {
+        void Promise.resolve(onCreate?.(newName)).then(
+            () => setSearch(""),
+            () => undefined,
+        )
+    }
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (search || event.metaKey || event.ctrlKey || event.altKey) return
         const root = event.currentTarget
@@ -184,7 +208,13 @@ export const PickerList = memo(function PickerList({
             className="rounded-none! bg-transparent p-0 outline-none"
         >
             {searchable && (
-                <PickerInput value={search} onValueChange={setSearch} placeholder={placeholder} hotkey={hotkey} />
+                <PickerInput
+                    value={search}
+                    onValueChange={setSearch}
+                    placeholder={placeholder}
+                    hotkey={hotkey}
+                    maxLength={maxLength}
+                />
             )}
             <CommandList className="max-h-[296px] p-1">
                 {groupOptions(options).map(([group, items]) => (
@@ -203,8 +233,13 @@ export const PickerList = memo(function PickerList({
                         ))}
                     </CommandGroup>
                 ))}
+                {canCreate && (
+                    <CommandItem value={CREATE_VALUE} forceMount onSelect={create} className={pickerItem}>
+                        <span className="min-w-0 flex-1 truncate">Create "{newName}"</span>
+                    </CommandItem>
+                )}
             </CommandList>
-            <CommandEmpty className="py-4 text-fg-tertiary text-ui">{emptyText}</CommandEmpty>
+            {!canCreate && <CommandEmpty className="py-4 text-fg-tertiary text-ui">{emptyText}</CommandEmpty>}
         </Command>
     )
 })

@@ -57,7 +57,7 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
 
         function measure() {
             frame.current = 0
-            if (isOpen) return
+            if (isOpen || !editor.isInitialized) return
             const { view } = editor
             let pos: number | undefined
             if (editor.isEditable) {
@@ -80,7 +80,7 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
         }
 
         function onPointerMove(event: PointerEvent) {
-            if (!(event.target instanceof Node) || event.target === editor.view.dom) return
+            if (!editor.isInitialized || !(event.target instanceof Node) || event.target === editor.view.dom) return
             if (editor.view.dom.contains(event.target)) hovered.current = event.target
             schedule()
         }
@@ -98,16 +98,18 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
             trigger.current?.focus()
         }
 
+        editor.on("create", schedule)
         editor.on("transaction", schedule)
         wrapper.addEventListener("pointermove", onPointerMove)
         wrapper.addEventListener("pointerleave", onPointerLeave)
-        editor.view.dom.addEventListener("keydown", onKeyDown)
+        wrapper.addEventListener("keydown", onKeyDown)
         schedule()
         return () => {
+            editor.off("create", schedule)
             editor.off("transaction", schedule)
             wrapper.removeEventListener("pointermove", onPointerMove)
             wrapper.removeEventListener("pointerleave", onPointerLeave)
-            editor.view.dom.removeEventListener("keydown", onKeyDown)
+            wrapper.removeEventListener("keydown", onKeyDown)
             cancelAnimationFrame(frame.current)
         }
     }, [editor, container, isOpen])

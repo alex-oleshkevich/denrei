@@ -38,6 +38,7 @@ export type CreateIssueDialogProps = {
     onRetryStatuses?: () => void
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    workspace?: string
     labels: readonly WorkspaceLabel[]
     defaultStatusId?: string
     parent?: CreateIssueParent
@@ -75,6 +76,7 @@ function CreateIssueForm({
     onRetryStatuses,
     people,
     assignable,
+    workspace,
     labels,
     defaultStatusId,
     parent: initialParent,
@@ -279,6 +281,7 @@ function CreateIssueForm({
                         </Pill>
                     )}
                     <LabelsChip
+                        workspace={workspace}
                         labels={offered}
                         picked={pickedLabels}
                         onChange={(label_ids) => change({ label_ids })}

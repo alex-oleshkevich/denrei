@@ -1,8 +1,10 @@
 import { type LabelOption, LabelPicker } from "@denrei/kit/components/app/pickers"
 import { Chip, type LabelData, LabelPill } from "@denrei/kit/components/app/pills"
 import { Tag } from "lucide-react"
+import { useCreateLabel } from "./labels-data"
 
 export type LabelsChipProps = {
+    workspace?: string
     labels: readonly LabelOption[]
     picked: readonly LabelData[]
     onChange: (label_ids: string[]) => void
@@ -10,12 +12,14 @@ export type LabelsChipProps = {
     onOpenChange?: (open: boolean) => void
 }
 
-export function LabelsChip({ labels, picked, onChange, open, onOpenChange }: LabelsChipProps) {
+export function LabelsChip({ workspace, labels, picked, onChange, open, onOpenChange }: LabelsChipProps) {
+    const label_ids = picked.map((label) => label.label_id)
     return (
         <LabelPicker
-            value={picked.map((label) => label.label_id)}
+            value={label_ids}
             labels={labels}
             onChange={onChange}
+            onCreate={useCreateLabel(workspace, labels, label_ids, onChange)}
             open={open}
             onOpenChange={onOpenChange}
         >

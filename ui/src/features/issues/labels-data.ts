@@ -1,5 +1,6 @@
-import type { Hue } from "@denrei/kit/components/app/initial-mark"
+import { HUES, type Hue } from "@denrei/kit/components/app/initial-mark"
 import type { LabelOption } from "@denrei/kit/components/app/pickers"
+import { toast } from "@denrei/kit/components/ui/toast"
 import { useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
@@ -111,4 +112,26 @@ export function labelsOf(
     labelById: ReadonlyMap<string, WorkspaceLabel>,
 ): WorkspaceLabel[] {
     return label_ids.flatMap((label_id) => labelById.get(label_id) ?? []).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function useCreateLabel(
+    workspace: string | undefined,
+    labels: readonly LabelOption[],
+    label_ids: readonly string[],
+    onChange: (label_ids: string[]) => void,
+) {
+    const { getToken } = useAuthAdapter()
+    if (workspace === undefined) return undefined
+    return async (name: string) => {
+        const used = new Set(labels.map((label) => label.hue))
+        const hue = HUES.find((candidate) => !used.has(candidate)) ?? HUES[0]
+        try {
+            const created = await api<WorkspaceLabel>("POST", labelsPath(workspace), { name, hue }, getToken)
+            labelCollections(workspace, () => createLabelCollection(workspace, getToken)).utils.writeUpsert(created)
+            onChange([...label_ids, created.label_id])
+        } catch (error) {
+            toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
+            throw error
+        }
+    }
 }

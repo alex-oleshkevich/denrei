@@ -26,9 +26,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release && cp target/release/denrei /denrei
 
+RUN mkdir -p /storage/app/private
+
 FROM gcr.io/distroless/cc-debian12:nonroot
 
 COPY --from=build /denrei /denrei
+COPY --from=build --chown=nonroot:nonroot /storage /home/nonroot/storage
 
 USER nonroot:nonroot
 

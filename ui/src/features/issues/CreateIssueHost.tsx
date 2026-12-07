@@ -64,6 +64,7 @@ function CreateIssueSession({ workspace, projects, defaultProjectId, statusId, p
             onRetryStatuses={retry}
             people={people}
             assignable={assignable}
+            workspace={workspace}
             labels={labels}
             defaultStatusId={statusId}
             parent={parent}
