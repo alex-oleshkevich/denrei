@@ -26,6 +26,7 @@ const meta = preview.meta({
         assignable: people,
         onChange: fn(),
         onCreate: fn(),
+        onAttach: fn(),
     },
     beforeEach: () => localStorage.removeItem(STORAGE_KEY),
     decorators: [
@@ -141,4 +142,22 @@ export const Mobile = meta.story({
             </div>
         ),
     ],
+})
+
+// GIVEN the paperclip next to Add sub-issues
+// WHEN it is clicked
+// THEN onAttach opens the file chooser
+export const PaperclipWhenEmpty = meta.story({
+    args: { subIssues: [] },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Add reference" }))
+        await expect(args.onAttach).toHaveBeenCalledOnce()
+    },
+})
+
+export const PaperclipInTheHeader = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Add reference" }))
+        await expect(args.onAttach).toHaveBeenCalledOnce()
+    },
 })

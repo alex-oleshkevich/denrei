@@ -18,12 +18,12 @@ import {
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot } from "lucide-react"
-import { type ComponentProps, memo, useCallback, useMemo, useState } from "react"
+import { type ComponentProps, type CSSProperties, memo, useCallback, useMemo, useState } from "react"
 import { groupDisplayOf } from "./group-display"
 import { IssueCard } from "./IssueCard"
 import { IssueListError, IssueListLoading } from "./IssueList"
 import { issueKey, timeAgo } from "./issue-format"
-import { groupIdOf, groupIssues, UNASSIGNED } from "./issue-groups"
+import { groupIssues, NO_LABEL, UNASSIGNED } from "./issue-groups"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
 import type { GroupBy, IssueViewSearch } from "./view-search"
@@ -31,6 +31,8 @@ import type { GroupBy, IssueViewSearch } from "./view-search"
 const CARD_ESTIMATE_PX = 120
 const CARD_GAP_PX = 8
 const OVERSCAN_CARDS = 6
+const KEYBOARD_CODES = { start: ["KeyM"], end: ["KeyM", "Enter"], cancel: ["Escape"] }
+const MOVE_INSTRUCTIONS = "Press M to move, arrows to choose a column, M or Enter to drop, Escape to cancel."
 const NO_SEARCH: IssueViewSearch = {}
 
 const moveToNextColumn: KeyboardCoordinateGetter = (event, { context, currentCoordinates }) => {
@@ -51,10 +53,14 @@ const moveToNextColumn: KeyboardCoordinateGetter = (event, { context, currentCoo
     return next === undefined ? undefined : { ...currentCoordinates, x: currentCoordinates.x + next - centerX }
 }
 
-function groupChange(groupBy: GroupBy, group_id: string): IssueChange {
-    if (groupBy === "status") return { status_id: group_id }
-    if (groupBy === "priority") return { priority: Number(group_id) }
-    return { assignee_id: group_id === UNASSIGNED ? null : group_id }
+function groupChange(groupBy: GroupBy, issue: IssueData, source: string, target: string): IssueChange {
+    if (groupBy === "status") return { status_id: target }
+    if (groupBy === "priority") return { priority: Number(target) }
+    if (groupBy === "label") {
+        const kept = issue.label_ids.filter((label_id) => label_id !== source && label_id !== target)
+        return { label_ids: target === NO_LABEL ? kept : [...kept, target] }
+    }
+    return { assignee_id: target === UNASSIGNED ? null : target }
 }
 
 type BoardContext = {
@@ -91,20 +97,37 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
     )
 })
 
-type DraggableCardProps = BoardCardProps & { group_id: string; isDraggable: boolean }
+type DraggableCardProps = BoardCardProps & {
+    group_id: string
+    isDraggable: boolean
+    onOpen: (issue: IssueData) => void
+    onPeek: (issue: IssueData) => void
+}
+
+const cardStyles = new Map<number, CSSProperties>()
+function cardStyle(top: number): CSSProperties {
+    let style = cardStyles.get(top)
+    if (!style) {
+        style = { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${top}px)` }
+        cardStyles.set(top, style)
+    }
+    return style
+}
 
 const draggableAttributes = { role: "group", roleDescription: "draggable card" } as const
 
-function DraggableCard({
+const DraggableCard = memo(function DraggableCard({
     issue,
     group_id,
     isDraggable,
+    onOpen,
+    onPeek,
     ref,
     ...props
 }: DraggableCardProps & { ref: (node: HTMLDivElement | null) => void }) {
     const { setNodeRef, listeners, attributes, isDragging } = useDraggable({
-        id: issue.issue_id,
-        data: { group_id },
+        id: `${group_id}:${issue.issue_id}`,
+        data: { group_id, issue_id: issue.issue_id },
         disabled: !isDraggable,
         attributes: draggableAttributes,
     })
@@ -120,13 +143,22 @@ function DraggableCard({
             {...props}
             {...attributes}
             {...listeners}
+            onKeyDown={(event) => {
+                listeners?.onKeyDown?.(event)
+                if (isDragging || event.target !== event.currentTarget) return
+                if (event.code === "Space") {
+                    event.preventDefault()
+                    onPeek(issue)
+                }
+                if (event.key === "Enter") onOpen(issue)
+            }}
             ref={setRef}
             issue={issue}
             aria-label={issue.title}
             className={cn(isDragging && "opacity-40")}
         />
     )
-}
+})
 
 type BoardLaneProps = {
     group_id: string
@@ -135,6 +167,8 @@ type BoardLaneProps = {
     board: BoardContext
     collapsed: boolean
     onCollapsedChange: (group_id: string, collapsed: boolean) => void
+    onOpen: (issue: IssueData) => void
+    onPeek: (issue: IssueData) => void
 }
 
 const BoardLane = memo(function BoardLane({
@@ -144,8 +178,10 @@ const BoardLane = memo(function BoardLane({
     board,
     collapsed,
     onCollapsedChange,
+    onOpen,
+    onPeek,
 }: BoardLaneProps) {
-    const display = groupDisplayOf(groupBy, board.statusById, board.peopleById, group_id)
+    const display = groupDisplayOf(groupBy, board.statusById, board.peopleById, group_id, board.labelById)
     const [body, setBody] = useState<HTMLDivElement | null>(null)
     const virtualizer = useVirtualizer({
         count: issues.length,
@@ -177,17 +213,13 @@ const BoardLane = memo(function BoardLane({
                                     key={item.key}
                                     ref={virtualizer.measureElement}
                                     data-index={item.index}
-                                    style={{
-                                        position: "absolute",
-                                        top: 0,
-                                        left: 0,
-                                        width: "100%",
-                                        transform: `translateY(${item.start}px)`,
-                                    }}
+                                    style={cardStyle(item.start)}
                                     issue={issue}
                                     board={board}
                                     group_id={group_id}
                                     isDraggable={groupBy !== "none"}
+                                    onOpen={onOpen}
+                                    onPeek={onPeek}
                                 />
                             )
                         )
@@ -209,6 +241,8 @@ export type IssueBoardProps = {
     isLoading?: boolean
     error?: string
     onChange: (issue_id: string, change: IssueChange) => void
+    onOpen: (issue: IssueData) => void
+    onPeek: (issue: IssueData) => void
 }
 
 export function IssueBoard({
@@ -222,20 +256,26 @@ export function IssueBoard({
     isLoading,
     error,
     onChange,
+    onOpen,
+    onPeek,
 }: IssueBoardProps) {
     const { groupBy = "status", orderBy, completed, hide } = search
     const [collapsedByUser, setCollapsedByUser] = useState<ReadonlyMap<string, boolean>>(new Map())
     const [dragged, setDragged] = useState<IssueData>()
 
+    const labelIds = useMemo(
+        () => labels.filter((label) => !label.archived_at).map((label) => label.label_id),
+        [labels],
+    )
     const groups = useMemo(
         () =>
             groupIssues(
                 issues,
                 statuses,
                 people.map((person) => person.id),
-                { groupBy, orderBy, completed, keepEmpty: groupBy !== "none" },
+                { groupBy, orderBy, completed, keepEmpty: groupBy !== "none", labelIds },
             ),
-        [issues, statuses, people, groupBy, orderBy, completed],
+        [issues, statuses, people, groupBy, orderBy, completed, labelIds],
     )
     const board = useMemo<BoardContext>(
         () => ({
@@ -255,20 +295,28 @@ export function IssueBoard({
     )
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-        useSensor(KeyboardSensor, { coordinateGetter: moveToNextColumn, scrollBehavior: "auto" }),
+        useSensor(KeyboardSensor, {
+            coordinateGetter: moveToNextColumn,
+            scrollBehavior: "auto",
+            keyboardCodes: KEYBOARD_CODES,
+        }),
     )
 
-    const onDragStart = ({ active }: DragStartEvent) => setDragged(issues.find((issue) => issue.issue_id === active.id))
+    const draggedIssue = (active: DragStartEvent["active"]) =>
+        issues.find((issue) => issue.issue_id === active.data.current?.issue_id)
+    const onDragStart = ({ active }: DragStartEvent) => setDragged(draggedIssue(active))
     const onDragEnd = ({ active, over }: DragEndEvent) => {
         setDragged(undefined)
-        const issue = issues.find((candidate) => candidate.issue_id === active.id)
+        const issue = draggedIssue(active)
+        const source = active.data.current?.group_id
         const target = over && String(over.id)
-        if (!issue || !target || target === groupIdOf(issue, groupBy)) return
+        if (!issue || !target || target === source) return
 
-        const undo = groupChange(groupBy, groupIdOf(issue, groupBy))
-        onChange(issue.issue_id, groupChange(groupBy, target))
+        const change = groupChange(groupBy, issue, source, target)
+        const undo = Object.fromEntries(Object.keys(change).map((field) => [field, issue[field as keyof IssueData]]))
+        onChange(issue.issue_id, change)
         toast.add({
-            title: `${issueKey({ key: projectKey }, issue)} moved to ${groupDisplayOf(groupBy, board.statusById, board.peopleById, target).label}`,
+            title: `${issueKey({ key: projectKey }, issue)} moved to ${groupDisplayOf(groupBy, board.statusById, board.peopleById, target, board.labelById).label}`,
             actionProps: { children: "Undo", onClick: () => onChange(issue.issue_id, undo) },
         })
     }
@@ -288,6 +336,7 @@ export function IssueBoard({
     return (
         <DndContext
             sensors={sensors}
+            accessibility={{ screenReaderInstructions: { draggable: MOVE_INSTRUCTIONS } }}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
             onDragCancel={() => setDragged(undefined)}
@@ -302,6 +351,8 @@ export function IssueBoard({
                         board={board}
                         collapsed={collapsedByUser.get(group.group_id) ?? group.issues.length === 0}
                         onCollapsedChange={setCollapsed}
+                        onOpen={onOpen}
+                        onPeek={onPeek}
                     />
                 ))}
             </div>

@@ -1,10 +1,11 @@
 import { Person } from "@denrei/kit/components/app/people"
 import { CircleDot } from "lucide-react"
-import { expect, waitFor } from "storybook/test"
+import { expect, spyOn, waitFor } from "storybook/test"
 import preview from "../.storybook/preview"
 import { DocumentEditor } from "./DocumentEditor"
 import { ReferenceChip } from "./ReferenceChip"
 import { RichTextView } from "./RichTextView"
+import { MEDIA_MARKDOWN, resolveSampleFile } from "./test/sample-files"
 import type { RenderReference } from "./types"
 
 const LONG_PARAGRAPH_COUNT = 60
@@ -197,3 +198,101 @@ export const NarrowCode = meta.story({
         await expect(code.scrollWidth).toBe(code.clientWidth)
     },
 })
+
+const CODE_SAMPLE = `\`\`\`ts
+export async function charge(id: string): Promise<number> {
+    return await retry(() => pay(id), 2)
+}
+\`\`\`
+
+\`\`\`rust
+fn main() {
+    println!("retry twice");
+}
+\`\`\`
+
+\`\`\`brainfuck
++++[>++<-]
+\`\`\`
+
+\`\`\`
+no language
+\`\`\``
+
+export const Code = meta.story({
+    args: { markdown: CODE_SAMPLE },
+    play: async ({ canvasElement }) => {
+        const blocks = canvasElement.querySelectorAll("pre code")
+        await waitFor(() => expect(blocks[0]?.querySelector(".code-token")).toBeInTheDocument(), { timeout: 5000 })
+        await waitFor(() => expect(blocks[1]?.querySelector(".code-token")).toBeInTheDocument())
+        await expect(blocks[2]?.querySelector(".code-token")).not.toBeInTheDocument()
+        await expect(blocks[3]?.querySelector(".code-token")).not.toBeInTheDocument()
+    },
+})
+
+export const CodeDark = meta.story({ ...Code.input, name: "Code dark", globals: { theme: "dark" } })
+
+export const Media = meta.story({
+    args: { markdown: MEDIA_MARKDOWN, resolveFile: resolveSampleFile },
+    play: async ({ canvas }) => {
+        await canvas.findByRole("img", { name: "mountains.svg" })
+        await expect(await canvas.findByRole("link", { name: "Download retry-report.pdf" })).toBeInTheDocument()
+    },
+})
+
+const RICH_BLOCKS = `> [!NOTE]
+> Retries are capped at **two** attempts.
+
+> [!TIP]
+> Run \`just deploy-dev\` for a dry run.
+
+> [!WARNING]
+> The second call has no token.
+
+> [!CAUTION]
+> Do not ship before the bank confirms.
+
+<details>
+<summary>Why do saved cards fail?</summary>
+
+The bank asks for a second check.
+
+- first
+- second
+
+</details>
+
+\`\`\`rust
+fn main() {}
+\`\`\``
+
+export const RichBlocks = meta.story({
+    name: "Rich blocks",
+    args: { markdown: RICH_BLOCKS },
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        await expect(canvasElement.querySelectorAll("[data-slot=callout]")).toHaveLength(4)
+        await expect(canvas.getByRole("img", { name: "Caution" })).toBeVisible()
+
+        const summary = canvas.getByText("Why do saved cards fail?")
+        await expect(canvas.getByText("The bank asks for a second check.")).not.toBeVisible()
+        await userEvent.click(summary)
+        await expect(canvas.getByText("The bank asks for a second check.")).toBeVisible()
+
+        const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue()
+        await userEvent.click(canvas.getByRole("button", { name: "Copy code" }))
+        await expect(write).toHaveBeenCalledWith("fn main() {}")
+    },
+})
+
+export const RichBlocksDark = meta.story({ ...RichBlocks.input, name: "Rich blocks dark", globals: { theme: "dark" } })
+
+export const Table = meta.story({
+    args: { markdown: "| Name    | Count |\n| ------- | ----: |\n| retries | 2     |\n| ids     | 14    |" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("columnheader", { name: "Name" })).toBeVisible()
+        await expect(canvas.getAllByRole("row")).toHaveLength(3)
+        await expect(canvas.getByRole("cell", { name: "14" })).toHaveStyle({ textAlign: "right" })
+    },
+})
+
+export const TableDark = meta.story({ ...Table.input, name: "Table dark", globals: { theme: "dark" } })

@@ -9,14 +9,17 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { Link } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { openOverlay } from "@/commands"
+import { openOverlay, usePageCommandContext } from "@/commands"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
+import { useFileTransfer } from "@/lib/uploads"
 import { IssueActivity, type IssueActivityProps } from "./IssueActivity"
 import { IssueHeader } from "./IssueHeader"
 import { IssueMain } from "./IssueMain"
 import { IssueProperties } from "./IssueProperties"
+import { IssueReferences, useFilePicker } from "./IssueReferences"
+import { IssueRelationsAside, IssueRelationsSection } from "./IssueRelationsConnected"
 import { IssueSubIssues } from "./IssueSubIssues"
 import { useIssueFeed } from "./issue-feed-data"
 import { issueKey as formatIssueKey } from "./issue-format"
@@ -32,6 +35,8 @@ import {
     useProjectIssues,
 } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
+import { MentionedIn } from "./MentionedIn"
+import { useIssueReferences } from "./references-data"
 
 const MANAGER_ROLES = ["owner", "admin"]
 
@@ -92,6 +97,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
         useProjectIssues(workspace, project.project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
+    const { upload, resolveFile } = useFileTransfer(workspace)
     const issue = allIssues.find((candidate) => candidate.number === number)
     const { renderReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const references = useReferenceSources(project, issue?.issue_id, issues, statuses, assignable)
@@ -105,6 +111,8 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const position = ordered.findIndex((candidate) => candidate.number === number)
     const key = formatIssueKey(project, { number })
     const [isPickerOpen, setPickerOpen] = useState(false)
+    const [isDuplicateOpen, setDuplicateOpen] = useState(false)
+    usePageCommandContext({ issue: { markDuplicate: () => setDuplicateOpen(true) } })
     const [loadError, setLoadError] = useState<unknown>()
     const [error, setError] = useState<string>()
 
@@ -150,6 +158,9 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
         [createIssue, issueId],
     )
 
+    const attachments = useIssueReferences(workspace, project.project_id, issueId)
+    const { picker, openPicker } = useFilePicker(attachments.addFiles)
+
     const subIssuesSection = useMemo(
         () => (
             <IssueSubIssues
@@ -161,9 +172,10 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                 assignable={assignable}
                 onChange={changeSubIssue}
                 onCreate={createSubIssue}
+                onAttach={openPicker}
             />
         ),
-        [workspace, project.key, subIssues, statuses, people, assignable, changeSubIssue, createSubIssue],
+        [workspace, project.key, subIssues, statuses, people, assignable, changeSubIssue, createSubIssue, openPicker],
     )
 
     const feedSection = useMemo(
@@ -278,7 +290,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                 asideLabel="Properties"
                 asideFirstWhenStacked
                 storageKey="denrei.issue.properties"
-                asideForcedOpen={isPickerOpen}
+                asideForcedOpen={isPickerOpen || isDuplicateOpen}
                 asideSummary={<IssueSummary issue={issue} statuses={statuses} people={people} />}
                 main={
                     <IssueMain
@@ -287,9 +299,27 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         error={error}
                         references={references}
                         renderReference={renderReference}
+                        upload={upload}
+                        resolveFile={resolveFile}
                     >
+                        <IssueRelationsSection
+                            workspace={workspace}
+                            project_id={project.project_id}
+                            issue_id={issue.issue_id}
+                            statuses={statuses}
+                        />
                         {subIssuesSection}
+                        <IssueReferences
+                            items={attachments.items}
+                            onPick={openPicker}
+                            onDropFiles={attachments.addFiles}
+                            onAddLink={attachments.addLink}
+                            onSummaryChange={attachments.setSummary}
+                            onRemove={attachments.remove}
+                        />
+                        <MentionedIn workspace={workspace} projectId={project.project_id} issueId={issue.issue_id} />
                         {feedSection}
+                        {picker}
                     </IssueMain>
                 }
                 aside={
@@ -304,7 +334,18 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         labels={labels}
                         onChange={onChange}
                         onPickerOpenChange={setPickerOpen}
-                    />
+                    >
+                        <IssueRelationsAside
+                            workspace={workspace}
+                            project_id={project.project_id}
+                            issue_id={issue.issue_id}
+                            projectKey={project.key}
+                            issues={issues}
+                            statuses={statuses}
+                            duplicateOpen={isDuplicateOpen}
+                            onDuplicateOpenChange={setDuplicateOpen}
+                        />
+                    </IssueProperties>
                 }
             />
         </PanelLayout>
@@ -325,11 +366,14 @@ const reportFailure = (failure: unknown) =>
     toast.add({ title: failure instanceof Error ? failure.message : "Could not save the change", type: "error" })
 
 function IssueFeed({ viewer, workspace, projectId, issueId, ...props }: IssueFeedProps) {
+    const { resolveFile, upload } = useFileTransfer(workspace)
     const { comments, activity, post, remove, react } = useIssueFeed(workspace, projectId, issueId)
 
     return (
         <IssueActivity
             {...props}
+            resolveFile={resolveFile}
+            upload={upload}
             comments={comments}
             activity={activity}
             currentUserId={viewer.user_id}

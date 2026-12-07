@@ -9,7 +9,7 @@ mod http;
 #[path = "common/logs.rs"]
 mod logs;
 
-use app::actions::files::{IMAGE_LIMIT_BYTES, OTHER_LIMIT_BYTES, VIDEO_LIMIT_BYTES, sweep_files};
+use app::actions::files::{IMAGE_LIMIT_BYTES, OTHER_LIMIT_BYTES, VIDEO_LIMIT_BYTES, purge_file, sweep_files};
 use app::models::File;
 use http::{
     a_comment, a_file_row, a_project, a_workspace_with_member, an_issue, an_uploaded_file, comments_url, confirm,
@@ -18,6 +18,7 @@ use http::{
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use logs::CapturedLogs;
 use roster::{a_user, a_workspace, join, join_disabled};
 use serde_json::{Value, json};
@@ -485,7 +486,7 @@ async fn only_the_uploader_or_a_manager_deletes_a_file(app: Application) {
     app.delete(file_url(&file)).acting_as(&member).await.assert_no_content();
 
     app.get(file_url(&file)).acting_as(&member).await.assert_not_found();
-    app.assert_database_count("files", 1).await;
+    app.assert_database_count("files", 0).await;
 }
 
 // GIVEN an upload that no issue body ever names
@@ -875,7 +876,111 @@ async fn a_deleted_file_is_not_revived_by_another_members_save(app: Application)
         .await
         .assert_ok();
 
+    app.assert_database_count("files", 0).await;
+}
+
+// GIVEN a member's upload that an admin deleted explicitly
+// WHEN the uploader adds it as an issue reference and names it in the issue description
+// THEN the reference is refused with 422
+// AND the file is gone and attached to nothing
+#[laravel::test]
+async fn an_explicitly_deleted_file_cannot_be_revived_by_its_uploader(app: Application) {
+    let _disk = fake_default_disk();
+    let (workspace, author) = a_workspace_with_member().await;
+    let admin = a_user("admin@example.com").await;
+    join(&workspace, &admin, "admin").await;
+    let project = a_project(&app, "acme", &author, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &author, "Pay").await;
+    let file = an_uploaded_file(&app, &author, "x.png", "image/png", 10).await;
+    app.delete(file_url(&file)).acting_as(&admin).await.assert_no_content();
+
+    app.post(format!("{}/references", issue_url("acme", &project, &issue)))
+        .json(json!({ "file_id": file["file_id"] }))
+        .acting_as(&author)
+        .await
+        .assert_unprocessable();
+    app.patch(issue_url("acme", &project, &issue))
+        .json(json!({ "description": format!("![x](file:{})", file["file_id"].as_str().expect("an id")) }))
+        .acting_as(&author)
+        .await
+        .assert_ok();
+
+    app.assert_database_count("files", 0).await;
+}
+
+// GIVEN a file row marked deleted two days ago, read by the purge before an upload revived it
+// WHEN the purge step runs on the stale row
+// THEN the row and its object survive
+#[laravel::test]
+async fn a_revived_file_survives_a_purge_that_picked_it_up_earlier(app: Application) {
+    let disk = fake_default_disk();
+    let (_, member) = a_workspace_with_member().await;
+    let file = an_uploaded_file(&app, &member, "a.png", "image/png", 10).await;
+    let mut stale = file_with_id(&file).await;
+    let path = stale.path.clone();
+    let deleted_at: Option<Timestamp> = Some(laravel::now().minus(2.days()).timestamp());
+    update!(stale { deleted_at }).await.expect("marked");
+    let stale = file_with_id(&file).await;
+    let mut revived = file_with_id(&file).await;
+    let deleted_at: Option<Timestamp> = None;
+    update!(revived { deleted_at }).await.expect("revived");
+
+    purge_file(stale, laravel::now().minus(1.days()).timestamp())
+        .await
+        .expect("a purge step");
+
+    assert!(File::find(revived.id).await.expect("a query").is_some());
+    disk.assert_exists(&path).await;
+}
+
+// GIVEN a member who confirmed upload X and the sweep marked X deleted
+// WHEN the member posts a comment picking X
+// THEN the comment is created with X attached and X is live
+#[laravel::test]
+async fn a_comment_attaches_a_picked_file_the_sweep_marked_deleted(app: Application) {
+    let _disk = fake_default_disk();
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    let file = an_uploaded_file(&app, &member, "a.png", "image/png", 10).await;
+    app.travel(25.hours());
+    sweep_files().await.expect("a sweep");
+    assert!(file_with_id(&file).await.deleted_at.is_some());
+
+    let comment = a_comment(
+        &app,
+        "acme",
+        &project,
+        &issue,
+        &member,
+        json!({ "body": "Look", "file_ids": [file["file_id"]] }),
+    )
+    .await;
+
     let row = file_with_id(&file).await;
-    assert!(row.deleted_at.is_some());
-    assert!(row.issue_id.is_none());
+    assert!(row.deleted_at.is_none());
+    assert_eq!(
+        row.comment_id.map(|id| id.to_string()),
+        comment["comment_id"].as_str().map(str::to_owned)
+    );
+}
+
+// GIVEN a member who confirmed 60 uploads within the minute
+// WHEN the member confirms another
+// THEN the reply is 429
+#[laravel::test]
+async fn upload_confirmations_are_throttled_per_user(app: Application) {
+    let _disk = fake_default_disk();
+    let (_, member) = a_workspace_with_member().await;
+    app.freeze_time();
+    let upload = request_upload(&app, &member, "image/png", 1).await;
+    put_bytes(&app, &upload, 1).await;
+
+    for _ in 0..UPLOADS_PER_MINUTE {
+        confirm(&app, &member, &upload["path"], "a.png", "image/png").await;
+    }
+
+    confirm(&app, &member, &upload["path"], "a.png", "image/png")
+        .await
+        .assert_too_many_requests();
 }

@@ -4,6 +4,7 @@ import { EditorContent, useEditor } from "@tiptap/react"
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 import BlockHandle from "./block-handle"
 import { documentExtensions } from "./extensions"
+import { MediaContext } from "./media-node"
 import { ReferenceContext } from "./reference-node"
 import { isPickerOpen } from "./suggestions"
 import { isTooNested } from "./syntax"
@@ -44,6 +45,8 @@ export default function EditorImpl({
     onSubmit,
     references = [],
     renderReference,
+    upload,
+    resolveFile,
     editable = true,
     handles = true,
     placeholder = "",
@@ -54,13 +57,14 @@ export default function EditorImpl({
     const onCommitRef = useRef(onCommit)
     const onSubmitRef = useRef(onSubmit)
     const referencesRef = useRef(references)
+    const filesRef = useRef({ upload, resolveFile })
     const isEditable = useRef(editable)
     const isFallback = useRef(false)
     const isDirty = useRef(false)
     const commitTimer = useRef<number | undefined>(undefined)
     const lastCommitted = useRef(value)
     const wrapper = useRef<HTMLDivElement>(null)
-    const [extensions] = useState(() => documentExtensions(placeholder, referencesRef))
+    const [extensions] = useState(() => documentExtensions(placeholder, referencesRef, filesRef))
 
     const [editorProps] = useState<EditorProps>(() => ({
         attributes: () => ({
@@ -113,6 +117,7 @@ export default function EditorImpl({
         onCommitRef.current = onCommit
         onSubmitRef.current = onSubmit
         referencesRef.current = references
+        filesRef.current = { upload, resolveFile }
         isEditable.current = editable
     })
 
@@ -128,18 +133,22 @@ export default function EditorImpl({
         if (editor.isEditable !== isWritable) editor.setEditable(isWritable, false)
     }, [editor, editable, value])
 
+    const showsHandle = handles && variant === "doc"
+
     return (
         <div
             ref={wrapper}
             data-slot="rich-editor"
             data-variant={variant}
-            className="group/editor relative min-w-0"
+            className={`group/editor relative min-w-0 ${showsHandle ? "pointer-coarse:pl-6" : ""}`}
             style={{ minHeight }}
         >
             <ReferenceContext value={renderReference}>
-                <EditorContent editor={editor} />
+                <MediaContext value={resolveFile}>
+                    <EditorContent editor={editor} />
+                </MediaContext>
             </ReferenceContext>
-            {handles && variant === "doc" && <BlockHandle editor={editor} container={wrapper} commit={commit} />}
+            {showsHandle && <BlockHandle editor={editor} container={wrapper} commit={commit} />}
         </div>
     )
 }

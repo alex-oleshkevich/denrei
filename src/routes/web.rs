@@ -10,6 +10,7 @@ use crate::http::handlers::{
     issue_restores, issues, label_merges, labels, live, me, members, password_resets, projects, references,
     registrations, sessions, spa, uploads, workspaces,
 };
+use crate::http::middleware::reject_nul_bytes;
 use crate::routes::API_UPLOAD_LIMIT_MB;
 
 const PASSWORD_RESET_PER_MINUTE: u32 = 5;
@@ -51,16 +52,17 @@ fn reference_routes(route: &mut Router) {
 }
 
 fn file_routes(route: &mut Router) {
-    route
-        .middleware(
-            Throttle::per_minute(UPLOADS_PER_MINUTE)
-                .and(Limit::per_day(UPLOADS_PER_DAY))
-                .bucket("uploads"),
-        )
-        .group(|route| {
-            route.post("/workspaces/{slug}/uploads", uploads::store);
-        });
-    route.post("/workspaces/{slug}/files", files::store);
+    let upload_limit = |bucket| {
+        Throttle::per_minute(UPLOADS_PER_MINUTE)
+            .and(Limit::per_day(UPLOADS_PER_DAY))
+            .bucket(bucket)
+    };
+    route.middleware(upload_limit("uploads")).group(|route| {
+        route.post("/workspaces/{slug}/uploads", uploads::store);
+    });
+    route.middleware(upload_limit("file-confirms")).group(|route| {
+        route.post("/workspaces/{slug}/files", files::store);
+    });
     route.get("/workspaces/{slug}/files/{file_id}", files::show);
     route.delete("/workspaces/{slug}/files/{file_id}", files::destroy);
 }
@@ -70,6 +72,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
     route
         .prefix("/api")
         .middleware(LimitUploads::megabytes(API_UPLOAD_LIMIT_MB))
+        .middleware(reject_nul_bytes)
         .group(|route| {
             route.get("/config", config::show);
 

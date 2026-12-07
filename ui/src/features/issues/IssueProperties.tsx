@@ -3,7 +3,7 @@ import { LabelPicker, type PersonOption } from "@denrei/kit/components/app/picke
 import { LabelPill } from "@denrei/kit/components/app/pills"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { CornerLeftUp, Plus } from "lucide-react"
-import { memo, useEffect, useMemo } from "react"
+import { memo, type ReactNode, useEffect, useMemo } from "react"
 import { IssuePicker } from "./IssuePicker"
 import { IssuePropertyPickers, ReporterPicker } from "./IssuePropertyPickers"
 import { issueKey } from "./issue-format"
@@ -23,6 +23,7 @@ export type IssuePropertiesProps = {
     labels: readonly WorkspaceLabel[]
     onChange: IssueChangeHandler
     onPickerOpenChange?: (isOpen: boolean) => void
+    children?: ReactNode
 }
 
 export const IssueProperties = memo(function IssueProperties({
@@ -36,6 +37,7 @@ export const IssueProperties = memo(function IssueProperties({
     labels,
     onChange,
     onPickerOpenChange,
+    children,
 }: IssuePropertiesProps) {
     const { open, openChange } = useIssueProperties()
     const reporter = people.find((person) => person.id === issue.reporter_id)
@@ -140,6 +142,8 @@ export const IssueProperties = memo(function IssueProperties({
                     </button>
                 </LabelPicker>
             </PropGroup>
+
+            {children}
         </>
     )
 })

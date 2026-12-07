@@ -28,7 +28,9 @@ const SKELETON_ROWS = 8
 const PEEK_COEXISTS = { conflictBehavior: "allow" } as const
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
 
-type ListItem = { type: "band"; group: IssueGroup; collapsed: boolean } | { type: "row"; issue: IssueData }
+type ListItem =
+    | { type: "band"; group: IssueGroup; collapsed: boolean }
+    | { type: "row"; group_id: string; issue: IssueData }
 
 const NO_COLLAPSED: ReadonlySet<string> = new Set()
 const NO_SEARCH: IssueViewSearch = {}
@@ -80,20 +82,24 @@ export function IssueList({
     const [collapsed, setCollapsed] = useState(NO_COLLAPSED)
 
     const { groupBy = "status", orderBy, completed, hide } = search
+    const labelIds = useMemo(
+        () => labels.filter((label) => !label.archived_at).map((label) => label.label_id),
+        [labels],
+    )
     const groups = useMemo(
         () =>
             groupIssues(
                 issues,
                 statuses,
                 people.map((person) => person.id),
-                { groupBy, orderBy, completed },
+                { groupBy, orderBy, completed, labelIds },
             ),
-        [issues, statuses, people, groupBy, orderBy, completed],
+        [issues, statuses, people, groupBy, orderBy, completed, labelIds],
     )
     const items = useMemo(
         () =>
             groups.flatMap<ListItem>((group) => {
-                const rows = group.issues.map((issue): ListItem => ({ type: "row", issue }))
+                const rows = group.issues.map((issue): ListItem => ({ type: "row", group_id: group.group_id, issue }))
                 if (groupBy === "none") return rows
                 const isCollapsed = collapsed.has(group.group_id)
                 return [{ type: "band", group, collapsed: isCollapsed }, ...(isCollapsed ? [] : rows)]
@@ -128,7 +134,11 @@ export function IssueList({
         },
         getItemKey: (index) => {
             const item = items[index]
-            return item?.type === "band" ? `band:${item.group.group_id}` : (item?.issue.issue_id ?? index)
+            return item?.type === "band"
+                ? `band:${item.group.group_id}`
+                : item
+                  ? `${item.group_id}:${item.issue.issue_id}`
+                  : index
         },
         rangeExtractor,
         overscan: OVERSCAN_ROWS,
@@ -196,7 +206,7 @@ export function IssueList({
     const statusOptions = useMemo(() => statuses.map((status) => ({ ...status, id: status.status_id })), [statuses])
     const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people])
     const labelById = useMemo(() => labelMap(labels), [labels])
-    const groupDisplay = (groupId: string) => groupDisplayOf(groupBy, statusById, peopleById, groupId)
+    const groupDisplay = (groupId: string) => groupDisplayOf(groupBy, statusById, peopleById, groupId, labelById)
 
     if (error) return <IssueListError message={error} />
     if (isLoading) return <IssueListLoading />

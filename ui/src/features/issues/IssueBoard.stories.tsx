@@ -28,6 +28,8 @@ const meta = preview.meta({
         labels: sampleLabels,
         search: { layout: "board" },
         onChange: fn(),
+        onOpen: fn(),
+        onPeek: fn(),
     },
     decorators: [
         (Story) => (
@@ -72,9 +74,9 @@ export const NoGrouping = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         await expect(columnNames(canvas)).toEqual(["All issues"])
         cardsIn(canvas, "All issues")[0]?.focus()
-        await userEvent.keyboard(" ")
+        await userEvent.keyboard("m")
         await userEvent.keyboard("{ArrowRight}")
-        await userEvent.keyboard(" ")
+        await userEvent.keyboard("m")
         await expect(args.onChange).not.toHaveBeenCalled()
     },
 })
@@ -124,9 +126,9 @@ const dragToDone = async (
 ) => {
     const [card] = cardsIn(canvas, backlog?.name ?? "")
     card?.focus()
-    await userEvent.keyboard(" ")
+    await userEvent.keyboard("m")
     for (let column = 0; column < 3; column++) await userEvent.keyboard("{ArrowRight}")
-    await userEvent.keyboard(" ")
+    await userEvent.keyboard("m")
 }
 
 /** GIVEN board by status WHEN a card is dragged to Done THEN the status updates, the toast offers Undo, and Undo restores it. */
@@ -148,9 +150,9 @@ export const DragByPriorityChangesPriority = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         const [card] = cardsIn(canvas, "Urgent")
         card?.focus()
-        await userEvent.keyboard(" ")
+        await userEvent.keyboard("m")
         await userEvent.keyboard("{ArrowRight}")
-        await userEvent.keyboard(" ")
+        await userEvent.keyboard("m")
         await waitFor(() => expect(args.onChange).toHaveBeenCalledWith(expect.any(String), { priority: 2 }))
     },
 })
@@ -160,10 +162,54 @@ export const DragByAssigneeToUnassigned = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         const [card] = cardsIn(canvas, people[1]?.name ?? "")
         card?.focus()
-        await userEvent.keyboard(" ")
+        await userEvent.keyboard("m")
         for (let column = 0; column < people.length - 1; column++) await userEvent.keyboard("{ArrowRight}")
-        await userEvent.keyboard(" ")
+        await userEvent.keyboard("m")
         await waitFor(() => expect(args.onChange).toHaveBeenCalledWith(expect.any(String), { assignee_id: null }))
+    },
+})
+
+const [bug, , frontend, backend] = sampleLabels
+const labelIssues = sampleIssuesFor(2).map((issue, index) => ({
+    ...issue,
+    label_ids: index === 0 ? [bug?.label_id ?? "", frontend?.label_id ?? ""] : [],
+}))
+
+const dragFromFrontend = async (userEvent: { keyboard: (keys: string) => Promise<void> }, columns: number) => {
+    const [card] = cardsIn(within(document.body), frontend?.name ?? "")
+    card?.focus()
+    await userEvent.keyboard("m")
+    for (let column = 0; column < columns; column++) await userEvent.keyboard("{ArrowRight}")
+    await userEvent.keyboard("m")
+}
+
+/** GIVEN group by label WHEN dragged from "Frontend" to "Backend" THEN "Frontend" is replaced by "Backend" and the other labels are kept. */
+export const DragBetweenLabelsReplacesTheLabel = meta.story({
+    args: { issues: labelIssues, search: { layout: "board", groupBy: "label" } },
+    play: async ({ args, userEvent }) => {
+        await dragFromFrontend(userEvent, 1)
+
+        await waitFor(() =>
+            expect(args.onChange).toHaveBeenCalledWith(labelIssues[0]?.issue_id, {
+                label_ids: [bug?.label_id, backend?.label_id],
+            }),
+        )
+        await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
+        await expect(args.onChange).toHaveBeenLastCalledWith(labelIssues[0]?.issue_id, {
+            label_ids: labelIssues[0]?.label_ids,
+        })
+    },
+})
+
+/** GIVEN the "No label" column THEN dropping there removes the source label. */
+export const DropOnNoLabelRemovesTheSourceLabel = meta.story({
+    args: { issues: labelIssues, search: { layout: "board", groupBy: "label" } },
+    play: async ({ args, userEvent }) => {
+        await dragFromFrontend(userEvent, 4)
+
+        await waitFor(() =>
+            expect(args.onChange).toHaveBeenCalledWith(labelIssues[0]?.issue_id, { label_ids: [bug?.label_id] }),
+        )
     },
 })
 
@@ -183,7 +229,7 @@ export const PerfScrollThousandIssues = meta.story({
     tags: ["perf", "!dev"],
     args: { issues: manyIssues },
     play: async ({ canvas }) => {
-        const column = canvas.getByRole("region", { name: backlog?.name })
+        const column = await canvas.findByRole("region", { name: backlog?.name })
         const body = column.querySelector<HTMLElement>(".overflow-y-auto")
         if (!body) throw new Error("column body not found")
         let top = 0
@@ -191,8 +237,42 @@ export const PerfScrollThousandIssues = meta.story({
             run: () => {
                 top += SCROLL_STEP_PX
                 body.scrollTop = top
+                body.dispatchEvent(new Event("scroll"))
             },
         })
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const SpaceOpensPeek = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        const [card] = cardsIn(canvas, backlog?.name ?? "")
+        card?.focus()
+        await userEvent.keyboard(" ")
+        await expect(args.onPeek).toHaveBeenCalledOnce()
+        await expect(args.onChange).not.toHaveBeenCalled()
+    },
+})
+
+export const EnterOpensIssue = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        const [card] = cardsIn(canvas, backlog?.name ?? "")
+        card?.focus()
+        await userEvent.keyboard("{Enter}")
+        await expect(args.onOpen).toHaveBeenCalledOnce()
+    },
+})
+
+export const MMovesCard = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        const [card] = cardsIn(canvas, backlog?.name ?? "")
+        card?.focus()
+        await userEvent.keyboard("m")
+        await userEvent.keyboard("{ArrowRight}")
+        await userEvent.keyboard("{Enter}")
+        await waitFor(() =>
+            expect(args.onChange).toHaveBeenCalledWith(expect.any(String), { status_id: todo?.status_id }),
+        )
+        await expect(args.onOpen).not.toHaveBeenCalled()
     },
 })

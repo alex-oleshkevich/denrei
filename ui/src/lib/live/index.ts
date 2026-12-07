@@ -1,5 +1,7 @@
 import { type QueryCollectionConfig, queryCollectionOptions } from "@tanstack/query-db-collection"
 import { createCollection } from "@tanstack/react-db"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useMemo } from "react"
 import { queryClient } from "@/lib/query-client"
 import type { Change } from "./frames"
 import { createLiveSync, workspaceQueryKey } from "./sync"
@@ -85,4 +87,22 @@ export function collectionCache<T>(evictWith: (value: T) => CleanedUp) {
         cache.set(key, value)
         return value
     }
+}
+
+export function useLiveFetch<T>(slug: string, model: string, scope: string | undefined, queryFn: () => Promise<T>) {
+    const client = useQueryClient()
+    const queryKey = useMemo(() => workspaceQueryKey(slug, model, scope ?? ""), [slug, model, scope])
+
+    useEffect(
+        () =>
+            liveSync.register(
+                slug,
+                model,
+                { queryKey, apply: () => client.invalidateQueries({ queryKey }) },
+                scope ?? "",
+            ),
+        [slug, model, scope, queryKey, client],
+    )
+
+    return useQuery({ queryKey, queryFn, enabled: scope !== undefined })
 }

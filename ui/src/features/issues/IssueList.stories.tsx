@@ -1,7 +1,7 @@
 import { expect, fn, waitFor, within } from "storybook/test"
 import { sampleIssues, sampleIssuesFor, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
-import { IssueList, IssueListLoading } from "./IssueList"
+import { IssueList, IssueListError, IssueListLoading } from "./IssueList"
 import { timeAgo } from "./issue-format"
 import type { IssueData } from "./issues-data"
 
@@ -160,6 +160,13 @@ export const SpacePeeksAfterAPickerCloses = meta.story({
 })
 
 export const LoadingRows = meta.story({ render: () => <IssueListLoading /> })
+
+export const LoadFailed = meta.story({
+    render: () => <IssueListError message="Server exploded" />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("alert")).toHaveTextContent("Could not load issues")
+    },
+})
 
 const baseIssue = sampleIssues[0] as IssueData
 

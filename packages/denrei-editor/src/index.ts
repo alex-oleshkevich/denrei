@@ -9,4 +9,7 @@ export type {
     ReferenceItem,
     ReferenceSource,
     RenderReference,
+    ResolvedFile,
+    ResolveFile,
+    UploadFile,
 } from "./types"

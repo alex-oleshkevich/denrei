@@ -10,7 +10,11 @@
     "@denrei/kit": "workspace:*",
     "@floating-ui/dom": "1.8.0",
     "@tiptap/core": "3.35.1",
+    "@tiptap/extension-code-block": "3.35.1",
+    "@tiptap/extension-details": "3.35.1",
+    "@tiptap/extension-file-handler": "3.35.1",
     "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
     "@tiptap/extensions": "3.35.1",
     "@tiptap/markdown": "3.35.1",
     "@tiptap/pm": "3.35.1",
@@ -18,7 +22,8 @@
     "@tiptap/starter-kit": "3.35.1",
     "@tiptap/suggestion": "3.35.1",
     "lucide-react": "1.87.0",
-    "marked": "17.0.6"
+    "marked": "17.0.6",
+    "shiki": "4.6.0"
   },
   "peerDependencies": {
     "react": "19.3.1",

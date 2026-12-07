@@ -1,3 +1,5 @@
+import type { Token } from "marked"
+
 // Neither part may hold "[", so a failed match stops at the next "[[" and hostile bodies parse in linear time.
 export const REFERENCE_TOKEN = /^\[\[([^[\]\s:]+):([^[\]\s]+)\]\]/
 
@@ -11,6 +13,73 @@ export const referenceTokenizer = {
         const match = REFERENCE_TOKEN.exec(src)
         if (!match) return undefined
         return { type: "reference", raw: match[0], kind: match[1], id: match[2] }
+    },
+}
+
+const MEDIA_TOKEN =
+    /^!\[([^\]\n]*)\]\(file:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)[ \t]*(?:\n|$)/i
+
+export const mediaTokenizer = {
+    name: "media",
+    level: "block" as const,
+    start: (src: string) => src.search(/^!\[/m),
+    tokenize: (src: string) => {
+        const match = MEDIA_TOKEN.exec(src)
+        if (!match) return undefined
+        return { type: "media", raw: match[0], name: match[1], fileId: match[2]?.toLowerCase() }
+    },
+}
+
+export type BlockLexer = { blockTokens: (src: string) => Token[] }
+
+export const CALLOUT_KINDS = ["note", "tip", "warning", "caution"] as const
+export type CalloutKind = (typeof CALLOUT_KINDS)[number]
+
+const CALLOUT_TOKEN = /^ {0,3}>[ \t]*\[!(NOTE|TIP|WARNING|CAUTION)\][ \t]*(?:\n {0,3}>.*)*(?:\n|$)/
+const CALLOUT_QUOTE = /^ {0,3}> ?/
+
+export const calloutTokenizer = {
+    name: "callout",
+    level: "block" as const,
+    start: (src: string) => src.search(/^ {0,3}>[ \t]*\[!(?:NOTE|TIP|WARNING|CAUTION)\]/m),
+    tokenize: (src: string, lexer: BlockLexer) => {
+        const match = CALLOUT_TOKEN.exec(src)
+        if (!match) return undefined
+        const body = match[0]
+            .split("\n")
+            .slice(1)
+            .map((line) => line.replace(CALLOUT_QUOTE, ""))
+            .join("\n")
+        return { type: "callout", raw: match[0], kind: match[1]?.toLowerCase(), tokens: lexer.blockTokens(body) }
+    },
+}
+
+const DETAILS_OPEN = /^<details>\n<summary>([^<\n]*)<\/summary>\n/
+const HTML_ESCAPES: Record<string, string> = { "&lt;": "<", "&amp;": "&" }
+
+export const escapeSummary = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+
+export const detailsTokenizer = {
+    name: "details",
+    level: "block" as const,
+    start: (src: string) => src.search(/^<details>\n<summary>/m),
+    tokenize: (src: string, lexer: BlockLexer) => {
+        const open = DETAILS_OPEN.exec(src)
+        if (!open) return undefined
+        const lines = src.slice(open[0].length).split("\n")
+        let depth = 1
+        const end = lines.findIndex((line) => {
+            if (line === "<details>") depth++
+            else if (line === "</details>") depth--
+            return depth === 0
+        })
+        if (end < 0) return undefined
+        return {
+            type: "details",
+            raw: src.slice(0, open[0].length + lines.slice(0, end + 1).join("\n").length + 1),
+            summary: (open[1] ?? "").replace(/&lt;|&amp;/g, (entity) => HTML_ESCAPES[entity] ?? entity),
+            tokens: lexer.blockTokens(lines.slice(0, end).join("\n")),
+        }
     },
 }
 

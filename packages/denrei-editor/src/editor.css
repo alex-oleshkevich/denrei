@@ -76,10 +76,89 @@
         overflow-wrap: anywhere;
     }
     pre code {
-        @apply bg-transparent p-0;
+        @apply bg-transparent p-0 leading-[inherit];
+    }
+    .code-token {
+        color: var(--shiki-light);
+        font-style: var(--shiki-light-font-style);
+        font-weight: var(--shiki-light-font-weight);
+    }
+    :where(.dark) & .code-token {
+        color: var(--shiki-dark);
+        font-style: var(--shiki-dark-font-style);
+        font-weight: var(--shiki-dark-font-weight);
     }
     hr {
         @apply my-3 border-line-secondary;
+    }
+    .tableWrapper {
+        @apply my-2 overflow-x-auto;
+    }
+    table {
+        @apply w-full border-collapse;
+    }
+    :is(th, td) {
+        @apply min-w-24 border border-line-secondary px-2 py-1 text-left align-top;
+        > :is(p) {
+            @apply my-0;
+        }
+    }
+    th {
+        @apply bg-band font-semibold text-fg-primary;
+    }
+    .selectedCell {
+        @apply bg-selected;
+    }
+    [data-slot="callout"] > :last-child > :is(p, ul, ol, blockquote) {
+        @apply first:mt-0 last:mb-0;
+    }
+    [data-slot="code-block"] pre {
+        @apply my-0;
+    }
+    :is([data-slot="code-toolbar"], [data-slot="media-toolbar"]) {
+        @apply opacity-0 pointer-coarse:opacity-100;
+    }
+    [data-slot="code-block"]:is(:hover, :focus-within) [data-slot="code-toolbar"],
+    [data-slot="media-frame"]:is(:hover, :focus-within) [data-slot="media-toolbar"],
+    :is([data-slot="code-toolbar"], [data-slot="media-toolbar"]):has([aria-expanded="true"]) {
+        @apply opacity-100;
+    }
+    :is(details[data-slot="toggle"], [data-type="details"]) {
+        @apply my-2 rounded-card border border-line-secondary px-3 py-2;
+    }
+    [data-type="details"] {
+        @apply flex items-start gap-1;
+        > button {
+            @apply -ml-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-sm text-fg-tertiary text-xs leading-none hover:bg-hover;
+        }
+        > div {
+            @apply min-w-0 flex-1;
+        }
+    }
+    [data-type="details"] > button > svg,
+    details[data-slot="toggle"] > summary > svg {
+        @apply size-3.5 shrink-0 transition-transform;
+    }
+    [data-type="details"].is-open > button > svg,
+    details[data-slot="toggle"][open] > summary > svg {
+        @apply rotate-90;
+    }
+    [data-type="details"] summary {
+        @apply font-medium text-fg-primary;
+        list-style: none;
+    }
+    details[data-slot="toggle"] > summary {
+        @apply flex cursor-pointer items-start gap-2 font-medium text-fg-primary;
+        list-style: none;
+        &::-webkit-details-marker {
+            display: none;
+        }
+        > svg {
+            @apply mt-[0.4em] text-fg-tertiary;
+        }
+    }
+    details[data-slot="toggle"] > div {
+        @apply pt-1 pl-5;
     }
 }
 [data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child::before {

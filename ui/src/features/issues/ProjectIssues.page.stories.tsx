@@ -326,9 +326,9 @@ async function dragFirstBacklogCardToDone(context: BoardPlay) {
     const [card] = within(await boardOf(context)).getAllByRole("group")
     const title = card?.getAttribute("aria-label") ?? ""
     card?.focus()
-    await context.userEvent.keyboard(" ")
+    await context.userEvent.keyboard("m")
     for (let column = 0; column < 3; column++) await context.userEvent.keyboard("{ArrowRight}")
-    await context.userEvent.keyboard(" ")
+    await context.userEvent.keyboard("m")
     return title
 }
 
@@ -369,6 +369,26 @@ export const BoardDragToDoneAndUndo = meta.story({
         await waitFor(() => expect(cardIn(context.canvas, doneStatus?.name, title)).toBeVisible(), WAIT)
 
         await context.userEvent.click(await screen.findByRole("button", { name: "Undo" }, WAIT))
+        await waitFor(() => expect(cardIn(context.canvas, backlogStatus?.name, title)).toBeVisible(), WAIT)
+        await expect(cardIn(context.canvas, doneStatus?.name, title)).toBeNull()
+    },
+})
+
+const boardRejectedWorkspace = freshWorkspace()
+
+/** GIVEN the server rejects the move THEN the card returns and an error toast shows. */
+export const BoardMoveRejected = meta.story({
+    render: issuesAt(boardRejectedWorkspace, BOARD),
+    beforeEach({ msw }) {
+        msw.use(
+            serveNumberedIssues,
+            http.patch(PATCH_URL, () => HttpResponse.json({ message: "Status is not allowed" }, { status: 422 })),
+        )
+    },
+    play: async (context) => {
+        const title = await dragFirstBacklogCardToDone(context)
+
+        await expect(await screen.findByText("Status is not allowed", {}, WAIT)).toBeVisible()
         await waitFor(() => expect(cardIn(context.canvas, backlogStatus?.name, title)).toBeVisible(), WAIT)
         await expect(cardIn(context.canvas, doneStatus?.name, title)).toBeNull()
     },

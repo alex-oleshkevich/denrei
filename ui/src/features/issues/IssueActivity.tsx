@@ -1,10 +1,18 @@
-import { type ReferenceSource, type RenderReference, RichTextView } from "@denrei/editor"
+import {
+    type ReferenceSource,
+    type RenderReference,
+    type ResolveFile,
+    RichTextView,
+    type UploadFile,
+} from "@denrei/editor"
 import { CommentCard, CommentReply, FeedEvent, type Reaction } from "@denrei/kit/components/app/activity"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
+import { Button } from "@denrei/kit/components/ui/button"
 import { memo, useMemo, useState } from "react"
 import { type ActivityLookups, describeActivity } from "./activity-text"
 import { CommentBox } from "./CommentBox"
+import { CommentFiles } from "./CommentFiles"
 import type { ActivityData, CommentData } from "./issue-feed-data"
 import { timeAgo } from "./issue-format"
 
@@ -18,7 +26,9 @@ export type IssueActivityProps = ActivityLookups & {
     canManage: boolean
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
-    onPost: (body: string) => Promise<unknown>
+    resolveFile?: ResolveFile
+    upload?: UploadFile
+    onPost: (body: string, fileIds: string[], parentId?: string) => Promise<unknown>
     onDelete: (commentId: string) => void
     onReact: (commentId: string, emoji: string, isReacting: boolean) => void
 }
@@ -35,11 +45,14 @@ export const IssueActivity = memo(function IssueActivity({
     canManage,
     references,
     renderReference,
+    resolveFile,
+    upload,
     onPost,
     onDelete,
     onReact,
 }: IssueActivityProps) {
     const [deletingId, setDeletingId] = useState<string>()
+    const [replyingToId, setReplyingToId] = useState<string>()
     const entries = useMemo(() => {
         const topLevel = comments.filter((comment) => !comment.parent_id)
         return [
@@ -55,9 +68,18 @@ export const IssueActivity = memo(function IssueActivity({
 
     const personOf = (user_id: string) => people.find((person) => person.id === user_id)
     const nameOf = (user_id: string) => personOf(user_id)?.name ?? "Former member"
-    const body = (markdown: string) => (
-        <RichTextView markdown={markdown} renderReference={renderReference} variant="compact" />
+    const body = ({ body: markdown, files }: CommentData) => (
+        <>
+            <RichTextView
+                markdown={markdown}
+                renderReference={renderReference}
+                resolveFile={resolveFile}
+                variant="compact"
+            />
+            <CommentFiles files={files} resolveFile={resolveFile} />
+        </>
     )
+    const canDelete = (comment: CommentData) => canManage || comment.author_id === currentUserId
     const reactionsOf = (comment: CommentData): Reaction[] =>
         Object.entries(comment.reactions).map(([emoji, user_ids]) => ({
             emoji,
@@ -89,17 +111,13 @@ export const IssueActivity = memo(function IssueActivity({
                         name={nameOf(comment.author_id)}
                         time={timeAgo(comment.created_at)}
                         timeTitle={new Date(comment.created_at).toLocaleString()}
-                        body={body(comment.body)}
+                        body={body(comment)}
                         reactions={reactionsOf(comment)}
                         choices={REACTION_CHOICES}
                         onReact={(emoji) =>
                             onReact(comment.comment_id, emoji, !comment.reactions[emoji]?.includes(currentUserId))
                         }
-                        onDelete={
-                            canManage || comment.author_id === currentUserId
-                                ? () => setDeletingId(comment.comment_id)
-                                : undefined
-                        }
+                        onDelete={canDelete(comment) ? () => setDeletingId(comment.comment_id) : undefined}
                     >
                         {entry.replies.map((reply) => (
                             <CommentReply
@@ -108,13 +126,32 @@ export const IssueActivity = memo(function IssueActivity({
                                 name={nameOf(reply.author_id)}
                                 time={timeAgo(reply.created_at)}
                                 timeTitle={new Date(reply.created_at).toLocaleString()}
-                                body={body(reply.body)}
+                                body={body(reply)}
+                                onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
                             />
                         ))}
+                        {replyingToId === comment.comment_id ? (
+                            <CommentBox
+                                onSubmit={(text) =>
+                                    onPost(text, [], comment.comment_id).then(() => setReplyingToId(undefined))
+                                }
+                                references={references}
+                                renderReference={renderReference}
+                            />
+                        ) : (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="mt-3 self-start text-fg-tertiary"
+                                onClick={() => setReplyingToId(comment.comment_id)}
+                            >
+                                Reply
+                            </Button>
+                        )}
                     </CommentCard>
                 )
             })}
-            <CommentBox onSubmit={onPost} references={references} renderReference={renderReference} />
+            <CommentBox onSubmit={onPost} upload={upload} references={references} renderReference={renderReference} />
             <ConfirmDialog
                 open={deletingId !== undefined}
                 onOpenChange={(open) => !open && setDeletingId(undefined)}

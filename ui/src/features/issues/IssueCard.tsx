@@ -66,7 +66,7 @@ export const IssueCard = memo(function IssueCard({
                     <LabelPills labels={labels} max={CARD_LABELS} />
                 )}
             </div>
-            {!hide?.includes("updated") && <span className="text-fg-secondary text-meta">Updated {updated} ago</span>}
+            {!hide?.includes("updated") && <span className="text-fg-secondary text-meta">Updated {updated}</span>}
         </div>
     )
 })

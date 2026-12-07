@@ -1,19 +1,28 @@
 import type { ChainedCommands } from "@tiptap/core"
 import {
     CalendarDays,
+    ChevronRight,
     Code2,
     Heading1,
     Heading2,
     Heading3,
+    Image,
+    Info,
     List,
     ListChecks,
     ListOrdered,
     Minus,
+    Music,
+    Paperclip,
     Quote,
+    Table,
     Type,
+    Video,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { uploadFiles } from "./media-node"
 import type { SuggestionItem } from "./suggestions"
+import type { UploadFile } from "./types"
 
 type SlashOption = {
     id: string
@@ -26,7 +35,16 @@ type SlashOption = {
 }
 
 const BASIC = "Basic blocks"
+const RICH = "Rich blocks"
 const INSERT = "Insert"
+const MEDIA = "Media"
+
+const MEDIA_OPTIONS = [
+    { id: "image", label: "Image", icon: <Image />, keywords: "picture photo", accept: "image/*" },
+    { id: "video", label: "Video", icon: <Video />, keywords: "movie clip", accept: "video/*" },
+    { id: "audio", label: "Audio", icon: <Music />, keywords: "sound music", accept: "audio/*" },
+    { id: "file", label: "File", icon: <Paperclip />, keywords: "attachment document", accept: "" },
+]
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" })
 
@@ -121,6 +139,31 @@ const SLASH_OPTIONS: readonly SlashOption[] = [
         apply: (chain) => chain.setHorizontalRule(),
     },
     {
+        id: "callout",
+        label: "Callout",
+        group: RICH,
+        icon: <Info />,
+        keywords: "note tip warning caution alert admonition",
+        apply: (chain) =>
+            chain.insertContent({ type: "callout", attrs: { kind: "note" }, content: [{ type: "paragraph" }] }),
+    },
+    {
+        id: "toggle",
+        label: "Collapsible",
+        group: RICH,
+        icon: <ChevronRight />,
+        keywords: "toggle details collapse",
+        apply: (chain) => chain.setDetails().updateAttributes("details", { open: true }),
+    },
+    {
+        id: "table",
+        label: "Table",
+        group: RICH,
+        icon: <Table />,
+        keywords: "grid rows columns",
+        apply: (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+    },
+    {
         id: "date",
         label: "Today’s date",
         group: INSERT,
@@ -132,12 +175,35 @@ const SLASH_OPTIONS: readonly SlashOption[] = [
 
 export const TURN_INTO_OPTIONS = SLASH_OPTIONS.filter((option) => option.group === BASIC && option.id !== "divider")
 
-export function slashItems(query: string): SuggestionItem[] {
-    const q = query.trim().toLowerCase()
-    return SLASH_OPTIONS.filter((option) =>
-        `${option.label} ${option.id} ${option.keywords}`.toLowerCase().includes(q),
-    ).map(({ apply, ...option }) => ({
-        ...option,
-        run: (editor, range) => apply(editor.chain().focus().deleteRange(range)).run(),
-    }))
+function pickFiles(accept: string, onPick: (files: File[]) => void) {
+    const input = document.createElement("input")
+    input.type = "file"
+    input.multiple = true
+    input.accept = accept
+    input.onchange = () => onPick(Array.from(input.files ?? []))
+    input.click()
+}
+
+function matches(query: string, option: { label: string; id: string; keywords: string }) {
+    return `${option.label} ${option.id} ${option.keywords}`.toLowerCase().includes(query.trim().toLowerCase())
+}
+
+export function slashItems(query: string, upload?: UploadFile): SuggestionItem[] {
+    const blocks: SuggestionItem[] = SLASH_OPTIONS.filter((option) => matches(query, option)).map(
+        ({ apply, ...option }) => ({
+            ...option,
+            run: (editor, range) => apply(editor.chain().focus().deleteRange(range)).run(),
+        }),
+    )
+    const media: SuggestionItem[] = upload
+        ? MEDIA_OPTIONS.filter((option) => matches(query, option)).map(({ accept, ...option }) => ({
+              ...option,
+              group: MEDIA,
+              run: (editor, range) => {
+                  editor.chain().focus().deleteRange(range).run()
+                  pickFiles(accept, (files) => files.length && uploadFiles(editor, files, upload))
+              },
+          }))
+        : []
+    return [...blocks, ...media]
 }

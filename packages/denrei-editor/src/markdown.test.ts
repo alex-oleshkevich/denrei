@@ -3,8 +3,10 @@ import { StarterKit } from "@tiptap/starter-kit"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
+import { mediaExtensions } from "./media-node"
 import { RichTextView } from "./RichTextView"
 import { referenceNode } from "./reference-node"
+import { callout, table, toggle } from "./rich-block-nodes"
 import { isTooNested } from "./syntax"
 import { HOSTILE_BODIES } from "./test/sample-data"
 
@@ -42,7 +44,16 @@ const REALISTIC_BODY = Array.from({ length: Math.ceil(REALISTIC_LENGTH / section
     section(index),
 ).join("\n")
 
-const markdown = new MarkdownManager({ extensions: [StarterKit, referenceNode({ current: [] })] })
+const markdown = new MarkdownManager({
+    extensions: [
+        StarterKit,
+        referenceNode({ current: [] }),
+        ...mediaExtensions({ current: {} }),
+        callout,
+        ...toggle,
+        ...table,
+    ],
+})
 
 test.each([
     ["brackets", "[".repeat(HOSTILE_LENGTH)],
@@ -58,6 +69,11 @@ test("a token parses into a reference and serializes back", () => {
     const doc = markdown.parse(body)
     expect(doc.content?.[0]?.content?.[1]).toMatchObject({ type: "reference", attrs: { kind: "person", id: "p1" } })
     expect(markdown.serialize(doc)).toBe(body)
+})
+
+test("a code fence keeps its language through a round trip", () => {
+    const body = "```rust\nfn main() {}\n```"
+    expect(markdown.serialize(markdown.parse(body))).toBe(body)
 })
 
 test("the view renders hostile markdown without unsafe links, images or raw HTML", () => {
@@ -111,4 +127,95 @@ test("the view renders a loose task list with checkboxes and no brackets", () =>
 
     expect(html.match(/type="checkbox"/g)).toHaveLength(2)
     expect(html).not.toContain("[")
+})
+
+const FILE_ID = "0b5f3c1e-7a2d-4c88-9d41-2f6e8a1b3c4d"
+
+test("a file image parses into a media block and serializes back", () => {
+    const body = `Before\n\n![a.png](file:${FILE_ID})\n\nAfter`
+    const doc = markdown.parse(body)
+
+    expect(doc.content?.[1]).toMatchObject({ type: "media", attrs: { file_id: FILE_ID, name: "a.png" } })
+    expect(markdown.serialize(doc)).toBe(body)
+})
+
+test("an image with another source is not a media block", () => {
+    const doc = markdown.parse("![pixel](https://tracker.example/p.png)")
+
+    expect(JSON.stringify(doc)).not.toContain('"media"')
+})
+
+test("the view renders a file image as a media block", () => {
+    const html = renderToStaticMarkup(createElement(RichTextView, { markdown: `![a.png](file:${FILE_ID})` }))
+
+    expect(html).toContain('data-slot="media-block"')
+    expect(html).not.toMatch(/<img\b/)
+})
+
+const roundTrip = (body: string) => markdown.serialize(markdown.parse(body))
+
+test.each(["note", "tip", "warning", "caution"])(
+    "a %s callout keeps its kind and body through a round trip",
+    (kind) => {
+        const body = `Before\n\n> [!${kind.toUpperCase()}]\n> Mind the **gap**.\n>\n> - one\n> - two\n\nAfter`
+
+        expect(markdown.parse(body).content?.[1]).toMatchObject({ type: "callout", attrs: { kind } })
+        expect(roundTrip(body)).toBe(body)
+    },
+)
+
+test("a plain quote and an unknown alert stay quotes", () => {
+    expect(JSON.stringify(markdown.parse("> [!DANGER]\n> text"))).not.toContain('"callout"')
+    expect(roundTrip("> just a quote")).toBe("> just a quote")
+})
+
+test("a toggle keeps its summary and body through a round trip", () => {
+    const body = "<details>\n<summary>Why &lt;retry &amp; more</summary>\n\nFirst\n\n- a\n- b\n\n</details>"
+
+    expect(markdown.parse(body).content?.[0]).toMatchObject({ type: "details" })
+    expect(roundTrip(body)).toBe(body)
+})
+
+test("a toggle nested in a toggle keeps both through a round trip", () => {
+    const body =
+        "<details>\n<summary>Outer</summary>\n\n<details>\n<summary>Inner</summary>\n\ninside\n\n</details>\n\nafter\n\n</details>"
+
+    expect(roundTrip(body)).toBe(body)
+})
+
+test("the view renders callouts and toggles and still blocks other raw HTML", () => {
+    const body = [
+        "> [!WARNING]\n> Careful",
+        "<details>\n<summary>More</summary>\n\nhidden **body**\n\n</details>",
+        "<details onclick=alert(1)>\n<summary>x</summary>\n\n</details>",
+        "<details>\n<summary><b>x</b></summary>\n\nbody\n\n</details>",
+    ].join("\n\n")
+    const html = renderToStaticMarkup(createElement(RichTextView, { markdown: body }))
+
+    expect(html).toContain('data-slot="callout" data-kind="warning"')
+    expect(html).toMatch(/<summary><svg[^>]*>.*<\/svg>More<\/summary>/)
+    expect(html.match(/<details/g)).toHaveLength(1)
+    expect(html).toContain("&lt;details onclick=alert(1)&gt;")
+    expect(html).not.toMatch(/<b>/)
+})
+
+test("the view gives every code block a Copy button", () => {
+    const html = renderToStaticMarkup(createElement(RichTextView, { markdown: "```rust\nfn main() {}\n```" }))
+
+    expect(html).toContain('aria-label="Copy code"')
+})
+
+const TABLE = "| Name    | Count |\n| ------- | ----- |\n| retries | 2     |\n| ids     | 14    |"
+
+test("a table keeps its header and cells through a round trip", () => {
+    expect(markdown.parse(`Before\n\n${TABLE}`).content?.[1]).toMatchObject({ type: "table" })
+    expect(roundTrip(`Before\n\n${TABLE}\n\nAfter`)).toBe(`Before\n\n${TABLE}\n\nAfter`)
+})
+
+test("the view renders a table in a scrolling wrapper with a header row", () => {
+    const html = renderToStaticMarkup(createElement(RichTextView, { markdown: TABLE }))
+
+    expect(html).toMatch(/<section class="tableWrapper"[^>]*><table><thead>/)
+    expect(html.match(/<th[ >]/g)).toHaveLength(2)
+    expect(html.match(/<td/g)).toHaveLength(4)
 })

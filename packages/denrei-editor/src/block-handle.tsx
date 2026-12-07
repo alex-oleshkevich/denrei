@@ -1,4 +1,3 @@
-import { Button } from "@denrei/kit/components/ui/button"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -9,7 +8,7 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "@denrei/kit/components/ui/dropdown-menu"
-import type { Editor } from "@tiptap/core"
+import type { ChainedCommands, Editor } from "@tiptap/core"
 import { Fragment, type Node as ProseNode } from "@tiptap/pm/model"
 import { NodeSelection, TextSelection } from "@tiptap/pm/state"
 import { GripVertical } from "lucide-react"
@@ -24,8 +23,16 @@ const BLOCK_NAMES: Record<string, string> = {
     taskList: "Checklist",
     blockquote: "Quote",
     codeBlock: "Code",
+    table: "Table",
     horizontalRule: "Divider",
 }
+
+const TABLE_ACTIONS = [
+    { label: "Add row below", run: (chain: ChainedCommands) => chain.addRowAfter() },
+    { label: "Add column right", run: (chain: ChainedCommands) => chain.addColumnAfter() },
+    { label: "Delete row", run: (chain: ChainedCommands) => chain.deleteRow() },
+    { label: "Delete column", run: (chain: ChainedCommands) => chain.deleteColumn() },
+]
 
 type BlockHandleProps = { editor: Editor; container: RefObject<HTMLElement | null>; commit: () => void }
 
@@ -48,12 +55,13 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
     const [isOpen, setIsOpen] = useState(false)
     const hovered = useRef<Node | undefined>(undefined)
     const frame = useRef(0)
-    const trigger = useRef<HTMLButtonElement>(null)
+    const trigger = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
         const wrapper = container.current
         if (!wrapper) return
         const host = wrapper
+        const coarse = window.matchMedia("(pointer: coarse)")
 
         function measure() {
             frame.current = 0
@@ -80,7 +88,13 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
         }
 
         function onPointerMove(event: PointerEvent) {
-            if (!editor.isInitialized || !(event.target instanceof Node) || event.target === editor.view.dom) return
+            if (
+                coarse.matches ||
+                !editor.isInitialized ||
+                !(event.target instanceof Node) ||
+                event.target === editor.view.dom
+            )
+                return
             if (editor.view.dom.contains(event.target)) hovered.current = event.target
             schedule()
         }
@@ -111,13 +125,15 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
             wrapper.removeEventListener("pointerleave", onPointerLeave)
             wrapper.removeEventListener("keydown", onKeyDown)
             cancelAnimationFrame(frame.current)
+            frame.current = 0
         }
     }, [editor, container, isOpen])
 
     if (!placement) return null
 
     const { doc } = editor.state
-    const node = doc.nodeAt(placement.pos)
+    const isTopLevel = placement.pos <= doc.content.size && doc.resolve(placement.pos).depth === 0
+    const node = isTopLevel ? doc.nodeAt(placement.pos) : null
     if (!node) return null
     const { pos } = placement
     const end = pos + node.nodeSize
@@ -125,7 +141,7 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
     const next = doc.nodeAt(end)
     const name = BLOCK_NAMES[node.type.name] ?? "Block"
 
-    function onDragStart(event: DragEvent<HTMLButtonElement>) {
+    function onDragStart(event: DragEvent<HTMLDivElement>) {
         const { view } = editor
         view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
         view.dragging = { slice: view.state.selection.content(), move: true }
@@ -138,18 +154,20 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
     return (
         <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
             <DropdownMenuTrigger
+                nativeButton={false}
                 render={
-                    <Button
+                    // biome-ignore lint/a11y/useSemanticElements: Firefox can't start a native drag from a <button>
+                    <div
                         ref={trigger}
-                        variant="ghost"
-                        size="icon-sm"
+                        role="button"
+                        tabIndex={0}
                         draggable
                         aria-label={`${name} actions`}
                         onDragStart={onDragStart}
                         onDragEnd={() => {
                             editor.view.dragging = null
                         }}
-                        className="absolute -left-6 size-5 cursor-grab text-fg-tertiary opacity-0 hover:bg-band hover:text-fg-primary focus-visible:opacity-100 aria-expanded:opacity-100 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 pointer-coarse:opacity-100"
+                        className="absolute -left-6 grid size-5 cursor-grab place-items-center rounded-md text-fg-tertiary opacity-0 outline-none hover:bg-band hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 aria-expanded:opacity-100 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 pointer-coarse:left-0 pointer-coarse:opacity-100"
                         style={{ top: placement.top }}
                     />
                 }
@@ -181,6 +199,22 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
                             ))}
                         </DropdownMenuSubContent>
                     </DropdownMenuSub>
+                    {node.type.name === "table" &&
+                        TABLE_ACTIONS.map((action) => (
+                            <DropdownMenuItem
+                                key={action.label}
+                                onClick={() => {
+                                    const { from } = editor.state.selection
+                                    const isInside = from > pos && from < end
+                                    const chain = editor.chain().focus()
+                                    if (!isInside) chain.setTextSelection(pos + 3)
+                                    action.run(chain).run()
+                                    commit()
+                                }}
+                            >
+                                {action.label}
+                            </DropdownMenuItem>
+                        ))}
                     <DropdownMenuItem
                         onClick={() => {
                             editor.view.dispatch(editor.state.tr.insert(end, node))

@@ -6,9 +6,9 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
-use app::actions::files::sweep_files;
+use app::actions::files::{delete_orphan_reference, sweep_files};
 use app::actions::references::REFERENCES_PER_ISSUE;
-use app::models::{File, User};
+use app::models::{File, Reference, User};
 use http::{a_file_row, a_project, a_workspace_with_member, an_issue, fake_default_disk, issue_url};
 use laravel::db;
 use laravel::str::Uuid;
@@ -740,4 +740,74 @@ async fn the_database_refuses_rows_that_break_the_rules(app: Application) {
         let error = result.expect_err("a refused row");
         assert!(format!("{error:#}").contains(constraint), "{error:#}");
     }
+}
+
+// GIVEN a file whose only reference was removed from its issue
+// WHEN its uploader deletes the file
+// THEN the reply is 204 and the orphan reference row is gone with the file
+#[laravel::test]
+async fn an_orphan_reference_does_not_block_deleting_its_file(app: Application) {
+    let _disk = fake_default_disk();
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
+    let reference: Value = refer_to_file(&app, &issue, &member, &file)
+        .await
+        .assert_created()
+        .json();
+    app.delete(reference_url("acme", &issue, &reference))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+
+    app.delete(format!("/api/workspaces/acme/files/{}", file.id))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+
+    assert_eq!(reference_rows().await, 0);
+    assert!(File::find(file.id).await.expect("a query").is_none());
+}
+
+// GIVEN an orphan reference older than a day that the sweep already picked up
+// WHEN an issue is added to it before the sweep deletes it
+// THEN the reference and its file survive
+#[laravel::test]
+async fn a_reference_that_gained_a_target_survives_the_orphan_sweep(app: Application) {
+    let _disk = fake_default_disk();
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
+    let reference: Value = refer_to_file(&app, &issue, &member, &file)
+        .await
+        .assert_created()
+        .json();
+    app.delete(reference_url("acme", &issue, &reference))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+    app.travel(25.hours());
+    let stale = Reference::first_where(Reference::file_id.eq(file.id))
+        .await
+        .expect("a query")
+        .expect("a reference");
+    let (reference_id, issue_id) = (
+        stale.id,
+        Uuid::parse_str(issue["issue_id"].as_str().expect("an id")).expect("a uuid"),
+    );
+    db::query!(
+        "INSERT INTO reference_targets (reference_id, issue_id, created_at) VALUES ({reference_id}, {issue_id}, now())"
+    )
+    .statement()
+    .await
+    .expect("a target");
+
+    delete_orphan_reference(&stale, laravel::now().minus(1.days()).timestamp())
+        .await
+        .expect("a sweep step");
+
+    assert_eq!(reference_rows().await, 1);
+    assert!(reloaded(&file).await.deleted_at.is_none());
 }

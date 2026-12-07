@@ -7,6 +7,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { SheetClose, SheetTitle } from "@denrei/kit/components/ui/sheet"
 import { Link2, Maximize2, X } from "lucide-react"
 import { memo, useMemo } from "react"
+import { useFileTransfer } from "@/lib/uploads"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueData, StatusData } from "./issues-data"
@@ -40,6 +41,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     onExpand,
 }: IssuePeekBodyProps) {
     const { open, openChange } = useIssueProperties(true)
+    const { resolveFile } = useFileTransfer(workspace)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
     const status = statuses.find((candidate) => candidate.status_id === issue.status_id)
@@ -76,6 +78,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                     <RichTextView
                         markdown={issue.description}
                         renderReference={renderReference}
+                        resolveFile={resolveFile}
                         empty={<p className="text-fg-tertiary">No description</p>}
                     />
                 </div>

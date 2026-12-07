@@ -571,3 +571,21 @@ async fn deleting_a_comments_file_updates_the_comment(app: Application) {
     let listed = list(&app, comments_url("acme", &project, &issue), &member).await;
     assert!(listed[0]["files"].as_array().expect("files").is_empty());
 }
+
+// GIVEN a member on an issue
+// WHEN they post a comment whose body holds a NUL character
+// THEN the reply is 400 and no comment is stored
+#[laravel::test]
+async fn a_nul_character_in_a_request_is_a_bad_request(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+
+    app.post(comments_url("acme", &project, &issue))
+        .json(json!({ "body": "a\u{0}b" }))
+        .acting_as(&member)
+        .await
+        .assert_bad_request();
+
+    app.assert_database_count("comments", 0).await;
+}

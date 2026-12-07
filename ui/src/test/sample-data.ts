@@ -169,6 +169,7 @@ export const sampleComments: CommentData[] = [
         author_id: GRACE,
         body: `I can reproduce this on Safari 17. [[user:${ALAN}]] can you take a look?`,
         reactions: { "👍": [ALAN, sampleUser.user_id] },
+        files: [],
         created_at: "2026-02-02T09:00:00Z",
     },
     {
@@ -178,6 +179,7 @@ export const sampleComments: CommentData[] = [
         author_id: sampleUser.user_id,
         body: "Fixed in the **next** release.",
         reactions: {},
+        files: [],
         created_at: "2026-02-04T12:00:00Z",
     },
     {
@@ -187,6 +189,7 @@ export const sampleComments: CommentData[] = [
         author_id: ALAN,
         body: "Thanks, closing the loop.",
         reactions: {},
+        files: [],
         created_at: "2026-02-04T13:00:00Z",
     },
 ]

@@ -1,4 +1,5 @@
 use laravel::http::{Next, Request, Response, middleware};
+use serde_json::Value;
 
 const HASHED_ASSET_PREFIX: &str = "/vendor/app/assets/";
 
@@ -25,6 +26,34 @@ pub async fn immutable_hashed_assets(request: Request, next: Next) -> Response {
         response.with_header("cache-control", "public, max-age=31536000, immutable")
     } else {
         response
+    }
+}
+
+/// Postgres rejects 0x00 in text, which would surface as a 500.
+#[middleware]
+pub async fn reject_nul_bytes(mut request: Request, next: Next) -> laravel::Result<Response> {
+    let is_json = request
+        .header("content-type")
+        .is_some_and(|content_type| content_type.starts_with("application/json"));
+    if is_json {
+        request.load_input().await?;
+    }
+
+    if is_json && contains_nul(&request.json::<Value>()?) {
+        return Err(laravel::abort_with(400, "Bad request."));
+    }
+
+    Ok(next.run(request).await)
+}
+
+fn contains_nul(value: &Value) -> bool {
+    match value {
+        Value::String(text) => text.contains('\0'),
+        Value::Array(items) => items.iter().any(contains_nul),
+        Value::Object(fields) => fields
+            .iter()
+            .any(|(key, field)| key.contains('\0') || contains_nul(field)),
+        _ => false,
     }
 }
 

@@ -4,7 +4,7 @@ import { Plus } from "lucide-react"
 import { expect, fn } from "storybook/test"
 import { sampleLabels } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
-import { IssueRow } from "./IssueRow"
+import { IssueRow, RowTitleLink } from "./IssueRow"
 
 const ada = { name: "Ada Lovelace", hue: "indigo" } as const
 
@@ -118,5 +118,16 @@ export const WithPickerTriggers = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("button", { name: /Priority: High/ })).toBeVisible()
         await expect(canvas.getByRole("button", { name: /Assignee: Ada Lovelace/ })).toBeVisible()
+    },
+})
+
+export const TitleLink = meta.story({
+    render: () => (
+        <RowTitleLink link={<a href="#issue" />} className="line-clamp-2">
+            Refunds fail when the card was replaced
+        </RowTitleLink>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("link", { name: "Refunds fail when the card was replaced" })).toBeVisible()
     },
 })

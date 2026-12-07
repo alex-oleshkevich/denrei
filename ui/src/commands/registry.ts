@@ -1,15 +1,16 @@
 import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
-import { Keyboard, LogOut, type LucideIcon, Moon, Plus, Search, Settings, UserPlus, Users } from "lucide-react"
+import { Copy, Keyboard, LogOut, type LucideIcon, Moon, Plus, Search, Settings, UserPlus, Users } from "lucide-react"
 import { openOverlay, toggleOverlay } from "./overlay-store"
 
 export type CommandSection = "Navigation" | "General" | "Members"
-export type CommandScope = "global" | "members" | "projects" | "issues"
+export type CommandScope = "global" | "members" | "projects" | "issues" | "issue"
 
 export type CommandContext = {
     members?: { invite(): void }
     projects?: { create(): void }
     issues?: { create(): void }
+    issue?: { markDuplicate(): void }
 }
 
 export type CommandEnv = {
@@ -116,6 +117,14 @@ export const commands: readonly Command[] = [
         hotkey: "C",
         scope: "issues",
         run: ({ issues }) => issues.create(),
+    },
+    {
+        id: "mark-duplicate",
+        title: "Mark as duplicate…",
+        section: "General",
+        icon: Copy,
+        scope: "issue",
+        run: ({ issue }) => issue.markDuplicate(),
     },
     {
         id: "new-project",

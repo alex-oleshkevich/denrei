@@ -12,6 +12,12 @@ export type ReferenceSource = {
     autolink?: { pattern: RegExp; accept: (text: string) => Reference | undefined }
 }
 
+export type ResolvedFile = { url: string; mime: string; name: string; size: number }
+
+export type UploadFile = (file: File) => Promise<{ file_id: string }>
+
+export type ResolveFile = (file_id: string) => Promise<ResolvedFile | undefined>
+
 export type RenderReference = (reference: Reference) => ReactNode
 
 export type DocumentEditorProps = {
@@ -19,6 +25,8 @@ export type DocumentEditorProps = {
     onCommit?: (markdown: string) => void
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
+    upload?: UploadFile
+    resolveFile?: ResolveFile
     editable?: boolean
     handles?: boolean
     placeholder?: string

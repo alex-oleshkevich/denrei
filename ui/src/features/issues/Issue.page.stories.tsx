@@ -1,6 +1,7 @@
 import type { StoryContext } from "@storybook/react-vite"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { delay, HttpResponse, http, ws } from "msw"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import { ShellDrawerProvider } from "@/layouts/shell-drawer"
 import { Route } from "@/routes/$workspace/issue.$key"
@@ -43,6 +44,11 @@ const issueAt = (slug: string, key: string) => () => (
         }}
     />
 )
+
+function WithQueryClient({ children }: { children: ReactNode }) {
+    const [queryClient] = useState(() => new QueryClient())
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+}
 
 const onPatch = fn()
 
@@ -755,18 +761,20 @@ export const NewKeyAfterAKeyChangeWorks = meta.story({
 function KeySwitcher() {
     const [key, setKey] = useState("MOB-999")
     return (
-        <ShellDrawerProvider drawer={null}>
-            <button type="button" onClick={() => setKey("MOB-500")}>
-                Go to MOB-500
-            </button>
-            <div className="flex h-svh">
-                <IssuePage
-                    workspace="issue-switch"
-                    issueKey={key}
-                    viewer={{ user_id: sampleUser.user_id, role: "owner" }}
-                />
-            </div>
-        </ShellDrawerProvider>
+        <WithQueryClient>
+            <ShellDrawerProvider drawer={null}>
+                <button type="button" onClick={() => setKey("MOB-500")}>
+                    Go to MOB-500
+                </button>
+                <div className="flex h-svh">
+                    <IssuePage
+                        workspace="issue-switch"
+                        issueKey={key}
+                        viewer={{ user_id: sampleUser.user_id, role: "owner" }}
+                    />
+                </div>
+            </ShellDrawerProvider>
+        </WithQueryClient>
     )
 }
 
@@ -828,15 +836,17 @@ export const Dark = meta.story({ render: issueAt("issue-dark", "MOB-12"), global
 
 export const WithoutTheShell = meta.story({
     render: () => (
-        <ShellDrawerProvider drawer={null}>
-            <div className="flex h-svh">
-                <IssuePage
-                    workspace="issue-bare"
-                    issueKey="MOB-12"
-                    viewer={{ user_id: sampleUser.user_id, role: "owner" }}
-                />
-            </div>
-        </ShellDrawerProvider>
+        <WithQueryClient>
+            <ShellDrawerProvider drawer={null}>
+                <div className="flex h-svh">
+                    <IssuePage
+                        workspace="issue-bare"
+                        issueKey="MOB-12"
+                        viewer={{ user_id: sampleUser.user_id, role: "owner" }}
+                    />
+                </div>
+            </ShellDrawerProvider>
+        </WithQueryClient>
     ),
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("textbox", { name: "Issue title" })).toBeVisible()
@@ -894,5 +904,85 @@ export const PostFailureKeepsText = meta.story({
         const editor = await typeComment(context)
         await expect(await screen.findByText("The server broke")).toBeVisible()
         await expect(editor).toHaveTextContent("Ping")
+    },
+})
+
+const postedBodies = fn()
+
+// GIVEN a thread
+// WHEN a reply is sent
+// THEN the request carries the parent id and the reply shows in the thread
+export const PostsReply = meta.story({
+    render: issueAt("issue-reply", "MOB-12"),
+    beforeEach({ msw }) {
+        postedBodies.mockClear()
+        msw.use(
+            http.get(feedPath, () => HttpResponse.json(sampleComments)),
+            http.post(feedPath, async ({ request }) => {
+                const posted = (await request.json()) as { body: string; parent_id: string }
+                postedBodies(posted)
+                return HttpResponse.json(
+                    { ...sampleComments[2], comment_id: "reply-new", body: posted.body, parent_id: posted.parent_id },
+                    { status: 201 },
+                )
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const feed = await canvas.findByRole("region", { name: "Activity" })
+        await userEvent.click((await within(feed).findAllByRole("button", { name: "Reply" }))[0] as HTMLElement)
+        await userEvent.type(
+            (await within(feed).findAllByRole("textbox", { name: "Comment" }))[0] as HTMLElement,
+            "On it",
+        )
+        await userEvent.click((await within(feed).findAllByRole("button", { name: "Send" }))[0] as HTMLElement)
+        await within(feed).findByText("On it")
+        await expect(postedBodies).toHaveBeenCalledWith({
+            body: "On it",
+            parent_id: sampleComments[0]?.comment_id,
+            file_ids: [],
+        })
+    },
+})
+
+// GIVEN a picked file
+// WHEN the comment is sent
+// THEN the request carries its file id
+export const PostsFileIds = meta.story({
+    render: issueAt("issue-files", "MOB-12"),
+    beforeEach({ msw }) {
+        postedBodies.mockClear()
+        msw.use(
+            http.post("/api/workspaces/:slug/uploads", () =>
+                HttpResponse.json({
+                    path: "p/shot.png",
+                    upload: { url: "https://files.test/put", method: "PUT", headers: {} },
+                }),
+            ),
+            http.put("https://files.test/put", () => new HttpResponse(null, { status: 200 })),
+            http.post("/api/workspaces/:slug/files", () =>
+                HttpResponse.json({ file_id: "file-1", name: "shot.png", mime: "image/png", size: 1 }, { status: 201 }),
+            ),
+            http.post(feedPath, async ({ request }) => {
+                const posted = (await request.json()) as { body: string }
+                postedBodies(posted)
+                return HttpResponse.json({ ...sampleComments[1], body: posted.body }, { status: 201 })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, canvasElement, userEvent } = context
+        await canvas.findByRole("button", { name: "Attach files" })
+        const input = canvasElement.querySelector<HTMLInputElement>("input[type=file]")
+        await userEvent.upload(input as HTMLInputElement, new File(["x"], "shot.png", { type: "image/png" }))
+        await canvas.findByRole("button", { name: "Remove shot.png" })
+        await userEvent.type(await canvas.findByRole("textbox", { name: "Comment" }), "See attached")
+        const send = canvas.getByRole("button", { name: "Send" })
+        await waitFor(() => expect(send).toBeEnabled())
+        await userEvent.click(send)
+        await waitFor(() => expect(postedBodies).toHaveBeenCalledWith({ body: "See attached", file_ids: ["file-1"] }))
     },
 })

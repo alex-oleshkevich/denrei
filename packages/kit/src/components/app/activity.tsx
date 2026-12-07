@@ -75,12 +75,25 @@ export function ReactionBar({ reactions, onToggle }: ReactionBarProps) {
     )
 }
 
-export type CommentReplyProps = Omit<CommentHeaderProps, "actions"> & { body: ReactNode }
+export type CommentReplyProps = Omit<CommentHeaderProps, "actions"> & {
+    body: ReactNode
+    /** Undefined when the viewer may not delete the reply. */
+    onDelete?: () => void
+}
 
-export function CommentReply({ body, ...header }: CommentReplyProps) {
+export function CommentReply({ body, onDelete, ...header }: CommentReplyProps) {
+    const actions = onDelete && (
+        <div className="-my-1 opacity-0 group-focus-within/reply:opacity-100 group-hover/reply:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+            <RowMenu
+                label="Reply actions"
+                getActions={() => [{ id: "delete", label: "Delete reply", destructive: true, onSelect: onDelete }]}
+            />
+        </div>
+    )
+
     return (
-        <div className="mt-6 border-line-secondary border-t pt-4">
-            <CommentHeader {...header} />
+        <div className="group/reply mt-6 border-line-secondary border-t pt-4">
+            <CommentHeader {...header} actions={actions} />
             <div className="mt-2 text-fg-primary wrap-anywhere">{body}</div>
         </div>
     )

@@ -8,6 +8,7 @@ import { Person, type PersonData } from "./people"
 const ada: PersonData = { name: "Ada Lovelace", hue: "indigo" }
 const grace: PersonData = { name: "Grace Hopper", hue: "indigo" }
 
+const replyDelete = fn()
 const choices = ["👍", "❤️", "🎉", "👀"]
 
 const othersThumbsUp: Reaction[] = [{ emoji: "👍", names: "Grace, Alan", mine: false }]
@@ -125,6 +126,24 @@ export const DeleteComment = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Comment actions" }))
         await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete comment" }))
         await expect(args.onDelete).toHaveBeenCalled()
+    },
+})
+
+export const DeleteReply = meta.story({
+    args: {
+        children: (
+            <CommentReply
+                name="Grace Hopper"
+                time="4m"
+                body={<p>Good, then the fix goes into the lock.</p>}
+                onDelete={replyDelete}
+            />
+        ),
+    },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Reply actions" }))
+        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete reply" }))
+        await expect(replyDelete).toHaveBeenCalled()
     },
 })
 

@@ -20,7 +20,11 @@ export function DocumentEditor(props: DocumentEditorProps) {
     return lazyEditor(
         props,
         <div className="min-w-0" style={{ minHeight: props.minHeight }}>
-            <RichTextView markdown={props.value} renderReference={props.renderReference} />
+            <RichTextView
+                markdown={props.value}
+                renderReference={props.renderReference}
+                resolveFile={props.resolveFile}
+            />
         </div>,
     )
 }

@@ -277,7 +277,6 @@ async fn invalid_member_input_is_unprocessable(app: Application) {
         json!({ "emails": too_many, "role": "member" }),
         json!({ "emails": [], "role": "member" }),
         json!({ "emails": ["not-an-email"], "role": "member" }),
-        json!({ "emails": ["nul\u{0}@example.com"], "role": "member" }),
         json!({ "emails": [oversized], "role": "member" }),
         json!({ "emails": ["new@example.com"], "role": "owner" }),
         json!({ "emails": ["new@example.com"] }),

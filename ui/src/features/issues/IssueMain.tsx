@@ -1,4 +1,10 @@
-import { DocumentEditor, type ReferenceSource, type RenderReference } from "@denrei/editor"
+import {
+    DocumentEditor,
+    type ReferenceSource,
+    type RenderReference,
+    type ResolveFile,
+    type UploadFile,
+} from "@denrei/editor"
 import { memo, type ReactNode, useEffect, useRef } from "react"
 import type { IssueData } from "./issues-data"
 import type { IssueChangeHandler } from "./use-issue-properties"
@@ -9,6 +15,8 @@ export type IssueMainProps = {
     error?: string
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
+    upload?: UploadFile
+    resolveFile?: ResolveFile
     children?: ReactNode
 }
 
@@ -30,6 +38,8 @@ export const IssueMain = memo(function IssueMain({
     error,
     references,
     renderReference,
+    upload,
+    resolveFile,
     children,
 }: IssueMainProps) {
     const titleField = useSavedText(issue.title)
@@ -58,6 +68,8 @@ export const IssueMain = memo(function IssueMain({
                     onCommit={(description) => description !== issue.description && onChange({ description })}
                     references={references}
                     renderReference={renderReference}
+                    upload={upload}
+                    resolveFile={resolveFile}
                     aria-label="Description"
                     placeholder="Add description…"
                 />

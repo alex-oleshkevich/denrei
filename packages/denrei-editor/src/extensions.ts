@@ -4,13 +4,16 @@ import { Placeholder } from "@tiptap/extensions"
 import { Markdown } from "@tiptap/markdown"
 import { StarterKit } from "@tiptap/starter-kit"
 import type { RefObject } from "react"
+import { CodeHighlight } from "./code-highlight"
+import { type MediaFiles, mediaExtensions } from "./media-node"
 import { referenceNode } from "./reference-node"
+import { callout, codeBlock, table, toggle } from "./rich-block-nodes"
 import { slashItems } from "./slash-items"
 import { suggestion } from "./suggestions"
 import { SAFE_LINK } from "./syntax"
 import type { ReferenceSource } from "./types"
 
-const SlashMenu = Extension.create({
+const SlashMenu = Extension.create<{ files: RefObject<MediaFiles> }>({
     name: "slashMenu",
     addProseMirrorPlugins() {
         return [
@@ -18,17 +21,22 @@ const SlashMenu = Extension.create({
                 char: "/",
                 label: "Insert block",
                 empty: "No matches",
-                items: slashItems,
+                items: (query) => slashItems(query, this.options.files.current.upload),
             }),
         ]
     },
 })
 
-export function documentExtensions(placeholder: string, references: RefObject<readonly ReferenceSource[]>) {
+export function documentExtensions(
+    placeholder: string,
+    references: RefObject<readonly ReferenceSource[]>,
+    files: RefObject<MediaFiles>,
+) {
     return [
         StarterKit.configure({
             heading: { levels: [1, 2, 3] },
             underline: false,
+            codeBlock: false,
             trailingNode: false,
             link: { openOnClick: false, isAllowedUri: (url) => SAFE_LINK.test(url) },
         }),
@@ -36,7 +44,13 @@ export function documentExtensions(placeholder: string, references: RefObject<re
         TaskItem.configure({ nested: false }),
         Placeholder.configure({ placeholder }),
         Markdown,
-        SlashMenu,
+        SlashMenu.configure({ files }),
+        ...mediaExtensions(files),
+        codeBlock,
+        callout,
+        ...table,
+        ...toggle,
+        CodeHighlight,
         referenceNode(references),
     ]
 }

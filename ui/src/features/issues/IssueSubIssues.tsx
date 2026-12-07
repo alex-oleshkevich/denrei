@@ -3,7 +3,7 @@ import { List } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Link } from "@tanstack/react-router"
-import { CornerDownRight, Plus } from "lucide-react"
+import { CornerDownRight, Paperclip, Plus } from "lucide-react"
 import { memo, useCallback, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { IssueRow, type WrapProperty } from "./IssueRow"
@@ -24,6 +24,7 @@ export type IssueSubIssuesProps = {
     assignable: readonly PersonOption[]
     onChange: (issueId: string, change: IssueChange) => void
     onCreate: (title: string) => void
+    onAttach: () => void
 }
 
 type SubIssueRowProps = {
@@ -138,6 +139,14 @@ function SubIssueAdd({ onSubmit, onClose }: SubIssueAddProps) {
     )
 }
 
+function AttachButton({ onAttach }: Pick<IssueSubIssuesProps, "onAttach">) {
+    return (
+        <Button variant="ghost" size="icon-sm" aria-label="Add reference" onClick={onAttach}>
+            <Paperclip />
+        </Button>
+    )
+}
+
 export const IssueSubIssues = memo(function IssueSubIssues({
     workspace,
     projectKey,
@@ -147,6 +156,7 @@ export const IssueSubIssues = memo(function IssueSubIssues({
     assignable,
     onChange,
     onCreate,
+    onAttach,
 }: IssueSubIssuesProps) {
     const [isAdding, setAdding] = useState(false)
     const addButton = useRef<HTMLButtonElement>(null)
@@ -158,15 +168,12 @@ export const IssueSubIssues = memo(function IssueSubIssues({
 
     if (!subIssues.length && !isAdding)
         return (
-            <Button
-                ref={addButton}
-                variant="ghost"
-                size="sm"
-                className="mt-6 self-start"
-                onClick={() => setAdding(true)}
-            >
-                <Plus /> Add sub-issues
-            </Button>
+            <div className="mt-6 flex items-center gap-1 self-start">
+                <Button ref={addButton} variant="ghost" size="sm" onClick={() => setAdding(true)}>
+                    <Plus /> Add sub-issues
+                </Button>
+                <AttachButton onAttach={onAttach} />
+            </div>
         )
 
     const closedCount = subIssues.filter((issue) => {
@@ -182,15 +189,18 @@ export const IssueSubIssues = memo(function IssueSubIssues({
                 forceOpen={isAdding}
                 progress={subIssues.length ? { value: closedCount, max: subIssues.length } : undefined}
                 actions={
-                    <Button
-                        ref={addButton}
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Add sub-issues"
-                        onClick={() => setAdding(true)}
-                    >
-                        <Plus />
-                    </Button>
+                    <>
+                        <AttachButton onAttach={onAttach} />
+                        <Button
+                            ref={addButton}
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Add sub-issues"
+                            onClick={() => setAdding(true)}
+                        >
+                            <Plus />
+                        </Button>
+                    </>
                 }
             >
                 <List aria-label="Sub-issues">

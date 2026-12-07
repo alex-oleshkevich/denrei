@@ -8,7 +8,7 @@ import { IssueList } from "./IssueList"
 import { IssuePeek } from "./IssuePeek"
 import { issueKey } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
-import { type IssueChange, useProjectIssues } from "./issues-data"
+import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
 import type { IssueViewSearch } from "./view-search"
 
@@ -26,12 +26,16 @@ export function ProjectIssues({ workspace, project, search }: ProjectIssuesProps
             updateIssue(issueId, change).catch((caught) =>
                 toast.add({
                     title: caught instanceof Error ? caught.message : "Could not save the change",
-                    type: "error", timeout: 0, title: "x",
+                    type: "error",
                 }),
             )
         },
         [updateIssue],
     )
+
+    const openIssue = (issue: IssueData) =>
+        navigate({ to: "/$workspace/issue/$key", params: { workspace, key: issueKey(project, issue) } })
+    const peekIssue = (issue: IssueData) => setPeekedId(issue.issue_id)
 
     return (
         <>
@@ -47,6 +51,8 @@ export function ProjectIssues({ workspace, project, search }: ProjectIssuesProps
                     isLoading={isLoading}
                     error={error?.message}
                     onChange={onChange}
+                    onOpen={openIssue}
+                    onPeek={peekIssue}
                 />
             ) : (
                 <IssueList
@@ -61,10 +67,8 @@ export function ProjectIssues({ workspace, project, search }: ProjectIssuesProps
                     isLoading={isLoading}
                     error={error?.message}
                     onChange={onChange}
-                    onOpen={(issue) =>
-                        navigate({ to: "/$workspace/issue/$key", params: { workspace, key: issueKey(project, issue) } })
-                    }
-                    onPeek={(issue) => setPeekedId(issue.issue_id)}
+                    onOpen={openIssue}
+                    onPeek={peekIssue}
                     onCreate={(statusId) => openOverlay("createIssue", { statusId })}
                 />
             )}

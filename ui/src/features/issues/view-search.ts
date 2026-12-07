@@ -1,5 +1,5 @@
 export const LAYOUTS = ["list", "board"] as const
-export const GROUP_BY = ["status", "assignee", "priority", "none"] as const
+export const GROUP_BY = ["status", "assignee", "priority", "label", "none"] as const
 export const ORDER_BY = ["priority", "updated", "created"] as const
 export const DISPLAY_PROPERTIES = ["labels", "updated"] as const
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { sampleIssues, sampleStatuses } from "@/test/sample-data"
-import { groupIssues, UNASSIGNED } from "./issue-groups"
+import { groupIssues, NO_LABEL, UNASSIGNED } from "./issue-groups"
 import type { IssueData } from "./issues-data"
 
 const assigneeIds = [...new Set(sampleIssues.flatMap((issue) => (issue.assignee_id ? [issue.assignee_id] : [])))]
@@ -40,5 +40,19 @@ describe("groupIssues", () => {
     it("hides completed issues", () => {
         const groups = groupIssues(sampleIssues, sampleStatuses, assigneeIds, { completed: false })
         expect(groups.map((group) => group.group_id)).not.toContain(sampleStatuses[3]?.status_id)
+    })
+
+    it("lists a multi-label issue in each label group and an unlabeled one under no label", () => {
+        const [first, second] = sampleIssues as IssueData[]
+        const issues = [
+            { ...first, label_ids: ["a", "b"] },
+            { ...second, label_ids: [] },
+        ] as IssueData[]
+        const groups = groupIssues(issues, sampleStatuses, [], { groupBy: "label", labelIds: ["a", "b"] })
+        expect(groups.map((group) => [group.group_id, group.issues.length])).toEqual([
+            ["a", 1],
+            ["b", 1],
+            [NO_LABEL, 1],
+        ])
     })
 })

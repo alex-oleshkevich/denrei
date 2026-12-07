@@ -22,6 +22,7 @@ const people = sampleMembers.map((member) => ({
 }))
 const graceComment = sampleComments[0] as CommentData
 const ownComment = sampleComments[1] as CommentData
+const reply = sampleComments[2] as CommentData
 const alan = people[2]?.id ?? ""
 
 const meta = preview.meta({
@@ -38,6 +39,7 @@ const meta = preview.meta({
             <ReferenceChip label={people.find((person) => person.id === id)?.name ?? "Unknown"} person />
         ),
         canManage: true,
+        upload: fn(() => Promise.resolve({ file_id: "file" })),
         onPost: fn(() => Promise.resolve()),
         onDelete: fn(),
         onReact: fn(),
@@ -140,6 +142,53 @@ export const OnlyAuthorDeletes = meta.story({
     args: { canManage: false },
     play: async ({ canvas }) => {
         await expect(await canvas.findAllByRole("button", { name: "Comment actions" })).toHaveLength(1)
+        await expect(canvas.queryByRole("button", { name: "Reply actions" })).toBeNull()
+    },
+})
+
+export const DeleteReplyAsksFirst = meta.story({
+    play: async ({ args, canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Reply actions" }))
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Delete reply" }))
+        await userEvent.click(await screen.findByRole("button", { name: "Delete" }))
+        await expect(args.onDelete).toHaveBeenCalledWith(reply.comment_id)
+    },
+})
+
+// GIVEN a comment thread
+// WHEN a reply is typed and sent
+// THEN it posts with the parent id and no files, and the composer closes
+export const ReplyPostsWithParent = meta.story({
+    play: async ({ args, canvas, userEvent }) => {
+        await userEvent.click((await canvas.findAllByRole("button", { name: "Reply" }))[0] as HTMLElement)
+        const editors = await canvas.findAllByRole("textbox", { name: "Comment" })
+        await userEvent.type(editors[0] as HTMLElement, "On it")
+        await userEvent.click(canvas.getAllByRole("button", { name: "Send" })[0] as HTMLElement)
+        await waitFor(() => expect(args.onPost).toHaveBeenCalledWith("On it", [], graceComment.comment_id))
+        await waitFor(() => expect(canvas.getAllByRole("textbox", { name: "Comment" })).toHaveLength(1))
+    },
+})
+
+// GIVEN a comment with an image and a file
+// THEN the thumbnail and the file row show under the body
+export const WithAttachments = meta.story({
+    args: {
+        comments: [
+            {
+                ...graceComment,
+                files: [
+                    { file_id: "f1", name: "before.png", mime: "image/png", size: 1200 },
+                    { file_id: "f2", name: "trace.log", mime: "text/plain", size: 5400 },
+                ],
+            },
+        ],
+        activity: [],
+        resolveFile: (file_id: string) =>
+            Promise.resolve({ url: "https://example.com/before.png", name: file_id, mime: "image/png", size: 1 }),
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("link", { name: "Open before.png" })).toBeVisible()
+        await expect(canvas.getByText("trace.log")).toBeVisible()
     },
 })
 

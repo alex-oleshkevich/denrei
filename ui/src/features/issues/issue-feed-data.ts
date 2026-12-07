@@ -4,6 +4,8 @@ import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection } from "@/lib/live"
 
+export type CommentFile = { file_id: string; name: string; mime: string; size: number }
+
 export type CommentData = {
     comment_id: string
     issue_id: string
@@ -11,6 +13,7 @@ export type CommentData = {
     author_id: string
     body: string
     reactions: Record<string, string[]>
+    files: CommentFile[]
     created_at: string
 }
 
@@ -61,8 +64,10 @@ export function useIssueFeed(slug: string, project_id: string, issue_id: string)
         const path = issuePath(slug, project_id, issue_id)
         const { comments } = collections
         return {
-            post: async (body: string) =>
-                comments.utils.writeUpsert(await api<CommentData>("POST", `${path}/comments`, { body }, getToken)),
+            post: async (body: string, file_ids: string[], parent_id?: string) =>
+                comments.utils.writeUpsert(
+                    await api<CommentData>("POST", `${path}/comments`, { body, file_ids, parent_id }, getToken),
+                ),
             remove: async (comment_id: string) => {
                 await api<void>("DELETE", `${path}/comments/${comment_id}`, undefined, getToken)
                 comments.utils.writeDelete(comment_id)
