@@ -1,5 +1,4 @@
 use laravel::db::{self, Condition, col};
-use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::{Uuid, uuid};
@@ -124,6 +123,12 @@ fn is_referenced() -> Condition {
     db::exists(db::table("references").filter(col("references.file_id").eq(col("files.id"))))
 }
 
+fn is_named_by_another_issue() -> Condition {
+    db::exists(db::table("issues").filter(db::raw!(
+        "issues.workspace_id = files.workspace_id AND issues.deleted_at IS NULL AND issues.id IS DISTINCT FROM files.issue_id AND issues.description LIKE '%file:' || files.id::text || '%'"
+    )))
+}
+
 pub fn has_targets() -> Condition {
     db::exists(db::table("reference_targets").filter(col("reference_targets.reference_id").eq(col("references.id"))))
 }
@@ -149,46 +154,7 @@ fn is_claimable_by(workspace_id: Uuid, uploader_id: Uuid, file_ids: &[Uuid]) -> 
         & !is_referenced()
 }
 
-async fn copy_files_of_other_issues(workspace_id: Uuid, editor_id: Uuid, issue: &mut Issue) -> laravel::Result<()> {
-    let foreign = File::query()
-        .filter(
-            File::workspace_id.eq(workspace_id)
-                & File::id.is_in(body_file_ids(&issue.description))
-                & File::issue_id.is_not_null()
-                & !File::issue_id.eq(issue.id)
-                & File::comment_id.is_null()
-                & File::deleted_at.is_null(),
-        )
-        .get()
-        .await?;
-    for file in &foreign {
-        let path = new_file_path(workspace_id, path_extension(&file.path));
-        storage::disk(&file.disk)?.copy(&file.path, &path).await?;
-        let copy = create!(File {
-            workspace_id: workspace_id,
-            issue_id: Some(issue.id),
-            uploader_id: editor_id,
-            disk: file.disk.clone(),
-            path,
-            name: file.name.clone(),
-            mime: file.mime.clone(),
-            size: file.size,
-        })
-        .await?;
-        issue.description = issue.description.replace(&file.id.to_string(), &copy.id.to_string());
-    }
-    if !foreign.is_empty() {
-        update!(issue {
-            description: issue.description.clone()
-        })
-        .await?;
-    }
-
-    Ok(())
-}
-
-pub async fn claim_body_files(workspace_id: Uuid, editor_id: Uuid, issue: &mut Issue) -> laravel::Result<()> {
-    copy_files_of_other_issues(workspace_id, editor_id, issue).await?;
+pub async fn claim_body_files(workspace_id: Uuid, editor_id: Uuid, issue: &Issue) -> laravel::Result<()> {
     let file_ids = body_file_ids(&issue.description);
     let is_issues_own = File::workspace_id.eq(workspace_id)
         & File::id.is_in(&file_ids)
@@ -204,7 +170,11 @@ pub async fn claim_body_files(workspace_id: Uuid, editor_id: Uuid, issue: &mut I
         .await?;
     File::query()
         .filter(
-            File::issue_id.eq(issue.id) & File::id.is_not_in(&file_ids) & File::deleted_at.is_null() & !is_referenced(),
+            File::issue_id.eq(issue.id)
+                & File::id.is_not_in(&file_ids)
+                & File::deleted_at.is_null()
+                & !is_referenced()
+                & !is_named_by_another_issue(),
         )
         .update()
         .deleted_at(Some(laravel::now().timestamp()))
@@ -322,7 +292,8 @@ async fn mark_unclaimed_files() -> laravel::Result<()> {
                 & File::comment_id.is_null()
                 & File::deleted_at.is_null()
                 & File::created_at.lt(cutoff)
-                & !is_referenced(),
+                & !is_referenced()
+                & !is_named_by_another_issue(),
         )
         .update()
         .deleted_at(Some(laravel::now().timestamp()))

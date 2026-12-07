@@ -200,7 +200,7 @@ pub async fn store(
         }
 
         let number = take_issue_number(tx, project.id).await?;
-        let mut issue = create!(Issue {
+        let issue = create!(Issue {
             workspace_id: workspace.id,
             project_id: project.id,
             number,
@@ -214,7 +214,7 @@ pub async fn store(
             parent_id: input.parent_id,
         })
         .await?;
-        claim_body_files(workspace.id, user.id, &mut issue).await?;
+        claim_body_files(workspace.id, user.id, &issue).await?;
         let changes = [
             Change {
                 model: "issues",
@@ -300,7 +300,7 @@ pub async fn update(
         })
         .await?;
         if is_description_changed {
-            claim_body_files(workspace.id, user.id, &mut issue).await?;
+            claim_body_files(workspace.id, user.id, &issue).await?;
         }
         let mut changes = vec![Change {
             model: "issues",

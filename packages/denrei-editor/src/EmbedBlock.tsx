@@ -2,7 +2,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { ExternalLink, Trash2 } from "lucide-react"
 import { memo, useCallback, useState } from "react"
 import { parseEmbed } from "./embed"
-import { ToolButton, ToolbarFrame } from "./MediaToolbar"
+import { ToolButton, ToolbarFrame, ToolLink } from "./MediaToolbar"
 
 export type EmbedBlockProps = {
     url: string
@@ -59,12 +59,9 @@ export const EmbedBlock = memo(function EmbedBlock({ url, isFresh, onKeepLink, o
                 )}
             </div>
             <ToolbarFrame>
-                <ToolButton
-                    label={`Open on ${embed.provider}`}
-                    render={<a href={url} target="_blank" rel="noopener noreferrer" />}
-                >
+                <ToolLink label={`Open on ${embed.provider}`} href={url} target="_blank" rel="noopener noreferrer">
                     <ExternalLink />
-                </ToolButton>
+                </ToolLink>
                 {onRemove && (
                     <ToolButton label="Delete embed" onClick={onRemove}>
                         <Trash2 />

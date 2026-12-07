@@ -1,6 +1,6 @@
 # Plan: agent access (delegation, OAuth, device code, API keys, MCP)
 
-Status: reviewed. Idea approved by the user 2026-12-07; the schema below still needs approval (tasks 1.1, 2.1).
+Status: reviewed, not yet approved. On 2026-12-07 the user asked for a review by agy neon, the fixes, and an epic with tasks (no code). The final plan and the schema below still need the user's approval.
 
 ## Goal
 
@@ -8,9 +8,9 @@ A person's own AI agent (Claude Code, Codex, a script) can be delegated issues i
 MCP: read the issue, change its status, comment, create issues. Every agent write shows as the agent, "for"
 the person who connected it.
 
-## User decisions (2026-12-07)
+## User answers (2026-12-07)
 
-- The agent is a workspace member of kind `agent`. The OAuth consent screen and the device screen let the
+- Proposed (not yet approved): the agent is a workspace member of kind `agent`. The OAuth consent screen and the device screen let the
   person pick "Act as: you / an agent". (Chosen over Linear's agent-as-OAuth-app.)
 - **Any member** may connect a program as any agent of the workspace.
 - **Personal and agent API keys** exist beside OAuth and device code.

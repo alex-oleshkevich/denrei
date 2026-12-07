@@ -1,4 +1,4 @@
-import { Button } from "@denrei/kit/components/ui/button"
+import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
 import { cn } from "@denrei/kit/lib/utils"
 import type { ComponentProps, ReactNode } from "react"
@@ -10,15 +10,25 @@ export function ToolButton({ label, children, ...props }: ComponentProps<typeof 
         <Tooltip>
             <TooltipTrigger
                 render={
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={label}
-                        nativeButton={props.render === undefined}
-                        {...props}
-                    >
+                    <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
                         {children}
                     </Button>
+                }
+            />
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+    )
+}
+
+export function ToolLink({ label, children, ...props }: ComponentProps<"a"> & { label: string }) {
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <a className={buttonVariants({ variant: "ghost", size: "icon-sm" })} {...props}>
+                        {children}
+                        <span className="sr-only">{label}</span>
+                    </a>
                 }
             />
             <TooltipContent>{label}</TooltipContent>

@@ -3,7 +3,7 @@ import { safeUrl } from "@denrei/kit/lib/safe-url"
 import { cn } from "@denrei/kit/lib/utils"
 import { AlertCircle, Download, Expand, File, Loader2, Trash2 } from "lucide-react"
 import { memo, type ReactNode, useEffect, useState } from "react"
-import { ToolButton, ToolbarFrame } from "./MediaToolbar"
+import { ToolButton, ToolbarFrame, ToolLink } from "./MediaToolbar"
 import type { ResolvedFile, ResolveFile } from "./types"
 
 export type MediaState = "ready" | "pending" | "error"
@@ -96,9 +96,9 @@ const MediaToolbar = memo(function MediaToolbar({ file, onView, onDelete, isOver
                 </ToolButton>
             )}
             {url && (
-                <ToolButton label={`Download ${file.name}`} render={<a href={url} download={file.name} />}>
+                <ToolLink label={`Download ${file.name}`} href={url} download={file.name}>
                     <Download />
-                </ToolButton>
+                </ToolLink>
             )}
             {onDelete && (
                 <ToolButton label={`Delete ${file.name}`} onClick={onDelete}>

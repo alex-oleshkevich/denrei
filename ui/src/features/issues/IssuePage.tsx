@@ -339,8 +339,6 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                             workspace={workspace}
                             project_id={project.project_id}
                             issue_id={issue.issue_id}
-                            projectKey={project.key}
-                            issues={issues}
                             statuses={statuses}
                             duplicateOpen={isDuplicateOpen}
                             onDuplicateOpenChange={setDuplicateOpen}
