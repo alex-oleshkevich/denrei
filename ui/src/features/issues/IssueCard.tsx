@@ -1,0 +1,72 @@
+import { Person, type PersonData } from "@denrei/kit/components/app/people"
+import { type LabelData, LabelPills } from "@denrei/kit/components/app/pills"
+import { cn } from "@denrei/kit/lib/utils"
+import type { ComponentProps, ReactElement } from "react"
+import { memo } from "react"
+import { RowTitleLink } from "./IssueRow"
+import { PriorityIcon, StatusIcon, type StatusIconData } from "./issue-icons"
+import type { IssueViewSearch } from "./view-search"
+
+const CARD_LABELS = 2
+
+export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> & {
+    issueKey: string
+    title: string
+    status: StatusIconData | undefined
+    priority: number
+    assignee?: PersonData
+    labels?: readonly LabelData[]
+    hide?: IssueViewSearch["hide"]
+    updated: string
+    link?: ReactElement
+}
+
+export const IssueCard = memo(function IssueCard({
+    issueKey,
+    title,
+    status,
+    priority,
+    assignee,
+    labels,
+    hide,
+    updated,
+    link,
+    className,
+    ...props
+}: IssueCardProps) {
+    return (
+        <div
+            className={cn(
+                "relative flex flex-col gap-1.5 rounded-lg bg-tile px-3 py-2.5 shadow-card outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                className,
+            )}
+            {...props}
+        >
+            <div className="flex items-center">
+                <span className="tabular shrink-0 whitespace-nowrap text-fg-tertiary text-meta tracking-[-0.02em]">
+                    {issueKey}
+                </span>
+                <span className="ml-auto flex items-center">
+                    <Person person={assignee} />
+                </span>
+            </div>
+            <div className="flex gap-2">
+                <span className="mt-0.5 grid shrink-0 place-items-center self-start">
+                    <StatusIcon status={status} />
+                </span>
+                <RowTitleLink link={link} className="line-clamp-2 text-fg-primary text-ui">
+                    {title}
+                </RowTitleLink>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <span className="grid h-pill w-6 place-items-center rounded-md border border-line-secondary">
+                    <PriorityIcon priority={priority} />
+                </span>
+                {labels && labels.length > 0 && !hide?.includes("labels") && (
+                    <LabelPills labels={labels} max={CARD_LABELS} />
+                )}
+            </div>
+            {!hide?.includes("updated") && <span className="text-fg-secondary text-meta">Updated {updated} ago</span>}
+        </div>
+    )
+})

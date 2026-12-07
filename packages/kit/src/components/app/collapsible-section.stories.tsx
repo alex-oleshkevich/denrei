@@ -45,6 +45,16 @@ export const Closed = meta.story({
     },
 })
 
+export const ForceOpen = meta.story({
+    args: { forceOpen: true },
+    beforeEach: () => localStorage.setItem(storageKey, "0"),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Checklist" })).toHaveAttribute("aria-expanded", "true")
+        await expect(canvas.getByText("Refresh tokens rotate on every use")).toBeVisible()
+        await expect(localStorage.getItem(storageKey)).toBe("0")
+    },
+})
+
 export const ClosedDark = meta.story({ ...Closed.input, globals: { theme: "dark" } })
 
 export const WithProgress = meta.story({

@@ -9,7 +9,9 @@ import type { ProjectData } from "@/features/projects"
 import { IssuePeekBody } from "./IssuePeekBody"
 import { issueKey } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
+import { useReferenceChips } from "./issue-references"
 import { type IssueChange, useProjectIssues } from "./issues-data"
+import { useWorkspaceLabels } from "./labels-data"
 
 export type IssuePeekProps = {
     workspace: string
@@ -22,6 +24,8 @@ export function IssuePeek({ workspace, project, issueId, onClose }: IssuePeekPro
     const navigate = useNavigate()
     const { issues, statuses, isLoading, updateIssue } = useProjectIssues(workspace, project.project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
+    const labels = useWorkspaceLabels(workspace)
+    const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const issue = issues.find((candidate) => candidate.issue_id === issueId)
     const onChange = useCallback(
         (change: IssueChange) => {
@@ -51,7 +55,9 @@ export function IssuePeek({ workspace, project, issueId, onClose }: IssuePeekPro
                         statuses={statuses}
                         people={people}
                         assignable={assignable}
+                        labels={labels}
                         onChange={onChange}
+                        renderReference={renderLinkedReference}
                         onExpand={() => {
                             onClose()
                             navigate({

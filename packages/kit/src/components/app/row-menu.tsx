@@ -1,5 +1,5 @@
 import { Check, MoreHorizontal } from "lucide-react"
-import { memo, type ReactNode, useState } from "react"
+import { memo, type ReactNode, useRef, useState } from "react"
 import { Button } from "../ui/button"
 import {
     DropdownMenu,
@@ -24,12 +24,14 @@ export type RowMenuAction =
           disabled?: boolean
           /** Marks the current choice, e.g. a member's present role. */
           checked?: boolean
+          /** The action focuses a field of its own, so focus does not return to the "···" button. */
+          movesFocus?: boolean
           onSelect: () => void
       }
 
-type ActionItemsProps = { actions: readonly RowMenuAction[] }
+type ActionItemsProps = { actions: readonly RowMenuAction[]; onChoose: (movesFocus: boolean) => void }
 
-function ActionItems({ actions }: ActionItemsProps) {
+function ActionItems({ actions, onChoose }: ActionItemsProps) {
     return actions.map((action) => {
         if (action.type === "separator") return <DropdownMenuSeparator key={action.id} />
         if (action.type === "submenu") {
@@ -40,7 +42,7 @@ function ActionItems({ actions }: ActionItemsProps) {
                         <span className="truncate">{action.label}</span>
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="max-h-80">
-                        <ActionItems actions={action.items} />
+                        <ActionItems actions={action.items} onChoose={onChoose} />
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
             )
@@ -50,7 +52,10 @@ function ActionItems({ actions }: ActionItemsProps) {
                 key={action.id}
                 variant={action.destructive ? "destructive" : "default"}
                 disabled={action.disabled}
-                onClick={action.onSelect}
+                onClick={() => {
+                    onChoose(Boolean(action.movesFocus))
+                    action.onSelect()
+                }}
             >
                 {action.icon && <span className="grid size-4 place-items-center">{action.icon}</span>}
                 <span className="truncate">{action.label}</span>
@@ -70,9 +75,20 @@ export type RowMenuProps = {
 /** "···" menu at the end of a row. */
 export const RowMenu = memo(function RowMenu({ getActions, label = "More actions" }: RowMenuProps) {
     const [open, setOpen] = useState(false)
+    const actionMovedFocus = useRef(false)
+
+    const handle = {
+        openChange(next: boolean) {
+            if (next) actionMovedFocus.current = false
+            setOpen(next)
+        },
+        choose(movesFocus: boolean) {
+            actionMovedFocus.current = movesFocus
+        },
+    }
 
     return (
-        <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenu open={open} onOpenChange={handle.openChange}>
             <DropdownMenuTrigger
                 render={
                     <Button
@@ -87,8 +103,12 @@ export const RowMenu = memo(function RowMenu({ getActions, label = "More actions
                 <MoreHorizontal />
             </DropdownMenuTrigger>
             {open && (
-                <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-80">
-                    <ActionItems actions={getActions()} />
+                <DropdownMenuContent
+                    align="end"
+                    finalFocus={() => !actionMovedFocus.current}
+                    className="w-auto min-w-56 max-w-80"
+                >
+                    <ActionItems actions={getActions()} onChoose={handle.choose} />
                 </DropdownMenuContent>
             )}
         </DropdownMenu>

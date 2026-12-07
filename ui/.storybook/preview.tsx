@@ -9,7 +9,7 @@ import { type FunctionComponent, type ReactNode, useState } from "react"
 import addonPseudoStates from "storybook-addon-pseudo-states"
 import "../src/index.css"
 import { THEME_STORAGE_KEY, type ThemeMode, ThemeProvider } from "@denrei/kit/theme"
-import { sampleIssues, sampleMembers, sampleProjects, sampleStatuses } from "../src/test/sample-data"
+import { sampleIssues, sampleLabels, sampleMembers, sampleProjects, sampleStatuses } from "../src/test/sample-data"
 
 type StoryThemeProviderProps = { theme: { mode: ThemeMode }; children: ReactNode }
 
@@ -45,6 +45,9 @@ export default definePreview({
             http.get("/api/workspaces/:slug/projects", () => HttpResponse.json(sampleProjects)),
             http.get("/api/workspaces/:slug/projects/:projectId/issues", () => HttpResponse.json(sampleIssues)),
             http.get("/api/workspaces/:slug/projects/:projectId/statuses", () => HttpResponse.json(sampleStatuses)),
+            http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/comments", () => HttpResponse.json([])),
+            http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/activity", () => HttpResponse.json([])),
+            http.get("/api/workspaces/:slug/labels", () => HttpResponse.json(sampleLabels)),
             http.get("/api/workspaces/:slug/members", () =>
                 HttpResponse.json({ members: sampleMembers, invitations: [] }),
             ),

@@ -1,5 +1,5 @@
-import { Textarea } from "@denrei/kit/components/ui/textarea"
-import { memo, useEffect, useRef } from "react"
+import { DocumentEditor, type ReferenceSource, type RenderReference } from "@denrei/editor"
+import { memo, type ReactNode, useEffect, useRef } from "react"
 import type { IssueData } from "./issues-data"
 import type { IssueChangeHandler } from "./use-issue-properties"
 
@@ -7,6 +7,9 @@ export type IssueMainProps = {
     issue: IssueData
     onChange: IssueChangeHandler
     error?: string
+    references?: readonly ReferenceSource[]
+    renderReference?: RenderReference
+    children?: ReactNode
 }
 
 function useSavedText(saved: string) {
@@ -21,9 +24,15 @@ function useSavedText(saved: string) {
     return field
 }
 
-export const IssueMain = memo(function IssueMain({ issue, onChange, error }: IssueMainProps) {
+export const IssueMain = memo(function IssueMain({
+    issue,
+    onChange,
+    error,
+    references,
+    renderReference,
+    children,
+}: IssueMainProps) {
     const titleField = useSavedText(issue.title)
-    const descriptionField = useSavedText(issue.description)
 
     return (
         <article className="mx-auto flex w-full max-w-3xl flex-col @2xl/main:px-10 px-4 pt-8 pb-12">
@@ -42,23 +51,23 @@ export const IssueMain = memo(function IssueMain({ issue, onChange, error }: Iss
                 }}
                 className="field-sizing-content resize-none bg-transparent font-semibold text-fg-primary text-title outline-none"
             />
-            <Textarea
-                key={`${issue.issue_id}:description`}
-                ref={descriptionField}
-                aria-label="Description"
-                placeholder="Add description…"
-                defaultValue={issue.description}
-                maxLength={100000}
-                onBlur={(event) => {
-                    if (event.target.value !== issue.description) onChange({ description: event.target.value })
-                }}
-                className="field-sizing-content mt-3 min-h-40 resize-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
-            />
+            <div className="mt-3">
+                <DocumentEditor
+                    key={issue.issue_id}
+                    value={issue.description}
+                    onCommit={(description) => description !== issue.description && onChange({ description })}
+                    references={references}
+                    renderReference={renderReference}
+                    aria-label="Description"
+                    placeholder="Add description…"
+                />
+            </div>
             {error && (
                 <p role="alert" className="mt-2 text-error text-ui">
                     {error}
                 </p>
             )}
+            {children}
         </article>
     )
 })

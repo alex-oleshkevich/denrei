@@ -89,6 +89,15 @@ export const AddWithChildren = meta.story({
     },
 })
 
+export const AddWhileCollapsed = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: /^Sub-issues/ }))
+        await expect(canvas.queryByRole("group", { name: "Sub-issues" })).toBeNull()
+        await userEvent.click(canvas.getByRole("button", { name: "Add sub-issues" }))
+        await expect(canvas.getByRole("textbox", { name: "Sub-issue title" })).toHaveFocus()
+    },
+})
+
 export const StatusChangeUpdatesProgress = meta.story({
     render: (args) => {
         const [current, setCurrent] = useState(args.subIssues)

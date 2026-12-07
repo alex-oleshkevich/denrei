@@ -71,3 +71,18 @@ export function createWorkspaceCollection<T extends object>({
     collection.on("status:cleaned-up", unregister)
     return collection
 }
+
+type CleanedUp = { on(event: "status:cleaned-up", listener: () => void): unknown }
+
+export function collectionCache<T>(evictWith: (value: T) => CleanedUp) {
+    const cache = new Map<string, T>()
+    return (key: string, create: () => T): T => {
+        const cached = cache.get(key)
+        if (cached) return cached
+
+        const value = create()
+        evictWith(value).on("status:cleaned-up", () => cache.delete(key))
+        cache.set(key, value)
+        return value
+    }
+}

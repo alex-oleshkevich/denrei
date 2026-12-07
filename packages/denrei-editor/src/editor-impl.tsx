@@ -1,0 +1,145 @@
+import type { Editor, JSONContent } from "@tiptap/core"
+import type { EditorProps } from "@tiptap/pm/view"
+import { EditorContent, useEditor } from "@tiptap/react"
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
+import BlockHandle from "./block-handle"
+import { documentExtensions } from "./extensions"
+import { ReferenceContext } from "./reference-node"
+import { isPickerOpen } from "./suggestions"
+import { isTooNested } from "./syntax"
+import type { DocumentEditorProps } from "./types"
+
+const COMMIT_DELAY_MS = 1000
+
+export type EditorImplProps = DocumentEditorProps & {
+    variant?: "doc" | "compact"
+    onSubmit?: (markdown: string) => void
+}
+
+function plainText(text: string): JSONContent {
+    return { type: "doc", content: [{ type: "paragraph", content: text ? [{ type: "text", text }] : [] }] }
+}
+
+function parseMarkdown(editor: Editor, markdown: string): JSONContent | undefined {
+    if (isTooNested(markdown)) return undefined
+    try {
+        const doc = editor.markdown?.parse(markdown)
+        return doc?.content?.length ? doc : plainText("")
+    } catch {
+        // marked recurses once per nesting level, so a depth the check lets through can still throw RangeError.
+        return undefined
+    }
+}
+
+// A body that cannot be parsed safely opens read-only as plain text, so it is never serialized back.
+function load(editor: Editor, markdown: string, isFallback: RefObject<boolean>) {
+    const doc = parseMarkdown(editor, markdown)
+    isFallback.current = !doc
+    return doc ?? plainText(markdown)
+}
+
+export default function EditorImpl({
+    value,
+    onCommit,
+    onSubmit,
+    references = [],
+    renderReference,
+    editable = true,
+    handles = true,
+    placeholder = "",
+    minHeight,
+    variant = "doc",
+    "aria-label": ariaLabel,
+}: EditorImplProps) {
+    const onCommitRef = useRef(onCommit)
+    const onSubmitRef = useRef(onSubmit)
+    const referencesRef = useRef(references)
+    const isEditable = useRef(editable)
+    const isFallback = useRef(false)
+    const isDirty = useRef(false)
+    const commitTimer = useRef<number | undefined>(undefined)
+    const lastCommitted = useRef(value)
+    const wrapper = useRef<HTMLDivElement>(null)
+    const [extensions] = useState(() => documentExtensions(placeholder, referencesRef))
+
+    const [editorProps] = useState<EditorProps>(() => ({
+        attributes: () => ({
+            "aria-multiline": "true",
+            "aria-readonly": String(!isEditable.current || isFallback.current),
+            "aria-label": ariaLabel,
+        }),
+        handleKeyDown: (view, event) => {
+            const isSend = event.key === "Enter" && !event.shiftKey && !event.isComposing
+            // Touch keyboards have no Shift+Enter, so Enter adds a line there and the host's Send button sends.
+            const isTouch = window.matchMedia("(pointer: coarse)").matches
+            if (!onSubmitRef.current || !isSend || isTouch || isPickerOpen(view.state)) return false
+            event.stopPropagation()
+            isDirty.current = false
+            onSubmitRef.current(editor.getMarkdown())
+            return true
+        },
+    }))
+
+    function emit() {
+        lastCommitted.current = editor.getMarkdown()
+        onCommitRef.current?.(lastCommitted.current)
+    }
+
+    function commit() {
+        window.clearTimeout(commitTimer.current)
+        if (!isDirty.current) return
+        isDirty.current = false
+        if (variant === "doc") emit()
+    }
+
+    const editor = useEditor({
+        extensions,
+        editorProps,
+        onBeforeCreate: ({ editor: created }) => {
+            created.options.content = load(created, value, isFallback)
+            created.options.editable = editable && !isFallback.current
+        },
+        shouldRerenderOnTransaction: false,
+        onUpdate: () => {
+            isDirty.current = true
+            window.clearTimeout(commitTimer.current)
+            if (variant === "compact") emit()
+            else commitTimer.current = window.setTimeout(commit, COMMIT_DELAY_MS)
+        },
+        onBlur: commit,
+    })
+
+    useLayoutEffect(() => {
+        onCommitRef.current = onCommit
+        onSubmitRef.current = onSubmit
+        referencesRef.current = references
+        isEditable.current = editable
+    })
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: flush pending edits once, on unmount
+    useEffect(() => commit, [])
+
+    useEffect(() => {
+        if (value !== lastCommitted.current && !(editor.isFocused && isDirty.current)) {
+            lastCommitted.current = value
+            editor.commands.setContent(load(editor, value, isFallback), { emitUpdate: false })
+        }
+        const isWritable = editable && !isFallback.current
+        if (editor.isEditable !== isWritable) editor.setEditable(isWritable, false)
+    }, [editor, editable, value])
+
+    return (
+        <div
+            ref={wrapper}
+            data-slot="rich-editor"
+            data-variant={variant}
+            className="group/editor relative min-w-0"
+            style={{ minHeight }}
+        >
+            <ReferenceContext value={renderReference}>
+                <EditorContent editor={editor} />
+            </ReferenceContext>
+            {handles && variant === "doc" && <BlockHandle editor={editor} container={wrapper} commit={commit} />}
+        </div>
+    )
+}

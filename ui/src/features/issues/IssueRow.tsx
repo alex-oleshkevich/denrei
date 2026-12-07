@@ -1,12 +1,16 @@
 import { useRender } from "@base-ui/react/use-render"
 import { ListRow } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
+import { type LabelData, LabelPills } from "@denrei/kit/components/app/pills"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { cn } from "@denrei/kit/lib/utils"
 import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { memo } from "react"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, type StatusIconData, TypeIcon } from "./issue-icons"
 import type { IssueType } from "./issues-data"
+import type { IssueViewSearch } from "./view-search"
+
+const ROW_LABELS = 2
 
 export type IssueProperty = "status" | "priority" | "assignee"
 
@@ -45,7 +49,7 @@ const stretchedLink =
 
 type RowTitleLinkProps = { link?: ReactElement; className?: string; children: ReactNode }
 
-function RowTitleLink({ link, className, children }: RowTitleLinkProps) {
+export function RowTitleLink({ link, className, children }: RowTitleLinkProps) {
     return useRender({
         defaultTagName: link ? "a" : "span",
         render: link,
@@ -61,6 +65,8 @@ export type IssueRowProps = Omit<ComponentProps<"div">, "title" | "children"> & 
     status: StatusIconData | undefined
     priority: number
     assignee?: PersonData
+    labels?: readonly LabelData[]
+    hide?: IssueViewSearch["hide"]
     /** Relative time, e.g. "2h". */
     updated: string
     link?: ReactElement
@@ -80,6 +86,8 @@ export const IssueRow = memo(function IssueRow({
     status,
     priority,
     assignee,
+    labels,
+    hide,
     updated,
     link,
     wrapProperty,
@@ -121,6 +129,11 @@ export const IssueRow = memo(function IssueRow({
                 </span>
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-3">
+                {labels && labels.length > 0 && !hide?.includes("labels") && (
+                    <RowColumn priority={4}>
+                        <LabelPills labels={labels} max={ROW_LABELS} />
+                    </RowColumn>
+                )}
                 <RowColumn priority={3}>
                     {propertyTrigger(
                         wrapProperty,
@@ -130,11 +143,13 @@ export const IssueRow = memo(function IssueRow({
                         assigneeMark,
                     )}
                 </RowColumn>
-                <RowColumn priority={2}>
-                    <span className="tabular w-[6ch] shrink-0 whitespace-nowrap text-right text-fg-secondary text-meta">
-                        {updated}
-                    </span>
-                </RowColumn>
+                {!hide?.includes("updated") && (
+                    <RowColumn priority={2}>
+                        <span className="tabular w-[6ch] shrink-0 whitespace-nowrap text-right text-fg-secondary text-meta">
+                            {updated}
+                        </span>
+                    </RowColumn>
+                )}
             </span>
         </ListRow>
     )

@@ -1,6 +1,6 @@
 import { UserPlus } from "lucide-react"
 import { useState } from "react"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "../ui/button"
@@ -81,6 +81,13 @@ export const LongContent = meta.story({
 })
 
 export const DisableMember = meta.story({
+    play: async () => {
+        const dialog = await screen.findByRole("dialog")
+        const fontSize = (element: Element) => getComputedStyle(element).fontSize
+        await expect(fontSize(within(dialog).getByText("Disable Sam Rivera"))).toBe(
+            fontSize(within(dialog).getByText("Members")),
+        )
+    },
     render: () => (
         <DialogShell
             open

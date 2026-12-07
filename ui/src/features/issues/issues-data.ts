@@ -2,7 +2,7 @@ import { useLiveQuery } from "@tanstack/react-db"
 import { useCallback, useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
-import { createWorkspaceCollection } from "@/lib/live"
+import { collectionCache, createWorkspaceCollection } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
 
@@ -23,6 +23,8 @@ export type IssueData = {
     priority: number
     assignee_id: string | null
     reporter_id: string
+    parent_id: string | null
+    label_ids: string[]
     created_at: string
     updated_at: string
     deleted_at: string | null
@@ -43,10 +45,23 @@ export type IssueInput = {
     status_id?: string
     priority?: number
     assignee_id?: string | null
+    parent_id?: string
+    label_ids?: string[]
 }
 
 export type IssueChange = Partial<
-    Pick<IssueData, "title" | "description" | "type" | "status_id" | "priority" | "assignee_id" | "reporter_id">
+    Pick<
+        IssueData,
+        | "title"
+        | "description"
+        | "type"
+        | "status_id"
+        | "priority"
+        | "assignee_id"
+        | "reporter_id"
+        | "label_ids"
+        | "parent_id"
+    >
 >
 
 type IssueCollections = ReturnType<typeof createIssueCollections>
@@ -57,6 +72,14 @@ const projectPath = (slug: string, project_id: string) =>
 type IssueCollection = ReturnType<typeof createWorkspaceCollection<IssueData>>
 
 function createIssueCollections(slug: string, project_id: string, getToken: TokenGetter) {
+    const saves = new Map<string | number, Promise<IssueData>>()
+    // A save sends whole values (the label set, the description), so the saves of one issue run in order and the last one wins.
+    const saveInOrder = (issue_id: string | number, send: () => Promise<IssueData>) => {
+        const save = (saves.get(issue_id) ?? Promise.resolve()).catch(() => undefined).then(send)
+        saves.set(issue_id, save)
+        return save
+    }
+    const isLatestSave = (issue_id: string, save: Promise<IssueData>) => saves.get(issue_id) === save
     const issues: IssueCollection = createWorkspaceCollection<IssueData>({
         slug,
         model: ISSUES_MODEL,
@@ -66,16 +89,13 @@ function createIssueCollections(slug: string, project_id: string, getToken: Toke
         accepts: (issue) => issue.project_id === project_id,
         onUpdate: async ({ transaction }) => {
             await Promise.all(
-                transaction.mutations.map(async ({ key, changes }) =>
-                    issues.utils.writeUpsert(
-                        await api<IssueData>(
-                            "PATCH",
-                            `${projectPath(slug, project_id)}/issues/${key}`,
-                            changes,
-                            getToken,
-                        ),
-                    ),
-                ),
+                transaction.mutations.map(async ({ key, changes: { label_ids, ...changes } }) => {
+                    const path = `${projectPath(slug, project_id)}/issues/${key}`
+                    const issue = label_ids
+                        ? await saveInOrder(key, () => api<IssueData>("PUT", `${path}/labels`, { label_ids }, getToken))
+                        : await api<IssueData>("PATCH", path, changes, getToken)
+                    issues.utils.writeUpsert(issue)
+                }),
             )
         },
     })
@@ -87,27 +107,19 @@ function createIssueCollections(slug: string, project_id: string, getToken: Toke
         getKey: (status) => status.status_id,
         accepts: (status) => status.project_id === project_id,
     })
-    return { issues, statuses }
+    return { issues, statuses, saveInOrder, isLatestSave }
 }
 
-const cache = new Map<string, IssueCollections>()
+const issueCollections = collectionCache((collections: IssueCollections) => collections.issues)
 
-function collectionsFor(slug: string, project_id: string, getToken: TokenGetter): IssueCollections {
-    const cacheKey = `${slug}:${project_id}`
-    const cached = cache.get(cacheKey)
-    if (cached) return cached
-
-    const collections = createIssueCollections(slug, project_id, getToken)
-    collections.issues.on("status:cleaned-up", () => cache.delete(cacheKey))
-    cache.set(cacheKey, collections)
-    return collections
-}
+const collectionsFor = (slug: string, project_id: string, getToken: TokenGetter) =>
+    issueCollections(`${slug}:${project_id}`, () => createIssueCollections(slug, project_id, getToken))
 
 const CATEGORY_ORDER: StatusCategory[] = ["backlog", "unstarted", "started", "completed", "canceled", "duplicate"]
 
 const NO_PRIORITY_RANK = 5
 
-const priorityRank = (priority: number) => (priority === 0 ? NO_PRIORITY_RANK : priority)
+export const priorityRank = (priority: number) => (priority === 0 ? NO_PRIORITY_RANK : priority)
 
 export function listOrder(issues: readonly IssueData[], statuses: readonly StatusData[]): IssueData[] {
     const statusRank = new Map(statuses.map((status, index) => [status.status_id, index]))
@@ -142,8 +154,14 @@ export function useProjectStatuses(slug: string, project_id: string) {
 export function useCreateIssue(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()
     return useCallback(
-        async (input: IssueInput) => {
-            const issue = await api<IssueData>("POST", `${projectPath(slug, project_id)}/issues`, input, getToken)
+        async ({ label_ids, ...input }: IssueInput) => {
+            const path = `${projectPath(slug, project_id)}/issues`
+            const created = await api<IssueData>("POST", path, input, getToken)
+            const issue = label_ids?.length
+                ? await api<IssueData>("PUT", `${path}/${created.issue_id}/labels`, { label_ids }, getToken).catch(
+                      () => created,
+                  )
+                : created
             const { issues } = collectionsFor(slug, project_id, getToken)
             if (issues.status !== "idle") issues.utils.writeUpsert(issue)
             return issue
@@ -159,17 +177,20 @@ export function useProjectIssues(slug: string, project_id: string) {
     const { statuses, isLoading: isLoadingStatuses, error: statusError } = useProjectStatuses(slug, project_id)
 
     const actions = useMemo(() => {
-        const { issues } = collections
+        const { issues, saveInOrder, isLatestSave } = collections
         return {
             updateIssue: async (issue_id: string, change: IssueChange) => {
                 if ("title" in change || "description" in change) {
-                    const issue = await api<IssueData>(
-                        "PATCH",
-                        `${projectPath(slug, project_id)}/issues/${issue_id}`,
-                        change,
-                        getToken,
+                    const save = saveInOrder(issue_id, () =>
+                        api<IssueData>(
+                            "PATCH",
+                            `${projectPath(slug, project_id)}/issues/${issue_id}`,
+                            change,
+                            getToken,
+                        ),
                     )
-                    issues.utils.writeUpsert(issue)
+                    const issue = await save
+                    if (isLatestSave(issue_id, save)) issues.utils.writeUpsert(issue)
                     return
                 }
                 await issues.update(issue_id, (draft) => void Object.assign(draft, change)).when("settled")

@@ -7,5 +7,6 @@ export const Route = createFileRoute("/$workspace/issue/$key")({
 
 function IssueRoute() {
     const { workspace, key } = Route.useParams()
-    return <IssuePage workspace={workspace} issueKey={key} />
+    const { user, workspace: membership } = Route.useRouteContext()
+    return <IssuePage workspace={workspace} issueKey={key} viewer={{ user_id: user.user_id, role: membership.role }} />
 }

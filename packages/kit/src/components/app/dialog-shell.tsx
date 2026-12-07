@@ -1,5 +1,5 @@
 import { X } from "lucide-react"
-import { type FormEvent, memo, type ReactNode } from "react"
+import { type FormEvent, memo, type ReactNode, type RefObject } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog"
@@ -29,6 +29,8 @@ export type DialogShellProps = {
     createMore?: { checked: boolean; onChange: (checked: boolean) => void }
     width?: number
     className?: string
+    /** The field that takes focus on open. */
+    initialFocus?: RefObject<HTMLElement | null>
 }
 
 const solidDangerClass = (primary: NonNullable<DialogShellProps["primary"]>) =>
@@ -49,6 +51,7 @@ export const DialogShell = memo(function DialogShell({
     createMore,
     width = DEFAULT_WIDTH_PX,
     className,
+    initialFocus,
 }: DialogShellProps) {
     const submit = (event: FormEvent) => {
         event.preventDefault()
@@ -131,6 +134,7 @@ export const DialogShell = memo(function DialogShell({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
                 showCloseButton={false}
+                initialFocus={initialFocus}
                 style={{ maxWidth: `min(${width}px, calc(100% - 2rem))` }}
                 className={cn(
                     "top-[12%] w-full translate-y-0 gap-0 p-0 text-fg-secondary text-ui shadow-high ring-line-primary sm:max-w-none",

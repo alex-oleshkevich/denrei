@@ -1,6 +1,7 @@
 export { isOverlayOpen, useCommandHotkeys } from "./hotkeys"
 export {
     type CreateIssueDefaults,
+    type CreateIssueParent,
     closeOverlay,
     type OverlayName,
     openOverlay,

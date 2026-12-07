@@ -1,10 +1,11 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
-import { closeOverlay, useOverlayRequest } from "@/commands"
+import { type CreateIssueParent, closeOverlay, useOverlayRequest } from "@/commands"
 import type { ProjectData } from "@/features/projects"
 import { CreateIssueDialog } from "./CreateIssueDialog"
 import { useWorkspacePeople } from "./issue-people"
 import { useCreateIssue, useProjectStatuses } from "./issues-data"
+import { useWorkspaceLabels } from "./labels-data"
 
 export type CreateIssueHostProps = {
     workspace: string
@@ -15,7 +16,11 @@ export type CreateIssueHostProps = {
 export function CreateIssueHost({ workspace, projects, routeProjectKey }: CreateIssueHostProps) {
     const { name, seq, defaults } = useOverlayRequest()
     useEffect(() => closeOverlay, [])
-    const defaultProject = projects.find((project) => project.key === routeProjectKey) ?? projects[0]
+    const parent = defaults?.parent
+    const defaultProject =
+        projects.find((project) => project.project_id === parent?.project_id) ??
+        projects.find((project) => project.key === routeProjectKey) ??
+        projects[0]
     if (name !== "createIssue" || !defaultProject) return null
 
     return (
@@ -25,6 +30,7 @@ export function CreateIssueHost({ workspace, projects, routeProjectKey }: Create
             projects={projects}
             defaultProjectId={defaultProject.project_id}
             statusId={defaults?.statusId}
+            parent={parent}
         />
     )
 }
@@ -34,13 +40,15 @@ type CreateIssueSessionProps = {
     projects: readonly ProjectData[]
     defaultProjectId: string
     statusId?: string
+    parent?: CreateIssueParent
 }
 
-function CreateIssueSession({ workspace, projects, defaultProjectId, statusId }: CreateIssueSessionProps) {
+function CreateIssueSession({ workspace, projects, defaultProjectId, statusId, parent }: CreateIssueSessionProps) {
     const [projectId, setProjectId] = useState(defaultProjectId)
     const { statuses, isLoading, error, retry } = useProjectStatuses(workspace, projectId)
     const createIssue = useCreateIssue(workspace, projectId)
     const { people, assignable } = useWorkspacePeople(workspace)
+    const labels = useWorkspaceLabels(workspace)
     const navigate = useNavigate()
 
     return (
@@ -56,7 +64,9 @@ function CreateIssueSession({ workspace, projects, defaultProjectId, statusId }:
             onRetryStatuses={retry}
             people={people}
             assignable={assignable}
+            labels={labels}
             defaultStatusId={statusId}
+            parent={parent}
             onCreate={createIssue}
             onOpenIssue={(key) => navigate({ to: "/$workspace/issue/$key", params: { workspace, key } })}
         />

@@ -151,3 +151,52 @@ export const StatusesFailedToLoad = meta.story({
 })
 
 export const LoadingStatuses = meta.story({ args: { statuses: [], isLoadingStatuses: true } })
+
+const parent = {
+    issue_id: sampleIssues[1]?.issue_id ?? "",
+    key: "MOB-11",
+    project_id: sampleProjects[1]?.project_id ?? "",
+}
+
+export const WithParent = meta.story({
+    args: { parent },
+    play: async ({ args, userEvent }) => {
+        await dialog()
+        await waitFor(async () => expect(await screen.findByText("MOB-11")).toBeVisible())
+        await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
+        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await expect(args.onCreate).toHaveBeenCalledWith(expect.objectContaining({ parent_id: parent.issue_id }))
+    },
+})
+
+export const ParentRemovable = meta.story({
+    args: { parent },
+    play: async ({ userEvent }) => {
+        // AC-3 GIVEN the create dialog opened from a parent THEN the chip shows and is removable, and it is kept across "Create more".
+        await dialog()
+        await userEvent.click(await screen.findByRole("button", { name: "Remove parent" }))
+        await expect(screen.queryByText("MOB-11")).toBeNull()
+    },
+})
+
+export const ParentKeptAcrossCreateMore = meta.story({
+    args: { parent },
+    play: async ({ args, userEvent }) => {
+        // AC-3 GIVEN the create dialog opened from a parent THEN the chip shows and is removable, and it is kept across "Create more".
+        await dialog()
+        await userEvent.click(screen.getByRole("switch", { name: "Create more" }))
+        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))
+        await userEvent.type(screen.getByLabelText("Issue title"), "First")
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(1))
+        await expect(screen.getByLabelText("Issue title")).toHaveValue("")
+        await expect(screen.getByText("MOB-11")).toBeVisible()
+        await userEvent.type(screen.getByLabelText("Issue title"), "Second")
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(2))
+        await expect(args.onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ parent_id: parent.issue_id }))
+    },
+})

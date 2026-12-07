@@ -10,12 +10,12 @@ const grace: PersonData = { name: "Grace Hopper", hue: "indigo" }
 
 const choices = ["👍", "❤️", "🎉", "👀"]
 
-const othersThumbsUp: Reaction[] = [{ emoji: "👍", count: 2, mine: false }]
+const othersThumbsUp: Reaction[] = [{ emoji: "👍", names: "Grace, Alan", mine: false }]
 
 const mixedReactions: Reaction[] = [
-    { emoji: "👍", count: 3, mine: true },
-    { emoji: "🎉", count: 1, mine: false },
-    { emoji: "👀", count: 12, mine: false },
+    { emoji: "👍", names: "Ada, Grace, Alan", mine: true },
+    { emoji: "🎉", names: "Grace", mine: false },
+    { emoji: "👀", names: "Alan", mine: false },
 ]
 
 const longName = "Maximilian Alexander Featherstonehaugh-Cholmondeley the Third"
@@ -130,12 +130,9 @@ export const DeleteComment = meta.story({
 
 function toggle(reactions: readonly Reaction[], emoji: string): Reaction[] {
     const found = reactions.find((reaction) => reaction.emoji === emoji)
-    if (!found) return [...reactions, { emoji, count: 1, mine: true }]
+    if (!found) return [...reactions, { emoji, names: "Ada", mine: true }]
 
-    const count = found.count + (found.mine ? -1 : 1)
-    return reactions
-        .map((reaction) => (reaction === found ? { emoji, count, mine: !found.mine } : reaction))
-        .filter((reaction) => reaction.count > 0)
+    return reactions.map((reaction) => (reaction === found ? { ...found, mine: !found.mine } : reaction))
 }
 
 export const ReactWithKeyboard = meta.story({
@@ -158,14 +155,14 @@ export const ReactWithKeyboard = meta.story({
         const thumbsUp = await within(document.body).findByRole("menuitem", { name: "React 👍" })
         await waitFor(() => expect(thumbsUp).toHaveFocus())
         await userEvent.keyboard("{Enter}")
-        await expect(await canvas.findByRole("button", { name: "👍 3", pressed: true })).toBeVisible()
+        await expect(await canvas.findByRole("button", { name: "👍 Grace, Alan", pressed: true })).toBeVisible()
         await waitFor(() => expect(addReaction).toHaveFocus())
 
         await userEvent.tab()
         await userEvent.tab()
-        await expect(canvas.getByRole("button", { name: "👍 3" })).toHaveFocus()
+        await expect(canvas.getByRole("button", { name: "👍 Grace, Alan" })).toHaveFocus()
         await userEvent.keyboard("{Enter}")
-        await expect(await canvas.findByRole("button", { name: "👍 2", pressed: false })).toBeVisible()
+        await expect(await canvas.findByRole("button", { name: "👍 Grace, Alan", pressed: false })).toBeVisible()
     },
 })
 
@@ -173,8 +170,11 @@ export const ReactWithKeyboard = meta.story({
 export const Reactions = meta.story({
     render: () => <ReactionBar reactions={mixedReactions} onToggle={fn()} />,
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "👍 3" })).toHaveAttribute("aria-pressed", "true")
-        await expect(canvas.getByRole("button", { name: "👀 12" })).toHaveAttribute("aria-pressed", "false")
+        await expect(canvas.getByRole("button", { name: "👍 Ada, Grace, Alan" })).toHaveAttribute(
+            "aria-pressed",
+            "true",
+        )
+        await expect(canvas.getByRole("button", { name: "👀 Alan" })).toHaveAttribute("aria-pressed", "false")
     },
 })
 

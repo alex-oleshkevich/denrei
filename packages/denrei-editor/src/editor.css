@@ -1,0 +1,98 @@
+[data-slot="rich-text"],
+[data-slot="rich-editor"] .ProseMirror {
+    @apply text-body text-fg-secondary;
+    outline: none;
+}
+[data-slot="rich-text"][data-variant="compact"],
+[data-slot="rich-editor"][data-variant="compact"] .ProseMirror {
+    @apply text-ui;
+}
+:is([data-slot="rich-text"], [data-slot="rich-editor"] .ProseMirror) {
+    :is(h1, h2, h3) {
+        @apply mt-4 mb-1 font-semibold text-fg-primary;
+    }
+    h1 {
+        @apply text-subtitle;
+    }
+    h2 {
+        @apply text-heading;
+    }
+    h3 {
+        @apply text-body;
+    }
+    > :first-child {
+        margin-top: 0;
+    }
+    p {
+        @apply my-1;
+    }
+    strong {
+        @apply font-semibold text-fg-primary;
+    }
+    a {
+        @apply text-primary underline underline-offset-2;
+    }
+    ul,
+    ol {
+        @apply my-1 pl-5;
+    }
+    ul {
+        list-style: disc;
+    }
+    ol {
+        list-style: decimal;
+    }
+    li {
+        @apply my-0.5;
+    }
+    ul[data-type="taskList"] {
+        @apply pl-0;
+        list-style: none;
+    }
+    ul[data-type="taskList"] > li {
+        @apply flex items-start gap-2;
+    }
+    ul[data-type="taskList"] > li > label {
+        @apply flex shrink-0 select-none;
+    }
+    ul[data-type="taskList"] > li > div {
+        @apply min-w-0 flex-1;
+    }
+    ul[data-type="taskList"] > li[data-checked="true"] > div {
+        @apply text-fg-tertiary line-through;
+    }
+    ul[data-type="taskList"] input[type="checkbox"] {
+        @apply mt-[0.4em] size-4 shrink-0 accent-brand;
+    }
+    blockquote {
+        @apply my-2 border-line-secondary border-l-[3px] pl-4;
+    }
+    code {
+        @apply rounded-sm bg-band px-1 py-px font-mono text-fg-primary text-meta;
+    }
+    pre {
+        @apply my-2 rounded-card bg-band p-card font-mono text-fg-primary text-meta leading-relaxed;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    pre code {
+        @apply bg-transparent p-0;
+    }
+    hr {
+        @apply my-3 border-line-secondary;
+    }
+}
+[data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child::before {
+    @apply pointer-events-none float-left h-0 text-fg-tertiary;
+    content: attr(data-placeholder);
+}
+[data-slot="rich-editor"] .ProseMirror-selectednode [data-slot="reference-chip"] {
+    @apply ring-2 ring-focus;
+}
+/* A keystroke in a 1,000-block document fits one 120 Hz frame only when blocks off screen skip layout and paint. */
+[data-slot="rich-text"] > *,
+[data-slot="rich-editor"] .ProseMirror > * {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 1lh;
+    overflow-clip-margin: --spacing(1);
+}

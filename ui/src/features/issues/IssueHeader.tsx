@@ -12,10 +12,12 @@ export type IssueHeaderProps = {
     projectKey: string
     projectName: string
     issueKey: string
+    parentKey?: string
     title?: string
     status?: StatusIconData
     previousKey?: string
     nextKey?: string
+    onAddSubIssue?: () => void
     onDelete?: () => void
 }
 
@@ -24,10 +26,12 @@ export const IssueHeader = memo(function IssueHeader({
     projectKey,
     projectName,
     issueKey,
+    parentKey,
     title,
     status,
     previousKey,
     nextKey,
+    onAddSubIssue,
     onDelete,
 }: IssueHeaderProps) {
     const crumbs = useMemo(
@@ -42,6 +46,15 @@ export const IssueHeader = memo(function IssueHeader({
                     />
                 ),
             },
+            ...(parentKey
+                ? [
+                      {
+                          id: parentKey,
+                          label: <span className="tabular whitespace-nowrap">{parentKey}</span>,
+                          render: <Link to="/$workspace/issue/$key" params={{ workspace, key: parentKey }} />,
+                      },
+                  ]
+                : []),
             {
                 id: issueKey,
                 icon: status && <StatusIcon status={status} />,
@@ -53,7 +66,7 @@ export const IssueHeader = memo(function IssueHeader({
                 ),
             },
         ],
-        [workspace, projectKey, projectName, issueKey, title, status],
+        [workspace, projectKey, projectName, issueKey, parentKey, title, status],
     )
     const getActions = (): RowMenuAction[] => [
         { id: "copy-id", label: "Copy ID", onSelect: () => void copyToClipboard(issueKey, "issue ID") },
@@ -62,6 +75,7 @@ export const IssueHeader = memo(function IssueHeader({
             label: "Copy link",
             onSelect: () => void copyToClipboard(`${location.origin}/${workspace}/issue/${issueKey}`, "issue link"),
         },
+        { id: "add-sub-issue", label: "Add sub-issue…", onSelect: () => onAddSubIssue?.() },
         { type: "separator", id: "delete-separator" },
         { id: "delete", label: "Delete", destructive: true, onSelect: () => onDelete?.() },
     ]

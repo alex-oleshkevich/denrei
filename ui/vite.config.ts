@@ -21,7 +21,11 @@ export default defineConfig(({ command }) => ({
         },
     },
     resolve: {
-        alias: { "@": new URL("./src", import.meta.url).pathname },
+        alias: [
+            { find: "@", replacement: new URL("./src", import.meta.url).pathname },
+            // shadcn primitives import the bare "cn" package; send them to the kit engine that knows our custom tokens.
+            { find: /^cn$/, replacement: new URL("../packages/kit/src/lib/utils.ts", import.meta.url).pathname },
+        ],
     },
     // The editor loads lazily, so without this Vite finds its packages mid-run and reloads the test page.
     optimizeDeps: {
@@ -36,6 +40,7 @@ export default defineConfig(({ command }) => ({
             "@denrei/editor > @tiptap/starter-kit",
             "@denrei/editor > @tiptap/suggestion",
             "@denrei/editor > lucide-react",
+            "@denrei/editor > marked",
         ],
     },
     test: {

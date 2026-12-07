@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db::{self, AnyTransaction};
 use laravel::model::update;
 use laravel::prelude::*;
@@ -5,10 +7,13 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use serde_json::json;
 
+use crate::actions::activity::record_activity;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
-use crate::models::{Issue, IssueType, Project, Status, StatusCategory, WorkspaceMember};
+use crate::actions::relations::related_issue_changes;
+use crate::models::{Issue, IssueLabel, IssueType, Project, Status, StatusCategory, WorkspaceMember};
 use crate::sync::{Action, Change, record_change};
 
 const DELETED_ISSUE_RETENTION_DAYS: i64 = 30;
@@ -25,13 +30,15 @@ pub struct IssueView {
     priority: i16,
     assignee_id: Option<Uuid>,
     reporter_id: Uuid,
+    parent_id: Option<Uuid>,
+    label_ids: Vec<Uuid>,
     created_at: Timestamp,
     updated_at: Timestamp,
     deleted_at: Option<Timestamp>,
 }
 
-impl From<&Issue> for IssueView {
-    fn from(issue: &Issue) -> Self {
+impl IssueView {
+    pub fn new(issue: &Issue, label_ids: Vec<Uuid>) -> Self {
         Self {
             issue_id: issue.id,
             project_id: issue.project_id,
@@ -43,11 +50,37 @@ impl From<&Issue> for IssueView {
             priority: issue.priority,
             assignee_id: issue.assignee_id,
             reporter_id: issue.reporter_id,
+            parent_id: issue.parent_id,
+            label_ids,
             created_at: issue.created_at,
             updated_at: issue.updated_at,
             deleted_at: issue.deleted_at,
         }
     }
+}
+
+pub async fn issue_views(issues: &[Issue]) -> laravel::Result<Vec<IssueView>> {
+    let issue_ids: Vec<Uuid> = issues.iter().map(|issue| issue.id).collect();
+    let rows = IssueLabel::query()
+        .filter(IssueLabel::issue_id.is_in(issue_ids))
+        .order_by(IssueLabel::label_id.asc())
+        .get()
+        .await?;
+    let mut by_issue: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for row in rows {
+        by_issue.entry(row.issue_id).or_default().push(row.label_id);
+    }
+
+    Ok(issues
+        .iter()
+        .map(|issue| IssueView::new(issue, by_issue.remove(&issue.id).unwrap_or_default()))
+        .collect())
+}
+
+pub async fn issue_view(issue: &Issue) -> laravel::Result<IssueView> {
+    let mut views = issue_views(std::slice::from_ref(issue)).await?;
+
+    Ok(views.remove(0))
 }
 
 #[derive(Serialize)]
@@ -73,6 +106,27 @@ impl From<&Status> for StatusView {
 
 pub async fn find_issue(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<Option<Issue>> {
     Issue::first_where(Issue::workspace_id.eq(workspace_id) & Issue::id.eq(issue_id)).await
+}
+
+pub async fn find_issue_in_project(workspace_id: Uuid, project_id: Uuid, issue_id: Uuid) -> laravel::Result<Issue> {
+    let project = find_project(workspace_id, project_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    find_issue(workspace_id, issue_id)
+        .await?
+        .filter(|issue| issue.project_id == project.id)
+        .ok_or_else(|| laravel::abort(404))
+}
+
+pub async fn find_live_issue_in_project(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+) -> laravel::Result<Issue> {
+    Some(find_issue_in_project(workspace_id, project_id, issue_id).await?)
+        .filter(|issue| issue.deleted_at.is_none())
+        .ok_or_else(|| laravel::abort(404))
 }
 
 pub async fn find_issue_by_key(workspace_id: Uuid, key: &str) -> laravel::Result<Option<Issue>> {
@@ -119,6 +173,45 @@ pub async fn ensure_active_member(workspace_id: Uuid, user_id: Uuid, field: &str
     Ok(())
 }
 
+pub async fn ensure_parent_is_valid(
+    tx: &mut AnyTransaction<'_>,
+    workspace_id: Uuid,
+    project_id: Uuid,
+    issue_id: Option<Uuid>,
+    parent_id: Uuid,
+) -> laravel::Result<()> {
+    let parent = find_issue(workspace_id, parent_id)
+        .await?
+        .filter(|parent| parent.project_id == project_id && parent.deleted_at.is_none());
+    if parent.is_none() {
+        return Err(InvalidInput::new()
+            .with(
+                "parent_id",
+                "The parent must be an issue of this project that is not deleted.",
+            )
+            .into());
+    }
+
+    let Some(issue_id) = issue_id else {
+        return Ok(());
+    };
+    let is_cycle = db::query!(
+        tx,
+        "WITH RECURSIVE ancestors AS (SELECT id, parent_id FROM issues WHERE id = {parent_id} UNION SELECT issues.id, issues.parent_id FROM issues JOIN ancestors ON issues.id = ancestors.parent_id) SELECT count(*) FROM ancestors WHERE id = {issue_id}"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+        > 0;
+    if is_cycle {
+        return Err(InvalidInput::new()
+            .with("parent_id", "An issue cannot be under itself or one of its sub-issues.")
+            .into());
+    }
+
+    Ok(())
+}
+
 pub async fn take_issue_number(tx: &mut AnyTransaction<'_>, project_id: Uuid) -> laravel::Result<i32> {
     db::query!(
         tx,
@@ -131,28 +224,33 @@ pub async fn take_issue_number(tx: &mut AnyTransaction<'_>, project_id: Uuid) ->
 
 pub async fn set_deleted_at(
     workspace_id: Uuid,
+    actor_id: Uuid,
     project_id: Uuid,
     issue_id: Uuid,
     deleted_at: Option<Timestamp>,
 ) -> laravel::Result<IssueView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let project = find_project(workspace_id, project_id)
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        let mut issue = find_issue(workspace_id, issue_id)
-            .await?
-            .filter(|issue| issue.project_id == project.id)
-            .ok_or_else(|| laravel::abort(404))?;
+        let mut issue = find_issue_in_project(workspace_id, project_id, issue_id).await?;
+        let kind = if deleted_at.is_some() {
+            "issue.deleted"
+        } else {
+            "issue.restored"
+        };
+        let is_change = issue.deleted_at.is_some() != deleted_at.is_some();
         update!(issue { deleted_at }).await?;
-        let change = Change {
+        let mut changes = vec![Change {
             model: "issues",
             id: issue.id,
             action: Action::Update,
-        };
-        record_change(tx, workspace_id, &[change]).await?;
+        }];
+        if is_change {
+            changes.push(record_activity(workspace_id, issue.id, actor_id, kind, json!({})).await?);
+            changes.extend(related_issue_changes(issue.id).await?);
+        }
+        record_change(tx, workspace_id, &changes).await?;
 
-        Ok(IssueView::from(&issue))
+        issue_view(&issue).await
     })
     .await
 }

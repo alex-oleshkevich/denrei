@@ -12,7 +12,19 @@ const meta = preview.meta({
     args: { children: "Member" },
 })
 
-export const Default = meta.story()
+export const Default = meta.story({
+    render: (args) => (
+        <div className="w-80">
+            <Pill {...args} />
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        const pill = canvas.getByText("Member")
+        await expect(pill.getBoundingClientRect().width).toBeLessThan(
+            pill.parentElement?.getBoundingClientRect().width ?? 0,
+        )
+    },
+})
 
 export const Brand = meta.story({ args: { tone: "brand", children: "Owner", icon: <ShieldCheck /> } })
 

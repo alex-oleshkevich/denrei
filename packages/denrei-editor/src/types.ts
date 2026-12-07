@@ -1,0 +1,37 @@
+import type { ReactNode } from "react"
+
+export type Reference = { kind: string; id: string }
+
+export type ReferenceItem = Reference & { label: string; hint?: string; icon?: ReactNode; group?: string }
+
+export type ReferenceSource = {
+    trigger: string
+    label: string
+    empty: string
+    search: (query: string) => readonly ReferenceItem[]
+    autolink?: { pattern: RegExp; accept: (text: string) => Reference | undefined }
+}
+
+export type RenderReference = (reference: Reference) => ReactNode
+
+export type DocumentEditorProps = {
+    value: string
+    onCommit?: (markdown: string) => void
+    references?: readonly ReferenceSource[]
+    renderReference?: RenderReference
+    editable?: boolean
+    handles?: boolean
+    placeholder?: string
+    minHeight?: string
+    "aria-label": string
+}
+
+export type CommentEditorProps = {
+    value: string
+    onChange: (markdown: string) => void
+    onSubmit: (markdown: string) => void
+    references?: readonly ReferenceSource[]
+    renderReference?: RenderReference
+    placeholder?: string
+    "aria-label": string
+}

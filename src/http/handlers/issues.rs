@@ -5,10 +5,13 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::Sometimes;
 use serde::Deserialize;
+use serde_json::json;
 
+use crate::actions::activity::record_activity;
+use crate::actions::files::claim_body_files;
 use crate::actions::issues::{
-    IssueView, StatusView, ensure_active_member, ensure_status_in_project, find_issue, find_issue_by_key,
-    set_deleted_at, take_issue_number,
+    IssueView, StatusView, ensure_active_member, ensure_parent_is_valid, ensure_status_in_project, find_issue_by_key,
+    find_live_issue_in_project, issue_view, issue_views, set_deleted_at, take_issue_number,
 };
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
@@ -31,6 +34,7 @@ pub struct NewIssue {
     priority: Option<i16>,
     assignee_id: Option<Uuid>,
     reporter_id: Option<Uuid>,
+    parent_id: Option<Uuid>,
 }
 
 #[laravel::input]
@@ -46,6 +50,7 @@ pub struct IssueChange {
     priority: Sometimes<i16>,
     assignee_id: Sometimes<Option<Uuid>>,
     reporter_id: Sometimes<Uuid>,
+    parent_id: Sometimes<Option<Uuid>>,
 }
 
 #[derive(Deserialize)]
@@ -88,7 +93,7 @@ pub async fn index(
         .get()
         .await?;
 
-    Ok(Json(issues.iter().map(IssueView::from).collect()))
+    Ok(Json(issue_views(&issues).await?))
 }
 
 pub async fn statuses(
@@ -129,7 +134,7 @@ pub async fn show(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(IssueView::from(&issue)))
+    Ok(Json(issue_view(&issue).await?))
 }
 
 pub async fn store(
@@ -171,6 +176,10 @@ pub async fn store(
         let reporter_id = input.reporter_id.unwrap_or(user.id);
         ensure_active_member(workspace.id, reporter_id, "reporter_id").await?;
 
+        if let Some(parent_id) = input.parent_id {
+            ensure_parent_is_valid(tx, workspace.id, project.id, None, parent_id).await?;
+        }
+
         let number = take_issue_number(tx, project.id).await?;
         let issue = create!(Issue {
             workspace_id: workspace.id,
@@ -183,16 +192,21 @@ pub async fn store(
             priority: input.priority.unwrap_or_default(),
             assignee_id: input.assignee_id,
             reporter_id,
+            parent_id: input.parent_id,
         })
         .await?;
-        let change = Change {
-            model: "issues",
-            id: issue.id,
-            action: Action::Insert,
-        };
-        record_change(tx, workspace.id, &[change]).await?;
+        claim_body_files(workspace.id, user.id, &issue).await?;
+        let changes = [
+            Change {
+                model: "issues",
+                id: issue.id,
+                action: Action::Insert,
+            },
+            record_activity(workspace.id, issue.id, user.id, "issue.created", json!({})).await?,
+        ];
+        record_change(tx, workspace.id, &changes).await?;
 
-        Ok(IssueView::from(&issue))
+        issue_view(&issue).await
     })
     .await?;
 
@@ -214,13 +228,7 @@ pub async fn update(
 
     let issue = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
-        let project = find_project(workspace.id, project_id)
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        let mut issue = find_issue(workspace.id, issue_id)
-            .await?
-            .filter(|issue| issue.project_id == project.id && issue.deleted_at.is_none())
-            .ok_or_else(|| laravel::abort(404))?;
+        let mut issue = find_live_issue_in_project(workspace.id, project_id, issue_id).await?;
         let title = change.title.present().unwrap_or(&issue.title).clone();
         let description = match &change.description {
             Sometimes::Present(description) => description.clone().unwrap_or_default(),
@@ -245,6 +253,22 @@ pub async fn update(
         if reporter_id != issue.reporter_id {
             ensure_active_member(workspace.id, reporter_id, "reporter_id").await?;
         }
+        let parent_id = change.parent_id.present().copied().unwrap_or(issue.parent_id);
+        if parent_id != issue.parent_id
+            && let Some(parent_id) = parent_id
+        {
+            ensure_parent_is_valid(tx, workspace.id, issue.project_id, Some(issue.id), parent_id).await?;
+        }
+        let is_description_changed = description != issue.description;
+        let fields = [
+            ("title", json!(issue.title), json!(title)),
+            ("type", json!(issue.r#type), json!(r#type)),
+            ("status_id", json!(issue.status_id), json!(status_id)),
+            ("priority", json!(issue.priority), json!(priority)),
+            ("assignee_id", json!(issue.assignee_id), json!(assignee_id)),
+            ("reporter_id", json!(issue.reporter_id), json!(reporter_id)),
+            ("parent_id", json!(issue.parent_id), json!(parent_id)),
+        ];
         update!(issue {
             title,
             description,
@@ -252,17 +276,25 @@ pub async fn update(
             status_id,
             priority,
             assignee_id,
-            reporter_id
+            reporter_id,
+            parent_id
         })
         .await?;
-        let change = Change {
+        if is_description_changed {
+            claim_body_files(workspace.id, user.id, &issue).await?;
+        }
+        let mut changes = vec![Change {
             model: "issues",
             id: issue.id,
             action: Action::Update,
-        };
-        record_change(tx, workspace.id, &[change]).await?;
+        }];
+        for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
+            let data = json!({ "field": field, "from": from, "to": to });
+            changes.push(record_activity(workspace.id, issue.id, user.id, "issue.changed", data).await?);
+        }
+        record_change(tx, workspace.id, &changes).await?;
 
-        Ok(IssueView::from(&issue))
+        issue_view(&issue).await
     })
     .await?;
 
@@ -282,6 +314,6 @@ pub async fn destroy(
         .ok_or_else(|| laravel::abort(404))?;
 
     Ok(Json(
-        set_deleted_at(workspace.id, project_id, issue_id, Some(laravel::now().into())).await?,
+        set_deleted_at(workspace.id, user.id, project_id, issue_id, Some(laravel::now().into())).await?,
     ))
 }

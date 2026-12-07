@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router"
+import { createMemoryHistory, createRouter, type RouterHistory, RouterProvider } from "@tanstack/react-router"
 import { useState } from "react"
 import { expect, fn, waitFor } from "storybook/test"
 import { type AuthAdapter, sessionAdapter } from "@/auth/adapter"
@@ -16,6 +16,7 @@ type AppAtProps = {
     to: string
     params?: Record<string, string>
     search?: Record<string, string>
+    historyRef?: { current?: RouterHistory }
     config?: AppConfig
     auth?: AuthAdapter
     user: CurrentUser | null | undefined
@@ -25,6 +26,7 @@ export function AppAt({
     to,
     params,
     search,
+    historyRef,
     config = sampleConfigs.password,
     auth = sessionAdapter,
     user,
@@ -39,9 +41,11 @@ export function AppAt({
             to,
         )
         const href = search ? `${path}?${new URLSearchParams(search)}` : path
+        const history = createMemoryHistory({ initialEntries: [href] })
+        if (historyRef) historyRef.current = history
         const router = createRouter({
             routeTree,
-            history: createMemoryHistory({ initialEntries: [href] }),
+            history,
             context: { queryClient, auth },
             defaultErrorComponent: RouteError,
             defaultNotFoundComponent: RouteNotFound,

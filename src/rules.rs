@@ -54,3 +54,26 @@ fn is_hidden(character: char) -> bool {
             .iter()
             .any(|range| range.contains(&character))
 }
+
+pub struct MimeType;
+
+impl ValidationRule for MimeType {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let is_token = |part: &str| {
+            part.starts_with(|first: char| first.is_ascii_lowercase() || first.is_ascii_digit())
+                && part.chars().all(|character| {
+                    character.is_ascii_lowercase() || character.is_ascii_digit() || ".+-".contains(character)
+                })
+        };
+        match field.value.and_then(|value| value.as_str()) {
+            Some(text)
+                if !text
+                    .split_once('/')
+                    .is_some_and(|(kind, subtype)| is_token(kind) && is_token(subtype)) =>
+            {
+                Err(field.reject("The :attribute must be a lowercase MIME type like image/png."))
+            }
+            _ => Ok(()),
+        }
+    }
+}

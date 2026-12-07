@@ -2,6 +2,7 @@ import { expect, fn, waitFor, within } from "storybook/test"
 import { sampleIssues, sampleIssuesFor, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueList, IssueListLoading } from "./IssueList"
+import { timeAgo } from "./issue-format"
 import type { IssueData } from "./issues-data"
 
 const people = sampleMembers.map((member) => ({
@@ -203,5 +204,73 @@ export const EscapeReturnsFocusToTheTrigger = meta.story({
         await within(document.body).findByRole("option", { name: /Todo/ })
         await userEvent.keyboard("{Escape}")
         await waitFor(() => expect(trigger).toHaveFocus())
+    },
+})
+
+const bandNames = (list: HTMLElement) =>
+    within(list)
+        .getAllByRole("button", { expanded: true })
+        .map((band) => band.textContent)
+
+export const GroupedByPriority = meta.story({
+    args: { search: { groupBy: "priority" } },
+    play: async ({ canvas }) => {
+        const list = await canvas.findByRole("group", { name: "Issues" })
+        await expect(bandNames(list)).toEqual(["Urgent", "High", "Medium", "Low", "No priority"])
+    },
+})
+
+export const GroupedByAssignee = meta.story({
+    args: { search: { groupBy: "assignee" } },
+    play: async ({ canvas }) => {
+        const list = await canvas.findByRole("group", { name: "Issues" })
+        await expect(bandNames(list).at(-1)).toBe("Unassigned")
+        await expect(canvas.queryByRole("button", { name: /^New issue in/ })).toBeNull()
+    },
+})
+
+export const NotGrouped = meta.story({
+    args: { search: { groupBy: "none" } },
+    play: async ({ canvas }) => {
+        const list = await canvas.findByRole("group", { name: "Issues" })
+        await expect(within(list).queryAllByRole("button", { expanded: true })).toHaveLength(0)
+    },
+})
+
+export const KeyboardInAnyGrouping = meta.story({
+    args: { search: { groupBy: "priority" } },
+    play: async ({ args, canvas, userEvent }) => {
+        await canvas.findByRole("group", { name: "Issues" })
+        await userEvent.keyboard("j")
+        await userEvent.keyboard("j")
+        await userEvent.keyboard("k")
+        await userEvent.keyboard(" ")
+        await expect(args.onPeek).toHaveBeenCalledWith(expect.objectContaining({ priority: 1 }))
+        await userEvent.keyboard("{Enter}")
+        await expect(args.onOpen).toHaveBeenCalledWith(expect.objectContaining({ priority: 1 }))
+    },
+})
+
+export const HiddenUpdated = meta.story({
+    args: { search: { hide: ["updated"] } },
+    play: async ({ canvas }) => {
+        await canvas.findByRole("group", { name: "Issues" })
+        await expect(canvas.queryAllByText(timeAgo(sampleIssues[0]?.updated_at ?? ""))).toHaveLength(0)
+    },
+})
+
+export const HiddenLabels = meta.story({
+    args: { issues: labelled, search: { hide: ["labels"] } },
+    play: async ({ canvas }) => {
+        await canvas.findByRole("group", { name: "Issues" })
+        await expect(canvas.queryAllByText("Frontend")).toHaveLength(0)
+    },
+})
+
+export const CompletedHidden = meta.story({
+    args: { search: { completed: false } },
+    play: async ({ canvas }) => {
+        const list = await canvas.findByRole("group", { name: "Issues" })
+        await expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress"])
     },
 })

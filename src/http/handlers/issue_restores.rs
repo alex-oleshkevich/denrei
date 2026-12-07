@@ -17,5 +17,7 @@ pub async fn store(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(set_deleted_at(workspace.id, project_id, issue_id, None).await?))
+    Ok(Json(
+        set_deleted_at(workspace.id, user.id, project_id, issue_id, None).await?,
+    ))
 }

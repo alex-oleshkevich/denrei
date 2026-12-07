@@ -2,7 +2,12 @@ import { defineMain } from "@storybook/react-vite/node"
 
 export default defineMain({
     framework: "@storybook/react-vite",
-    stories: ["../src/**/*.mdx", "../src/**/*.stories.tsx", "../../packages/kit/src/**/*.stories.tsx"],
+    stories: [
+        "../src/**/*.mdx",
+        "../src/**/*.stories.tsx",
+        "../../packages/kit/src/**/*.stories.tsx",
+        "../../packages/denrei-editor/src/**/*.stories.tsx",
+    ],
     staticDirs: ["./public"],
     storySorts: [
         {

@@ -1,0 +1,35 @@
+{
+  "name": "@denrei/editor",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./editor.css": "./src/editor.css"
+  },
+  "dependencies": {
+    "@denrei/kit": "workspace:*",
+    "@floating-ui/dom": "1.8.0",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extensions": "3.35.1",
+    "@tiptap/markdown": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/suggestion": "3.35.1",
+    "lucide-react": "1.87.0",
+    "marked": "17.0.6"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "storybook": "11.0.2",
+    "vitest": "5.1.2"
+  }
+}

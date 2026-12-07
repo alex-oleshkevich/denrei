@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest"
+import { sampleIssues, sampleStatuses } from "@/test/sample-data"
+import { groupIssues, UNASSIGNED } from "./issue-groups"
+import type { IssueData } from "./issues-data"
+
+const assigneeIds = [...new Set(sampleIssues.flatMap((issue) => (issue.assignee_id ? [issue.assignee_id] : [])))]
+
+describe("groupIssues", () => {
+    it("groups by status in status order by default", () => {
+        const groups = groupIssues(sampleIssues, sampleStatuses, assigneeIds)
+        expect(groups.map((group) => group.group_id)).toEqual(sampleStatuses.slice(0, 4).map((s) => s.status_id))
+    })
+
+    it("groups by priority with no priority last", () => {
+        const groups = groupIssues(sampleIssues, sampleStatuses, assigneeIds, { groupBy: "priority" })
+        expect(groups.map((group) => group.group_id)).toEqual(["1", "2", "3", "4", "0"])
+    })
+
+    it("puts unassigned issues in the last assignee group", () => {
+        const groups = groupIssues(sampleIssues, sampleStatuses, assigneeIds, { groupBy: "assignee" })
+        expect(groups.at(-1)?.group_id).toBe(UNASSIGNED)
+    })
+
+    it("orders by created, newest first", () => {
+        const older = { ...sampleIssues[0], created_at: "2026-01-01T00:00:00Z", updated_at: "2026-03-01T00:00:00Z" }
+        const newer = { ...sampleIssues[1], created_at: "2026-02-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }
+        const [group] = groupIssues([older, newer] as IssueData[], sampleStatuses, [], {
+            groupBy: "none",
+            orderBy: "created",
+        })
+        expect(group?.issues).toEqual([newer, older])
+    })
+
+    it("hides completed issues", () => {
+        const groups = groupIssues(sampleIssues, sampleStatuses, assigneeIds, { completed: false })
+        expect(groups.map((group) => group.group_id)).not.toContain(sampleStatuses[3]?.status_id)
+    })
+})

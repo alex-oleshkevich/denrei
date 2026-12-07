@@ -1,7 +1,9 @@
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
+import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { Tag } from "lucide-react"
 import { useRef } from "react"
 import { ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
 import { SettingsPage } from "@/layouts/SettingsLayout"
@@ -55,6 +57,21 @@ function ProjectSettingsRoute() {
     return (
         <SettingsPage>
             <ProjectGeneralSettings key={project.project_id} project={project} onSave={save} />
+            <SettingsGroup title="Issues">
+                <SettingsBox>
+                    <SettingsRow
+                        icon={<Tag />}
+                        title="Labels"
+                        description={`Labels only ${project.name} issues can use`}
+                        render={
+                            <Link
+                                to="/$workspace/settings/projects/$key/labels"
+                                params={{ workspace, key: project.key }}
+                            />
+                        }
+                    />
+                </SettingsBox>
+            </SettingsGroup>
         </SettingsPage>
     )
 }

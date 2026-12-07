@@ -1,15 +1,17 @@
+import { type RenderReference, RichTextView } from "@denrei/editor"
 import { CopyButton } from "@denrei/kit/components/app/copy-button"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Chip } from "@denrei/kit/components/app/pills"
 import { Button } from "@denrei/kit/components/ui/button"
 import { SheetClose, SheetTitle } from "@denrei/kit/components/ui/sheet"
-import { cn } from "@denrei/kit/lib/utils"
 import { Link2, Maximize2, X } from "lucide-react"
-import { memo } from "react"
+import { memo, useMemo } from "react"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueData, StatusData } from "./issues-data"
+import { LabelsChip } from "./LabelsChip"
+import { labelMap, labelsOf, offeredLabels, type WorkspaceLabel } from "./labels-data"
 import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
 
 export type IssuePeekBodyProps = {
@@ -19,7 +21,9 @@ export type IssuePeekBodyProps = {
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    labels: readonly WorkspaceLabel[]
     onChange: IssueChangeHandler
+    renderReference?: RenderReference
     onExpand: () => void
 }
 
@@ -30,10 +34,14 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     statuses,
     people,
     assignable,
+    labels,
     onChange,
+    renderReference,
     onExpand,
 }: IssuePeekBodyProps) {
     const { open, openChange } = useIssueProperties(true)
+    const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
+    const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
     const status = statuses.find((candidate) => candidate.status_id === issue.status_id)
 
     return (
@@ -64,14 +72,13 @@ export const IssuePeekBody = memo(function IssuePeekBody({
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-3 pb-10">
                 <SheetTitle className="break-words font-semibold text-fg-primary text-title">{issue.title}</SheetTitle>
-                <p
-                    className={cn(
-                        "mt-2 whitespace-pre-wrap break-words text-body",
-                        issue.description ? "text-fg-secondary" : "text-fg-tertiary",
-                    )}
-                >
-                    {issue.description || "No description"}
-                </p>
+                <div className="mt-2">
+                    <RichTextView
+                        markdown={issue.description}
+                        renderReference={renderReference}
+                        empty={<p className="text-fg-tertiary">No description</p>}
+                    />
+                </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-1.5">
                     <IssuePropertyPickers
@@ -110,6 +117,13 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                                 />
                             )
                         }}
+                    />
+                    <LabelsChip
+                        labels={offered}
+                        picked={issueLabels}
+                        onChange={(label_ids) => onChange({ label_ids })}
+                        open={open === "labels"}
+                        onOpenChange={openChange("labels")}
                     />
                 </div>
             </div>

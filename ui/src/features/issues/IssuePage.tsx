@@ -9,18 +9,35 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { Link } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { openOverlay } from "@/commands"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
+import { IssueActivity, type IssueActivityProps } from "./IssueActivity"
 import { IssueHeader } from "./IssueHeader"
 import { IssueMain } from "./IssueMain"
 import { IssueProperties } from "./IssueProperties"
+import { IssueSubIssues } from "./IssueSubIssues"
+import { useIssueFeed } from "./issue-feed-data"
 import { issueKey as formatIssueKey } from "./issue-format"
 import { PriorityIcon, StatusIcon } from "./issue-icons"
 import { useWorkspacePeople } from "./issue-people"
-import { type IssueChange, type IssueData, listOrder, type StatusData, useProjectIssues } from "./issues-data"
+import { useReferenceChips, useReferenceSources } from "./issue-references"
+import {
+    type IssueChange,
+    type IssueData,
+    listOrder,
+    type StatusData,
+    useCreateIssue,
+    useProjectIssues,
+} from "./issues-data"
+import { useWorkspaceLabels } from "./labels-data"
 
-export type IssuePageProps = { workspace: string; issueKey: string }
+const MANAGER_ROLES = ["owner", "admin"]
+
+export type IssuePageViewer = { user_id: string; role: string }
+
+export type IssuePageProps = { workspace: string; issueKey: string; viewer: IssuePageViewer }
 
 function parseKey(key: string): { projectKey: string; number: number } | undefined {
     const dash = key.lastIndexOf("-")
@@ -29,7 +46,7 @@ function parseKey(key: string): { projectKey: string; number: number } | undefin
     return { projectKey: key.slice(0, dash).toUpperCase(), number }
 }
 
-export function IssuePage({ workspace, issueKey }: IssuePageProps) {
+export function IssuePage({ workspace, issueKey, viewer }: IssuePageProps) {
     const { projects, isLoading } = useWorkspaceProjects(workspace)
     const parsed = parseKey(issueKey)
     const project = parsed && projects.find((candidate) => candidate.key === parsed.projectKey)
@@ -41,6 +58,7 @@ export function IssuePage({ workspace, issueKey }: IssuePageProps) {
                 workspace={workspace}
                 project={project}
                 number={parsed.number}
+                viewer={viewer}
             />
         )
     if (parsed && isLoading) return <IssueLoading />
@@ -67,14 +85,23 @@ function IssueNotFound({ workspace }: { workspace: string }) {
     )
 }
 
-type ProjectIssuePageProps = { workspace: string; project: ProjectData; number: number }
+type ProjectIssuePageProps = { workspace: string; project: ProjectData; number: number; viewer: IssuePageViewer }
 
-function ProjectIssuePage({ workspace, project, number }: ProjectIssuePageProps) {
+function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePageProps) {
     const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
         useProjectIssues(workspace, project.project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
+    const labels = useWorkspaceLabels(workspace)
     const issue = allIssues.find((candidate) => candidate.number === number)
+    const { renderReference } = useReferenceChips(workspace, project, issues, statuses, people)
+    const references = useReferenceSources(project, issue?.issue_id, issues, statuses, assignable)
     const ordered = useMemo(() => listOrder(issues, statuses), [issues, statuses])
+    const subIssues = useMemo(
+        () => ordered.filter((candidate) => candidate.parent_id === issue?.issue_id),
+        [ordered, issue?.issue_id],
+    )
+    const parent = issues.find((candidate) => candidate.issue_id === issue?.parent_id)
+    const createIssue = useCreateIssue(workspace, project.project_id)
     const position = ordered.findIndex((candidate) => candidate.number === number)
     const key = formatIssueKey(project, { number })
     const [isPickerOpen, setPickerOpen] = useState(false)
@@ -92,10 +119,69 @@ function ProjectIssuePage({ workspace, project, number }: ProjectIssuePageProps)
             if (!issueId) return
             updateIssue(issueId, change).then(
                 () => setError(undefined),
-                (failure) => setError(failure instanceof Error ? failure.message : "Could not save the change"),
+                (failure) => {
+                    const message = failure instanceof Error ? failure.message : "Could not save the change"
+                    if (change.label_ids) toast.add({ title: message, type: "error" })
+                    else setError(message)
+                },
             )
         },
         [issueId, updateIssue],
+    )
+
+    const changeSubIssue = useCallback(
+        (subIssueId: string, change: IssueChange) =>
+            updateIssue(subIssueId, change).catch((failure) =>
+                toast.add({
+                    title: failure instanceof Error ? failure.message : "Could not save the change",
+                    type: "error",
+                }),
+            ),
+        [updateIssue],
+    )
+    const createSubIssue = useCallback(
+        (title: string) =>
+            createIssue({ title, type: "task", parent_id: issueId }).catch((failure) =>
+                toast.add({
+                    title: failure instanceof Error ? failure.message : "Could not create the sub-issue",
+                    type: "error",
+                }),
+            ),
+        [createIssue, issueId],
+    )
+
+    const subIssuesSection = useMemo(
+        () => (
+            <IssueSubIssues
+                workspace={workspace}
+                projectKey={project.key}
+                subIssues={subIssues}
+                statuses={statuses}
+                people={people}
+                assignable={assignable}
+                onChange={changeSubIssue}
+                onCreate={createSubIssue}
+            />
+        ),
+        [workspace, project.key, subIssues, statuses, people, assignable, changeSubIssue, createSubIssue],
+    )
+
+    const feedSection = useMemo(
+        () =>
+            issueId && (
+                <IssueFeed
+                    viewer={viewer}
+                    workspace={workspace}
+                    projectId={project.project_id}
+                    issueId={issueId}
+                    people={people}
+                    statuses={statuses}
+                    labels={labels}
+                    references={references}
+                    renderReference={renderReference}
+                />
+            ),
+        [viewer, workspace, project.project_id, issueId, people, statuses, labels, references, renderReference],
     )
 
     const restore = useCallback(
@@ -145,10 +231,16 @@ function ProjectIssuePage({ workspace, project, number }: ProjectIssuePageProps)
             projectKey={project.key}
             projectName={project.name}
             issueKey={key}
+            parentKey={parent && formatIssueKey(project, parent)}
             title={issue.title}
             status={statuses.find((candidate) => candidate.status_id === issue.status_id)}
             previousKey={neighborKey(-1)}
             nextKey={neighborKey(1)}
+            onAddSubIssue={() =>
+                openOverlay("createIssue", {
+                    parent: { issue_id: issue.issue_id, key, project_id: project.project_id },
+                })
+            }
             onDelete={issue.deleted_at ? undefined : onDelete}
         />
     )
@@ -188,19 +280,63 @@ function ProjectIssuePage({ workspace, project, number }: ProjectIssuePageProps)
                 storageKey="denrei.issue.properties"
                 asideForcedOpen={isPickerOpen}
                 asideSummary={<IssueSummary issue={issue} statuses={statuses} people={people} />}
-                main={<IssueMain issue={issue} onChange={onChange} error={error} />}
+                main={
+                    <IssueMain
+                        issue={issue}
+                        onChange={onChange}
+                        error={error}
+                        references={references}
+                        renderReference={renderReference}
+                    >
+                        {subIssuesSection}
+                        {feedSection}
+                    </IssueMain>
+                }
                 aside={
                     <IssueProperties
                         issue={issue}
+                        projectKey={project.key}
+                        issues={issues}
                         statuses={statuses}
                         people={people}
                         assignable={assignable}
+                        labels={labels}
                         onChange={onChange}
                         onPickerOpenChange={setPickerOpen}
                     />
                 }
             />
         </PanelLayout>
+    )
+}
+
+type IssueFeedProps = Omit<
+    IssueActivityProps,
+    "comments" | "activity" | "currentUserId" | "canManage" | "onPost" | "onDelete" | "onReact"
+> & {
+    viewer: IssuePageViewer
+    workspace: string
+    projectId: string
+    issueId: string
+}
+
+const reportFailure = (failure: unknown) =>
+    toast.add({ title: failure instanceof Error ? failure.message : "Could not save the change", type: "error" })
+
+function IssueFeed({ viewer, workspace, projectId, issueId, ...props }: IssueFeedProps) {
+    const { comments, activity, post, remove, react } = useIssueFeed(workspace, projectId, issueId)
+
+    return (
+        <IssueActivity
+            {...props}
+            comments={comments}
+            activity={activity}
+            currentUserId={viewer.user_id}
+            canManage={MANAGER_ROLES.includes(viewer.role)}
+            onPost={post}
+            onDelete={(commentId) => remove(commentId).catch(reportFailure)}
+            onReact={(commentId, emoji, isReacting) => react(commentId, emoji, isReacting).catch(reportFailure)}
+        />
     )
 }
 

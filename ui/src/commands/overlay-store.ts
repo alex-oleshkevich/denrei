@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react"
 
 export type OverlayName = "command" | "shortcuts" | "createIssue"
-export type CreateIssueDefaults = { statusId?: string }
+export type CreateIssueParent = { issue_id: string; key: string; project_id: string }
+export type CreateIssueDefaults = { statusId?: string; parent?: CreateIssueParent }
 
 type ActiveOverlay = { name: OverlayName | null; seq: number; defaults?: CreateIssueDefaults }
 

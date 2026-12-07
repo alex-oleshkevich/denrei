@@ -2,19 +2,23 @@ import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
-import { Chip } from "@denrei/kit/components/app/pills"
+import { Chip, Pill } from "@denrei/kit/components/app/pills"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Kbd } from "@denrei/kit/components/ui/kbd"
 import { Textarea } from "@denrei/kit/components/ui/textarea"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { formatForDisplay } from "@tanstack/react-hotkeys"
-import { type KeyboardEvent, useCallback, useRef, useState } from "react"
+import { CornerLeftUp, X } from "lucide-react"
+import { type KeyboardEvent, useCallback, useMemo, useRef, useState } from "react"
+import type { CreateIssueParent } from "@/commands"
 import type { ProjectData } from "@/features/projects"
 import { ApiError } from "@/lib/api"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
 import { issueKey } from "./issue-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueChange, IssueData, IssueInput, IssueType, StatusData } from "./issues-data"
+import { LabelsChip } from "./LabelsChip"
+import { offeredLabels, type WorkspaceLabel } from "./labels-data"
 import { ProjectPicker } from "./ProjectPicker"
 import type { PropertyPicker } from "./use-issue-properties"
 
@@ -34,7 +38,9 @@ export type CreateIssueDialogProps = {
     onRetryStatuses?: () => void
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    labels: readonly WorkspaceLabel[]
     defaultStatusId?: string
+    parent?: CreateIssueParent
     onCreate: (input: IssueInput) => Promise<IssueData>
     onOpenIssue: (key: string) => void
 }
@@ -48,9 +54,10 @@ type Draft = {
     priority: number
     type: IssueType | undefined
     assignee_id: string | null
+    label_ids: string[]
 }
 
-const EMPTY_DRAFT: Draft = { status_id: undefined, priority: 0, type: undefined, assignee_id: null }
+const EMPTY_DRAFT: Draft = { status_id: undefined, priority: 0, type: undefined, assignee_id: null, label_ids: [] }
 
 function errorMessage(error: unknown): string {
     if (!(error instanceof ApiError)) return NETWORK_ERROR_MESSAGE
@@ -68,7 +75,9 @@ function CreateIssueForm({
     onRetryStatuses,
     people,
     assignable,
+    labels,
     defaultStatusId,
+    parent: initialParent,
     onCreate,
     onOpenIssue,
 }: Omit<CreateIssueDialogProps, "open">) {
@@ -76,6 +85,7 @@ function CreateIssueForm({
     const descriptionRef = useRef<HTMLTextAreaElement>(null)
     const [draft, setDraft] = useState<Draft>(() => ({ ...EMPTY_DRAFT, status_id: defaultStatusId }))
     const [hasTitle, setHasTitle] = useState(false)
+    const [parent, setParent] = useState(initialParent)
     const [createMore, setCreateMore] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState<string>()
@@ -91,6 +101,8 @@ function CreateIssueForm({
         statuses.find((candidate) => candidate.status_id === draft.status_id) ??
         statuses.find((candidate) => candidate.category === "backlog")
     const canSubmit = hasTitle && status !== undefined
+    const offered = useMemo(() => offeredLabels(labels, projectId), [labels, projectId])
+    const pickedLabels = offered.filter((label) => draft.label_ids.includes(label.label_id))
 
     const submit = async () => {
         if (!canSubmit || isSubmitting || !project || !status) return
@@ -108,12 +120,15 @@ function CreateIssueForm({
                 status_id: status.status_id,
                 priority: draft.priority,
                 assignee_id: draft.assignee_id,
+                label_ids: pickedLabels.map((label) => label.label_id),
+                parent_id: parent?.issue_id,
             })
             const key = issueKey(project, issue)
+            const isMissingLabels = issue.label_ids.length < pickedLabels.length
             toast.add({
-                title: `Created ${key}`,
+                title: isMissingLabels ? `Created ${key}, labels not saved` : `Created ${key}`,
                 description: issue.title,
-                type: "success",
+                type: isMissingLabels ? "warning" : "success",
                 actionProps: { children: "Open", onClick: () => onOpenIssue(key) },
             })
             if (createMore) {
@@ -171,14 +186,13 @@ function CreateIssueForm({
                 hint: <Kbd className="-mr-1 bg-transparent text-inherit max-sm:hidden">{SUBMIT_KEYS.join("")}</Kbd>,
             }}
             width={DIALOG_WIDTH_PX}
+            initialFocus={titleRef}
         >
             {/* biome-ignore lint/a11y/noStaticElementInteractions: Cmd+Enter submits from any field of the form */}
             <div onKeyDown={onKeyDown} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                     <input
                         ref={titleRef}
-                        // biome-ignore lint/a11y/noAutofocus: the dialog opens to type a title
-                        autoFocus
                         onChange={(event) => setHasTitle(event.target.value.trim().length > 0)}
                         onKeyDown={(event) => {
                             if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
@@ -204,6 +218,7 @@ function CreateIssueForm({
                         value={projectId}
                         onChange={(next) => {
                             onProjectChange(next)
+                            setParent(undefined)
                             change({ status_id: undefined })
                         }}
                     >
@@ -249,6 +264,26 @@ function CreateIssueForm({
                                 />
                             )
                         }}
+                    />
+                    {parent && (
+                        <Pill icon={<CornerLeftUp />} className="h-control rounded-lg bg-panel text-ui">
+                            <span className="tabular">{parent.key}</span>
+                            <button
+                                type="button"
+                                aria-label="Remove parent"
+                                onClick={() => setParent(undefined)}
+                                className="grid size-4 place-items-center rounded text-fg-tertiary hover:text-fg-primary"
+                            >
+                                <X />
+                            </button>
+                        </Pill>
+                    )}
+                    <LabelsChip
+                        labels={offered}
+                        picked={pickedLabels}
+                        onChange={(label_ids) => change({ label_ids })}
+                        open={openPicker === "labels"}
+                        onOpenChange={onPickerOpenChange("labels")}
                     />
                 </div>
             </div>

@@ -1,5 +1,6 @@
 use laravel::schedule::{self, Schedule};
 
+use crate::actions::files::sweep_files;
 use crate::actions::issues::purge_deleted_issues;
 
 pub mod serve;
@@ -10,4 +11,5 @@ pub use serve::Serve;
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.call(purge_deleted_issues).daily();
+    schedule.call(sweep_files).hourly();
 }

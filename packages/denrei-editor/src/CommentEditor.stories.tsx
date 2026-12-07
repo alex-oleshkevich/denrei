@@ -58,6 +58,7 @@ export const Default = meta.story({
     play: async ({ canvas }) => {
         const editor = await canvas.findByRole("textbox", { name: "Comment" })
         await expect(editor.querySelector("[data-placeholder='Leave a comment…']")).toBeInTheDocument()
+        await expect(canvas.queryByRole("button", { name: /actions$/ })).not.toBeInTheDocument()
     },
 })
 

@@ -1,2 +1,4 @@
 @import "@denrei/kit/index.css";
+@import "@denrei/editor/editor.css";
 @source "../../packages/kit/src";
+@source "../../packages/denrei-editor/src";

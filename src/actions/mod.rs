@@ -1,4 +1,11 @@
+pub mod activity;
+pub mod comments;
+pub mod files;
 pub mod issues;
+pub mod labels;
 pub mod members;
+pub mod mentions;
 pub mod projects;
+pub mod references;
+pub mod relations;
 pub mod workspaces;

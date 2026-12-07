@@ -1,7 +1,7 @@
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
 import { cn } from "@denrei/kit/lib/utils"
-import { useMemo, useState } from "react"
+import { type RefObject, useMemo, useRef, useState } from "react"
 import { ApiError } from "@/lib/api"
 import { type InviteRole, ROLES } from "./roles"
 
@@ -31,10 +31,14 @@ export function InviteDialog({ open, onOpenChange, onInvite }: InviteDialogProps
     return open ? <InviteForm onClose={() => onOpenChange(false)} onInvite={onInvite} /> : null
 }
 
-type EmailsFieldProps = { error?: string; onEmailsChange: (emails: string[]) => void }
+type EmailsFieldProps = {
+    error?: string
+    onEmailsChange: (emails: string[]) => void
+    textareaRef: RefObject<HTMLTextAreaElement | null>
+}
 
 /** Owns the typed text so a keystroke re-renders only this field; the form hears about changes in the address list. */
-function EmailsField({ error, onEmailsChange }: EmailsFieldProps) {
+function EmailsField({ error, onEmailsChange, textareaRef }: EmailsFieldProps) {
     const [text, setText] = useState("")
     const invalid = parseEmails(text).filter((email) => !EMAIL.test(email))
 
@@ -55,8 +59,7 @@ function EmailsField({ error, onEmailsChange }: EmailsFieldProps) {
             }
         >
             <textarea
-                // biome-ignore lint/a11y/noAutofocus: the dialog opens to type addresses
-                autoFocus
+                ref={textareaRef}
                 aria-label="Email addresses"
                 aria-invalid={error ? true : undefined}
                 rows={3}
@@ -76,6 +79,7 @@ function InviteForm({ onClose, onInvite }: InviteFormProps) {
     const [role, setRole] = useState<InviteRole>("member")
     const [error, setError] = useState<string>()
     const [sending, setSending] = useState(false)
+    const emailsRef = useRef<HTMLTextAreaElement>(null)
     const valid = emails.length > 0 && emails.every((email) => EMAIL.test(email))
 
     const send = async () => {
@@ -101,8 +105,10 @@ function InviteForm({ onClose, onInvite }: InviteFormProps) {
             width={480}
             onSubmit={send}
             primary={primary}
+            initialFocus={emailsRef}
         >
             <EmailsField
+                textareaRef={emailsRef}
                 error={error}
                 onEmailsChange={(next) => setEmails((prev) => (prev.join() === next.join() ? prev : next))}
             />

@@ -1,31 +1,52 @@
 import { Person } from "@denrei/kit/components/app/people"
-import type { PersonOption } from "@denrei/kit/components/app/pickers"
+import { LabelPicker, type PersonOption } from "@denrei/kit/components/app/pickers"
+import { LabelPill } from "@denrei/kit/components/app/pills"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
-import { memo, useEffect } from "react"
+import { CornerLeftUp, Plus } from "lucide-react"
+import { memo, useEffect, useMemo } from "react"
+import { IssuePicker } from "./IssuePicker"
 import { IssuePropertyPickers, ReporterPicker } from "./IssuePropertyPickers"
+import { issueKey } from "./issue-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueData, StatusData } from "./issues-data"
+import { labelMap, labelsOf, offeredLabels, type WorkspaceLabel } from "./labels-data"
 import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
 
 export type IssuePropertiesProps = {
     issue: IssueData
+    projectKey: string
+    issues: readonly IssueData[]
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    labels: readonly WorkspaceLabel[]
     onChange: IssueChangeHandler
     onPickerOpenChange?: (isOpen: boolean) => void
 }
 
 export const IssueProperties = memo(function IssueProperties({
     issue,
+    projectKey,
+    issues,
     statuses,
     people,
     assignable,
+    labels,
     onChange,
     onPickerOpenChange,
 }: IssuePropertiesProps) {
     const { open, openChange } = useIssueProperties()
     const reporter = people.find((person) => person.id === issue.reporter_id)
+    const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
+    const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
+    const parent = issues.find((candidate) => candidate.issue_id === issue.parent_id)
+    const unavailableParents = useMemo(
+        () => [
+            issue.issue_id,
+            ...issues.filter((candidate) => candidate.parent_id === issue.issue_id).map((child) => child.issue_id),
+        ],
+        [issues, issue.issue_id],
+    )
     useEffect(() => onPickerOpenChange?.(open !== null), [open, onPickerOpenChange])
 
     return (
@@ -69,6 +90,50 @@ export const IssueProperties = memo(function IssueProperties({
                 >
                     <PropRow icon={<Person person={reporter} size={16} />}>{reporter?.name}</PropRow>
                 </ReporterPicker>
+            </PropGroup>
+
+            <PropGroup title="Parent">
+                <IssuePicker
+                    projectKey={projectKey}
+                    issues={issues}
+                    excludedIds={unavailableParents}
+                    placeholder="Set parent to…"
+                    noneLabel="No parent"
+                    onSelect={(parent_id) => onChange({ parent_id })}
+                    open={open === "parent"}
+                    onOpenChange={openChange("parent")}
+                >
+                    <PropRow icon={<CornerLeftUp className="size-3.5" />}>
+                        {parent ? (
+                            `${issueKey({ key: projectKey }, parent)} ${parent.title}`
+                        ) : (
+                            <span className="text-fg-tertiary">None</span>
+                        )}
+                    </PropRow>
+                </IssuePicker>
+            </PropGroup>
+
+            <PropGroup title="Labels">
+                <LabelPicker
+                    value={issue.label_ids}
+                    labels={offered}
+                    onChange={(label_ids) => onChange({ label_ids })}
+                    open={open === "labels"}
+                    onOpenChange={openChange("labels")}
+                >
+                    <button
+                        type="button"
+                        className="flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-0.5 text-left transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band"
+                    >
+                        <span className="sr-only">{issueLabels.length ? "Labels: " : "Add label"}</span>
+                        {issueLabels.map((label) => (
+                            <LabelPill key={label.label_id} name={label.name} hue={label.hue} />
+                        ))}
+                        <span className="grid size-5 place-items-center rounded-full text-fg-tertiary">
+                            <Plus className="size-3.5" />
+                        </span>
+                    </button>
+                </LabelPicker>
             </PropGroup>
         </>
     )

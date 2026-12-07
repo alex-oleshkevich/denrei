@@ -31,7 +31,7 @@ export const Pill = memo(function Pill({ children, tone = "neutral", dot, icon, 
     return (
         <span
             className={cn(
-                "flex h-pill shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line-secondary px-2 text-meta [&_svg]:size-3",
+                "inline-flex h-pill shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line-secondary px-2 text-meta [&_svg]:size-3",
                 toneText[tone],
                 className,
             )}

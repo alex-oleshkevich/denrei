@@ -1,5 +1,5 @@
 import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries"
-import type { IssueData, StatusData } from "@/features/issues"
+import type { ActivityData, CommentData, IssueData, StatusData, WorkspaceLabel } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
 import type { WorkspaceMemberData } from "@/features/settings"
 
@@ -30,6 +30,7 @@ export const sampleProjects: ProjectData[] = [
 ]
 
 const MOB = "01900000-0000-7000-8000-0000000000b2"
+const PAY = "01900000-0000-7000-8000-0000000000b3"
 
 const STATUS_SEED: [string, StatusData["category"]][] = [
     ["Backlog", "backlog"],
@@ -75,6 +76,26 @@ export const sampleMembers: WorkspaceMemberData[] = [
     },
 ]
 
+const LABEL_SEED: [string, WorkspaceLabel["hue"], string | null, string | null][] = [
+    ["Bug", "red", null, null],
+    ["Performance", "amber", null, null],
+    ["Frontend", "blue", "Area", null],
+    ["Backend", "teal", "Area", null],
+    ["iOS", "purple", null, MOB],
+    ["Legacy", "orange", null, null],
+    ["Refunds", "green", null, PAY],
+]
+
+export const sampleLabels: WorkspaceLabel[] = LABEL_SEED.map(([name, hue, group_name, project_id], index) => ({
+    label_id: `01900000-0000-7000-8000-0000000002${index}0`,
+    project_id,
+    name,
+    hue,
+    group_name,
+    description: "",
+    archived_at: name === "Legacy" ? "2026-01-15T10:00:00Z" : null,
+}))
+
 const SAMPLE_TITLES = [
     "Login button does nothing on Safari",
     "Add CSV export to the invoices table",
@@ -95,6 +116,8 @@ export function sampleIssuesFor(count: number, project_id = MOB): IssueData[] {
         priority: index % 5,
         assignee_id: index % 3 === 0 ? null : (sampleMembers[index % sampleMembers.length]?.user_id ?? null),
         reporter_id: sampleUser.user_id,
+        parent_id: null,
+        label_ids: [],
         created_at: "2026-02-01T10:00:00Z",
         updated_at: `2026-02-0${(index % 8) + 1}T10:00:00Z`,
         deleted_at: null,
@@ -103,3 +126,67 @@ export function sampleIssuesFor(count: number, project_id = MOB): IssueData[] {
 
 export const sampleIssues = sampleIssuesFor(12)
 export const sampleIssue = sampleIssues[0] as IssueData
+
+export const sampleRichDescription = `Checkout breaks for [[user:${sampleMembers[1]?.user_id}]] since [[issue:${sampleIssues[1]?.issue_id}]] shipped.
+
+## Steps to reproduce
+
+1. Add twenty items to the cart.
+2. Open checkout and pay.
+
+\`\`\`ts
+if (cart.items.length > 20) throw new Error("too many items")
+\`\`\`
+`
+
+const GRACE = "01900000-0000-7000-8000-0000000000a2"
+const ALAN = "01900000-0000-7000-8000-0000000000a3"
+
+export const sampleActivity: ActivityData[] = [
+    {
+        activity_id: "01900000-0000-7000-8000-0000000003a1",
+        issue_id: sampleIssue.issue_id,
+        actor_id: sampleUser.user_id,
+        kind: "issue.created",
+        data: {},
+        created_at: "2026-02-01T10:00:00Z",
+    },
+    {
+        activity_id: "01900000-0000-7000-8000-0000000003a2",
+        issue_id: sampleIssue.issue_id,
+        actor_id: GRACE,
+        kind: "issue.changed",
+        data: { field: "status_id", from: sampleStatuses[0]?.status_id, to: sampleStatuses[1]?.status_id },
+        created_at: "2026-02-03T09:00:00Z",
+    },
+]
+
+export const sampleComments: CommentData[] = [
+    {
+        comment_id: "01900000-0000-7000-8000-0000000004c1",
+        issue_id: sampleIssue.issue_id,
+        parent_id: null,
+        author_id: GRACE,
+        body: `I can reproduce this on Safari 17. [[user:${ALAN}]] can you take a look?`,
+        reactions: { "👍": [ALAN, sampleUser.user_id] },
+        created_at: "2026-02-02T09:00:00Z",
+    },
+    {
+        comment_id: "01900000-0000-7000-8000-0000000004c2",
+        issue_id: sampleIssue.issue_id,
+        parent_id: null,
+        author_id: sampleUser.user_id,
+        body: "Fixed in the **next** release.",
+        reactions: {},
+        created_at: "2026-02-04T12:00:00Z",
+    },
+    {
+        comment_id: "01900000-0000-7000-8000-0000000004c3",
+        issue_id: sampleIssue.issue_id,
+        parent_id: "01900000-0000-7000-8000-0000000004c2",
+        author_id: ALAN,
+        body: "Thanks, closing the loop.",
+        reactions: {},
+        created_at: "2026-02-04T13:00:00Z",
+    },
+]

@@ -4,16 +4,19 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { openOverlay } from "@/commands"
-import { IssueListLoading, ProjectIssues } from "@/features/issues"
+import { DisplayOptions, IssueListLoading, ProjectIssues, parseIssueViewSearch } from "@/features/issues"
 import { projectSections, useWorkspaceProjects } from "@/features/projects"
 import { PanelLayout } from "@/layouts/PanelLayout"
 
 export const Route = createFileRoute("/$workspace/projects/$key/$section")({
+    validateSearch: parseIssueViewSearch,
     component: ProjectSectionRoute,
 })
 
 function ProjectSectionRoute() {
     const { workspace, key, section: sectionId } = Route.useParams()
+    const search = Route.useSearch()
+    const navigate = Route.useNavigate()
     const { projects, isLoading } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === key)
     const section = projectSections.find((candidate) => candidate.id === sectionId)
@@ -29,14 +32,17 @@ function ProjectSectionRoute() {
                     <ViewHeader
                         title={title}
                         actions={
-                            <Button onClick={() => openOverlay("createIssue")}>
-                                <Plus /> New issue
-                            </Button>
+                            <>
+                                <DisplayOptions search={search} onChange={(next) => navigate({ search: next })} />
+                                <Button onClick={() => openOverlay("createIssue")}>
+                                    <Plus /> New issue
+                                </Button>
+                            </>
                         }
                     />
                 }
             >
-                <ProjectIssues workspace={workspace} project={project} />
+                <ProjectIssues workspace={workspace} project={project} search={search} />
             </PanelLayout>
         )
     }

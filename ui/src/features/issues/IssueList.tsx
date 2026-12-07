@@ -9,12 +9,15 @@ import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/rea
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
 import { type CSSProperties, memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
 import { isOverlayOpen } from "@/commands"
+import { groupDisplayOf } from "./group-display"
 import { type IssueProperty, IssueRow, type WrapProperty } from "./IssueRow"
 import { issueKey, timeAgo } from "./issue-format"
-import { StatusIcon } from "./issue-icons"
-import { type IssueChange, type IssueData, listOrder, type StatusData } from "./issues-data"
+import { groupIssues, type IssueGroup } from "./issue-groups"
+import type { IssueChange, IssueData, StatusData } from "./issues-data"
+import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
 import { PriorityPicker } from "./PriorityPicker"
 import { StatusPicker } from "./StatusPicker"
+import type { IssueViewSearch } from "./view-search"
 
 const BAND_GAP_PX = 4
 const BAND_ESTIMATE_PX = 36
@@ -25,9 +28,10 @@ const SKELETON_ROWS = 8
 const PEEK_COEXISTS = { conflictBehavior: "allow" } as const
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
 
-type ListItem = { type: "band"; status: StatusData; collapsed: boolean } | { type: "row"; issue: IssueData }
+type ListItem = { type: "band"; group: IssueGroup; collapsed: boolean } | { type: "row"; issue: IssueData }
 
 const NO_COLLAPSED: ReadonlySet<string> = new Set()
+const NO_SEARCH: IssueViewSearch = {}
 
 const itemStyles = new Map<number, CSSProperties>()
 function positionStyle(top: number): CSSProperties {
@@ -47,6 +51,8 @@ export type IssueListProps = {
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    labels: readonly WorkspaceLabel[]
+    search?: IssueViewSearch
     isLoading?: boolean
     error?: string
     onChange: (issueId: string, change: IssueChange) => void
@@ -62,6 +68,8 @@ export function IssueList({
     statuses,
     people,
     assignable,
+    labels,
+    search = NO_SEARCH,
     isLoading,
     error,
     onChange,
@@ -71,23 +79,27 @@ export function IssueList({
 }: IssueListProps) {
     const [collapsed, setCollapsed] = useState(NO_COLLAPSED)
 
-    const items = useMemo(() => {
-        const byStatus = new Map<string, IssueData[]>()
-        for (const issue of listOrder(issues, statuses)) {
-            const rows = byStatus.get(issue.status_id)
-            if (rows) rows.push(issue)
-            else byStatus.set(issue.status_id, [issue])
-        }
-        return statuses.flatMap<ListItem>((status) => {
-            const rows = byStatus.get(status.status_id)
-            if (!rows) return []
-            const isCollapsed = collapsed.has(status.status_id)
-            return [
-                { type: "band", status, collapsed: isCollapsed },
-                ...(isCollapsed ? [] : rows.map((issue): ListItem => ({ type: "row", issue }))),
-            ]
-        })
-    }, [issues, statuses, collapsed])
+    const { groupBy = "status", orderBy, completed, hide } = search
+    const groups = useMemo(
+        () =>
+            groupIssues(
+                issues,
+                statuses,
+                people.map((person) => person.id),
+                { groupBy, orderBy, completed },
+            ),
+        [issues, statuses, people, groupBy, orderBy, completed],
+    )
+    const items = useMemo(
+        () =>
+            groups.flatMap<ListItem>((group) => {
+                const rows = group.issues.map((issue): ListItem => ({ type: "row", issue }))
+                if (groupBy === "none") return rows
+                const isCollapsed = collapsed.has(group.group_id)
+                return [{ type: "band", group, collapsed: isCollapsed }, ...(isCollapsed ? [] : rows)]
+            }),
+        [groups, groupBy, collapsed],
+    )
 
     const rowIssues = useMemo(() => items.flatMap((item) => (item.type === "row" ? [item.issue] : [])), [items])
     const bandIndexes = useMemo(() => items.flatMap((item, index) => (item.type === "band" ? [index] : [])), [items])
@@ -116,7 +128,7 @@ export function IssueList({
         },
         getItemKey: (index) => {
             const item = items[index]
-            return item?.type === "band" ? `band:${item.status.status_id}` : (item?.issue.issue_id ?? index)
+            return item?.type === "band" ? `band:${item.group.group_id}` : (item?.issue.issue_id ?? index)
         },
         rangeExtractor,
         overscan: OVERSCAN_ROWS,
@@ -168,30 +180,25 @@ export function IssueList({
     const onRowHover = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         setCursorId(event.currentTarget.dataset.issueId)
     }, [])
-    const toggleGroup = useCallback((statusId: string) => {
+    const toggleGroup = useCallback((groupId: string) => {
         setCollapsed((previous) => {
             const next = new Set(previous)
-            if (!next.delete(statusId)) next.add(statusId)
+            if (!next.delete(groupId)) next.add(groupId)
             return next
         })
     }, [])
     const setAllCollapsed = useCallback(
-        (collapse: boolean) =>
-            setCollapsed(collapse ? new Set(statuses.map((status) => status.status_id)) : NO_COLLAPSED),
-        [statuses],
+        (collapse: boolean) => setCollapsed(collapse ? new Set(groups.map((group) => group.group_id)) : NO_COLLAPSED),
+        [groups],
     )
 
     const statusById = useMemo(() => new Map(statuses.map((status) => [status.status_id, status])), [statuses])
     const statusOptions = useMemo(() => statuses.map((status) => ({ ...status, id: status.status_id })), [statuses])
     const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people])
+    const labelById = useMemo(() => labelMap(labels), [labels])
+    const groupDisplay = (groupId: string) => groupDisplayOf(groupBy, statusById, peopleById, groupId)
 
-    if (error) {
-        return (
-            <div role="alert" className="flex flex-1">
-                <EmptyState icon={<TriangleAlert />} title="Could not load issues" description={error} />
-            </div>
-        )
-    }
+    if (error) return <IssueListError message={error} />
     if (isLoading) return <IssueListLoading />
     if (items.length === 0) {
         return (
@@ -217,24 +224,27 @@ export function IssueList({
                     if (item.type === "band") {
                         const isSticky = virtualItem.index === activeBand.current
                         const gap = virtualItem.index === 0 ? 0 : BAND_GAP_PX
+                        const { group_id } = item.group
                         return (
                             <GroupBand
                                 key={virtualItem.key}
                                 style={isSticky ? stickyStyle : positionStyle(virtualItem.start + gap)}
-                                icon={<StatusIcon status={item.status} />}
-                                label={item.status.name}
+                                icon={groupDisplay(group_id).icon}
+                                label={groupDisplay(group_id).label}
                                 collapsed={item.collapsed}
-                                onToggle={() => toggleGroup(item.status.status_id)}
+                                onToggle={() => toggleGroup(group_id)}
                                 onToggleAll={setAllCollapsed}
                                 actions={
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label={`New issue in ${item.status.name}`}
-                                        onClick={() => onCreate(item.status.status_id)}
-                                    >
-                                        <Plus />
-                                    </Button>
+                                    groupBy === "status" && (
+                                        <Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            aria-label={`New issue in ${groupDisplay(group_id).label}`}
+                                            onClick={() => onCreate(group_id)}
+                                        >
+                                            <Plus />
+                                        </Button>
+                                    )
                                 }
                             />
                         )
@@ -255,6 +265,8 @@ export function IssueList({
                             statusOptions={statusOptions}
                             assignable={assignable}
                             assignee={issue.assignee_id ? peopleById.get(issue.assignee_id) : undefined}
+                            labelById={labelById}
+                            hide={hide}
                             focused={issue.issue_id === focused?.issue_id}
                             openProperty={picker?.issueId === issue.issue_id ? picker.property : undefined}
                             restoreFocus={!(picker?.issueId === issue.issue_id && picker.openedByHotkey)}
@@ -277,6 +289,8 @@ type ConnectedRowProps = {
     statusOptions: readonly (StatusData & { id: string })[]
     assignable: readonly PersonOption[]
     assignee: PersonOption | undefined
+    labelById: ReadonlyMap<string, WorkspaceLabel>
+    hide: IssueViewSearch["hide"]
     focused: boolean
     openProperty: IssueProperty | undefined
     restoreFocus: boolean
@@ -292,6 +306,8 @@ const ConnectedRow = memo(function ConnectedRow({
     statusOptions,
     assignable,
     assignee,
+    labelById,
+    hide,
     focused,
     openProperty,
     restoreFocus,
@@ -301,7 +317,8 @@ const ConnectedRow = memo(function ConnectedRow({
 }: ConnectedRowProps) {
     const key = issueKey({ key: projectKey }, issue)
     const link = useMemo(() => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />, [workspace, key])
-    const { issue_id, status_id, priority, assignee_id } = issue
+    const { issue_id, status_id, priority, assignee_id, label_ids } = issue
+    const labels = useMemo(() => labelsOf(label_ids, labelById), [label_ids, labelById])
     const wrapProperty = useCallback<WrapProperty>(
         (property, trigger): ReactNode => {
             const openProps = {
@@ -366,6 +383,8 @@ const ConnectedRow = memo(function ConnectedRow({
             status={status}
             priority={issue.priority}
             assignee={assignee}
+            labels={labels}
+            hide={hide}
             updated={timeAgo(issue.updated_at)}
             link={link}
             wrapProperty={wrapProperty}
@@ -373,6 +392,14 @@ const ConnectedRow = memo(function ConnectedRow({
         />
     )
 })
+
+export function IssueListError({ message }: { message: string }) {
+    return (
+        <div role="alert" className="flex flex-1">
+            <EmptyState icon={<TriangleAlert />} title="Could not load issues" description={message} />
+        </div>
+    )
+}
 
 export function IssueListLoading() {
     return (

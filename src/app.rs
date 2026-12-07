@@ -1,7 +1,9 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::LimitUploads;
 use laravel::{Application, model};
 
+use crate::actions::files::VIDEO_LIMIT_BYTES;
 use crate::config::auth::Auth;
 use crate::config::clerk;
 use crate::config::proxies::Proxies;
@@ -41,6 +43,7 @@ pub fn configure() -> ApplicationBuilder {
                 panic!("TRUSTED_PROXIES is invalid: {error}");
             }
 
+            middleware.prepend(LimitUploads::bytes(VIDEO_LIMIT_BYTES as usize));
             middleware.append(app_url_host_only);
             middleware.append(immutable_hashed_assets);
         })

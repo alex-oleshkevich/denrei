@@ -25,11 +25,13 @@ import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.
 import { Route as WorkspaceIssueKeyRouteImport } from './routes/$workspace/issue.$key'
 import { Route as WorkspaceSettingsIndexRouteImport } from './routes/$workspace/settings/index'
 import { Route as WorkspaceSettingsApiTokensRouteImport } from './routes/$workspace/settings/api-tokens'
+import { Route as WorkspaceSettingsLabelsRouteImport } from './routes/$workspace/settings/labels'
 import { Route as WorkspaceSettingsMembersRouteImport } from './routes/$workspace/settings/members'
 import { Route as WorkspaceSettingsProfileRouteImport } from './routes/$workspace/settings/profile'
 import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$workspace/settings/workspace'
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
+import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key_.labels'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -112,6 +114,11 @@ const WorkspaceSettingsApiTokensRoute =
     path: '/api-tokens',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsLabelsRoute = WorkspaceSettingsLabelsRouteImport.update({
+  id: '/labels',
+  path: '/labels',
+  getParentRoute: () => WorkspaceSettingsRouteRoute,
+} as any)
 const WorkspaceSettingsMembersRoute =
   WorkspaceSettingsMembersRouteImport.update({
     id: '/members',
@@ -142,6 +149,12 @@ const WorkspaceSettingsProjectsKeyRoute =
     path: '/projects/$key',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsProjectsKeyLabelsRoute =
+  WorkspaceSettingsProjectsKeyLabelsRouteImport.update({
+    id: '/projects/$key_/labels',
+    path: '/projects/$key/labels',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -159,12 +172,14 @@ export interface FileRoutesByFullPath {
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
+  '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -180,12 +195,14 @@ export interface FileRoutesByTo {
   '/$workspace': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
+  '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/settings': typeof WorkspaceSettingsIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -204,12 +221,14 @@ export interface FileRoutesById {
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
+  '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/$workspace/settings/projects/$key_/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -229,12 +248,14 @@ export interface FileRouteTypes {
     | '/$workspace/'
     | '/$workspace/issue/$key'
     | '/$workspace/settings/api-tokens'
+    | '/$workspace/settings/labels'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
     | '/$workspace/settings/workspace'
     | '/$workspace/settings/'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/projects/$key'
+    | '/$workspace/settings/projects/$key/labels'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -250,12 +271,14 @@ export interface FileRouteTypes {
     | '/$workspace'
     | '/$workspace/issue/$key'
     | '/$workspace/settings/api-tokens'
+    | '/$workspace/settings/labels'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
     | '/$workspace/settings/workspace'
     | '/$workspace/settings'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/projects/$key'
+    | '/$workspace/settings/projects/$key/labels'
   id:
     | '__root__'
     | '/'
@@ -273,12 +296,14 @@ export interface FileRouteTypes {
     | '/$workspace/'
     | '/$workspace/issue/$key'
     | '/$workspace/settings/api-tokens'
+    | '/$workspace/settings/labels'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
     | '/$workspace/settings/workspace'
     | '/$workspace/settings/'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/projects/$key'
+    | '/$workspace/settings/projects/$key_/labels'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -406,6 +431,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsApiTokensRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/settings/labels': {
+      id: '/$workspace/settings/labels'
+      path: '/labels'
+      fullPath: '/$workspace/settings/labels'
+      preLoaderRoute: typeof WorkspaceSettingsLabelsRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
     '/$workspace/settings/members': {
       id: '/$workspace/settings/members'
       path: '/members'
@@ -441,26 +473,38 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeyRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/settings/projects/$key_/labels': {
+      id: '/$workspace/settings/projects/$key_/labels'
+      path: '/projects/$key/labels'
+      fullPath: '/$workspace/settings/projects/$key/labels'
+      preLoaderRoute: typeof WorkspaceSettingsProjectsKeyLabelsRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
   }
 }
 
 interface WorkspaceSettingsRouteRouteChildren {
   WorkspaceSettingsApiTokensRoute: typeof WorkspaceSettingsApiTokensRoute
+  WorkspaceSettingsLabelsRoute: typeof WorkspaceSettingsLabelsRoute
   WorkspaceSettingsMembersRoute: typeof WorkspaceSettingsMembersRoute
   WorkspaceSettingsProfileRoute: typeof WorkspaceSettingsProfileRoute
   WorkspaceSettingsWorkspaceRoute: typeof WorkspaceSettingsWorkspaceRoute
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute
   WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRoute
+  WorkspaceSettingsProjectsKeyLabelsRoute: typeof WorkspaceSettingsProjectsKeyLabelsRoute
 }
 
 const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
   {
     WorkspaceSettingsApiTokensRoute: WorkspaceSettingsApiTokensRoute,
+    WorkspaceSettingsLabelsRoute: WorkspaceSettingsLabelsRoute,
     WorkspaceSettingsMembersRoute: WorkspaceSettingsMembersRoute,
     WorkspaceSettingsProfileRoute: WorkspaceSettingsProfileRoute,
     WorkspaceSettingsWorkspaceRoute: WorkspaceSettingsWorkspaceRoute,
     WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
     WorkspaceSettingsProjectsKeyRoute: WorkspaceSettingsProjectsKeyRoute,
+    WorkspaceSettingsProjectsKeyLabelsRoute:
+      WorkspaceSettingsProjectsKeyLabelsRoute,
   }
 
 const WorkspaceSettingsRouteRouteWithChildren =

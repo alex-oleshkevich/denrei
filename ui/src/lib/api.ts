@@ -25,7 +25,7 @@ function toApiError(status: number, body: ErrorBody | null): ApiError {
     return new ApiError(status, (body?.message ?? `Request failed (${status})`).slice(0, MAX_MESSAGE_LENGTH), fields)
 }
 
-export type ApiMethod = "GET" | "POST" | "PATCH" | "DELETE"
+export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 export async function api<T>(method: ApiMethod, path: string, body?: unknown, getToken?: TokenGetter): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" }
@@ -45,4 +45,8 @@ export async function api<T>(method: ApiMethod, path: string, body?: unknown, ge
     })
     if (!response.ok) throw toApiError(response.status, await response.json().catch(() => null))
     return response.status === 204 ? (undefined as T) : response.json()
+}
+
+export function apiErrorMessage(error: unknown, field: string): string {
+    return error instanceof ApiError ? (error.fields[field] ?? error.message) : "Could not reach the server. Try again."
 }

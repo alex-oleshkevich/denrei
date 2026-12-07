@@ -1,6 +1,6 @@
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/test/perf"
 import { expect, fn, screen } from "storybook/test"
-import { sampleIssue, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
+import { sampleIssue, sampleIssues, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueProperties } from "./IssueProperties"
 
@@ -17,6 +17,8 @@ const meta = preview.meta({
     component: IssueProperties,
     args: {
         issue,
+        projectKey: "MOB",
+        issues: sampleIssues,
         statuses: sampleStatuses,
         people,
         assignable: people,
@@ -102,8 +104,8 @@ export const NoLabels = meta.story({
 /** A keystroke in the label search reaches the next frame within one 120 Hz frame. */
 export const PerfSearch = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ userEvent }) => {
-        await userEvent.keyboard("l")
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Add label" }))
         const input = (await screen.findByPlaceholderText("Add labels…")) as HTMLInputElement
         const p95 = await p95ToFrameReady({ run: () => typeInto(input, "a") })
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
@@ -113,3 +115,29 @@ export const PerfSearch = meta.story({
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const WithLabelsDark = meta.story({ ...WithLabels.input, globals: { theme: "dark" } })
+
+export const WithParent = meta.story({
+    args: { issue: { ...issue, parent_id: sampleIssues[1]?.issue_id ?? null } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: /^MOB-11 / })).toBeVisible()
+    },
+})
+
+export const PicksParent = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await expect(canvas.getByRole("button", { name: "None" })).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "None" }))
+        await expect(screen.queryByRole("option", { name: /^MOB-12 / })).toBeNull()
+        await userEvent.click(await screen.findByRole("option", { name: /^MOB-11 / }))
+        await expect(args.onChange).toHaveBeenCalledWith({ parent_id: sampleIssues[1]?.issue_id })
+    },
+})
+
+export const ClearsParent = meta.story({
+    args: { issue: { ...issue, parent_id: sampleIssues[1]?.issue_id ?? null } },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: /^MOB-11 / }))
+        await userEvent.click(await screen.findByRole("option", { name: "No parent" }))
+        await expect(args.onChange).toHaveBeenCalledWith({ parent_id: null })
+    },
+})

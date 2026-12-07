@@ -37,6 +37,28 @@ export const MenuOpen = meta.story({
     },
 })
 
+export const WithParent = meta.story({
+    args: { parentKey: "MOB-9", onAddSubIssue: fn() },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("link", { name: "MOB-9" })).toHaveAttribute("href", "/acme/issue/MOB-9")
+    },
+})
+
+export const NoParent = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.queryByRole("link", { name: "MOB-9" })).toBeNull()
+    },
+})
+
+export const AddsSubIssue = meta.story({
+    args: { onAddSubIssue: fn() },
+    play: async ({ args, canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Issue actions" }))
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Add sub-issue…" }))
+        await expect(args.onAddSubIssue).toHaveBeenCalled()
+    },
+})
+
 export const FirstIssue = meta.story({
     args: { previousKey: undefined },
     play: async ({ canvas }) => {

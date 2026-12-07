@@ -1,0 +1,54 @@
+import type { PersonOption } from "@denrei/kit/components/app/pickers"
+import type { ActivityData } from "./issue-feed-data"
+import { PRIORITY_LABELS } from "./issue-icons"
+import type { StatusData } from "./issues-data"
+import type { WorkspaceLabel } from "./labels-data"
+
+export type ActivityLookups = {
+    people: readonly PersonOption[]
+    statuses: readonly StatusData[]
+    labels: readonly WorkspaceLabel[]
+}
+
+const FIELD_NAMES: Record<string, string> = {
+    title: "the title",
+    description: "the description",
+    type: "the type",
+    reporter_id: "the reporter",
+    parent_id: "the parent issue",
+}
+
+export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "data">, lookups: ActivityLookups) {
+    const { people, statuses, labels } = lookups
+    const labelName = labels.find((label) => label.label_id === data.label_id)?.name ?? "a label"
+
+    switch (kind) {
+        case "issue.created":
+            return "created the issue"
+        case "issue.deleted":
+            return "deleted the issue"
+        case "issue.restored":
+            return "restored the issue"
+        case "label.added":
+            return `added ${labelName}`
+        case "label.removed":
+            return `removed ${labelName}`
+        case "relation.added":
+            return `added a ${data.kind} link`
+        case "relation.removed":
+            return `removed a ${data.kind} link`
+        case "issue.changed": {
+            const field = String(data.field)
+            if (field === "status_id")
+                return `moved to ${statuses.find((status) => status.status_id === data.to)?.name ?? "another status"}`
+            if (field === "priority") return `set priority to ${PRIORITY_LABELS[Number(data.to)] ?? "none"}`
+            if (field === "assignee_id") {
+                const assignee = people.find((person) => person.id === data.to)
+                return assignee ? `assigned to ${assignee.name}` : "removed the assignee"
+            }
+            return `changed ${FIELD_NAMES[field] ?? field}`
+        }
+        default:
+            return kind
+    }
+}

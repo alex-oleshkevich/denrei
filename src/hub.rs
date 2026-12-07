@@ -12,10 +12,15 @@ use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 
-use crate::actions::issues::{IssueView, find_issue};
+use crate::actions::activity::ActivityView;
+use crate::actions::comments::comment_view;
+use crate::actions::issues::{find_issue, issue_view};
+use crate::actions::labels::{LabelView, find_label};
 use crate::actions::members::{InvitationView, member_view};
 use crate::actions::projects::{ProjectView, find_project};
-use crate::models::{Workspace, WorkspaceInvitation};
+use crate::actions::references::references_view;
+use crate::actions::relations::relations_view;
+use crate::models::{Activity, Comment, Workspace, WorkspaceInvitation};
 
 const WORKSPACE_BUFFER: usize = 256;
 const LISTENER_RETRY: Duration = Duration::from_secs(1);
@@ -206,12 +211,28 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .map(ProjectView::from)
             .map(serde_json::to_value)
             .transpose()?,
-        "issues" => find_issue(workspace_id, id)
+        "issues" => match find_issue(workspace_id, id).await? {
+            Some(issue) => Some(serde_json::to_value(issue_view(&issue).await?)?),
+            None => None,
+        },
+        "activity" => Activity::first_where(Activity::workspace_id.eq(workspace_id) & Activity::id.eq(id))
             .await?
             .as_ref()
-            .map(IssueView::from)
+            .map(ActivityView::from)
             .map(serde_json::to_value)
             .transpose()?,
+        "labels" => find_label(workspace_id, id)
+            .await?
+            .as_ref()
+            .map(LabelView::from)
+            .map(serde_json::to_value)
+            .transpose()?,
+        "comments" => match Comment::first_where(Comment::workspace_id.eq(workspace_id) & Comment::id.eq(id)).await? {
+            Some(comment) => Some(serde_json::to_value(comment_view(comment).await?)?),
+            None => None,
+        },
+        "references" => Some(serde_json::to_value(references_view(workspace_id, id).await?)?),
+        "issue_relations" => Some(serde_json::to_value(relations_view(workspace_id, id).await?)?),
         _ => None,
     })
 }

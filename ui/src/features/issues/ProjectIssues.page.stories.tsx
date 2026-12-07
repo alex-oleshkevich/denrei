@@ -1,3 +1,4 @@
+import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
 import { expect, screen, waitFor, within } from "storybook/test"
 import type { WorkspaceMembership } from "@/auth/queries"
@@ -8,8 +9,16 @@ import preview from "../../../.storybook/preview"
 import type { IssueData } from "./issues-data"
 
 const issuesAt =
-    (workspace = "acme") =>
-    () => <AppAt to={Route.to} params={{ workspace, key: "MOB", section: "issues" }} user={userIn(workspace)} />
+    (workspace = "acme", search?: Record<string, string>, historyRef?: { current?: RouterHistory }) =>
+    () => (
+        <AppAt
+            to={Route.to}
+            params={{ workspace, key: "MOB", section: "issues" }}
+            search={search}
+            historyRef={historyRef}
+            user={userIn(workspace)}
+        />
+    )
 const WAIT = { timeout: 5000 }
 const ISSUES_URL = "/api/workspaces/:slug/projects/:projectId/issues"
 const firstIssue = sampleIssues[0] as IssueData
@@ -245,5 +254,50 @@ export const EditingStatusWithTheSKey = meta.story({
             await context.canvas.findByRole("button", { name: `Status: Done`, hidden: true }).catch(() => null),
         ).not.toBeUndefined()
         await expect(sampleStatuses[3]?.name).toBe("Done")
+    },
+})
+
+const issueKeysIn = (list: HTMLElement) => [
+    ...new Set(
+        within(list)
+            .getAllByText(/^MOB-\d+$/)
+            .map((key) => key.textContent),
+    ),
+]
+const bandNames = (list: HTMLElement) =>
+    within(list)
+        .getAllByRole("button", { expanded: true })
+        .map((band) => band.textContent)
+
+export const GroupedAndOrderedFromTheUrl = meta.story({
+    render: issuesAt("acme", { layout: "list", groupBy: "priority", orderBy: "created" }),
+    play: async (context) => {
+        const list = await listOf(context)
+        await expect(bandNames(list)).toEqual(["Urgent", "High", "Medium", "Low", "No priority"])
+        await expect(issueKeysIn(list).slice(0, 3)).toEqual(["MOB-11", "MOB-6", "MOB-1"])
+    },
+})
+
+export const MalformedSearchFallsBackToDefaults = meta.story({
+    render: issuesAt("acme", { layout: "grid", groupBy: "foo", orderBy: "bar" }),
+    play: async (context) => {
+        const list = await listOf(context)
+        await expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress", "Done"])
+    },
+})
+
+const displayOptionsHistory: { current?: RouterHistory } = {}
+
+export const DisplayOptionsUpdateTheUrl = meta.story({
+    render: issuesAt("acme", undefined, displayOptionsHistory),
+    play: async (context) => {
+        const list = await listOf(context)
+        await context.userEvent.click(context.canvas.getByRole("button", { name: "Display options" }))
+        await context.userEvent.selectOptions(await screen.findByRole("combobox", { name: "Grouping" }), "priority")
+        await waitFor(() => expect(bandNames(list)).toEqual(["Urgent", "High", "Medium", "Low", "No priority"]))
+        await expect(displayOptionsHistory.current?.location.search).toContain("groupBy")
+
+        displayOptionsHistory.current?.back()
+        await waitFor(() => expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress", "Done"]))
     },
 })

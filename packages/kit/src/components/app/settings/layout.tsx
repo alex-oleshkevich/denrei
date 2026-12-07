@@ -1,6 +1,8 @@
 // Settings page layout (ported from the prototype): titled groups, cards, table-like rows. Props in, JSX out.
 
-import type { ComponentProps, ReactNode } from "react"
+import { useRender } from "@base-ui/react/use-render"
+import { ChevronRight } from "lucide-react"
+import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { cn } from "../../../lib/utils"
 
 type SettingsTitleProps = { title: ReactNode; description?: ReactNode }
@@ -63,18 +65,14 @@ type SettingsRowProps = {
     icon?: ReactNode
     /** Table-like row: `control` holds fixed-width columns and never stacks under the label. */
     columns?: boolean
+    /** Makes the whole row this link or button, with a chevron. */
+    render?: ReactElement
 }
 
 /** Row of a settings box: title and description left, control right. */
-export function SettingsRow({ title, description, control, icon, columns }: SettingsRowProps) {
-    return (
-        <div
-            className={cn(
-                "flex min-h-14 items-center gap-3 p-4",
-                // Narrow cards put the label above the control.
-                control && !columns && "@max-md/card:flex-col @max-md/card:items-stretch @max-md/card:gap-1.5",
-            )}
-        >
+export function SettingsRow({ title, description, control, icon, columns, render }: SettingsRowProps) {
+    const content = (
+        <>
             {icon && (
                 <span className="flex shrink-0 items-center text-fg-tertiary [&_svg:not([class*='size-'])]:size-4">
                     {icon}
@@ -96,8 +94,22 @@ export function SettingsRow({ title, description, control, icon, columns }: Sett
                     {control}
                 </span>
             )}
-        </div>
+            {render && <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-tertiary" />}
+        </>
     )
+    return useRender({
+        render: render ?? <div />,
+        props: {
+            className: cn(
+                "flex min-h-14 items-center gap-3 p-4",
+                // Narrow cards put the label above the control.
+                control && !columns && "@max-md/card:flex-col @max-md/card:items-stretch @max-md/card:gap-1.5",
+                render &&
+                    "w-full text-left outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:bg-band focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
+            ),
+            children: content,
+        },
+    })
 }
 
 type SettingsTableHeaderProps = { label?: ReactNode; children: ReactNode }

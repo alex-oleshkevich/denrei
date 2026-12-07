@@ -11,6 +11,7 @@ x-hardened: &hardened
 
 x-app-environment: &app-environment
   APP_ENV: production
+  APP_BASE_PATH: /home/nonroot
   APP_DEBUG: "false"
   APP_URL: https://${APP_DOMAIN:?set APP_DOMAIN}
   APP_KEY: ${APP_KEY:?set APP_KEY}
@@ -40,6 +41,8 @@ services:
     tmpfs:
       - /tmp:size=16m,noexec,nosuid,nodev
     environment: *app-environment
+    volumes:
+      - denrei-storage:/home/nonroot/storage/app/private
     depends_on:
       - postgres
     # Cloudflare serves the public certificate (SSL mode Full, not Strict); Caddy cannot get one for this zone.
@@ -67,6 +70,8 @@ services:
     tmpfs:
       - /tmp:size=16m,noexec,nosuid,nodev
     environment: *app-environment
+    volumes:
+      - denrei-storage:/home/nonroot/storage/app/private
     depends_on:
       - denrei
       - postgres
@@ -100,3 +105,4 @@ services:
 
 volumes:
   denrei-postgres:
+  denrei-storage:

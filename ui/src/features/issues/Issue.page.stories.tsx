@@ -5,6 +5,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test"
 import { ShellDrawerProvider } from "@/layouts/shell-drawer"
 import { Route } from "@/routes/$workspace/issue.$key"
 import {
+    sampleComments,
     sampleIssue,
     sampleIssues,
     sampleLabels,
@@ -17,6 +18,7 @@ import {
 import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { IssuePage } from "./IssuePage"
+import type { IssueData } from "./issues-data"
 
 type PlayContext = StoryContext
 const COMMIT_WAIT_MS = 1500
@@ -582,6 +584,79 @@ export const AddSubIssuesInline = meta.story({
     },
 })
 
+const withParent = (parent: IssueData | undefined, trashed = false) => [
+    { ...issue, parent_id: parent?.issue_id ?? null },
+    ...sampleIssues
+        .slice(1)
+        .map((other) => (other === parent && trashed ? { ...other, deleted_at: "2026-03-01T10:00:00Z" } : other)),
+]
+const parentIssue = sampleIssues[2] as IssueData
+const newParent = sampleIssues[3] as IssueData
+
+export const CrumbLinksToParent = meta.story({
+    render: issueAt("issue-crumb", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json(withParent(parentIssue)),
+            ),
+        )
+    },
+    play: async (context) => {
+        // AC-1 GIVEN a child page THEN the crumb shows the parent key linking to it (hidden while the parent is trashed).
+        await settled(context)
+        await expect(await context.canvas.findByRole("link", { name: "MOB-10" })).toHaveAttribute(
+            "href",
+            "/issue-crumb/issue/MOB-10",
+        )
+    },
+})
+
+export const CrumbHiddenWhileParentTrashed = meta.story({
+    render: issueAt("issue-crumb-trashed", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json(withParent(parentIssue, true)),
+            ),
+        )
+    },
+    play: async (context) => {
+        // AC-1 GIVEN a child page THEN the crumb shows the parent key linking to it (hidden while the parent is trashed).
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Issue title" })
+        await expect(context.canvas.queryByRole("link", { name: "MOB-10" })).toBeNull()
+    },
+})
+
+export const PicksAnotherParent = meta.story({
+    render: issueAt("issue-parent-pick", "MOB-12"),
+    beforeEach({ msw }) {
+        onPatch.mockClear()
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json(withParent(parentIssue)),
+            ),
+            http.patch("/api/workspaces/issue-parent-pick/projects/:projectId/issues/:issueId", async ({ request }) => {
+                const body = (await request.json()) as object
+                onPatch(body)
+                return HttpResponse.json({ ...issue, ...body })
+            }),
+        )
+    },
+    play: async (context) => {
+        // AC-2 GIVEN the Parent row WHEN another issue is picked THEN it saves, and the old parent's section drops the child live.
+        await settled(context)
+        const { canvas, userEvent } = context
+        await openProperties(context)
+        await userEvent.click(await canvas.findByRole("button", { name: /^MOB-10 / }))
+        await userEvent.click(await screen.findByRole("option", { name: /^MOB-9 / }))
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ parent_id: newParent.issue_id }))
+        await expect(await canvas.findByRole("link", { name: "MOB-9" })).toBeVisible()
+        await expect(canvas.queryByRole("link", { name: "MOB-10" })).toBeNull()
+    },
+})
+
 const deletedIssue = { ...issue, deleted_at: "2026-03-01T10:00:00Z" }
 const deletedHandlers = () => [
     http.get("/api/workspaces/:slug/projects/:projectId/issues", () => HttpResponse.json([deletedIssue])),
@@ -685,7 +760,11 @@ function KeySwitcher() {
                 Go to MOB-500
             </button>
             <div className="flex h-svh">
-                <IssuePage workspace="issue-switch" issueKey={key} />
+                <IssuePage
+                    workspace="issue-switch"
+                    issueKey={key}
+                    viewer={{ user_id: sampleUser.user_id, role: "owner" }}
+                />
             </div>
         </ShellDrawerProvider>
     )
@@ -751,11 +830,69 @@ export const WithoutTheShell = meta.story({
     render: () => (
         <ShellDrawerProvider drawer={null}>
             <div className="flex h-svh">
-                <IssuePage workspace="issue-bare" issueKey="MOB-12" />
+                <IssuePage
+                    workspace="issue-bare"
+                    issueKey="MOB-12"
+                    viewer={{ user_id: sampleUser.user_id, role: "owner" }}
+                />
             </div>
         </ShellDrawerProvider>
     ),
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("textbox", { name: "Issue title" })).toBeVisible()
+    },
+})
+
+const feedPath = "/api/workspaces/:slug/projects/:projectId/issues/:issueId/comments"
+const grace = sampleMembers[1]
+const referenced = sampleIssues[3]
+
+async function typeComment({ canvas, userEvent }: Pick<PlayContext, "canvas" | "userEvent">) {
+    const editor = await canvas.findByRole("textbox", { name: "Comment" })
+    await userEvent.type(editor, "Ping @Gra{Enter} about #MOB-9{Enter}")
+    await userEvent.click(await canvas.findByRole("button", { name: "Send" }))
+    return editor
+}
+
+// GIVEN the comment box
+// WHEN text with @Grace and #MOB-9 is submitted
+// THEN the comment shows the person and issue chips, and the box clears
+export const PostsComment = meta.story({
+    render: issueAt("issue-comment", "MOB-12"),
+    beforeEach({ msw }) {
+        onPatch.mockClear()
+        msw.use(
+            http.post(feedPath, async ({ request }) => {
+                const { body } = (await request.json()) as { body: string }
+                onPatch(body)
+                return HttpResponse.json({ ...sampleComments[1], body, reactions: {} }, { status: 201 })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const editor = await typeComment(context)
+        const feed = await context.canvas.findByRole("region", { name: "Activity" })
+        await expect(await within(feed).findByText(new RegExp(grace?.name ?? ""))).toBeVisible()
+        await expect(await within(feed).findByText(referenced?.title ?? "")).toBeVisible()
+        await waitFor(() => expect(editor).toHaveTextContent(""))
+        await expect(onPatch).toHaveBeenCalledWith(
+            expect.stringMatching(/^Ping \[\[user:.+\]\]\s+about \[\[issue:.+\]\]/),
+        )
+    },
+})
+
+// GIVEN the API fails on post
+// THEN the text stays and an error toast shows
+export const PostFailureKeepsText = meta.story({
+    render: issueAt("issue-comment-fail", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(http.post(feedPath, () => HttpResponse.json({ message: "The server broke" }, { status: 500 })))
+    },
+    play: async (context) => {
+        await settled(context)
+        const editor = await typeComment(context)
+        await expect(await screen.findByText("The server broke")).toBeVisible()
+        await expect(editor).toHaveTextContent("Ping")
     },
 })

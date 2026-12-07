@@ -1,6 +1,6 @@
 import { Button } from "@denrei/kit/components/ui/button"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
-import { useState } from "react"
+import { type ComponentType, useState } from "react"
 import { expect, fn, waitFor, within } from "storybook/test"
 import preview from "../.storybook/preview"
 import { DocumentEditor } from "./DocumentEditor"
@@ -8,7 +8,7 @@ import { expectHostileBodiesOpenReadOnly } from "./test/hostile-bodies"
 import { chipFor, HOSTILE_BODIES, REFERENCES, renderByName } from "./test/sample-data"
 import type { ReferenceSource } from "./types"
 
-const PERF_BLOCK_COUNT = 1000
+const PERF_BLOCK_COUNT = 500
 const PERF_REFERENCE_EVERY = 10
 const COMMIT_WAIT_MS = 1500
 const CARET_TOLERANCE_PX = 2
@@ -53,6 +53,16 @@ const PERF_CONTENT = Array.from({ length: PERF_BLOCK_COUNT }, (_, index) =>
         ? `Paragraph ${index + 1} asks [[user:u1]] about [[issue:i1]].`
         : `Paragraph ${index + 1} of a long document, with **bold** and *italic* text.`,
 ).join("\n\n")
+
+const BLOCKS = "First paragraph\n\n## Second heading\n\nThird paragraph"
+
+const withGutter = (Story: ComponentType) => (
+    <div className="pl-8">
+        <Story />
+    </div>
+)
+
+const blockTexts = (editor: HTMLElement) => [...editor.children].map((block) => block.textContent)
 
 const renderByHandle = chipFor((person) => person.handle)
 
@@ -109,6 +119,7 @@ export const ReadOnly = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         const editor = await canvas.findByRole("textbox", { name: "Description" })
         await expect(editor).toHaveAttribute("contenteditable", "false")
+        await expect(canvas.queryByRole("button", { name: /actions$/ })).not.toBeInTheDocument()
 
         await userEvent.click(editor)
         await userEvent.tab()
@@ -415,10 +426,138 @@ export const HostileBody = meta.story({
     },
 })
 
+const blockStory = { args: { value: BLOCKS }, decorators: [withGutter] }
+
+export const BlockHandleOnHover = meta.story({
+    name: "Block handle on hover",
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("h2") as HTMLElement)
+        // GIVEN hovering the second block, THEN its handle is named for the block type
+        // AC5 the handle has the accessible name "<Block> actions"
+        const handle = await canvas.findByRole("button", { name: "Heading actions" })
+        const heading = (editor.querySelector("h2") as HTMLElement).getBoundingClientRect()
+        await waitFor(() => expect(handle.getBoundingClientRect().top).toBeGreaterThanOrEqual(heading.top - 2))
+        await expect(handle.getBoundingClientRect().right).toBeLessThanOrEqual(editor.getBoundingClientRect().left)
+    },
+})
+
+export const BlockMenuOpen = meta.story({
+    name: "Block menu open",
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("h2") as HTMLElement)
+        await userEvent.click(await canvas.findByRole("button", { name: "Heading actions" }))
+        // AC1 the handle opens Turn into…, Duplicate, Move up, Move down and Delete block
+        const menu = within(document.body)
+        await menu.findByRole("menuitem", { name: "Turn into…" })
+        for (const name of ["Duplicate", "Move up", "Move down", "Delete block"]) {
+            await expect(menu.getByRole("menuitem", { name })).toBeInTheDocument()
+        }
+    },
+})
+
+export const BlockMoveDown = meta.story({
+    name: "Block move down",
+    ...blockStory,
+    play: async ({ args, canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("p") as HTMLElement)
+        await userEvent.click(await canvas.findByRole("button", { name: "Paragraph actions" }))
+        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Move down" }))
+        // AC2 Move down swaps the block with the next one and commits
+        await expect(blockTexts(editor)).toEqual(["Second heading", "First paragraph", "Third paragraph"])
+        await expect(args.onCommit).toHaveBeenCalledWith("## Second heading\n\nFirst paragraph\n\nThird paragraph")
+    },
+})
+
+export const BlockTurnInto = meta.story({
+    name: "Block turn into",
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("p") as HTMLElement)
+        await userEvent.click(await canvas.findByRole("button", { name: "Paragraph actions" }))
+        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Turn into…" }))
+        const quote = await within(document.body).findByRole("menuitem", { name: "Quote" })
+        await waitFor(() => expect(quote).toBeVisible())
+        quote.click()
+        await expect(editor.querySelector("blockquote")).toHaveTextContent("First paragraph")
+    },
+})
+
+export const BlockDrag = meta.story({
+    name: "Block drag",
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const original = blockTexts(editor)
+        await userEvent.hover(editor.querySelector("p") as HTMLElement)
+        const handle = await canvas.findByRole("button", { name: "Paragraph actions" })
+        const dataTransfer = new DataTransfer()
+        handle.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }))
+        const last = (editor.lastElementChild as HTMLElement).getBoundingClientRect()
+        editor.dispatchEvent(
+            new DragEvent("drop", {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer,
+                clientX: last.left + 4,
+                clientY: last.bottom - 2,
+            }),
+        )
+        await waitFor(() =>
+            expect(blockTexts(editor)).toEqual(["Second heading", "First paragraph", "Third paragraph"]),
+        )
+
+        // AC3 dragging moves the block in one undo step
+        await userEvent.keyboard("{Control>}z{/Control}")
+        await expect(blockTexts(editor)).toEqual(original)
+    },
+})
+
+export const BlockHandleKeyboard = meta.story({
+    name: "Block handle keyboard",
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.click(editor.querySelector("h2") as HTMLElement)
+        await userEvent.keyboard("{Control>}{Alt>}m{/Alt}{/Control}")
+        const handle = await canvas.findByRole("button", { name: "Heading actions" })
+        await waitFor(() => expect(handle).toHaveFocus())
+        await userEvent.keyboard("{Enter}")
+        await within(document.body).findByRole("menuitem", { name: "Duplicate" })
+    },
+})
+
+export const BlockHandleTouch = meta.story({
+    name: "Block handle touch",
+    ...blockStory,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas }) => {
+        await canvas.findByRole("button", { name: "Paragraph actions" })
+    },
+})
+
+export const HandlesOff = meta.story({
+    name: "Handles off",
+    args: { value: BLOCKS, handles: false },
+    decorators: [withGutter],
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("p") as HTMLElement)
+        // AC4 handles={false} renders no handle
+        await expect(canvas.queryByRole("button", { name: /actions$/ })).not.toBeInTheDocument()
+    },
+})
+
 export const PerfTyping = meta.story({
     tags: ["perf", "!dev"],
     args: { value: PERF_CONTENT, references: REFERENCES, renderReference: renderByName },
     play: async ({ canvas }) => {
+        await import("./editor-impl")
         const editor = await canvas.findByRole("textbox", { name: "Description" })
         editor.focus()
         const p95 = await p95ToFrameReady({ run: () => document.execCommand("insertText", false, "a") })

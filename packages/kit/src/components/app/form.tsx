@@ -11,7 +11,7 @@ const { fieldContext, formContext, useFieldContext, useFormContext } = createFor
 
 type TextFieldProps = Pick<
     AuthTextFieldProps,
-    "label" | "type" | "autoComplete" | "autoFocus" | "placeholder" | "spellCheck" | "prefix" | "maxLength"
+    "label" | "type" | "autoComplete" | "autoFocus" | "placeholder" | "spellCheck" | "prefix" | "maxLength" | "ref"
 > & {
     description?: string
 }
