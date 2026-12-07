@@ -1,17 +1,35 @@
 import type { StoryContext } from "@storybook/react-vite"
-import { delay, HttpResponse, http } from "msw"
+import { delay, HttpResponse, http, ws } from "msw"
 import { useState } from "react"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
 import { ShellDrawerProvider } from "@/layouts/shell-drawer"
 import { Route } from "@/routes/$workspace/issue.$key"
-import { sampleIssue, sampleProjects, sampleStatuses, sampleUser } from "@/test/sample-data"
+import {
+    sampleIssue,
+    sampleIssues,
+    sampleLabels,
+    sampleMembers,
+    sampleProjects,
+    sampleRichDescription,
+    sampleStatuses,
+    sampleUser,
+} from "@/test/sample-data"
 import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { IssuePage } from "./IssuePage"
 
 type PlayContext = StoryContext
+const COMMIT_WAIT_MS = 1500
 const issue = sampleIssue
+const richIssues = () => [{ ...issue, description: sampleRichDescription }, ...sampleIssues.slice(1)]
+const pastCommitDelay = () => new Promise((resolve) => setTimeout(resolve, COMMIT_WAIT_MS))
+const savesEcho = () =>
+    http.patch("/api/workspaces/:slug/projects/:projectId/issues/:issueId", async ({ request }) =>
+        HttpResponse.json({ ...issue, ...((await request.json()) as object) }),
+    )
 const mobile = sampleProjects[1]
+const liveSocket = ws.link("ws://*/api/workspaces/*/ws")
+const SLOW_SAVE_MS = 500
 
 const issueAt = (slug: string, key: string) => () => (
     <AppAt
@@ -97,6 +115,344 @@ export const SavesPropertyRequest = meta.story({
     },
 })
 
+export const DescriptionSavesOncePerBlur = meta.story({
+    render: issueAt("issue-description", "MOB-12"),
+    beforeEach({ msw }) {
+        onPatch.mockClear()
+        msw.use(
+            http.patch("/api/workspaces/issue-description/projects/:projectId/issues/:issueId", async ({ request }) => {
+                const body = await request.json()
+                onPatch(body)
+                return HttpResponse.json({ ...issue, ...(body as object) })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await userEvent.type(await canvas.findByRole("textbox", { name: "Description" }), "Steps to reproduce")
+        await userEvent.tab()
+
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ description: "Steps to reproduce" }))
+        await pastCommitDelay()
+        await expect(onPatch).toHaveBeenCalledTimes(1)
+    },
+})
+
+export const DescriptionKeepsTheTextWhenTheSaveFails = meta.story({
+    render: issueAt("issue-description-invalid", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.patch("/api/workspaces/issue-description-invalid/projects/:projectId/issues/:issueId", () =>
+                HttpResponse.json({ message: "The description is too long." }, { status: 422 }),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const description = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.type(description, "A draft that fails")
+        await userEvent.tab()
+
+        await expect(await canvas.findByRole("alert")).toHaveTextContent("The description is too long.")
+        await expect(description).toHaveTextContent("A draft that fails")
+    },
+})
+
+export const TypingInTheDescriptionOpensNoPicker = meta.story({
+    render: issueAt("issue-description-keys", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(savesEcho())
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const description = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.type(description, "spatrl")
+
+        await expect(description).toHaveTextContent("spatrl")
+        for (const placeholder of ["Change status…", "Set priority to…", "Set type to…", "Add labels…"])
+            await expect(screen.queryByPlaceholderText(placeholder)).toBeNull()
+    },
+})
+
+export const EscapeClosesOnlyTheMentionPicker = meta.story({
+    render: issueAt("issue-description-escape", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(savesEcho())
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const description = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.type(description, "@gra")
+        await expect(await screen.findByRole("option", { name: /Grace Hopper/ })).toBeVisible()
+
+        await userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByRole("listbox", { name: "Mention someone" })).toBeNull())
+        await expect(description).toHaveFocus()
+        await expect(canvas.getByRole("textbox", { name: "Issue title" })).toBeVisible()
+    },
+})
+
+export const RichDescription = meta.story({
+    render: issueAt("issue-rich", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(http.get("/api/workspaces/:slug/projects/:projectId/issues", () => HttpResponse.json(richIssues())))
+    },
+    play: async (context) => {
+        await settled(context)
+        const description = await context.canvas.findByRole("textbox", { name: "Description" })
+        await expect(description).toHaveTextContent(`@${sampleMembers[1]?.name}`)
+        await expect(description).toHaveTextContent(`${sampleIssues[1]?.title}`)
+        await expect(description).not.toHaveTextContent("[[")
+    },
+})
+
+const formerMember = {
+    user_id: "01900000-0000-7000-8000-0000000000a4",
+    name: "Ada Lovelace",
+    email: "ada@example.com",
+    role: "member",
+    status: "disabled",
+    joined_at: "2026-01-04T00:00:00Z",
+}
+
+export const MentionsOfferOnlyActiveMembers = meta.story({
+    render: issueAt("issue-mentions", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            savesEcho(),
+            http.get("/api/workspaces/:slug/members", () =>
+                HttpResponse.json({ members: [...sampleMembers, formerMember], invitations: [] }),
+            ),
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json([
+                    { ...issue, description: `Asked [[user:${formerMember.user_id}]] first.` },
+                    ...sampleIssues.slice(1),
+                ]),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const description = await canvas.findByRole("textbox", { name: "Description" })
+        await expect(description).toHaveTextContent("@Ada Lovelace")
+
+        await userEvent.type(description, " @")
+        await expect(await screen.findByRole("option", { name: /Grace Hopper/ })).toBeVisible()
+        await expect(screen.queryByRole("option", { name: /Ada Lovelace/ })).toBeNull()
+        await userEvent.keyboard("{Escape}")
+    },
+})
+
+const onSaved = fn()
+
+export const NewerDescriptionWinsOverASlowSave = meta.story({
+    render: issueAt("issue-description-order", "MOB-12"),
+    beforeEach({ msw }) {
+        onSaved.mockClear()
+        let isFirst = true
+        msw.use(
+            http.patch(
+                "/api/workspaces/issue-description-order/projects/:projectId/issues/:issueId",
+                async ({ request }) => {
+                    const body = (await request.json()) as { description: string }
+                    if (isFirst) {
+                        isFirst = false
+                        await delay(SLOW_SAVE_MS)
+                    }
+                    onSaved(body.description)
+                    return HttpResponse.json({ ...issue, ...body })
+                },
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const description = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.type(description, "First.")
+        await userEvent.tab()
+        await userEvent.type(description, " Second.")
+        await userEvent.tab()
+
+        await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2), { timeout: 3000 })
+        await expect(onSaved).toHaveBeenLastCalledWith("First. Second.")
+        await expect(description).toHaveTextContent("First. Second.")
+    },
+})
+
+let liveClient: { send: (data: string) => void } | undefined
+
+const pushDescription = (sync_id: number, description: string) =>
+    liveClient?.send(
+        JSON.stringify({
+            v: 1,
+            type: "delta",
+            sync_id,
+            changes: [{ model: "issues", id: issue.issue_id, action: "U", data: { ...issue, description } }],
+        }),
+    )
+
+export const LiveUpdateWaitsForTheDraft = meta.story({
+    render: issueAt("issue-description-live", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            savesEcho(),
+            liveSocket.addEventListener("connection", ({ client }) => {
+                liveClient = client
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const description = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.type(description, "Draft.")
+        pushDescription(1, "Changed in another tab")
+        await userEvent.keyboard("!")
+        await expect(description).toHaveTextContent("Draft.!")
+        await expect(description).not.toHaveTextContent("Changed in another tab")
+
+        await userEvent.tab()
+        pushDescription(2, "Changed again in another tab")
+        await expect(await canvas.findByText("Changed again in another tab")).toBeVisible()
+    },
+})
+
+export const FailedSaveStaysWithItsIssue = meta.story({
+    render: issueAt("issue-description-switch", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.patch("/api/workspaces/issue-description-switch/projects/:projectId/issues/:issueId", async () => {
+                await delay(SLOW_SAVE_MS)
+                return HttpResponse.json({ message: "The description is too long." }, { status: 422 })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await userEvent.type(await canvas.findByRole("textbox", { name: "Description" }), "A draft that fails")
+        await userEvent.click(canvas.getByRole("link", { name: "Next issue" }))
+        await expect(await canvas.findByRole("link", { name: "Previous issue" })).toHaveAttribute(
+            "href",
+            "/issue-description-switch/issue/MOB-12",
+        )
+
+        await delay(SLOW_SAVE_MS * 2)
+        await expect(canvas.queryByRole("alert")).toBeNull()
+    },
+})
+
+const [bug, , frontend] = sampleLabels
+const LABELS_URL = "/api/workspaces/:slug/projects/:projectId/issues/:issueId/labels"
+
+export const LabelsPickedWithTheHotkeyShowOnTheList = meta.story({
+    render: issueAt("issue-labels", "MOB-12"),
+    beforeEach({ msw }) {
+        let label_ids: string[] = []
+        const withLabels = () => [{ ...issue, label_ids }, ...sampleIssues.slice(1)]
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () => HttpResponse.json(withLabels())),
+            http.put(LABELS_URL, async ({ request }) => {
+                label_ids = ((await request.json()) as { label_ids: string[] }).label_ids
+                return HttpResponse.json({ ...issue, label_ids })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await canvas.findByRole("textbox", { name: "Issue title" })
+        await openProperties(context)
+        await userEvent.keyboard("l")
+        await userEvent.click(await screen.findByRole("option", { name: bug?.name }))
+        await userEvent.click(screen.getByRole("option", { name: frontend?.name }))
+        await userEvent.keyboard("{Escape}")
+
+        const labels = await canvas.findByRole("button", { name: /^Labels:/ })
+        await expect(labels).toHaveTextContent(`${bug?.name}`)
+        await expect(labels).toHaveTextContent(`${frontend?.name}`)
+
+        await userEvent.click(canvas.getByRole("link", { name: "Mobile app" }))
+        const links = await canvas.findAllByRole("link", { name: issue.title })
+        const row = links.find((link) => link.getAttribute("href")?.endsWith("/MOB-12"))?.closest("[data-list-row]")
+        await waitFor(() => expect(row).toHaveTextContent(`${bug?.name}${frontend?.name}`))
+    },
+})
+
+export const WithLabels = meta.story({
+    render: issueAt("issue-with-labels", "MOB-12"),
+    beforeEach({ msw }) {
+        const label_ids = sampleLabels.map((label) => label.label_id)
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json([{ ...issue, label_ids }, ...sampleIssues.slice(1)]),
+            ),
+        )
+    },
+})
+
+const onLabelsSave = fn()
+
+export const QuickTogglesSaveInOrder = meta.story({
+    render: issueAt("issue-labels-order", "MOB-12"),
+    beforeEach({ msw }) {
+        onLabelsSave.mockClear()
+        let isFirst = true
+        msw.use(
+            http.put(LABELS_URL, async ({ request }) => {
+                const { label_ids } = (await request.json()) as { label_ids: string[] }
+                if (isFirst) {
+                    isFirst = false
+                    await delay(500)
+                }
+                onLabelsSave(label_ids)
+                return HttpResponse.json({ ...issue, label_ids })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await canvas.findByRole("textbox", { name: "Issue title" })
+        await openProperties(context)
+        await userEvent.keyboard("l")
+        await userEvent.click(await screen.findByRole("option", { name: bug?.name }))
+        await userEvent.click(screen.getByRole("option", { name: frontend?.name }))
+
+        await waitFor(() => expect(onLabelsSave).toHaveBeenCalledTimes(2), { timeout: 3000 })
+        await expect(onLabelsSave).toHaveBeenLastCalledWith([bug?.label_id, frontend?.label_id])
+        await userEvent.keyboard("{Escape}")
+        await expect(canvas.getByRole("button", { name: /^Labels:/ })).toHaveTextContent(
+            `${bug?.name}${frontend?.name}`,
+        )
+    },
+})
+
+export const LabelSaveFailureRollsBack = meta.story({
+    render: issueAt("issue-labels-failure", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(http.put(LABELS_URL, () => HttpResponse.json({ message: "Server exploded" }, { status: 500 })))
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await canvas.findByRole("textbox", { name: "Issue title" })
+        await openProperties(context)
+        await userEvent.keyboard("l")
+        await userEvent.click(await screen.findByRole("option", { name: bug?.name }))
+
+        await expect(await screen.findByText("Server exploded")).toBeVisible()
+        await userEvent.keyboard("{Escape}")
+        await expect(await canvas.findByRole("button", { name: "Add label" })).toBeVisible()
+    },
+})
+
 export const PreviousAndNextFollowTheListOrder = meta.story({
     render: issueAt("issue-neighbors", "MOB-12"),
     play: async (context) => {
@@ -134,6 +490,95 @@ export const DeleteOffersUndo = meta.story({
 
         await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
         await expect(await canvas.findByRole("textbox", { name: "Issue title" })).toHaveValue(issue.title)
+    },
+})
+
+const SUB_ISSUES_STORAGE_KEY = "denrei.issue.sub-issues"
+const onCreateSubIssue = fn()
+const [backlog, todo, started, done] = sampleStatuses
+const childOf = (index: number, status_id?: string) => ({
+    ...(sampleIssues[index] as typeof issue),
+    parent_id: issue.issue_id,
+    status_id: status_id ?? "",
+})
+
+export const SubIssuesFollowTheListOrder = meta.story({
+    render: issueAt("issue-sub-issues", "MOB-12"),
+    beforeEach({ msw }) {
+        localStorage.removeItem(SUB_ISSUES_STORAGE_KEY)
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json([
+                    issue,
+                    childOf(3, done?.status_id),
+                    childOf(2, started?.status_id),
+                    childOf(1, todo?.status_id),
+                ]),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const group = await context.canvas.findByRole("group", { name: "Sub-issues" })
+        await expect(
+            within(group)
+                .getAllByRole("link")
+                .map((link) => link.getAttribute("href")),
+        ).toEqual(["/issue-sub-issues/issue/MOB-11", "/issue-sub-issues/issue/MOB-10", "/issue-sub-issues/issue/MOB-9"])
+        await expect(context.canvas.getByRole("img", { name: "1 of 3" })).toBeVisible()
+    },
+})
+
+export const SubIssuesPromptWhenThereAreNone = meta.story({
+    render: issueAt("issue-sub-issues-none", "MOB-12"),
+    beforeEach() {
+        localStorage.removeItem(SUB_ISSUES_STORAGE_KEY)
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByRole("button", { name: "Add sub-issues" })).toBeVisible()
+        await expect(context.canvas.queryByRole("button", { name: /^Sub-issues/ })).toBeNull()
+    },
+})
+
+export const AddSubIssuesInline = meta.story({
+    render: issueAt("issue-sub-issues-add", "MOB-12"),
+    beforeEach({ msw }) {
+        localStorage.removeItem(SUB_ISSUES_STORAGE_KEY)
+        onCreateSubIssue.mockClear()
+        let number = 100
+        msw.use(
+            http.post("/api/workspaces/:slug/projects/:projectId/issues", async ({ request }) => {
+                const body = (await request.json()) as { title: string; parent_id: string }
+                onCreateSubIssue(body)
+                number += 1
+                return HttpResponse.json({
+                    ...issue,
+                    ...body,
+                    issue_id: `01900000-0000-7000-8000-${String(number).padStart(12, "0")}`,
+                    number,
+                    status_id: backlog?.status_id,
+                    updated_at: new Date().toISOString(),
+                })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await userEvent.click(await canvas.findByRole("button", { name: "Add sub-issues" }))
+        const input = canvas.getByRole("textbox", { name: "Sub-issue title" })
+        await userEvent.type(input, "Fix A{Enter}")
+        await userEvent.type(input, "Fix B{Enter}")
+        await userEvent.keyboard("{Escape}")
+
+        await expect(await canvas.findByRole("link", { name: "Fix A" })).toBeVisible()
+        await expect(await canvas.findByRole("link", { name: "Fix B" })).toBeVisible()
+        await expect(onCreateSubIssue.mock.calls.map(([body]) => body)).toEqual([
+            { title: "Fix A", type: "task", parent_id: issue.issue_id },
+            { title: "Fix B", type: "task", parent_id: issue.issue_id },
+        ])
+        await expect(canvas.queryByRole("textbox", { name: "Sub-issue title" })).toBeNull()
     },
 })
 

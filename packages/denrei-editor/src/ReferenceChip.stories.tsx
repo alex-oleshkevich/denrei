@@ -1,0 +1,44 @@
+import { Person } from "@denrei/kit/components/app/people"
+import { CircleDot } from "lucide-react"
+import { expect } from "storybook/test"
+import preview from "../.storybook/preview"
+import { ReferenceChip } from "./ReferenceChip"
+
+const meta = preview.meta({
+    component: ReferenceChip,
+    title: "Components/Reference chip",
+    tags: ["autodocs"],
+    args: { label: "Card payments fail on retry", icon: <CircleDot /> },
+})
+
+export const Default = meta.story()
+
+export const PersonChip = meta.story({
+    name: "Person",
+    args: {
+        label: "Mira Chen",
+        person: true,
+        icon: <Person person={{ name: "Mira Chen", hue: "indigo" }} size={16} />,
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("@Mira Chen")).toBeVisible()
+    },
+})
+
+export const Missing = meta.story({
+    args: { label: "Removed reference", missing: true },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("img", { name: "Missing" })).toBeVisible()
+        await expect(canvas.getByText("Removed reference")).toHaveClass("line-through")
+    },
+})
+
+export const LongLabel = meta.story({
+    args: {
+        label: "Refund emails are missing the amount when the payment was split across two cards and one of them expired",
+    },
+    play: async ({ canvas }) => {
+        const label = canvas.getByText(/^Refund emails/)
+        await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth)
+    },
+})

@@ -1,6 +1,6 @@
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
-import { sampleIssues, sampleMembers, sampleProjects, sampleStatuses } from "@/test/sample-data"
+import { sampleIssues, sampleLabels, sampleMembers, sampleProjects, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { CreateIssueDialog } from "./CreateIssueDialog"
 
@@ -24,6 +24,7 @@ const meta = preview.meta({
         statuses: sampleStatuses,
         people,
         assignable: people,
+        labels: sampleLabels,
         onCreate: fn(async () => created ?? sampleIssues[0] ?? Promise.reject(new Error("no sample issue"))),
         onOpenIssue: fn(),
     },
@@ -51,6 +52,30 @@ export const CreatesWithTitleAndType = meta.story({
             expect.objectContaining({ title: "Fix login", type: "bug", priority: 0 }),
         )
         await expect(args.onOpenChange).toHaveBeenCalledWith(false)
+    },
+})
+
+export const CreatesWithLabels = meta.story({
+    play: async ({ args, userEvent }) => {
+        await dialog()
+        await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
+        await userEvent.click(screen.getByRole("button", { name: "Labels" }))
+        await expect(screen.queryByRole("option", { name: "Legacy" })).toBeNull()
+        await userEvent.click(await screen.findByRole("option", { name: "Bug" }))
+        await userEvent.click(screen.getByRole("option", { name: "iOS" }))
+        await userEvent.keyboard("{Escape}")
+        await expect(screen.getByRole("button", { name: "Bug iOS" })).toBeVisible()
+
+        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await expect(args.onCreate).toHaveBeenCalledWith(
+            expect.objectContaining({
+                label_ids: sampleLabels
+                    .filter(({ name }) => name === "Bug" || name === "iOS")
+                    .map(({ label_id }) => label_id),
+            }),
+        )
     },
 })
 

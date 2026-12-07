@@ -2,6 +2,7 @@ import { GroupBand, List } from "@denrei/kit/components/app/list"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Plus } from "lucide-react"
 import { expect, fn } from "storybook/test"
+import { sampleLabels } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueRow } from "./IssueRow"
 
@@ -65,6 +66,26 @@ export const Narrow = meta.story({
 })
 
 export const RowDark = meta.story({ ...Row.input, globals: { theme: "dark" } })
+
+const labels = sampleLabels.slice(0, 2)
+
+export const WithLabels = meta.story({
+    args: { labels },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Bug")).toBeInTheDocument()
+        await expect(canvas.getByText("Performance")).toBeInTheDocument()
+    },
+})
+
+export const ManyLabelsShowTwo = meta.story({
+    args: { labels: sampleLabels },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Bug")).toBeInTheDocument()
+        await expect(canvas.getByText(/^Frontend, Backend/)).toHaveClass("sr-only")
+    },
+})
+
+export const WithLabelsDark = meta.story({ ...WithLabels.input, globals: { theme: "dark" } })
 
 export const Grouped = meta.story({
     render: (args) => (

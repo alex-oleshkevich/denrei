@@ -1,7 +1,8 @@
+import { Toaster } from "@denrei/kit/components/ui/toast"
 import { HttpResponse, http } from "msw"
-import { expect, screen } from "storybook/test"
+import { expect, fn, screen, waitFor } from "storybook/test"
 import { openOverlay } from "@/commands"
-import { sampleIssues, sampleProjects } from "@/test/sample-data"
+import { sampleIssues, sampleLabels, sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { CreateIssueHost } from "./CreateIssueHost"
 
@@ -23,5 +24,74 @@ export const OpensOnRequest = meta.story({
         openOverlay("createIssue")
         await userEvent.type(await screen.findByLabelText("Issue title"), "From the host")
         await expect(await screen.findByRole("button", { name: "Mobile app" })).toBeVisible()
+    },
+})
+
+const onLabels = fn()
+
+export const CreatesWithLabels = meta.story({
+    beforeEach({ msw }) {
+        onLabels.mockClear()
+        msw.use(
+            http.post("/api/workspaces/acme/projects/:projectId/issues", () =>
+                HttpResponse.json(sampleIssues[0], { status: 201 }),
+            ),
+            http.put("/api/workspaces/acme/projects/:projectId/issues/:issueId/labels", async ({ request }) => {
+                const body = (await request.json()) as { label_ids: string[] }
+                onLabels(body)
+                return HttpResponse.json({ ...sampleIssues[0], ...body })
+            }),
+        )
+    },
+    play: async ({ userEvent }) => {
+        openOverlay("createIssue")
+        await userEvent.type(await screen.findByLabelText("Issue title"), "From the host")
+        await userEvent.click(screen.getByRole("button", { name: "Labels" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Frontend" }))
+        await userEvent.keyboard("{Escape}")
+        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+
+        const frontend = sampleLabels.find(({ name }) => name === "Frontend")
+        await waitFor(() => expect(onLabels).toHaveBeenCalledWith({ label_ids: [frontend?.label_id] }))
+    },
+})
+
+const onPost = fn()
+
+export const LabelSaveFailureStillCreates = meta.story({
+    decorators: [
+        (Story) => (
+            <Toaster>
+                <Story />
+            </Toaster>
+        ),
+    ],
+    beforeEach({ msw }) {
+        onPost.mockClear()
+        msw.use(
+            http.post("/api/workspaces/acme/projects/:projectId/issues", () => {
+                onPost()
+                return HttpResponse.json(sampleIssues[0], { status: 201 })
+            }),
+            http.put("/api/workspaces/acme/projects/:projectId/issues/:issueId/labels", () =>
+                HttpResponse.json({ message: "Server exploded" }, { status: 500 }),
+            ),
+        )
+    },
+    play: async ({ userEvent }) => {
+        openOverlay("createIssue")
+        await userEvent.type(await screen.findByLabelText("Issue title"), "From the host")
+        await userEvent.click(screen.getByRole("button", { name: "Labels" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Bug" }))
+        await userEvent.keyboard("{Escape}")
+        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+
+        await expect(await screen.findByText("Created MOB-12, labels not saved")).toBeVisible()
+        await expect(screen.queryByRole("dialog", { name: "New issue" })).toBeNull()
+        await expect(onPost).toHaveBeenCalledTimes(1)
     },
 })

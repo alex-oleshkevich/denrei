@@ -1,4 +1,5 @@
 import { Copy, Shield, UserX } from "lucide-react"
+import { useState } from "react"
 import { expect, fn, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
@@ -101,6 +102,34 @@ export const LongLabel = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Member actions" }))
         const label = (await within(document.body).findByRole("menuitem")).querySelector("span.truncate")
         await expect(label?.scrollWidth).toBeGreaterThan(label?.clientWidth ?? 0)
+    },
+})
+
+type RenameInPlaceProps = { label: string }
+
+function RenameInPlace({ label }: RenameInPlaceProps) {
+    const [isRenaming, setRenaming] = useState(false)
+    const getActions = (): RowMenuAction[] => [
+        { id: "rename", label: "Rename", movesFocus: true, onSelect: () => setRenaming(true) },
+    ]
+
+    return (
+        <div className="flex items-start gap-2">
+            {/* biome-ignore lint/a11y/noAutofocus: the field opens because the person chose Rename */}
+            {isRenaming && <input autoFocus aria-label="Name" className="h-control rounded-lg border px-2" />}
+            <RowMenu label={label} getActions={getActions} />
+        </div>
+    )
+}
+
+/** An item that opens a field of its own keeps focus there after the menu closes. */
+export const MovesFocus = meta.story({
+    render: (args) => <RenameInPlace label={args.label ?? "Member actions"} />,
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Member actions" }))
+        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Rename" }))
+        await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull())
+        await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveFocus()
     },
 })
 

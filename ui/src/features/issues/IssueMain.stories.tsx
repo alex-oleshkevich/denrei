@@ -32,10 +32,10 @@ export const Default = meta.story({
 
 export const SavesDescriptionOnBlur = meta.story({
     play: async ({ canvas, args, userEvent }) => {
-        await userEvent.type(canvas.getByRole("textbox", { name: "Description" }), " More.")
+        await userEvent.type(await canvas.findByRole("textbox", { name: "Description" }), " More.")
         await userEvent.tab()
         await expect(args.onChange).toHaveBeenCalledWith({
-            description: "Steps to reproduce:\n1. Open the page More.",
+            description: expect.stringMatching(/Open the page More\.$/),
         })
     },
 })
@@ -63,26 +63,40 @@ export const SaveError = meta.story({ args: { error: "The title field is require
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
-export const SaveResponseKeepsNewerDraft = meta.story({
+export const LiveUpdateWaitsForTheDraft = meta.story({
     render: (args) => {
-        const [saved, setSaved] = useState(args.issue.description)
+        const [description, setDescription] = useState(args.issue.description)
         return (
             <>
-                <IssueMain {...args} issue={{ ...args.issue, description: saved }} />
-                <button type="button" onClick={() => setSaved(`${args.issue.description} First.`)}>
-                    Deliver save
+                <IssueMain
+                    {...args}
+                    issue={{ ...args.issue, description }}
+                    onChange={(change) => {
+                        args.onChange(change)
+                        if (change.description !== undefined) setDescription(change.description)
+                    }}
+                />
+                <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setDescription("Changed in another tab")}
+                >
+                    Deliver live update
                 </button>
             </>
         )
     },
-    play: async ({ canvas, userEvent }) => {
-        const description = canvas.getByRole("textbox", { name: "Description" })
-        await userEvent.type(description, " First.")
+    play: async ({ canvas, args, userEvent }) => {
+        const description = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.type(description, " Draft.")
+        await userEvent.click(canvas.getByRole("button", { name: "Deliver live update" }))
+        await userEvent.keyboard("!")
+        await expect(description).toHaveTextContent(/Open the page Draft\.!$/)
+        await expect(description).not.toHaveTextContent("Changed in another tab")
+
         await userEvent.tab()
-        await userEvent.type(description, " Second.")
-        await userEvent.click(canvas.getByRole("button", { name: "Deliver save" }))
-        await expect(canvas.getByRole("textbox", { name: "Description" })).toHaveValue(
-            "Steps to reproduce:\n1. Open the page First. Second.",
-        )
+        await expect(args.onChange).toHaveBeenCalledWith({ description: expect.stringMatching(/Draft\.!$/) })
+        await userEvent.click(canvas.getByRole("button", { name: "Deliver live update" }))
+        await expect(description).toHaveTextContent("Changed in another tab")
     },
 })

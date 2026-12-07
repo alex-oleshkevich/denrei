@@ -43,12 +43,15 @@ const meta = preview.meta({
     component: InviteShell,
 })
 
+/** Escape closes the dialog and focus goes back to the button that opened it. */
 export const Default = meta.story({
     play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Invite member" }))
+        const trigger = canvas.getByRole("button", { name: "Invite member" })
+        await userEvent.click(trigger)
         await screen.findByRole("dialog", { name: "Invite by email" })
         await userEvent.keyboard("{Escape}")
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+        await waitFor(() => expect(trigger).toHaveFocus())
     },
 })
 

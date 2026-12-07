@@ -6,6 +6,7 @@ import { playwright } from "@vitest/browser-playwright"
 import { defineConfig } from "vitest/config"
 
 const SERVER_URL = "http://127.0.0.1:8040"
+const STORYBOOK_MAX_WORKERS = 4
 
 const browser = { enabled: true, provider: playwright(), headless: true, instances: [{ browser: "chromium" as const }] }
 
@@ -22,6 +23,21 @@ export default defineConfig(({ command }) => ({
     resolve: {
         alias: { "@": new URL("./src", import.meta.url).pathname },
     },
+    // The editor loads lazily, so without this Vite finds its packages mid-run and reloads the test page.
+    optimizeDeps: {
+        include: [
+            "@denrei/editor > @floating-ui/dom",
+            "@denrei/editor > @tiptap/core",
+            "@denrei/editor > @tiptap/extension-list",
+            "@denrei/editor > @tiptap/extensions",
+            "@denrei/editor > @tiptap/markdown",
+            "@denrei/editor > @tiptap/pm/state",
+            "@denrei/editor > @tiptap/react",
+            "@denrei/editor > @tiptap/starter-kit",
+            "@denrei/editor > @tiptap/suggestion",
+            "@denrei/editor > lucide-react",
+        ],
+    },
     test: {
         projects: [
             {
@@ -29,7 +45,11 @@ export default defineConfig(({ command }) => ({
                 extends: true,
                 test: {
                     name: "unit",
-                    include: ["src/**/*.test.ts", "../packages/kit/src/**/*.test.ts"],
+                    include: [
+                        "src/**/*.test.ts",
+                        "../packages/kit/src/**/*.test.ts",
+                        "../packages/denrei-editor/src/**/*.test.ts",
+                    ],
                     environment: "node",
                     css: true,
                 },
@@ -37,7 +57,7 @@ export default defineConfig(({ command }) => ({
             {
                 extends: true,
                 plugins: [storybookTest({ tags: { exclude: ["perf"] } })],
-                test: { name: "storybook", browser },
+                test: { name: "storybook", browser, maxWorkers: STORYBOOK_MAX_WORKERS, sequence: { groupOrder: 1 } },
             },
             {
                 extends: true,

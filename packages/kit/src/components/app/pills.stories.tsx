@@ -1,7 +1,8 @@
 import { Ban, CircleCheck, Rocket, ShieldCheck } from "lucide-react"
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { Chip, Pill } from "./pills"
+import { HUES } from "./initial-mark"
+import { Chip, HueDot, type LabelData, LabelPill, LabelPills, Pill } from "./pills"
 
 /** Metadata chip. Roles: Owner brand, the rest neutral. Statuses: Invited brand dot; Active and Disabled neutral with an icon. */
 const meta = preview.meta({
@@ -82,5 +83,99 @@ export const PropertyChip = meta.story({
     ),
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("button", { name: "Release" })).toBeVisible()
+    },
+})
+
+export const LabelPerHue = meta.story({
+    render: () => (
+        <div className="flex flex-wrap gap-1">
+            {HUES.map((hue) => (
+                <LabelPill key={hue} name={hue} hue={hue} />
+            ))}
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("pink")).toBeVisible()
+    },
+})
+
+export const HueDots = meta.story({
+    render: () => (
+        <div className="flex flex-col gap-1">
+            {HUES.map((hue) => (
+                <span key={hue} className="flex items-center gap-2 text-fg-secondary text-meta">
+                    <HueDot hue={hue} />
+                    {hue}
+                </span>
+            ))}
+        </div>
+    ),
+})
+
+export const LabelPerHueDark = meta.story({ ...LabelPerHue.input, globals: { theme: "dark" } })
+
+export const LabelLongName = meta.story({
+    render: () => <LabelPill name="Accessibility regression found during the quarterly audit" hue="purple" />,
+    play: async ({ canvas }) => {
+        const name = canvas.getByText(/Accessibility regression/)
+        await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth)
+    },
+})
+
+const labelSet: LabelData[] = [
+    { label_id: "l1", name: "Bug", hue: "red" },
+    { label_id: "l2", name: "Frontend", hue: "blue" },
+    { label_id: "l3", name: "Needs design review", hue: "purple" },
+    { label_id: "l4", name: "Performance", hue: "amber" },
+    { label_id: "l5", name: "Customer request from the enterprise pilot", hue: "teal" },
+    { label_id: "l6", name: "Security", hue: "orange" },
+]
+
+/** Every label shows; the set wraps to new lines instead of hiding labels behind a count. */
+export const LabelSet = meta.story({
+    render: () => (
+        <div className="max-w-xs">
+            <LabelPills labels={labelSet} />
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        for (const label of labelSet) await expect(canvas.getByText(label.name)).toBeVisible()
+    },
+})
+
+export const LabelSetDark = meta.story({ ...LabelSet.input, globals: { theme: "dark" } })
+
+/** One-line places such as list rows show the first two; the rest are read by screen readers only. */
+export const LabelSetCapped = meta.story({
+    render: () => <LabelPills labels={labelSet} max={2} />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Bug")).toBeVisible()
+        await expect(canvas.getByText("Frontend")).toBeVisible()
+        await expect(canvas.getByText(/Needs design review, Performance/)).toHaveClass("sr-only")
+    },
+})
+
+export const LabelSetCappedDark = meta.story({ ...LabelSetCapped.input, globals: { theme: "dark" } })
+
+export const LabelInsideChip = meta.story({
+    render: () => (
+        <Chip
+            className="pl-1"
+            label={
+                <span className="flex items-center">
+                    {labelSet.slice(0, 2).map((label) => (
+                        <LabelPill
+                            key={label.label_id}
+                            name={label.name}
+                            hue={label.hue}
+                            className="border-0 bg-transparent px-1"
+                        />
+                    ))}
+                </span>
+            }
+        />
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Bug Frontend" })).toBeVisible()
     },
 })

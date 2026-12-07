@@ -1,8 +1,16 @@
 import { Sheet, SheetContent } from "@denrei/kit/components/ui/sheet"
 import { delay, HttpResponse, http } from "msw"
-import { expect, fn, screen } from "storybook/test"
+import { expect, fn, screen, within } from "storybook/test"
 import type { ProjectData } from "@/features/projects"
-import { sampleIssue, sampleMembers, sampleProjects, sampleStatuses } from "@/test/sample-data"
+import {
+    sampleIssue,
+    sampleIssues,
+    sampleLabels,
+    sampleMembers,
+    sampleProjects,
+    sampleRichDescription,
+    sampleStatuses,
+} from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssuePeek } from "./IssuePeek"
 import { IssuePeekBody } from "./IssuePeekBody"
@@ -93,6 +101,43 @@ export const LongTitle = meta.story({
     },
 })
 
+export const LabelsWithTheHotkey = meta.story({
+    args: { workspace: "peek-labels" },
+    beforeEach({ msw }) {
+        msw.use(
+            http.put("/api/workspaces/peek-labels/projects/:projectId/issues/:issueId/labels", async ({ request }) =>
+                HttpResponse.json({ ...issue, ...((await request.json()) as object) }),
+            ),
+        )
+    },
+    play: async ({ userEvent }) => {
+        await screen.findByText(issue.title)
+        await userEvent.keyboard("l")
+        await userEvent.click(await screen.findByRole("option", { name: "Bug" }))
+        await expect(await screen.findByRole("button", { name: "Bug" })).toBeVisible()
+    },
+})
+
+export const DescriptionShowsChips = meta.story({
+    args: { workspace: "peek-rich" },
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json([{ ...issue, description: sampleRichDescription }, ...sampleIssues.slice(1)]),
+            ),
+        )
+    },
+    play: async () => {
+        const peek = await screen.findByRole("dialog")
+        await expect(await within(peek).findByText(`@${sampleMembers[1]?.name}`)).toBeVisible()
+        await expect(within(peek).getByRole("link", { name: sampleIssues[1]?.title })).toHaveAttribute(
+            "href",
+            "/peek-rich/issue/MOB-11",
+        )
+        await expect(peek).not.toHaveTextContent("[[")
+    },
+})
+
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
@@ -110,6 +155,7 @@ export const Body = meta.story({
                     statuses={sampleStatuses}
                     people={peopleSample}
                     assignable={peopleSample}
+                    labels={sampleLabels}
                     onChange={fn()}
                     onExpand={fn()}
                 />

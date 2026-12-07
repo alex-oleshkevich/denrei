@@ -1,5 +1,5 @@
 import { CircleDashed, SignalHigh, UserRound } from "lucide-react"
-import { expect, fn } from "storybook/test"
+import { expect, fn, waitFor } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { Button } from "../../ui/button"
 import { PickerList, type PickerOption, PickerPopover } from "./PickerList"
@@ -51,7 +51,6 @@ export const SearchNarrows = meta.story({
 })
 
 export const Empty = meta.story({
-    parameters: { a11y: { test: "todo" } },
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(canvas.getByPlaceholderText("Filter…"), "zzz")
         await expect(await canvas.findByText("No results")).toBeVisible()
@@ -81,4 +80,40 @@ export const InPopover = meta.story({
         </PickerPopover>
     ),
     parameters: { docs: { story: { inline: false, iframeHeight: "320px" } } },
+})
+
+export const WidePopover = meta.story({
+    args: { options: longLabels, isSelected: () => false },
+    render: (args) => (
+        <PickerPopover open trigger={<Button variant="outline">Team</Button>} onOpenChange={fn()} className="w-[360px]">
+            <PickerList {...args} />
+        </PickerPopover>
+    ),
+    parameters: { docs: { story: { inline: false, iframeHeight: "280px" } } },
+})
+
+export const ArrowKeysMoveActiveOption = meta.story({
+    args: { options: longLabels, isSelected: (value: string) => value === "web" },
+    play: async ({ canvas, userEvent }) => {
+        const listbox = canvas.getByRole("listbox")
+
+        await userEvent.click(canvas.getByPlaceholderText("Filter…"))
+        await userEvent.keyboard("{ArrowDown}")
+        const active = canvas.getByRole("option", { selected: true })
+        await expect(active).toHaveTextContent("Platform API")
+        await waitFor(() => expect(listbox).toHaveAttribute("aria-activedescendant", active.id))
+    },
+})
+
+export const TypeaheadWithoutSearch = meta.story({
+    args: { options: longLabels, isSelected: () => false, searchable: false },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.keyboard("i")
+        const active = canvas.getByRole("option", { selected: true })
+        await expect(active).toHaveTextContent("Infrastructure")
+        await waitFor(() => expect(canvas.getByRole("listbox")).toHaveAttribute("aria-activedescendant", active.id))
+
+        await userEvent.keyboard(" ")
+        await expect(args.onSelect).toHaveBeenCalledWith("infra")
+    },
 })

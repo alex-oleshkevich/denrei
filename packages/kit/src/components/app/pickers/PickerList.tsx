@@ -11,6 +11,7 @@ import {
     useId,
     useState,
 } from "react"
+import { cn } from "../../../lib/utils"
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "../../ui/command"
 import { Kbd } from "../../ui/kbd"
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover"
@@ -29,6 +30,7 @@ export type PickerOption = {
     value: string
     label: string
     icon?: ReactNode
+    group?: string
     keywords?: string[]
     shortcut?: string
 }
@@ -56,6 +58,7 @@ export type PickerPopoverProps = {
     align?: PickerBaseProps["align"]
     side?: PickerBaseProps["side"]
     restoreFocus?: PickerBaseProps["restoreFocus"]
+    className?: string
     children: ReactNode
 }
 
@@ -66,6 +69,7 @@ export function PickerPopover({
     align = "start",
     side = "bottom",
     restoreFocus = true,
+    className,
     children,
 }: PickerPopoverProps) {
     // The popup is a dialog named by its trigger, so the id must sit on the trigger element whatever component renders it.
@@ -83,7 +87,7 @@ export function PickerPopover({
                 side={side}
                 sideOffset={4}
                 finalFocus={restoreFocus}
-                className={pickerSurface}
+                className={cn(pickerSurface, className)}
             >
                 {children}
             </PopoverContent>
@@ -106,6 +110,17 @@ function PickerInput({ value, onValueChange, placeholder, hotkey }: PickerInputP
             {hotkey && <Kbd>{hotkey}</Kbd>}
         </div>
     )
+}
+
+function groupOptions(options: readonly PickerOption[]) {
+    const groups = new Map<string, PickerOption[]>()
+    for (const option of options) {
+        const key = option.group ?? ""
+        const list = groups.get(key)
+        if (list) list.push(option)
+        else groups.set(key, [option])
+    }
+    return [...groups]
 }
 
 const pickerItem =
@@ -131,9 +146,15 @@ export const PickerList = memo(function PickerList({
     emptyText = "No results",
 }: PickerListProps) {
     const [search, setSearch] = useState("")
-    const [active, setActive] = useState(() => options.find((option) => isSelected(option.value))?.value ?? "")
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (search || event.metaKey || event.ctrlKey || event.altKey) return
+        const root = event.currentTarget
+        const active = root.querySelector(`[cmdk-item][aria-selected="true"]`)?.getAttribute("data-value")
+        if (event.key === " " && active) {
+            event.preventDefault()
+            onSelect(active)
+            return
+        }
         const hit = options.find((option) => option.shortcut === event.key)
         if (hit) {
             event.preventDefault()
@@ -145,7 +166,11 @@ export const PickerList = memo(function PickerList({
         const starts = options.filter((option) => option.label.toLowerCase().startsWith(letter))
         const at = starts.findIndex((option) => option.value === active)
         const next = starts[(at + 1) % starts.length]
-        if (next) setActive(next.value)
+        // cmdk 1.1.1 sets aria-activedescendant one step late for a controlled value, so cmdk owns it and a pointer move selects.
+        if (next)
+            root.querySelector(`[cmdk-item][data-value="${CSS.escape(next.value)}"]`)?.dispatchEvent(
+                new PointerEvent("pointermove", { bubbles: true }),
+            )
     }
     const focusRoot = useCallback((element: HTMLDivElement | null) => element?.focus({ preventScroll: true }), [])
     return (
@@ -154,8 +179,7 @@ export const PickerList = memo(function PickerList({
             tabIndex={searchable ? undefined : -1}
             aria-label={searchable ? undefined : placeholder}
             loop
-            value={active}
-            onValueChange={setActive}
+            defaultValue={options.find((option) => isSelected(option.value))?.value}
             onKeyDown={onKeyDown}
             className="rounded-none! bg-transparent p-0 outline-none"
         >
@@ -163,18 +187,24 @@ export const PickerList = memo(function PickerList({
                 <PickerInput value={search} onValueChange={setSearch} placeholder={placeholder} hotkey={hotkey} />
             )}
             <CommandList className="max-h-[296px] p-1">
-                <CommandEmpty className="py-4 text-fg-tertiary text-ui">{emptyText}</CommandEmpty>
-                <CommandGroup className="p-0">
-                    {options.map((option) => (
-                        <PickerItem
-                            key={option.value}
-                            option={option}
-                            selected={isSelected(option.value)}
-                            onSelect={onSelect}
-                        />
-                    ))}
-                </CommandGroup>
+                {groupOptions(options).map(([group, items]) => (
+                    <CommandGroup
+                        key={group}
+                        heading={group || undefined}
+                        className="p-0 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:pt-2 **:[[cmdk-group-heading]]:pb-1 **:[[cmdk-group-heading]]:text-fg-tertiary **:[[cmdk-group-heading]]:text-meta"
+                    >
+                        {items.map((option) => (
+                            <PickerItem
+                                key={option.value}
+                                option={option}
+                                selected={isSelected(option.value)}
+                                onSelect={onSelect}
+                            />
+                        ))}
+                    </CommandGroup>
+                ))}
             </CommandList>
+            <CommandEmpty className="py-4 text-fg-tertiary text-ui">{emptyText}</CommandEmpty>
         </Command>
     )
 })

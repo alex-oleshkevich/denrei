@@ -1,5 +1,6 @@
 import { type ComponentProps, memo, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
+import { type Hue, hueSolidClass } from "./initial-mark"
 
 export type PillTone = "neutral" | "brand" | "danger"
 
@@ -61,5 +62,42 @@ export const Chip = memo(function Chip({ icon, label, className, ...props }: Chi
             {icon && <span className="grid size-4 shrink-0 place-items-center">{icon}</span>}
             <span className="min-w-0 truncate">{label}</span>
         </button>
+    )
+})
+
+export type HueDotProps = { hue: Hue }
+
+export function HueDot({ hue }: HueDotProps) {
+    return <span aria-hidden className={cn("size-2 shrink-0 rounded-full", hueSolidClass[hue])} />
+}
+
+export type LabelPillProps = { name: string; hue: Hue; className?: string }
+
+export const LabelPill = memo(function LabelPill({ name, hue, className }: LabelPillProps) {
+    return (
+        <Pill title={name} className={cn("min-w-0 max-w-48", className)} icon={<HueDot hue={hue} />}>
+            <span className="truncate">{name}</span>
+        </Pill>
+    )
+})
+
+export type LabelData = { label_id: string; name: string; hue: Hue }
+
+export type LabelPillsProps = {
+    labels: readonly LabelData[]
+    /** Show only the first `max` pills; the rest are named for screen readers only. */
+    max?: number
+}
+
+export const LabelPills = memo(function LabelPills({ labels, max }: LabelPillsProps) {
+    const shown = labels.slice(0, max)
+    const hidden = labels.slice(shown.length)
+    return (
+        <span className="flex min-w-0 flex-wrap gap-1">
+            {shown.map((label) => (
+                <LabelPill key={label.label_id} name={label.name} hue={label.hue} />
+            ))}
+            {hidden.length > 0 && <span className="sr-only">{hidden.map((label) => label.name).join(", ")}</span>}
+        </span>
     )
 })

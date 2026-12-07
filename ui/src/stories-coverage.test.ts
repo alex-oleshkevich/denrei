@@ -1,6 +1,13 @@
 import { expect, test } from "vitest"
 
 const KIT = "../../packages/kit/src/"
+const EDITOR = "../../packages/denrei-editor/src/"
+
+function sourcePath(path: string): string {
+    if (path.startsWith(KIT)) return `./${path.slice(KIT.length)}`
+    if (path.startsWith(EDITOR)) return `./denrei-editor/${path.slice(EDITOR.length)}`
+    return path
+}
 
 const files = Object.fromEntries(
     Object.entries(
@@ -8,8 +15,10 @@ const files = Object.fromEntries(
             [
                 "./**/*.tsx",
                 "../../packages/kit/src/**/*.tsx",
+                "../../packages/denrei-editor/src/**/*.tsx",
                 "!./**/*.test.tsx",
                 "!../../packages/kit/src/**/*.test.tsx",
+                "!../../packages/denrei-editor/src/**/*.test.tsx",
             ],
             {
                 query: "?raw",
@@ -17,16 +26,16 @@ const files = Object.fromEntries(
                 eager: true,
             },
         ),
-    ).map(([path, source]) => [path.startsWith(KIT) ? `./${path.slice(KIT.length)}` : path, source]),
+    ).map(([path, source]) => [sourcePath(path), source]),
 )
 
-const LAYERS = ["components/app/", "containers/", "layouts/", "overlays/", "features/"]
+const LAYERS = ["components/app/", "containers/", "layouts/", "overlays/", "features/", "denrei-editor/"]
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"))
 const isStory = (path: string) => path.endsWith(".stories.tsx")
 
 function components(source: string): string[] {
-    return [...source.matchAll(/^export (?:const|function|class) ([A-Z][A-Za-z0-9]*)\b/gm)]
+    return [...source.matchAll(/^export (?:const|function|class) ([A-Z][A-Za-z0-9]*)\b(?! = createContext\b)/gm)]
         .map((m) => m[1] as string)
         .filter((name) => /[a-z]/.test(name))
 }

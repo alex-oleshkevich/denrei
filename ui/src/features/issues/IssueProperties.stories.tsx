@@ -1,5 +1,6 @@
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/test/perf"
 import { expect, fn, screen } from "storybook/test"
-import { sampleIssue, sampleMembers, sampleStatuses } from "@/test/sample-data"
+import { sampleIssue, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueProperties } from "./IssueProperties"
 
@@ -19,6 +20,7 @@ const meta = preview.meta({
         statuses: sampleStatuses,
         people,
         assignable: people,
+        labels: sampleLabels,
         onChange: fn(),
     },
     decorators: [
@@ -57,4 +59,57 @@ export const HotkeyOpensStatus = meta.story({
     },
 })
 
+const labelIds = (...names: string[]) =>
+    names.map((name) => sampleLabels.find((label) => label.name === name)?.label_id ?? "")
+
+export const WithLabels = meta.story({
+    args: { issue: { ...issue, label_ids: labelIds("Bug", "Frontend") } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: /^Labels:/ })).toHaveTextContent("BugFrontend")
+    },
+})
+
+export const ArchivedLabelShowsButIsNotOffered = meta.story({
+    args: { issue: { ...issue, label_ids: labelIds("Legacy") } },
+    play: async ({ canvas, args, userEvent }) => {
+        await expect(canvas.getByRole("button", { name: /^Labels:/ })).toHaveTextContent("Legacy")
+        await userEvent.keyboard("l")
+        await expect(await screen.findByRole("option", { name: "Bug" })).toBeInTheDocument()
+        await expect(screen.getByRole("option", { name: "iOS" })).toBeInTheDocument()
+        await expect(screen.queryByRole("option", { name: /Legacy/ })).toBeNull()
+        await expect(screen.queryByRole("option", { name: /Refunds/ })).toBeNull()
+
+        await userEvent.click(screen.getByRole("option", { name: "Bug" }))
+        await expect(args.onChange).toHaveBeenCalledWith({ label_ids: labelIds("Legacy", "Bug") })
+    },
+})
+
+export const ManyLabelsWrap = meta.story({
+    args: {
+        issue: {
+            ...issue,
+            label_ids: labelIds("Bug", "Performance", "Frontend", "Backend", "iOS", "Legacy"),
+        },
+    },
+})
+
+export const NoLabels = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Add label" })).toBeVisible()
+    },
+})
+
+/** A keystroke in the label search reaches the next frame within one 120 Hz frame. */
+export const PerfSearch = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ userEvent }) => {
+        await userEvent.keyboard("l")
+        const input = (await screen.findByPlaceholderText("Add labels…")) as HTMLInputElement
+        const p95 = await p95ToFrameReady({ run: () => typeInto(input, "a") })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
 export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const WithLabelsDark = meta.story({ ...WithLabels.input, globals: { theme: "dark" } })

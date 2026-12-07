@@ -1,5 +1,5 @@
 import { expect, fn, waitFor, within } from "storybook/test"
-import { sampleIssues, sampleIssuesFor, sampleMembers, sampleStatuses } from "@/test/sample-data"
+import { sampleIssues, sampleIssuesFor, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueList, IssueListLoading } from "./IssueList"
 import type { IssueData } from "./issues-data"
@@ -21,6 +21,7 @@ const meta = preview.meta({
         statuses: sampleStatuses,
         people,
         assignable: people,
+        labels: sampleLabels,
         onChange: fn(),
         onOpen: fn(),
         onPeek: fn(),
@@ -41,6 +42,18 @@ export const Grouped = meta.story({
         const bands = within(list).getAllByRole("button", { expanded: true })
         await expect(bands.map((band) => band.textContent)).toEqual(["Backlog", "Todo", "In Progress", "Done"])
         await expect(canvas.getAllByText("MOB-12")[0]).toBeVisible()
+    },
+})
+
+const labelled = sampleIssues.map((issue, index) => ({
+    ...issue,
+    label_ids: sampleLabels.slice(index % 3, (index % 3) + (index % 4)).map((label) => label.label_id),
+}))
+
+export const WithLabels = meta.story({
+    args: { issues: labelled },
+    play: async ({ canvas }) => {
+        await expect((await canvas.findAllByText("Frontend")).length).toBeGreaterThan(0)
     },
 })
 

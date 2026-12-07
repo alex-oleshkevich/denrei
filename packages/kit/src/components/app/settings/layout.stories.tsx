@@ -1,3 +1,5 @@
+import { Tag } from "lucide-react"
+import { expect } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { Button } from "../../ui/button"
 import { SettingsBox, SettingsGroup, SettingsRow, SettingsTableHeader, SettingsTitle } from "./layout"
@@ -70,4 +72,23 @@ export const TableHeader = meta.story({
             </SettingsBox>
         </div>
     ),
+})
+
+/** `render` turns the whole row into a link with a chevron. */
+export const LinkRow = meta.story({
+    render: () => (
+        <div className="@container/panel max-w-3xl p-6">
+            <SettingsBox>
+                <SettingsRow
+                    icon={<Tag />}
+                    title="Labels"
+                    description="Labels only this project's issues can use"
+                    render={<a href="#labels" />}
+                />
+            </SettingsBox>
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("link", { name: /Labels/ })).toHaveAttribute("href", "#labels")
+    },
 })

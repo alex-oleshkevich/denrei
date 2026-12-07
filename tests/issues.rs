@@ -4,9 +4,13 @@ mod roster;
 
 mod common;
 
+#[expect(dead_code, reason = "the shared http helpers are used by other test files")]
+#[path = "common/http.rs"]
+mod http;
+
 use app::actions::issues::{purge_deleted_issues, take_issue_number};
-use app::models::{User, Workspace};
 use common::{CommittedRow, a_committed_workspace, committing};
+use http::{a_project, a_workspace_with_member, an_issue, issue_url, issues_url, statuses_url};
 use laravel::db::{self, AnyConnection};
 use laravel::str::uuid;
 use laravel::stream::{StreamExt, iter};
@@ -27,59 +31,6 @@ async fn a_committed_owner(connection: &AnyConnection, url: &str) -> CommittedRo
     .expect("an inserted user");
 
     CommittedRow::new(user_id, "users", url)
-}
-
-fn projects_url(slug: &str) -> String {
-    format!("/api/workspaces/{slug}/projects")
-}
-
-fn issues_url(slug: &str, project: &Value) -> String {
-    format!(
-        "/api/workspaces/{slug}/projects/{}/issues",
-        project["project_id"].as_str().expect("a project id")
-    )
-}
-
-fn statuses_url(slug: &str, project: &Value) -> String {
-    format!(
-        "/api/workspaces/{slug}/projects/{}/statuses",
-        project["project_id"].as_str().expect("a project id")
-    )
-}
-
-fn issue_url(slug: &str, project: &Value, issue: &Value) -> String {
-    format!(
-        "{}/{}",
-        issues_url(slug, project),
-        issue["issue_id"].as_str().expect("an issue id")
-    )
-}
-
-async fn a_project(app: &Application, slug: &str, user: &User, key: &str) -> Value {
-    app.post(projects_url(slug))
-        .json(json!({ "name": "Payments", "key": key, "hue": "blue" }))
-        .acting_as(user)
-        .await
-        .assert_created()
-        .json()
-}
-
-async fn an_issue(app: &Application, slug: &str, project: &Value, user: &User, title: &str) -> Value {
-    app.post(issues_url(slug, project))
-        .json(json!({ "title": title, "type": "task" }))
-        .acting_as(user)
-        .await
-        .assert_created()
-        .json()
-}
-
-async fn a_workspace_with_member() -> (Workspace, User) {
-    let owner = a_user("owner@example.com").await;
-    let workspace = a_workspace(&owner, "acme").await;
-    let member = a_user("member@example.com").await;
-    join(&workspace, &member, "member").await;
-
-    (workspace, member)
 }
 
 // GIVEN project PAY in "acme"
