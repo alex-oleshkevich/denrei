@@ -5,6 +5,7 @@ import { type CSSProperties, Fragment, type ReactNode, useEffect, useMemo, useSt
 import type { ThemedToken } from "shiki/core"
 import { Callout } from "./Callout"
 import { CodeBlockFrame } from "./CodeBlockFrame"
+import { EmbedBlock } from "./EmbedBlock"
 import { ready, TOKEN_CLASS, tokenize } from "./highlight"
 import { MediaBlock } from "./MediaBlock"
 import { referenceElement } from "./ReferenceChip"
@@ -12,6 +13,7 @@ import {
     type BlockLexer,
     calloutTokenizer,
     detailsTokenizer,
+    embedTokenizer,
     isTooNested,
     mediaTokenizer,
     referenceTokenizer,
@@ -35,6 +37,7 @@ const parser = new Marked({
     extensions: [
         { ...referenceTokenizer, tokenizer: referenceTokenizer.tokenize },
         { ...mediaTokenizer, tokenizer: mediaTokenizer.tokenize },
+        { ...embedTokenizer, tokenizer: embedTokenizer.tokenize },
         {
             ...calloutTokenizer,
             tokenizer(this: { lexer: BlockLexer }, src: string) {
@@ -136,6 +139,14 @@ function blocks(
             return (
                 <div key={key} data-slot="media-block" className="my-2">
                     <MediaBlock fileId={generic.fileId} name={generic.name} resolveFile={resolveFile} />
+                </div>
+            )
+        }
+
+        if (generic.type === "embed") {
+            return (
+                <div key={key} data-slot="media-block" className="my-2">
+                    <EmbedBlock url={generic.url} />
                 </div>
             )
         }

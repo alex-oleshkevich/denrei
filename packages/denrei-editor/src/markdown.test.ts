@@ -3,6 +3,7 @@ import { StarterKit } from "@tiptap/starter-kit"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test } from "vitest"
+import { embed } from "./embed-node"
 import { mediaExtensions } from "./media-node"
 import { RichTextView } from "./RichTextView"
 import { referenceNode } from "./reference-node"
@@ -49,6 +50,7 @@ const markdown = new MarkdownManager({
         StarterKit,
         referenceNode({ current: [] }),
         ...mediaExtensions({ current: {} }),
+        embed,
         callout,
         ...toggle,
         ...table,
@@ -218,4 +220,32 @@ test("the view renders a table in a scrolling wrapper with a header row", () => 
     expect(html).toMatch(/<section class="tableWrapper"[^>]*><table><thead>/)
     expect(html.match(/<th[ >]/g)).toHaveLength(2)
     expect(html.match(/<td/g)).toHaveLength(4)
+})
+
+const VIDEO_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+test("a provider URL alone on a line is an embed and serializes back to the same line", () => {
+    const body = `Before\n\n${VIDEO_URL}\n\nAfter`
+    const doc = markdown.parse(body)
+
+    expect(doc.content?.[1]).toMatchObject({ type: "embed", attrs: { url: VIDEO_URL } })
+    expect(markdown.serialize(doc)).toBe(body)
+})
+
+test.each([
+    ["an unlisted host", "https://example.com/watch?v=dQw4w9WgXcQ"],
+    ["a look-alike host", "https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ"],
+    ["a URL inside a sentence", `watch ${VIDEO_URL} now`],
+    ["a markdown link", `[video](${VIDEO_URL})`],
+])("%s stays a paragraph", (_name, body) => {
+    expect(JSON.stringify(markdown.parse(body))).not.toContain('"embed"')
+})
+
+test("the view renders a provider URL as a sandboxed iframe built from the parsed id", () => {
+    const html = renderToStaticMarkup(createElement(RichTextView, { markdown: VIDEO_URL }))
+
+    expect(html).toContain('src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"')
+    expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"')
+    expect(html).toContain('referrerPolicy="strict-origin-when-cross-origin"')
+    expect(html).toContain(`href="${VIDEO_URL}"`)
 })

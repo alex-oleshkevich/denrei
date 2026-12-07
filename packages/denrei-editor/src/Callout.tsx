@@ -72,7 +72,7 @@ export function Callout({ kind, onKindChange, children }: CalloutProps) {
                     </span>
                 )}
             </div>
-            <div className="min-w-0 flex-1 text-fg-primary [&_:is(p,ul,ol,blockquote):first-child]:mt-0 [&_:is(p,ul,ol,blockquote):last-child]:mb-0">{children}</div>
+            <div className="min-w-0 flex-1 text-fg-primary">{children}</div>
         </div>
     )
 }

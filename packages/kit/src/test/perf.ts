@@ -37,6 +37,16 @@ export async function p95ToFrameReady({ prepare, run }: Interaction): Promise<nu
     return durations[Math.ceil(durations.length * P95) - 1] as number
 }
 
+async function untilGone(selector: string): Promise<void> {
+    while (document.querySelector(selector)) await new Promise(requestAnimationFrame)
+}
+
+export async function closeWithEscape(selector: string): Promise<void> {
+    if (!document.querySelector(selector)) return
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    await untilGone(selector)
+}
+
 /** Stories' instrumented `userEvent` costs more than the app does, so timed runs press with this. */
 export function press(element: Element): void {
     const { left, top, width, height } = element.getBoundingClientRect()

@@ -832,6 +832,113 @@ const CALLOUTS = `> [!NOTE]
 >
 > - not on Fridays`
 
+const VIDEO_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+const pasteText = (editor: HTMLElement, text: string) => {
+    const transfer = new DataTransfer()
+    transfer.setData("text/plain", text)
+    editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }))
+}
+
+export const Embed = meta.story({
+    args: { value: `Before\n\n${VIDEO_URL}\n\nAfter`, onCommit: fn() },
+    play: async ({ canvas, canvasElement }) => {
+        await canvas.findByRole("link", { name: VIDEO_URL })
+        await waitFor(() =>
+            expect(canvasElement.querySelector("iframe")).toHaveAttribute(
+                "src",
+                "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+            ),
+        )
+    },
+})
+
+export const EmbedDark = meta.story({ ...Embed.input, name: "Embed dark", globals: { theme: "dark" } })
+
+export const EmbedPaste = meta.story({
+    name: "Embed paste",
+    args: { value: "", onCommit: fn() },
+    play: async ({ args, canvas, canvasElement, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.click(editor)
+        pasteText(editor, VIDEO_URL)
+        await canvas.findByRole("button", { name: "Keep as link" })
+        await waitFor(() => expect(canvasElement.querySelector("iframe")).toBeInTheDocument())
+        await userEvent.tab()
+        await waitFor(() => expect(args.onCommit).toHaveBeenCalledWith(VIDEO_URL), { timeout: COMMIT_WAIT_MS })
+    },
+})
+
+export const EmbedKeepAsLink = meta.story({
+    name: "Embed keep as link",
+    args: { value: "" },
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.click(editor)
+        pasteText(editor, VIDEO_URL)
+        await userEvent.click(await canvas.findByRole("button", { name: "Keep as link" }))
+        await waitFor(() => expect(canvasElement.querySelector("iframe")).not.toBeInTheDocument())
+        await expect(editor.querySelector("a")).toHaveAttribute("href", VIDEO_URL)
+        editor.focus()
+        await userEvent.keyboard("{Control>}z{/Control}")
+        await waitFor(() => expect(canvasElement.querySelector("iframe")).toBeInTheDocument())
+        await expect(canvas.queryByRole("button", { name: "Keep as link" })).not.toBeInTheDocument()
+    },
+})
+
+export const EmbedPromptEndsOnTyping = meta.story({
+    name: "Embed prompt ends on typing",
+    args: { value: "" },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.click(editor)
+        pasteText(editor, VIDEO_URL)
+        await canvas.findByRole("button", { name: "Keep as link" })
+        await userEvent.keyboard("more")
+        await waitFor(() => expect(canvas.queryByRole("button", { name: "Keep as link" })).not.toBeInTheDocument())
+    },
+})
+
+export const EmbedPasteOtherLinkStaysText = meta.story({
+    name: "Embed paste other link stays text",
+    args: { value: "", onCommit: fn() },
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.click(editor)
+        pasteText(editor, "https://example.com/watch?v=dQw4w9WgXcQ")
+        await waitFor(() => expect(editor).toHaveTextContent("example.com"))
+        await expect(canvasElement.querySelector("iframe")).not.toBeInTheDocument()
+    },
+})
+
+export const EmbedSlash = meta.story({
+    name: "Embed slash",
+    args: { value: "", onCommit: fn() },
+    play: async ({ args, canvas, canvasElement, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.type(editor, "/embed")
+        await userEvent.keyboard("{Enter}")
+        const input = await canvas.findByRole("textbox", { name: "Embed URL" })
+        await userEvent.type(input, "https://example.com/x{Enter}")
+        await canvas.findByText("Not a supported link")
+        await userEvent.clear(input)
+        await userEvent.type(input, `${VIDEO_URL}{Enter}`)
+        await waitFor(() => expect(canvasElement.querySelector("iframe")).toBeInTheDocument())
+        editor.focus()
+        await userEvent.tab()
+        await waitFor(() => expect(args.onCommit).toHaveBeenCalledWith(VIDEO_URL), { timeout: COMMIT_WAIT_MS })
+    },
+})
+
+export const EmbedDeleteByToolbar = meta.story({
+    name: "Embed delete by toolbar",
+    args: { value: VIDEO_URL },
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Delete embed" }))
+        await waitFor(() => expect(canvasElement.querySelector("iframe")).not.toBeInTheDocument())
+    },
+})
+
 const TOGGLES = `<details>
 <summary>Why do saved cards fail?</summary>
 

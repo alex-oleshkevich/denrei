@@ -1,4 +1,5 @@
 import type { Token } from "marked"
+import { parseEmbed } from "./embed"
 
 // Neither part may hold "[", so a failed match stops at the next "[[" and hostile bodies parse in linear time.
 export const REFERENCE_TOKEN = /^\[\[([^[\]\s:]+):([^[\]\s]+)\]\]/
@@ -27,6 +28,19 @@ export const mediaTokenizer = {
         const match = MEDIA_TOKEN.exec(src)
         if (!match) return undefined
         return { type: "media", raw: match[0], name: match[1], fileId: match[2]?.toLowerCase() }
+    },
+}
+
+const EMBED_TOKEN = /^(https:\/\/[^\s<>]+)[ \t]*(?:\n|$)/
+
+export const embedTokenizer = {
+    name: "embed",
+    level: "block" as const,
+    start: (src: string) => src.search(/^https:\/\//m),
+    tokenize: (src: string) => {
+        const match = EMBED_TOKEN.exec(src)
+        if (!match?.[1] || !parseEmbed(match[1])) return undefined
+        return { type: "embed", raw: match[0], url: match[1] }
     },
 }
 

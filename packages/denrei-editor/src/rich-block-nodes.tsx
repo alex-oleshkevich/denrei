@@ -117,6 +117,7 @@ export const toggle = [
                 new Plugin({
                     props: {
                         // Inside the contenteditable, ProseMirror consumes Enter and Space before the button can click.
+                        // The toggle click makes tiptap refocus the editor on the next frame, which would take focus from the button.
                         handleDOMEvents: {
                             keydown: (_view, event) => {
                                 const button = event.target instanceof HTMLButtonElement ? event.target : null
@@ -127,6 +128,7 @@ export const toggle = [
                                     return false
                                 event.preventDefault()
                                 button.click()
+                                requestAnimationFrame(() => button.focus())
                                 return true
                             },
                         },

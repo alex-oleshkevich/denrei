@@ -13,6 +13,7 @@ import { Fragment, type Node as ProseNode } from "@tiptap/pm/model"
 import { NodeSelection, TextSelection } from "@tiptap/pm/state"
 import { GripVertical } from "lucide-react"
 import { type DragEvent, type RefObject, useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { TURN_INTO_OPTIONS } from "./slash-items"
 
 const BLOCK_NAMES: Record<string, string> = {
@@ -108,7 +109,7 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
             if (event.code !== "KeyM" || !event.altKey || !(event.ctrlKey || event.metaKey)) return
             event.preventDefault()
             hovered.current = undefined
-            measure()
+            flushSync(measure)
             trigger.current?.focus()
         }
 

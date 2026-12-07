@@ -1,6 +1,6 @@
 import { expect, fn, screen, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
+import { closeWithEscape, INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "./button"
 import {
     Dialog,
@@ -124,8 +124,7 @@ export const PerfOpen = meta.story({
         const trigger = await canvas.findByRole("button", { name: "Invite member" })
         const p95 = await p95ToFrameReady({
             prepare: async () => {
-                if (screen.queryByRole("dialog")) press(await screen.findByRole("button", { name: "Cancel" }))
-                await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+                await closeWithEscape("[role=dialog]")
             },
             run: () => press(trigger),
         })

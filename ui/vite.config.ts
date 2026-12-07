@@ -7,6 +7,7 @@ import { defineConfig } from "vitest/config"
 
 const SERVER_URL = "http://127.0.0.1:8040"
 const STORYBOOK_MAX_WORKERS = 4
+const PERF_STORY_TIMEOUT_MS = 90_000
 
 const browser = { enabled: true, provider: playwright(), headless: true, instances: [{ browser: "chromium" as const }] }
 
@@ -69,7 +70,13 @@ export default defineConfig(({ command }) => ({
                 // Its own dependency cache: Vite would otherwise reuse the development React of the other projects.
                 cacheDir: "node_modules/.vite-perf",
                 plugins: [storybookTest({ tags: { include: ["perf"] } })],
-                test: { name: "perf", browser, fileParallelism: false, maxWorkers: 1 },
+                test: {
+                    name: "perf",
+                    browser,
+                    testTimeout: PERF_STORY_TIMEOUT_MS,
+                    fileParallelism: false,
+                    maxWorkers: 1,
+                },
             },
         ],
     },

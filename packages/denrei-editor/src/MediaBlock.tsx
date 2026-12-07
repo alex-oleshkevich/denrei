@@ -1,10 +1,9 @@
 import { Lightbox } from "@denrei/kit/components/app/lightbox"
-import { Button } from "@denrei/kit/components/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
 import { safeUrl } from "@denrei/kit/lib/safe-url"
 import { cn } from "@denrei/kit/lib/utils"
 import { AlertCircle, Download, Expand, File, Loader2, Trash2 } from "lucide-react"
-import { type ComponentProps, memo, type ReactNode, useEffect, useState } from "react"
+import { memo, type ReactNode, useEffect, useState } from "react"
+import { ToolButton, ToolbarFrame } from "./MediaToolbar"
 import type { ResolvedFile, ResolveFile } from "./types"
 
 export type MediaState = "ready" | "pending" | "error"
@@ -79,21 +78,6 @@ function Row({
 
 const noop = () => {}
 
-function ToolButton({ label, children, ...props }: ComponentProps<typeof Button> & { label: string }) {
-    return (
-        <Tooltip>
-            <TooltipTrigger
-                render={
-                    <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
-                        {children}
-                    </Button>
-                }
-            />
-            <TooltipContent>{label}</TooltipContent>
-        </Tooltip>
-    )
-}
-
 type MediaToolbarProps = {
     file: ResolvedFile
     onView?: () => void
@@ -101,18 +85,11 @@ type MediaToolbarProps = {
     isOverlay?: boolean
 }
 
-const MediaToolbar = memo(function MediaToolbar({ file, onView, onDelete, isOverlay = true }: MediaToolbarProps) {
+const MediaToolbar = memo(function MediaToolbar({ file, onView, onDelete, isOverlay }: MediaToolbarProps) {
     const url = safeUrl(file.url)
 
     return (
-        <div
-            data-slot="media-toolbar"
-            contentEditable={false}
-            className={cn(
-                "flex shrink-0 items-center gap-1",
-                isOverlay && "absolute top-2 right-2 rounded-lg bg-popover/90",
-            )}
-        >
+        <ToolbarFrame isOverlay={isOverlay}>
             {onView && (
                 <ToolButton label={`View ${file.name}`} onClick={onView}>
                     <Expand />
@@ -128,7 +105,7 @@ const MediaToolbar = memo(function MediaToolbar({ file, onView, onDelete, isOver
                     <Trash2 />
                 </ToolButton>
             )}
-        </div>
+        </ToolbarFrame>
     )
 })
 

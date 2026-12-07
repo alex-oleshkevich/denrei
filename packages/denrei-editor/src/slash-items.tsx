@@ -3,6 +3,7 @@ import {
     CalendarDays,
     ChevronRight,
     Code2,
+    Globe,
     Heading1,
     Heading2,
     Heading3,
@@ -154,6 +155,14 @@ const SLASH_OPTIONS: readonly SlashOption[] = [
         icon: <ChevronRight />,
         keywords: "toggle details collapse",
         apply: (chain) => chain.setDetails().updateAttributes("details", { open: true }),
+    },
+    {
+        id: "embed",
+        label: "Embed",
+        group: RICH,
+        icon: <Globe />,
+        keywords: "youtube vimeo loom figma video link",
+        apply: (chain) => chain.insertContent({ type: "embed", attrs: { url: "" } }),
     },
     {
         id: "table",

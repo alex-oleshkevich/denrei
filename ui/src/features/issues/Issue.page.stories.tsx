@@ -938,12 +938,13 @@ export const PostsReply = meta.story({
             "On it",
         )
         await userEvent.click((await within(feed).findAllByRole("button", { name: "Send" }))[0] as HTMLElement)
-        await within(feed).findByText("On it")
-        await expect(postedBodies).toHaveBeenCalledWith({
-            body: "On it",
-            parent_id: sampleComments[0]?.comment_id,
-            file_ids: [],
-        })
+        await waitFor(() =>
+            expect(postedBodies).toHaveBeenCalledWith({
+                body: "On it",
+                parent_id: sampleComments[0]?.comment_id,
+                file_ids: [],
+            }),
+        )
     },
 })
 

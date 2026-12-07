@@ -1,4 +1,4 @@
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { closeWithEscape, INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { Keyboard, Moon, Search, Settings } from "lucide-react"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
@@ -85,12 +85,7 @@ export const PerfOpen = meta.story({
         const trigger = await canvas.findByRole("button", { name: "Open menu" })
         const p95 = await p95ToFrameReady({
             prepare: async () => {
-                if (screen.queryByRole("dialog")) {
-                    document.activeElement?.dispatchEvent(
-                        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-                    )
-                    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-                }
+                await closeWithEscape("[role=dialog]")
             },
             run: () => press(trigger),
         })

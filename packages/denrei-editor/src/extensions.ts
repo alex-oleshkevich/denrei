@@ -5,6 +5,7 @@ import { Markdown } from "@tiptap/markdown"
 import { StarterKit } from "@tiptap/starter-kit"
 import type { RefObject } from "react"
 import { CodeHighlight } from "./code-highlight"
+import { embed } from "./embed-node"
 import { type MediaFiles, mediaExtensions } from "./media-node"
 import { referenceNode } from "./reference-node"
 import { callout, codeBlock, table, toggle } from "./rich-block-nodes"
@@ -46,6 +47,7 @@ export function documentExtensions(
         Markdown,
         SlashMenu.configure({ files }),
         ...mediaExtensions(files),
+        embed,
         codeBlock,
         callout,
         ...table,
