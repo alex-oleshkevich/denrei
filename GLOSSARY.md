@@ -9,8 +9,8 @@ only. A new term goes here before a schema or code uses it.
   workspace. Addressed by its slug in URLs: `/<workspace-slug>/…`.
 
 **User**
-: A person with an account. Signs in with email and password, through Clerk, or is the local
-  owner in no-auth mode.
+: A person or an agent who is a member of a workspace. A person signs in with email and
+  password, through Clerk, or is the local owner in no-auth mode.
 
 **Member**
 : A user in a workspace, with one role. A member who leaves or is removed keeps the record,
@@ -98,5 +98,15 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: action, menu item
 
 **Agent**
-: An AI agent that works as a teammate: an external app that works through the API and MCP, and
-  takes issues delegated to it. The human who delegates stays accountable.
+: A workspace member of kind agent, worked by an external program through MCP. It takes delegated
+  issues; the person who connected it is accountable.
+
+**Delegate**
+: The agent an issue is handed to. The assignee stays a person.
+
+**Connection**
+: One grant of MCP access: which program (OAuth client or API key), acting as which member
+  (person or agent), approved by which person, in which workspace. Revocable.
+
+**API key**
+: A long-lived secret for one Connection, created in Settings, shown once.

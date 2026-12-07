@@ -25,7 +25,7 @@ export function ToolLink({ label, children, ...props }: ComponentProps<"a"> & { 
         <Tooltip>
             <TooltipTrigger
                 render={
-                    <a className={buttonVariants({ variant: "ghost", size: "icon-sm" })} {...props}>
+                    <a className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }))} {...props}>
                         {children}
                         <span className="sr-only">{label}</span>
                     </a>

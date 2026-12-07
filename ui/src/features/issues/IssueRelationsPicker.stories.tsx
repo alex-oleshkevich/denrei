@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { HttpResponse, http } from "msw"
-import { expect, fn, screen } from "storybook/test"
+import { expect, fn, screen, waitFor } from "storybook/test"
 import { sampleIssues } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueRelationsPicker } from "./IssueRelationsPicker"
@@ -61,6 +61,7 @@ export const SearchAndPick = meta.story({
         await userEvent.type(await screen.findByPlaceholderText("Add related issue…"), "WEB-3")
         await userEvent.click(await screen.findByRole("option", { name: /^WEB-3 / }))
         await expect(args.onSelect).toHaveBeenCalledWith("other-project-issue")
+        await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull())
     },
 })
 

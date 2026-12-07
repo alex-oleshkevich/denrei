@@ -13,6 +13,8 @@ export type CommentBoxProps = {
     autoFocus?: boolean
 }
 
+const PENDING = "data-focus-pending"
+
 type PickedFile = { key: string; name: string; fileId?: string }
 
 export function CommentBox({ onSubmit, upload, references, renderReference, autoFocus }: CommentBoxProps) {
@@ -23,7 +25,10 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
     const input = useRef<HTMLInputElement>(null)
     const isUploading = picked.some((file) => !file.fileId)
     useLayoutEffect(() => {
-        if (autoFocus) box.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()
+        const field = box.current
+        if (!autoFocus || !field) return
+        field.setAttribute(PENDING, "")
+        return () => field.removeAttribute(PENDING)
     }, [autoFocus])
     const canSend = text.trim().length > 0 && !isSending && !isUploading
 
@@ -81,6 +86,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
         <fieldset
             ref={box}
             className="my-3 flex min-w-0 flex-col gap-2 rounded-card border border-line-secondary bg-card p-card shadow-card focus-within:ring-2 focus-within:ring-focus"
+            onFocus={() => box.current?.removeAttribute(PENDING)}
             onPasteCapture={onPaste}
             onDragOver={(event) => upload && event.preventDefault()}
             onDrop={onDrop}
@@ -105,6 +111,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                         onSubmit={send}
                         references={references}
                         renderReference={renderReference}
+                        autoFocus={autoFocus}
                         placeholder="Leave a comment…"
                         aria-label="Comment"
                     />

@@ -88,7 +88,7 @@ export const ServerError = meta.story({
     play: async ({ userEvent }) => {
         await userEvent.type(await screen.findByLabelText("Email addresses"), "jane@acme.dev")
         await userEvent.click(screen.getByRole("button", { name: "Send invites" }))
-        await expect(await screen.findByText("jane@acme.dev is already a member.")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("jane@acme.dev is already a member.")).toBeVisible())
     },
 })
 

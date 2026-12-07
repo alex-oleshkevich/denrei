@@ -132,7 +132,7 @@ bytes base64url, stored as sha256, compared in constant time.
   `XXXX-XXXX`; 10 min; `interval` starts at 5 s and grows by 5 s on each `slow_down`.
 - Expired and consumed codes are deleted by the existing hourly schedule.
 
-### Proposed schema (NOT approved)
+### Proposed schema (task 1.1 block approved 2026-12-07; task 2.1 block not yet)
 
 ```text
 -- task 1.1

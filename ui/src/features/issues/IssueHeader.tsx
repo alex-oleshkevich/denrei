@@ -1,7 +1,8 @@
 import { Breadcrumb, ViewHeader } from "@denrei/kit/components/app/chrome"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
-import { Button } from "@denrei/kit/components/ui/button"
+import { buttonVariants } from "@denrei/kit/components/ui/button"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
+import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { memo, type ReactNode, useMemo } from "react"
@@ -107,15 +108,17 @@ type NeighborLinkProps = { workspace: string; issueKey?: string; label: string; 
 function NeighborLink({ workspace, issueKey, label, children }: NeighborLinkProps) {
     if (!issueKey) return null
     return (
-        <Button
-            variant="ghost"
-            size="icon-sm"
+        <Link
+            to="/$workspace/issue/$key"
+            params={{ workspace, key: issueKey }}
             aria-label={label}
             title={label}
-            className="text-fg-tertiary hover:text-fg-primary"
-            render={<Link to="/$workspace/issue/$key" params={{ workspace, key: issueKey }} />}
+            className={cn(
+                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                "text-fg-tertiary hover:text-fg-primary",
+            )}
         >
             {children}
-        </Button>
+        </Link>
     )
 }

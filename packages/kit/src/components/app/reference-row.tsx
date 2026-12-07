@@ -140,7 +140,7 @@ export const ReferenceRow = memo(function ReferenceRow({
                     <button
                         type="button"
                         onClick={onPreview}
-                        className="h-5 truncate rounded-md text-left text-fg-primary text-ui hover:underline"
+                        className="h-5 max-w-full self-start truncate rounded-md text-left text-fg-primary text-ui outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
                     >
                         {name}
                     </button>

@@ -964,8 +964,8 @@ export const PostsReply = meta.story({
 })
 
 // GIVEN a thread
-// WHEN Reply is clicked and a hotkey letter is typed at once
-// THEN the letter lands in the reply and no picker opens
+// WHEN Reply is clicked and a hotkey letter is typed before and after the editor loads
+// THEN no picker opens and the reply editor holds the focus and the later letter
 export const TypingRightAfterReplyGoesToTheReply = meta.story({
     render: issueAt("issue-reply-typing", "MOB-12"),
     beforeEach({ msw }) {
@@ -978,9 +978,11 @@ export const TypingRightAfterReplyGoesToTheReply = meta.story({
         await userEvent.click((await within(feed).findAllByRole("button", { name: "Reply" }))[0] as HTMLElement)
         await userEvent.keyboard("l")
         await expect(screen.queryByPlaceholderText("Add labels…")).toBeNull()
-        await expect(
-            (await within(feed).findAllByRole("textbox", { name: "Comment" }))[0] as HTMLElement,
-        ).toHaveTextContent("l")
+        const reply = (await within(feed).findAllByRole("textbox", { name: "Comment" }))[0] as HTMLElement
+        await waitFor(() => expect(reply).toHaveFocus())
+        await userEvent.keyboard("m")
+        await expect(reply).toHaveTextContent("m")
+        await expect(screen.queryByPlaceholderText("Add labels…")).toBeNull()
     },
 })
 

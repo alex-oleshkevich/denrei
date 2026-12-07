@@ -23,7 +23,7 @@ export const OpensOnRequest = meta.story({
     play: async ({ userEvent }) => {
         openOverlay("createIssue")
         await userEvent.type(await screen.findByLabelText("Issue title"), "From the host")
-        await expect(await screen.findByRole("button", { name: "Mobile app" })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("button", { name: "Mobile app" })).toBeVisible())
     },
 })
 

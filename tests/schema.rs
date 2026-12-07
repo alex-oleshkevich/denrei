@@ -1,6 +1,6 @@
 use app::models::{
-    Activity, Hue, Issue, IssueRelation, IssueType, Label, Project, RelationKind, Status, StatusCategory, User,
-    Workspace, WorkspaceMember,
+    Activity, Connection, Hue, Issue, IssueRelation, IssueType, Label, Project, RelationKind, Status, StatusCategory,
+    User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db;
 use laravel::model::create;
@@ -349,4 +349,134 @@ async fn a_status_in_use_cannot_be_deleted(app: Application) {
         .expect("the status is deleted");
 
     app.assert_database_count("statuses", 1).await;
+}
+
+async fn an_oauth_client(id: &str) {
+    db::query!(
+        "INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ({id}, 'CLI', ARRAY[]::text[], now())"
+    )
+    .statement()
+    .await
+    .expect("an oauth client");
+}
+
+async fn a_connection(workspace: &Workspace, user: &User, client_id: Option<&str>) -> laravel::Result<Connection> {
+    create!(Connection {
+        workspace_id: workspace.id,
+        user_id: user.id,
+        granted_by: user.id,
+        client_id,
+        scope: "write",
+        secret_hash: vec![1, 2, 3]
+    })
+    .await
+}
+
+// A user is a human or an agent.
+// GIVEN a user inserted without a kind
+// WHEN a user is inserted with the kind `robot`
+// THEN the first is human and the insert fails
+#[laravel::test]
+async fn a_user_kind_is_human_or_agent(_app: Application) {
+    let ada = a_user("ada@example.com").await;
+
+    let result = db::query!(
+        "INSERT INTO users (id, name, email, kind, created_at, updated_at) VALUES (gen_random_uuid(), 'Bot', 'bot@example.com', 'robot', now(), now())"
+    )
+    .statement()
+    .await;
+
+    assert_eq!(ada.kind, UserKind::Human);
+    assert!(result.is_err());
+}
+
+// Removing a user detaches what points at them.
+// GIVEN an agent created by a person and delegated an issue
+// WHEN the agent and the person are deleted
+// THEN the delete works and the issue stays with no delegate
+#[laravel::test]
+async fn deleting_an_agent_clears_the_delegate(_app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let agent = create!(User {
+        name: "Bot",
+        email: "bot@example.com",
+        kind: UserKind::Agent,
+        created_by: ada.id
+    })
+    .await
+    .expect("an agent");
+    let workspace = a_workspace("acme").await;
+    let project = a_project(&workspace, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &status, 1, &ada).await.expect("an issue");
+    let (issue_id, agent_id) = (issue.id, agent.id);
+    db::query!("UPDATE issues SET delegate_id = {agent_id} WHERE id = {issue_id}")
+        .statement()
+        .await
+        .expect("the issue is delegated");
+
+    db::query!("DELETE FROM users WHERE id = {agent_id}")
+        .statement()
+        .await
+        .expect("the agent is deleted");
+
+    let issue = Issue::find(issue_id).await.expect("a query").expect("the issue stays");
+    assert_eq!(issue.delegate_id, None);
+}
+
+// A connection grants read or write.
+// GIVEN a member
+// WHEN a connection is inserted with the scope `admin`
+// THEN the insert fails
+#[laravel::test]
+async fn a_connection_scope_is_read_or_write(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+
+    let result = create!(Connection {
+        workspace_id: workspace.id,
+        user_id: user.id,
+        granted_by: user.id,
+        scope: "admin",
+        secret_hash: vec![1]
+    })
+    .await;
+
+    assert!(result.is_err());
+}
+
+// Removing a client removes what it granted.
+// GIVEN an OAuth client with a connection
+// WHEN the client is deleted
+// THEN the connection is gone
+#[laravel::test]
+async fn deleting_an_oauth_client_cascades_its_connections(app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    an_oauth_client("cli").await;
+    a_connection(&workspace, &user, Some("cli"))
+        .await
+        .expect("a connection");
+
+    db::query!("DELETE FROM oauth_clients WHERE id = 'cli'")
+        .statement()
+        .await
+        .expect("the client is deleted");
+
+    app.assert_database_empty("connections").await;
+}
+
+// A client lists at most five redirect URIs.
+// GIVEN an OAuth client
+// WHEN a client is inserted with six redirect URIs
+// THEN the insert fails
+#[laravel::test]
+async fn an_oauth_client_has_at_most_five_redirect_uris(_app: Application) {
+    let result = db::query!(
+        "INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ('many', 'CLI', ARRAY['a','b','c','d','e','f'], now())"
+    )
+    .statement()
+    .await;
+
+    assert!(result.is_err());
 }

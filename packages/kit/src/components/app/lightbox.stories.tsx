@@ -4,8 +4,8 @@ import preview from "../../../.storybook/preview"
 import { Button } from "../ui/button"
 import { Lightbox, type LightboxImage, type LightboxProps } from "./lightbox"
 
-const picture = (fill: string) =>
-    `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="${fill}"/></svg>`)}`
+const picture = (fill: string, width = 640, height = 400) =>
+    `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/><circle cx="${width / 2}" cy="${height / 2}" r="${height / 4}" fill="white"/></svg>`)}`
 
 const images: LightboxImage[] = [
     { id: "a", name: "checkout-flow.png", url: picture("#6366f1") },
@@ -101,5 +101,44 @@ export const LongName = meta.story({
     play: async () => {
         const dialog = await screen.findByRole("dialog")
         await waitFor(() => expect(dialog).toBeVisible())
+    },
+})
+
+const largeImages: LightboxImage[] = [
+    { id: "l1", name: "full-page-capture.png", url: picture("#6366f1", 3000, 2000) },
+    { id: "l2", name: "second-capture.png", url: picture("#e5484d", 3000, 2000) },
+]
+
+export const LargeImageFit = meta.story({
+    render: () => <Gallery initial={0} images={largeImages} />,
+    play: async () => {
+        const dialog = await screen.findByRole("dialog")
+        const image = await screen.findByRole("img", { name: "full-page-capture.png" })
+        await waitFor(() => expect(image.getBoundingClientRect().width).toBeGreaterThan(640))
+        await waitFor(() => expect(dialog.getBoundingClientRect().width).toBeGreaterThan(window.innerWidth * 0.6))
+    },
+})
+
+export const SmallImage = meta.story({
+    render: () => <Gallery initial={0} images={[{ id: "s", name: "icon.png", url: picture("#30a46c", 120, 80) }]} />,
+    play: async () => {
+        const image = await screen.findByRole("img", { name: "icon.png" })
+        await waitFor(() => expect(image.getBoundingClientRect().width).toBe(120))
+    },
+})
+
+export const ZoomToggles = meta.story({
+    render: () => <Gallery initial={0} images={largeImages} />,
+    play: async ({ userEvent }) => {
+        const image = await screen.findByRole("img", { name: "full-page-capture.png" })
+        await userEvent.click(await screen.findByRole("button", { name: "Zoom in" }))
+        await expect(screen.getByRole("button", { name: "Zoom out" })).toBeInTheDocument()
+        await waitFor(() => expect(image.getBoundingClientRect().width).toBe(3000))
+        await userEvent.keyboard("{ArrowRight}")
+        await expect(await screen.findByRole("button", { name: "Zoom in" })).toBeVisible()
+        await userEvent.click(screen.getByRole("button", { name: "Zoom in" }))
+        await userEvent.click(screen.getByRole("button", { name: "Zoom out" }))
+        await expect(screen.getByRole("button", { name: "Zoom in" })).toBeVisible()
+        await waitFor(() => expect(image.getBoundingClientRect().width).toBeLessThan(3000))
     },
 })

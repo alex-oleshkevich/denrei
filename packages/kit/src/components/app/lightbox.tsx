@@ -1,7 +1,8 @@
 import { Download } from "lucide-react"
-import { memo, useEffect } from "react"
+import { memo, useEffect, useState } from "react"
 import { safeUrl } from "../../lib/safe-url"
-import { Button } from "../ui/button"
+import { cn } from "../../lib/utils"
+import { buttonVariants } from "../ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog"
 
 export type LightboxImage = { id: string; name: string; url: string }
@@ -31,7 +32,7 @@ export const Lightbox = memo(function Lightbox({ images, index, onIndexChange, o
 
     return (
         <Dialog open={image !== undefined} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-h-[calc(100vh-2rem)] w-fit max-w-[calc(100vw-2rem)] gap-3 bg-popover sm:max-w-[calc(100vw-2rem)]">
+            <DialogContent className="max-h-[calc(100vh-2rem)] w-max max-w-[calc(100vw-2rem)] gap-3 bg-popover sm:max-w-[calc(100vw-2rem)]">
                 {image && index !== null && (
                     <>
                         <DialogHeader className="flex-row items-center gap-3 pr-10">
@@ -41,23 +42,42 @@ export const Lightbox = memo(function Lightbox({ images, index, onIndexChange, o
                                     {index + 1} / {images.length}
                                 </span>
                             )}
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="ml-auto shrink-0"
-                                render={<a href={safeUrl(image.url)} download={image.name} />}
+                            <a
+                                href={safeUrl(image.url)}
+                                download={image.name}
+                                className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "ml-auto shrink-0")}
                             >
                                 <Download /> Download
-                            </Button>
+                            </a>
                         </DialogHeader>
-                        <img
-                            src={image.url}
-                            alt={image.name}
-                            className="mx-auto max-h-[calc(100vh-9rem)] max-w-full rounded-lg object-contain"
-                        />
+                        <ZoomableImage key={image.id} image={image} />
                     </>
                 )}
             </DialogContent>
         </Dialog>
     )
 })
+
+function ZoomableImage({ image }: { image: LightboxImage }) {
+    const [zoomed, setZoomed] = useState(false)
+
+    return (
+        <div className="max-h-[calc(100vh-9rem)] max-w-[calc(100vw-4rem)] overflow-auto rounded-lg">
+            <button
+                type="button"
+                aria-label={zoomed ? "Zoom out" : "Zoom in"}
+                onClick={() => setZoomed(!zoomed)}
+                className={cn("mx-auto block", zoomed ? "cursor-zoom-out" : "cursor-zoom-in")}
+            >
+                <img
+                    src={image.url}
+                    alt={image.name}
+                    className={cn(
+                        "block object-contain",
+                        zoomed ? "max-w-none" : "max-h-[calc(100vh-9rem)] max-w-[calc(100vw-4rem)]",
+                    )}
+                />
+            </button>
+        </div>
+    )
+}

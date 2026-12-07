@@ -43,6 +43,19 @@ export const IssueMain = memo(function IssueMain({
     children,
 }: IssueMainProps) {
     const titleField = useSavedText(issue.title)
+    const sentTitle = useRef(issue.title)
+    useEffect(() => {
+        sentTitle.current = issue.title
+    }, [issue.title])
+
+    const saveTitle = (field: HTMLTextAreaElement) => {
+        const title = field.value.trim()
+        if (!title) field.value = sentTitle.current
+        else if (title !== sentTitle.current) {
+            sentTitle.current = title
+            onChange({ title })
+        }
+    }
 
     return (
         <article className="mx-auto flex w-full max-w-3xl flex-col @2xl/main:px-10 px-4 pt-8 pb-12">
@@ -54,11 +67,7 @@ export const IssueMain = memo(function IssueMain({
                 defaultValue={issue.title}
                 rows={1}
                 maxLength={255}
-                onBlur={(event) => {
-                    const title = event.target.value.trim()
-                    if (title && title !== issue.title) onChange({ title })
-                    else event.target.value = issue.title
-                }}
+                onBlur={(event) => saveTitle(event.target)}
                 onKeyDown={(event) => {
                     if (event.key !== "Enter" || event.nativeEvent.isComposing) return
                     event.preventDefault()

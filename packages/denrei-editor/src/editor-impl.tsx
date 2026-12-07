@@ -14,6 +14,7 @@ const COMMIT_DELAY_MS = 1000
 
 export type EditorImplProps = DocumentEditorProps & {
     variant?: "doc" | "compact"
+    autoFocus?: boolean
     onSubmit?: (markdown: string) => void
 }
 
@@ -51,6 +52,7 @@ export default function EditorImpl({
     handles = true,
     placeholder = "",
     minHeight,
+    autoFocus = false,
     variant = "doc",
     "aria-label": ariaLabel,
 }: EditorImplProps) {
@@ -105,6 +107,7 @@ export default function EditorImpl({
     const editor = useEditor({
         extensions,
         editorProps,
+        autofocus: autoFocus ? "end" : false,
         onBeforeCreate: ({ editor: created }) => {
             created.options.content = load(created, value, isFallback)
             created.options.editable = editable && !isFallback.current
