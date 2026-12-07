@@ -34,7 +34,7 @@ const KindMenu = memo(function KindMenu({
                         size="icon-sm"
                         aria-label={`Callout type: ${label}`}
                         title="Change callout type"
-                        className="text-inherit"
+                        className="size-6 text-inherit"
                     />
                 }
             >
@@ -59,11 +59,11 @@ export type CalloutProps = {
 
 export function Callout({ kind, onKindChange, children }: CalloutProps) {
     const { label, icon, tone } = KINDS[kind]
-    const marker = <span className="grid size-7 place-items-center [&_svg]:size-4">{icon}</span>
+    const marker = <span className="grid size-6 place-items-center [&_svg]:size-4">{icon}</span>
 
     return (
-        <div data-slot="callout" data-kind={kind} className={`flex gap-3 rounded-card px-4 py-3 ${tone}`}>
-            <div contentEditable={false} className="shrink-0">
+        <div data-slot="callout" data-kind={kind} className={`flex items-start gap-3 rounded-card px-4 py-3 ${tone}`}>
+            <div contentEditable={false} className="flex h-lh shrink-0 items-center">
                 {onKindChange ? (
                     <KindMenu kind={kind} onKindChange={onKindChange} />
                 ) : (
@@ -72,7 +72,7 @@ export function Callout({ kind, onKindChange, children }: CalloutProps) {
                     </span>
                 )}
             </div>
-            <div className="min-w-0 flex-1 text-fg-primary">{children}</div>
+            <div className="min-w-0 flex-1 text-fg-primary [&_:is(p,ul,ol,blockquote):first-child]:mt-0 [&_:is(p,ul,ol,blockquote):last-child]:mb-0">{children}</div>
         </div>
     )
 }

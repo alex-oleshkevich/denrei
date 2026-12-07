@@ -109,9 +109,6 @@
     .selectedCell {
         @apply bg-selected;
     }
-    [data-slot="callout"] > :last-child > :is(p, ul, ol, blockquote) {
-        @apply first:mt-0 last:mb-0;
-    }
     [data-slot="code-block"] pre {
         @apply my-0;
     }
