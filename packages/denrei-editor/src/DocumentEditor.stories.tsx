@@ -880,7 +880,10 @@ export const EmbedKeepAsLink = meta.story({
         await waitFor(() => expect(canvasElement.querySelector("iframe")).not.toBeInTheDocument())
         await expect(editor.querySelector("a")).toHaveAttribute("href", VIDEO_URL)
         editor.focus()
+        await new Promise((r) => setTimeout(r, 700))
         await userEvent.keyboard("{Control>}z{/Control}")
+        await new Promise((r) => setTimeout(r, 500))
+        await expect(editor.innerHTML).toBe("")
         await waitFor(() => expect(canvasElement.querySelector("iframe")).toBeInTheDocument())
         await expect(canvas.queryByRole("button", { name: "Keep as link" })).not.toBeInTheDocument()
     },
