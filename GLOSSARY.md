@@ -13,7 +13,7 @@ only. A new term goes here before a schema or code uses it.
   password, through Clerk, or is the local owner in no-auth mode.
 
 **Member**
-: A user in a workspace, with one role. A member who leaves or is removed keeps the record,
+: A user in a workspace. A person has one role; an agent has none, only labels. A member who leaves or is removed keeps the record,
   marked as removed.
 
 **Invitation**

@@ -1,19 +1,25 @@
 # Plan: agent access (delegation, OAuth, device code, API keys, MCP)
 
-Status: direction approved by the user 2026-12-07 (agents as members, "Act as" on consent and device screens). Schema approved (tasks 1.1 and 2.1). No code yet. Token scope widened to /api, /mcp and the runner connection on 2026-12-07.
+Status: Agent identity reworked 2026-12-07: credentials authenticate a person; runners create agents by name. Schema approved (tasks 1.1 and 2.1); four unused columns dropped after the rework (see "Schema after the rework"). Code started (OAuth, Connections); the rework changes tasks 1.2, 2.3, 2.4, 2.5 and 3.2. Token scope widened to /api, /mcp and the runner connection on 2026-12-07.
 
 ## Goal
 
-A person's own AI agent (Claude Code, Codex, a script) can be delegated issues in Denrei and work them through
-MCP: read the issue, change its status, comment, create issues. Every agent write shows as the agent, "for"
-the person who connected it.
+A person's own program (Claude Code, Codex, a script) can work issues in Denrei through MCP: read the issue,
+change its status, comment, create issues. Every write shows as the person who authorized the program.
+Agents are workspace members that runners create by name (`docs/plans/agent-runner.md`); issues can be
+delegated to them.
 
 ## User answers (2026-12-07)
 
-- Approved: the agent is a workspace member of kind `agent`. The OAuth consent screen and the device screen let the
-  person pick "Act as: you / an agent". (Chosen over Linear's agent-as-OAuth-app.)
-- **Any member** may connect a program as any agent of the workspace.
-- **Personal and agent API keys** exist beside OAuth and device code.
+- Approved: the agent is a workspace member of kind `agent`. (Chosen over Linear's agent-as-OAuth-app.)
+- **Credentials authenticate a person only**: OAuth tokens (any OAuth client, DCR or registered) and personal
+  API keys. There are no agent keys and no "Act as" choice on the consent or device screens.
+- **No hand-made agents**: no create or edit of agents in Settings or the API. Settings → Agents lists agents
+  with Remove only.
+- **Runners create agents.** The runner sends the agent name at connect; the host finds or creates the agent
+  (a `users` row of kind `agent` plus a workspace membership) by name per workspace, under the workspace lock.
+  One credential can run many agents; two runners that send the same name are the same agent.
+- **MCP without a runner** always acts as the person who authorized. MCP never creates agents.
 
 ## How Linear does it (research 2026-12-07; measured on linear.app/developers unless marked)
 
@@ -26,7 +32,7 @@ the person who connected it.
   also takes a bearer OAuth token or API key. Interactive MCP logins act as the human.
 - No device authorization grant.
 - Stock MCP clients cannot send `actor=app` or keep a client secret, so a copy of Linear could never let an
-  MCP client act as the agent. That is why the identity choice is on our consent screen.
+  MCP client act as the agent. So here a credential acts as the person, and agents come from runners.
 
 ## MCP client facts
 
@@ -64,12 +70,11 @@ a stateless `/mcp` endpoint, Settings pages, and two client commands in the `den
 ## Glossary changes (to `GLOSSARY.md` before code)
 
 - **User**: a person or an agent who is a member of a workspace (today: "a person").
-- **Agent**: a workspace member of kind agent, worked by an external program through MCP; it takes delegated
-  issues; the person who connected it is accountable.
+- **Agent**: a workspace member of kind agent, created by a runner by name; it takes delegated issues.
 - **Delegate** (new): the agent an issue is handed to. The assignee stays a person.
-- **Connection** (new): one grant of MCP access: which program (OAuth client or API key), acting as which
-  member (person or agent), approved by which person, in which workspace. Revocable.
-- **API key** (new): a long-lived secret for one Connection, created in Settings, shown once.
+- **Connection** (new): one grant of access: which program (OAuth client or API key), acting as the person who
+  approved it, in which workspace. Revocable.
+- **API key** (new): a long-lived personal secret for one Connection, created in Settings, shown once.
 
 ## Architecture
 
@@ -87,7 +92,7 @@ a stateless `/mcp` endpoint, Settings pages, and two client commands in the `den
 - **Tokens are general auth.** They work on `/api`, `/mcp` and the runner connection (planned in
   `docs/plans/agent-runner.md`).
 - A request with `Authorization: Bearer dr_…` and no session cookie skips the CSRF check; a request with a session cookie keeps the CSRF check even if it also sends a bearer token.
-- Policies are the same for token and session requests: the token's principal is the user it acts as (an agent is role member), so a token can do only what that user can do in the UI.
+- Policies are the same for token and session requests: the token's principal is the person who authorized it, so a token can do only what that person can do in the UI.
 - A `read` token gets 403 on any `/api` request other than GET or HEAD.
 - The browser socket `/workspaces/{slug}/ws` stays session-only; runners use their own endpoint.
 - The stateless group (`/.well-known/*`, `/oauth/{register,token,revoke,device_authorization}`, `/mcp`) is
@@ -97,17 +102,15 @@ a stateless `/mcp` endpoint, Settings pages, and two client commands in the `den
   `Principal`, inserts it into request extensions. No token or a bad one → `401` with
   `WWW-Authenticate: Bearer resource_metadata="<APP_URL>/.well-known/oauth-protected-resource/mcp"` (plus
   `error="invalid_token"` when a token was sent). It never falls back to a session or `none` mode.
-- A token resolves to one Connection. It is valid only while: not revoked, not expired, the acting member
-  (`user_id`) and the approving person (`granted_by`) both have an active membership in the Connection's
-  workspace.
+- A token resolves to one Connection. It is valid only while: not revoked, not expired, and the person
+  (`user_id`) has an active membership in the Connection's workspace.
 - MCP tools take no workspace argument; the workspace is the Connection's. Workspace isolation is that.
 - Writes go through shared actions (extracted from the handlers in task 3.1) and record
-  `actor_id = principal.user.id`, `on_behalf_of = principal.on_behalf_of()`.
-- Agents keep role `member`: `members::update` refuses another role for `kind = agent`. Agents never sign in:
+  `actor_id = principal.user.id`, `on_behalf_of = None`. `record_activity` keeps the `on_behalf_of`
+  parameter for the runner epic; nothing sets it yet.
+- Agents have no role. The role API refuses agents. The membership row keeps its default role value; nothing reads it for agents. Agents never sign in:
   the password provider and `user:password` refuse `kind = agent`; Clerk cannot map to one (no
-  `external_id`).
-- Any member may act as any agent (user decision). It changes attribution, not rights: an agent has member
-  rights on every surface that takes a token.
+  `external_id`). No token resolves to an agent.
 
 ### Tokens
 
@@ -141,8 +144,6 @@ bytes base64url, stored as sha256, compared in constant time.
 ```text
 -- task 1.1
 users.kind          text not null default 'human' check (kind in ('human','agent'))
-users.description   text null check (char_length(description) <= 280)
-users.created_by    uuid null fk users on delete set null
 issues.delegate_id  uuid null fk users on delete set null; index where delegate_id is not null
 
 -- task 2.1
@@ -156,8 +157,7 @@ oauth_clients
 connections
   id uuid pk
   workspace_id uuid not null fk workspaces on delete cascade
-  user_id uuid not null fk users on delete cascade          -- acting member
-  granted_by uuid not null fk users on delete cascade       -- approving person
+  user_id uuid not null fk users on delete cascade          -- the person
   client_id text null fk oauth_clients on delete cascade    -- null for an API key
   name text null                                            -- API keys, <= 100
   scope text not null check (scope in ('read','write'))
@@ -171,7 +171,6 @@ connections
   created_at timestamptz not null
   revoked_at timestamptz null
   index (workspace_id, user_id) where revoked_at is null
-  index (granted_by) where revoked_at is null
 
 oauth_codes
   id uuid pk
@@ -183,8 +182,7 @@ oauth_codes
   code_challenge text null                  -- authorization only, S256
   scope text null check (scope in ('read','write'))
   workspace_id uuid null fk workspaces on delete cascade   -- set on approval
-  user_id uuid null fk users on delete cascade             -- acting member, set on approval
-  granted_by uuid null fk users on delete cascade          -- set on approval
+  user_id uuid null fk users on delete cascade             -- the person, set on approval
   status text not null default 'pending' check (status in ('pending','approved','denied'))
   interval_seconds int not null default 5
   last_polled_at timestamptz null
@@ -195,8 +193,9 @@ oauth_codes
 ```
 
 Agent email placeholder `agent-<id>@agents.invalid` (bd memory `agents-are-users`). Removing an agent sets
-its `workspace_members.removed_at` and revokes its Connections; no `users` row is deleted (activity, comments
-and issues reference it).
+its `workspace_members.removed_at`; no `users` row is deleted (activity, comments and issues reference it).
+
+Schema after the rework: a Connection and a code carry one person, `user_id`. Four columns were dropped (`connections.granted_by`, `oauth_codes.granted_by`, `users.description`, `users.created_by`).
 
 ### Rust types
 
@@ -210,13 +209,12 @@ pub struct Principal {
 }
 
 impl Principal {
-    pub fn on_behalf_of(&self) -> Option<Uuid>;   // connection.granted_by when user.kind == Agent
     pub fn can_write(&self) -> bool;              // connection.scope == Write
 }
 ```
 
 `McpAuth` builds `Principal`; tool handlers read it from extensions. `record_activity` gains
-`on_behalf_of: Option<Uuid>`; SPA handlers pass `None`.
+`on_behalf_of: Option<Uuid>`; SPA and MCP handlers pass `None`.
 
 ### Metadata
 
@@ -247,9 +245,9 @@ token requests; otherwise `invalid_target`. A token works on `/api`, `/mcp` and 
 
 ## Flows
 
-1. **Create an agent** (admins and owners). Settings → Agents → New agent (name, description) → one
-   transaction: `users(kind=agent)` + `workspace_members(role=member)`. Remove: membership `removed_at` +
-   revoke its Connections.
+1. **Agents appear** when a runner connects (`docs/plans/agent-runner.md`): the host finds or creates the
+   agent by name per workspace. Settings → Agents lists them with their labels. Remove (admins and owners) sets
+   `workspace_members.removed_at`. No create or edit by hand.
 2. **Register a client.** `POST /oauth/register` (rate-limited per IP): `redirect_uris` each `https://`
    without fragment or userinfo, or loopback `http://127.0.0.1`, `http://[::1]`, `http://localhost` (any
    port, RFC 8252 §7.3); `token_endpoint_auth_method` must be `none`; `grant_types` ⊆
@@ -260,8 +258,7 @@ token requests; otherwise `invalid_target`. A token works on `/api`, `/mcp` and 
    - The server checks `client_id` and `redirect_uri` first. A bad one shows an error page, never a redirect.
      Other errors (PKCE, `resource`, scope) redirect with `error`, `state`, `iss` (RFC 6749 §4.1.2.1).
    - Not signed in → sign-in, then back; the return path must be a same-origin relative path.
-   - Consent page: client name marked "Unverified app", the redirect host, workspace picker, **Act as** (you
-     or an agent), scope. Allow or Deny → `POST /api/oauth/consent` re-validates every parameter and
+   - Consent page: client name marked "Unverified app", the redirect host, workspace picker, scope. Allow or Deny → `POST /api/oauth/consent` re-validates every parameter and
      returns `redirect_url`: Allow → `code`, `state`, `iss`; Deny → `error=access_denied`, `state`, `iss`.
    - `POST /oauth/token` (`authorization_code`, `code`, `code_verifier` 43–128 chars, `client_id`,
      `redirect_uri`, `resource`) → both must match the code → creates the Connection → access + refresh
@@ -270,22 +267,23 @@ token requests; otherwise `invalid_target`. A token works on `/api`, `/mcp` and 
    `POST /oauth/device_authorization` (client `denrei-cli`, `resource`, rate-limited per IP) → prints
    `<APP_URL>/device` and the user code (no `verification_uri_complete`) → the person opens `/device`,
    types the code (5 wrong codes per person per 10 min, then 429), sees "Only enter a code you started
-   yourself", then the same consent → `POST /api/oauth/device` approves or denies → the CLI polls
+   yourself", then the same consent (workspace picker, scope) → `POST /api/oauth/device` approves or denies → the CLI polls
    `/oauth/token` with `grant_type=urn:ietf:params:oauth:grant-type:device_code`: `authorization_pending`,
    `slow_down` (interval += 5 s), `expired_token`, `access_denied`, then tokens → writes
    `$XDG_CONFIG_HOME/denrei/credentials.json` (0600; per server URL: refresh token, access token, expiry).
    `denrei token [--url]` prints a valid access token, refreshing under a file lock when it expires;
    `denrei token --headers` prints `{"Authorization":"Bearer …"}` for Claude Code's `headersHelper`.
    Both commands run before the app boots (no config or Postgres needed).
-5. **API key.** Settings → API keys (personal) or the agent's page (agent key): name, scope, expiry → shown
+5. **API key.** Settings → API keys (personal only): name, scope, expiry → shown
    once → `Authorization: Bearer dr_key_…` on `/api`, `/mcp` or the runner connection.
 6. **Delegate.** Issue properties → Agent picker (agents only). If the issue has no assignee, the delegator
    becomes the assignee; an existing assignee stays. `delegate_id` must be an agent; `assignee_id` must be a
    person. Activity "Sam delegated to Builder"; live sync updates open pages.
-7. **Agent works.** `issue_list {delegate: "me"}` → `issue_get` → `issue_update {status}` →
-   `comment_create`. Activity "Builder (for Sam) moved to In Progress".
-8. **Revoke.** Settings → Connections (OAuth logins and keys you approved). The agent's page lists its
-   Connections: a member sees and revokes the ones they approved, admins and owners all of them.
+7. **A connected program works.** `issue_list {assignee: "me"}` → `issue_get` → `issue_update {status}` →
+   `comment_create`. Activity "Sam moved to In Progress". Agent activity "Builder (for Sam) …" comes from the
+   runner epic.
+8. **Revoke.** Settings → Connections (OAuth logins and keys you approved): a member sees and revokes
+   their own, admins and owners all of them.
    `POST /oauth/revoke` (RFC 7009): a `dr_at_` or `dr_rt_` token of the given `client_id` revokes its
    Connection; it always answers 200. Removing a member revokes every Connection they approved.
 
@@ -308,7 +306,7 @@ token requests; otherwise `invalid_target`. A token works on `/api`, `/mcp` and 
 |---|---|---|
 | `project_list` | — | projects: id, key, name |
 | `project_get` | `project` (key) | statuses (name, category), labels (name), members (id, name, kind) |
-| `issue_list` | `project?` (key), `status?` (name), `assignee?` (member id or `me`), `delegate?` (agent id or `me`), `limit?` (≤ 100, default 50) | issues, most recently updated first: key, title, status, assignee, delegate, labels |
+| `issue_list` | `project?` (key), `status?` (name), `assignee?` (member id or `me`), `delegate?` (agent id), `limit?` (≤ 100, default 50) | issues, most recently updated first: key, title, status, assignee, delegate, labels |
 | `issue_get` | `key` | issue with markdown description, comments, relations |
 | `issue_create` | `project` (key), `title`, `type` (`bug`\|`task`), `description?`, `status?`, `assignee?`, `delegate?`, `labels?` (names) | the issue |
 | `issue_update` | `key`, `title?`, `description?`, `status?`, `assignee?`, `delegate?`, `labels?` (names, replaces) | the issue |
@@ -327,37 +325,39 @@ Explicit routes ahead of the SPA fallback (`src/routes/web.rs:169`) serve the SP
 
 | Surface | Port from | Notes |
 |---|---|---|
-| Consent `/oauth/authorize` | `src/features/auth/consent.tsx`, `ConsentView.tsx`, `routes/oauth/authorize.tsx` | add Act as, Unverified app, redirect host; drop the project picker |
-| Device `/device` | new, composed from the consent form | code input, warning, then the same consent |
-| Settings → Agents, agent page | `src/features/agents/AgentsDirectory.tsx`, `AgentProfile.tsx`, `AgentAccess.tsx`, `InstallAgentDialog.tsx` | name, description, Connections, keys; no sessions, spend or internal agents |
+| Consent `/oauth/authorize` | `src/features/auth/consent.tsx`, `ConsentView.tsx`, `routes/oauth/authorize.tsx` | add Unverified app, redirect host; drop the project picker; no Act as |
+| Device `/device` | new, composed from the consent form | code input, warning, then the same consent (no Act as) |
+| Settings → Agents | `src/features/agents/AgentsDirectory.tsx` | list with labels and Remove only; no create, edit, profile or access page (no `AgentProfile`, `AgentAccess`, `InstallAgentDialog`) |
 | Settings → API keys, Connections | `src/features/settings/ApiSection.tsx` | replaces `ui/src/routes/$workspace/settings/api-tokens.tsx`; key shown once |
 | Agent (delegate) picker | `src/containers/IssuePropertiesContainer.tsx:141` | beside Assignee in `ui/src/features/issues/IssuePropertyPickers.tsx` |
 | Activity "X (for Y)" | — | `ui/src/features/issues/activity-text.ts` |
 
-Every page and dialog gets stories for each state (consent: you, agent, no agents, invalid request; device:
+Every page and dialog gets stories for each state (consent: default, invalid request; device:
 code entry, wrong code, consent, done). The consent and device stories are the mockups the user approves
 before wiring.
 
 ## Acceptance criteria
 
 ```
-AC-1  As an admin, I want to create an agent, so that members can delegate work to it.
-      GIVEN an admin WHEN they create agent "Builder" THEN it is listed in Settings → Agents and the Agent
-      picker with an Agent badge. GIVEN a member WHEN they try THEN 403.
+AC-1  As an admin, I want to see and remove agents, so that I control who works in the workspace.
+      GIVEN agent "Builder" (created by a runner) WHEN an admin opens Settings → Agents THEN it is listed with
+      its labels and Remove only; Remove sets its membership `removed_at`. GIVEN a member WHEN they remove THEN 403. No
+      create or edit endpoint exists for agents (POST/PATCH → 404 or 405).
       Verify by: Rust test, live check.
 AC-2  As a member, I want to delegate an issue to an agent, so that it works while I stay accountable.
       GIVEN an issue without assignee WHEN I set Agent = Builder THEN delegate = Builder, assignee = me.
       GIVEN an assignee Ann THEN Ann stays. Delegating to a person or assigning an agent → 422.
       Verify by: Rust test.
-AC-3  As a member, I want Claude Code to act as my agent, so that its work is attributed to the agent.
-      GIVEN agent Builder WHEN `claude mcp add --transport http denrei <url>/mcp` and I pick "Act as
-      Builder" THEN `issue_list` works in Claude Code. Same with `codex mcp login`.
+AC-3  As a member, I want Claude Code to work as me, so that its work is mine.
+      GIVEN `claude mcp add --transport http denrei <url>/mcp` WHEN I approve on the consent screen (no Act as
+      choice) THEN `issue_list` works in Claude Code. Same with `codex mcp login`.
       Verify by: live check with real Claude Code and Codex.
-AC-4  As a member, I want to see what the agent did.
-      GIVEN Builder connected by Sam WHEN Builder moves an issue to In Progress and comments THEN activity
-      reads "Builder (for Sam) …" (actor_id = Builder, on_behalf_of = Sam) and an open issue page updates
-      without reload.
-      Verify by: Rust test, live check.
+AC-4  As a member, I want to see who did what.
+      GIVEN Sam connected Claude Code WHEN it moves an issue to In Progress and comments THEN activity reads
+      "Sam moved to In Progress" (actor_id = Sam, on_behalf_of null) and an open issue page updates without
+      reload. GIVEN an activity row with actor Builder and on_behalf_of Sam THEN the text reads
+      "Builder (for Sam) …".
+      Verify by: Rust test, activity-text unit test, live check.
 AC-5  As a member on a headless server, I want a device code login.
       GIVEN `denrei login --device <url>` WHEN I enter the code and allow THEN the CLI stores credentials and
       `denrei token --headers` prints a header that works on /mcp. Before approval the poll answers
@@ -366,8 +366,8 @@ AC-5  As a member on a headless server, I want a device code login.
       Verify by: Rust test, live check.
 AC-6  As a member, I want API keys for scripts.
       GIVEN Settings → API keys WHEN I create a write key THEN it is shown once and works on /mcp; a read key
-      does not list write tools and a write call returns a tool error; an expired key → 401. Same for an
-      agent key on the agent's page.
+      does not list write tools and a write call returns a tool error; an expired key → 401. There is no
+      way to create a key for an agent.
       Verify by: Rust test, live check.
 AC-7  OAuth happy path: GIVEN a registered client WHEN it exchanges a code with the right verifier THEN it
       gets tokens; WHEN it refreshes THEN it gets a new pair and the old access token → 401.
@@ -379,7 +379,7 @@ AC-8  Error: a wrong PKCE verifier, another client_id, another redirect_uri, or 
 AC-9  Error: a refresh token rotated more than 30 s ago used again → 401 and the Connection is revoked; a
       forged refresh token for a real Connection → `invalid_grant` and the Connection still works.
       Verify by: Rust test.
-AC-10 Error: GIVEN a revoked Connection, a removed agent, or a removed approving member WHEN any of its
+AC-10 Error: GIVEN a revoked Connection or a removed member WHEN any of its
       tokens is used THEN 401.
       Verify by: Rust test.
 AC-11 Error: a Connection for workspace A never reads or writes workspace B, even when its member belongs
@@ -395,59 +395,62 @@ AC-13 Error: /oauth/revoke answers 200 for any token; a token of another client_
 AC-14 /oauth/authorize and /device carry frame-ancestors 'none', X-Frame-Options DENY, no-referrer,
       no-store; /oauth/token carries no-store.
       Verify by: Rust test.
-AC-15 Error: an agent's role cannot be changed; an agent cannot sign in by password; `user:password` on an
-      agent fails.
+AC-15 Error: the role API refuses an agent; an agent has no role shown in the product; an agent cannot sign in by password; `user:password` on an
+      agent fails; no token resolves to an agent.
       Verify by: Rust test.
 AC-16 MCP transport: a `2026-07-28` and a `2025-11-25` client both list tools; foreign Origin → 403; no
       token → 401 with `WWW-Authenticate: Bearer resource_metadata=…`.
       Verify by: Rust test.
-AC-17 A member sees and revokes only the agent Connections they approved; an admin sees and revokes all.
+AC-17 A member sees and revokes only the Connections they approved; an admin sees and revokes all.
       Verify by: Rust test.
 ```
 
 ## Phases and tasks
 
 1. **Agents and delegation**
-   - 1.1 Schema approval (`users.kind`, `description`, `created_by`; `issues.delegate_id`) + glossary.
-   - 1.2 Agents API + Settings → Agents UI (port); role lock, sign-in refusal (AC-1, AC-15).
+   - 1.1 Schema approval (`users.kind`; `issues.delegate_id`) + glossary.
+   - 1.2 (changed) Agents list and remove API + Settings → Agents list UI (port, no create or edit; labels, no role); role API refusal for agents,
+     sign-in refusal (AC-1, AC-15).
    - 1.3 Delegate field: API, picker, rules, activity, live sync (AC-2).
-   - 1.4 `record_activity(.., on_behalf_of)` and "X (for Y)" activity text (AC-4 server half).
+   - 1.4 `record_activity(.., on_behalf_of)` and "X (for Y)" activity text; nothing sets it yet (AC-4 server half).
 2. **OAuth and keys**
    - 2.1 Schema approval (`oauth_clients`, `connections`, `oauth_codes`); `RESERVED_SLUGS`.
    - 2.2 Spike: confirm Claude Code and Codex register by DCR and Claude Code's `headersHelper` output
      shape, against a stub; record the result here.
-   - 2.3 Connections core: token shape, `McpAuth`, `Principal`, bearer on `/api`, stateless route group + CORS, API keys API
-     and UI, Connections list and revoke, member removal revokes (AC-6 server half, AC-10, AC-11, AC-17).
-   - 2.4 OAuth server written in-house on the approved tables (no OAuth crate): metadata, DCR, `/oauth/authorize` + consent page + `/api/oauth/consent`, token
+   - 2.3 (changed) Connections core: token shape, `McpAuth`, `Principal` (person only), bearer on `/api`, stateless route group + CORS, personal API keys API
+     and UI (no agent keys), Connections list and revoke, member removal revokes (AC-6 server half, AC-10, AC-11, AC-17).
+   - 2.4 (changed: consent page has no Act as) OAuth server written in-house on the approved tables (no OAuth crate): metadata, DCR, `/oauth/authorize` + consent page + `/api/oauth/consent`, token
      (code, refresh), revoke, headers (AC-7, AC-8, AC-9, AC-12, AC-13, AC-14). Each endpoint gets a test per security rule it
      owns: PKCE S256 and exact `redirect_uri` match (authorize, token); atomic single-use code, refresh rotation with reuse
      detection, constant-time secret compare, the `resource` check, `iss` in the authorize response (token, authorize).
-   - 2.5 Device flow (in-house): endpoints, `/device` page, `/api/oauth/device`, `denrei login --device`,
+   - 2.5 (changed: no Act as) Device flow (in-house): endpoints, `/device` page, `/api/oauth/device`, `denrei login --device`,
      `denrei token` (AC-5). Tests: user-code alphabet `BCDFGHJKLMNPQRSTVWXZ`, brute-force limit on user-code entry,
      `slow_down` interval growth, the `resource` check, single-use device code.
 3. **MCP**
    - 3.1 Extract issue create/update and comment create from the handlers into actions that take
      `on_behalf_of`; the handlers call them. No behavior change.
-   - 3.2 `/mcp` on rmcp: `McpAuth`, Principal into tool handlers, the seven tools (AC-6 MCP half, AC-16).
+   - 3.2 (changed: no `delegate: "me"`, no on_behalf_of) `/mcp` on rmcp: `McpAuth`, Principal into tool handlers, the seven tools (AC-6 MCP half, AC-16).
    - 3.3 Live check on dev with real Claude Code and Codex (AC-3, AC-4, AC-5, AC-6).
 
 ## Not building now
 
 - Linear-style OAuth apps with a client secret and `client_credentials`: add with webhooks for agents hosted
   by others.
-- Agent sessions and activities, `agent_wait_for_work`, webhooks, the runner: the next epic. Until then an
-  agent polls `issue_list {delegate: "me"}`.
+- Agent sessions and activities, `agent_wait_for_work`, webhooks, the runner: the next epic.
+- Agent keys, "Act as" on the consent and device screens, and hand-made agents (create or edit in Settings or
+  the API): removed by the 2026-12-07 rework. MCP never creates agents.
 - CIMD (unless task 2.2 shows a client needs it), per-agent project limits, scopes finer than read/write,
   `/mcp/readonly`, MCP resources and subscriptions, search and cursors in `issue_list`, agent avatars
   beyond initials.
 - An absolute lifetime cap on OAuth Connections: idle expiry (30 days), revoke, and removal of the
-  approving member cover it.
+  removal of the member cover it.
 
 ## Open questions
 
-- ~~Who may act as an agent?~~ Any member (user, 2026-12-07).
-- ~~API keys?~~ Yes, personal and agent keys (user, 2026-12-07).
-- ~~Who may create agent API keys?~~ Any member; the key stops working when that member is removed.
+- ~~Who may act as an agent?~~ No one: credentials authenticate a person only (user, 2026-12-07).
+- ~~API keys?~~ Yes, personal only (user, 2026-12-07).
+- ~~Who may create agent API keys?~~ No one: there are no agent keys (user, 2026-12-07).
+- ~~How do agents come to exist?~~ A runner sends the name at connect; the host finds or creates it per workspace (user, 2026-12-07).
 - ~~Where do codes live?~~ `oauth_codes` in Postgres (atomic consume, replay detection).
 - ~~Signed or stored access tokens?~~ Stored hash, one check for all three token kinds.
 - ~~Tokens on /api?~~ Yes: tokens are general auth on `/api`, `/mcp` and the runner connection (user, 2026-12-07).
@@ -465,3 +468,5 @@ AC-17 A member sees and revokes only the agent Connections they approved; an adm
   rules; consent Deny and error redirects; security headers; device rate limits and `slow_down`; MCP
   transport rules; client commands before app boot; `oauth_clients.id` as text; soft agent removal;
   reserved slugs; glossary fixes; action extraction step; explicit tool inputs; ACs for the missing paths.
+- 2026-12-07: user reworked agent identity (bd memory `agent-identity-model`): person-only credentials, runners create agents by name, no Act as, no hand-made agents. Plan edited by the lead.
+- 2026-12-07: four unused columns dropped after the identity rework (user approved).
