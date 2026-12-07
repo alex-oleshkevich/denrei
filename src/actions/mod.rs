@@ -1,11 +1,13 @@
 pub mod activity;
 pub mod agents;
 pub mod comments;
+pub mod connections;
 pub mod files;
 pub mod issues;
 pub mod labels;
 pub mod members;
 pub mod mentions;
+pub mod oauth;
 pub mod projects;
 pub mod references;
 pub mod relations;

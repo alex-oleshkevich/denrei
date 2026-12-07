@@ -57,7 +57,7 @@ fn contains_nul(value: &Value) -> bool {
     }
 }
 
-fn authority(url: &str) -> &str {
+pub fn authority(url: &str) -> &str {
     let without_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
 
     without_scheme.split('/').next().unwrap_or(without_scheme)

@@ -6,15 +6,17 @@ use laravel::rate_limit::Limit;
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
-    activity, agents, comment_reactions, comments, config, files, invitations, issue_labels, issue_mentions,
-    issue_relations, issue_restores, issues, label_merges, labels, live, me, members, password_resets, projects,
-    references, registrations, sessions, spa, uploads, workspaces,
+    activity, agents, comment_reactions, comments, config, connections, files, invitations, issue_labels,
+    issue_mentions, issue_relations, issue_restores, issues, label_merges, labels, live, me, members, oauth,
+    password_resets, projects, references, registrations, sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
+use crate::http::principal::authenticate_token;
 use crate::routes::API_UPLOAD_LIMIT_MB;
 
 const PASSWORD_RESET_PER_MINUTE: u32 = 5;
 const REGISTER_PER_MINUTE: u32 = 5;
+const CONSENT_PER_MINUTE: u32 = 20;
 const UPLOADS_PER_MINUTE: u32 = 60;
 const UPLOADS_PER_DAY: u32 = 500;
 
@@ -67,6 +69,15 @@ fn file_routes(route: &mut Router) {
     route.delete("/workspaces/{slug}/files/{file_id}", files::destroy);
 }
 
+fn consent_routes(route: &mut Router) {
+    route.get("/oauth/clients/{client_id}", oauth::client);
+    route
+        .middleware(Throttle::per_minute(CONSENT_PER_MINUTE).bucket("oauth-consent"))
+        .group(|route| {
+            route.post("/oauth/consent", oauth::consent);
+        });
+}
+
 pub fn routes(route: &mut Router, auth: &Auth) {
     // The SPA's JSON endpoints live here, not in api.rs: password mode needs the web group's session cookie and CSRF check.
     route
@@ -104,63 +115,71 @@ pub fn routes(route: &mut Router, auth: &Auth) {
             route.get("/workspaces/{slug}/ws", live::show);
 
             route.middleware(Authenticate::via::<AppGuard>()).group(|route| {
-                route.get("/me", me::show);
-                route.post("/workspaces", workspaces::store);
-                route.get("/workspaces/{slug}", workspaces::show);
-                route.get("/workspaces/{slug}/agents", agents::index);
-                route.post("/workspaces/{slug}/agents", agents::store);
-                route.patch("/workspaces/{slug}/agents/{agent_id}", agents::update);
-                route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
-                route.get("/workspaces/{slug}/members", members::index);
-                route.post("/workspaces/{slug}/members", members::store);
-                route.patch("/workspaces/{slug}/members/{user_id}", members::update);
-                route.post(
-                    "/workspaces/{slug}/invitations/{invitation_id}/resend",
-                    invitations::resend,
-                );
-                route.delete("/workspaces/{slug}/invitations/{invitation_id}", invitations::destroy);
-                route.get("/workspaces/{slug}/projects", projects::index);
-                route.post("/workspaces/{slug}/projects", projects::store);
-                route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
-                route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
-                route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
-                route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);
-                route.get("/workspaces/{slug}/issues", issues::search);
-                route.get("/workspaces/{slug}/issues/{key}", issues::show);
-                file_routes(route);
-                reference_routes(route);
-                route.get("/workspaces/{slug}/labels", labels::index);
-                route.post("/workspaces/{slug}/labels", labels::store);
-                route.patch("/workspaces/{slug}/labels/{label_id}", labels::update);
-                route.post("/workspaces/{slug}/labels/{label_id}/merge", label_merges::store);
-                route.patch(
-                    "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}",
-                    issues::update,
-                );
-                route.delete(
-                    "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}",
-                    issues::destroy,
-                );
-                route.post(
-                    "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/restore",
-                    issue_restores::store,
-                );
-                route.put(
-                    "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/labels",
-                    issue_labels::update,
-                );
-                route.get(
-                    "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/relations",
-                    issue_relations::index,
-                );
-                issue_link_routes(route);
-                route.get(
-                    "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/activity",
-                    activity::index,
-                );
-                comment_routes(route);
-                route.post("/invitations/{token}/accept", invitations::accept);
+                route.get("/workspaces/{slug}/connections", connections::index);
+                route.post("/workspaces/{slug}/connections", connections::store);
+                route.delete("/workspaces/{slug}/connections/{connection_id}", connections::destroy);
+                consent_routes(route);
             });
+
+            route
+                .without_middleware::<PreventRequestForgery>()
+                .middleware(authenticate_token)
+                .middleware(Authenticate::via::<AppGuard>())
+                .group(|route| {
+                    route.get("/me", me::show);
+                    route.post("/workspaces", workspaces::store);
+                    route.get("/workspaces/{slug}", workspaces::show);
+                    route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
+                    route.get("/workspaces/{slug}/members", members::index);
+                    route.post("/workspaces/{slug}/members", members::store);
+                    route.patch("/workspaces/{slug}/members/{user_id}", members::update);
+                    route.post(
+                        "/workspaces/{slug}/invitations/{invitation_id}/resend",
+                        invitations::resend,
+                    );
+                    route.delete("/workspaces/{slug}/invitations/{invitation_id}", invitations::destroy);
+                    route.get("/workspaces/{slug}/projects", projects::index);
+                    route.post("/workspaces/{slug}/projects", projects::store);
+                    route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
+                    route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
+                    route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
+                    route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);
+                    route.get("/workspaces/{slug}/issues", issues::search);
+                    route.get("/workspaces/{slug}/issues/{key}", issues::show);
+                    file_routes(route);
+                    reference_routes(route);
+                    route.get("/workspaces/{slug}/labels", labels::index);
+                    route.post("/workspaces/{slug}/labels", labels::store);
+                    route.patch("/workspaces/{slug}/labels/{label_id}", labels::update);
+                    route.post("/workspaces/{slug}/labels/{label_id}/merge", label_merges::store);
+                    route.patch(
+                        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}",
+                        issues::update,
+                    );
+                    route.delete(
+                        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}",
+                        issues::destroy,
+                    );
+                    route.post(
+                        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/restore",
+                        issue_restores::store,
+                    );
+                    route.put(
+                        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/labels",
+                        issue_labels::update,
+                    );
+                    route.get(
+                        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/relations",
+                        issue_relations::index,
+                    );
+                    issue_link_routes(route);
+                    route.get(
+                        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/activity",
+                        activity::index,
+                    );
+                    comment_routes(route);
+                    route.post("/invitations/{token}/accept", invitations::accept);
+                });
 
             route.fallback(async || laravel::abort(404));
         });

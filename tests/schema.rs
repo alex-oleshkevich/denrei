@@ -364,7 +364,6 @@ async fn a_connection(workspace: &Workspace, user: &User, client_id: Option<&str
     create!(Connection {
         workspace_id: workspace.id,
         user_id: user.id,
-        granted_by: user.id,
         client_id,
         scope: "write",
         secret_hash: vec![1, 2, 3]
@@ -400,8 +399,7 @@ async fn deleting_an_agent_clears_the_delegate(_app: Application) {
     let agent = create!(User {
         name: "Bot",
         email: "bot@example.com",
-        kind: UserKind::Agent,
-        created_by: ada.id
+        kind: UserKind::Agent
     })
     .await
     .expect("an agent");
@@ -437,7 +435,6 @@ async fn a_connection_scope_is_read_or_write(_app: Application) {
     let result = create!(Connection {
         workspace_id: workspace.id,
         user_id: user.id,
-        granted_by: user.id,
         scope: "admin",
         secret_hash: vec![1]
     })

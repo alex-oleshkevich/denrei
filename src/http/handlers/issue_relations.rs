@@ -121,7 +121,7 @@ pub async fn update(
                 let data = json!({ "field": "status_id", "from": issue.status_id, "to": duplicate.id });
                 let status_id = duplicate.id;
                 update!(issue { status_id }).await?;
-                changes.push(record_activity(workspace.id, issue.id, user.id, "issue.changed", data).await?);
+                changes.push(record_activity(workspace.id, issue.id, user.id, None, "issue.changed", data).await?);
                 changes.push(Change {
                     model: "issues",
                     id: issue.id,
@@ -223,6 +223,7 @@ async fn relation_changes(
             workspace_id,
             issue.id,
             actor_id,
+            None,
             activity_kind,
             json!({ "kind": kind_here, "issue_id": other.id }),
         )
@@ -231,6 +232,7 @@ async fn relation_changes(
             workspace_id,
             other.id,
             actor_id,
+            None,
             activity_kind,
             json!({ "kind": kind_there, "issue_id": issue.id }),
         )

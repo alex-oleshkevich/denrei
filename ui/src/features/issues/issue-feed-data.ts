@@ -21,6 +21,7 @@ export type ActivityData = {
     activity_id: string
     issue_id: string
     actor_id: string
+    on_behalf_of?: string | null
     kind: string
     data: Record<string, unknown>
     created_at: string

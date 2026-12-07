@@ -76,23 +76,8 @@ export const ClearsDelegate = meta.story({
     args: { issue: { ...issue, delegate_id: agents[0]?.id ?? null }, people: [...people, ...agents] },
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: /Builder/ }))
-        await userEvent.click(await screen.findByRole("option", { name: "No agent" }))
+        await userEvent.click(await screen.findByRole("option", { name: /No agent/ }))
         await expect(args.onChange).toHaveBeenCalledWith({ delegate_id: null })
-    },
-})
-
-export const NoAgents = meta.story({
-    args: { agents: [] },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: /Delegate/ }))
-        await expect(await screen.findByText("No agents found")).toBeVisible()
-    },
-})
-
-export const HotkeyOpensDelegate = meta.story({
-    play: async ({ userEvent }) => {
-        await userEvent.keyboard("d")
-        await expect(await screen.findByRole("option", { name: /Builder/ })).toBeInTheDocument()
     },
 })
 

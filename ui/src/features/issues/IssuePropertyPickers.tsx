@@ -115,7 +115,6 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
                     onChange={(delegate_id) => onChange({ delegate_id: delegate_id ?? null })}
                     placeholder="Delegate to…"
                     noneLabel="No agent"
-                    emptyText="No agents found"
                     hotkey="D"
                     {...control("delegate")}
                 >

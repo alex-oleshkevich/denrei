@@ -28,8 +28,6 @@ pub struct User {
     pub external_id: Option<String>,
     #[default]
     pub kind: UserKind,
-    pub description: Option<String>,
-    pub created_by: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

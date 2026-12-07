@@ -109,7 +109,9 @@ export function MembersSection({
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     const groups = useMemo(() => {
-        const shownMembers = members.filter((member) => matchesMember(deferredQuery, member.name, member.email))
+        const shownMembers = members.filter(
+            (member) => member.kind !== "agent" && matchesMember(deferredQuery, member.name, member.email),
+        )
         const shownInvitations = invitations.filter((invitation) =>
             matchesMember(deferredQuery, invitation.email, invitation.email),
         )

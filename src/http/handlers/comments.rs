@@ -4,15 +4,13 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Deserialize;
 
-use crate::actions::comments::{CommentView, NewComment, comment_views, create_comment, find_comment};
+use crate::actions::comments::{CommentView, NewComment, create_comment, find_comment, issue_comments};
 use crate::actions::issues::{find_issue_in_project, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
 use crate::http::handlers::issues::IssueParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Comment, MemberPolicy, User};
 use crate::sync::{Action, Change, record_change};
-
-const COMMENTS_PER_ISSUE: u64 = 1000;
 
 #[derive(Deserialize)]
 pub struct CommentParams {
@@ -35,16 +33,7 @@ pub async fn index(
         .ok_or_else(|| laravel::abort(404))?;
     let issue = find_issue_in_project(workspace.id, project_id, issue_id).await?;
 
-    let mut comments = Comment::query()
-        .filter(Comment::workspace_id.eq(workspace.id) & Comment::issue_id.eq(issue.id))
-        .order_by(Comment::created_at.desc())
-        .order_by(Comment::id.desc())
-        .limit(COMMENTS_PER_ISSUE)
-        .get()
-        .await?;
-    comments.reverse();
-
-    Ok(Json(comment_views(&comments).await?))
+    Ok(Json(issue_comments(workspace.id, issue.id).await?))
 }
 
 pub async fn store(

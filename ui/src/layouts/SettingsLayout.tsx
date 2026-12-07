@@ -1,7 +1,7 @@
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { Building2, ChevronLeft, Code, Tag, UserRound, Users } from "lucide-react"
+import { Bot, Building2, ChevronLeft, Code, Tag, UserRound, Users } from "lucide-react"
 import { memo, type ReactNode, useDeferredValue, useState } from "react"
 import { appReturnHref } from "./app-return"
 import { navItemClass } from "./sidebar-nav"
@@ -14,7 +14,8 @@ const settingsGroups = [
         items: [
             { to: "/$workspace/settings/workspace", label: "Workspace", icon: Building2 },
             { to: "/$workspace/settings/members", label: "Members", icon: Users },
-            { to: "/$workspace/settings/api-tokens", label: "API tokens", icon: Code },
+            { to: "/$workspace/settings/agents", label: "Agents", icon: Bot },
+            { to: "/$workspace/settings/api-keys", label: "API keys", icon: Code },
         ],
     },
 ] as const

@@ -17,7 +17,6 @@ pub struct Connection {
     pub id: Uuid,
     pub workspace_id: Uuid,
     pub user_id: Uuid,
-    pub granted_by: Uuid,
     pub client_id: Option<String>,
     pub name: Option<String>,
     pub scope: String,
@@ -48,7 +47,6 @@ pub struct OauthCode {
     pub scope: Option<String>,
     pub workspace_id: Option<Uuid>,
     pub user_id: Option<Uuid>,
-    pub granted_by: Option<Uuid>,
     #[default]
     pub status: String,
     #[default]

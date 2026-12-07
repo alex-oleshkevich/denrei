@@ -99,7 +99,9 @@ export const IssueActivity = memo(function IssueActivity({
                             icon={<Person person={personOf(event.actor_id)} size={AVATAR_SIZE} />}
                             time={timeAgo(event.created_at)}
                         >
-                            {nameOf(event.actor_id)} {describeActivity(event, { people, statuses, labels })}
+                            {nameOf(event.actor_id)}
+                            {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
+                            {describeActivity(event, { people, statuses, labels })}
                         </FeedEvent>
                     )
                 }

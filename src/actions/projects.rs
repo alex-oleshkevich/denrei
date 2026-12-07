@@ -27,6 +27,19 @@ pub async fn find_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Resu
     Project::first_where(Project::workspace_id.eq(workspace_id) & Project::id.eq(project_id)).await
 }
 
+pub async fn find_project_by_key(workspace_id: Uuid, key: &str) -> laravel::Result<Option<Project>> {
+    Project::first_where(Project::workspace_id.eq(workspace_id) & Project::key.eq(key.to_uppercase())).await
+}
+
+pub async fn list_projects(workspace_id: Uuid) -> laravel::Result<Vec<Project>> {
+    Project::query()
+        .filter(Project::workspace_id.eq(workspace_id))
+        .order_by(Project::name.asc())
+        .order_by(Project::id.asc())
+        .get()
+        .await
+}
+
 pub async fn ensure_key_is_free(workspace_id: Uuid, key: &str, except: Option<Uuid>) -> laravel::Result<()> {
     let holder = Project::first_where(Project::workspace_id.eq(workspace_id) & Project::key.eq(key)).await?;
     if holder.is_some_and(|holder| Some(holder.id) != except) {

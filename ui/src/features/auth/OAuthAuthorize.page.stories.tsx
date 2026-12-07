@@ -1,0 +1,48 @@
+import { HttpResponse, http } from "msw"
+import { expect, waitFor } from "storybook/test"
+import { Route } from "@/routes/oauth.authorize"
+import { sampleUser } from "@/test/sample-data"
+import { AppAt, screen } from "@/test/screen-story"
+import preview from "../../../.storybook/preview"
+
+const search = {
+    client_id: "client-1",
+    redirect_uri: "http://127.0.0.1:8080/callback",
+    response_type: "code",
+    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    code_challenge_method: "S256",
+}
+
+const meta = preview.meta({
+    title: "Pages/Auth/OAuthAuthorize",
+    parameters: screen,
+    render: () => <AppAt to={Route.to} search={search} user={sampleUser} />,
+    beforeEach({ msw }) {
+        msw.use(http.get("/api/oauth/clients/client-1", () => HttpResponse.json({ name: "Claude Code" })))
+    },
+})
+
+export const Consent = meta.story({
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Claude Code" })).toBeVisible())
+        await expect(canvas.getByRole("button", { name: "Allow" })).toBeVisible()
+    },
+})
+
+export const UnknownClient = meta.story({
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/oauth/clients/client-1", () => HttpResponse.json({ message: "Not found" }, { status: 404 })),
+        )
+    },
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByRole("heading", { name: "Invalid request" })).toBeVisible())
+    },
+})
+
+export const SignedOut = meta.story({
+    render: () => <AppAt to={Route.to} search={search} user={null} />,
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByRole("heading", { name: "Log in to Denrei" })).toBeVisible())
+    },
+})

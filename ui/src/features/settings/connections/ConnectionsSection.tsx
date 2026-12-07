@@ -1,0 +1,216 @@
+import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
+import { CopyButton } from "@denrei/kit/components/app/copy-button"
+import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
+import { RowMenu } from "@denrei/kit/components/app/row-menu"
+import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
+import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { Button } from "@denrei/kit/components/ui/button"
+import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { KeyRound, Plus } from "lucide-react"
+import { useState } from "react"
+import { apiErrorMessage } from "@/lib/api"
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const NAME_MAX_LENGTH = 100
+const DEFAULT_EXPIRY_DAYS = "90"
+const SKELETON_ROW_IDS = ["first", "second"]
+const EXPIRY_OPTIONS = [
+    { value: "30", label: "30 days" },
+    { value: "90", label: "90 days" },
+    { value: "365", label: "1 year" },
+    { value: "", label: "No expiration" },
+]
+
+export type ConnectionData = {
+    connection_id: string
+    name: string | null
+    scope: "read" | "write"
+    expires_at: string | null
+    created_at: string
+}
+
+export type NewKeyInput = { name: string; scope: "read" | "write"; expires_in_days?: number }
+
+export type NewKeyDialogProps = {
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    onCreate: (input: NewKeyInput) => Promise<string>
+}
+
+function expiryText(expires_at: string | null) {
+    if (!expires_at) return "Never expires"
+    const days = Math.ceil((Date.parse(expires_at) - Date.now()) / DAY_MS)
+    if (days <= 0) return "Expired"
+    return `Expires in ${days} ${days === 1 ? "day" : "days"}`
+}
+
+export function NewKeyDialog({ open, onOpenChange, onCreate }: NewKeyDialogProps) {
+    return open ? <NewKeyForm onClose={() => onOpenChange(false)} onCreate={onCreate} /> : null
+}
+
+function NewKeyForm({ onClose, onCreate }: { onClose: () => void; onCreate: NewKeyDialogProps["onCreate"] }) {
+    const [name, setName] = useState("")
+    const [scope, setScope] = useState<NewKeyInput["scope"]>("read")
+    const [expiry, setExpiry] = useState(DEFAULT_EXPIRY_DAYS)
+    const [token, setToken] = useState<string>()
+    const [error, setError] = useState<string>()
+    const [saving, setSaving] = useState(false)
+
+    const create = async () => {
+        setSaving(true)
+        setError(undefined)
+        try {
+            setToken(await onCreate({ name: name.trim(), scope, expires_in_days: expiry ? Number(expiry) : undefined }))
+        } catch (failure) {
+            setError(apiErrorMessage(failure, "name"))
+            setSaving(false)
+        }
+    }
+
+    if (token) {
+        return (
+            <DialogShell
+                open
+                onOpenChange={(next) => !next && onClose()}
+                title="Copy your new key"
+                width={480}
+                secondary={false}
+                primary={{ label: "Done", onClick: onClose }}
+            >
+                <p className="text-fg-secondary text-ui">It can't be shown again. Store it in a secret manager.</p>
+                <div className="flex items-center gap-1.5">
+                    <input readOnly aria-label="API key" value={token} className={`${inputClass} font-mono`} />
+                    <CopyButton text={token} what="key" />
+                </div>
+            </DialogShell>
+        )
+    }
+
+    return (
+        <DialogShell
+            open
+            onOpenChange={(next) => !next && onClose()}
+            title="New API key"
+            width={480}
+            onSubmit={create}
+            primary={{ label: saving ? "Creating…" : "Create key", disabled: !name.trim() || saving }}
+        >
+            <Field label="Name" hint={error && <span className="text-error">{error}</span>}>
+                <input
+                    aria-label="Key name"
+                    aria-invalid={error ? true : undefined}
+                    value={name}
+                    maxLength={NAME_MAX_LENGTH}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Laptop CLI"
+                    className={inputClass}
+                />
+            </Field>
+            <Field label="Access">
+                <select
+                    value={scope}
+                    onChange={(event) => setScope(event.target.value as NewKeyInput["scope"])}
+                    className={inputClass}
+                >
+                    <option value="read">Read</option>
+                    <option value="write">Read and write</option>
+                </select>
+            </Field>
+            <Field label="Expiration">
+                <select value={expiry} onChange={(event) => setExpiry(event.target.value)} className={inputClass}>
+                    {EXPIRY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                            {option.label}
+                        </option>
+                    ))}
+                </select>
+            </Field>
+        </DialogShell>
+    )
+}
+
+export type ConnectionsSectionProps = {
+    connections: readonly ConnectionData[]
+    isLoading?: boolean
+    error?: string
+    onCreate: (input: NewKeyInput) => Promise<string>
+    onRevoke: (connection_id: string) => void
+}
+
+export function ConnectionsSection({
+    connections,
+    isLoading = false,
+    error,
+    onCreate,
+    onRevoke,
+}: ConnectionsSectionProps) {
+    const [createOpen, setCreateOpen] = useState(false)
+    const [revoking, setRevoking] = useState<ConnectionData>()
+    const shown = connections
+
+    return (
+        <div className="@container/panel flex flex-col gap-4">
+            <Button className="self-end" onClick={() => setCreateOpen(true)}>
+                <Plus />
+                New API key
+            </Button>
+            {error && (
+                <p role="alert" className="py-10 text-center text-error text-ui">
+                    {error}
+                </p>
+            )}
+            {isLoading && (
+                <SettingsBox>
+                    {SKELETON_ROW_IDS.map((row_id) => (
+                        <div key={row_id} className="flex min-h-14 items-center gap-3 p-4">
+                            <Skeleton className="size-4 rounded-md" />
+                            <Skeleton className="h-4 w-40" />
+                        </div>
+                    ))}
+                </SettingsBox>
+            )}
+            {!isLoading && !error && shown.length === 0 && (
+                <p className="py-10 text-center text-fg-tertiary text-ui">No keys or connections yet</p>
+            )}
+            {shown.length > 0 && (
+                <SettingsBox>
+                    {shown.map((connection) => {
+                        const name = connection.name ?? "Connected app"
+
+                        return (
+                            <SettingsRow
+                                columns
+                                key={connection.connection_id}
+                                icon={<KeyRound />}
+                                title={<span className="block truncate">{name}</span>}
+                                description={`${connection.scope === "write" ? "Read and write" : "Read"} · ${expiryText(connection.expires_at)}`}
+                                control={
+                                    <RowMenu
+                                        label={`Actions for ${name}`}
+                                        getActions={() => [
+                                            {
+                                                id: "revoke",
+                                                label: "Revoke",
+                                                destructive: true,
+                                                onSelect: () => setRevoking(connection),
+                                            },
+                                        ]}
+                                    />
+                                }
+                            />
+                        )
+                    })}
+                </SettingsBox>
+            )}
+            <NewKeyDialog open={createOpen} onOpenChange={setCreateOpen} onCreate={onCreate} />
+            <ConfirmDialog
+                open={Boolean(revoking)}
+                onOpenChange={(next) => !next && setRevoking(undefined)}
+                title={`Revoke ${revoking?.name ?? "this connection"}?`}
+                description="Anything using it stops working at once. This can't be undone."
+                confirmLabel="Revoke"
+                onConfirm={() => revoking && onRevoke(revoking.connection_id)}
+            />
+        </div>
+    )
+}

@@ -12,9 +12,11 @@ use serde_json::json;
 use crate::actions::activity::record_activity;
 use crate::actions::files::claim_body_files;
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::find_project;
+use crate::actions::projects::{find_project, find_project_by_key};
 use crate::actions::relations::related_issue_changes;
-use crate::models::{Issue, IssueLabel, IssueType, Project, Status, StatusCategory, User, UserKind, WorkspaceMember};
+use crate::models::{
+    Issue, IssueLabel, IssueType, Label, Project, Status, StatusCategory, User, UserKind, WorkspaceMember,
+};
 use crate::sync::{Action, Change, record_change};
 
 const DELETED_ISSUE_RETENTION_DAYS: i64 = 30;
@@ -55,7 +57,7 @@ pub struct IssueChange {
 
 #[derive(Serialize)]
 pub struct IssueView {
-    issue_id: Uuid,
+    pub issue_id: Uuid,
     project_id: Uuid,
     number: i32,
     r#type: IssueType,
@@ -67,7 +69,7 @@ pub struct IssueView {
     delegate_id: Option<Uuid>,
     reporter_id: Uuid,
     parent_id: Option<Uuid>,
-    label_ids: Vec<Uuid>,
+    pub label_ids: Vec<Uuid>,
     created_at: Timestamp,
     updated_at: Timestamp,
     deleted_at: Option<Timestamp>,
@@ -121,6 +123,96 @@ pub async fn issue_view(issue: &Issue) -> laravel::Result<IssueView> {
 }
 
 #[derive(Serialize)]
+pub struct Person {
+    pub user_id: Uuid,
+    pub name: String,
+}
+
+#[derive(Serialize)]
+pub struct IssueSummary {
+    pub key: String,
+    pub title: String,
+    pub r#type: IssueType,
+    pub status: String,
+    pub assignee: Option<Person>,
+    pub delegate: Option<Person>,
+    pub labels: Vec<String>,
+    pub updated_at: Timestamp,
+}
+
+pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSummary>> {
+    let views = issue_views(issues).await?;
+    let project_ids: Vec<Uuid> = issues.iter().map(|issue| issue.project_id).collect();
+    let status_ids: Vec<Uuid> = issues.iter().map(|issue| issue.status_id).collect();
+    let user_ids: Vec<Uuid> = issues
+        .iter()
+        .flat_map(|issue| [issue.assignee_id, issue.delegate_id])
+        .flatten()
+        .collect();
+    let label_ids: Vec<Uuid> = views.iter().flat_map(|view| view.label_ids.clone()).collect();
+
+    let projects: HashMap<Uuid, String> = Project::query()
+        .filter(Project::id.is_in(project_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|project| (project.id, project.key))
+        .collect();
+    let statuses: HashMap<Uuid, String> = Status::query()
+        .filter(Status::id.is_in(status_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|status| (status.id, status.name))
+        .collect();
+    let people: HashMap<Uuid, String> = User::query()
+        .filter(User::id.is_in(user_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|user| (user.id, user.name))
+        .collect();
+    let labels: HashMap<Uuid, String> = Label::query()
+        .filter(Label::id.is_in(label_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|label| (label.id, label.name))
+        .collect();
+    let person = |user_id: Option<Uuid>| {
+        user_id.and_then(|user_id| {
+            people.get(&user_id).map(|name| Person {
+                user_id,
+                name: name.clone(),
+            })
+        })
+    };
+
+    Ok(issues
+        .iter()
+        .zip(views)
+        .map(|(issue, view)| IssueSummary {
+            key: format!(
+                "{}-{}",
+                projects.get(&issue.project_id).map_or("", String::as_str),
+                issue.number
+            ),
+            title: issue.title.clone(),
+            r#type: issue.r#type,
+            status: statuses.get(&issue.status_id).cloned().unwrap_or_default(),
+            assignee: person(issue.assignee_id),
+            delegate: person(issue.delegate_id),
+            labels: view.label_ids.iter().filter_map(|id| labels.get(id).cloned()).collect(),
+            updated_at: issue.updated_at,
+        })
+        .collect())
+}
+
+pub async fn issue_summary(issue: &Issue) -> laravel::Result<IssueSummary> {
+    Ok(issue_summaries(std::slice::from_ref(issue)).await?.remove(0))
+}
+
+#[derive(Serialize)]
 pub struct StatusView {
     status_id: Uuid,
     project_id: Uuid,
@@ -139,6 +231,15 @@ impl From<&Status> for StatusView {
             sort_order: status.sort_order,
         }
     }
+}
+
+pub async fn project_statuses(project_id: Uuid) -> laravel::Result<Vec<Status>> {
+    Status::query()
+        .filter(Status::project_id.eq(project_id))
+        .order_by(Status::sort_order.asc())
+        .order_by(Status::id.asc())
+        .get()
+        .await
 }
 
 pub async fn find_issue(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<Option<Issue>> {
@@ -173,10 +274,7 @@ pub async fn find_issue_by_key(workspace_id: Uuid, key: &str) -> laravel::Result
     let Ok(number) = number.parse::<i32>() else {
         return Ok(None);
     };
-    let project =
-        Project::first_where(Project::workspace_id.eq(workspace_id) & Project::key.eq(project_key.to_uppercase()))
-            .await?;
-    let Some(project) = project else {
+    let Some(project) = find_project_by_key(workspace_id, project_key).await? else {
         return Ok(None);
     };
 
@@ -296,7 +394,7 @@ pub async fn set_deleted_at(
             action: Action::Update,
         }];
         if is_change {
-            changes.push(record_activity(workspace_id, issue.id, actor_id, kind, json!({})).await?);
+            changes.push(record_activity(workspace_id, issue.id, actor_id, None, kind, json!({})).await?);
             changes.extend(related_issue_changes(issue.id).await?);
         }
         record_change(tx, workspace_id, &changes).await?;
@@ -413,7 +511,7 @@ pub async fn create_issue(
                 id: issue.id,
                 action: Action::Insert,
             },
-            record_activity(workspace_id, issue.id, user_id, "issue.created", json!({})).await?,
+            record_activity(workspace_id, issue.id, user_id, None, "issue.created", json!({})).await?,
         ];
         record_change(tx, workspace_id, &changes).await?;
 
@@ -511,7 +609,7 @@ pub async fn update_issue(
         }];
         for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
             let data = json!({ "field": field, "from": from, "to": to });
-            changes.push(record_activity(workspace_id, issue.id, user_id, "issue.changed", data).await?);
+            changes.push(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data).await?);
         }
         record_change(tx, workspace_id, &changes).await?;
 

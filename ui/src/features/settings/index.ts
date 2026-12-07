@@ -1,3 +1,7 @@
+export { AgentsSection } from "./agents/AgentsSection"
+export { useAgents } from "./agents/agents-data"
+export { ConnectionsSection } from "./connections/ConnectionsSection"
+export { useConnections } from "./connections/connections-data"
 export { LabelsSettings } from "./labels/LabelsSettings"
 export { MembersSection, type WorkspaceMemberData } from "./members/MembersSection"
 export { useWorkspaceMembers } from "./members/members-data"

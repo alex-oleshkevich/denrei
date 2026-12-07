@@ -5,12 +5,12 @@ use serde::Deserialize;
 
 use crate::actions::issues::{
     IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, issue_view, issue_views,
-    set_deleted_at, update_issue,
+    project_statuses, set_deleted_at, update_issue,
 };
 use crate::actions::projects::find_project;
 use crate::actions::relations::{LightIssue, search_issues};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{Issue, Status, User};
+use crate::models::{Issue, User};
 
 const ISSUES_PER_PROJECT: u64 = 1000;
 
@@ -89,12 +89,7 @@ pub async fn statuses(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let statuses = Status::query()
-        .filter(Status::project_id.eq(project.id))
-        .order_by(Status::sort_order.asc())
-        .order_by(Status::id.asc())
-        .get()
-        .await?;
+    let statuses = project_statuses(project.id).await?;
 
     Ok(Json(statuses.iter().map(StatusView::from).collect()))
 }

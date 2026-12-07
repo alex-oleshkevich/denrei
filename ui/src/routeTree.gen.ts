@@ -21,10 +21,12 @@ import { Route as WorkspaceMyIssuesRouteImport } from './routes/$workspace/my-is
 import { Route as WorkspaceSettingsRouteRouteImport } from './routes/$workspace/settings/route'
 import { Route as WorkspaceViewsRouteImport } from './routes/$workspace/views'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
 import { Route as WorkspaceIssueKeyRouteImport } from './routes/$workspace/issue.$key'
 import { Route as WorkspaceSettingsIndexRouteImport } from './routes/$workspace/settings/index'
-import { Route as WorkspaceSettingsApiTokensRouteImport } from './routes/$workspace/settings/api-tokens'
+import { Route as WorkspaceSettingsAgentsRouteImport } from './routes/$workspace/settings/agents'
+import { Route as WorkspaceSettingsApiKeysRouteImport } from './routes/$workspace/settings/api-keys'
 import { Route as WorkspaceSettingsLabelsRouteImport } from './routes/$workspace/settings/labels'
 import { Route as WorkspaceSettingsMembersRouteImport } from './routes/$workspace/settings/members'
 import { Route as WorkspaceSettingsProfileRouteImport } from './routes/$workspace/settings/profile'
@@ -93,6 +95,11 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordTokenRoute = ResetPasswordTokenRouteImport.update({
   id: '/reset-password/$token',
   path: '/reset-password/$token',
@@ -108,10 +115,15 @@ const WorkspaceSettingsIndexRoute = WorkspaceSettingsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => WorkspaceSettingsRouteRoute,
 } as any)
-const WorkspaceSettingsApiTokensRoute =
-  WorkspaceSettingsApiTokensRouteImport.update({
-    id: '/api-tokens',
-    path: '/api-tokens',
+const WorkspaceSettingsAgentsRoute = WorkspaceSettingsAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => WorkspaceSettingsRouteRoute,
+} as any)
+const WorkspaceSettingsApiKeysRoute =
+  WorkspaceSettingsApiKeysRouteImport.update({
+    id: '/api-keys',
+    path: '/api-keys',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
 const WorkspaceSettingsLabelsRoute = WorkspaceSettingsLabelsRouteImport.update({
@@ -168,10 +180,12 @@ export interface FileRoutesByFullPath {
   '/$workspace/my-issues': typeof WorkspaceMyIssuesRoute
   '/$workspace/views': typeof WorkspaceViewsRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
-  '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
+  '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
+  '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
@@ -191,10 +205,12 @@ export interface FileRoutesByTo {
   '/$workspace/my-issues': typeof WorkspaceMyIssuesRoute
   '/$workspace/views': typeof WorkspaceViewsRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
-  '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
+  '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
+  '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
@@ -217,10 +233,12 @@ export interface FileRoutesById {
   '/$workspace/my-issues': typeof WorkspaceMyIssuesRoute
   '/$workspace/views': typeof WorkspaceViewsRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
-  '/$workspace/settings/api-tokens': typeof WorkspaceSettingsApiTokensRoute
+  '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
+  '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
@@ -244,10 +262,12 @@ export interface FileRouteTypes {
     | '/$workspace/my-issues'
     | '/$workspace/views'
     | '/invite/$token'
+    | '/oauth/authorize'
     | '/reset-password/$token'
     | '/$workspace/'
     | '/$workspace/issue/$key'
-    | '/$workspace/settings/api-tokens'
+    | '/$workspace/settings/agents'
+    | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
@@ -267,10 +287,12 @@ export interface FileRouteTypes {
     | '/$workspace/my-issues'
     | '/$workspace/views'
     | '/invite/$token'
+    | '/oauth/authorize'
     | '/reset-password/$token'
     | '/$workspace'
     | '/$workspace/issue/$key'
-    | '/$workspace/settings/api-tokens'
+    | '/$workspace/settings/agents'
+    | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
@@ -292,10 +314,12 @@ export interface FileRouteTypes {
     | '/$workspace/my-issues'
     | '/$workspace/views'
     | '/invite/$token'
+    | '/oauth/authorize'
     | '/reset-password/$token'
     | '/$workspace/'
     | '/$workspace/issue/$key'
-    | '/$workspace/settings/api-tokens'
+    | '/$workspace/settings/agents'
+    | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
@@ -314,6 +338,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   InviteTokenRoute: typeof InviteTokenRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   ResetPasswordTokenRoute: typeof ResetPasswordTokenRoute
 }
 
@@ -403,6 +428,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password/$token': {
       id: '/reset-password/$token'
       path: '/reset-password/$token'
@@ -424,11 +456,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsIndexRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
-    '/$workspace/settings/api-tokens': {
-      id: '/$workspace/settings/api-tokens'
-      path: '/api-tokens'
-      fullPath: '/$workspace/settings/api-tokens'
-      preLoaderRoute: typeof WorkspaceSettingsApiTokensRouteImport
+    '/$workspace/settings/agents': {
+      id: '/$workspace/settings/agents'
+      path: '/agents'
+      fullPath: '/$workspace/settings/agents'
+      preLoaderRoute: typeof WorkspaceSettingsAgentsRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
+    '/$workspace/settings/api-keys': {
+      id: '/$workspace/settings/api-keys'
+      path: '/api-keys'
+      fullPath: '/$workspace/settings/api-keys'
+      preLoaderRoute: typeof WorkspaceSettingsApiKeysRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
     '/$workspace/settings/labels': {
@@ -484,7 +523,8 @@ declare module '@tanstack/react-router' {
 }
 
 interface WorkspaceSettingsRouteRouteChildren {
-  WorkspaceSettingsApiTokensRoute: typeof WorkspaceSettingsApiTokensRoute
+  WorkspaceSettingsAgentsRoute: typeof WorkspaceSettingsAgentsRoute
+  WorkspaceSettingsApiKeysRoute: typeof WorkspaceSettingsApiKeysRoute
   WorkspaceSettingsLabelsRoute: typeof WorkspaceSettingsLabelsRoute
   WorkspaceSettingsMembersRoute: typeof WorkspaceSettingsMembersRoute
   WorkspaceSettingsProfileRoute: typeof WorkspaceSettingsProfileRoute
@@ -496,7 +536,8 @@ interface WorkspaceSettingsRouteRouteChildren {
 
 const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
   {
-    WorkspaceSettingsApiTokensRoute: WorkspaceSettingsApiTokensRoute,
+    WorkspaceSettingsAgentsRoute: WorkspaceSettingsAgentsRoute,
+    WorkspaceSettingsApiKeysRoute: WorkspaceSettingsApiKeysRoute,
     WorkspaceSettingsLabelsRoute: WorkspaceSettingsLabelsRoute,
     WorkspaceSettingsMembersRoute: WorkspaceSettingsMembersRoute,
     WorkspaceSettingsProfileRoute: WorkspaceSettingsProfileRoute,
@@ -544,6 +585,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   InviteTokenRoute: InviteTokenRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   ResetPasswordTokenRoute: ResetPasswordTokenRoute,
 }
 export const routeTree = rootRouteImport

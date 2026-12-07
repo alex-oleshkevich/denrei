@@ -1,0 +1,37 @@
+import { ErrorState } from "@denrei/kit/components/app/route-states"
+import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
+import { createFileRoute, Link } from "@tanstack/react-router"
+import { AgentsSection, useAgents } from "@/features/settings"
+import { SettingsPage } from "@/layouts/SettingsLayout"
+import { useWorkspaceAccess } from "@/layouts/use-live-sync"
+
+const MANAGER_ROLES = ["owner", "admin"]
+
+export const Route = createFileRoute("/$workspace/settings/agents")({
+    component: AgentsRoute,
+})
+
+function AgentsRoute() {
+    const { workspace } = Route.useParams()
+    const { user } = Route.useRouteContext()
+    const hasAccess = useWorkspaceAccess(workspace)
+    const agents = useAgents(workspace)
+    const role = user.workspaces.find((membership) => membership.slug === workspace)?.role ?? ""
+
+    if (!hasAccess) {
+        return (
+            <ErrorState
+                line="You no longer have access to this workspace."
+                onReload={() => location.reload()}
+                home={<Link to="/" />}
+            />
+        )
+    }
+
+    return (
+        <SettingsPage>
+            <SettingsTitle title="Agents" description="The agents working in this workspace." />
+            <AgentsSection canManage={MANAGER_ROLES.includes(role)} {...agents} />
+        </SettingsPage>
+    )
+}

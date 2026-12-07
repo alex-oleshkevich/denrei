@@ -36,6 +36,7 @@ pub async fn record_activity(
     workspace_id: Uuid,
     issue_id: Uuid,
     actor_id: Uuid,
+    on_behalf_of: Option<Uuid>,
     kind: &str,
     data: Value,
 ) -> laravel::Result<Change> {
@@ -43,6 +44,7 @@ pub async fn record_activity(
         workspace_id,
         issue_id,
         actor_id,
+        on_behalf_of,
         kind,
         data
     })

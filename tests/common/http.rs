@@ -145,3 +145,19 @@ pub async fn a_file_row(workspace: &Workspace, uploader: &User, name: &str, mime
     .await
     .expect("a file row")
 }
+
+pub fn app_in_password_mode() -> Application {
+    app::testing::configure().with_env("AUTH_MODE", "password").create()
+}
+
+pub async fn an_api_key(app: &Application, user: &User, scope: &str) -> String {
+    app.post("/api/workspaces/acme/connections")
+        .json(json!({ "name": "CI", "scope": scope }))
+        .acting_as(user)
+        .await
+        .assert_created()
+        .json()["token"]
+        .as_str()
+        .expect("a token")
+        .to_owned()
+}

@@ -1,0 +1,119 @@
+use laravel::http::middleware::PreventRequestForgery;
+use laravel::http::{Method, Next, Request, Response, StatusCode, middleware};
+use laravel::prelude::*;
+
+use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
+use crate::actions::oauth::app_url;
+use crate::models::{Connection, User, Workspace, WorkspaceMember};
+
+const UNAUTHORIZED_CHALLENGE: &str = r#"Bearer error="invalid_token""#;
+const MCP_PATH: &str = "/mcp";
+
+#[derive(Clone)]
+pub struct Principal {
+    pub user: User,
+    pub connection: Connection,
+}
+
+impl Principal {
+    pub fn can_write(&self) -> bool {
+        self.connection.scope == "write"
+    }
+}
+
+pub async fn principal(token: &str) -> laravel::Result<Option<Principal>> {
+    let Some((kind, connection_id, secret)) = parse_token(token) else {
+        return Ok(None);
+    };
+    let Some(connection) = Connection::first_where(Connection::id.eq(connection_id)).await? else {
+        return Ok(None);
+    };
+
+    let (stored_hash, expires_at) = match kind {
+        TokenKind::Key => (Some(&connection.secret_hash), connection.expires_at),
+        TokenKind::Access => (connection.access_token_hash.as_ref(), connection.access_expires_at),
+        TokenKind::Refresh => return Ok(None),
+    };
+    let is_secret_valid = stored_hash.is_some_and(|stored| secret_matches(stored, secret));
+    let is_live =
+        connection.revoked_at.is_none() && expires_at.is_none_or(|expires_at| expires_at > laravel::now().timestamp());
+    if !is_secret_valid || !is_live {
+        return Ok(None);
+    }
+
+    let is_member = WorkspaceMember::first_where(
+        WorkspaceMember::workspace_id.eq(connection.workspace_id)
+            & WorkspaceMember::user_id.eq(connection.user_id)
+            & WorkspaceMember::removed_at.is_null(),
+    )
+    .await?
+    .is_some();
+    if !is_member {
+        return Ok(None);
+    }
+
+    let Some(user) = User::find(connection.user_id).await? else {
+        return Ok(None);
+    };
+
+    Ok(Some(Principal { user, connection }))
+}
+
+fn is_in_scope(path: &str, workspace: &Workspace) -> bool {
+    let own = format!("/api/workspaces/{}", workspace.slug);
+
+    path == "/api/me" || path == own || path.starts_with(&format!("{own}/"))
+}
+
+fn unauthorized(is_mcp: bool) -> Response {
+    let challenge = if is_mcp {
+        format!(
+            r#"Bearer resource_metadata="{}/.well-known/oauth-protected-resource/mcp""#,
+            app_url()
+        )
+    } else {
+        UNAUTHORIZED_CHALLENGE.to_owned()
+    };
+
+    StatusCode::UNAUTHORIZED
+        .into_response()
+        .with_header("www-authenticate", challenge)
+}
+
+#[middleware]
+pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Result<Response> {
+    let is_mcp = request.path() == MCP_PATH;
+    let token = request
+        .bearer_token()
+        .filter(|token| token.starts_with(TOKEN_PREFIX))
+        .map(str::to_owned);
+    let Some(token) = token else {
+        if is_mcp {
+            return Ok(unauthorized(true));
+        }
+
+        return PreventRequestForgery::new().handle(request, next).await;
+    };
+
+    let Some(principal) = principal(&token).await? else {
+        return Ok(unauthorized(is_mcp));
+    };
+    let workspace = Workspace::find(principal.connection.workspace_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if !is_mcp && !is_in_scope(request.path(), &workspace) {
+        return Err(laravel::abort(404));
+    }
+    let is_read = matches!(*request.method(), Method::GET | Method::HEAD);
+    if !is_mcp && !is_read && !principal.can_write() {
+        return Err(laravel::abort(403));
+    }
+
+    let has_session = request.cookie(&laravel::config().session.cookie).is_some();
+    request.extensions_mut().insert(principal);
+    if has_session && !is_mcp {
+        return PreventRequestForgery::new().handle(request, next).await;
+    }
+
+    Ok(next.run(request).await)
+}

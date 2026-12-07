@@ -1,0 +1,131 @@
+use laravel::model::{create, update};
+use laravel::str::{self, Uuid};
+use laravel::time::Timestamp;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use crate::models::{Connection, User};
+
+pub const TOKEN_PREFIX: &str = "dr_";
+pub const SECRET_LENGTH: usize = 43;
+const LISTED_CONNECTIONS: u64 = 200;
+
+#[derive(Serialize)]
+pub struct ConnectionView {
+    connection_id: Uuid,
+    name: Option<String>,
+    scope: String,
+    expires_at: Option<Timestamp>,
+    created_at: Timestamp,
+}
+
+impl From<&Connection> for ConnectionView {
+    fn from(connection: &Connection) -> Self {
+        Self {
+            connection_id: connection.id,
+            name: connection.name.clone(),
+            scope: connection.scope.clone(),
+            expires_at: connection.expires_at,
+            created_at: connection.created_at,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum TokenKind {
+    Key,
+    Access,
+    Refresh,
+}
+
+impl TokenKind {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Key => "key",
+            Self::Access => "at",
+            Self::Refresh => "rt",
+        }
+    }
+}
+
+pub fn format_token(kind: TokenKind, connection_id: Uuid, secret: &str) -> String {
+    format!("{TOKEN_PREFIX}{}_{connection_id}_{secret}", kind.name())
+}
+
+pub fn parse_token(token: &str) -> Option<(TokenKind, Uuid, &str)> {
+    let (kind, rest) = token.strip_prefix(TOKEN_PREFIX)?.split_once('_')?;
+    let (connection_id, secret) = rest.split_once('_')?;
+    let kind = [TokenKind::Key, TokenKind::Access, TokenKind::Refresh]
+        .into_iter()
+        .find(|candidate| candidate.name() == kind)?;
+
+    Some((kind, connection_id.parse().ok()?, secret))
+}
+
+pub fn hash_secret(secret: &str) -> Vec<u8> {
+    Sha256::digest(secret.as_bytes()).to_vec()
+}
+
+pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    left.len() == right.len() && left.iter().zip(right).fold(0, |diff, (a, b)| diff | (a ^ b)) == 0
+}
+
+pub fn secret_matches(stored: &[u8], secret: &str) -> bool {
+    constant_time_eq(stored, &hash_secret(secret))
+}
+
+pub async fn create_api_key(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    name: &str,
+    scope: &str,
+    expires_at: Option<Timestamp>,
+) -> laravel::Result<(Connection, String)> {
+    let connection_id = str::uuid7();
+    let secret = str::random(SECRET_LENGTH);
+    let connection = create!(Connection {
+        id: connection_id,
+        workspace_id,
+        user_id,
+        name,
+        scope,
+        secret_hash: hash_secret(&secret),
+        expires_at,
+    })
+    .await?;
+
+    Ok((connection, format_token(TokenKind::Key, connection_id, &secret)))
+}
+
+fn visible_to(workspace_id: Uuid, user: &User) -> laravel::db::Condition {
+    Connection::workspace_id.eq(workspace_id) & Connection::revoked_at.is_null() & Connection::user_id.eq(user.id)
+}
+
+pub async fn visible_connections(workspace_id: Uuid, user: &User) -> laravel::Result<Vec<Connection>> {
+    Connection::query()
+        .filter(visible_to(workspace_id, user))
+        .order_by(Connection::created_at.desc())
+        .order_by(Connection::id.asc())
+        .limit(LISTED_CONNECTIONS)
+        .get()
+        .await
+}
+
+pub async fn revoke_visible(workspace_id: Uuid, user: &User, connection_id: Uuid) -> laravel::Result<()> {
+    let connection = Connection::query()
+        .filter(visible_to(workspace_id, user) & Connection::id.eq(connection_id))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    revoke(Connection::id.eq(connection.id)).await
+}
+
+pub async fn revoke(condition: laravel::db::Condition) -> laravel::Result<()> {
+    let connections = Connection::query().filter(condition & Connection::revoked_at.is_null());
+    update!(connections {
+        revoked_at: laravel::now()
+    })
+    .await?;
+
+    Ok(())
+}

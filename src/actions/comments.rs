@@ -14,6 +14,7 @@ use crate::models::{Comment, CommentReaction, File};
 use crate::sync::{Action, Change, record_change};
 
 const MAX_BODY_CHARS: usize = 100_000;
+const COMMENTS_PER_ISSUE: u64 = 1000;
 
 #[derive(Serialize)]
 pub struct CommentView {
@@ -83,6 +84,19 @@ pub async fn comment_views(comments: &[Comment]) -> laravel::Result<Vec<CommentV
             updated_at: comment.updated_at,
         })
         .collect())
+}
+
+pub async fn issue_comments(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<Vec<CommentView>> {
+    let mut comments = Comment::query()
+        .filter(Comment::workspace_id.eq(workspace_id) & Comment::issue_id.eq(issue_id))
+        .order_by(Comment::created_at.desc())
+        .order_by(Comment::id.desc())
+        .limit(COMMENTS_PER_ISSUE)
+        .get()
+        .await?;
+    comments.reverse();
+
+    comment_views(&comments).await
 }
 
 pub async fn comment_view(comment: Comment) -> laravel::Result<CommentView> {

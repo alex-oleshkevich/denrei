@@ -7,7 +7,7 @@ use laravel::validation::Sometimes;
 use serde::Deserialize;
 
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::{ProjectView, ensure_key_is_free, find_project};
+use crate::actions::projects::{ProjectView, ensure_key_is_free, find_project, list_projects};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Hue, Project, Status, StatusCategory, User};
 use crate::sync::{Action, Change, record_change};
@@ -55,12 +55,7 @@ pub async fn index(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let projects = Project::query()
-        .filter(Project::workspace_id.eq(workspace.id))
-        .order_by(Project::name.asc())
-        .order_by(Project::id.asc())
-        .get()
-        .await?;
+    let projects = list_projects(workspace.id).await?;
 
     Ok(Json(projects.iter().map(ProjectView::from).collect()))
 }
