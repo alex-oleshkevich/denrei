@@ -22,6 +22,7 @@ export type IssuePeekBodyProps = {
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    agents: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
     onChange: IssueChangeHandler
     renderReference?: RenderReference
@@ -35,6 +36,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     statuses,
     people,
     assignable,
+    agents,
     labels,
     onChange,
     renderReference,
@@ -89,11 +91,12 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                         statuses={statuses}
                         people={people}
                         assignable={assignable}
+                        agents={agents}
                         onChange={onChange}
                         withReporter
                         open={open}
                         onOpenChange={openChange}
-                        trigger={(property, { status: current, assignee, reporter }) => {
+                        trigger={(property, { status: current, assignee, delegate, reporter }) => {
                             if (property === "status")
                                 return <Chip icon={<StatusIcon status={current} />} label={current?.name ?? "Status"} />
                             if (property === "priority")
@@ -105,6 +108,13 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                                 )
                             if (property === "type")
                                 return <Chip icon={<TypeIcon type={issue.type} />} label={TYPE_LABELS[issue.type]} />
+                            if (property === "delegate")
+                                return (
+                                    <Chip
+                                        icon={<Person person={delegate} size={16} />}
+                                        label={delegate?.name ?? "Delegate"}
+                                    />
+                                )
                             const person = property === "assignee" ? assignee : reporter
                             const fallback = property === "assignee" ? "Unassigned" : "Reporter"
                             return (

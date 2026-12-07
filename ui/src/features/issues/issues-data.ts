@@ -22,6 +22,7 @@ export type IssueData = {
     status_id: string
     priority: number
     assignee_id: string | null
+    delegate_id: string | null
     reporter_id: string
     parent_id: string | null
     label_ids: string[]
@@ -58,6 +59,7 @@ export type IssueChange = Partial<
         | "status_id"
         | "priority"
         | "assignee_id"
+        | "delegate_id"
         | "reporter_id"
         | "label_ids"
         | "parent_id"

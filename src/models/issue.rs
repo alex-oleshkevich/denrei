@@ -25,6 +25,7 @@ pub struct Issue {
     #[default]
     pub priority: i16,
     pub assignee_id: Option<Uuid>,
+    pub delegate_id: Option<Uuid>,
     pub reporter_id: Uuid,
     pub parent_id: Option<Uuid>,
     pub created_at: Timestamp,

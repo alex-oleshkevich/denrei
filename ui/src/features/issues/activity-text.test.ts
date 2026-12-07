@@ -12,4 +12,12 @@ describe("describeActivity", () => {
             "removed a duplicate of link",
         )
     })
+
+    it("names the agent an issue was delegated to, and the removal", () => {
+        const people = [{ id: "agent-1", name: "Builder", hue: "indigo" as const }]
+        const change = (to: string | null) => ({ kind: "issue.changed", data: { field: "delegate_id", to } })
+
+        expect(describeActivity(change("agent-1"), { ...lookups, people })).toBe("delegated to Builder")
+        expect(describeActivity(change(null), { ...lookups, people })).toBe("removed the delegate")
+    })
 })

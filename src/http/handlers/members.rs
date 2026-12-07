@@ -11,7 +11,7 @@ use crate::actions::members::{
     InvitationView, MemberView, issue, lock_workspace, manager, member_view, member_views, take_invitation_quota,
 };
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{User, WorkspaceInvitation, WorkspaceMember};
+use crate::models::{User, UserKind, WorkspaceInvitation, WorkspaceMember};
 use crate::sync::{Action, Change, record_change};
 
 #[derive(Serialize)]
@@ -159,6 +159,14 @@ pub async fn update(
         .ok_or_else(|| laravel::abort(404))?;
     if target.user_id == user.id || target.role == "owner" {
         return Err(laravel::abort(403));
+    }
+    let is_agent = User::first_where(User::id.eq(user_id) & User::kind.eq(UserKind::Agent))
+        .await?
+        .is_some();
+    if change.role.is_some() && is_agent {
+        return Err(InvalidInput::new()
+            .with("role", "An agent's role cannot be changed.")
+            .into());
     }
 
     let changed = db::transaction(async |tx| {

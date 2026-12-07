@@ -95,7 +95,7 @@ type ProjectIssuePageProps = { workspace: string; project: ProjectData; number: 
 function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePageProps) {
     const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
         useProjectIssues(workspace, project.project_id)
-    const { people, assignable } = useWorkspacePeople(workspace)
+    const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { upload, resolveFile } = useFileTransfer(workspace)
     const issue = allIssues.find((candidate) => candidate.number === number)
@@ -331,6 +331,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         statuses={statuses}
                         people={people}
                         assignable={assignable}
+                        agents={agents}
                         labels={labels}
                         onChange={onChange}
                         onPickerOpenChange={setPickerOpen}

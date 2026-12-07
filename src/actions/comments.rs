@@ -1,11 +1,19 @@
 use std::collections::{BTreeMap, HashMap};
 
+use laravel::db;
+use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::validation::InvalidInput;
 use serde::Serialize;
 
-use crate::actions::files::FileView;
+use crate::actions::files::{FileView, claim_comment_files};
+use crate::actions::issues::find_live_issue_in_project;
+use crate::actions::members::lock_workspace;
 use crate::models::{Comment, CommentReaction, File};
+use crate::sync::{Action, Change, record_change};
+
+const MAX_BODY_CHARS: usize = 100_000;
 
 #[derive(Serialize)]
 pub struct CommentView {
@@ -81,4 +89,65 @@ pub async fn comment_view(comment: Comment) -> laravel::Result<CommentView> {
     let mut views = comment_views(&[comment]).await?;
 
     Ok(views.remove(0))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewComment {
+    #[validate(required)]
+    pub body: String,
+    pub parent_id: Option<Uuid>,
+    pub file_ids: Option<Vec<Uuid>>,
+}
+
+pub async fn create_comment(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    input: NewComment,
+) -> laravel::Result<CommentView> {
+    let body = input.body.trim();
+    if body.is_empty() || body.chars().count() > MAX_BODY_CHARS {
+        return Err(InvalidInput::new()
+            .with("body", "The comment must be 1 to 100000 characters.")
+            .into());
+    }
+    let mut file_ids = input.file_ids.unwrap_or_default();
+    file_ids.sort();
+    file_ids.dedup();
+
+    let comment = db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
+        if let Some(parent_id) = input.parent_id {
+            let parent = find_comment(workspace_id, issue.id, parent_id).await?;
+            if parent.is_none_or(|parent| parent.parent_id.is_some()) {
+                return Err(InvalidInput::new()
+                    .with("parent_id", "Reply to a top-level comment of this issue.")
+                    .into());
+            }
+        }
+
+        let comment = create!(Comment {
+            workspace_id: workspace_id,
+            issue_id: issue.id,
+            parent_id: input.parent_id,
+            author_id: user_id,
+            body,
+        })
+        .await?;
+        claim_comment_files(workspace_id, user_id, &comment, &file_ids).await?;
+        let changes = [Change {
+            model: "comments",
+            id: comment.id,
+            action: Action::Insert,
+        }];
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(comment)
+    })
+    .await?;
+
+    comment_view(comment).await
 }

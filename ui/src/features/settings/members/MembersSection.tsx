@@ -27,6 +27,7 @@ export type WorkspaceMemberData = {
     user_id: string
     name: string
     email: string
+    kind?: "human" | "agent"
     role: MemberRole
     status: Exclude<MemberStatus, "invited">
     joined_at: string

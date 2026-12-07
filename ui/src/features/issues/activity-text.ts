@@ -48,6 +48,10 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
                 const assignee = people.find((person) => person.id === data.to)
                 return assignee ? `assigned to ${assignee.name}` : "removed the assignee"
             }
+            if (field === "delegate_id") {
+                const delegate = people.find((person) => person.id === data.to)
+                return delegate ? `delegated to ${delegate.name}` : "removed the delegate"
+            }
             return `changed ${FIELD_NAMES[field] ?? field}`
         }
         default:

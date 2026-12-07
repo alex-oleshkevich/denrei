@@ -12,6 +12,7 @@ export type PersonPickerProps = PickerBaseProps & {
     onChange: (personId: string | undefined) => void
     placeholder?: string
     noneLabel?: string | null
+    emptyText?: string
 }
 
 export const PersonPicker = memo(function PersonPicker({
@@ -20,6 +21,7 @@ export const PersonPicker = memo(function PersonPicker({
     onChange,
     placeholder = "Assign to…",
     noneLabel = "No assignee",
+    emptyText = "No people found",
     children,
     open,
     onOpenChange,
@@ -60,7 +62,7 @@ export const PersonPicker = memo(function PersonPicker({
                 }}
                 placeholder={placeholder}
                 hotkey={hotkey}
-                emptyText="No people found"
+                emptyText={emptyText}
             />
         </PickerPopover>
     )

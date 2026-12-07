@@ -2,8 +2,17 @@ use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::prelude::Enum;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum UserKind {
+    Human,
+    Agent,
+}
 
 #[model]
 #[derive(Authenticatable)]
@@ -17,6 +26,10 @@ pub struct User {
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
     pub external_id: Option<String>,
+    #[default]
+    pub kind: UserKind,
+    pub description: Option<String>,
+    pub created_by: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

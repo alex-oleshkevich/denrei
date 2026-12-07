@@ -20,6 +20,7 @@ export type IssuePropertiesProps = {
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    agents: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
     onChange: IssueChangeHandler
     onPickerOpenChange?: (isOpen: boolean) => void
@@ -34,6 +35,7 @@ export const IssueProperties = memo(function IssueProperties({
     statuses,
     people,
     assignable,
+    agents,
     labels,
     onChange,
     onPickerOpenChange,
@@ -63,10 +65,11 @@ export const IssueProperties = memo(function IssueProperties({
                     statuses={statuses}
                     people={people}
                     assignable={assignable}
+                    agents={agents}
                     onChange={onChange}
                     open={open}
                     onOpenChange={openChange}
-                    trigger={(property, { status, assignee }) => {
+                    trigger={(property, { status, assignee, delegate }) => {
                         if (property === "status")
                             return <PropRow icon={<StatusIcon status={status} />}>{status?.name ?? "Status"}</PropRow>
                         if (property === "priority")
@@ -77,6 +80,12 @@ export const IssueProperties = memo(function IssueProperties({
                             )
                         if (property === "type")
                             return <PropRow icon={<TypeIcon type={issue.type} />}>{TYPE_LABELS[issue.type]}</PropRow>
+                        if (property === "delegate")
+                            return (
+                                <PropRow icon={<Person person={delegate} size={16} />}>
+                                    {delegate?.name ?? <span className="text-fg-tertiary">Delegate</span>}
+                                </PropRow>
+                            )
                         return (
                             <PropRow icon={<Person person={assignee} size={16} />}>
                                 {assignee?.name ?? <span className="text-fg-tertiary">Assign</span>}

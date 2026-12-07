@@ -1,8 +1,8 @@
 use app::models::{
-    Activity, Connection, Hue, Issue, IssueRelation, IssueType, Label, Project, RelationKind, Status, StatusCategory,
-    User, UserKind, Workspace, WorkspaceMember,
+    Activity, Connection, Hue, Issue, IssueRelation, IssueType, Label, OauthClient, Project, RelationKind, Status,
+    StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
@@ -351,13 +351,13 @@ async fn a_status_in_use_cannot_be_deleted(app: Application) {
     app.assert_database_count("statuses", 1).await;
 }
 
-async fn an_oauth_client(id: &str) {
-    db::query!(
-        "INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ({id}, 'CLI', ARRAY[]::text[], now())"
-    )
-    .statement()
+async fn an_oauth_client(id: &str, redirect_uris: Vec<String>) -> laravel::Result<OauthClient> {
+    create!(OauthClient {
+        id,
+        name: "CLI",
+        redirect_uris: Json(redirect_uris)
+    })
     .await
-    .expect("an oauth client");
 }
 
 async fn a_connection(workspace: &Workspace, user: &User, client_id: Option<&str>) -> laravel::Result<Connection> {
@@ -453,7 +453,7 @@ async fn a_connection_scope_is_read_or_write(_app: Application) {
 #[laravel::test]
 async fn deleting_an_oauth_client_cascades_its_connections(app: Application) {
     let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-    an_oauth_client("cli").await;
+    an_oauth_client("cli", vec![]).await.expect("a client");
     a_connection(&workspace, &user, Some("cli"))
         .await
         .expect("a connection");
@@ -466,17 +466,18 @@ async fn deleting_an_oauth_client_cascades_its_connections(app: Application) {
     app.assert_database_empty("connections").await;
 }
 
-// A client lists at most five redirect URIs.
-// GIVEN an OAuth client
-// WHEN a client is inserted with six redirect URIs
-// THEN the insert fails
+// A client lists at most five redirect URIs, and they round-trip.
+// GIVEN an OAuth client saved with one redirect URI
+// WHEN it is read back, and a client with six URIs is inserted
+// THEN the URI matches and the six-URI insert fails
 #[laravel::test]
 async fn an_oauth_client_has_at_most_five_redirect_uris(_app: Application) {
-    let result = db::query!(
-        "INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ('many', 'CLI', ARRAY['a','b','c','d','e','f'], now())"
-    )
-    .statement()
-    .await;
+    let uri = "https://example.com/callback".to_string();
+    an_oauth_client("one", vec![uri.clone()]).await.expect("a client");
 
-    assert!(result.is_err());
+    let stored = OauthClient::find("one").await.expect("a query").expect("the client");
+    let too_many = an_oauth_client("many", vec![uri.clone(); 6]).await;
+
+    assert_eq!(stored.redirect_uris.0, vec![uri]);
+    assert!(too_many.is_err());
 }

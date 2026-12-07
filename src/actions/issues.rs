@@ -1,22 +1,57 @@
 use std::collections::HashMap;
 
 use laravel::db::{self, AnyTransaction};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::validation::InvalidInput;
+use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::activity::record_activity;
+use crate::actions::files::claim_body_files;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::actions::relations::related_issue_changes;
-use crate::models::{Issue, IssueLabel, IssueType, Project, Status, StatusCategory, WorkspaceMember};
+use crate::models::{Issue, IssueLabel, IssueType, Project, Status, StatusCategory, User, UserKind, WorkspaceMember};
 use crate::sync::{Action, Change, record_change};
 
 const DELETED_ISSUE_RETENTION_DAYS: i64 = 30;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewIssue {
+    #[validate(required, max_length(255))]
+    pub title: String,
+    #[validate(max_length(100000))]
+    pub description: Option<String>,
+    pub r#type: IssueType,
+    pub status_id: Option<Uuid>,
+    #[validate(min_value(0), max_value(4))]
+    pub priority: Option<i16>,
+    pub assignee_id: Option<Uuid>,
+    pub delegate_id: Option<Uuid>,
+    pub reporter_id: Option<Uuid>,
+    pub parent_id: Option<Uuid>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct IssueChange {
+    #[validate(required, max_length(255))]
+    pub title: Sometimes<String>,
+    #[validate(max_length(100000))]
+    pub description: Sometimes<Option<String>>,
+    pub r#type: Sometimes<IssueType>,
+    pub status_id: Sometimes<Uuid>,
+    #[validate(min_value(0), max_value(4))]
+    pub priority: Sometimes<i16>,
+    pub assignee_id: Sometimes<Option<Uuid>>,
+    pub delegate_id: Sometimes<Option<Uuid>>,
+    pub reporter_id: Sometimes<Uuid>,
+    pub parent_id: Sometimes<Option<Uuid>>,
+}
 
 #[derive(Serialize)]
 pub struct IssueView {
@@ -29,6 +64,7 @@ pub struct IssueView {
     status_id: Uuid,
     priority: i16,
     assignee_id: Option<Uuid>,
+    delegate_id: Option<Uuid>,
     reporter_id: Uuid,
     parent_id: Option<Uuid>,
     label_ids: Vec<Uuid>,
@@ -49,6 +85,7 @@ impl IssueView {
             status_id: issue.status_id,
             priority: issue.priority,
             assignee_id: issue.assignee_id,
+            delegate_id: issue.delegate_id,
             reporter_id: issue.reporter_id,
             parent_id: issue.parent_id,
             label_ids,
@@ -168,6 +205,20 @@ pub async fn ensure_active_member(workspace_id: Uuid, user_id: Uuid, field: &str
         return Err(InvalidInput::new()
             .with(field, "This person is not an active member.")
             .into());
+    }
+
+    Ok(())
+}
+
+pub async fn ensure_user_kind(user_id: Uuid, kind: UserKind, field: &str) -> laravel::Result<()> {
+    let user = User::find(user_id).await?;
+    if user.is_none_or(|user| user.kind != kind) {
+        let message = match kind {
+            UserKind::Human => "The assignee must be a person.",
+            UserKind::Agent => "The delegate must be an agent.",
+        };
+
+        return Err(InvalidInput::new().with(field, message).into());
     }
 
     Ok(())
@@ -294,4 +345,177 @@ pub async fn purge_deleted_issues() -> laravel::Result<()> {
     }
 
     Ok(())
+}
+
+pub async fn create_issue(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    project_id: Uuid,
+    input: NewIssue,
+) -> laravel::Result<IssueView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let project = find_project(workspace_id, project_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let status_id = match input.status_id {
+            Some(status_id) => {
+                ensure_status_in_project(project.id, status_id).await?;
+                status_id
+            }
+            None => {
+                Status::query()
+                    .filter(Status::project_id.eq(project.id) & Status::category.eq(StatusCategory::Backlog))
+                    .order_by(Status::sort_order.asc())
+                    .order_by(Status::id.asc())
+                    .first()
+                    .await?
+                    .ok_or_else(|| laravel::Error::msg("the project has no backlog status"))?
+                    .id
+            }
+        };
+        let assignee_id = input.assignee_id.or(input.delegate_id.map(|_| user_id));
+        if let Some(assignee_id) = assignee_id {
+            ensure_active_member(workspace_id, assignee_id, "assignee_id").await?;
+            ensure_user_kind(assignee_id, UserKind::Human, "assignee_id").await?;
+        }
+        if let Some(delegate_id) = input.delegate_id {
+            ensure_active_member(workspace_id, delegate_id, "delegate_id").await?;
+            ensure_user_kind(delegate_id, UserKind::Agent, "delegate_id").await?;
+        }
+        let reporter_id = input.reporter_id.unwrap_or(user_id);
+        ensure_active_member(workspace_id, reporter_id, "reporter_id").await?;
+
+        if let Some(parent_id) = input.parent_id {
+            ensure_parent_is_valid(tx, workspace_id, project.id, None, parent_id).await?;
+        }
+
+        let number = take_issue_number(tx, project.id).await?;
+        let issue = create!(Issue {
+            workspace_id: workspace_id,
+            project_id: project.id,
+            number,
+            r#type: input.r#type,
+            title: input.title.as_str(),
+            description: input.description.as_deref().unwrap_or_default(),
+            status_id,
+            priority: input.priority.unwrap_or_default(),
+            assignee_id,
+            delegate_id: input.delegate_id,
+            reporter_id,
+            parent_id: input.parent_id,
+        })
+        .await?;
+        claim_body_files(workspace_id, user_id, &issue).await?;
+        let changes = [
+            Change {
+                model: "issues",
+                id: issue.id,
+                action: Action::Insert,
+            },
+            record_activity(workspace_id, issue.id, user_id, "issue.created", json!({})).await?,
+        ];
+        record_change(tx, workspace_id, &changes).await?;
+
+        issue_view(&issue).await
+    })
+    .await
+}
+
+pub async fn update_issue(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    change: IssueChange,
+) -> laravel::Result<IssueView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
+        let title = change.title.present().unwrap_or(&issue.title).clone();
+        let description = match &change.description {
+            Sometimes::Present(description) => description.clone().unwrap_or_default(),
+            Sometimes::Missing => issue.description.clone(),
+        };
+        let r#type = change.r#type.present().copied().unwrap_or(issue.r#type);
+        let status_id = change.status_id.present().copied().unwrap_or(issue.status_id);
+        let priority = change.priority.present().copied().unwrap_or(issue.priority);
+        let assignee_id = match &change.assignee_id {
+            Sometimes::Present(assignee_id) => *assignee_id,
+            Sometimes::Missing => issue.assignee_id,
+        };
+        let delegate_id = match &change.delegate_id {
+            Sometimes::Present(delegate_id) => *delegate_id,
+            Sometimes::Missing => issue.delegate_id,
+        };
+        let assignee_id = if delegate_id.is_some() && delegate_id != issue.delegate_id {
+            assignee_id.or(Some(user_id))
+        } else {
+            assignee_id
+        };
+        let reporter_id = change.reporter_id.present().copied().unwrap_or(issue.reporter_id);
+        if status_id != issue.status_id {
+            ensure_status_in_project(issue.project_id, status_id).await?;
+        }
+        if assignee_id != issue.assignee_id
+            && let Some(assignee_id) = assignee_id
+        {
+            ensure_active_member(workspace_id, assignee_id, "assignee_id").await?;
+            ensure_user_kind(assignee_id, UserKind::Human, "assignee_id").await?;
+        }
+        if delegate_id != issue.delegate_id
+            && let Some(delegate_id) = delegate_id
+        {
+            ensure_active_member(workspace_id, delegate_id, "delegate_id").await?;
+            ensure_user_kind(delegate_id, UserKind::Agent, "delegate_id").await?;
+        }
+        if reporter_id != issue.reporter_id {
+            ensure_active_member(workspace_id, reporter_id, "reporter_id").await?;
+        }
+        let parent_id = change.parent_id.present().copied().unwrap_or(issue.parent_id);
+        if parent_id != issue.parent_id
+            && let Some(parent_id) = parent_id
+        {
+            ensure_parent_is_valid(tx, workspace_id, issue.project_id, Some(issue.id), parent_id).await?;
+        }
+        let is_description_changed = description != issue.description;
+        let fields = [
+            ("title", json!(issue.title), json!(title)),
+            ("type", json!(issue.r#type), json!(r#type)),
+            ("status_id", json!(issue.status_id), json!(status_id)),
+            ("priority", json!(issue.priority), json!(priority)),
+            ("assignee_id", json!(issue.assignee_id), json!(assignee_id)),
+            ("delegate_id", json!(issue.delegate_id), json!(delegate_id)),
+            ("reporter_id", json!(issue.reporter_id), json!(reporter_id)),
+            ("parent_id", json!(issue.parent_id), json!(parent_id)),
+        ];
+        update!(issue {
+            title,
+            description,
+            r#type,
+            status_id,
+            priority,
+            assignee_id,
+            delegate_id,
+            reporter_id,
+            parent_id
+        })
+        .await?;
+        if is_description_changed {
+            claim_body_files(workspace_id, user_id, &issue).await?;
+        }
+        let mut changes = vec![Change {
+            model: "issues",
+            id: issue.id,
+            action: Action::Update,
+        }];
+        for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
+            let data = json!({ "field": field, "from": from, "to": to });
+            changes.push(record_activity(workspace_id, issue.id, user_id, "issue.changed", data).await?);
+        }
+        record_change(tx, workspace_id, &changes).await?;
+
+        issue_view(&issue).await
+    })
+    .await
 }

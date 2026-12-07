@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod agents;
 pub mod comment_reactions;
 pub mod comments;
 pub mod config;

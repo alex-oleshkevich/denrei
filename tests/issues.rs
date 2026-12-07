@@ -9,9 +9,11 @@ mod common;
 mod http;
 
 use app::actions::issues::{purge_deleted_issues, take_issue_number};
+use app::models::{User, UserKind};
 use common::{CommittedRow, a_committed_workspace, committing};
 use http::{a_project, a_workspace_with_member, an_issue, issue_url, issues_url, statuses_url};
 use laravel::db::{self, AnyConnection};
+use laravel::model::create;
 use laravel::str::uuid;
 use laravel::stream::{StreamExt, iter};
 use laravel::testing::prelude::*;
@@ -474,6 +476,155 @@ async fn the_purge_removes_only_issues_deleted_over_thirty_days_ago(app: Applica
 
     app.assert_database_count("issues", 2).await;
     app.assert_database_missing("issues", json!({ "title": "Old" })).await;
+}
+
+async fn an_agent(workspace: &app::models::Workspace, email: &str) -> User {
+    let agent = create!(User {
+        name: "Builder",
+        email,
+        kind: UserKind::Agent
+    })
+    .await
+    .expect("an agent");
+    join(workspace, &agent, "member").await;
+
+    agent
+}
+
+// GIVEN an issue without assignee, a colleague and an agent
+// WHEN the member delegates it to the agent, then to a person, then assigns the agent, then clears the delegate
+// THEN the agent is the delegate and the member the assignee; the person and the agent are 422; the delegate clears to null
+#[laravel::test]
+async fn delegating_requires_an_agent_and_defaults_the_assignee(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let colleague = a_user("colleague@example.com").await;
+    join(&workspace, &colleague, "member").await;
+    let agent = an_agent(&workspace, "agent@example.com").await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Mine").await;
+    let url = issue_url("acme", &project, &issue);
+
+    for (body, field) in [
+        (json!({ "delegate_id": colleague.id }), "delegate_id"),
+        (json!({ "assignee_id": agent.id }), "assignee_id"),
+        (json!({ "delegate_id": uuid_of_nothing() }), "delegate_id"),
+    ] {
+        app.patch(&url)
+            .json(body)
+            .acting_as(&member)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&[field]);
+    }
+
+    app.patch(&url)
+        .json(json!({ "delegate_id": agent.id }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .assert_json_path("delegate_id", json!(agent.id.to_string()))
+        .assert_json_path("assignee_id", json!(member.id.to_string()));
+
+    app.patch(&url)
+        .json(json!({ "assignee_id": colleague.id }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    app.patch(&url)
+        .json(json!({ "delegate_id": null }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .assert_json_path("delegate_id", Value::Null)
+        .assert_json_path("assignee_id", json!(colleague.id.to_string()));
+}
+
+// GIVEN a colleague as assignee and an agent
+// WHEN a member creates an issue with both, and another with only the agent
+// THEN the first keeps the colleague as assignee and the second is assigned to the creator
+#[laravel::test]
+async fn creating_with_a_delegate_keeps_or_defaults_the_assignee(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let colleague = a_user("colleague@example.com").await;
+    join(&workspace, &colleague, "member").await;
+    let agent = an_agent(&workspace, "agent@example.com").await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+
+    app.post(issues_url("acme", &project))
+        .json(json!({ "title": "A", "type": "task", "assignee_id": colleague.id, "delegate_id": agent.id }))
+        .acting_as(&member)
+        .await
+        .assert_created()
+        .assert_json_path("assignee_id", json!(colleague.id.to_string()))
+        .assert_json_path("delegate_id", json!(agent.id.to_string()));
+    app.post(issues_url("acme", &project))
+        .json(json!({ "title": "B", "type": "task", "delegate_id": agent.id }))
+        .acting_as(&member)
+        .await
+        .assert_created()
+        .assert_json_path("assignee_id", json!(member.id.to_string()));
+    app.post(issues_url("acme", &project))
+        .json(json!({ "title": "C", "type": "task", "delegate_id": colleague.id }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["delegate_id"]);
+}
+
+// GIVEN an issue and an agent in "acme", and an agent of another workspace
+// WHEN the member delegates to the foreign agent, and a disabled agent
+// THEN both are 422 and the delegate stays empty; the activity feed logs the delegation with from and to
+#[laravel::test]
+async fn delegates_are_workspace_scoped_and_logged(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let agent = an_agent(&workspace, "agent@example.com").await;
+    let foreign = create!(User {
+        name: "Elsewhere",
+        email: "else@example.com",
+        kind: UserKind::Agent
+    })
+    .await
+    .expect("an agent");
+    let gone = create!(User {
+        name: "Gone",
+        email: "gone-agent@example.com",
+        kind: UserKind::Agent
+    })
+    .await
+    .expect("an agent");
+    join_disabled(&workspace, &gone).await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Mine").await;
+    let url = issue_url("acme", &project, &issue);
+
+    for delegate in [&foreign, &gone] {
+        app.patch(&url)
+            .json(json!({ "delegate_id": delegate.id }))
+            .acting_as(&member)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["delegate_id"]);
+    }
+    app.patch(&url)
+        .json(json!({ "delegate_id": agent.id }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+
+    let feed = app
+        .get(format!("{url}/activity"))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+    let delegated = feed
+        .as_array()
+        .expect("a feed")
+        .iter()
+        .find(|row| row["data"]["field"] == "delegate_id")
+        .expect("a delegate entry");
+    assert_eq!(delegated["data"]["from"], Value::Null);
+    assert_eq!(delegated["data"]["to"], json!(agent.id.to_string()));
 }
 
 fn uuid_of_nothing() -> String {

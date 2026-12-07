@@ -1,5 +1,5 @@
 import { Toaster } from "@denrei/kit/components/ui/toast"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/test/perf"
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
 import { HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { sampleIssue, sampleIssues, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
@@ -12,6 +12,10 @@ const people = sampleMembers.map((member) => ({
     email: member.email,
     hue: "indigo" as const,
 }))
+const agents = [
+    { id: "01900000-0000-7000-8000-0000000000b1", name: "Builder", hue: "indigo" as const },
+    { id: "01900000-0000-7000-8000-0000000000b2", name: "Reviewer", hue: "indigo" as const },
+]
 const issue = sampleIssue
 
 const meta = preview.meta({
@@ -24,6 +28,7 @@ const meta = preview.meta({
         statuses: sampleStatuses,
         people,
         assignable: people,
+        agents,
         labels: sampleLabels,
         onChange: fn(),
     },
@@ -56,6 +61,59 @@ export const ChangesAssignee = meta.story({
         await userEvent.click(await screen.findByRole("option", { name: /Grace Hopper/ }))
         await expect(args.onChange).toHaveBeenCalledWith({ assignee_id: sampleMembers[1]?.user_id })
     },
+})
+
+export const DelegatesToAgent = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: /Delegate/ }))
+        await expect(screen.queryByRole("option", { name: /Grace Hopper/ })).toBeNull()
+        await userEvent.click(await screen.findByRole("option", { name: /Builder/ }))
+        await expect(args.onChange).toHaveBeenCalledWith({ delegate_id: agents[0]?.id })
+    },
+})
+
+export const ClearsDelegate = meta.story({
+    args: { issue: { ...issue, delegate_id: agents[0]?.id ?? null }, people: [...people, ...agents] },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: /Builder/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "No agent" }))
+        await expect(args.onChange).toHaveBeenCalledWith({ delegate_id: null })
+    },
+})
+
+export const NoAgents = meta.story({
+    args: { agents: [] },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: /Delegate/ }))
+        await expect(await screen.findByText("No agents found")).toBeVisible()
+    },
+})
+
+export const HotkeyOpensDelegate = meta.story({
+    play: async ({ userEvent }) => {
+        await userEvent.keyboard("d")
+        await expect(await screen.findByRole("option", { name: /Builder/ })).toBeInTheDocument()
+    },
+})
+
+/** Opening the agent picker reaches the next frame within one 120 Hz frame. */
+export const PerfOpenAgentPicker = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ canvas }) => {
+        const trigger = await canvas.findByRole("button", { name: /Delegate/ })
+        const p95 = await p95ToFrameReady({
+            prepare: () => {
+                if (trigger.getAttribute("aria-expanded") === "true") press(trigger)
+            },
+            run: () => press(trigger),
+        })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const DelegatedDark = meta.story({
+    args: { issue: { ...issue, delegate_id: agents[0]?.id ?? null }, people: [...people, ...agents] },
+    globals: { theme: "dark" },
 })
 
 export const HotkeyOpensStatus = meta.story({

@@ -11,16 +11,23 @@ export type IssuePropertyValues = {
     priority: number
     type?: IssueType
     assignee_id: string | null
+    delegate_id?: string | null
     reporter_id?: string
 }
 
-export type IssuePropertyState = { status?: StatusData; assignee?: PersonOption; reporter?: PersonOption }
+export type IssuePropertyState = {
+    status?: StatusData
+    assignee?: PersonOption
+    delegate?: PersonOption
+    reporter?: PersonOption
+}
 
 export type IssuePropertyPickersProps = {
     values: IssuePropertyValues
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    agents?: readonly PersonOption[]
     onChange: (change: IssueChange) => void
     trigger: (property: PropertyPicker, state: IssuePropertyState) => ReactElement
     withReporter?: boolean
@@ -56,6 +63,7 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
     statuses,
     people,
     assignable,
+    agents,
     onChange,
     trigger,
     withReporter,
@@ -66,6 +74,7 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
     const state: IssuePropertyState = {
         status: statuses.find((status) => status.status_id === values.status_id),
         assignee: people.find((person) => person.id === values.assignee_id),
+        delegate: people.find((person) => person.id === values.delegate_id),
         reporter: people.find((person) => person.id === values.reporter_id),
     }
     const control = (picker: PropertyPicker) =>
@@ -99,6 +108,20 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
             >
                 {trigger("assignee", state)}
             </PersonPicker>
+            {agents && (
+                <PersonPicker
+                    value={values.delegate_id ?? undefined}
+                    people={agents}
+                    onChange={(delegate_id) => onChange({ delegate_id: delegate_id ?? null })}
+                    placeholder="Delegate to…"
+                    noneLabel="No agent"
+                    emptyText="No agents found"
+                    hotkey="D"
+                    {...control("delegate")}
+                >
+                    {trigger("delegate", state)}
+                </PersonPicker>
+            )}
             {withReporter && (
                 <ReporterPicker
                     value={values.reporter_id}

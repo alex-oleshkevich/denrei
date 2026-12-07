@@ -1,13 +1,10 @@
 use laravel::db;
 use laravel::http::{Created, NoContent};
-use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::InvalidInput;
 use serde::Deserialize;
 
-use crate::actions::comments::{CommentView, comment_view, comment_views, find_comment};
-use crate::actions::files::claim_comment_files;
+use crate::actions::comments::{CommentView, NewComment, comment_views, create_comment, find_comment};
 use crate::actions::issues::{find_issue_in_project, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
 use crate::http::handlers::issues::IssueParams;
@@ -16,16 +13,6 @@ use crate::models::{Comment, MemberPolicy, User};
 use crate::sync::{Action, Change, record_change};
 
 const COMMENTS_PER_ISSUE: u64 = 1000;
-const MAX_BODY_CHARS: usize = 100_000;
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct NewComment {
-    #[validate(required)]
-    body: String,
-    parent_id: Option<Uuid>,
-    file_ids: Option<Vec<Uuid>>,
-}
 
 #[derive(Deserialize)]
 pub struct CommentParams {
@@ -72,49 +59,9 @@ pub async fn store(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let body = input.body.trim();
-    if body.is_empty() || body.chars().count() > MAX_BODY_CHARS {
-        return Err(InvalidInput::new()
-            .with("body", "The comment must be 1 to 100000 characters.")
-            .into());
-    }
-    let mut file_ids = input.file_ids.unwrap_or_default();
-    file_ids.sort();
-    file_ids.dedup();
+    let comment = create_comment(workspace.id, user.id, project_id, issue_id, input).await?;
 
-    let comment = db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let issue = find_live_issue_in_project(workspace.id, project_id, issue_id).await?;
-        if let Some(parent_id) = input.parent_id {
-            let parent = find_comment(workspace.id, issue.id, parent_id).await?;
-            if parent.is_none_or(|parent| parent.parent_id.is_some()) {
-                return Err(InvalidInput::new()
-                    .with("parent_id", "Reply to a top-level comment of this issue.")
-                    .into());
-            }
-        }
-
-        let comment = create!(Comment {
-            workspace_id: workspace.id,
-            issue_id: issue.id,
-            parent_id: input.parent_id,
-            author_id: user.id,
-            body,
-        })
-        .await?;
-        claim_comment_files(workspace.id, user.id, &comment, &file_ids).await?;
-        let changes = [Change {
-            model: "comments",
-            id: comment.id,
-            action: Action::Insert,
-        }];
-        record_change(tx, workspace.id, &changes).await?;
-
-        Ok(comment)
-    })
-    .await?;
-
-    Ok(Created(comment_view(comment).await?))
+    Ok(Created(comment))
 }
 
 pub async fn destroy(

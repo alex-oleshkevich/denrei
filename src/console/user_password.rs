@@ -1,7 +1,7 @@
 use laravel::console::{Console, command};
 use laravel::model::update;
 
-use crate::models::User;
+use crate::models::{User, UserKind};
 
 const NO_SUCH_USER_EXIT_CODE: u8 = 1;
 
@@ -17,6 +17,12 @@ pub async fn user_password(
 
         return Ok(NO_SUCH_USER_EXIT_CODE);
     };
+
+    if user.kind == UserKind::Agent {
+        console.error("Agents cannot sign in, so they have no password.");
+
+        return Ok(NO_SUCH_USER_EXIT_CODE);
+    }
 
     let password = console.password("New password").required(true).await?;
 

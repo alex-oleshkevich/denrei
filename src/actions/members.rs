@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::http::handlers::workspaces::{WorkspaceView, active_membership};
 use crate::mail::InvitationEmail;
-use crate::models::{MemberPolicy, User, Workspace, WorkspaceInvitation, WorkspaceMember};
+use crate::models::{MemberPolicy, User, UserKind, Workspace, WorkspaceInvitation, WorkspaceMember};
 use crate::sync::{Action, Change, record_change};
 
 const INVITATIONS_PER_HOUR: u32 = 50;
@@ -23,6 +23,7 @@ pub struct MemberView {
     user_id: Uuid,
     name: String,
     email: String,
+    kind: UserKind,
     role: String,
     status: &'static str,
     joined_at: Timestamp,
@@ -34,6 +35,7 @@ impl MemberView {
             user_id: member.user_id,
             name: user.name.clone(),
             email: user.email.clone(),
+            kind: user.kind,
             role: member.role.clone(),
             status: if member.removed_at.is_some() {
                 "disabled"

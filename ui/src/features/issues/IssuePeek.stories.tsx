@@ -155,6 +155,7 @@ export const Body = meta.story({
                     statuses={sampleStatuses}
                     people={peopleSample}
                     assignable={peopleSample}
+                    agents={[{ id: "agent-1", name: "Builder", hue: "indigo" }]}
                     labels={sampleLabels}
                     onChange={fn()}
                     onExpand={fn()}

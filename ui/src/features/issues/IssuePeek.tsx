@@ -23,7 +23,7 @@ export type IssuePeekProps = {
 export function IssuePeek({ workspace, project, issueId, onClose }: IssuePeekProps) {
     const navigate = useNavigate()
     const { issues, statuses, isLoading, updateIssue } = useProjectIssues(workspace, project.project_id)
-    const { people, assignable } = useWorkspacePeople(workspace)
+    const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const issue = issues.find((candidate) => candidate.issue_id === issueId)
@@ -55,6 +55,7 @@ export function IssuePeek({ workspace, project, issueId, onClose }: IssuePeekPro
                         statuses={statuses}
                         people={people}
                         assignable={assignable}
+                        agents={agents}
                         labels={labels}
                         onChange={onChange}
                         renderReference={renderLinkedReference}

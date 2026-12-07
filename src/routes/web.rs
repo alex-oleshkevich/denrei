@@ -6,9 +6,9 @@ use laravel::rate_limit::Limit;
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
-    activity, comment_reactions, comments, config, files, invitations, issue_labels, issue_mentions, issue_relations,
-    issue_restores, issues, label_merges, labels, live, me, members, password_resets, projects, references,
-    registrations, sessions, spa, uploads, workspaces,
+    activity, agents, comment_reactions, comments, config, files, invitations, issue_labels, issue_mentions,
+    issue_relations, issue_restores, issues, label_merges, labels, live, me, members, password_resets, projects,
+    references, registrations, sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::routes::API_UPLOAD_LIMIT_MB;
@@ -107,6 +107,10 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 route.get("/me", me::show);
                 route.post("/workspaces", workspaces::store);
                 route.get("/workspaces/{slug}", workspaces::show);
+                route.get("/workspaces/{slug}/agents", agents::index);
+                route.post("/workspaces/{slug}/agents", agents::store);
+                route.patch("/workspaces/{slug}/agents/{agent_id}", agents::update);
+                route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
                 route.get("/workspaces/{slug}/members", members::index);
                 route.post("/workspaces/{slug}/members", members::store);
                 route.patch("/workspaces/{slug}/members/{user_id}", members::update);

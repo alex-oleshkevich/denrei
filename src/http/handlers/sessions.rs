@@ -4,11 +4,11 @@ use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::str::Uuid;
-use laravel::validation::ValidRequest;
+use laravel::validation::{InvalidInput, ValidRequest};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::models::User;
+use crate::models::{User, UserKind};
 
 const FAILED_LOGINS_PER_MINUTE: u32 = 5;
 const LOGINS_PER_CLIENT_PER_MINUTE: u32 = 20;
@@ -55,6 +55,15 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Res
     // `attempt` counts before the password check, atomically, so parallel guesses can't all pass; successful sign-ins count too.
     rate_limit::attempt(&client_key, client_limit).await??;
     rate_limit::attempt(&key, limit).await??;
+
+    if User::first_where(User::email.eq(input.email.as_str()) & User::kind.eq(UserKind::Agent))
+        .await?
+        .is_some()
+    {
+        return Err(InvalidInput::new()
+            .with("email", "These credentials do not match our records.")
+            .into());
+    }
 
     let user = auth.attempt(&input.email, &input.password).await?;
 

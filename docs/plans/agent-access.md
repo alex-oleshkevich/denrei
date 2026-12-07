@@ -1,6 +1,6 @@
 # Plan: agent access (delegation, OAuth, device code, API keys, MCP)
 
-Status: reviewed, not yet approved. On 2026-12-07 the user asked for a review by agy neon, the fixes, and an epic with tasks (no code). The final plan and the schema below still need the user's approval.
+Status: direction approved by the user 2026-12-07 (agents as members, "Act as" on consent and device screens). Schema approved (tasks 1.1 and 2.1). No code yet. Token scope widened to /api, /mcp and the runner connection on 2026-12-07.
 
 ## Goal
 
@@ -10,7 +10,7 @@ the person who connected it.
 
 ## User answers (2026-12-07)
 
-- Proposed (not yet approved): the agent is a workspace member of kind `agent`. The OAuth consent screen and the device screen let the
+- Approved: the agent is a workspace member of kind `agent`. The OAuth consent screen and the device screen let the
   person pick "Act as: you / an agent". (Chosen over Linear's agent-as-OAuth-app.)
 - **Any member** may connect a program as any agent of the workspace.
 - **Personal and agent API keys** exist beside OAuth and device code.
@@ -43,8 +43,8 @@ the person who connected it.
 - Laravel Rust 0.2.0 has no OAuth server, API tokens or device flow; only the `RequestGuard` hook
   (crate `docs/authentication.md`, "Stateless authentication") and a social-login OAuth client.
 - `src/http/guards.rs:18-33` `AppGuard` resolves the SPA user per auth mode; `src/routes/web.rs:71-106` mounts
-  `/api` in the web group (session, CSRF) behind `Authenticate::via::<AppGuard>()`. This plan does not touch
-  either: tokens are accepted on `/mcp` only.
+  `/api` in the web group (session, CSRF) behind `Authenticate::via::<AppGuard>()`. Tokens are also accepted on
+  `/api`, `/mcp` and the runner connection (see Architecture).
 - `users` (`src/models/user.rs:10-24`) has no `kind`; `issues` has `assignee_id`, `reporter_id`, no
   `delegate_id` (`src/models/issue.rs:27-28`).
 - `activity.on_behalf_of` exists (migration `0001_01_01_000011` line 14); `record_activity`
@@ -74,7 +74,7 @@ a stateless `/mcp` endpoint, Settings pages, and two client commands in the `den
 ## Architecture
 
 ```
- SPA (session / Clerk) ──► /api (web group, unchanged) ──► handlers ──┐
+ SPA (session / Clerk) or Bearer dr_… ──► /api (web group) ──► handlers ──┐
                                                                      ├─► actions (issues, comments)
  Bearer dr_… ──► /mcp (stateless group) ──► McpAuth ──► tools ──────┘
                  /.well-known/oauth-protected-resource[/mcp]
@@ -84,8 +84,12 @@ a stateless `/mcp` endpoint, Settings pages, and two client commands in the `den
                  /api/oauth/consent · /api/oauth/device  (SPA JSON, session-authenticated)
 ```
 
-- **Tokens work only on `/mcp`.** `/api` stays SPA-only, so its CSRF, `/api/me`, `/ws` and workspace routes
-  are untouched and cannot be reached with a token. A public REST API is out of scope.
+- **Tokens are general auth.** They work on `/api`, `/mcp` and the runner connection (planned in
+  `docs/plans/agent-runner.md`).
+- A request with `Authorization: Bearer dr_…` and no session cookie skips the CSRF check; a request with a session cookie keeps the CSRF check even if it also sends a bearer token.
+- Policies are the same for token and session requests: the token's principal is the user it acts as (an agent is role member), so a token can do only what that user can do in the UI.
+- A `read` token gets 403 on any `/api` request other than GET or HEAD.
+- The browser socket `/workspaces/{slug}/ws` stays session-only; runners use their own endpoint.
 - The stateless group (`/.well-known/*`, `/oauth/{register,token,revoke,device_authorization}`, `/mcp`) is
   mounted with `routing.routes(...)`: no session, no CSRF. CORS on these paths: any origin, no credentials,
   allow `Authorization, Content-Type, MCP-Protocol-Version`, expose `WWW-Authenticate`.
@@ -103,7 +107,7 @@ a stateless `/mcp` endpoint, Settings pages, and two client commands in the `den
   the password provider and `user:password` refuse `kind = agent`; Clerk cannot map to one (no
   `external_id`).
 - Any member may act as any agent (user decision). It changes attribution, not rights: an agent has member
-  rights, and only on `/mcp`.
+  rights on every surface that takes a token.
 
 ### Tokens
 
@@ -132,7 +136,7 @@ bytes base64url, stored as sha256, compared in constant time.
   `XXXX-XXXX`; 10 min; `interval` starts at 5 s and grows by 5 s on each `slow_down`.
 - Expired and consumed codes are deleted by the existing hourly schedule.
 
-### Proposed schema (task 1.1 block approved 2026-12-07; task 2.1 block not yet)
+### Schema (approved by the user 2026-12-07: task 1.1 and task 2.1 blocks)
 
 ```text
 -- task 1.1
@@ -145,7 +149,8 @@ issues.delegate_id  uuid null fk users on delete set null; index where delegate_
 oauth_clients
   id text pk                         -- uuid string for DCR clients; 'denrei-cli' seeded
   name text not null                 -- <= 100
-  redirect_uris text[] not null      -- 0..5, each <= 500; >= 1 for DCR clients
+  redirect_uris jsonb not null       -- array of strings, check jsonb_typeof = 'array' and jsonb_array_length <= 5; >= 1 for DCR clients
+                                     -- the app checks each URI <= 500 characters
   created_at timestamptz not null
 
 connections
@@ -237,8 +242,8 @@ impl Principal {
 ```
 
 Scope: omitted → the person picks on the consent screen (default read and write); `read` → read; any value
-containing `write` → write. `resource` must equal `<APP_URL>/mcp` on authorize, device authorization and
-token requests; otherwise `invalid_target`. Every token is for `/mcp` only.
+containing `write` → write. `resource` must equal `<APP_URL>` or `<APP_URL>/mcp` on authorize, device authorization and
+token requests; otherwise `invalid_target`. A token works on `/api`, `/mcp` and the runner connection.
 
 ## Flows
 
@@ -273,7 +278,7 @@ token requests; otherwise `invalid_target`. Every token is for `/mcp` only.
    `denrei token --headers` prints `{"Authorization":"Bearer …"}` for Claude Code's `headersHelper`.
    Both commands run before the app boots (no config or Postgres needed).
 5. **API key.** Settings → API keys (personal) or the agent's page (agent key): name, scope, expiry → shown
-   once → `Authorization: Bearer dr_key_…` on `/mcp`.
+   once → `Authorization: Bearer dr_key_…` on `/api`, `/mcp` or the runner connection.
 6. **Delegate.** Issue properties → Agent picker (agents only). If the issue has no assignee, the delegator
    becomes the assignee; an existing assignee stays. `delegate_id` must be an agent; `assignee_id` must be a
    person. Activity "Sam delegated to Builder"; live sync updates open pages.
@@ -286,11 +291,15 @@ token requests; otherwise `invalid_target`. Every token is for `/mcp` only.
 
 ## MCP endpoint
 
-- `POST /mcp`, JSON-RPC, written by hand (four methods, no SDK): `initialize` (no session id), `ping`,
-  `tools/list`, `tools/call`. Notifications (`notifications/initialized`, `notifications/cancelled`) → 202,
-  empty body. `GET` and `DELETE /mcp` → 405. An `Origin` header other than `APP_URL` → 403.
-  `MCP-Protocol-Version`: `2025-11-25`, `2025-06-18`, `2025-03-26` accepted; missing → `2025-03-26`; other
-  → 400.
+- Built on **rmcp ~3.12** (approved 2026-12-07; features `server`, `macros`, `schemars`,
+  `transport-streamable-http-server`), mounted as a Tower service at `/mcp` inside the stateless route group,
+  wrapped by `McpAuth`. rmcp speaks MCP `2026-07-28` (stateless, `server/discover`, per-request `_meta`) and
+  `2025-11-25`; `with_legacy_session_mode(false)` keeps older versions stateless too. Set its
+  `allowed_hosts` to the `APP_URL` host (the default is localhost only).
+- rmcp handles JSON-RPC dispatch, version negotiation, notifications (202), and tool schemas. We write
+  `McpAuth` (401 with `resource_metadata`), passing `Principal` to tool handlers (task 3.2 checks how rmcp
+  exposes request parts), read-only filtering of `tools/list`, and the tools.
+- An `Origin` header other than `APP_URL` → 403.
 - `tools/list` leaves out write tools for a `read` Connection; calling one returns a tool error
   (`isError: true`, "This key is read-only").
 - Tools, workspace = the Connection's:
@@ -374,7 +383,7 @@ AC-10 Error: GIVEN a revoked Connection, a removed agent, or a removed approving
       tokens is used THEN 401.
       Verify by: Rust test.
 AC-11 Error: a Connection for workspace A never reads or writes workspace B, even when its member belongs
-      to B. A token on any /api route → 401.
+      to B. A token on an /api route of workspace B → 404, as for a non-member.
       Verify by: Rust test.
 AC-12 Error: /oauth/authorize with an unknown client or unregistered redirect_uri shows an error page and
       does not redirect; with a bad code_challenge_method → redirect with error and state; Deny → redirect
@@ -389,8 +398,8 @@ AC-14 /oauth/authorize and /device carry frame-ancestors 'none', X-Frame-Options
 AC-15 Error: an agent's role cannot be changed; an agent cannot sign in by password; `user:password` on an
       agent fails.
       Verify by: Rust test.
-AC-16 MCP transport: notifications → 202; GET /mcp → 405; foreign Origin → 403; no token → 401 with
-      `WWW-Authenticate: Bearer resource_metadata=…`.
+AC-16 MCP transport: a `2026-07-28` and a `2025-11-25` client both list tools; foreign Origin → 403; no
+      token → 401 with `WWW-Authenticate: Bearer resource_metadata=…`.
       Verify by: Rust test.
 AC-17 A member sees and revokes only the agent Connections they approved; an admin sees and revokes all.
       Verify by: Rust test.
@@ -406,22 +415,24 @@ AC-17 A member sees and revokes only the agent Connections they approved; an adm
 2. **OAuth and keys**
    - 2.1 Schema approval (`oauth_clients`, `connections`, `oauth_codes`); `RESERVED_SLUGS`.
    - 2.2 Spike: confirm Claude Code and Codex register by DCR and Claude Code's `headersHelper` output
-     shape, against a stub; record the result in this plan.
-   - 2.3 Connections core: token shape, `McpAuth`, `Principal`, stateless route group + CORS, API keys API
+     shape, against a stub; record the result here.
+   - 2.3 Connections core: token shape, `McpAuth`, `Principal`, bearer on `/api`, stateless route group + CORS, API keys API
      and UI, Connections list and revoke, member removal revokes (AC-6 server half, AC-10, AC-11, AC-17).
-   - 2.4 OAuth server: metadata, DCR, `/oauth/authorize` + consent page + `/api/oauth/consent`, token
-     (code, refresh), revoke, headers (AC-7, AC-8, AC-9, AC-12, AC-13, AC-14).
-   - 2.5 Device flow: endpoints, `/device` page, `/api/oauth/device`, `denrei login --device`,
-     `denrei token` (AC-5).
+   - 2.4 OAuth server written in-house on the approved tables (no OAuth crate): metadata, DCR, `/oauth/authorize` + consent page + `/api/oauth/consent`, token
+     (code, refresh), revoke, headers (AC-7, AC-8, AC-9, AC-12, AC-13, AC-14). Each endpoint gets a test per security rule it
+     owns: PKCE S256 and exact `redirect_uri` match (authorize, token); atomic single-use code, refresh rotation with reuse
+     detection, constant-time secret compare, the `resource` check, `iss` in the authorize response (token, authorize).
+   - 2.5 Device flow (in-house): endpoints, `/device` page, `/api/oauth/device`, `denrei login --device`,
+     `denrei token` (AC-5). Tests: user-code alphabet `BCDFGHJKLMNPQRSTVWXZ`, brute-force limit on user-code entry,
+     `slow_down` interval growth, the `resource` check, single-use device code.
 3. **MCP**
    - 3.1 Extract issue create/update and comment create from the handlers into actions that take
      `on_behalf_of`; the handlers call them. No behavior change.
-   - 3.2 `/mcp`: JSON-RPC, transport rules, the seven tools (AC-6 MCP half, AC-16).
+   - 3.2 `/mcp` on rmcp: `McpAuth`, Principal into tool handlers, the seven tools (AC-6 MCP half, AC-16).
    - 3.3 Live check on dev with real Claude Code and Codex (AC-3, AC-4, AC-5, AC-6).
 
 ## Not building now
 
-- Tokens on `/api` (a public REST API): `/mcp` covers agents and scripts.
 - Linear-style OAuth apps with a client secret and `client_credentials`: add with webhooks for agents hosted
   by others.
 - Agent sessions and activities, `agent_wait_for_work`, webhooks, the runner: the next epic. Until then an
@@ -431,7 +442,6 @@ AC-17 A member sees and revokes only the agent Connections they approved; an adm
   beyond initials.
 - An absolute lifetime cap on OAuth Connections: idle expiry (30 days), revoke, and removal of the
   approving member cover it.
-- An `rmcp` dependency: four JSON-RPC methods by hand are smaller.
 
 ## Open questions
 
@@ -440,12 +450,14 @@ AC-17 A member sees and revokes only the agent Connections they approved; an adm
 - ~~Who may create agent API keys?~~ Any member; the key stops working when that member is removed.
 - ~~Where do codes live?~~ `oauth_codes` in Postgres (atomic consume, replay detection).
 - ~~Signed or stored access tokens?~~ Stored hash, one check for all three token kinds.
-- ~~Tokens on /api?~~ No, `/mcp` only.
-- ~~MCP SDK?~~ None.
+- ~~Tokens on /api?~~ Yes: tokens are general auth on `/api`, `/mcp` and the runner connection (user, 2026-12-07).
+- ~~MCP SDK?~~ rmcp ~3.12 (user, 2026-12-07).
+- ~~OAuth server crate?~~ None (user, 2026-12-07): the OAuth endpoints are written in-house on the approved tables; oauth-as 1.2.0 needed 4 more tables.
 
 ## Review record
 
 - 2026-12-07: draft by the lead (Claude Opus).
+- 2026-12-07: crates researched (sonnet); user approved rmcp ~3.12; oauth-as 1.2.0 was approved, then dropped for an in-house server (2026-12-07).
 - 2026-12-07: adversarial review by agy neon (gemini-4-neon-high), 24 findings. All accepted except the
   absolute Connection lifetime cap (struck above). Main changes: tokens on `/mcp` only (removed the CSRF,
   workspace-pinning, `/api/me` and `/ws` findings); stored access tokens; refresh reuse detection by the
