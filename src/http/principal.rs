@@ -30,9 +30,11 @@ pub async fn principal(token: &str) -> laravel::Result<Option<Principal>> {
     };
 
     let (stored_hash, expires_at) = match kind {
-        TokenKind::Key => (Some(&connection.secret_hash), connection.expires_at),
-        TokenKind::Access => (connection.access_token_hash.as_ref(), connection.access_expires_at),
-        TokenKind::Refresh => return Ok(None),
+        TokenKind::Key if connection.client_id.is_none() => (Some(&connection.secret_hash), connection.expires_at),
+        TokenKind::Access if connection.client_id.is_some() => {
+            (connection.access_token_hash.as_ref(), connection.access_expires_at)
+        }
+        TokenKind::Key | TokenKind::Access | TokenKind::Refresh => return Ok(None),
     };
     let is_secret_valid = stored_hash.is_some_and(|stored| secret_matches(stored, secret));
     let is_live =

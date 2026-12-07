@@ -139,6 +139,25 @@ async fn a_code_is_exchanged_and_a_refresh_rotates_the_pair(app: Application) {
         .assert_ok();
 }
 
+// A refresh secret is not a bearer credential.
+// GIVEN an OAuth connection from the code flow
+// WHEN its refresh secret is sent as a key token to /api/me and /mcp
+// THEN both answer 401
+#[laravel::test]
+async fn a_refresh_secret_sent_as_a_key_token_is_refused(app: Application) {
+    let (owner, client_id) = signed_up(&app).await;
+    let pair = a_token_pair(&app, &owner, &client_id).await;
+    let as_key = text(&pair, "refresh_token").replacen("dr_refresh_", "dr_key_", 1);
+
+    app.get("/api/me").token(as_key.clone()).await.assert_unauthorized();
+    app.post("/mcp")
+        .token(as_key)
+        .json(json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}))
+        .header("accept", "application/json, text/event-stream")
+        .await
+        .assert_unauthorized();
+}
+
 // AC-8
 // GIVEN an approved code
 // WHEN the verifier does not match the S256 challenge
