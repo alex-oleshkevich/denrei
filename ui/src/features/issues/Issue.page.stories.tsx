@@ -247,7 +247,7 @@ export const MentionsOfferOnlyActiveMembers = meta.story({
         await settled(context)
         const { canvas, userEvent } = context
         const description = await canvas.findByRole("textbox", { name: "Description" })
-        await expect(description).toHaveTextContent("@Ada Lovelace")
+        await waitFor(() => expect(description).toHaveTextContent("@Ada Lovelace"))
 
         await userEvent.type(description, " @")
         await expect(await screen.findByRole("option", { name: /Grace Hopper/ })).toBeVisible()

@@ -97,7 +97,7 @@ export const UploadFailure = meta.story({
     play: async ({ canvas, canvasElement, userEvent }) => {
         const input = canvasElement.querySelector<HTMLInputElement>("input[type=file]")
         await userEvent.upload(input as HTMLInputElement, screenshot())
-        await expect(await screen.findByText("Upload failed (500)")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Upload failed (500)")).toBeVisible())
         await expect(canvas.queryByRole("button", { name: "Remove screenshot.png" })).toBeNull()
     },
 })

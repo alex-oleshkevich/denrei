@@ -150,7 +150,7 @@ export const DeleteReplyAsksFirst = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Reply actions" }))
         await userEvent.click(await screen.findByRole("menuitem", { name: "Delete reply" }))
-        await expect(await screen.findByText("The reply is removed for everyone.")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("The reply is removed for everyone.")).toBeVisible())
         await userEvent.click(await screen.findByRole("button", { name: "Delete" }))
         await expect(args.onDelete).toHaveBeenCalledWith(reply.comment_id)
     },

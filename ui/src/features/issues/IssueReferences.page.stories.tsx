@@ -352,7 +352,7 @@ export const CommentMentionsOfferActiveMembers = meta.story({
         await expect(await within(feed).findByText(/Ada Lovelace/)).toBeVisible()
 
         await userEvent.type(await canvas.findByRole("textbox", { name: "Comment" }), "Ping @")
-        await expect(await screen.findByRole("option", { name: new RegExp(GRACE?.name ?? "") })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("option", { name: new RegExp(GRACE?.name ?? "") })).toBeVisible())
         await expect(screen.queryByRole("option", { name: /Ada Lovelace/ })).toBeNull()
         await userEvent.keyboard("{Escape}")
     },

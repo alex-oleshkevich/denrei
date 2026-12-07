@@ -70,7 +70,7 @@ export const NoResults = meta.story({
     beforeEach: ({ msw }) => msw.use(searchFor("picker-empty", () => HttpResponse.json([]))),
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
-        await expect(await screen.findByText("No issues found")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("No issues found")).toBeVisible())
     },
 })
 
@@ -79,7 +79,7 @@ export const SearchFails = meta.story({
     beforeEach: ({ msw }) => msw.use(searchFor("picker-error", () => new HttpResponse(null, { status: 500 }))),
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
-        await expect(await screen.findByText("No issues found")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("No issues found")).toBeVisible())
     },
 })
 
