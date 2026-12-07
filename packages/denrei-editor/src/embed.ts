@@ -60,8 +60,6 @@ const PROVIDERS: Provider[] = [
     },
 ]
 
-export const EMBED_HOSTS = ["www.youtube-nocookie.com", "player.vimeo.com", "www.loom.com", "www.figma.com"]
-
 export function parseEmbed(text: string): Embed | undefined {
     let url: URL
     try {

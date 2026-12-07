@@ -3,6 +3,7 @@ import type { ActivityData } from "./issue-feed-data"
 import { PRIORITY_LABELS } from "./issue-icons"
 import type { StatusData } from "./issues-data"
 import type { WorkspaceLabel } from "./labels-data"
+import { RELATION_GROUPS } from "./relations-data"
 
 export type ActivityLookups = {
     people: readonly PersonOption[]
@@ -20,6 +21,7 @@ const FIELD_NAMES: Record<string, string> = {
 
 export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "data">, lookups: ActivityLookups) {
     const { people, statuses, labels } = lookups
+    const relationName = RELATION_GROUPS.find((group) => group.kind === data.kind)?.title.toLowerCase() ?? "a"
     const labelName = labels.find((label) => label.label_id === data.label_id)?.name ?? "a label"
 
     switch (kind) {
@@ -34,9 +36,9 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
         case "label.removed":
             return `removed ${labelName}`
         case "relation.added":
-            return `added a ${data.kind} link`
+            return `added a ${relationName} link`
         case "relation.removed":
-            return `removed a ${data.kind} link`
+            return `removed a ${relationName} link`
         case "issue.changed": {
             const field = String(data.field)
             if (field === "status_id")

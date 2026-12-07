@@ -249,3 +249,13 @@ test("the view renders a provider URL as a sandboxed iframe built from the parse
     expect(html).toContain('referrerPolicy="strict-origin-when-cross-origin"')
     expect(html).toContain(`href="${VIDEO_URL}"`)
 })
+
+test.each([5_000, 20_000])("a paragraph of %i brackets is too nested and the view shows it within budget", (count) => {
+    const body = "[".repeat(count)
+    const started = performance.now()
+    const html = renderToStaticMarkup(createElement(RichTextView, { markdown: body }))
+
+    expect(isTooNested(body)).toBe(true)
+    expect(performance.now() - started).toBeLessThan(PARSE_BUDGET_MS)
+    expect(html).toContain(`<p>${body}</p>`)
+})

@@ -79,6 +79,7 @@ export const IssueActivity = memo(function IssueActivity({
             <CommentFiles files={files} resolveFile={resolveFile} />
         </>
     )
+    const isDeletingReply = comments.some((comment) => comment.comment_id === deletingId && comment.parent_id)
     const canDelete = (comment: CommentData) => canManage || comment.author_id === currentUserId
     const reactionsOf = (comment: CommentData): Reaction[] =>
         Object.entries(comment.reactions).map(([emoji, user_ids]) => ({
@@ -132,6 +133,7 @@ export const IssueActivity = memo(function IssueActivity({
                         ))}
                         {replyingToId === comment.comment_id ? (
                             <CommentBox
+                                autoFocus
                                 onSubmit={(text) =>
                                     onPost(text, [], comment.comment_id).then(() => setReplyingToId(undefined))
                                 }
@@ -155,8 +157,12 @@ export const IssueActivity = memo(function IssueActivity({
             <ConfirmDialog
                 open={deletingId !== undefined}
                 onOpenChange={(open) => !open && setDeletingId(undefined)}
-                title="Delete comment?"
-                description="The comment and its replies are removed for everyone."
+                title={isDeletingReply ? "Delete reply?" : "Delete comment?"}
+                description={
+                    isDeletingReply
+                        ? "The reply is removed for everyone."
+                        : "The comment and its replies are removed for everyone."
+                }
                 confirmLabel="Delete"
                 onConfirm={() => deletingId && onDelete(deletingId)}
             />

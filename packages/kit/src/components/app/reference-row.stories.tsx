@@ -43,6 +43,13 @@ export const Image = meta.story({
     },
 })
 
+export const ImageNameOpensPreview = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "checkout-flow.png" }))
+        await expect(onPreview).toHaveBeenCalledOnce()
+    },
+})
+
 export const Link = meta.story({
     args: { name: "docs.stripe.com", kind: "link", url: "https://docs.stripe.com/payments", summary: "" },
     play: async ({ canvas }) => {

@@ -81,6 +81,19 @@ export const NoGrouping = meta.story({
     },
 })
 
+export const AnnouncesMovesByKeyAndColumnName = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        const card = cardsIn(canvas, "Todo")[0] as HTMLElement
+        const key = `MOB-${sampleIssues.find((issue) => issue.title === card.getAttribute("aria-label"))?.number}`
+        card.focus()
+        await userEvent.keyboard("m")
+        await userEvent.keyboard("{ArrowRight}")
+        await userEvent.keyboard("m")
+        const live = document.querySelector("[aria-live]")
+        await waitFor(() => expect(live).toHaveTextContent(`${key} was dropped in ${started?.name}.`))
+    },
+})
+
 export const WithLabels = meta.story({
     args: {
         issues: sampleIssues.map((issue, index) => ({

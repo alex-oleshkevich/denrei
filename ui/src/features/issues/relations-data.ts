@@ -1,5 +1,6 @@
 import { useLiveQuery } from "@tanstack/react-db"
-import { useMemo } from "react"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { useEffect, useMemo, useState } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection } from "@/lib/live"
@@ -71,6 +72,31 @@ export function useIssueRelations(slug: string, project_id: string, issue_id: st
     }, [collection, slug, project_id, issue_id, getToken])
 
     return { relations, ...actions }
+}
+
+const SEARCH_DEBOUNCE_MS = 200
+const NO_ISSUES: RelatedIssue[] = []
+
+export function useIssueSearch(slug: string, search: string, enabled: boolean) {
+    const { getToken } = useAuthAdapter()
+    const [debounced, setDebounced] = useState(search)
+    useEffect(() => {
+        const timer = setTimeout(() => setDebounced(search), SEARCH_DEBOUNCE_MS)
+        return () => clearTimeout(timer)
+    }, [search])
+    const { data } = useQuery({
+        queryKey: ["issue-search", slug, debounced],
+        queryFn: () =>
+            api<RelatedIssue[]>(
+                "GET",
+                `/api/workspaces/${encodeURIComponent(slug)}/issues?q=${encodeURIComponent(debounced)}`,
+                undefined,
+                getToken,
+            ),
+        enabled,
+        placeholderData: keepPreviousData,
+    })
+    return data ?? NO_ISSUES
 }
 
 export type RelationGroup =

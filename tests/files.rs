@@ -984,3 +984,60 @@ async fn upload_confirmations_are_throttled_per_user(app: Application) {
         .await
         .assert_too_many_requests();
 }
+
+// GIVEN issue A that claims file X and issue B
+// WHEN B's description names X, then A drops X and the sweep runs a day later
+// THEN B's description names a copy of X that B owns, and X itself belongs to A
+// AND the copy is still live and readable after A's file is purged
+#[laravel::test]
+async fn a_file_pasted_into_another_issue_is_copied_for_it(app: Application) {
+    let _disk = fake_default_disk();
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue_a = an_issue(&app, "acme", &project, &member, "A").await;
+    let issue_b = an_issue(&app, "acme", &project, &member, "B").await;
+    let x = an_uploaded_file(&app, &member, "x.png", "image/png", 10).await;
+    let x_id = x["file_id"].as_str().expect("an id");
+    app.patch(issue_url("acme", &project, &issue_a))
+        .json(json!({ "description": format!("![x](file:{x_id})") }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+
+    let saved = app
+        .patch(issue_url("acme", &project, &issue_b))
+        .json(json!({ "description": format!("![x](file:{x_id})") }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+    let description = saved["description"].as_str().expect("a description");
+    let copy_id = description
+        .strip_prefix("![x](file:")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .expect("a file link");
+    assert_ne!(copy_id, x_id);
+    let copy = file_with_id(&json!({ "file_id": copy_id })).await;
+    assert_eq!(
+        copy.issue_id.map(|id| id.to_string()),
+        issue_b["issue_id"].as_str().map(str::to_owned)
+    );
+    assert_eq!(
+        file_with_id(&x).await.issue_id.map(|id| id.to_string()),
+        issue_a["issue_id"].as_str().map(str::to_owned)
+    );
+
+    app.patch(issue_url("acme", &project, &issue_a))
+        .json(json!({ "description": "" }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    app.travel(25.hours());
+    sweep_files().await.expect("a sweep");
+
+    assert!(file_with_id(&json!({ "file_id": copy_id })).await.deleted_at.is_none());
+    app.get(format!("/api/workspaces/acme/files/{copy_id}"))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+}

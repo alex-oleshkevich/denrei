@@ -31,6 +31,8 @@ export const mediaTokenizer = {
     },
 }
 
+export type BlockLexer = { blockTokens: (src: string) => Token[] }
+
 const EMBED_TOKEN = /^(https:\/\/[^\s<>]+)[ \t]*(?:\n|$)/
 
 export const embedTokenizer = {
@@ -43,8 +45,6 @@ export const embedTokenizer = {
         return { type: "embed", raw: match[0], url: match[1] }
     },
 }
-
-export type BlockLexer = { blockTokens: (src: string) => Token[] }
 
 export const CALLOUT_KINDS = ["note", "tip", "warning", "caution"] as const
 export type CalloutKind = (typeof CALLOUT_KINDS)[number]

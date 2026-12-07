@@ -59,6 +59,15 @@ export const IssueMain = memo(function IssueMain({
                     if (title && title !== issue.title) onChange({ title })
                     else event.target.value = issue.title
                 }}
+                onKeyDown={(event) => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+                    event.preventDefault()
+                    event.currentTarget.blur()
+                    event.currentTarget
+                        .closest("article")
+                        ?.querySelector<HTMLElement>('[aria-label="Description"]')
+                        ?.focus()
+                }}
                 className="field-sizing-content resize-none bg-transparent font-semibold text-fg-primary text-title outline-none"
             />
             <div className="mt-3">

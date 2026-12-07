@@ -30,6 +30,17 @@ export const Default = meta.story({
     },
 })
 
+export const EnterSavesTitleAndFocusesDescription = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        const title = canvas.getByRole("textbox", { name: "Issue title" })
+        await userEvent.clear(title)
+        await userEvent.type(title, "A new title{Enter}")
+        await expect(args.onChange).toHaveBeenCalledWith({ title: "A new title" })
+        await expect(title).toHaveValue("A new title")
+        await expect(canvas.getByRole("textbox", { name: "Description" })).toHaveFocus()
+    },
+})
+
 export const SavesDescriptionOnBlur = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.type(await canvas.findByRole("textbox", { name: "Description" }), " More.")

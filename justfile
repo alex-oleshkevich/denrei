@@ -62,8 +62,8 @@ run *args:
 # ---------------------------------------------------------------------------- #
 
 [group("verify")]
-[doc("Everything CI runs: format check, types, lint, tests, for Rust and the UI")]
-verify: fmt-check check lint test ui-lint ui-typecheck ui-test
+[doc("Everything CI runs: UI build, format check, types, lint, tests, for Rust and the UI")]
+verify: ui-build fmt-check check lint test ui-lint ui-typecheck ui-test
 
 [group("verify")]
 [doc("Format Rust and the UI in place")]

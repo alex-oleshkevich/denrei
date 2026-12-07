@@ -65,7 +65,7 @@ async function fillAndCreate(
 ) {
     const body = within(document.body)
     await userEvent.type(await body.findByLabelText("Issue title"), title)
-    await userEvent.click(body.getByRole("button", { name: /^Type/ }))
+    await userEvent.click(body.getByRole("button", { name: /^Task/ }))
     await userEvent.click(await body.findByRole("option", { name: /Task/ }))
     await userEvent.click(body.getByRole("button", { name: /^Create issue/ }))
 }

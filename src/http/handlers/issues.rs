@@ -15,6 +15,7 @@ use crate::actions::issues::{
 };
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
+use crate::actions::relations::{LightIssue, search_issues};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Issue, IssueType, Status, StatusCategory, User};
 use crate::sync::{Action, Change, record_change};
@@ -94,6 +95,24 @@ pub async fn index(
         .await?;
 
     Ok(Json(issue_views(&issues).await?))
+}
+
+#[laravel::query]
+pub struct IssueSearch {
+    #[default]
+    q: String,
+}
+
+pub async fn search(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    Query(search): Query<IssueSearch>,
+) -> laravel::Result<Json<Vec<LightIssue>>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(Json(search_issues(workspace.id, &search.q).await?))
 }
 
 pub async fn statuses(
@@ -181,7 +200,7 @@ pub async fn store(
         }
 
         let number = take_issue_number(tx, project.id).await?;
-        let issue = create!(Issue {
+        let mut issue = create!(Issue {
             workspace_id: workspace.id,
             project_id: project.id,
             number,
@@ -195,7 +214,7 @@ pub async fn store(
             parent_id: input.parent_id,
         })
         .await?;
-        claim_body_files(workspace.id, user.id, &issue).await?;
+        claim_body_files(workspace.id, user.id, &mut issue).await?;
         let changes = [
             Change {
                 model: "issues",
@@ -281,7 +300,7 @@ pub async fn update(
         })
         .await?;
         if is_description_changed {
-            claim_body_files(workspace.id, user.id, &issue).await?;
+            claim_body_files(workspace.id, user.id, &mut issue).await?;
         }
         let mut changes = vec![Change {
             model: "issues",

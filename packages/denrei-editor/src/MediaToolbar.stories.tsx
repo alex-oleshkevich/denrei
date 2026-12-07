@@ -7,17 +7,19 @@ const meta = preview.meta({
     title: "Components/Media toolbar",
     tags: ["autodocs"],
     component: ToolbarFrame,
-    args: { isOverlay: false },
-    render: (args) => (
-        <ToolbarFrame {...args}>
-            <ToolButton label="Download file">
-                <Download />
-            </ToolButton>
-            <ToolButton label="Delete file">
-                <Trash2 />
-            </ToolButton>
-        </ToolbarFrame>
-    ),
+    args: {
+        isOverlay: false,
+        children: (
+            <>
+                <ToolButton label="Download file">
+                    <Download />
+                </ToolButton>
+                <ToolButton label="Delete file">
+                    <Trash2 />
+                </ToolButton>
+            </>
+        ),
+    },
 })
 
 export const Default = meta.story({

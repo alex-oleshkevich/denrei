@@ -49,7 +49,7 @@ export const CreatesWithLabels = meta.story({
         await userEvent.click(screen.getByRole("button", { name: "Labels" }))
         await userEvent.click(await screen.findByRole("option", { name: "Frontend" }))
         await userEvent.keyboard("{Escape}")
-        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
 
@@ -86,7 +86,7 @@ export const LabelSaveFailureStillCreates = meta.story({
         await userEvent.click(screen.getByRole("button", { name: "Labels" }))
         await userEvent.click(await screen.findByRole("option", { name: "Bug" }))
         await userEvent.keyboard("{Escape}")
-        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
 

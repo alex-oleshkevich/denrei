@@ -124,12 +124,19 @@ function LoadedMedia({ file, fileId, onRemove }: { file: ResolvedFile; fileId: s
     if (file.mime.startsWith("image/"))
         return (
             <Framed toolbar={<MediaToolbar file={file} onView={() => setViewing(true)} onDelete={onRemove} />}>
-                <img
-                    src={file.url}
-                    alt={file.name}
-                    loading="lazy"
-                    className="max-h-96 max-w-full rounded-card border border-line-secondary"
-                />
+                <button
+                    type="button"
+                    aria-label={`View ${file.name}`}
+                    onClick={() => setViewing(true)}
+                    className="block cursor-zoom-in rounded-card focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                    <img
+                        src={file.url}
+                        alt={file.name}
+                        loading="lazy"
+                        className="max-h-96 max-w-full rounded-card border border-line-secondary"
+                    />
+                </button>
                 {isViewing && (
                     <Lightbox
                         images={[{ id: fileId, name: file.name, url: file.url }]}

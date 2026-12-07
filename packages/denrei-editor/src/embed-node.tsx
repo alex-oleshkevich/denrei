@@ -1,6 +1,6 @@
 import { mergeAttributes, Node } from "@tiptap/core"
-import { closeHistory } from "@tiptap/pm/history"
-import { Plugin } from "@tiptap/pm/state"
+import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history"
+import { Plugin, PluginKey } from "@tiptap/pm/state"
 import {
     type NodeViewProps,
     NodeViewWrapper,
@@ -14,6 +14,8 @@ import { parseEmbed } from "./embed"
 import { embedTokenizer } from "./syntax"
 
 const PASTED = "embedPasted"
+const CLEARED = "embedCleared"
+const freshKey = new PluginKey<boolean>("embedFresh")
 
 const renderOnAttrsChange: NonNullable<ReactNodeViewRendererOptions["update"]> = ({
     oldNode,
@@ -32,6 +34,10 @@ function EmbedView({ node, editor, getPos, deleteNode, updateAttributes }: NodeV
         if (from === undefined) return
         editor
             .chain()
+            .command(({ tr }) => {
+                closeHistory(tr)
+                return true
+            })
             .insertContentAt(
                 { from, to: from + 1 },
                 {
@@ -98,6 +104,12 @@ export const embed = Node.create({
 
         return [
             new Plugin({
+                key: freshKey,
+                state: {
+                    init: () => false,
+                    apply: (tr, hasFresh) =>
+                        tr.getMeta(PASTED) || isHistoryTransaction(tr) ? true : tr.getMeta(CLEARED) ? false : hasFresh,
+                },
                 props: {
                     handlePaste: (view, event) => {
                         const text = event.clipboardData?.getData("text/plain").trim() ?? ""
@@ -121,14 +133,18 @@ export const embed = Node.create({
                     },
                 },
                 appendTransaction: (transactions, _before, state) => {
-                    if (!transactions.some((tr) => tr.docChanged) || transactions.some((tr) => tr.getMeta(PASTED)))
+                    if (
+                        !freshKey.getState(state) ||
+                        !transactions.some((tr) => tr.docChanged) ||
+                        transactions.some((tr) => tr.getMeta(PASTED))
+                    )
                         return null
-                    let cleared = state.tr.setMeta("addToHistory", false)
+                    let cleared = state.tr.setMeta("addToHistory", false).setMeta(CLEARED, true)
                     state.doc.descendants((node, pos) => {
                         if (node.type === type && node.attrs.isFresh)
                             cleared = cleared.setNodeMarkup(pos, undefined, { ...node.attrs, isFresh: false })
                     })
-                    return cleared.docChanged ? cleared : null
+                    return cleared
                 },
             }),
         ]

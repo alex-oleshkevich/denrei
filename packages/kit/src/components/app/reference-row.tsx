@@ -136,7 +136,17 @@ export const ReferenceRow = memo(function ReferenceRow({
                 thumb
             )}
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="h-5 truncate text-fg-primary text-ui">{name}</span>
+                {isPreviewed ? (
+                    <button
+                        type="button"
+                        onClick={onPreview}
+                        className="h-5 truncate rounded-md text-left text-fg-primary text-ui hover:underline"
+                    >
+                        {name}
+                    </button>
+                ) : (
+                    <span className="h-5 truncate text-fg-primary text-ui">{name}</span>
+                )}
                 <SummaryEdit name={name} summary={summary} onChange={onSummaryChange} />
             </div>
             <RowMenu getActions={getActions} label={`Actions for ${name}`} />

@@ -84,7 +84,8 @@ export const ControlsFocused = meta.story({
     play: async ({ canvas, userEvent }) => {
         await canvas.findByRole("img", { name: "mountains.svg" })
         await userEvent.tab()
-        await expect(canvas.getByRole("button", { name: "View mountains.svg" })).toHaveFocus()
+        await userEvent.tab()
+        await expect(canvas.getAllByRole("button", { name: "View mountains.svg" })[1]).toHaveFocus()
         await userEvent.tab()
         await expect(canvas.getByRole("button", { name: "Delete mountains.svg" })).toHaveFocus()
     },
@@ -93,7 +94,7 @@ export const ControlsFocused = meta.story({
 export const ViewImage = meta.story({
     name: "View image",
     play: async ({ canvas, userEvent }) => {
-        await userEvent.click(await canvas.findByRole("button", { name: "View mountains.svg" }))
+        await userEvent.click((await canvas.findAllByRole("button", { name: "View mountains.svg" }))[1] as HTMLElement)
         const body = within(document.body)
         await expect(await body.findByRole("dialog")).toBeInTheDocument()
         await userEvent.keyboard("{Escape}")
@@ -120,5 +121,16 @@ export const AudioControls = meta.story({
         const audio = await canvas.findByLabelText("standup.wav")
         const toolbar = canvas.getByRole("button", { name: "Delete standup.wav" })
         await expect(audio.getBoundingClientRect().right).toBeLessThanOrEqual(toolbar.getBoundingClientRect().left)
+    },
+})
+
+export const ClickImageOpensLightbox = meta.story({
+    name: "Click image opens lightbox",
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("img", { name: "mountains.svg" }))
+        const body = within(document.body)
+        await expect(await body.findByRole("dialog")).toBeInTheDocument()
+        await userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(body.queryByRole("dialog")).not.toBeInTheDocument())
     },
 })

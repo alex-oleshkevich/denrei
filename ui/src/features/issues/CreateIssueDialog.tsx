@@ -53,12 +53,12 @@ export function CreateIssueDialog({ open, ...props }: CreateIssueDialogProps) {
 type Draft = {
     status_id: string | undefined
     priority: number
-    type: IssueType | undefined
+    type: IssueType
     assignee_id: string | null
     label_ids: string[]
 }
 
-const EMPTY_DRAFT: Draft = { status_id: undefined, priority: 0, type: undefined, assignee_id: null, label_ids: [] }
+const EMPTY_DRAFT: Draft = { status_id: undefined, priority: 0, type: "task", assignee_id: null, label_ids: [] }
 
 function errorMessage(error: unknown): string {
     if (!(error instanceof ApiError)) return NETWORK_ERROR_MESSAGE
@@ -108,10 +108,6 @@ function CreateIssueForm({
 
     const submit = async () => {
         if (!canSubmit || isSubmitting || !project || !status) return
-        if (!draft.type) {
-            setOpenPicker("type")
-            return
-        }
         setIsSubmitting(true)
         setError(undefined)
         try {
@@ -253,12 +249,7 @@ function CreateIssueForm({
                                     />
                                 )
                             if (property === "type")
-                                return (
-                                    <Chip
-                                        icon={draft.type && <TypeIcon type={draft.type} />}
-                                        label={draft.type ? TYPE_LABELS[draft.type] : "Type"}
-                                    />
-                                )
+                                return <Chip icon={<TypeIcon type={draft.type} />} label={TYPE_LABELS[draft.type]} />
                             return (
                                 <Chip
                                     icon={<Person person={assignee} size={16} />}

@@ -4,6 +4,7 @@ import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { cn } from "@denrei/kit/lib/utils"
 import {
+    type Announcements,
     DndContext,
     type DragEndEvent,
     DragOverlay,
@@ -11,6 +12,7 @@ import {
     type KeyboardCoordinateGetter,
     KeyboardSensor,
     PointerSensor,
+    type UniqueIdentifier,
     useDraggable,
     useSensor,
     useSensors,
@@ -304,6 +306,20 @@ export function IssueBoard({
 
     const draggedIssue = (active: DragStartEvent["active"]) =>
         issues.find((issue) => issue.issue_id === active.data.current?.issue_id)
+    const columnName = (id: UniqueIdentifier) =>
+        groupDisplayOf(groupBy, board.statusById, board.peopleById, String(id), board.labelById).label
+    const cardName = (active: DragStartEvent["active"]) => {
+        const issue = draggedIssue(active)
+        return issue ? issueKey({ key: projectKey }, issue) : "card"
+    }
+    const announcements: Announcements = {
+        onDragStart: ({ active }) => `Picked up ${cardName(active)} from ${columnName(active.data.current?.group_id)}.`,
+        onDragOver: ({ active, over }) =>
+            over ? `${cardName(active)} is over ${columnName(over.id)}.` : `${cardName(active)} is not over a column.`,
+        onDragEnd: ({ active, over }) =>
+            over ? `${cardName(active)} was dropped in ${columnName(over.id)}.` : `${cardName(active)} was dropped.`,
+        onDragCancel: ({ active }) => `Moving ${cardName(active)} was cancelled.`,
+    }
     const onDragStart = ({ active }: DragStartEvent) => setDragged(draggedIssue(active))
     const onDragEnd = ({ active, over }: DragEndEvent) => {
         setDragged(undefined)
@@ -336,7 +352,7 @@ export function IssueBoard({
     return (
         <DndContext
             sensors={sensors}
-            accessibility={{ screenReaderInstructions: { draggable: MOVE_INSTRUCTIONS } }}
+            accessibility={{ announcements, screenReaderInstructions: { draggable: MOVE_INSTRUCTIONS } }}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
             onDragCancel={() => setDragged(undefined)}

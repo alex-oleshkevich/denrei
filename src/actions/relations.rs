@@ -7,6 +7,8 @@ use crate::models::IssueRelation;
 use crate::sync::{Action, Change};
 
 const RELATIONS_PER_ISSUE: i64 = 500;
+const SEARCH_RESULTS: i64 = 20;
+const SEARCH_QUERY_CHARS: usize = 100;
 
 #[derive(db::FromRow)]
 struct RelationRow {
@@ -67,6 +69,24 @@ pub async fn relations_view(workspace_id: Uuid, issue_id: Uuid) -> laravel::Resu
         .collect();
 
     Ok(RelationsView { issue_id, relations })
+}
+
+pub async fn search_issues(workspace_id: Uuid, query: &str) -> laravel::Result<Vec<LightIssue>> {
+    let escaped: String = query
+        .chars()
+        .take(SEARCH_QUERY_CHARS)
+        .flat_map(|character| match character {
+            '\\' | '%' | '_' => vec!['\\', character],
+            _ => vec![character],
+        })
+        .collect();
+    let pattern = format!("%{escaped}%");
+
+    db::query!(
+        "SELECT i.id AS issue_id, i.project_id, p.key || '-' || i.number AS key, i.title, i.status_id, s.category, i.deleted_at FROM issues i JOIN projects p ON p.id = i.project_id JOIN statuses s ON s.id = i.status_id WHERE i.workspace_id = {workspace_id} AND i.deleted_at IS NULL AND (i.title ILIKE {pattern} OR p.key || '-' || i.number ILIKE {pattern}) ORDER BY i.created_at DESC, i.id LIMIT {SEARCH_RESULTS}"
+    )
+    .select_as::<LightIssue>()
+    .await
 }
 
 pub async fn related_issue_changes(issue_id: Uuid) -> laravel::Result<Vec<Change>> {

@@ -20,6 +20,7 @@ const SlashMenu = Extension.create<{ files: RefObject<MediaFiles> }>({
         return [
             suggestion(this.editor, "slash", {
                 char: "/",
+                allowSpaces: true,
                 label: "Insert block",
                 empty: "No matches",
                 items: (query) => slashItems(query, this.options.files.current.upload),

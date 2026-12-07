@@ -52,7 +52,6 @@ export const EmbedBlock = memo(function EmbedBlock({ url, isFresh, onKeepLink, o
                         title={`${embed.provider} embed`}
                         sandbox={SANDBOX}
                         allow={PERMISSIONS}
-                        allowFullScreen
                         referrerPolicy="strict-origin-when-cross-origin"
                         loading="lazy"
                         className="size-full border-0"

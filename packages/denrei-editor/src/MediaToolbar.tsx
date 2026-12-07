@@ -10,7 +10,13 @@ export function ToolButton({ label, children, ...props }: ComponentProps<typeof 
         <Tooltip>
             <TooltipTrigger
                 render={
-                    <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={label}
+                        nativeButton={props.render === undefined}
+                        {...props}
+                    >
                         {children}
                     </Button>
                 }

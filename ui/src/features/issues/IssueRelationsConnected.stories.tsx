@@ -1,4 +1,5 @@
 import { Toaster } from "@denrei/kit/components/ui/toast"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { HttpResponse, http } from "msw"
 import { expect } from "storybook/test"
 import { sampleIssues, sampleStatuses } from "@/test/sample-data"
@@ -7,6 +8,7 @@ import { IssueRelationsAside, IssueRelationsSection } from "./IssueRelationsConn
 import { relationTo } from "./relation-samples"
 import type { Relation } from "./relations-data"
 
+const queryClient = new QueryClient()
 const issue = sampleIssues[0]
 const scope = (workspace: string) => ({
     workspace,
@@ -27,11 +29,13 @@ const meta = preview.meta({
     title: "Blocks/Issues/Issue relations connected",
     decorators: [
         (Story) => (
-            <Toaster>
-                <div className="@container/main w-full max-w-3xl">
-                    <Story />
-                </div>
-            </Toaster>
+            <QueryClientProvider client={queryClient}>
+                <Toaster>
+                    <div className="@container/main w-full max-w-3xl">
+                        <Story />
+                    </div>
+                </Toaster>
+            </QueryClientProvider>
         ),
     ],
 })
@@ -56,12 +60,7 @@ export const SectionWithoutRelations = meta.story({
 export const AsideWithoutRelations = meta.story({
     render: () => (
         <div className="w-72">
-            <IssueRelationsAside
-                {...scope("conn-aside-empty")}
-                projectKey="MOB"
-                issues={sampleIssues}
-                statuses={sampleStatuses}
-            />
+            <IssueRelationsAside {...scope("conn-aside-empty")} statuses={sampleStatuses} />
         </div>
     ),
     ...relationsOf("conn-aside-empty", []),
@@ -73,12 +72,7 @@ export const AsideWithoutRelations = meta.story({
 export const AsideHidesDuplicateAddRowWhenDuplicate = meta.story({
     render: () => (
         <div className="w-72">
-            <IssueRelationsAside
-                {...scope("conn-aside-duplicate")}
-                projectKey="MOB"
-                issues={sampleIssues}
-                statuses={sampleStatuses}
-            />
+            <IssueRelationsAside {...scope("conn-aside-duplicate")} statuses={sampleStatuses} />
         </div>
     ),
     ...relationsOf("conn-aside-duplicate", [relationTo(5, "duplicate_of")]),

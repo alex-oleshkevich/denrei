@@ -1,0 +1,73 @@
+import {
+    type PickerBaseProps,
+    PickerList,
+    type PickerOption,
+    PickerPopover,
+    usePickerOpen,
+} from "@denrei/kit/components/app/pickers"
+import { memo, useMemo, useState } from "react"
+import { useIssueSearch } from "./relations-data"
+
+const SEARCH_MAX_LENGTH = 100
+
+export type IssueRelationsPickerProps = PickerBaseProps & {
+    workspace: string
+    excludedIds: readonly string[]
+    placeholder: string
+    onSelect: (issue_id: string) => void
+}
+
+export const IssueRelationsPicker = memo(function IssueRelationsPicker({
+    workspace,
+    excludedIds,
+    placeholder,
+    onSelect,
+    children,
+    open,
+    onOpenChange,
+    align,
+    side,
+}: IssueRelationsPickerProps) {
+    const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
+    const [search, setSearch] = useState("")
+    const found = useIssueSearch(workspace, search, isOpen)
+    const options = useMemo<PickerOption[]>(
+        () =>
+            found
+                .filter((issue) => !excludedIds.includes(issue.issue_id))
+                .map((issue) => ({ value: issue.issue_id, label: `${issue.key} ${issue.title}` })),
+        [found, excludedIds],
+    )
+    const changeOpen = (next: boolean) => {
+        if (!next) setSearch("")
+        setOpen(next)
+    }
+    return (
+        <PickerPopover
+            trigger={children}
+            open={isOpen}
+            onOpenChange={changeOpen}
+            align={align}
+            side={side}
+            className="w-[360px]"
+        >
+            <div
+                onInput={(event) => {
+                    if (event.target instanceof HTMLInputElement) setSearch(event.target.value)
+                }}
+            >
+                <PickerList
+                    options={options}
+                    isSelected={() => false}
+                    onSelect={(issue_id) => {
+                        changeOpen(false)
+                        onSelect(issue_id)
+                    }}
+                    placeholder={placeholder}
+                    emptyText="No issues found"
+                    maxLength={SEARCH_MAX_LENGTH}
+                />
+            </div>
+        </PickerPopover>
+    )
+})

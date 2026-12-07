@@ -121,6 +121,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
                 route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
                 route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);
+                route.get("/workspaces/{slug}/issues", issues::search);
                 route.get("/workspaces/{slug}/issues/{key}", issues::show);
                 file_routes(route);
                 reference_routes(route);

@@ -72,6 +72,12 @@ export default function EditorImpl({
             "aria-readonly": String(!isEditable.current || isFallback.current),
             "aria-label": ariaLabel,
         }),
+        handlePaste: (view, event) => {
+            const text = event.clipboardData?.getData("text/plain") ?? ""
+            if (!isTooNested(text)) return false
+            view.dispatch(view.state.tr.insertText(text))
+            return true
+        },
         handleKeyDown: (view, event) => {
             const isSend = event.key === "Enter" && !event.shiftKey && !event.isComposing
             // Touch keyboards have no Shift+Enter, so Enter adds a line there and the host's Send button sends.

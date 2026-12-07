@@ -31,7 +31,7 @@ export const ReadOnlyControls = editorMeta.story({
     args: { editable: false },
     play: async ({ canvas }) => {
         await canvas.findByRole("img", { name: "mountains.svg" })
-        await expect(canvas.getByRole("button", { name: "View mountains.svg" })).toBeInTheDocument()
+        await expect(canvas.getAllByRole("button", { name: "View mountains.svg" })[1]).toBeInTheDocument()
         await expect(canvas.getByRole("link", { name: "Download retry-report.pdf" })).toBeInTheDocument()
         await expect(canvas.queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument()
     },

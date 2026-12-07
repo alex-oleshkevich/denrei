@@ -405,6 +405,21 @@ export const WithLabels = meta.story({
     },
 })
 
+// GIVEN an issue
+// WHEN the add label button is clicked and a hotkey letter is typed at once
+// THEN the letter lands in the label search
+export const TypingRightAfterAddLabelGoesToTheSearch = meta.story({
+    render: issueAt("issue-label-typing", "MOB-12"),
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await openProperties(context)
+        await userEvent.click(await canvas.findByRole("button", { name: "Add label" }))
+        await userEvent.keyboard("lx")
+        await expect(await screen.findByPlaceholderText("Add labels…")).toHaveValue("lx")
+    },
+})
+
 const onLabelsSave = fn()
 
 export const QuickTogglesSaveInOrder = meta.story({
@@ -945,6 +960,27 @@ export const PostsReply = meta.story({
                 file_ids: [],
             }),
         )
+    },
+})
+
+// GIVEN a thread
+// WHEN Reply is clicked and a hotkey letter is typed at once
+// THEN the letter lands in the reply and no picker opens
+export const TypingRightAfterReplyGoesToTheReply = meta.story({
+    render: issueAt("issue-reply-typing", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(http.get(feedPath, () => HttpResponse.json(sampleComments)))
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const feed = await canvas.findByRole("region", { name: "Activity" })
+        await userEvent.click((await within(feed).findAllByRole("button", { name: "Reply" }))[0] as HTMLElement)
+        await userEvent.keyboard("l")
+        await expect(screen.queryByPlaceholderText("Add labels…")).toBeNull()
+        await expect(
+            (await within(feed).findAllByRole("textbox", { name: "Comment" }))[0] as HTMLElement,
+        ).toHaveTextContent("l")
     },
 })
 

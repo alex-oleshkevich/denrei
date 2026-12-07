@@ -11,6 +11,7 @@ export type SuggestionItem = SuggestionListItem & { run: (editor: Editor, range:
 
 type SuggestionConfig = {
     char: string
+    allowSpaces?: boolean
     label: string
     empty: string
     items: (query: string) => SuggestionItem[]
@@ -29,7 +30,7 @@ function setAttribute(element: Element, name: string, value: string | undefined)
     else element.removeAttribute(name)
 }
 
-export function suggestion(editor: Editor, name: string, { char, label, empty, items }: SuggestionConfig) {
+export function suggestion(editor: Editor, name: string, { char, allowSpaces, label, empty, items }: SuggestionConfig) {
     const pluginKey = new PluginKey<{ range: Range }>(`suggestion-${name}`)
     pickerKeys.add(pluginKey)
 
@@ -37,6 +38,7 @@ export function suggestion(editor: Editor, name: string, { char, label, empty, i
         editor,
         pluginKey,
         char,
+        allowSpaces,
         allow: ({ state, range }) =>
             !state.doc.resolve(range.from).parent.type.spec.code &&
             !state.doc

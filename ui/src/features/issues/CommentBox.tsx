@@ -3,23 +3,28 @@ import { AttachmentChip } from "@denrei/kit/components/app/attachments"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { ArrowUp, Paperclip } from "lucide-react"
-import { type ClipboardEvent, type DragEvent, useRef, useState } from "react"
+import { type ClipboardEvent, type DragEvent, useLayoutEffect, useRef, useState } from "react"
 
 export type CommentBoxProps = {
     onSubmit: (body: string, fileIds: string[]) => Promise<unknown>
     upload?: UploadFile
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
+    autoFocus?: boolean
 }
 
 type PickedFile = { key: string; name: string; fileId?: string }
 
-export function CommentBox({ onSubmit, upload, references, renderReference }: CommentBoxProps) {
+export function CommentBox({ onSubmit, upload, references, renderReference, autoFocus }: CommentBoxProps) {
+    const box = useRef<HTMLFieldSetElement>(null)
     const [text, setText] = useState("")
     const [isSending, setSending] = useState(false)
     const [picked, setPicked] = useState<PickedFile[]>([])
     const input = useRef<HTMLInputElement>(null)
     const isUploading = picked.some((file) => !file.fileId)
+    useLayoutEffect(() => {
+        if (autoFocus) box.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()
+    }, [autoFocus])
     const canSend = text.trim().length > 0 && !isSending && !isUploading
 
     const addFiles = (files: File[]) => {
@@ -74,6 +79,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference }: Co
 
     return (
         <fieldset
+            ref={box}
             className="my-3 flex min-w-0 flex-col gap-2 rounded-card border border-line-secondary bg-card p-card shadow-card focus-within:ring-2 focus-within:ring-focus"
             onPasteCapture={onPaste}
             onDragOver={(event) => upload && event.preventDefault()}

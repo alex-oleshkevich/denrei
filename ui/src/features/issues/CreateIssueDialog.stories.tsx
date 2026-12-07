@@ -45,7 +45,7 @@ export const CreatesWithTitleAndType = meta.story({
     play: async ({ args, userEvent }) => {
         await dialog()
         await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
-        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
         await expect(args.onCreate).toHaveBeenCalledWith(
@@ -66,7 +66,7 @@ export const CreatesWithLabels = meta.story({
         await userEvent.keyboard("{Escape}")
         await expect(screen.getByRole("button", { name: "Bug iOS" })).toBeVisible()
 
-        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
         await expect(args.onCreate).toHaveBeenCalledWith(
@@ -83,22 +83,17 @@ export const SubmitsWithTheKeyboard = meta.story({
     play: async ({ args, userEvent }) => {
         await dialog()
         await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
-        await userEvent.keyboard("{Meta>}{Enter}{/Meta}")
-        await expect(args.onCreate).not.toHaveBeenCalled()
-        await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
-        await userEvent.click(screen.getByLabelText("Issue title"))
         await userEvent.keyboard("{Control>}{Enter}{/Control}")
         await expect(args.onCreate).toHaveBeenCalledTimes(1)
     },
 })
 
-export const SubmitWithoutTypeOpensTheTypePicker = meta.story({
+export const SubmitWithoutPickingATypeCreatesATask = meta.story({
     play: async ({ args, userEvent }) => {
         await dialog()
         await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
-        await expect(await screen.findByRole("option", { name: /Bug/ })).toBeInTheDocument()
-        await expect(args.onCreate).not.toHaveBeenCalled()
+        await expect(args.onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: "Fix login", type: "task" }))
     },
 })
 
@@ -107,7 +102,7 @@ export const CreateMoreKeepsTheDialogOpen = meta.story({
         await dialog()
         await userEvent.click(screen.getByRole("switch", { name: "Create more" }))
         await userEvent.type(screen.getByLabelText("Issue title"), "One")
-        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
         await expect(await screen.findByLabelText("Issue title")).toHaveValue("")
@@ -124,7 +119,7 @@ export const ServerError = meta.story({
     play: async ({ userEvent }) => {
         await dialog()
         await userEvent.type(screen.getByLabelText("Issue title"), "x")
-        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
         await expect(await screen.findByRole("alert")).toHaveTextContent("The title field is required.")
@@ -164,7 +159,7 @@ export const WithParent = meta.story({
         await dialog()
         await waitFor(async () => expect(await screen.findByText("MOB-11")).toBeVisible())
         await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
-        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
         await expect(args.onCreate).toHaveBeenCalledWith(expect.objectContaining({ parent_id: parent.issue_id }))
@@ -187,7 +182,7 @@ export const ParentKeptAcrossCreateMore = meta.story({
         // AC-3 GIVEN the create dialog opened from a parent THEN the chip shows and is removable, and it is kept across "Create more".
         await dialog()
         await userEvent.click(screen.getByRole("switch", { name: "Create more" }))
-        await userEvent.click(screen.getByRole("button", { name: /^Type/ }))
+        await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))
         await userEvent.type(screen.getByLabelText("Issue title"), "First")
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))

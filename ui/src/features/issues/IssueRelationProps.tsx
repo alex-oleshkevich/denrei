@@ -2,10 +2,10 @@ import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Link } from "@tanstack/react-router"
 import { Ban, Copy, Link2, ShieldAlert } from "lucide-react"
 import { memo, type ReactNode } from "react"
-import { IssuePicker } from "./IssuePicker"
 import { statusOfRelated } from "./IssueRelations"
+import { IssueRelationsPicker } from "./IssueRelationsPicker"
 import { StatusIcon } from "./issue-icons"
-import type { IssueData, StatusData } from "./issues-data"
+import type { StatusData } from "./issues-data"
 import { type AddableRelationKind, RELATION_GROUPS, type Relation } from "./relations-data"
 
 const ADD_ICONS: Record<AddableRelationKind, ReactNode> = {
@@ -17,9 +17,7 @@ const ADD_ICONS: Record<AddableRelationKind, ReactNode> = {
 
 export type IssueRelationPropsProps = {
     workspace: string
-    projectKey: string
     issue_id: string
-    issues: readonly IssueData[]
     statuses: readonly StatusData[]
     relations: readonly Relation[]
     duplicateOpen?: boolean
@@ -29,9 +27,7 @@ export type IssueRelationPropsProps = {
 
 export const IssueRelationProps = memo(function IssueRelationProps({
     workspace,
-    projectKey,
     issue_id,
-    issues,
     statuses,
     relations,
     duplicateOpen,
@@ -56,9 +52,8 @@ export const IssueRelationProps = memo(function IssueRelationProps({
                 ))}
                 {relationGroup.kind !== "duplicates" &&
                     !(relationGroup.kind === "duplicate_of" && group.length > 0) && (
-                        <IssuePicker
-                            projectKey={projectKey}
-                            issues={issues}
+                        <IssueRelationsPicker
+                            workspace={workspace}
                             excludedIds={[issue_id, ...group.map(({ issue }) => issue.issue_id)]}
                             placeholder={
                                 relationGroup.kind === "duplicate_of"
@@ -67,12 +62,12 @@ export const IssueRelationProps = memo(function IssueRelationProps({
                             }
                             open={relationGroup.kind === "duplicate_of" ? duplicateOpen : undefined}
                             onOpenChange={relationGroup.kind === "duplicate_of" ? onDuplicateOpenChange : undefined}
-                            onSelect={(other_issue_id) => other_issue_id && onAdd(relationGroup.kind, other_issue_id)}
+                            onSelect={(other_issue_id) => onAdd(relationGroup.kind, other_issue_id)}
                         >
                             <PropRow icon={ADD_ICONS[relationGroup.kind]}>
                                 <span className="text-fg-tertiary">{relationGroup.addLabel}</span>
                             </PropRow>
-                        </IssuePicker>
+                        </IssueRelationsPicker>
                     )}
             </PropGroup>
         )

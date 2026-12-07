@@ -35,8 +35,7 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
     return <IssueRelations workspace={workspace} relations={relations} statuses={statuses} onRemove={onRemove} />
 })
 
-type AsideProps = RelationsScope &
-    Pick<IssueRelationPropsProps, "projectKey" | "issues" | "statuses" | "duplicateOpen" | "onDuplicateOpenChange">
+type AsideProps = RelationsScope & Pick<IssueRelationPropsProps, "statuses" | "duplicateOpen" | "onDuplicateOpenChange">
 
 export const IssueRelationsAside = memo(function IssueRelationsAside({ project_id, ...props }: AsideProps) {
     const { relations, add } = useIssueRelations(props.workspace, project_id, props.issue_id)

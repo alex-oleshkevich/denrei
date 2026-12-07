@@ -246,7 +246,7 @@ export const Embed = meta.story({
             "Watch this:\n\nhttps://youtu.be/dQw4w9WgXcQ\n\nNot embedded: https://youtu.be/dQw4w9WgXcQ and\n\nhttps://example.com/video",
     },
     play: async ({ canvas, canvasElement }) => {
-        await expect(canvasElement.querySelectorAll("iframe")).toHaveLength(1)
+        await waitFor(() => expect(canvasElement.querySelectorAll("iframe")).toHaveLength(1))
         await expect(canvas.getByRole("link", { name: "https://example.com/video" })).toBeInTheDocument()
     },
 })

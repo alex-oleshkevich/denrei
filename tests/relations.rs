@@ -378,3 +378,91 @@ async fn trashing_or_restoring_refreshes_each_related_issue_once(app: Applicatio
     assert!(changes.iter().all(|change| change.model == "issue_relations"));
     assert!(related_issue_changes(ids_of(&d)).await.expect("changes").is_empty());
 }
+
+async fn a_foreign_issue(app: &Application, title: &str) -> User {
+    let outsider = a_user("outsider@example.com").await;
+    a_workspace(&outsider, "globex").await;
+    let globex = app
+        .post("/api/workspaces/globex/projects")
+        .json(json!({ "name": "Other", "key": "OTH", "hue": "blue" }))
+        .acting_as(&outsider)
+        .await
+        .assert_created()
+        .json();
+    app.post(issues_url("globex", &globex))
+        .json(json!({ "title": title, "type": "task" }))
+        .acting_as(&outsider)
+        .await
+        .assert_created();
+
+    outsider
+}
+
+// GIVEN issues in two projects of one workspace, a trashed issue, and an issue in another workspace
+// WHEN a member searches the workspace by title and by key, with the search characters % and _, and with a 300-character query
+// THEN matches come from every project, trashed and foreign issues never do, % and _ match only literally,
+// AND a long query is capped instead of failing and a non-member gets 404
+#[laravel::test]
+async fn the_workspace_issue_search_is_scoped_literal_and_capped(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let web = a_project(&app, "acme", &member, "WEB").await;
+    an_issue(&app, "acme", &pay, &member, "Refund flow").await;
+    an_issue(&app, "acme", &web, &member, "Refund page").await;
+    an_issue(&app, "acme", &web, &member, "100% done_ok").await;
+    let trashed = an_issue(&app, "acme", &pay, &member, "Refund gone").await;
+    app.delete(issue_url("acme", &pay, &trashed))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    let outsider = a_foreign_issue(&app, "Refund foreign").await;
+    let search = async |query: &str| -> Vec<String> {
+        let found: Value = app
+            .get(format!("/api/workspaces/acme/issues?q={query}"))
+            .acting_as(&member)
+            .await
+            .assert_ok()
+            .json();
+        found
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|issue| issue["title"].as_str().expect("a title").to_owned())
+            .collect()
+    };
+
+    let mut refunds = search("refund").await;
+    refunds.sort();
+    assert_eq!(refunds, ["Refund flow", "Refund page"]);
+    assert_eq!(search("web-1").await, ["Refund page"]);
+    assert_eq!(search("%25").await, ["100% done_ok"]);
+    assert_eq!(search("_").await, ["100% done_ok"]);
+    assert!(search("%25%25").await.is_empty());
+    assert!(search(&"a".repeat(300)).await.is_empty());
+
+    app.get("/api/workspaces/acme/issues?q=refund")
+        .acting_as(&outsider)
+        .await
+        .assert_not_found();
+}
+
+// GIVEN 25 issues with the same word in the title
+// WHEN a member searches for it
+// THEN 20 are returned
+#[laravel::test]
+async fn the_workspace_issue_search_returns_at_most_twenty(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    for number in 0..25 {
+        an_issue(&app, "acme", &pay, &member, &format!("Bulk {number}")).await;
+    }
+
+    let found: Value = app
+        .get("/api/workspaces/acme/issues?q=bulk")
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(found.as_array().expect("a list").len(), 20);
+}

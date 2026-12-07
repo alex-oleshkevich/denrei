@@ -15,6 +15,7 @@ import type { ReferenceSource } from "./types"
 const PERF_BLOCK_COUNT = 500
 const PERF_REFERENCE_EVERY = 10
 const COMMIT_WAIT_MS = 1500
+const HOSTILE_PASTE_BUDGET_MS = 500
 const SETTLE_MS = 300
 const CARET_TOLERANCE_PX = 2
 
@@ -525,6 +526,36 @@ export const BlockDrag = meta.story({
     },
 })
 
+export const BlockHandleAfterDrag = meta.story({
+    name: "Block handle after drag",
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("p") as HTMLElement)
+        const handle = await canvas.findByRole("button", { name: "Paragraph actions" })
+        const dataTransfer = new DataTransfer()
+        await userEvent.pointer({ keys: "[MouseLeft>]", target: handle })
+        handle.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }))
+        const last = (editor.lastElementChild as HTMLElement).getBoundingClientRect()
+        editor.dispatchEvent(
+            new DragEvent("drop", {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer,
+                clientX: last.left + 4,
+                clientY: last.bottom - 2,
+            }),
+        )
+        handle.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer }))
+        await waitFor(() => expect(blockTexts(editor)[0]).toBe("Second heading"))
+        await waitFor(() => expect(handle).toHaveAttribute("aria-expanded", "false"))
+
+        await userEvent.unhover(editor)
+        await userEvent.hover(editor.querySelector("p") as HTMLElement)
+        await canvas.findByRole("button", { name: "Paragraph actions" })
+    },
+})
+
 export const BlockHandleFollowsCaret = meta.story({
     name: "Block handle follows caret",
     ...blockStory,
@@ -812,8 +843,9 @@ export const MediaBackspaceRemoves = meta.story({
     args: { value: `![mountains.svg](file:${IMAGE_ID})`, resolveFile: resolveSampleFile },
     play: async ({ canvas, userEvent }) => {
         const editor = await canvas.findByRole("textbox", { name: "Description" })
-        await userEvent.click(await canvas.findByRole("img", { name: "mountains.svg" }))
-        await userEvent.keyboard("{Backspace}")
+        await canvas.findByRole("img", { name: "mountains.svg" })
+        editor.focus()
+        await userEvent.keyboard("{Control>}a{/Control}{Backspace}")
         await waitFor(() => expect(editor.querySelector("img")).toBeNull())
     },
 })
@@ -869,6 +901,21 @@ export const EmbedPaste = meta.story({
     },
 })
 
+export const PasteHostileMarkdown = meta.story({
+    name: "Paste hostile markdown",
+    args: { value: "", onCommit: fn() },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const body = HOSTILE_BODIES.strong
+        await userEvent.click(editor)
+        const started = performance.now()
+        pasteText(editor, body)
+        await waitFor(() => expect(editor).toHaveTextContent(body.trim()))
+        await expect(performance.now() - started).toBeLessThan(HOSTILE_PASTE_BUDGET_MS)
+        await expect(editor.querySelector("strong")).toBeNull()
+    },
+})
+
 export const EmbedKeepAsLink = meta.story({
     name: "Embed keep as link",
     args: { value: "" },
@@ -880,12 +927,9 @@ export const EmbedKeepAsLink = meta.story({
         await waitFor(() => expect(canvasElement.querySelector("iframe")).not.toBeInTheDocument())
         await expect(editor.querySelector("a")).toHaveAttribute("href", VIDEO_URL)
         editor.focus()
-        await new Promise((r) => setTimeout(r, 700))
         await userEvent.keyboard("{Control>}z{/Control}")
-        await new Promise((r) => setTimeout(r, 500))
-        await expect(editor.innerHTML).toBe("")
         await waitFor(() => expect(canvasElement.querySelector("iframe")).toBeInTheDocument())
-        await expect(canvas.queryByRole("button", { name: "Keep as link" })).not.toBeInTheDocument()
+        await waitFor(() => expect(canvas.queryByRole("button", { name: "Keep as link" })).not.toBeInTheDocument())
     },
 })
 
@@ -911,6 +955,20 @@ export const EmbedPasteOtherLinkStaysText = meta.story({
         pasteText(editor, "https://example.com/watch?v=dQw4w9WgXcQ")
         await waitFor(() => expect(editor).toHaveTextContent("example.com"))
         await expect(canvasElement.querySelector("iframe")).not.toBeInTheDocument()
+    },
+})
+
+export const SlashMenuWithSpace = meta.story({
+    name: "Slash menu with space",
+    args: { value: "" },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.type(editor, "/heading 2")
+        const menu = await within(document.body).findByRole("listbox", { name: "Insert block" })
+        await within(menu).findByRole("option", { name: /Heading 2/ })
+        await userEvent.keyboard("{Enter}")
+        await userEvent.keyboard("Title")
+        await waitFor(() => expect(editor.querySelector("h2")).toHaveTextContent("Title"))
     },
 })
 

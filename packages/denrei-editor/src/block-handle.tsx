@@ -144,6 +144,7 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
 
     function onDragStart(event: DragEvent<HTMLDivElement>) {
         const { view } = editor
+        setIsOpen(false)
         view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
         view.dragging = { slice: view.state.selection.content(), move: true }
         event.dataTransfer.effectAllowed = "move"

@@ -25,6 +25,11 @@ const issueAt = (slug: string) => () => (
 
 const relationsUrl = (slug: string) => `/api/workspaces/${slug}/projects/:projectId/issues/:issueId/relations`
 
+const searchResults = (slug: string) =>
+    http.get(`/api/workspaces/${slug}/issues`, () =>
+        HttpResponse.json(sampleIssues.map((_, index) => relationTo(index, "related").issue)),
+    )
+
 const withRelations = (slug: string, relations: RelationsData["relations"]) => ({
     beforeEach: ({ msw }: { msw: { use: (...handlers: never[]) => void } }) =>
         msw.use(
@@ -78,6 +83,7 @@ export const AddBlockerFromTheAside = meta.story({
         onAdd.mockClear()
         msw.use(
             http.get(relationsUrl("rel-add"), () => HttpResponse.json(viewOf([]))),
+            searchResults("rel-add"),
             http.put(`${relationsUrl("rel-add")}/:kind/:otherId`, ({ params }) => {
                 onAdd(params.kind, params.otherId)
                 return HttpResponse.json(viewOf([relationTo(3, "blocked_by")]))
@@ -134,6 +140,7 @@ export const MarkAsDuplicateSetsTheStatus = meta.story({
     beforeEach({ msw }) {
         msw.use(
             http.get(relationsUrl("rel-duplicate"), () => HttpResponse.json(viewOf([]))),
+            searchResults("rel-duplicate"),
             http.put(`${relationsUrl("rel-duplicate")}/:kind/:otherId`, () => {
                 pushDelta(1, {
                     model: "issues",
