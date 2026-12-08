@@ -15,16 +15,16 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({
-    render: sectionAt("MOB", "epics"),
+    render: sectionAt("MOB", "pages"),
     play: async (context) => {
         await settled(context)
-        await expect(await context.canvas.findByText("Mobile app / Epics")).toBeVisible()
+        await expect(await context.canvas.findByText("Mobile app / Pages")).toBeVisible()
         await expect(context.canvas.getByText("Nothing here yet")).toBeVisible()
         await expect(context.canvas.getByRole("button", { name: "Mobile app" })).toHaveAttribute(
             "aria-expanded",
             "true",
         )
-        await expect(context.canvas.getByRole("link", { name: "Epics" })).toHaveAttribute("data-status", "active")
+        await expect(context.canvas.getByRole("link", { name: "Pages" })).toHaveAttribute("data-status", "active")
     },
 })
 

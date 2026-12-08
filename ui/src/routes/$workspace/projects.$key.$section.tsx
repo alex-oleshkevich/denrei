@@ -3,7 +3,9 @@ import { NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
+import { useState } from "react"
 import { openOverlay } from "@/commands"
+import { ProjectEpics } from "@/features/epics"
 import { DisplayOptions, IssueListLoading, ProjectIssues, parseIssueViewSearch } from "@/features/issues"
 import { projectSections, useWorkspaceProjects } from "@/features/projects"
 import { PanelLayout } from "@/layouts/PanelLayout"
@@ -17,6 +19,7 @@ function ProjectSectionRoute() {
     const { workspace, key, section: sectionId } = Route.useParams()
     const search = Route.useSearch()
     const navigate = Route.useNavigate()
+    const [isCreatingEpic, setIsCreatingEpic] = useState(false)
     const { projects, isLoading } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === key)
     const section = projectSections.find((candidate) => candidate.id === sectionId)
@@ -47,7 +50,31 @@ function ProjectSectionRoute() {
         )
     }
 
-    if (section.id === "issues") {
+    if (section.id === "epics" && project) {
+        return (
+            <PanelLayout
+                header={
+                    <ViewHeader
+                        title={title}
+                        actions={
+                            <Button onClick={() => setIsCreatingEpic(true)}>
+                                <Plus /> New epic
+                            </Button>
+                        }
+                    />
+                }
+            >
+                <ProjectEpics
+                    workspace={workspace}
+                    project={project}
+                    isCreating={isCreatingEpic}
+                    onCreatingChange={setIsCreatingEpic}
+                />
+            </PanelLayout>
+        )
+    }
+
+    if (section.id === "issues" || section.id === "epics") {
         return (
             <PanelLayout header={<ViewHeader title={title} />}>
                 <IssueListLoading />
