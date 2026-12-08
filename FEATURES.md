@@ -60,8 +60,8 @@
 
 - ✅ OAuth for agents: client registration, consent, rotating tokens (on `issues/02-editor`, dn-vn7)
 - ✅ MCP endpoint: project, issue and comment tools (on `issues/02-editor`, dn-vn7)
-- 📋 Device login and `denrei token` for CLI agents (dn-vn7.9)
-- 📋 Runner: spawn an ACP agent, live agent state on Settings -> Agents (dn-dmp)
+- ✅ Device login and `denrei token` for CLI agents (on `issues/02-editor`, dn-vn7.9)
+- 🚧 Runner: spawn an ACP agent, live agent state on Settings -> Runners (dn-dmp)
 
 ## Navigation and commands
 
