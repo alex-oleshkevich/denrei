@@ -53,7 +53,7 @@ export const EpicMain = memo(function EpicMain({ epic, onChange, children }: Epi
                     placeholder="Add description…"
                 />
             </div>
-            <EpicProgress epic={epic} className="mt-6 max-w-sm" />
+            <EpicProgress epic={epic} className="mt-6" />
             {children}
         </article>
     )
