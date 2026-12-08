@@ -1,0 +1,12 @@
+export function createSaveQueue<T>() {
+    const saves = new Map<string | number, Promise<T>>()
+    return {
+        // A save sends whole values, so the saves of one key run in order and the last one wins.
+        saveInOrder: (key: string | number, send: () => Promise<T>) => {
+            const save = (saves.get(key) ?? Promise.resolve()).catch(() => undefined).then(send)
+            saves.set(key, save)
+            return save
+        },
+        isLatestSave: (key: string, save: Promise<T>) => saves.get(key) === save,
+    }
+}

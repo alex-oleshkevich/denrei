@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection } from "@/lib/live"
+import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
 
@@ -74,14 +75,7 @@ const projectPath = (slug: string, project_id: string) =>
 type IssueCollection = ReturnType<typeof createWorkspaceCollection<IssueData>>
 
 function createIssueCollections(slug: string, project_id: string, getToken: TokenGetter) {
-    const saves = new Map<string | number, Promise<IssueData>>()
-    // A save sends whole values (the label set, the description), so the saves of one issue run in order and the last one wins.
-    const saveInOrder = (issue_id: string | number, send: () => Promise<IssueData>) => {
-        const save = (saves.get(issue_id) ?? Promise.resolve()).catch(() => undefined).then(send)
-        saves.set(issue_id, save)
-        return save
-    }
-    const isLatestSave = (issue_id: string, save: Promise<IssueData>) => saves.get(issue_id) === save
+    const { saveInOrder, isLatestSave } = createSaveQueue<IssueData>()
     const issues: IssueCollection = createWorkspaceCollection<IssueData>({
         slug,
         model: ISSUES_MODEL,

@@ -1,0 +1,106 @@
+import type { Hue } from "@denrei/kit/components/app/initial-mark"
+import { useLiveQuery } from "@tanstack/react-db"
+import { useMemo } from "react"
+import { useAuthAdapter } from "@/auth/adapter"
+import { api, type TokenGetter } from "@/lib/api"
+import { collectionCache, createWorkspaceCollection } from "@/lib/live"
+import { createSaveQueue } from "@/lib/live/save-queue"
+import { workspaceQueryKey } from "@/lib/live/sync"
+import { queryClient } from "@/lib/query-client"
+
+const EPICS_MODEL = "epics"
+
+export type EpicState = "planned" | "in_progress" | "done"
+
+export type EpicData = {
+    epic_id: string
+    project_id: string
+    title: string
+    description: string
+    lead_id: string | null
+    start_date: string | null
+    target_date: string | null
+    hue: Hue
+    state: EpicState
+    counted_issues: number
+    completed_issues: number
+    created_at: string
+    updated_at: string
+}
+
+export type EpicInput = Pick<EpicData, "title" | "hue"> &
+    Partial<Pick<EpicData, "description" | "lead_id" | "start_date" | "target_date">>
+
+export type EpicChange = Partial<
+    Pick<EpicData, "title" | "description" | "lead_id" | "start_date" | "target_date" | "hue">
+>
+
+const epicsPath = (slug: string, project_id: string) =>
+    `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}/epics`
+
+function createEpicCollection(slug: string, project_id: string, getToken: TokenGetter) {
+    const { saveInOrder, isLatestSave } = createSaveQueue<EpicData>()
+    const epics = createWorkspaceCollection<EpicData>({
+        slug,
+        model: EPICS_MODEL,
+        scope: project_id,
+        queryFn: () => api<EpicData[]>("GET", epicsPath(slug, project_id), undefined, getToken),
+        getKey: (epic) => epic.epic_id,
+        accepts: (epic) => epic.project_id === project_id,
+        onDelete: async ({ transaction }) => {
+            await Promise.all(
+                transaction.mutations.map(({ key }) =>
+                    api("DELETE", `${epicsPath(slug, project_id)}/${key}`, undefined, getToken),
+                ),
+            )
+        },
+    })
+    return { epics, saveInOrder, isLatestSave }
+}
+
+const epicCollections = collectionCache((collection: ReturnType<typeof createEpicCollection>) => collection.epics)
+
+export function useProjectEpics(slug: string, project_id: string) {
+    const { getToken } = useAuthAdapter()
+    const collection = epicCollections(`${slug}:${project_id}`, () => createEpicCollection(slug, project_id, getToken))
+    const query = useLiveQuery(collection.epics)
+
+    const epics = useMemo(
+        () =>
+            [...query.data].sort(
+                (a, b) =>
+                    (a.target_date ?? "9999-12-31").localeCompare(b.target_date ?? "9999-12-31") ||
+                    a.title.localeCompare(b.title),
+            ),
+        [query.data],
+    )
+    const actions = useMemo(() => {
+        const { epics: epicCollection, saveInOrder, isLatestSave } = collection
+        return {
+            createEpic: async (input: EpicInput) => {
+                const created = await api<EpicData>("POST", epicsPath(slug, project_id), input, getToken)
+                epicCollection.utils.writeUpsert(created)
+                return created
+            },
+            updateEpic: async (epic_id: string, change: EpicChange) => {
+                const save = saveInOrder(epic_id, () =>
+                    api<EpicData>("PATCH", `${epicsPath(slug, project_id)}/${epic_id}`, change, getToken),
+                )
+                const epic = await save
+                if (isLatestSave(epic_id, save)) epicCollection.utils.writeUpsert(epic)
+            },
+            deleteEpic: (epic_id: string) => epicCollection.delete(epic_id).when("settled"),
+        }
+    }, [collection, slug, project_id, getToken])
+
+    return {
+        epics,
+        isLoading: query.isLoading,
+        error:
+            query.isSyncError || query.isLoadingError
+                ? queryClient.getQueryState(workspaceQueryKey(slug, EPICS_MODEL, project_id))?.error
+                : undefined,
+        retry: () => void collection.epics.utils.refetch(),
+        ...actions,
+    }
+}
