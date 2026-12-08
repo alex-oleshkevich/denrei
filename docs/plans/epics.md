@@ -297,7 +297,7 @@ pub epic_id: Sometimes<Option<Uuid>>,
 epic_id: Option<Uuid>,
 ```
 
-`NewIssue` does not change: the create dialog does not set an epic in this epic.
+`NewIssue` gains `epic_id` for the epic preset of the create-issue dialog: see "Adding issues from the epic page › API change" (task 6.1).
 
 The aggregate (`project_epics`; `epic_view` is the same query with `e.id = {epic_id}` in place of `e.project_id = {project_id}`, and no `ORDER BY` or `LIMIT`):
 
@@ -587,7 +587,7 @@ Typed text that chrono reads adds one row on top, for example "Friday, Dec 11   
 
 ```text
 ┌───────────────────────────────────────────────────────────────────────────────────────────────┐
-│  Mobile app › Epics › Offline sync                                                         ⋯  │
+│  Mobile app › Epics › Offline sync                         [Add issues]  [+ New issue]   ⋯    │
 ├──────────────────────────────────────────────────────────────────────┬────────────────────────┤
 │  ● Offline sync                                                      │ Properties             │
 │  Cache the last 7 days of issues so the app works on a plane.        │  ◐ In progress         │
@@ -603,7 +603,7 @@ Typed text that chrono reads adds one row on top, for example "Friday, Dec 11   
 └──────────────────────────────────────────────────────────────────────┴────────────────────────┘
 ```
 
-The `⋯` menu holds one text item, "Delete epic". The state row is not a button: nobody sets it.
+"Add issues" and "New issue" are in "Adding issues from the epic page". The `⋯` menu holds one text item, "Delete epic". The state row is not a button: nobody sets it.
 
 ### Mockup: Epic page, 375 px
 
@@ -611,7 +611,7 @@ The `⋯` menu holds one text item, "Delete epic". The state row is not a button
 
 ```text
 ┌──────────────────────────────┐
-│ ☰ Epics › Offline sync    ⋯  │
+│ ☰ Offline… [Add issues] [+] ⋯│
 │ ◐ (JB) Dec 5          [Show] │
 │ ──────────────────────────── │
 │ ● Offline sync               │
@@ -842,7 +842,8 @@ Each line is one follow-up bead for the lead:
 - Breakdown by status category (stacked bar and legend, prototype `BreakdownBar` and `BreakdownLegend`).
 - Epics list toolbar: tabs by state, lead filter, grouping and ordering options, J/K hotkeys, row context menu, inline pickers on rows.
 - Overdue mark on the target date.
-- Epic picker in the create-issue dialog and "New issue" from the epic page with the epic preset.
+- ~~"New issue" from the epic page with the epic preset.~~ Moved into "Adding issues from the epic page".
+- Epic picker in the create-issue dialog (changing the epic there; the preset pill is remove-only).
 - Sub-issues inherit the parent's epic (`docs/spec/domain-model.md:54`).
 - Uploads, mentions and issue references in epic descriptions (needs a file owner for epics).
 - The epic name in the activity line ("added to Offline sync") instead of "changed the epic".
@@ -902,3 +903,363 @@ Each line is one follow-up bead for the lead:
 - 2026-12-08: the user decided to port the prototype `DatePicker` and the shadcn `Calendar` into the kit now, not the native date input, and approved `chrono-node`, `date-fns` and `react-day-picker` (`bd memories epics-datepicker-deps-approved`). Changed: "Dependencies measured", "Current state", "Decided", the Library table, the dialog and `DatePicker` mockups, "States", AC-17, the new AC-19, tasks 3.2 to 3.4 (old 3.2 and 3.3 renumbered), "Not building now", the open questions and the self-consistency check.
 - 2026-12-08: adversarial review by a sonnet reviewer, verdict "fix first"; the lead decided the scope points. Changed: `update` and `destroy` find the epic in the path's project before `epic_view`, and the scoping rule in "API" and "Security" says so; `GET` of one epic is cut (no UI caller), and the list and delta keep the description; the 200-epic create cap became a `LIMIT` (`EPICS_PER_PROJECT`) on the list, with AC-2 and AC-3 updated; delete, the board drag arm and `createSaveQueue` stay; 2.1 split into actions (2.1) and handlers (2.2), 3.4 into 3.4 to 3.6, 4.3 into 4.3 and 4.4, with 4.2 to 4.4 in sequence; the `ensure_user_kind` messages moved to 2.1; the `ISSUES_PER_PROJECT` limit of the epic page stated, with a follow-up for a server filter; states added for an epic outside the collection, a lead who left, a failed `epic_id` save and a bad hue; the picker-mark rule decided from `LabelPicker.tsx:39`; AC-11 lost its schema clause (AC-18 has it); `IssueView::new` cited at line 79.
 - 2026-12-08: task 1.1 shipped the migration as `0001_01_01_000024_create_epics_table.rs` (commit d214408), because `000023` is `create_runners_table`. Changed: task 1.1.
+
+## Adding issues from the epic page
+
+Status: draft, 2026-12-08. The user approved the mockup on 2026-12-08 and said: "make sure you integrate it cleanly without bloat". No code yet.
+
+### User decision (2026-12-08)
+
+```text
+Mobile app › Epics › Offline sync      [Add issues] [New issue] ⋯
+[Add issues] → a search picker of the project's issues not in this epic; pick several (checkboxes); each pick puts the issue in the epic.
+[New issue] → the existing create-issue dialog with this epic preset.
+```
+
+### Current state (checked 2026-12-08 on `issues/02-editor`)
+
+Server:
+
+- `NewIssue` (`src/actions/issues.rs:27-40`) has no `epic_id`. `create_issue` (`issues.rs:453-524`) checks the parent (`:492-494`), inserts the row (`:497-510`) and records `issues` Insert plus `issue.created` (`:512-521`). It sends no `epics` change.
+- `IssueChange.epic_id` exists (`issues.rs:57`). `update_issue` merges it and calls `epic_write_changes(issue.project_id, issue.epic_id, epic_id, status_changed)` (`issues.rs:585-586`), which runs `ensure_epic_in_project` for a new non-null epic and returns `epic_changes(before, after)` (`src/actions/epics.rs:315-331`). `ensure_epic_in_project` returns 422 on `epic_id`, "This epic does not belong to the project." (`epics.rs:304-313`). `epic_write_changes(project_id, None, Some(epic_id), false)` checks the epic and returns one `epics` Update; with `None` it returns nothing.
+- The MCP `issue_create` tool builds a `NewIssue` literal (`src/http/mcp.rs:399-409`). It is the only literal: `rg 'NewIssue \{' --type rust` finds only it and the struct.
+- `tests/epics_api.rs` tests the issue `PATCH` with `epic_id` (AC-9 at `:510`, AC-11 at `:563`) with the helpers `an_epic`, `an_issue`, `the_issues`, `last_sync_id`.
+
+UI:
+
+- The epic page header (`ui/src/features/epics/EpicPage.tsx:86-129`) is a `ViewHeader` whose `title` holds the `Breadcrumb` and the `RowMenu` ("Delete epic"). It passes no `actions`. `ViewHeader` puts `actions` at the right (`packages/kit/src/components/app/chrome.tsx:103-114`).
+- The epic page lists its issues with `ProjectIssues epicId` (`EpicPage.tsx:153-164`). `ProjectIssues` filters the project `issues` collection by `epic_id` (`ui/src/features/issues/ProjectIssues.tsx:33-36`) and passes no `onCreate` on the epic page (`:93`).
+- `useProjectIssues` returns the live issues of the project, deleted ones left out (`ui/src/features/issues/issues-data.ts:227`), and `updateIssue`. For a non-text change `updateIssue` applies the change at once and rolls it back when the `PATCH` fails (`issues-data.ts:194`). It is not exported from `ui/src/features/issues/index.ts`; neither is `issueKey` (`issue-format.ts:9-10`).
+- The create-issue dialog opens through the overlay store: `openOverlay("createIssue", defaults)` with `CreateIssueDefaults = { statusId?, parent? }` (`ui/src/commands/overlay-store.ts:3-5,22`). `CreateIssueHost` takes the parent's project as the default project (`ui/src/features/issues/CreateIssueHost.tsx:19-23`) and passes `parent` to `CreateIssueDialog` (`:70`). The dialog keeps `parent` in state (`CreateIssueDialog.tsx:90`), sends `parent_id` (`:122`), clears the parent when the project changes (`:217-221`), shows it as a removable `Pill` with "Remove parent" (`:261-273`), and keeps it across "Create more", because the create-more branch resets only the title and the description (`:132-136`). Stories: `WithParent`, `ParentRemovable`, `ParentKeptAcrossCreateMore` (`CreateIssueDialog.stories.tsx:156,169,179`). The issue page opens it with a parent (`IssuePage.tsx:253-257`).
+- `IssueInput` (`issues-data.ts:44-53`) has `parent_id` and no `epic_id`. `useCreateIssue` sends the input as is and upserts the new issue into the project collection (`issues-data.ts:152-169`).
+- The `C` hotkey runs `issues.create` (`ui/src/commands/registry.ts:113-120`). The workspace shell registers it with no defaults (`ui/src/routes/$workspace/route.tsx:37`). Page contexts merge in mount order, so a page mounted later wins (`ui/src/commands/use-commands.ts:63-65`).
+- Pickers:
+  - Multi-select: `LabelPicker` toggles a value on each pick and stays open (`packages/kit/src/components/app/pickers/LabelPicker.tsx:52-57`). `PickerList` marks a picked row with a check in `PickerTrail` (`PickerList.tsx:269-282`), toggles the active row with Space while the search is empty (`:177-183`), and shows `emptyText` when no row matches (`:246`). `PickerOption.meta` puts text in the trail (`:36`).
+  - Issue search: `IssueRelationsPicker` (`ui/src/features/issues/IssueRelationsPicker.tsx`) is single-select, closes on pick, and searches the workspace on the server (`useIssueSearch`, `relations-data.ts:80-100`; at most 20 rows from every project, without `epic_id`, `src/actions/relations.rs:10,74-86`). It reads the `PickerList` search through `onInput` on a wrapper (`:54-58`) and turns off `cmdk` filtering (`:69`). Rows read "`<key> <title>`" (`:38`); the popover is 360 px wide (`:52`).
+  - Local issue match: the `#` reference search filters the project issues by "`<key> <title>`", case-insensitive, and keeps 20 (`issue-references.tsx:11,15,49-54`).
+
+This section adds: `epic_id` on issue create; an `epic` preset in the create-issue dialog; an "Add issues" picker; the two header buttons on the epic page.
+
+### Decided
+
+- **No new endpoint.** A pick is one issue `PATCH` with `epic_id`, the path that already validates the epic, writes the activity and sends the `epics` changes. Create gains one optional body field.
+- **Create takes `epic_id`.** It reuses `epic_write_changes` for the check and the `epics` Update. The new issue's `issue.created` activity is the only activity row; no `issue.changed` row is written for the epic.
+- **The candidates come from the project `issues` collection**, not the server search. The epic page already loads that collection (`ProjectIssues`); its rows carry `epic_id`, so the picker knows which issues are in this epic and which are in another; and a pick updates it at once. The server search returns 20 rows from every project and no `epic_id`. Ceiling: the collection holds the newest `ISSUES_PER_PROJECT` (1000) issues, the same ceiling the epic page list has ("Decided" above).
+- **The picker lists every live issue of the project that is not in this epic when it opens**, newest first (by `number`). Issues in another epic show that epic's title in the row's trail; picking one moves it to this epic. Closed issues are listed too: a member may file finished work under an epic.
+- **Each pick saves at once and the picker stays open.** A picked row shows the check. Picking a checked row gives the issue back the epic it had when the picker opened (`null` or the other epic). The rows are fixed when the picker opens, so a row does not jump away when it is picked; the checks follow the live collection.
+- **The picker shows at most 20 rows** (`MAX_OFFERED_ISSUES`), filtered by "`<key> <title>`" as the `#` search does. That bounds the rows `cmdk` mounts, so opening the picker on a project with 1000 issues stays inside one frame. Typing narrows the list.
+- **"Checkboxes" use the kit's multi-select mark**: the check in the row's trail, as in `LabelPicker`. An unpicked row shows no empty box. A drawn checkbox would be a new `PickerList` variant used by one picker.
+- **`AddIssuesPicker` is a new block in `features/epics`.** It composes the kit `PickerPopover` and `PickerList` like `LabelPicker` (toggle, stays open) and copies the search wiring of `IssueRelationsPicker` (`onInput`, `shouldFilter={false}`). Extending `IssueRelationsPicker` would add a second data source, a multi-select mode and a keep-open mode to a single-select server picker. Only the epic page uses the new picker, so it lives in `features/epics`.
+- **The epic preset in the dialog follows the parent preset.** `CreateIssueDefaults` gains `epic`; the host picks the epic's project; the dialog keeps the epic in state, shows it as a removable pill with its `HueDot` and title, sends `epic_id`, keeps it across "Create more" and clears it when the project changes. The parent pill and the epic pill share one local `PresetPill` in `CreateIssueDialog.tsx` (the "second copy" rule: both copies are in that file).
+- **`C` on the epic page presets the epic.** The page registers `issues.create` with the epic through `usePageCommandContext`; it mounts after the workspace shell, so its context wins.
+- **The `⋯` menu moves into `actions`, after the two buttons**, as in the approved mockup. Below the `sm` panel width the "New issue" label is `sr-only` and the button shows only its `Plus` (precedent: `@max-5xl/panel:sr-only` in `IssueProperties.tsx:68`). "Add issues" is text only.
+- **A failed pick reverts and toasts.** `updateIssue` rolls back the change; the check goes away; the page's `reportFailure` (`EpicPage.tsx:73-74`) shows the server message.
+
+### API change
+
+```rust
+// src/actions/issues.rs: NewIssue gains, after parent_id
+pub epic_id: Option<Uuid>,
+
+// create_issue, after the parent check (issues.rs:492-494), before take_issue_number
+let epic_updates = epic_write_changes(project.id, None, input.epic_id, false).await?;
+
+// create!(Issue { ... }) gains, after parent_id
+epic_id: input.epic_id,
+
+// the change list (issues.rs:512-521) becomes a Vec so the epic change joins it
+let mut changes = vec![
+    Change {
+        model: "issues",
+        id: issue.id,
+        action: Action::Insert,
+    },
+    record_activity(workspace_id, issue.id, user_id, None, "issue.created", json!({})).await?,
+];
+changes.extend(epic_updates);
+record_change(tx, workspace_id, &changes).await?;
+```
+
+```rust
+// src/http/mcp.rs:399-409: the NewIssue literal gains, after parent_id
+epic_id: None,
+```
+
+| Method and path | Who | Result |
+|---|---|---|
+| `POST /api/workspaces/{slug}/projects/{project_id}/issues` with optional `"epic_id": "<uuid>"` | any active member (existing) | `201 IssueView` with `epic_id`; `422` on `epic_id` "This epic does not belong to the project." for an epic of another project or an unknown id |
+
+The check runs inside the create transaction, so a 422 stores no issue, takes no number and records no change. The composite key `(project_id, epic_id)` refuses another project's epic even if the check is skipped (AC-18).
+
+```ts
+// ui/src/features/issues/issues-data.ts: IssueInput gains
+epic_id?: string
+```
+
+### UI changes per file
+
+| File | Change | Lines (estimate) |
+|---|---|---|
+| `ui/src/commands/overlay-store.ts` | `export type CreateIssueEpic = { epic_id: string; project_id: string; title: string; hue: Hue }`; `CreateIssueDefaults` gains `epic?: CreateIssueEpic` | +3 |
+| `ui/src/commands/index.ts` | export `type CreateIssueEpic` | +1 |
+| `ui/src/features/issues/CreateIssueHost.tsx` | the default project is the one of `parent ?? epic`; `CreateIssueSession` takes `epic` and passes it to the dialog | +4, -2 |
+| `ui/src/features/issues/CreateIssueDialog.tsx` | prop `epic?: CreateIssueEpic`; `useState(initialEpic)`; `epic_id: epic?.epic_id` in the submit; `setEpic(undefined)` on project change; local `PresetPill` used for the parent and the epic pill ("Remove epic") | +22, -12 |
+| `ui/src/features/issues/issues-data.ts` | `IssueInput.epic_id` | +1 |
+| `ui/src/features/issues/index.ts` | export `useProjectIssues` and `issueKey` | +2 |
+| `ui/src/features/epics/AddIssuesPicker.tsx` | new block, below | +65 |
+| `ui/src/features/epics/EpicPage.tsx` | `useProjectIssues`; `usePageCommandContext`; `ViewHeader` `actions` with `AddIssuesPicker`, "New issue" and the moved `RowMenu` | +30, -12 |
+
+New files and why: `AddIssuesPicker.tsx` (no picker offers local project issues with multi-select; see "Decided") and its story file (the repo rule: every block has a story). No other new file.
+
+```ts
+// ui/src/commands/overlay-store.ts
+import type { Hue } from "@denrei/kit/components/app/initial-mark"
+export type CreateIssueEpic = { epic_id: string; project_id: string; title: string; hue: Hue }
+export type CreateIssueDefaults = { statusId?: string; parent?: CreateIssueParent; epic?: CreateIssueEpic }
+
+// ui/src/features/issues/CreateIssueDialog.tsx
+export type CreateIssueDialogProps = { /* existing */ epic?: CreateIssueEpic }
+type PresetPillProps = { icon: ReactNode; removeLabel: string; onRemove: () => void; children: ReactNode }
+
+// ui/src/features/epics/AddIssuesPicker.tsx
+const MAX_OFFERED_ISSUES = 20
+const SEARCH_MAX_LENGTH = 100
+export type AddIssuesPickerProps = Pick<PickerBaseProps, "children" | "align"> & {
+    projectKey: string
+    epic_id: string
+    issues: readonly IssueData[]
+    epics: readonly EpicData[]
+    onChange: (issue_id: string, epic_id: string | null) => void
+}
+```
+
+`AddIssuesPicker` behavior, in the order the code runs:
+
+1. `usePickerOpen(undefined, undefined)` holds the open state; `search` and `offered` (`readonly IssueData[]`) are local state.
+2. On open: `offered` = `issues` whose `epic_id` is not `epic_id`, sorted by `number` descending. On close: `search` = "".
+3. `options` (memo on `offered`, `search`, `projectKey`, `epics`): label "`<issueKey> <title>`", kept when it contains `search` (trimmed, case-insensitive), first `MAX_OFFERED_ISSUES`; `meta` is the title of the epic that issue had when the picker opened, in a `max-w-28 truncate` span, or nothing.
+4. `isSelected(issue_id)`: the live `issues` row has `epic_id === epic_id`.
+5. `onSelect(issue_id)`: `onChange(issue_id, isSelected(issue_id) ? <its epic_id in offered> : epic_id)`.
+6. Markup: `PickerPopover` (`className="w-[360px]"`) holding a `div` with `onInput` that sets `search`, holding `PickerList` with `shouldFilter={false}`, `placeholder="Add issues…"`, `maxLength={SEARCH_MAX_LENGTH}` and `emptyText` "No other issues in this project" when `offered` is empty, else "No issues found".
+
+`EpicPage` wiring (`ProjectEpicPage`, before the early returns):
+
+```tsx
+const { issues, updateIssue } = useProjectIssues(workspace, project.project_id)
+const preset = epic && { epic_id: epic.epic_id, project_id: project.project_id, title: epic.title, hue: epic.hue }
+const newIssue = () => openOverlay("createIssue", preset && { epic: preset })
+usePageCommandContext({ issues: { create: newIssue } })
+```
+
+```tsx
+// ViewHeader: title={<Breadcrumb … />}
+actions={
+    <>
+        <AddIssuesPicker
+            projectKey={project.key}
+            epic_id={epic_id}
+            issues={issues}
+            epics={epics}
+            align="end"
+            onChange={(issue_id, next) => updateIssue(issue_id, { epic_id: next }).catch(reportFailure)}
+        >
+            <Button variant="outline">Add issues</Button>
+        </AddIssuesPicker>
+        <Button onClick={newIssue}>
+            <Plus /> <span className="@max-sm/panel:sr-only">New issue</span>
+        </Button>
+        <RowMenu label="Epic actions" getActions={/* unchanged: "Delete epic" */} />
+    </>
+}
+```
+
+### Mockup: epic page header, 1280 px
+
+```text
+┌───────────────────────────────────────────────────────────────────────────────────────────────┐
+│  Mobile app › Epics › Offline sync                         [Add issues]  [+ New issue]   ⋯    │
+├──────────────────────────────────────────────────────────────────────┬────────────────────────┤
+```
+
+### Mockup: epic page header, 375 px
+
+```text
+┌─────────────────────────────────────┐
+│ ☰ Offline sync…  [Add issues] [+] ⋯ │
+├─────────────────────────────────────┤
+```
+
+The breadcrumb truncates first; "New issue" keeps its accessible name.
+
+### Mockup: Add issues picker open
+
+```text
+                         ┌──────────────────────────────────────────┐
+                         │ Add issues…                              │
+                         ├──────────────────────────────────────────┤
+                         │ MOB-31 Retry failed uploads           ✓  │   picked in this session
+                         │ MOB-30 Card form           Payments v2   │   in another epic: picking moves it
+                         │ MOB-28 Sync settings toggle              │
+                         │ MOB-27 Offline banner copy               │
+                         │ …                     (at most 20 rows)  │
+                         └──────────────────────────────────────────┘
+```
+
+No row has a leading icon. No count shows anywhere.
+
+### Mockup: create-issue dialog with the epic preset
+
+```text
+┌ MOB › New issue ───────────────────────────────────────────────────────────┐
+│  Issue title                                                               │
+│  Add description…                                                          │
+│  [● Mobile app] [◌ Backlog] [— Priority] [Task] [(·) Assignee]              │
+│  (● Offline sync  ✕) [labels +]                                            │
+│                                         Create more ◯   [Create issue ⌘↵] │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+`( … ✕)` is the `PresetPill`; `✕` is the "Remove epic" button. Opened from a sub-issue action, the parent pill looks the same with "Remove parent".
+
+### Flows
+
+8. **Add existing issues.**
+   1. On the epic page the member clicks "Add issues" (or tabs to it and presses Enter). `AddIssuesPicker` takes the project's issues that are not in this epic as its rows and opens with the search focused.
+   2. The member types "sync". The rows narrow to the issues whose key or title contains it, at most 20.
+   3. The member picks MOB-28 (click, Enter, or Space when the search is empty). `onChange` calls `updateIssue(MOB-28, { epic_id: E })`. The collection changes at once: the row shows the check, and `ProjectIssues` below lists MOB-28 in its status group. The `PATCH` runs `update_issue`, which writes `issue.changed` `epic_id` and sends `issues` Update plus `epics` Update for E (and for the old epic, if MOB-28 had one). The hub sends E's new state and bar to every tab.
+   4. The member picks MOB-30, which shows "Payments v2". The same `PATCH` moves it: E gains it, Payments v2 loses it, both bars update.
+   5. The member picks MOB-28 again. It gets back the epic it had at step 1 (`null`), and leaves the list below.
+   6. Esc or a click outside closes the picker; focus returns to "Add issues".
+   7. Error: a `PATCH` fails (422: E was deleted in another tab; 404: the issue was deleted). The change rolls back, the check goes away, a toast shows the server message.
+9. **New issue in the epic.**
+   1. The member clicks "New issue" or presses `C` on the epic page. `openOverlay("createIssue", { epic })` opens the dialog on the epic's project with the epic pill.
+   2. The member types a title and presses ⌘↵. `useCreateIssue` sends `POST …/issues` with `epic_id`. `create_issue` checks the epic, inserts the issue with `epic_id`, and records `issues` Insert, `issue.created` and `epics` Update for E.
+   3. The dialog closes (or, with "Create more", clears the title and the description and keeps the epic pill). The new issue shows in the epic page's list at once (the collection upsert); the hub updates E's bar.
+   4. The member may remove the pill ("Remove epic") before creating; the issue is then created with no epic. Changing the project removes the pill.
+   5. Error: the epic was deleted meanwhile. The API answers 422 on `epic_id`; the dialog stays open and shows "This epic does not belong to the project." in the footer (`errorMessage`, `CreateIssueDialog.tsx:63-66`).
+
+### States (each has a story)
+
+- `AddIssuesPicker`: open with issues (no epic, one in another epic with its title in the trail); a row picked (checked); the project has no other issue ("No other issues in this project"); a search with no match ("No issues found"); 1000 issues (20 rows shown).
+- Create-issue dialog: with an epic preset; the epic removed; the epic kept across "Create more"; a 422 on `epic_id` in the footer.
+- Epic page: the header with both buttons at 1280 and 375; the picker open; a pick that fails (the check reverts, the toast shows); "New issue" opens the dialog with the epic pill.
+
+### Keyboard and accessibility
+
+- Tab order in the header: breadcrumb links, "Add issues", "New issue", "Epic actions". Each is a real `<button>` or link with a visible focus ring.
+- The picker: typing filters; ↑ and ↓ move; Enter picks; Space picks while the search is empty; Esc closes and returns focus to "Add issues" (`PickerPopover` `restoreFocus`). The popover is named by its trigger ("Add issues"). A picked row carries the check with `aria-label="Selected"`.
+- `C` opens the dialog with the epic preset; ⌘↵ creates; "Remove epic" is a labeled button.
+- Below the `sm` panel width "New issue" keeps its name through `sr-only`.
+- No counters: no "Add issues (3)", no count of picked rows, no count on the empty state. The `⋯` menu keeps its one text item, "Delete epic".
+
+### Acceptance criteria
+
+```text
+AC-20 As a member, I want to add several existing issues to an epic from its page, so that I group work
+      without opening each issue.
+      GIVEN epic "Offline sync" with MOB-12 and the project with MOB-27, MOB-28 and MOB-31 in no epic WHEN I
+      click "Add issues", type "sync", pick MOB-28, clear the search and pick MOB-31 THEN the picker stays
+      open, both rows show the check, both issues show in the epic's list below without reload, each issue's
+      activity reads "changed the epic", and a second tab shows the epic's new bar. MOB-12 is not in the picker.
+      Verify by: AddIssuesPicker story with play (onChange called with each id and the epic id); Epic page
+      story with play (MSW PATCH, rows listed); live check in two tabs.
+AC-21 As a member, I want to move an issue from another epic, so that I can regroup work in one place.
+      GIVEN MOB-30 in "Payments v2" WHEN I open "Add issues" THEN its row shows "Payments v2" in the trail;
+      WHEN I pick it THEN it is in "Offline sync", and both epics' bars change in a second tab.
+      Verify by: AddIssuesPicker story (trail text, onChange); no new server code (the issue PATCH sends
+      `epic_changes(old, new)`, `epics.rs:333-345`); live check in two tabs.
+AC-22 As a member, I want to undo a pick while the picker is open, so that a misclick costs nothing.
+      GIVEN I picked MOB-28 (no epic before) and MOB-30 (Payments v2 before) WHEN I pick each again THEN
+      MOB-28 has no epic and MOB-30 is back in "Payments v2"; neither row leaves the picker.
+      Verify by: AddIssuesPicker story with play (onChange called with null, then with the Payments v2 id).
+AC-23 Error and empty states of the picker.
+      GIVEN every project issue is in the epic WHEN I open "Add issues" THEN "No other issues in this
+      project". GIVEN the search "zzz" THEN "No issues found". GIVEN the PATCH answers 422 WHEN I pick MOB-28
+      THEN the check goes away, MOB-28 is not in the epic's list, and a toast shows the message.
+      Verify by: AddIssuesPicker stories; Epic page story with an MSW 422 and play.
+AC-24 As a member, I want "New issue" on an epic page to put the new issue in that epic, so that I do not
+      set it twice.
+      GIVEN the "Offline sync" page WHEN I click "New issue" (or press C) THEN the dialog opens on project
+      MOB with the pill "Offline sync"; WHEN I create "Queue writes" THEN the request carries the epic id,
+      the dialog closes, and the issue shows in the epic's list. GIVEN "Create more" WHEN I create two
+      issues THEN both carry the epic and the pill stays. WHEN I press "Remove epic" THEN the request has no
+      epic id. WHEN I change the project THEN the pill goes away.
+      Verify by: CreateIssueDialog stories WithEpic, EpicRemovable, EpicKeptAcrossCreateMore with play; Epic
+      page story (button opens the dialog with the pill); live check of C.
+AC-25 As an API client, I want to create an issue in an epic in one request, so that the epic tracks it
+      from the start.
+      GIVEN project MOB and its epic E WHEN a member posts an issue with epic_id E THEN 201 with epic_id E,
+      the project list returns it with epic_id E, E's counted_issues is 1, and the sync id moves by one.
+      GIVEN no epic_id THEN epic_id is null and E is unchanged.
+      Verify by: Rust request test in tests/epics_api.rs.
+AC-26 Error: create with a wrong epic stores nothing.
+      GIVEN an epic of project PAY, or a random uuid WHEN a member posts a MOB issue with it THEN 422 on
+      epic_id "This epic does not belong to the project.", no issue is stored, and the sync id does not
+      move. GIVEN the dialog WHEN the API answers that 422 THEN the footer shows the message and the dialog
+      stays open with the title kept.
+      Verify by: Rust request test; CreateIssueDialog story with a rejected onCreate.
+AC-27 The header, the picker and the dialog show every state in "States" at 375 and 1280, light and dark,
+      with no axe violations; every action is reachable by keyboard; no counter shows; the only menu item
+      is text.
+      Verify by: stories, `just verify`, screenshots.
+AC-28 Opening "Add issues" on a project with 1000 issues, and a keystroke in its search, each reach the next
+      frame within 8.3 ms p95; the keystroke re-renders only the picker.
+      Verify by: AddIssuesPicker Perf story (tags ["perf", "!dev"], as EpicPicker.stories.tsx:119).
+```
+
+### Tasks
+
+Estimated size: about 130 lines of app code, 70 of Rust tests and 250 of stories. No task passes 400 changed lines.
+
+6. **Adding issues from the epic page**
+   - 6.1 **Create takes `epic_id`.** `src/actions/issues.rs` (+8, -1: `NewIssue.epic_id`, the `epic_write_changes` call, `epic_id` in `create!`, the change `Vec`), `src/http/mcp.rs` (+1: `epic_id: None`), `tests/epics_api.rs` (+70: AC-25 and AC-26 API cases, beside the AC-9 and AC-11 tests). Depends on: none. Model: sonnet, effort low. Source: "Adding issues from the epic page › API change" and AC-25, AC-26.
+   - 6.2 **Epic preset in the create-issue dialog.** `ui/src/commands/overlay-store.ts` (+3), `ui/src/commands/index.ts` (+1), `ui/src/features/issues/CreateIssueHost.tsx` (+4, -2), `ui/src/features/issues/CreateIssueDialog.tsx` (+22, -12: `epic` prop and state, `PresetPill` for both pills), `ui/src/features/issues/issues-data.ts` (+1), `ui/src/features/issues/CreateIssueDialog.stories.tsx` (+60: `WithEpic`, `EpicRemovable`, `EpicKeptAcrossCreateMore`, `EpicRejected`; the parent stories stay green). Depends on: none (the stories mock `onCreate`; the body field is the contract in "API change"). Model: sonnet, effort medium. Source: "Adding issues from the epic page › UI changes per file", "Decided" (preset entry), AC-24, AC-26 UI case.
+   - 6.3 **`AddIssuesPicker` block.** `ui/src/features/epics/AddIssuesPicker.tsx` (+65, new), `ui/src/features/epics/AddIssuesPicker.stories.tsx` (+130, new, title `Blocks/Epics/Add issues picker`: each picker state in "States" and the Perf story), `ui/src/features/issues/index.ts` (+1: `issueKey`). Depends on: none. Model: sonnet, effort medium. Source: "Adding issues from the epic page › UI changes per file" (`AddIssuesPicker` behavior), the picker mockup, AC-20 to AC-23, AC-27, AC-28.
+   - 6.4 **Epic page wiring.** `ui/src/features/epics/EpicPage.tsx` (+30, -12), `ui/src/features/issues/index.ts` (+1: `useProjectIssues`), `ui/src/features/epics/Epic.page.stories.tsx` (+80: header at 1280 and 375, a pick with an MSW `PATCH`, a pick answered 422, "New issue" opening the dialog with the pill). Screenshots at 375 and 1280, light and dark. Depends on: 6.2, 6.3 (both touch `features/issues/index.ts` before it). Model: sonnet, effort medium. Source: "Adding issues from the epic page › `EpicPage` wiring", header mockups, flows 8 and 9, AC-20, AC-23, AC-24, AC-27.
+   - 6.5 **Live test.** `just deploy-dev`; on https://dev.denrei.dev run flows 8 and 9 in two tabs at 375 and 1280, light and dark, including `C` and the move from another epic. Depends on: 6.1, 6.4. Model: sonnet, effort low. Source: flows 8 and 9, AC-20, AC-21, AC-24.
+   - 6.6 **Docs.** `FEATURES.md:24`: add "adding issues from the epic page" to the Project epics line. Depends on: 6.5. Model: haiku, effort low. Source: "Adding issues from the epic page" (this section's scope).
+
+Follow-up bead dn-j8z: the `onInput` search wiring is now in `IssueRelationsPicker` and `AddIssuesPicker`; a `PickerList` `onSearchChange` prop replaces both (the "second copy" rule; `IssueRelationsPicker.tsx` is not otherwise touched here).
+
+Earlier parts of this plan now point here: "Schema" (`NewIssue`), the two epic page mockups, and "Not building now".
+
+### Not building (struck)
+
+- ~~A bulk endpoint that sets `epic_id` on many issues.~~ Each pick is one `PATCH` on the existing path, sent on a click; a member picks a few issues at a time.
+- ~~Server search for candidates.~~ The project collection is loaded, carries `epic_id`, and is live; the server search spans every project, returns 20 rows and has no `epic_id`.
+- ~~A staged selection with an "Add" button.~~ The user asked that each pick put the issue in the epic.
+- ~~Hiding issues that are in another epic.~~ They show with that epic's title; picking moves them.
+- ~~Extending `IssueRelationsPicker`.~~ See "Decided".
+- ~~A drawn checkbox per row.~~ The kit's check mark, as in `LabelPicker`.
+- ~~An epic picker in the create-issue dialog.~~ The preset pill is remove-only.
+- ~~"+" buttons on the status bands of the epic page's list.~~ The header "New issue" covers it.
+- ~~An `epic` parameter on the MCP `issue_create` tool.~~ MCP epic tools are already a follow-up.
+- ~~A new empty-state text on the epic page.~~ "Set the epic on an issue to add it here." stays true.
+- ~~Sub-issues following their parent into the epic.~~ Already a follow-up.
+- ~~A glossary change.~~ "Add issues" is a plain phrase, not a domain term.
+
+### Open questions (closed)
+
+- ~~Does the picker show issues in another epic?~~ Yes, with that epic's title in the trail; a pick moves them.
+- ~~What does picking a checked row do?~~ It gives the issue back the epic it had when the picker opened.
+- ~~Does a pick close the picker?~~ No; Esc or a click outside closes it.
+- ~~Where do the candidates come from?~~ The project `issues` collection; at most 20 rows, matched on key and title.
+- ~~A new endpoint?~~ No: the issue `PATCH`, and one optional field on create.
+- ~~Does create with an epic write an epic activity row?~~ No; `issue.created` only.
+- ~~Does `C` on the epic page preset the epic?~~ Yes, through `usePageCommandContext`.
+- ~~Can the member drop the preset epic?~~ Yes, "Remove epic"; a project change drops it too.
+- ~~Do closed issues show in the picker?~~ Yes.
+
+### Self-consistency check (2026-12-08)
+
+- `NewIssue.epic_id` (Rust) matches `IssueInput.epic_id` (TS) and the API table row; the submit sends `epic?.epic_id`.
+- `CreateIssueEpic` fields (`epic_id`, `project_id`, `title`, `hue`) each have a reader: the request, the host's default project, the pill text, the pill `HueDot`. `EpicPage` builds it from `EpicData` and `project.project_id`.
+- `AddIssuesPickerProps`: `projectKey` (labels), `epic_id` (`offered`, `isSelected`, `onSelect`), `issues` (`offered`, `isSelected`), `epics` (trail text), `onChange` (`EpicPage` → `updateIssue`), `children` (trigger), `align` (`"end"` from `EpicPage`). `MAX_OFFERED_ISSUES` 20 appears in "Decided", the behavior list, the mockup and "States"; `SEARCH_MAX_LENGTH` matches `IssueRelationsPicker`.
+- Texts: "Add issues", "Add issues…", "No other issues in this project", "No issues found", "Remove epic", "New issue", "This epic does not belong to the project." appear in the mockups, "States" or the ACs where they are used.
+- New exports from `features/issues/index.ts` (`useProjectIssues`, `issueKey`) each have one reader in `features/epics`; `features/issues` still imports nothing from `features/epics`.
+- ACs to tasks: AC-20 to 6.3, 6.4, 6.5; AC-21 to 6.3, 6.5; AC-22 to 6.3; AC-23 to 6.3, 6.4; AC-24 to 6.2, 6.4, 6.5; AC-25 to 6.1; AC-26 to 6.1, 6.2; AC-27 to 6.3, 6.4; AC-28 to 6.3. Task 6.6 has no AC.
+
+### Review record
+
+- 2026-12-08: draft by an opus worker from the user's approved mockup.
+- 2026-12-08: the lead accepted the draft. Changed: the "Schema" line on `NewIssue`, the epic page mockups at 1280 and 375 px and the "Not building now" item now match this section; the "Supersedes" list was dropped; the search-wiring follow-up is bead dn-j8z.
