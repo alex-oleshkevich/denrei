@@ -1,5 +1,5 @@
 use std::fmt::Display;
-use std::io::{self, Write};
+use std::io;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
@@ -15,10 +15,11 @@ use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::mpsc::{self, error::TrySendError};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::{HeaderValue, header};
+use tokio_tungstenite::tungstenite::http::{HeaderValue, Request, Response, header};
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
+use tracing::{error, info, warn};
 
 use crate::options::Options;
 
@@ -32,8 +33,11 @@ const LINE_QUEUE: usize = 64;
 const CLOSE_NORMAL: u16 = 1000;
 const STOP_STATUSES: [u16; 4] = [400, 401, 403, 429];
 const SIGNAL_EXIT_BASE: i32 = 128;
+const REFUSAL_LOG_CHARS: usize = 200;
+const STOP_CLOSE_CODES: [u16; 7] = [4401, 4403, 4409, 4422, 4429, 1003, 1009];
 const RESERVED_LABELS: [&str; 2] = ["os", "arch"];
 
+type Connected = (Socket, Response<Option<Vec<u8>>>);
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 pub struct Timing {
@@ -105,11 +109,12 @@ impl Stop {
     }
 
     async fn recv(&mut self) {
-        tokio::select! {
-            _ = self.interrupt.recv() => {}
-            _ = self.terminate.recv() => {}
-            _ = self.hangup.recv() => {}
-        }
+        let signal = tokio::select! {
+            _ = self.interrupt.recv() => "SIGINT",
+            _ = self.terminate.recv() => "SIGTERM",
+            _ = self.hangup.recv() => "SIGHUP",
+        };
+        info!(signal, "runner stopped");
     }
 }
 
@@ -125,14 +130,14 @@ pub async fn run(options: &Options, token: &str, timing: &Timing) -> i32 {
         .iter()
         .any(|(key, _)| RESERVED_LABELS.contains(&key.as_str()))
     {
-        say("the labels os and arch are set by the runner");
+        error!("the labels os and arch are set by the runner");
         return 2;
     }
 
     let request = match build_request(options, token) {
         Ok(request) => request,
         Err(error) => {
-            say(error);
+            error!(%error, "invalid configuration");
             return 2;
         }
     };
@@ -140,44 +145,76 @@ pub async fn run(options: &Options, token: &str, timing: &Timing) -> i32 {
     let mut stop = match Stop::new() {
         Ok(stop) => stop,
         Err(error) => {
-            say(format!("cannot listen for signals: {error}"));
+            error!(%error, "cannot listen for signals");
             return 2;
         }
     };
 
+    connect_loop(options, &request, timing, &mut stop).await
+}
+
+async fn connect_loop(options: &Options, request: &Request<()>, timing: &Timing, stop: &mut Stop) -> i32 {
     let mut backoff = Backoff::new();
     loop {
         let mut uptime = Duration::ZERO;
 
-        match connect_async(request.clone()).await {
+        let Some(connected) = connect(options, request, stop).await else {
+            return 0;
+        };
+
+        match connected {
             Ok((socket, _)) => {
-                say(format!("connected to {}", options.url.host_str().unwrap_or_default()));
+                info!("connected");
                 let connected_at = Instant::now();
-                match session(socket, options, timing, &mut stop).await {
+                match session(socket, options, timing, stop).await {
                     End::Exit(code) => return code,
                     End::Reconnect => uptime = connected_at.elapsed(),
                 }
             }
             Err(Error::Http(response)) if STOP_STATUSES.contains(&response.status().as_u16()) => {
-                let body = response.body().as_deref().unwrap_or_default();
-                say(format!(
-                    "host refused: {} {}",
-                    response.status(),
-                    String::from_utf8_lossy(body)
-                ));
+                log_refusal(&response);
                 return 1;
             }
-            Err(error) => say(format!("cannot connect to {}: {error}", request.uri())),
+            Err(error) => warn!(error = %format_args!("{error:#}"), "connect failed"),
         }
 
-        tokio::select! {
-            () = sleep(backoff.next_delay(uptime)) => {}
-            () = stop.recv() => return 0,
+        if !wait_to_reconnect(backoff.next_delay(uptime), stop).await {
+            return 0;
         }
     }
 }
 
-fn build_request(options: &Options, token: &str) -> Result<tokio_tungstenite::tungstenite::http::Request<()>, String> {
+async fn wait_to_reconnect(delay: Duration, stop: &mut Stop) -> bool {
+    warn!(delay_ms = delay.as_millis() as u64, "reconnecting");
+
+    tokio::select! {
+        () = sleep(delay) => true,
+        () = stop.recv() => false,
+    }
+}
+
+async fn connect(options: &Options, request: &Request<()>, stop: &mut Stop) -> Option<Result<Connected, Error>> {
+    info!(
+        url = %options.url.origin().ascii_serialization(),
+        agent = %options.agent,
+        name = %options.name,
+        "connecting"
+    );
+
+    tokio::select! {
+        connected = connect_async(request.clone()) => Some(connected),
+        () = stop.recv() => None,
+    }
+}
+
+fn log_refusal(response: &Response<Option<Vec<u8>>>) {
+    let body = response.body().as_deref().unwrap_or_default();
+    let body: String = String::from_utf8_lossy(body).chars().take(REFUSAL_LOG_CHARS).collect();
+
+    error!(status = response.status().as_u16(), body = ?body, "host refused the connection");
+}
+
+fn build_request(options: &Options, token: &str) -> Result<Request<()>, String> {
     let mut url = options.url.clone();
     let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
     url.set_scheme(scheme)
@@ -217,11 +254,7 @@ pub fn hello(options: &Options) -> String {
 async fn session(mut socket: Socket, options: &Options, timing: &Timing, stop: &mut Stop) -> End {
     let mut agent = match spawn(&options.agent_command) {
         Ok(agent) => agent,
-        Err(error) => {
-            say(format!("cannot start the agent: {error}"));
-            close(&mut socket, "runner stopped", timing).await;
-            return End::Exit(1);
-        }
+        Err(error) => return abort(&mut socket, &format!("cannot start the agent: {error}"), timing).await,
     };
 
     let mut last_seen = Instant::now();
@@ -232,36 +265,46 @@ async fn session(mut socket: Socket, options: &Options, timing: &Timing, stop: &
                 match frame {
                     Some(Ok(Message::Text(text))) => {
                         if let Err(TrySendError::Full(_)) = agent.input.try_send(text.to_string()) {
-                            say("the agent does not read its input");
-                            close(&mut socket, "runner stopped", timing).await;
-                            return End::Exit(1);
+                            return abort(&mut socket, "the agent does not read its input", timing).await;
                         }
                     }
                     Some(Ok(Message::Close(frame))) => return host_closed(frame),
                     Some(Ok(_)) => {}
-                    Some(Err(_)) | None => return End::Reconnect,
+                    Some(Err(error)) => return connection_failed(&error),
+                    None => return connection_failed(&"host dropped the connection"),
                 }
             }
             Some(output) = agent.lines.recv() => match output {
                 AgentOutput::Line(line) => {
-                    if socket.send(Message::text(line)).await.is_err() {
-                        return End::Reconnect;
+                    if let Err(error) = socket.send(Message::text(line)).await {
+                        return connection_failed(&error);
                     }
                 }
                 AgentOutput::TooLong => {
-                    say("the agent wrote a line that is too long");
-                    close(&mut socket, "runner stopped", timing).await;
-                    return End::Exit(1);
+                    return abort(&mut socket, "the agent wrote a line that is too long", timing).await;
                 }
             },
             status = agent.child.wait() => return agent_exited(&mut socket, &mut agent.lines, status, timing).await,
-            () = sleep_until(last_seen + timing.ping_timeout) => return End::Reconnect,
+            () = sleep_until(last_seen + timing.ping_timeout) => return connection_failed(&"host went silent"),
             () = stop.recv() => {
                 close(&mut socket, "runner stopped", timing).await;
                 return End::Exit(0);
             }
         }
     }
+}
+
+async fn abort(socket: &mut Socket, reason: &str, timing: &Timing) -> End {
+    error!(reason, "session aborted");
+    close(socket, "runner stopped", timing).await;
+
+    End::Exit(1)
+}
+
+fn connection_failed(error: &impl Display) -> End {
+    warn!(error = %format_args!("{error:#}"), "connection lost");
+
+    End::Reconnect
 }
 
 fn spawn(command: &[String]) -> io::Result<Agent> {
@@ -280,6 +323,8 @@ fn spawn(command: &[String]) -> io::Result<Agent> {
 
     let (sender, lines) = mpsc::channel(LINE_QUEUE);
     tokio::spawn(read_lines(stdout, sender));
+
+    info!(pid = child.id(), program, "agent started");
 
     let (input, queued) = mpsc::channel(LINE_QUEUE);
     tokio::spawn(write_lines(stdin, queued));
@@ -332,16 +377,18 @@ async fn write_lines(mut stdin: ChildStdin, mut queued: mpsc::Receiver<String>) 
 
 fn host_closed(frame: Option<CloseFrame>) -> End {
     let Some(frame) = frame else {
-        return End::Reconnect;
+        return connection_failed(&"host closed the connection without a code");
     };
 
     let code = u16::from(frame.code);
-    match code {
-        4401 => say("the API key is revoked or expired: create a new API key"),
-        4403 => say("agent removed"),
-        4409 | 4422 | 4429 | 1003 | 1009 => say(format!("host closed the connection ({code}): {}", frame.reason)),
-        _ => return End::Reconnect,
+    let reason = frame.reason.as_str();
+    if !STOP_CLOSE_CODES.contains(&code) {
+        warn!(code, ?reason, "host closed the connection");
+        return End::Reconnect;
     }
+
+    let hint = if code == 4401 { "create a new API key" } else { "" };
+    error!(code, ?reason, hint, "host closed the connection");
 
     End::Exit(1)
 }
@@ -353,12 +400,21 @@ async fn agent_exited(
     timing: &Timing,
 ) -> End {
     let (reason, code) = match status.map(|status| (status.code(), status.signal())) {
-        Ok((Some(code), _)) => (format!("agent exited (code {code})"), code),
-        Ok((None, signal)) => (
-            "agent killed by signal".to_string(),
-            SIGNAL_EXIT_BASE + signal.unwrap_or(0),
-        ),
-        Err(_) => ("agent status unavailable".to_string(), 1),
+        Ok((Some(code), _)) => {
+            info!(exit_code = code, "agent exited");
+            (format!("agent exited (code {code})"), code)
+        }
+        Ok((None, signal)) => {
+            warn!(signal, "agent killed by signal");
+            (
+                "agent killed by signal".to_string(),
+                SIGNAL_EXIT_BASE + signal.unwrap_or(0),
+            )
+        }
+        Err(error) => {
+            error!(%error, "agent status unavailable");
+            ("agent status unavailable".to_string(), 1)
+        }
     };
 
     let _ = timeout(timing.close_wait, async {
@@ -386,10 +442,6 @@ async fn close(socket: &mut Socket, reason: &str, timing: &Timing) {
         })
         .await;
     }
-}
-
-fn say(message: impl Display) {
-    let _ = writeln!(io::stderr(), "{message}");
 }
 
 #[cfg(test)]
