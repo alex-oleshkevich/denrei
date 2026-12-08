@@ -2,15 +2,15 @@ import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
-import { Chip, Pill } from "@denrei/kit/components/app/pills"
+import { Chip, HueDot, Pill } from "@denrei/kit/components/app/pills"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Kbd } from "@denrei/kit/components/ui/kbd"
 import { Textarea } from "@denrei/kit/components/ui/textarea"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { formatForDisplay } from "@tanstack/react-hotkeys"
 import { CornerLeftUp, X } from "lucide-react"
-import { type KeyboardEvent, useCallback, useMemo, useRef, useState } from "react"
-import type { CreateIssueParent } from "@/commands"
+import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
+import type { CreateIssueEpic, CreateIssueParent } from "@/commands"
 import type { ProjectData } from "@/features/projects"
 import { ApiError } from "@/lib/api"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
@@ -42,6 +42,7 @@ export type CreateIssueDialogProps = {
     labels: readonly WorkspaceLabel[]
     defaultStatusId?: string
     parent?: CreateIssueParent
+    epic?: CreateIssueEpic
     onCreate: (input: IssueInput) => Promise<IssueData>
     onOpenIssue: (key: string) => void
 }
@@ -80,6 +81,7 @@ function CreateIssueForm({
     labels,
     defaultStatusId,
     parent: initialParent,
+    epic: initialEpic,
     onCreate,
     onOpenIssue,
 }: Omit<CreateIssueDialogProps, "open">) {
@@ -88,6 +90,7 @@ function CreateIssueForm({
     const [draft, setDraft] = useState<Draft>(() => ({ ...EMPTY_DRAFT, status_id: defaultStatusId }))
     const [hasTitle, setHasTitle] = useState(false)
     const [parent, setParent] = useState(initialParent)
+    const [epic, setEpic] = useState(initialEpic)
     const [createMore, setCreateMore] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [error, setError] = useState<string>()
@@ -120,6 +123,7 @@ function CreateIssueForm({
                 assignee_id: draft.assignee_id,
                 label_ids: pickedLabels.map((label) => label.label_id),
                 parent_id: parent?.issue_id,
+                epic_id: epic?.epic_id,
             })
             const key = issueKey(project, issue)
             const isMissingLabels = issue.label_ids.length < pickedLabels.length
@@ -217,6 +221,7 @@ function CreateIssueForm({
                         onChange={(next) => {
                             onProjectChange(next)
                             setParent(undefined)
+                            setEpic(undefined)
                             change({ status_id: undefined })
                         }}
                     >
@@ -259,17 +264,22 @@ function CreateIssueForm({
                         }}
                     />
                     {parent && (
-                        <Pill icon={<CornerLeftUp />} className="h-control rounded-lg bg-panel text-ui">
+                        <PresetPill
+                            icon={<CornerLeftUp />}
+                            removeLabel="Remove parent"
+                            onRemove={() => setParent(undefined)}
+                        >
                             <span className="tabular">{parent.key}</span>
-                            <button
-                                type="button"
-                                aria-label="Remove parent"
-                                onClick={() => setParent(undefined)}
-                                className="grid size-4 place-items-center rounded text-fg-tertiary hover:text-fg-primary"
-                            >
-                                <X />
-                            </button>
-                        </Pill>
+                        </PresetPill>
+                    )}
+                    {epic && (
+                        <PresetPill
+                            icon={<HueDot hue={epic.hue} />}
+                            removeLabel="Remove epic"
+                            onRemove={() => setEpic(undefined)}
+                        >
+                            <span className="max-w-40 truncate">{epic.title}</span>
+                        </PresetPill>
                     )}
                     <LabelsChip
                         workspace={workspace}
@@ -282,5 +292,23 @@ function CreateIssueForm({
                 </div>
             </div>
         </DialogShell>
+    )
+}
+
+type PresetPillProps = { icon: ReactNode; removeLabel: string; onRemove: () => void; children: ReactNode }
+
+function PresetPill({ icon, removeLabel, onRemove, children }: PresetPillProps) {
+    return (
+        <Pill icon={icon} className="h-control rounded-lg bg-panel text-ui">
+            {children}
+            <button
+                type="button"
+                aria-label={removeLabel}
+                onClick={onRemove}
+                className="grid size-4 place-items-center rounded text-fg-tertiary hover:text-fg-primary"
+            >
+                <X />
+            </button>
+        </Pill>
     )
 }

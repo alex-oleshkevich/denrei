@@ -1,6 +1,13 @@
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
-import { sampleIssues, sampleLabels, sampleMembers, sampleProjects, sampleStatuses } from "@/test/sample-data"
+import {
+    sampleEpics,
+    sampleIssues,
+    sampleLabels,
+    sampleMembers,
+    sampleProjects,
+    sampleStatuses,
+} from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { CreateIssueDialog } from "./CreateIssueDialog"
 
@@ -193,5 +200,75 @@ export const ParentKeptAcrossCreateMore = meta.story({
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
         await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(2))
         await expect(args.onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ parent_id: parent.issue_id }))
+    },
+})
+
+const [offlineSync] = sampleEpics
+const epic = {
+    epic_id: offlineSync?.epic_id ?? "",
+    project_id: sampleProjects[1]?.project_id ?? "",
+    title: offlineSync?.title ?? "",
+    hue: offlineSync?.hue ?? "teal",
+}
+
+export const WithEpic = meta.story({
+    args: { epic },
+    play: async ({ args, userEvent }) => {
+        // AC-24 GIVEN the create dialog opened from an epic THEN the pill shows and the request carries the epic id.
+        await dialog()
+        await waitFor(() => expect(screen.getByText("Offline sync")).toBeVisible())
+        await userEvent.type(screen.getByLabelText("Issue title"), "Queue writes")
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await expect(args.onCreate).toHaveBeenCalledWith(expect.objectContaining({ epic_id: epic.epic_id }))
+    },
+})
+
+export const WithParentAndEpic = meta.story({ args: { parent, epic } })
+
+export const EpicRemovable = meta.story({
+    args: { epic },
+    play: async ({ args, userEvent }) => {
+        // AC-24 WHEN I press "Remove epic" THEN the pill goes and the request has no epic id.
+        await dialog()
+        await userEvent.click(await screen.findByRole("button", { name: "Remove epic" }))
+        await expect(screen.queryByText("Offline sync")).toBeNull()
+        await userEvent.type(screen.getByLabelText("Issue title"), "Queue writes")
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await expect(args.onCreate).toHaveBeenCalledWith(expect.objectContaining({ epic_id: undefined }))
+    },
+})
+
+export const EpicKeptAcrossCreateMore = meta.story({
+    args: { epic },
+    play: async ({ args, userEvent }) => {
+        // AC-24 GIVEN "Create more" WHEN I create two issues THEN both carry the epic and the pill stays.
+        await dialog()
+        await userEvent.click(screen.getByRole("switch", { name: "Create more" }))
+        await userEvent.type(screen.getByLabelText("Issue title"), "First")
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(1))
+        await expect(screen.getByLabelText("Issue title")).toHaveValue("")
+        await waitFor(() => expect(screen.getByText("Offline sync")).toBeVisible())
+        await userEvent.type(screen.getByLabelText("Issue title"), "Second")
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(2))
+        await expect(args.onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ epic_id: epic.epic_id }))
+    },
+})
+
+export const EpicRejected = meta.story({
+    args: {
+        epic,
+        onCreate: fn(async () => {
+            throw new ApiError(422, "Invalid", { epic_id: "This epic does not belong to the project." })
+        }),
+    },
+    play: async ({ args, userEvent }) => {
+        // AC-26 GIVEN the API answers 422 on epic_id THEN the footer shows the message and the dialog stays open.
+        await dialog()
+        await userEvent.type(screen.getByLabelText("Issue title"), "Queue writes")
+        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await expect(await screen.findByRole("alert")).toHaveTextContent("This epic does not belong to the project.")
+        await expect(args.onOpenChange).not.toHaveBeenCalled()
     },
 })

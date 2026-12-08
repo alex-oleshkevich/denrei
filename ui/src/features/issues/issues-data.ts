@@ -49,6 +49,7 @@ export type IssueInput = {
     priority?: number
     assignee_id?: string | null
     parent_id?: string
+    epic_id?: string
     label_ids?: string[]
 }
 
