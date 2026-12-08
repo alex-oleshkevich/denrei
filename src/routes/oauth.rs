@@ -1,7 +1,7 @@
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::oauth;
+use crate::http::handlers::{oauth, runner};
 use crate::http::mcp;
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -11,6 +11,7 @@ const AUTHORIZE_PER_MINUTE: u32 = 60;
 const TOKEN_PER_MINUTE: u32 = 60;
 const DEVICE_AUTHORIZATION_PER_MINUTE: u32 = 10;
 const REVOKE_PER_MINUTE: u32 = 60;
+const RUNNER_WS_PER_MINUTE: u32 = 30;
 const OAUTH_BODY_LIMIT_BYTES: usize = 16 * 1024;
 const MCP_BODY_LIMIT_BYTES: usize = 512 * 1024;
 
@@ -18,6 +19,12 @@ pub fn routes(route: &mut Router) {
     route.get("/.well-known/oauth-authorization-server", oauth::authorization_server);
     route.get("/.well-known/oauth-protected-resource", oauth::protected_resource);
     route.get("/.well-known/oauth-protected-resource/mcp", oauth::protected_resource);
+
+    route
+        .middleware(Throttle::per_minute(RUNNER_WS_PER_MINUTE).bucket("runner-ws"))
+        .group(|route| {
+            route.get("/runner/ws", runner::show);
+        });
 
     route
         .middleware(LimitBody::bytes(MCP_BODY_LIMIT_BYTES))

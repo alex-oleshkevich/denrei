@@ -67,7 +67,7 @@ fn is_in_scope(path: &str, workspace: &Workspace) -> bool {
     path == "/api/me" || path == own || path.starts_with(&format!("{own}/"))
 }
 
-fn unauthorized(is_mcp: bool) -> Response {
+pub fn unauthorized(is_mcp: bool) -> Response {
     let challenge = if is_mcp {
         format!(
             r#"Bearer resource_metadata="{}/.well-known/oauth-protected-resource/mcp""#,

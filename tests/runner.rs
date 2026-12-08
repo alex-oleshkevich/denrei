@@ -1,6 +1,7 @@
 use app::runner::{AcpTraffic, AgentState, RunnerConfig, RunnerHello, RunnerKey, RunnerRegistry};
 use laravel::str::uuid;
 use serde_json::{Value, json};
+use tokio::sync::mpsc;
 
 const URL_SAFE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const SOCKET_CAP: usize = 20;
@@ -119,13 +120,13 @@ fn the_registry_reports_the_state_of_a_runner() {
     registry.start(key.clone());
     assert_eq!(registry.state(&key), AgentState::Starting);
 
-    let generation = registry.register(key.clone());
+    let generation = registry.register(key.clone(), mpsc::channel(1).0);
     assert_eq!(registry.state(&key), AgentState::Idle);
 
     assert!(registry.set_state(&key, generation, AgentState::Asking));
     assert_eq!(registry.state(&key), AgentState::Asking);
 
-    let newer = registry.register(key.clone());
+    let newer = registry.register(key.clone(), mpsc::channel(1).0);
     assert!(!registry.set_state(&key, generation, AgentState::Working));
     assert!(registry.set_state(&key, newer, AgentState::Working));
 }

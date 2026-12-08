@@ -20,6 +20,7 @@ use crate::actions::members::{InvitationView, member_view};
 use crate::actions::projects::{ProjectView, find_project};
 use crate::actions::references::references_view;
 use crate::actions::relations::relations_view;
+use crate::actions::runners::runner_view;
 use crate::models::{Activity, Comment, Workspace, WorkspaceInvitation};
 
 const WORKSPACE_BUFFER: usize = 256;
@@ -231,6 +232,10 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             Some(comment) => Some(serde_json::to_value(comment_view(comment).await?)?),
             None => None,
         },
+        "runners" => runner_view(workspace_id, id)
+            .await?
+            .map(serde_json::to_value)
+            .transpose()?,
         "references" => Some(serde_json::to_value(references_view(workspace_id, id).await?)?),
         "issue_relations" => Some(serde_json::to_value(relations_view(workspace_id, id).await?)?),
         _ => None,

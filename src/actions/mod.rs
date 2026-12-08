@@ -11,4 +11,5 @@ pub mod oauth;
 pub mod projects;
 pub mod references;
 pub mod relations;
+pub mod runners;
 pub mod workspaces;

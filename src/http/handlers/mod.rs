@@ -21,6 +21,7 @@ pub mod password_resets;
 pub mod projects;
 pub mod references;
 pub mod registrations;
+pub mod runner;
 pub mod sessions;
 pub mod spa;
 pub mod uploads;

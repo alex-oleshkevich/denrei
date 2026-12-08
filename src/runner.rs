@@ -9,6 +9,7 @@ use laravel::container::singleton;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::sync::mpsc;
 
 const PING_EVERY: Duration = Duration::from_secs(15);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -17,8 +18,24 @@ const MAX_SOCKETS_PER_CONNECTION: usize = 20;
 const MAX_LABELS: usize = 16;
 const MAX_HELLO_BYTES: usize = 2048;
 const MAX_RESPONSE_ID_BYTES: usize = 128;
+pub const CLOSE_REPLACED: u16 = 4409;
+pub const CLOSE_TOO_MANY: u16 = 4429;
 const MAX_NAME_CHARS: usize = 64;
 const MAX_LABEL_KEY_CHARS: usize = 32;
+
+pub struct Close {
+    pub code: u16,
+    pub reason: String,
+}
+
+impl Close {
+    pub fn new(code: u16, reason: impl Into<String>) -> Self {
+        Self {
+            code,
+            reason: reason.into(),
+        }
+    }
+}
 
 pub struct RunnerConfig {
     pub ping_every: Duration,
@@ -34,6 +51,11 @@ impl Default for RunnerConfig {
             initialize_timeout: INITIALIZE_TIMEOUT,
         }
     }
+}
+
+#[singleton]
+async fn runner_config() -> laravel::Result<RunnerConfig> {
+    Ok(RunnerConfig::default())
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -55,6 +77,7 @@ pub enum AgentState {
 
 struct RunnerHandle {
     generation: u64,
+    close: mpsc::Sender<Close>,
     state: AgentState,
 }
 
@@ -97,18 +120,37 @@ impl RunnerRegistry {
         lock(&self.starting).insert(key);
     }
 
-    pub fn register(&self, key: RunnerKey) -> u64 {
+    pub fn register(&self, key: RunnerKey, close: mpsc::Sender<Close>) -> u64 {
         let generation = self.generations.fetch_add(1, Ordering::Relaxed) + 1;
         lock(&self.starting).remove(&key);
-        lock(&self.active).insert(
-            key,
-            RunnerHandle {
-                generation,
-                state: AgentState::Idle,
-            },
-        );
+        let handle = RunnerHandle {
+            generation,
+            close,
+            state: AgentState::Idle,
+        };
+        if let Some(replaced) = lock(&self.active).insert(key, handle) {
+            let _ = replaced
+                .close
+                .try_send(Close::new(CLOSE_REPLACED, "replaced by a new connection"));
+        }
 
         generation
+    }
+
+    pub fn unregister(&self, key: &RunnerKey, generation: u64) -> bool {
+        let mut active = lock(&self.active);
+        if active.get(key).is_none_or(|handle| handle.generation != generation) {
+            return false;
+        }
+        active.remove(key);
+
+        true
+    }
+
+    pub fn fail_start(&self, key: &RunnerKey) -> bool {
+        lock(&self.starting).remove(key);
+
+        !lock(&self.active).contains_key(key)
     }
 
     pub fn state(&self, key: &RunnerKey) -> AgentState {
@@ -180,7 +222,7 @@ fn method(message: &Value) -> Option<&str> {
     message.get("method")?.as_str()
 }
 
-fn request_id(message: &Value) -> Option<String> {
+pub fn request_id(message: &Value) -> Option<String> {
     match message.get("id")? {
         id @ Value::Number(_) => Some(id.to_string()),
         id @ Value::String(text) if text.len() <= MAX_RESPONSE_ID_BYTES => Some(id.to_string()),
