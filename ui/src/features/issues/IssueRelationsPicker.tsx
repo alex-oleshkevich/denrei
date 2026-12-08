@@ -66,6 +66,7 @@ export const IssueRelationsPicker = memo(function IssueRelationsPicker({
                     placeholder={placeholder}
                     emptyText="No issues found"
                     maxLength={SEARCH_MAX_LENGTH}
+                    shouldFilter={false}
                 />
             </div>
         </PickerPopover>

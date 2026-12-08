@@ -143,6 +143,7 @@ export type PickerListProps = {
     emptyText?: string
     onCreate?: (name: string) => unknown
     maxLength?: number
+    shouldFilter?: boolean
 }
 
 const CREATE_VALUE = "__create__"
@@ -157,6 +158,7 @@ export const PickerList = memo(function PickerList({
     emptyText = "No results",
     onCreate,
     maxLength,
+    shouldFilter,
 }: PickerListProps) {
     const [search, setSearch] = useState("")
     const newName = search.trim()
@@ -203,6 +205,7 @@ export const PickerList = memo(function PickerList({
             tabIndex={searchable ? undefined : -1}
             aria-label={searchable ? undefined : placeholder}
             loop
+            shouldFilter={shouldFilter}
             defaultValue={options.find((option) => isSelected(option.value))?.value}
             onKeyDown={onKeyDown}
             className="rounded-none! bg-transparent p-0 outline-none"
