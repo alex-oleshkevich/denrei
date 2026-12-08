@@ -57,6 +57,11 @@ release: ui-build
 run *args:
     cargo run -- "$@"
 
+[group("server")]
+[doc("Run the agent runner; arguments pass through, e.g. just runner --url https://denrei.dev --agent Builder --name laptop -- <agent command>")]
+runner *args:
+    cargo run --quiet -p denrei-runner -- "$@"
+
 # ---------------------------------------------------------------------------- #
 #                                    VERIFY                                    #
 # ---------------------------------------------------------------------------- #
