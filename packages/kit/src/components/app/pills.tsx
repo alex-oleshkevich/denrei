@@ -101,3 +101,19 @@ export const LabelPills = memo(function LabelPills({ labels, max }: LabelPillsPr
         </span>
     )
 })
+
+export type PillListItem = { key: string; text: string; title: string }
+
+export type PillListProps = { items: readonly PillListItem[]; className?: string }
+
+export const PillList = memo(function PillList({ items, className }: PillListProps) {
+    return (
+        <span className={cn("flex flex-wrap gap-1.5", className)}>
+            {items.map((item) => (
+                <Pill key={item.key} title={item.title} className="min-w-0 max-w-full">
+                    <span className="truncate">{item.text}</span>
+                </Pill>
+            ))}
+        </span>
+    )
+})

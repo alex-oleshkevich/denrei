@@ -80,6 +80,28 @@ export const LongContent = meta.story({
     },
 })
 
+const tallRows = Array.from({ length: 60 }, (_, index) => `Row ${index + 1}`)
+
+export const TallContent = meta.story({
+    render: () => (
+        <DialogShell open onOpenChange={fn()} title="Long list" primary={{ label: "Save" }}>
+            {tallRows.map((row) => (
+                <p key={row} className="text-fg-secondary text-ui">
+                    {row}
+                </p>
+            ))}
+        </DialogShell>
+    ),
+    play: async () => {
+        const dialog = await screen.findByRole("dialog")
+        await expect(dialog.getBoundingClientRect().height).toBeLessThanOrEqual(window.innerHeight * 0.76 + 1)
+        await waitFor(() => expect(within(dialog).getByRole("button", { name: "Save" })).toBeVisible())
+        await expect(within(dialog).getByText("Row 60").parentElement?.scrollHeight).toBeGreaterThan(
+            within(dialog).getByText("Row 60").parentElement?.clientHeight ?? 0,
+        )
+    },
+})
+
 export const DisableMember = meta.story({
     play: async () => {
         const dialog = await screen.findByRole("dialog")

@@ -2,7 +2,7 @@ import { Ban, CircleCheck, Rocket, ShieldCheck } from "lucide-react"
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { HUES } from "./initial-mark"
-import { Chip, HueDot, type LabelData, LabelPill, LabelPills, Pill } from "./pills"
+import { Chip, HueDot, type LabelData, LabelPill, LabelPills, Pill, PillList } from "./pills"
 
 /** Metadata chip. Roles: Owner brand, the rest neutral. Statuses: Invited brand dot; Active and Disabled neutral with an icon. */
 const meta = preview.meta({
@@ -189,5 +189,44 @@ export const LabelInsideChip = meta.story({
     ),
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("button", { name: "Bug Frontend" })).toBeVisible()
+    },
+})
+
+const pillListItems = ["bug", "frontend", "needs-design-review", "performance"].map((text) => ({
+    key: text,
+    text,
+    title: text,
+}))
+
+export const List = meta.story({
+    render: () => (
+        <div className="max-w-xs">
+            <PillList items={pillListItems} />
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        for (const item of pillListItems) await expect(canvas.getByText(item.text)).toBeVisible()
+    },
+})
+
+export const ListDark = meta.story({ ...List.input, globals: { theme: "dark" } })
+
+const longPillText = `model-${"x".repeat(100)}`
+const longPillItems = [0, 1, 2].map((index) => ({
+    key: `${index}`,
+    text: `${longPillText}-${index}`,
+    title: `${longPillText}-${index}`,
+}))
+
+export const ListLongContent = meta.story({
+    render: () => (
+        <div className="w-80 max-w-full">
+            <PillList items={longPillItems} />
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        const first = canvas.getByText(`${longPillText}-0`)
+        await expect(first.scrollWidth).toBeGreaterThan(first.clientWidth)
+        await expect(first.parentElement).toHaveAttribute("title", `${longPillText}-0`)
     },
 })

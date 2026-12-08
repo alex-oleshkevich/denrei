@@ -1,5 +1,5 @@
 import { Person } from "@denrei/kit/components/app/people"
-import { Pill } from "@denrei/kit/components/app/pills"
+import { PillList } from "@denrei/kit/components/app/pills"
 import { PresenceLabel } from "@denrei/kit/components/app/presence"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { SettingsRow } from "@denrei/kit/components/app/settings/layout"
@@ -51,13 +51,7 @@ export const RunnerRow = memo(function RunnerRow({ runner, canDelete, onDelete }
                 (labelTexts.length > 0 || (state === "disconnected" && status_reason)) && (
                     <>
                         {labelTexts.length > 0 && (
-                            <span className="flex flex-wrap gap-1.5">
-                                {labelTexts.map((text) => (
-                                    <Pill key={text} title={text} className="min-w-0 max-w-full">
-                                        <span className="truncate">{text}</span>
-                                    </Pill>
-                                ))}
-                            </span>
+                            <PillList items={labelTexts.map((text) => ({ key: text, text, title: text }))} />
                         )}
                         {state === "disconnected" && status_reason && (
                             <span className="mt-1.5 block text-meta">{status_reason}</span>

@@ -75,7 +75,11 @@ export const DialogShell = memo(function DialogShell({
                     <span className="sr-only">Close</span>
                 </DialogClose>
             </header>
-            <div className="flex min-h-0 flex-col gap-4 p-5 pt-2">
+            <div
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling body needs keyboard access
+                tabIndex={0}
+                className="flex min-h-0 flex-col gap-4 overflow-y-auto p-5 pt-2 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
+            >
                 {description && (
                     <DialogDescription className="text-fg-tertiary text-ui">{description}</DialogDescription>
                 )}
@@ -137,16 +141,16 @@ export const DialogShell = memo(function DialogShell({
                 initialFocus={initialFocus}
                 style={{ maxWidth: `min(${width}px, calc(100% - 2rem))` }}
                 className={cn(
-                    "top-[12%] w-full translate-y-0 gap-0 p-0 text-fg-secondary text-ui shadow-high ring-line-primary sm:max-w-none",
+                    "top-[12%] flex max-h-[76dvh] w-full translate-y-0 flex-col gap-0 p-0 text-fg-secondary text-ui shadow-high ring-line-primary sm:max-w-none",
                     className,
                 )}
             >
                 {onSubmit ? (
-                    <form onSubmit={submit} className="flex flex-col">
+                    <form onSubmit={submit} className="flex min-h-0 flex-col">
                         {inner}
                     </form>
                 ) : (
-                    <div className="flex flex-col">{inner}</div>
+                    <div className="flex min-h-0 flex-col">{inner}</div>
                 )}
             </DialogContent>
         </Dialog>
