@@ -1,6 +1,6 @@
 use app::models::{
-    Activity, Connection, Hue, Issue, IssueRelation, IssueType, Label, OauthClient, Project, RelationKind, Status,
-    StatusCategory, User, UserKind, Workspace, WorkspaceMember,
+    Activity, Connection, Hue, Issue, IssueRelation, IssueType, Label, OauthClient, Project, RelationKind, Runner,
+    Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -477,4 +477,139 @@ async fn an_oauth_client_has_at_most_five_redirect_uris(_app: Application) {
 
     assert_eq!(stored.redirect_uris.0, vec![uri]);
     assert!(too_many.is_err());
+}
+
+async fn an_agent_member(workspace: &Workspace, email: &str) -> User {
+    let agent = create!(User {
+        name: "Bot",
+        email,
+        kind: UserKind::Agent
+    })
+    .await
+    .expect("an agent");
+    create!(WorkspaceMember {
+        workspace_id: workspace.id,
+        user_id: agent.id,
+        role: "member"
+    })
+    .await
+    .expect("a membership");
+    agent
+}
+
+async fn a_runner(workspace: &Workspace, agent: &User, name: &str, status: &str) -> laravel::Result<Runner> {
+    create!(Runner {
+        workspace_id: workspace.id,
+        user_id: agent.id,
+        name,
+        status,
+        status_changed_at: laravel::time::Timestamp::now()
+    })
+    .await
+}
+
+// A runner has a name of 1 to 64 characters and belongs to one member.
+// GIVEN an agent member
+// WHEN a runner is inserted with an empty name, a 65-character name, or a user who is no member
+// THEN each insert fails, and a valid runner is saved with empty labels
+#[laravel::test]
+async fn a_runner_needs_a_valid_name_and_a_membership(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let agent = an_agent_member(&workspace, "bot@example.com").await;
+    let stranger = a_user("ada@example.com").await;
+
+    assert!(a_runner(&workspace, &agent, "", "online").await.is_err());
+    assert!(a_runner(&workspace, &agent, &"a".repeat(65), "online").await.is_err());
+    assert!(a_runner(&workspace, &stranger, "laptop", "online").await.is_err());
+    let runner = a_runner(&workspace, &agent, "laptop", "online")
+        .await
+        .expect("a runner");
+
+    assert_eq!(runner.labels, serde_json::json!({}));
+}
+
+// A runner is online or disconnected, and only a disconnected one has a reason.
+// GIVEN an agent member
+// WHEN runners are inserted with status `busy`, online with a reason, and disconnected with a 124-character reason
+// THEN each insert fails, and disconnected with a 123-character reason is saved
+#[laravel::test]
+async fn a_runner_status_and_reason_follow_the_rules(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let agent = an_agent_member(&workspace, "bot@example.com").await;
+    let (workspace_id, user_id) = (workspace.id, agent.id);
+    let insert = |name: &'static str, status: &'static str, reason: String| async move {
+        db::query!(
+            "INSERT INTO runners (id, workspace_id, user_id, name, status, status_reason, status_changed_at) \
+             VALUES (gen_random_uuid(), {workspace_id}, {user_id}, {name}, {status}, {reason}, now())"
+        )
+        .statement()
+        .await
+    };
+
+    assert!(a_runner(&workspace, &agent, "a", "busy").await.is_err());
+    assert!(insert("b", "online", "why".into()).await.is_err());
+    assert!(insert("c", "disconnected", "x".repeat(124)).await.is_err());
+    assert!(insert("d", "disconnected", "x".repeat(123)).await.is_ok());
+}
+
+// Labels and agent info are JSON objects.
+// GIVEN an agent member and a runner
+// WHEN labels or agent_info are set to a JSON array
+// THEN the update fails
+#[laravel::test]
+async fn runner_labels_and_agent_info_are_objects(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let agent = an_agent_member(&workspace, "bot@example.com").await;
+    let runner = a_runner(&workspace, &agent, "laptop", "online")
+        .await
+        .expect("a runner");
+    let runner_id = runner.id;
+
+    let labels = db::query!("UPDATE runners SET labels = '[]'::jsonb WHERE id = {runner_id}")
+        .statement()
+        .await;
+    let info = db::query!("UPDATE runners SET agent_info = '[]'::jsonb WHERE id = {runner_id}")
+        .statement()
+        .await;
+
+    assert!(labels.is_err());
+    assert!(info.is_err());
+}
+
+// A runner name is unique per agent.
+// GIVEN a runner named laptop for an agent
+// WHEN the same agent gets a second runner named laptop
+// THEN the insert fails, while another agent may use the name
+#[laravel::test]
+async fn a_runner_name_is_unique_per_agent(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let agent = an_agent_member(&workspace, "bot@example.com").await;
+    let other = an_agent_member(&workspace, "bot2@example.com").await;
+    a_runner(&workspace, &agent, "laptop", "online")
+        .await
+        .expect("a runner");
+
+    assert!(a_runner(&workspace, &agent, "laptop", "online").await.is_err());
+    assert!(a_runner(&workspace, &other, "laptop", "online").await.is_ok());
+}
+
+// A runner goes with its membership.
+// GIVEN a runner
+// WHEN its membership row is deleted
+// THEN the runner is gone
+#[laravel::test]
+async fn deleting_a_membership_cascades_its_runners(app: Application) {
+    let workspace = a_workspace("acme").await;
+    let agent = an_agent_member(&workspace, "bot@example.com").await;
+    a_runner(&workspace, &agent, "laptop", "online")
+        .await
+        .expect("a runner");
+    let (workspace_id, user_id) = (workspace.id, agent.id);
+
+    db::query!("DELETE FROM workspace_members WHERE workspace_id = {workspace_id} AND user_id = {user_id}")
+        .statement()
+        .await
+        .expect("the membership is deleted");
+
+    app.assert_database_empty("runners").await;
 }

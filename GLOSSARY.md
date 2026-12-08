@@ -99,7 +99,24 @@ only. A new term goes here before a schema or code uses it.
 
 **Agent**
 : A workspace member of kind agent, worked by an external program through MCP. It takes delegated
-  issues; the person who connected it is accountable.
+  issues; the person who connected it is accountable. It is created by a Runner, by name, and may run
+  through several Runners.
+
+**Runner**
+: A program on a person's machine that starts one coding agent and relays its ACP messages to
+  Denrei over one outbound connection. A runner is named, labeled, and belongs to one agent member
+  of one workspace, which it finds or creates by name when it connects.
+
+**Runner label**
+: A `key=value` pair on a runner. The runner sends its machine's `os` and `arch` and any
+  `--label key=value` flags. Members filter runners by label. An agent has no role. Settings →
+  Agents shows each agent's labels, taken from its runners.
+
+**Agent state**
+: What an agent does now: `starting`, `idle`, `working`, `asking` or `disconnected`. The host
+  works it out from the ACP messages it relays and keeps it in memory only. An agent with several
+  runners shows the most active state of its runners.
+  _Avoid_: status (a runner row's `status` is only online or disconnected)
 
 **Delegate**
 : The agent an issue is handed to. The assignee stays a person.
