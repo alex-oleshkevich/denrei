@@ -1,0 +1,293 @@
+mod epics;
+mod facts;
+mod issues;
+mod relations;
+
+use std::sync::{Arc, OnceLock};
+
+use axum::body::Body;
+use axum::http::request::Parts;
+use laravel::context::Context;
+use laravel::http::{Request, Response, StatusCode};
+use laravel::str::Uuid;
+use laravel::validation::{InvalidInput, Sometimes};
+use rmcp::handler::server::common::{AsRequestContext, FromContextPart};
+use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::tool::{IntoCallToolResult, ToolCallContext};
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ListToolsResult, PaginatedRequestParams,
+    ServerCapabilities, ServerConfig,
+};
+use rmcp::service::RequestContext;
+use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
+use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
+use rmcp::{ErrorData, RoleServer, ServerHandler};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::actions::issues::{PRIORITY_NAMES, find_issue_by_key, project_statuses};
+use crate::actions::labels::{ensure_label_cap, usable_labels};
+use crate::actions::oauth::app_url;
+use crate::actions::projects::find_project_by_key;
+use crate::http::middleware::authority;
+use crate::http::principal::Principal;
+use crate::models::{Issue, IssueType, Label, Project, Status};
+
+const CLEAR: &str = "none";
+const CALLER: &str = "me";
+const READ_ONLY_MESSAGE: &str = "This key is read-only.";
+
+static SERVICE: OnceLock<StreamableHttpService<Denrei, NeverSessionManager>> = OnceLock::new();
+
+pub async fn serve(request: Request) -> Response {
+    let service = SERVICE.get_or_init(|| {
+        let app_url = app_url();
+        let config = StreamableHttpServerConfig::default()
+            .with_legacy_session_mode(false)
+            .with_json_response(true)
+            .with_allowed_hosts([authority(&app_url)])
+            .with_allowed_origins([app_url.as_str()]);
+
+        StreamableHttpService::new(Denrei::new, Arc::new(NeverSessionManager::default()), config)
+    });
+
+    Response::from_http(service.handle(request.into_http()).await.map(Body::new))
+}
+
+struct ToolError(String);
+
+impl From<laravel::Error> for ToolError {
+    fn from(error: laravel::Error) -> Self {
+        if let Some(invalid) = error.downcast_ref::<InvalidInput>() {
+            let messages: Vec<String> = invalid
+                .errors()
+                .iter()
+                .map(|(field, messages)| format!("{field}: {}", messages.join(" ")))
+                .collect();
+
+            return Self(messages.join("; "));
+        }
+
+        match error.status() {
+            StatusCode::NOT_FOUND => Self("Not found.".to_owned()),
+            StatusCode::FORBIDDEN => Self("Forbidden.".to_owned()),
+            _ => {
+                tracing::error!(%error, "mcp tool failed");
+
+                Self("Something went wrong.".to_owned())
+            }
+        }
+    }
+}
+
+impl From<laravel::validation::ValidationError> for ToolError {
+    fn from(error: laravel::validation::ValidationError) -> Self {
+        laravel::Error::from(error).into()
+    }
+}
+
+impl IntoCallToolResult for ToolError {
+    fn into_call_tool_result(self) -> Result<CallToolResponse, ErrorData> {
+        Ok(CallToolResult::error(vec![ContentBlock::text(self.0)]).into())
+    }
+}
+
+type ToolResult = Result<CallToolResult, ToolError>;
+
+fn reply(value: Value) -> ToolResult {
+    Ok(CallToolResult::structured(value))
+}
+
+fn invalid(message: impl Into<String>) -> ToolError {
+    ToolError(message.into())
+}
+
+fn not_found() -> ToolError {
+    invalid("Not found.")
+}
+
+fn principal(context: &RequestContext<RoleServer>) -> Result<Principal, ErrorData> {
+    context
+        .extensions
+        .get::<Parts>()
+        .and_then(|parts| parts.extensions.get::<Principal>())
+        .cloned()
+        .ok_or_else(|| ErrorData::internal_error("missing principal", None))
+}
+
+struct Caller {
+    user_id: Uuid,
+    workspace_id: Uuid,
+}
+
+impl<C: AsRequestContext> FromContextPart<C> for Caller {
+    fn from_context_part(context: &mut C) -> Result<Self, ErrorData> {
+        let principal = principal(context.as_request_context())?;
+
+        Ok(Self {
+            user_id: principal.user.id,
+            workspace_id: principal.connection.workspace_id,
+        })
+    }
+}
+
+fn parse_id(field: &str, text: &str) -> Result<Uuid, ToolError> {
+    text.parse().map_err(|_| invalid(format!("{field} must be an id.")))
+}
+
+fn parse_optional_id(field: &str, text: Option<&str>) -> Result<Option<Uuid>, ToolError> {
+    text.map(|text| parse_id(field, text)).transpose()
+}
+
+fn present<T>(value: Option<T>) -> Sometimes<T> {
+    value.map_or(Sometimes::Missing, Sometimes::Present)
+}
+
+fn clearable<T>(
+    text: Option<&str>,
+    parse: impl FnOnce(&str) -> Result<T, ToolError>,
+) -> Result<Option<Option<T>>, ToolError> {
+    match text {
+        None => Ok(None),
+        Some(CLEAR) => Ok(Some(None)),
+        Some(text) => Ok(Some(Some(parse(text)?))),
+    }
+}
+
+fn parse_member(caller: &Caller, field: &str, text: Option<&str>) -> Result<Option<Option<Uuid>>, ToolError> {
+    clearable(text, |text| match text {
+        CALLER => Ok(caller.user_id),
+        _ => parse_id(field, text),
+    })
+}
+
+fn parse_enum<T: DeserializeOwned>(text: &str, message: &str) -> Result<T, ToolError> {
+    serde_json::from_value(json!(text)).map_err(|_| invalid(message))
+}
+
+fn parse_priority(text: &str) -> Result<i16, ToolError> {
+    PRIORITY_NAMES
+        .iter()
+        .position(|name| name.eq_ignore_ascii_case(text))
+        .map(|index| index as i16)
+        .ok_or_else(|| invalid("priority must be urgent, high, medium, low or none."))
+}
+
+fn parse_type(text: &str) -> Result<IssueType, ToolError> {
+    parse_enum(text, "type must be bug or task.")
+}
+
+fn pick<'a, T>(items: &'a [T], name: &str, kind: &str, name_of: impl Fn(&T) -> &str) -> Result<&'a T, ToolError> {
+    items
+        .iter()
+        .find(|item| name_of(item).eq_ignore_ascii_case(name))
+        .ok_or_else(|| {
+            let valid: Vec<&str> = items.iter().map(&name_of).collect();
+
+            invalid(format!("Unknown {kind} '{name}'. Valid: {}.", valid.join(", ")))
+        })
+}
+
+async fn project_named(caller: &Caller, key: &str) -> Result<Project, ToolError> {
+    find_project_by_key(caller.workspace_id, key)
+        .await?
+        .ok_or_else(|| invalid(format!("Unknown project '{key}'.")))
+}
+
+async fn issue_keyed(caller: &Caller, key: &str) -> Result<Issue, ToolError> {
+    find_issue_by_key(caller.workspace_id, key)
+        .await?
+        .filter(|issue| issue.deleted_at.is_none())
+        .ok_or_else(not_found)
+}
+
+async fn status_id(project_id: Uuid, name: Option<&str>) -> Result<Option<Uuid>, ToolError> {
+    let Some(name) = name else {
+        return Ok(None);
+    };
+    let statuses = project_statuses(project_id).await?;
+
+    Ok(Some(
+        pick(&statuses, name, "status", |status: &Status| &status.name)?.id,
+    ))
+}
+
+async fn label_ids(
+    caller: &Caller,
+    project_id: Uuid,
+    names: Option<&[String]>,
+) -> Result<Option<Vec<Uuid>>, ToolError> {
+    let Some(names) = names else {
+        return Ok(None);
+    };
+    let labels = usable_labels(caller.workspace_id, project_id).await?;
+    let ids = names
+        .iter()
+        .map(|name| pick(&labels, name, "label", |label: &Label| &label.name).map(|label| label.id))
+        .collect::<Result<Vec<_>, _>>()?;
+    ensure_label_cap(&ids)?;
+
+    Ok(Some(ids))
+}
+
+#[derive(Clone)]
+struct Denrei {
+    tool_router: ToolRouter<Self>,
+    context: Context,
+}
+
+impl Denrei {
+    fn new() -> std::io::Result<Self> {
+        Ok(Self {
+            tool_router: Self::issue_router() + Self::epic_router() + Self::relation_router() + Self::fact_router(),
+            context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,
+        })
+    }
+}
+
+impl ServerHandler for Denrei {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(rmcp::model::Implementation::new("denrei", env!("CARGO_PKG_VERSION")))
+    }
+
+    async fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        let can_write = principal(&context)?.can_write();
+        let tools = self
+            .tool_router
+            .list_all()
+            .into_iter()
+            .filter(|tool| can_write || is_read_only(tool))
+            .collect();
+
+        Ok(ListToolsResult::with_all_items(tools))
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let is_write = self
+            .tool_router
+            .get(&request.name)
+            .is_some_and(|tool| !is_read_only(tool));
+        if is_write && !principal(&context)?.can_write() {
+            return Ok(CallToolResult::error(vec![ContentBlock::text(READ_ONLY_MESSAGE)]).into());
+        }
+
+        let call = self.tool_router.call(ToolCallContext::new(self, request, context));
+
+        self.context.clone().scope(call).await
+    }
+}
+
+fn is_read_only(tool: &rmcp::model::Tool) -> bool {
+    tool.annotations
+        .as_ref()
+        .is_some_and(|annotations| annotations.read_only_hint == Some(true))
+}

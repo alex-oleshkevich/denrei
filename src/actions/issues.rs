@@ -16,7 +16,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::projects::{find_project, find_project_by_key};
 use crate::actions::relations::related_issue_changes;
 use crate::models::{
-    Issue, IssueLabel, IssueType, Label, Project, Status, StatusCategory, User, UserKind, WorkspaceMember,
+    Epic, Issue, IssueLabel, IssueType, Label, Project, Status, StatusCategory, User, UserKind, WorkspaceMember,
 };
 use crate::sync::{Action, Change, record_change};
 
@@ -133,15 +133,26 @@ pub struct Person {
     pub name: String,
 }
 
+pub const PRIORITY_NAMES: [&str; 5] = ["none", "urgent", "high", "medium", "low"];
+
+#[derive(Serialize)]
+pub struct EpicRef {
+    pub epic_id: Uuid,
+    pub title: String,
+}
+
 #[derive(Serialize)]
 pub struct IssueSummary {
     pub key: String,
     pub title: String,
     pub r#type: IssueType,
     pub status: String,
+    pub priority: &'static str,
     pub assignee: Option<Person>,
     pub delegate: Option<Person>,
     pub labels: Vec<String>,
+    pub epic: Option<EpicRef>,
+    pub parent: Option<String>,
     pub updated_at: Timestamp,
 }
 
@@ -155,13 +166,33 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
         .flatten()
         .collect();
     let label_ids: Vec<Uuid> = views.iter().flat_map(|view| view.label_ids.clone()).collect();
+    let epic_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.epic_id).collect();
+    let parent_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.parent_id).collect();
 
+    let parents: HashMap<Uuid, (Uuid, i32)> = Issue::query()
+        .filter(Issue::id.is_in(parent_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|parent| (parent.id, (parent.project_id, parent.number)))
+        .collect();
+    let project_ids: Vec<Uuid> = project_ids
+        .into_iter()
+        .chain(parents.values().map(|(project_id, _)| *project_id))
+        .collect();
     let projects: HashMap<Uuid, String> = Project::query()
         .filter(Project::id.is_in(project_ids))
         .get()
         .await?
         .into_iter()
         .map(|project| (project.id, project.key))
+        .collect();
+    let epics: HashMap<Uuid, String> = Epic::query()
+        .filter(Epic::id.is_in(epic_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|epic| (epic.id, epic.title))
         .collect();
     let statuses: HashMap<Uuid, String> = Status::query()
         .filter(Status::id.is_in(status_ids))
@@ -205,9 +236,21 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
             title: issue.title.clone(),
             r#type: issue.r#type,
             status: statuses.get(&issue.status_id).cloned().unwrap_or_default(),
+            priority: PRIORITY_NAMES[issue.priority as usize],
             assignee: person(issue.assignee_id),
             delegate: person(issue.delegate_id),
             labels: view.label_ids.iter().filter_map(|id| labels.get(id).cloned()).collect(),
+            epic: issue.epic_id.and_then(|epic_id| {
+                epics.get(&epic_id).map(|title| EpicRef {
+                    epic_id,
+                    title: title.clone(),
+                })
+            }),
+            parent: issue.parent_id.and_then(|parent_id| {
+                parents.get(&parent_id).map(|(project_id, number)| {
+                    format!("{}-{number}", projects.get(project_id).map_or("", String::as_str))
+                })
+            }),
             updated_at: issue.updated_at,
         })
         .collect())

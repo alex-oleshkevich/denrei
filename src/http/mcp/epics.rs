@@ -1,0 +1,159 @@
+use laravel::str::Uuid;
+use laravel::time::civil::Date;
+use laravel::validation::{Sometimes, Validate};
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::{schemars, tool, tool_router};
+use serde::Deserialize;
+use serde_json::json;
+
+use super::{
+    Caller, Denrei, ToolError, ToolResult, clearable, invalid, not_found, parse_enum, parse_id, parse_member, present,
+    project_named, reply,
+};
+use crate::actions::epics::{EpicChange, NewEpic, create_epic, epic_view, update_epic};
+use crate::actions::issues::issue_summaries;
+use crate::models::{Epic, Hue, Issue};
+
+const EPIC_ISSUE_LIMIT: u64 = 100;
+
+fn parse_hue(text: &str) -> Result<Hue, ToolError> {
+    parse_enum(
+        &text.to_lowercase(),
+        "hue must be one of red, orange, amber, green, teal, blue, indigo, purple, pink.",
+    )
+}
+
+fn parse_date(field: &str, text: &str) -> Result<Date, ToolError> {
+    text.parse()
+        .map_err(|_| invalid(format!("{field} must be YYYY-MM-DD.")))
+}
+
+async fn epic_in_workspace(caller: &Caller, epic_id: &str) -> Result<Epic, ToolError> {
+    let epic_id = parse_id("epic_id", epic_id)?;
+
+    Epic::first_where(Epic::workspace_id.eq(caller.workspace_id) & Epic::id.eq(epic_id))
+        .await?
+        .ok_or_else(not_found)
+}
+
+async fn epic_reply(caller: &Caller, epic_id: Uuid) -> ToolResult {
+    let epic = epic_view(caller.workspace_id, epic_id).await?.ok_or_else(not_found)?;
+
+    reply(json!({ "epic": epic }))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct EpicIdParams {
+    /// An epic id from project_get.
+    epic_id: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct EpicCreateParams {
+    /// A project key.
+    project: String,
+    title: String,
+    /// Markdown.
+    description: Option<String>,
+    /// A member id, or `me`.
+    lead: Option<String>,
+    /// YYYY-MM-DD.
+    start_date: Option<String>,
+    /// YYYY-MM-DD.
+    target_date: Option<String>,
+    /// red, orange, amber, green, teal, blue, indigo, purple or pink; default indigo.
+    hue: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct EpicUpdateParams {
+    /// An epic id from project_get.
+    epic_id: String,
+    title: Option<String>,
+    /// Markdown.
+    description: Option<String>,
+    /// A member id, `me` or `none`.
+    lead: Option<String>,
+    /// YYYY-MM-DD or `none`.
+    start_date: Option<String>,
+    /// YYYY-MM-DD or `none`.
+    target_date: Option<String>,
+    /// A color name.
+    hue: Option<String>,
+}
+
+#[tool_router(router = epic_router, vis = "pub(super)")]
+impl Denrei {
+    #[tool(
+        description = "One epic with its progress and issues.",
+        annotations(read_only_hint = true)
+    )]
+    async fn epic_get(&self, Parameters(params): Parameters<EpicIdParams>, caller: Caller) -> ToolResult {
+        let epic = epic_in_workspace(&caller, &params.epic_id).await?;
+        let issues = Issue::query()
+            .filter(
+                Issue::workspace_id.eq(caller.workspace_id) & Issue::epic_id.eq(epic.id) & Issue::deleted_at.is_null(),
+            )
+            .order_by(Issue::updated_at.desc())
+            .order_by(Issue::id.desc())
+            .limit(EPIC_ISSUE_LIMIT)
+            .get()
+            .await?;
+        let view = epic_view(caller.workspace_id, epic.id).await?.ok_or_else(not_found)?;
+
+        reply(json!({ "epic": view, "issues": issue_summaries(&issues).await? }))
+    }
+
+    #[tool(description = "Create an epic in a project.")]
+    async fn epic_create(&self, Parameters(params): Parameters<EpicCreateParams>, caller: Caller) -> ToolResult {
+        let project = project_named(&caller, &params.project).await?;
+        let input = NewEpic {
+            title: params.title,
+            description: params.description,
+            lead_id: parse_member(&caller, "lead", params.lead.as_deref())?.flatten(),
+            start_date: params
+                .start_date
+                .as_deref()
+                .map(|date| parse_date("start_date", date))
+                .transpose()?,
+            target_date: params
+                .target_date
+                .as_deref()
+                .map(|date| parse_date("target_date", date))
+                .transpose()?,
+            hue: params.hue.as_deref().map(parse_hue).transpose()?.unwrap_or(Hue::Indigo),
+        };
+        input.validate().await?;
+
+        let epic = create_epic(caller.workspace_id, project.id, input).await?;
+
+        reply(json!({ "epic": epic }))
+    }
+
+    #[tool(description = "Update an epic; omitted fields stay as they are.")]
+    async fn epic_update(&self, Parameters(params): Parameters<EpicUpdateParams>, caller: Caller) -> ToolResult {
+        let epic = epic_in_workspace(&caller, &params.epic_id).await?;
+        let change = EpicChange {
+            title: params.title.map_or(Sometimes::Missing, Sometimes::Present),
+            description: params.description.map_or(Sometimes::Missing, Sometimes::Present),
+            lead_id: present(parse_member(&caller, "lead", params.lead.as_deref())?),
+            start_date: present(clearable(params.start_date.as_deref(), |date| {
+                parse_date("start_date", date)
+            })?),
+            target_date: present(clearable(params.target_date.as_deref(), |date| {
+                parse_date("target_date", date)
+            })?),
+            hue: params
+                .hue
+                .as_deref()
+                .map(parse_hue)
+                .transpose()?
+                .map_or(Sometimes::Missing, Sometimes::Present),
+        };
+        change.validate().await?;
+
+        update_epic(caller.workspace_id, epic.project_id, epic.id, change).await?;
+
+        epic_reply(&caller, epic.id).await
+    }
+}

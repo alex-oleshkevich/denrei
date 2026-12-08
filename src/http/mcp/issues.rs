@@ -1,0 +1,377 @@
+use laravel::db;
+use laravel::str::Uuid;
+use laravel::validation::{Sometimes, Validate};
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::{schemars, tool, tool_router};
+use serde::Deserialize;
+use serde_json::json;
+
+use super::{
+    Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, label_ids, not_found, parse_id,
+    parse_member, parse_optional_id, parse_priority, parse_type, pick, present, project_named, reply, status_id,
+};
+use crate::actions::comments::{NewComment, create_comment, issue_comments};
+use crate::actions::epics::project_epics;
+use crate::actions::issues::{
+    IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, update_issue,
+};
+use crate::actions::labels::{set_issue_labels, usable_labels};
+use crate::actions::members::member_views;
+use crate::actions::projects::{ProjectView, list_projects};
+use crate::actions::relations::{contains_pattern, relations_view};
+use crate::models::{Issue, Status};
+
+const DEFAULT_ISSUE_LIMIT: u64 = 50;
+const MAX_ISSUE_LIMIT: u64 = 100;
+
+const OPEN_CATEGORIES: &[&str] = &["backlog", "unstarted", "started"];
+const UNSTARTED_CATEGORIES: &[&str] = &["backlog", "unstarted"];
+
+fn open_blocker() -> db::Condition {
+    let categories = OPEN_CATEGORIES.join(",");
+
+    db::raw!(
+        "EXISTS (SELECT 1 FROM issue_relations r JOIN issues b ON b.id = r.issue_id JOIN statuses s ON s.id = b.status_id WHERE r.related_issue_id = issues.id AND r.kind = 'blocks' AND b.deleted_at IS NULL AND s.category = ANY(string_to_array({categories}, ',')))"
+    )
+    .into()
+}
+
+fn is_open() -> db::Condition {
+    in_categories(OPEN_CATEGORIES)
+}
+
+fn is_unstarted() -> db::Condition {
+    in_categories(UNSTARTED_CATEGORIES)
+}
+
+fn in_categories(categories: &[&str]) -> db::Condition {
+    let categories = categories.join(",");
+
+    db::raw!("EXISTS (SELECT 1 FROM statuses s WHERE s.id = issues.status_id AND s.category = ANY(string_to_array({categories}, ',')))")
+        .into()
+}
+
+fn matches_query(query: &str) -> db::Condition {
+    let pattern = contains_pattern(query);
+
+    db::raw!(
+        "(issues.title ILIKE {pattern} OR EXISTS (SELECT 1 FROM projects p WHERE p.id = issues.project_id AND p.key || '-' || issues.number ILIKE {pattern}))"
+    )
+    .into()
+}
+
+fn parse_epic(text: Option<&str>) -> Result<Option<Option<Uuid>>, ToolError> {
+    clearable(text, |text| parse_id("epic", text))
+}
+
+async fn parse_parent(caller: &Caller, text: Option<&str>) -> Result<Option<Option<Uuid>>, ToolError> {
+    match clearable(text, |key| Ok(key.to_owned()))? {
+        Some(Some(key)) => Ok(Some(Some(issue_keyed(caller, &key).await?.id))),
+        other => Ok(other.map(|_| None)),
+    }
+}
+
+async fn issue_reply(issue_id: Uuid, caller: &Caller) -> ToolResult {
+    let issue = find_issue(caller.workspace_id, issue_id).await?.ok_or_else(not_found)?;
+    let summary = issue_summary(&issue).await?;
+
+    reply(json!({ "issue": summary, "description": issue.description }))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct ProjectParams {
+    /// The project key, such as ENG.
+    project: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct IssueListParams {
+    /// A project key.
+    project: Option<String>,
+    /// A status name.
+    status: Option<String>,
+    /// A member id, `me` or `none`.
+    assignee: Option<String>,
+    /// An agent id or `none`.
+    delegate: Option<String>,
+    /// An epic id or `none`.
+    epic: Option<String>,
+    /// A parent issue key or `none`.
+    parent: Option<String>,
+    /// Text in the title, or part of the key.
+    query: Option<String>,
+    /// `open`, `ready` (unblocked, by priority) or `blocked`.
+    filter: Option<String>,
+    /// At most 100; default 50.
+    limit: Option<u64>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct IssueKeyParams {
+    /// The issue key, such as ENG-12.
+    key: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct IssueCreateParams {
+    /// A project key.
+    project: String,
+    title: String,
+    /// `bug` or `task`.
+    r#type: String,
+    /// Markdown.
+    description: Option<String>,
+    /// A status name of the project.
+    status: Option<String>,
+    /// A member id or `me`.
+    assignee: Option<String>,
+    /// An agent id.
+    delegate: Option<String>,
+    /// Label names.
+    labels: Option<Vec<String>>,
+    /// `urgent`, `high`, `medium`, `low` or `none`.
+    priority: Option<String>,
+    /// An epic id of the project.
+    epic: Option<String>,
+    /// A parent issue key.
+    parent: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct IssueUpdateParams {
+    /// The issue key, such as ENG-12.
+    key: String,
+    title: Option<String>,
+    /// Markdown.
+    description: Option<String>,
+    /// A status name of the project.
+    status: Option<String>,
+    /// A member id, `me` or `none`.
+    assignee: Option<String>,
+    /// An agent id or `none`.
+    delegate: Option<String>,
+    /// Label names; replaces the issue's labels.
+    labels: Option<Vec<String>>,
+    /// `bug` or `task`.
+    r#type: Option<String>,
+    /// `urgent`, `high`, `medium`, `low` or `none`.
+    priority: Option<String>,
+    /// An epic id of the project, or `none`.
+    epic: Option<String>,
+    /// A parent issue key, or `none`.
+    parent: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct CommentCreateParams {
+    /// The issue key, such as ENG-12.
+    key: String,
+    /// Markdown.
+    body: String,
+    /// The id of the top-level comment to reply to.
+    parent_comment_id: Option<String>,
+}
+
+#[tool_router(router = issue_router, vis = "pub(super)")]
+impl Denrei {
+    #[tool(description = "List the projects.", annotations(read_only_hint = true))]
+    async fn project_list(&self, caller: Caller) -> ToolResult {
+        let projects = list_projects(caller.workspace_id).await?;
+
+        reply(json!({ "projects": projects.iter().map(ProjectView::from).collect::<Vec<_>>() }))
+    }
+
+    #[tool(
+        description = "A project's statuses, labels, members and epics.",
+        annotations(read_only_hint = true)
+    )]
+    async fn project_get(&self, Parameters(params): Parameters<ProjectParams>, caller: Caller) -> ToolResult {
+        let project = project_named(&caller, &params.project).await?;
+        let statuses = project_statuses(project.id).await?;
+        let labels = usable_labels(caller.workspace_id, project.id).await?;
+
+        reply(json!({
+            "statuses": statuses.iter().map(|status| json!({ "name": status.name, "category": status.category })).collect::<Vec<_>>(),
+            "labels": labels.iter().map(|label| &label.name).collect::<Vec<_>>(),
+            "members": member_views(caller.workspace_id).await?,
+            "epics": project_epics(caller.workspace_id, project.id).await?,
+        }))
+    }
+
+    #[tool(
+        description = "List issues, most recently updated first.",
+        annotations(read_only_hint = true)
+    )]
+    async fn issue_list(&self, Parameters(params): Parameters<IssueListParams>, caller: Caller) -> ToolResult {
+        let workspace_id = caller.workspace_id;
+        let projects = match &params.project {
+            Some(key) => vec![project_named(&caller, key).await?],
+            None => list_projects(workspace_id).await?,
+        };
+        let status_ids = match &params.status {
+            Some(name) => {
+                let project_ids: Vec<Uuid> = projects.iter().map(|project| project.id).collect();
+                let statuses = Status::query()
+                    .filter(Status::project_id.is_in(project_ids))
+                    .get()
+                    .await
+                    .map_err(ToolError::from)?;
+                let matching: Vec<Uuid> = statuses
+                    .iter()
+                    .filter(|status| status.name.eq_ignore_ascii_case(name))
+                    .map(|status| status.id)
+                    .collect();
+                if matching.is_empty() {
+                    pick(&statuses, name, "status", |status: &Status| &status.name)?;
+                }
+                Some(matching)
+            }
+            None => None,
+        };
+        let assignee_id = parse_member(&caller, "assignee", params.assignee.as_deref())?;
+        let delegate_id = parse_member(&caller, "delegate", params.delegate.as_deref())?;
+        let epic_id = parse_epic(params.epic.as_deref())?;
+        let parent_id = parse_parent(&caller, params.parent.as_deref()).await?;
+        let is_ready = params.filter.as_deref() == Some("ready");
+        let state = match params.filter.as_deref() {
+            None => None,
+            Some("open") => Some(is_open()),
+            Some("ready") => Some(is_unstarted() & !open_blocker()),
+            Some("blocked") => Some(is_open() & open_blocker()),
+            Some(_) => return Err(invalid("filter must be open, ready or blocked.")),
+        };
+        let project_ids = params
+            .project
+            .is_some()
+            .then(|| projects.iter().map(|project| project.id).collect::<Vec<_>>());
+        let limit = params.limit.unwrap_or(DEFAULT_ISSUE_LIMIT).clamp(1, MAX_ISSUE_LIMIT);
+
+        let mut query = Issue::query()
+            .filter(Issue::workspace_id.eq(workspace_id) & Issue::deleted_at.is_null())
+            .filter(project_ids.map(|ids| Issue::project_id.is_in(ids)))
+            .filter(status_ids.map(|ids| Issue::status_id.is_in(ids)))
+            .filter(assignee_id.map(|id| match id {
+                Some(id) => Issue::assignee_id.eq(id),
+                None => Issue::assignee_id.is_null(),
+            }))
+            .filter(delegate_id.map(|id| match id {
+                Some(id) => Issue::delegate_id.eq(id),
+                None => Issue::delegate_id.is_null(),
+            }))
+            .filter(epic_id.map(|id| match id {
+                Some(id) => Issue::epic_id.eq(id),
+                None => Issue::epic_id.is_null(),
+            }))
+            .filter(parent_id.map(|id| match id {
+                Some(id) => Issue::parent_id.eq(id),
+                None => Issue::parent_id.is_null(),
+            }))
+            .filter(params.query.as_deref().map(matches_query))
+            .filter(state);
+        if is_ready {
+            query = query.order_by(db::raw!(
+                "CASE WHEN issues.priority = 0 THEN 5 ELSE issues.priority END"
+            ));
+        }
+        let issues = query
+            .order_by(Issue::updated_at.desc())
+            .order_by(Issue::id.desc())
+            .limit(limit)
+            .get()
+            .await?;
+
+        reply(json!({ "issues": issue_summaries(&issues).await? }))
+    }
+
+    #[tool(
+        description = "One issue with its description, comments and relations.",
+        annotations(read_only_hint = true)
+    )]
+    async fn issue_get(&self, Parameters(params): Parameters<IssueKeyParams>, caller: Caller) -> ToolResult {
+        let issue = issue_keyed(&caller, &params.key).await?;
+        let summary = issue_summary(&issue).await?;
+
+        reply(json!({
+            "issue": summary,
+            "description": issue.description,
+            "comments": issue_comments(caller.workspace_id, issue.id).await?,
+            "relations": relations_view(caller.workspace_id, issue.id).await?,
+        }))
+    }
+
+    #[tool(description = "Create an issue.")]
+    async fn issue_create(&self, Parameters(params): Parameters<IssueCreateParams>, caller: Caller) -> ToolResult {
+        let project = project_named(&caller, &params.project).await?;
+        let status_id = status_id(project.id, params.status.as_deref()).await?;
+        let labels = label_ids(&caller, project.id, params.labels.as_deref()).await?;
+        let input = NewIssue {
+            title: params.title,
+            description: params.description,
+            r#type: parse_type(&params.r#type)?,
+            status_id,
+            priority: params.priority.as_deref().map(parse_priority).transpose()?,
+            assignee_id: parse_member(&caller, "assignee", params.assignee.as_deref())?.flatten(),
+            delegate_id: parse_member(&caller, "delegate", params.delegate.as_deref())?.flatten(),
+            reporter_id: None,
+            parent_id: parse_parent(&caller, params.parent.as_deref()).await?.flatten(),
+            epic_id: parse_epic(params.epic.as_deref())?.flatten(),
+        };
+        input.validate().await?;
+
+        let created = create_issue(caller.workspace_id, caller.user_id, project.id, input).await?;
+        if let Some(labels) = labels {
+            set_issue_labels(
+                caller.workspace_id,
+                caller.user_id,
+                project.id,
+                created.issue_id,
+                labels,
+            )
+            .await?;
+        }
+
+        issue_reply(created.issue_id, &caller).await
+    }
+
+    #[tool(description = "Update an issue; omitted fields stay as they are.")]
+    async fn issue_update(&self, Parameters(params): Parameters<IssueUpdateParams>, caller: Caller) -> ToolResult {
+        let issue = issue_keyed(&caller, &params.key).await?;
+        let status_id = status_id(issue.project_id, params.status.as_deref()).await?;
+        let labels = label_ids(&caller, issue.project_id, params.labels.as_deref()).await?;
+        let change = IssueChange {
+            title: present(params.title),
+            description: present(params.description.map(Some)),
+            r#type: present(params.r#type.as_deref().map(parse_type).transpose()?),
+            status_id: present(status_id),
+            priority: present(params.priority.as_deref().map(parse_priority).transpose()?),
+            assignee_id: present(parse_member(&caller, "assignee", params.assignee.as_deref())?),
+            delegate_id: present(parse_member(&caller, "delegate", params.delegate.as_deref())?),
+            reporter_id: Sometimes::Missing,
+            parent_id: present(parse_parent(&caller, params.parent.as_deref()).await?),
+            epic_id: present(parse_epic(params.epic.as_deref())?),
+        };
+        change.validate().await?;
+
+        update_issue(caller.workspace_id, caller.user_id, issue.project_id, issue.id, change).await?;
+        if let Some(labels) = labels {
+            set_issue_labels(caller.workspace_id, caller.user_id, issue.project_id, issue.id, labels).await?;
+        }
+
+        issue_reply(issue.id, &caller).await
+    }
+
+    #[tool(description = "Comment on an issue.")]
+    async fn comment_create(&self, Parameters(params): Parameters<CommentCreateParams>, caller: Caller) -> ToolResult {
+        let issue = issue_keyed(&caller, &params.key).await?;
+        let input = NewComment {
+            body: params.body,
+            parent_id: parse_optional_id("parent_comment_id", params.parent_comment_id.as_deref())?,
+            file_ids: None,
+        };
+        input.validate().await?;
+
+        let comment = create_comment(caller.workspace_id, caller.user_id, issue.project_id, issue.id, input).await?;
+
+        reply(json!({ "comment": comment }))
+    }
+}

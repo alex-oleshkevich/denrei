@@ -6,64 +6,15 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
+#[path = "common/mcp.rs"]
+mod mcp;
+
 use http::{a_project, an_api_key, an_issue};
 use laravel::testing::prelude::*;
+use mcp::{ACCEPT, LEGACY_VERSION, STATELESS_VERSION, failure_text, rpc, tool, tool_names};
 use roster::{a_user, a_workspace};
-use serde_json::Value;
 
-const ACCEPT: &str = "application/json, text/event-stream";
-const LEGACY_VERSION: &str = "2025-11-25";
-const STATELESS_VERSION: &str = "2026-07-28";
 const WRITE_TOOLS: [&str; 3] = ["issue_create", "issue_update", "comment_create"];
-
-async fn rpc(app: &Application, token: &str, version: &str, method: &str, params: Value) -> Value {
-    let mut params = params;
-    if version == STATELESS_VERSION {
-        params["_meta"] = json!({
-            "io.modelcontextprotocol/protocolVersion": version,
-            "io.modelcontextprotocol/clientInfo": { "name": "test", "version": "1.0.0" },
-            "io.modelcontextprotocol/clientCapabilities": {},
-        });
-    }
-
-    app.post("/mcp")
-        .token(token)
-        .json(json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }))
-        .header("accept", ACCEPT)
-        .header("mcp-protocol-version", version)
-        .header("mcp-method", method)
-        .await
-        .assert_ok()
-        .json()
-}
-
-async fn tool(app: &Application, token: &str, name: &str, arguments: Value) -> Value {
-    let reply = rpc(
-        app,
-        token,
-        LEGACY_VERSION,
-        "tools/call",
-        json!({ "name": name, "arguments": arguments }),
-    )
-    .await;
-
-    reply["result"].clone()
-}
-
-fn tool_names(reply: &Value) -> Vec<&str> {
-    reply["result"]["tools"]
-        .as_array()
-        .expect("tools")
-        .iter()
-        .map(|tool| tool["name"].as_str().expect("a name"))
-        .collect()
-}
-
-fn failure_text(result: &Value) -> &str {
-    assert_eq!(result["isError"], true, "{result}");
-
-    result["content"][0]["text"].as_str().expect("a message")
-}
 
 // AC-16
 // GIVEN a write key
@@ -87,7 +38,7 @@ async fn both_protocol_versions_list_the_tools(app: Application) {
     let legacy = rpc(&app, &token, LEGACY_VERSION, "tools/list", json!({})).await;
     let stateless = rpc(&app, &token, STATELESS_VERSION, "tools/list", json!({})).await;
 
-    let expected = [
+    let original = [
         "comment_create",
         "issue_create",
         "issue_get",
@@ -96,8 +47,10 @@ async fn both_protocol_versions_list_the_tools(app: Application) {
         "project_get",
         "project_list",
     ];
-    assert_eq!(tool_names(&legacy), expected);
-    assert_eq!(tool_names(&stateless), expected);
+    assert_eq!(tool_names(&legacy), tool_names(&stateless));
+    for name in original {
+        assert!(tool_names(&legacy).contains(&name), "{name} is missing");
+    }
 }
 
 // AC-16
