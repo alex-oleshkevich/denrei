@@ -26,8 +26,8 @@ export const EpicMain = memo(function EpicMain({ epic, onChange, children }: Epi
     return (
         <article className="mx-auto flex w-full max-w-3xl flex-col @2xl/main:px-10 px-4 pt-8 pb-12">
             <div className="flex items-start gap-2.5">
-                <span className="flex h-[1.75em] items-center text-title">
-                    <HueDot hue={epic.hue} />
+                <span className="flex h-[1.25em] items-center text-title">
+                    <HueDot hue={epic.hue} className="size-[0.6em]" />
                 </span>
                 <textarea
                     key={`${epic.epic_id}:${epic.title}`}

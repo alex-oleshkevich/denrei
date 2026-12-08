@@ -65,10 +65,10 @@ export const Chip = memo(function Chip({ icon, label, className, ...props }: Chi
     )
 })
 
-export type HueDotProps = { hue: Hue }
+export type HueDotProps = { hue: Hue; className?: string }
 
-export function HueDot({ hue }: HueDotProps) {
-    return <span aria-hidden className={cn("size-2 shrink-0 rounded-full", hueSolidClass[hue])} />
+export function HueDot({ hue, className }: HueDotProps) {
+    return <span aria-hidden className={cn("size-2 shrink-0 rounded-full", hueSolidClass[hue], className)} />
 }
 
 export type LabelPillProps = { name: string; hue: Hue; className?: string }
