@@ -78,17 +78,17 @@ fmt-check:
 [group("verify")]
 [doc("Type-check every Rust target")]
 check:
-    cargo check --all-targets --all-features
+    cargo check --workspace --all-targets --all-features
 
 [group("verify")]
 [doc("Clippy, warnings are errors")]
 lint:
-    cargo clippy --all-targets --all-features -- -D warnings
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 [group("verify")]
 [doc("Rust tests; arguments pass through, e.g. just test issues::")]
 test *args:
-    cargo test "$@"
+    cargo test --workspace "$@"
 
 [group("verify")]
 [doc("Known vulnerabilities in Rust and npm dependencies; needs the network, so verify leaves it out")]

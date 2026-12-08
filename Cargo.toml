@@ -1,3 +1,6 @@
+[workspace]
+members = ["runner"]
+
 [package]
 name = "denrei"
 version = "0.1.0"
@@ -12,6 +15,7 @@ name = "app"
 [dependencies]
 laravel-rust = { version = "=0.2", default-features = false, features = ["database-postgres", "minijinja", "opentelemetry"] }
 axum = { version = "0.8", default-features = false, features = ["ws"] }
+base64 = "=0.22.1"
 jsonwebtoken = { version = "=12.0.0", default-features = false, features = ["rust_crypto"] }
 lettre = { version = "=0.11.25", default-features = false, features = ["smtp-transport", "tokio1"] }
 mimalloc = "0.1"
@@ -28,10 +32,13 @@ tracing = "0.1"
 [dev-dependencies]
 tokio-tungstenite = "=0.29.0"
 
-[lints.rust]
+[lints]
+workspace = true
+
+[workspace.lints.rust]
 unsafe_code = "forbid"
 
-[lints.clippy]
+[workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
 dbg_macro = "deny"
@@ -44,7 +51,7 @@ allow_attributes_without_reason = "deny"
 too_many_lines = "warn"
 cognitive_complexity = "warn"
 
-[lints.cargo]
+[workspace.lints.cargo]
 unused_dependencies = "deny"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.

@@ -9,6 +9,7 @@ pub mod mail;
 pub mod models;
 pub mod routes;
 pub mod rules;
+pub mod runner;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod sync;
