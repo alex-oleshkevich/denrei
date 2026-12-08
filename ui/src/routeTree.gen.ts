@@ -36,6 +36,7 @@ import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$worksp
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
 import { Route as WorkspaceProjectsKeyEpicsEpic_idRouteImport } from './routes/$workspace/projects.$key.epics.$epic_id'
+import { Route as WorkspaceSettingsProjectsKeyFactsRouteImport } from './routes/$workspace/settings/projects.$key_.facts'
 import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key_.labels'
 
 const IndexRoute = IndexRouteImport.update({
@@ -181,6 +182,12 @@ const WorkspaceProjectsKeyEpicsEpic_idRoute =
     path: '/projects/$key/epics/$epic_id',
     getParentRoute: () => WorkspaceRouteRoute,
   } as any)
+const WorkspaceSettingsProjectsKeyFactsRoute =
+  WorkspaceSettingsProjectsKeyFactsRouteImport.update({
+    id: '/projects/$key_/facts',
+    path: '/projects/$key/facts',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 const WorkspaceSettingsProjectsKeyLabelsRoute =
   WorkspaceSettingsProjectsKeyLabelsRouteImport.update({
     id: '/projects/$key_/labels',
@@ -216,6 +223,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  '/$workspace/settings/projects/$key/facts': typeof WorkspaceSettingsProjectsKeyFactsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
 }
 export interface FileRoutesByTo {
@@ -244,6 +252,7 @@ export interface FileRoutesByTo {
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  '/$workspace/settings/projects/$key/facts': typeof WorkspaceSettingsProjectsKeyFactsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
 }
 export interface FileRoutesById {
@@ -275,6 +284,7 @@ export interface FileRoutesById {
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  '/$workspace/settings/projects/$key_/facts': typeof WorkspaceSettingsProjectsKeyFactsRoute
   '/$workspace/settings/projects/$key_/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
 }
 export interface FileRouteTypes {
@@ -307,6 +317,7 @@ export interface FileRouteTypes {
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/projects/$key'
     | '/$workspace/projects/$key/epics/$epic_id'
+    | '/$workspace/settings/projects/$key/facts'
     | '/$workspace/settings/projects/$key/labels'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -335,6 +346,7 @@ export interface FileRouteTypes {
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/projects/$key'
     | '/$workspace/projects/$key/epics/$epic_id'
+    | '/$workspace/settings/projects/$key/facts'
     | '/$workspace/settings/projects/$key/labels'
   id:
     | '__root__'
@@ -365,6 +377,7 @@ export interface FileRouteTypes {
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/projects/$key'
     | '/$workspace/projects/$key/epics/$epic_id'
+    | '/$workspace/settings/projects/$key_/facts'
     | '/$workspace/settings/projects/$key_/labels'
   fileRoutesById: FileRoutesById
 }
@@ -572,6 +585,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/$workspace/settings/projects/$key_/facts': {
+      id: '/$workspace/settings/projects/$key_/facts'
+      path: '/projects/$key/facts'
+      fullPath: '/$workspace/settings/projects/$key/facts'
+      preLoaderRoute: typeof WorkspaceSettingsProjectsKeyFactsRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
     '/$workspace/settings/projects/$key_/labels': {
       id: '/$workspace/settings/projects/$key_/labels'
       path: '/projects/$key/labels'
@@ -592,6 +612,7 @@ interface WorkspaceSettingsRouteRouteChildren {
   WorkspaceSettingsWorkspaceRoute: typeof WorkspaceSettingsWorkspaceRoute
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute
   WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRoute
+  WorkspaceSettingsProjectsKeyFactsRoute: typeof WorkspaceSettingsProjectsKeyFactsRoute
   WorkspaceSettingsProjectsKeyLabelsRoute: typeof WorkspaceSettingsProjectsKeyLabelsRoute
 }
 
@@ -606,6 +627,8 @@ const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
     WorkspaceSettingsWorkspaceRoute: WorkspaceSettingsWorkspaceRoute,
     WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
     WorkspaceSettingsProjectsKeyRoute: WorkspaceSettingsProjectsKeyRoute,
+    WorkspaceSettingsProjectsKeyFactsRoute:
+      WorkspaceSettingsProjectsKeyFactsRoute,
     WorkspaceSettingsProjectsKeyLabelsRoute:
       WorkspaceSettingsProjectsKeyLabelsRoute,
   }

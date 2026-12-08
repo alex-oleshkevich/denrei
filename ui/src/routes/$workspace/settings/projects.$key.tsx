@@ -3,7 +3,7 @@ import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { Tag } from "lucide-react"
+import { Lightbulb, Tag } from "lucide-react"
 import { useRef } from "react"
 import { ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
 import { SettingsPage } from "@/layouts/SettingsLayout"
@@ -66,6 +66,17 @@ function ProjectSettingsRoute() {
                         render={
                             <Link
                                 to="/$workspace/settings/projects/$key/labels"
+                                params={{ workspace, key: project.key }}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        icon={<Lightbulb />}
+                        title="Facts"
+                        description="Decisions and constraints agents read"
+                        render={
+                            <Link
+                                to="/$workspace/settings/projects/$key/facts"
                                 params={{ workspace, key: project.key }}
                             />
                         }
