@@ -1,0 +1,178 @@
+import { DocumentEditor } from "@denrei/editor"
+import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
+import { submitApiForm, useApiForm } from "@denrei/kit/components/app/form"
+import { HuePicker } from "@denrei/kit/components/app/hue-picker"
+import type { Hue } from "@denrei/kit/components/app/initial-mark"
+import { Person } from "@denrei/kit/components/app/people"
+import { DatePicker, type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
+import { Chip } from "@denrei/kit/components/app/pills"
+import { Field } from "@denrei/kit/components/app/settings/controls"
+import { FieldError } from "@denrei/kit/components/ui/field"
+import { toast } from "@denrei/kit/components/ui/toast"
+import { useStore } from "@tanstack/react-form"
+import { CalendarDays, CalendarRange } from "lucide-react"
+import { useRef } from "react"
+import type { EpicData, EpicInput } from "@/features/issues"
+
+const DIALOG_WIDTH_PX = 640
+const MAX_TITLE_LENGTH = 255
+
+type EpicDraft = {
+    title: string
+    description: string
+    hue: Hue
+    lead_id: string
+    start_date: string
+    target_date: string
+}
+
+type EpicForm = ReturnType<typeof useApiForm<EpicDraft>>
+
+export type NewEpicDialogProps = {
+    open: boolean
+    onOpenChange: (open: boolean) => void
+    projectName: string
+    assignable: readonly PersonOption[]
+    onCreate: (input: EpicInput) => Promise<EpicData>
+    onOpenEpic: (epic_id: string) => void
+}
+
+const shortDate = (iso: string) =>
+    new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+
+export function NewEpicDialog({ open, ...props }: NewEpicDialogProps) {
+    return open ? <NewEpicForm {...props} /> : null
+}
+
+type FieldServerErrorProps = { form: EpicForm; name: keyof EpicDraft }
+
+function FieldServerError({ form, name }: FieldServerErrorProps) {
+    return (
+        <form.Subscribe selector={(state) => state.fieldMeta[name]?.errors[0]}>
+            {(message) => message !== undefined && <FieldError>{String(message)}</FieldError>}
+        </form.Subscribe>
+    )
+}
+
+function NewEpicForm({
+    onOpenChange,
+    projectName,
+    assignable,
+    onCreate,
+    onOpenEpic,
+}: Omit<NewEpicDialogProps, "open">) {
+    const titleRef = useRef<HTMLInputElement>(null)
+    const form = useApiForm<EpicDraft>({
+        defaultValues: { title: "", description: "", hue: "indigo", lead_id: "", start_date: "", target_date: "" },
+        submit: async ({ title, lead_id, start_date, target_date, ...rest }) => {
+            const epic = await onCreate({
+                ...rest,
+                title: title.trim(),
+                lead_id: lead_id || null,
+                start_date: start_date || null,
+                target_date: target_date || null,
+            })
+            toast.add({
+                title: "Created epic",
+                description: epic.title,
+                type: "success",
+                actionProps: { children: "Open", onClick: () => onOpenEpic(epic.epic_id) },
+            })
+            onOpenChange(false)
+        },
+    })
+    const isSubmitting = useStore(form.store, (state) => state.isSubmitting)
+    const hasTitle = useStore(form.store, (state) => state.values.title.trim().length > 0)
+
+    return (
+        <DialogShell
+            open
+            onOpenChange={onOpenChange}
+            crumb={projectName}
+            title="New epic"
+            width={DIALOG_WIDTH_PX}
+            initialFocus={titleRef}
+            onSubmit={() => submitApiForm(form)}
+            primary={{ label: isSubmitting ? "Creating…" : "Create epic", disabled: !hasTitle || isSubmitting }}
+        >
+            <form.AppField name="title">
+                {(field) => <field.TextField label="Title" maxLength={MAX_TITLE_LENGTH} ref={titleRef} />}
+            </form.AppField>
+            <form.AppField name="description">
+                {(field) => (
+                    <>
+                        <DocumentEditor
+                            value={field.state.value}
+                            onCommit={field.handleChange}
+                            handles={false}
+                            minHeight="6rem"
+                            placeholder="What outcome does this epic deliver?"
+                            aria-label="Description"
+                        />
+                        <FieldServerError form={form} name="description" />
+                    </>
+                )}
+            </form.AppField>
+            <form.AppField name="hue">
+                {(field) => (
+                    <Field label="Color" group>
+                        <HuePicker value={field.state.value} onChange={field.handleChange} />
+                        <FieldServerError form={form} name="hue" />
+                    </Field>
+                )}
+            </form.AppField>
+            <div className="flex flex-wrap items-center gap-1.5">
+                <form.AppField name="lead_id">
+                    {(field) => {
+                        const lead = assignable.find(({ id }) => id === field.state.value)
+                        return (
+                            <PersonPicker
+                                value={lead?.id}
+                                people={assignable}
+                                noneLabel="No lead"
+                                placeholder="Set lead…"
+                                onChange={(personId) => field.handleChange(personId ?? "")}
+                            >
+                                <Chip icon={<Person person={lead} size={16} />} label={lead?.name ?? "Lead"} />
+                            </PersonPicker>
+                        )
+                    }}
+                </form.AppField>
+                <form.AppField name="start_date">
+                    {(field) => (
+                        <DatePicker
+                            value={field.state.value || undefined}
+                            onChange={(date) => field.handleChange(date ?? "")}
+                            clearLabel="Remove start date"
+                        >
+                            <Chip
+                                icon={<CalendarRange />}
+                                label={field.state.value ? `Start ${shortDate(field.state.value)}` : "Start date"}
+                            />
+                        </DatePicker>
+                    )}
+                </form.AppField>
+                <form.AppField name="target_date">
+                    {(field) => (
+                        <DatePicker
+                            value={field.state.value || undefined}
+                            onChange={(date) => field.handleChange(date ?? "")}
+                            clearLabel="Remove target date"
+                        >
+                            <Chip
+                                icon={<CalendarDays />}
+                                label={field.state.value ? `Target ${shortDate(field.state.value)}` : "Target date"}
+                            />
+                        </DatePicker>
+                    )}
+                </form.AppField>
+            </div>
+            <FieldServerError form={form} name="lead_id" />
+            <FieldServerError form={form} name="start_date" />
+            <FieldServerError form={form} name="target_date" />
+            <form.AppForm>
+                <form.FormError />
+            </form.AppForm>
+        </DialogShell>
+    )
+}
