@@ -6,10 +6,13 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const inDays = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString()
 const longName = "Nightly deploy pipeline key for the staging cluster in the eu-central region with a long name"
 
+const longClientName = "Acme internal automation assistant with an unusually long registered client name"
+
 const sampleConnections: ConnectionData[] = [
     {
         connection_id: "c-cli",
         name: "Laptop CLI",
+        client_name: null,
         scope: "write",
         expires_at: inDays(29),
         created_at: "2026-12-01T09:00:00Z",
@@ -17,6 +20,7 @@ const sampleConnections: ConnectionData[] = [
     {
         connection_id: "c-ci",
         name: longName,
+        client_name: null,
         scope: "read",
         expires_at: null,
         created_at: "2026-12-02T09:00:00Z",
@@ -24,9 +28,26 @@ const sampleConnections: ConnectionData[] = [
     {
         connection_id: "c-old",
         name: null,
+        client_name: null,
         scope: "read",
         expires_at: inDays(-2),
         created_at: "2026-11-01T09:00:00Z",
+    },
+    {
+        connection_id: "c-oauth",
+        name: null,
+        client_name: longClientName,
+        scope: "write",
+        expires_at: null,
+        created_at: "2026-12-03T09:00:00Z",
+    },
+    {
+        connection_id: "c-oauth-short",
+        name: null,
+        client_name: "LT client",
+        scope: "read",
+        expires_at: null,
+        created_at: "2026-12-04T09:00:00Z",
     },
 ]
 
@@ -52,8 +73,10 @@ export const Default = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Laptop CLI")).toBeVisible()
         await expect(canvas.getByText(/Expires in 29 days/)).toBeVisible()
-        await expect(canvas.getByText(/Never expires/)).toBeVisible()
+        await expect(canvas.getAllByText(/Never expires/)[0]).toBeVisible()
         await expect(canvas.getByText(/Expired/)).toBeVisible()
+        await expect(canvas.getByText("LT client")).toBeVisible()
+        await expect(canvas.getByText(longClientName)).toBeVisible()
     },
 })
 

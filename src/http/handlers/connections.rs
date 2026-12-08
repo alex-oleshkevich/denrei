@@ -38,9 +38,8 @@ pub async fn index(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let connections = visible_connections(workspace.id, &user).await?;
 
-    Ok(Json(connections.iter().map(ConnectionView::from).collect()))
+    Ok(Json(visible_connections(workspace.id, &user).await?))
 }
 
 pub async fn store(

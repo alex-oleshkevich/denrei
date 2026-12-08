@@ -6,7 +6,7 @@ import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
 import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
-import { KeyRound, Plus } from "lucide-react"
+import { KeyRound, Plug, Plus } from "lucide-react"
 import { useState } from "react"
 import { apiErrorMessage } from "@/lib/api"
 
@@ -24,6 +24,7 @@ const EXPIRY_OPTIONS = [
 export type ConnectionData = {
     connection_id: string
     name: string | null
+    client_name: string | null
     scope: "read" | "write"
     expires_at: string | null
     created_at: string
@@ -175,13 +176,13 @@ export function ConnectionsSection({
             {shown.length > 0 && (
                 <SettingsBox>
                     {shown.map((connection) => {
-                        const name = connection.name ?? "Connected app"
+                        const name = connection.client_name ?? connection.name ?? "Connected app"
 
                         return (
                             <SettingsRow
                                 columns
                                 key={connection.connection_id}
-                                icon={<KeyRound />}
+                                icon={connection.client_name ? <Plug /> : <KeyRound />}
                                 title={<span className="block truncate">{name}</span>}
                                 description={`${connection.scope === "write" ? "Read and write" : "Read"} · ${expiryText(connection.expires_at)}`}
                                 control={
@@ -206,7 +207,7 @@ export function ConnectionsSection({
             <ConfirmDialog
                 open={Boolean(revoking)}
                 onOpenChange={(next) => !next && setRevoking(undefined)}
-                title={`Revoke ${revoking?.name ?? "this connection"}?`}
+                title={`Revoke ${revoking?.client_name ?? revoking?.name ?? "this connection"}?`}
                 description="Anything using it stops working at once. This can't be undone."
                 confirmLabel="Revoke"
                 onConfirm={() => revoking && onRevoke(revoking.connection_id)}

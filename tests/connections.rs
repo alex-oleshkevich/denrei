@@ -7,8 +7,9 @@ mod roster;
 mod http;
 
 use app::actions::connections::hash_secret;
-use app::models::{Connection, User, WorkspaceMember};
+use app::models::{Connection, OauthClient, User, WorkspaceMember};
 use http::{an_api_key, app_in_password_mode};
+use laravel::db::Json;
 use laravel::http::Method;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -186,6 +187,42 @@ async fn people_see_only_their_own_connections(app: Application) {
         .acting_as(&member)
         .await
         .assert_status(204);
+}
+
+// GIVEN an OAuth connection and a personal key
+// WHEN the owner lists connections
+// THEN the connection carries its client's name and the key carries none
+#[laravel::test]
+async fn an_oauth_connection_lists_its_client_name(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    create!(OauthClient {
+        id: "client-1",
+        name: "LT client",
+        redirect_uris: Json(vec!["http://localhost/cb".to_owned()])
+    })
+    .await
+    .expect("a client");
+    create!(Connection {
+        workspace_id: workspace.id,
+        user_id: owner.id,
+        client_id: "client-1",
+        scope: "read",
+        secret_hash: hash_secret("secret")
+    })
+    .await
+    .expect("a connection");
+    a_key(&app, &owner, json!({ "name": "mine", "scope": "read" })).await;
+
+    let listed = app.get(CONNECTIONS_URL).acting_as(&owner).await.assert_ok().json();
+    let names: Vec<_> = listed
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|connection| connection["client_name"].as_str())
+        .collect();
+
+    assert!(names.contains(&Some("LT client")) && names.contains(&None));
 }
 
 // GIVEN a token and a session cookie on a cross-site write

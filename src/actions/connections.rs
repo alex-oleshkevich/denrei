@@ -1,10 +1,12 @@
+use std::collections::HashMap;
+
 use laravel::model::{create, update};
 use laravel::str::{self, Uuid};
 use laravel::time::Timestamp;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::models::{Connection, User};
+use crate::models::{Connection, OauthClient, User};
 
 pub const TOKEN_PREFIX: &str = "dr_";
 pub const SECRET_LENGTH: usize = 43;
@@ -14,6 +16,7 @@ const LISTED_CONNECTIONS: u64 = 200;
 pub struct ConnectionView {
     connection_id: Uuid,
     name: Option<String>,
+    client_name: Option<String>,
     scope: String,
     expires_at: Option<Timestamp>,
     created_at: Timestamp,
@@ -24,6 +27,7 @@ impl From<&Connection> for ConnectionView {
         Self {
             connection_id: connection.id,
             name: connection.name.clone(),
+            client_name: None,
             scope: connection.scope.clone(),
             expires_at: connection.expires_at,
             created_at: connection.created_at,
@@ -101,14 +105,36 @@ fn visible_to(workspace_id: Uuid, user: &User) -> laravel::db::Condition {
     Connection::workspace_id.eq(workspace_id) & Connection::revoked_at.is_null() & Connection::user_id.eq(user.id)
 }
 
-pub async fn visible_connections(workspace_id: Uuid, user: &User) -> laravel::Result<Vec<Connection>> {
-    Connection::query()
+pub async fn visible_connections(workspace_id: Uuid, user: &User) -> laravel::Result<Vec<ConnectionView>> {
+    let connections = Connection::query()
         .filter(visible_to(workspace_id, user))
         .order_by(Connection::created_at.desc())
         .order_by(Connection::id.asc())
         .limit(LISTED_CONNECTIONS)
         .get()
-        .await
+        .await?;
+    let client_ids: Vec<String> = connections
+        .iter()
+        .filter_map(|connection| connection.client_id.clone())
+        .collect();
+    let client_names: HashMap<String, String> = OauthClient::query()
+        .filter(OauthClient::id.is_in(client_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|client| (client.id, client.name))
+        .collect();
+
+    Ok(connections
+        .iter()
+        .map(|connection| ConnectionView {
+            client_name: connection
+                .client_id
+                .as_ref()
+                .and_then(|id| client_names.get(id).cloned()),
+            ..ConnectionView::from(connection)
+        })
+        .collect())
 }
 
 pub async fn revoke_visible(workspace_id: Uuid, user: &User, connection_id: Uuid) -> laravel::Result<()> {
