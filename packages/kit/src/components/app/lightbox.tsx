@@ -1,9 +1,11 @@
 import { Download } from "lucide-react"
-import { memo, useEffect, useState } from "react"
+import { memo, type PointerEvent, useEffect, useRef, useState } from "react"
 import { safeUrl } from "../../lib/safe-url"
 import { cn } from "../../lib/utils"
 import { buttonVariants } from "../ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog"
+
+const DRAG_THRESHOLD_PX = 4
 
 export type LightboxImage = { id: string; name: string; url: string }
 
@@ -60,9 +62,33 @@ export const Lightbox = memo(function Lightbox({ images, index, onIndexChange, o
 
 function ZoomableImage({ image }: { image: LightboxImage }) {
     const [zoomed, setZoomed] = useState(false)
+    const drag = useRef<{ x: number; y: number; left: number; top: number; active: boolean } | null>(null)
+
+    const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+        if (event.pointerType !== "mouse" || event.button !== 0) return
+        const { scrollLeft, scrollTop } = event.currentTarget
+        drag.current = { x: event.clientX, y: event.clientY, left: scrollLeft, top: scrollTop, active: false }
+    }
+
+    const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+        const start = drag.current
+        if (!start) return
+        const dx = event.clientX - start.x
+        const dy = event.clientY - start.y
+        if (!start.active && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return
+        if (!start.active) event.currentTarget.setPointerCapture(event.pointerId)
+        start.active = true
+        event.currentTarget.scrollTo(start.left - dx, start.top - dy)
+    }
 
     return (
-        <div className="max-h-[calc(100vh-9rem)] max-w-[calc(100vw-4rem)] overflow-auto rounded-lg">
+        <div
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={() => (drag.current = null)}
+            onPointerCancel={() => (drag.current = null)}
+            className="max-h-[calc(100vh-9rem)] max-w-[calc(100vw-4rem)] overflow-auto rounded-lg"
+        >
             <button
                 type="button"
                 aria-label={zoomed ? "Zoom out" : "Zoom in"}
@@ -72,6 +98,7 @@ function ZoomableImage({ image }: { image: LightboxImage }) {
                 <img
                     src={image.url}
                     alt={image.name}
+                    draggable={false}
                     className={cn(
                         "block object-contain",
                         zoomed ? "max-w-none" : "max-h-[calc(100vh-9rem)] max-w-[calc(100vw-4rem)]",

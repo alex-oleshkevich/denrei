@@ -142,3 +142,23 @@ export const ZoomToggles = meta.story({
         await waitFor(() => expect(image.getBoundingClientRect().width).toBeLessThan(3000))
     },
 })
+
+export const ZoomedImagePansWithMouse = meta.story({
+    render: () => <Gallery initial={0} images={largeImages} />,
+    play: async ({ userEvent }) => {
+        await userEvent.click(await screen.findByRole("button", { name: "Zoom in" }))
+        const image = await screen.findByRole("img", { name: "full-page-capture.png" })
+        await waitFor(() => expect(image.getBoundingClientRect().width).toBe(3000))
+        const viewport = image.closest("button")?.parentElement as HTMLElement
+        const { left, top } = viewport.getBoundingClientRect()
+        const [x, y] = [left + 200, top + 200]
+        await userEvent.pointer([
+            { keys: "[MouseLeft>]", target: viewport, coords: { clientX: x, clientY: y } },
+            { target: viewport, coords: { clientX: x - 120, clientY: y - 80 } },
+            { keys: "[/MouseLeft]", target: viewport, coords: { clientX: x - 120, clientY: y - 80 } },
+        ])
+        await waitFor(() => expect(viewport.scrollLeft).toBe(120))
+        await expect(viewport.scrollTop).toBe(80)
+        await expect(screen.getByRole("button", { name: "Zoom out" })).toBeVisible()
+    },
+})
