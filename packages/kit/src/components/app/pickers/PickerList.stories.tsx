@@ -2,7 +2,8 @@ import { CircleDashed, SignalHigh, UserRound } from "lucide-react"
 import { expect, fn, waitFor } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { Button } from "../../ui/button"
-import { PickerList, type PickerOption, PickerPopover } from "./PickerList"
+import { Command, CommandList } from "../../ui/command"
+import { PickerInput, PickerList, type PickerOption, PickerPopover, PickerTrail } from "./PickerList"
 
 const fields: PickerOption[] = [
     { value: "status", label: "Status", icon: <CircleDashed className="text-fg-tertiary" />, shortcut: "s" },
@@ -115,5 +116,34 @@ export const TypeaheadWithoutSearch = meta.story({
 
         await userEvent.keyboard(" ")
         await expect(args.onSelect).toHaveBeenCalledWith("infra")
+    },
+})
+
+export const Trail = meta.story({
+    render: () => (
+        <div className="flex w-[260px] flex-col gap-2 rounded-lg bg-popover p-2">
+            <div className="flex">
+                <PickerTrail meta="Wed, Dec 9" selected />
+            </div>
+            <div className="flex">
+                <PickerTrail shortcut="s" />
+            </div>
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByLabelText("Selected")).toBeVisible()
+        await expect(canvas.getByText("Wed, Dec 9")).toBeVisible()
+    },
+})
+
+export const Input = meta.story({
+    render: () => (
+        <Command className="w-[260px] rounded-lg bg-popover" shouldFilter={false}>
+            <PickerInput value="" onValueChange={fn()} placeholder="Filter…" hotkey="F" />
+            <CommandList />
+        </Command>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByPlaceholderText("Filter…")).toBeVisible()
     },
 })

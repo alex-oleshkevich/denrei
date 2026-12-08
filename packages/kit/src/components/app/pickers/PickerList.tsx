@@ -103,7 +103,7 @@ type PickerInputProps = {
     maxLength?: number
 }
 
-function PickerInput({ value, onValueChange, placeholder, hotkey, maxLength }: PickerInputProps) {
+export function PickerInput({ value, onValueChange, placeholder, hotkey, maxLength }: PickerInputProps) {
     return (
         <div className="flex h-control shrink-0 items-center gap-2 border-line-primary border-b px-3">
             <CommandPrimitive.Input
@@ -130,7 +130,7 @@ function groupOptions(options: readonly PickerOption[]) {
     return [...groups]
 }
 
-const pickerItem =
+export const pickerItem =
     "h-item gap-2.5 rounded-md px-2.5 py-0 text-fg-secondary text-ui data-selected:bg-band data-selected:text-fg-primary [&_svg:not([class*='size-'])]:size-3.5"
 
 export type PickerListProps = {
@@ -260,13 +260,22 @@ const PickerItem = memo(function PickerItem({ option, selected, onSelect }: Pick
         >
             {option.icon && <span className="grid size-4 shrink-0 place-items-center">{option.icon}</span>}
             <span className="min-w-0 flex-1 truncate">{option.label}</span>
-            <span
-                data-slot="command-shortcut"
-                className="ml-auto flex shrink-0 items-center gap-2 text-fg-tertiary text-meta"
-            >
-                {selected && <Check aria-label="Selected" className="size-3.5 text-fg-primary" />}
-                {option.shortcut && <span className="w-3 text-center tabular-nums">{option.shortcut}</span>}
-            </span>
+            <PickerTrail selected={selected} shortcut={option.shortcut} />
         </CommandItem>
     )
 })
+
+export type PickerTrailProps = { selected?: boolean; shortcut?: string; meta?: ReactNode }
+
+export function PickerTrail({ selected, shortcut, meta }: PickerTrailProps) {
+    return (
+        <span
+            data-slot="command-shortcut"
+            className="ml-auto flex shrink-0 items-center gap-2 text-fg-tertiary text-meta"
+        >
+            {meta}
+            {selected && <Check aria-label="Selected" className="size-3.5 text-fg-primary" />}
+            {shortcut && <span className="w-3 text-center tabular-nums">{shortcut}</span>}
+        </span>
+    )
+}
