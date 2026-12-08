@@ -62,8 +62,8 @@
 - ✅ MCP endpoint: project, issue and comment tools (on `issues/02-editor`, dn-vn7)
 - ✅ Device login and `denrei token` for CLI agents (on `issues/02-editor`, dn-vn7.9)
 - 🚧 Runner: spawn an ACP agent, live agent state on Settings -> Runners (dn-dmp)
-- 🚧 MCP add-ons: epics, relations, ready filter, issue epic and parent (dn-1ib)
-- 📋 Facts: project decisions for people and agents (dn-1ib)
+- ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent (dn-1ib)
+- ✅ Facts: project decisions for people and agents, MCP tools and a settings page (dn-1ib)
 
 ## Navigation and commands
 
