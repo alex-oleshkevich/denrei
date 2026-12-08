@@ -65,6 +65,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     statuses={statuses}
                     people={people}
                     labels={labels}
+                    epics={epics}
                     search={search}
                     isLoading={isLoading}
                     error={error?.message}
@@ -81,6 +82,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     people={people}
                     assignable={assignable}
                     labels={labels}
+                    epics={epics}
                     search={search}
                     isLoading={isLoading}
                     error={error?.message}

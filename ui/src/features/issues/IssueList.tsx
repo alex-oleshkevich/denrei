@@ -9,6 +9,7 @@ import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/rea
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
 import { type CSSProperties, memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
 import { isOverlayOpen } from "@/commands"
+import type { EpicData } from "./epics-data"
 import { groupDisplayOf } from "./group-display"
 import { type IssueProperty, IssueRow, type WrapProperty } from "./IssueRow"
 import { issueKey, timeAgo } from "./issue-format"
@@ -54,6 +55,7 @@ export type IssueListProps = {
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
+    epics: readonly EpicData[]
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
@@ -72,6 +74,7 @@ export function IssueList({
     people,
     assignable,
     labels,
+    epics,
     search = NO_SEARCH,
     isLoading,
     error,
@@ -88,15 +91,16 @@ export function IssueList({
         () => labels.filter((label) => !label.archived_at).map((label) => label.label_id),
         [labels],
     )
+    const epicIds = useMemo(() => epics.map((epic) => epic.epic_id), [epics])
     const groups = useMemo(
         () =>
             groupIssues(
                 issues,
                 statuses,
                 people.map((person) => person.id),
-                { groupBy, orderBy, completed, labelIds },
+                { groupBy, orderBy, completed, labelIds, epicIds },
             ),
-        [issues, statuses, people, groupBy, orderBy, completed, labelIds],
+        [issues, statuses, people, groupBy, orderBy, completed, labelIds, epicIds],
     )
     const items = useMemo(
         () =>
@@ -208,7 +212,9 @@ export function IssueList({
     const statusOptions = useMemo(() => statuses.map((status) => ({ ...status, id: status.status_id })), [statuses])
     const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people])
     const labelById = useMemo(() => labelMap(labels), [labels])
-    const groupDisplay = (groupId: string) => groupDisplayOf(groupBy, statusById, peopleById, groupId, labelById)
+    const epicById = useMemo(() => new Map(epics.map((epic) => [epic.epic_id, epic])), [epics])
+    const groupDisplay = (groupId: string) =>
+        groupDisplayOf(groupBy, statusById, peopleById, groupId, labelById, epicById)
 
     if (error) return <IssueListError message={error} />
     if (isLoading) return <IssueListLoading />

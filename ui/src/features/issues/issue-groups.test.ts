@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { sampleIssues, sampleStatuses } from "@/test/sample-data"
-import { groupIssues, NO_LABEL, UNASSIGNED } from "./issue-groups"
+import { groupIssues, NO_EPIC, NO_LABEL, UNASSIGNED } from "./issue-groups"
 import type { IssueData } from "./issues-data"
 
 const assigneeIds = [...new Set(sampleIssues.flatMap((issue) => (issue.assignee_id ? [issue.assignee_id] : [])))]
@@ -54,5 +54,24 @@ describe("groupIssues", () => {
             ["b", 1],
             [NO_LABEL, 1],
         ])
+    })
+
+    it("groups by epic in the epics order, with unknown and missing epics in the last group", () => {
+        const [first, second, third] = sampleIssues as IssueData[]
+        const issues = [
+            { ...first, epic_id: "b" },
+            { ...second, epic_id: "gone" },
+            { ...third, epic_id: null },
+        ] as IssueData[]
+        const groups = groupIssues(issues, sampleStatuses, [], { groupBy: "epic", epicIds: ["a", "b"] })
+        expect(groups.map((group) => [group.group_id, group.issues.length])).toEqual([
+            ["b", 1],
+            [NO_EPIC, 2],
+        ])
+    })
+
+    it("keeps empty epic groups on request", () => {
+        const groups = groupIssues([], sampleStatuses, [], { groupBy: "epic", epicIds: ["a"], keepEmpty: true })
+        expect(groups.map((group) => group.group_id)).toEqual(["a", NO_EPIC])
     })
 })

@@ -21,11 +21,12 @@ import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot } from "lucide-react"
 import { type ComponentProps, type CSSProperties, memo, useCallback, useMemo, useState } from "react"
+import type { EpicData } from "./epics-data"
 import { groupDisplayOf } from "./group-display"
 import { IssueCard } from "./IssueCard"
 import { IssueListError, IssueListLoading } from "./IssueList"
 import { issueKey, timeAgo } from "./issue-format"
-import { groupIssues, NO_LABEL, UNASSIGNED } from "./issue-groups"
+import { groupIssues, NO_EPIC, NO_LABEL, UNASSIGNED } from "./issue-groups"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
 import type { GroupBy, IssueViewSearch } from "./view-search"
@@ -62,6 +63,7 @@ function groupChange(groupBy: GroupBy, issue: IssueData, source: string, target:
         const kept = issue.label_ids.filter((label_id) => label_id !== source && label_id !== target)
         return { label_ids: target === NO_LABEL ? kept : [...kept, target] }
     }
+    if (groupBy === "epic") return { epic_id: target === NO_EPIC ? null : target }
     return { assignee_id: target === UNASSIGNED ? null : target }
 }
 
@@ -71,6 +73,7 @@ type BoardContext = {
     statusById: ReadonlyMap<string, StatusData>
     peopleById: ReadonlyMap<string, PersonOption>
     labelById: ReadonlyMap<string, WorkspaceLabel>
+    epicById: ReadonlyMap<string, EpicData>
     hide: IssueViewSearch["hide"]
 }
 
@@ -183,7 +186,14 @@ const BoardLane = memo(function BoardLane({
     onOpen,
     onPeek,
 }: BoardLaneProps) {
-    const display = groupDisplayOf(groupBy, board.statusById, board.peopleById, group_id, board.labelById)
+    const display = groupDisplayOf(
+        groupBy,
+        board.statusById,
+        board.peopleById,
+        group_id,
+        board.labelById,
+        board.epicById,
+    )
     const [body, setBody] = useState<HTMLDivElement | null>(null)
     const virtualizer = useVirtualizer({
         count: issues.length,
@@ -239,6 +249,7 @@ export type IssueBoardProps = {
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
+    epics: readonly EpicData[]
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
@@ -254,6 +265,7 @@ export function IssueBoard({
     statuses,
     people,
     labels,
+    epics,
     search = NO_SEARCH,
     isLoading,
     error,
@@ -269,15 +281,16 @@ export function IssueBoard({
         () => labels.filter((label) => !label.archived_at).map((label) => label.label_id),
         [labels],
     )
+    const epicIds = useMemo(() => epics.map((epic) => epic.epic_id), [epics])
     const groups = useMemo(
         () =>
             groupIssues(
                 issues,
                 statuses,
                 people.map((person) => person.id),
-                { groupBy, orderBy, completed, keepEmpty: groupBy !== "none", labelIds },
+                { groupBy, orderBy, completed, keepEmpty: groupBy !== "none", labelIds, epicIds },
             ),
-        [issues, statuses, people, groupBy, orderBy, completed, labelIds],
+        [issues, statuses, people, groupBy, orderBy, completed, labelIds, epicIds],
     )
     const board = useMemo<BoardContext>(
         () => ({
@@ -286,9 +299,10 @@ export function IssueBoard({
             statusById: new Map(statuses.map((status) => [status.status_id, status])),
             peopleById: new Map(people.map((person) => [person.id, person])),
             labelById: labelMap(labels),
+            epicById: new Map(epics.map((epic) => [epic.epic_id, epic])),
             hide,
         }),
-        [workspace, projectKey, statuses, people, labels, hide],
+        [workspace, projectKey, statuses, people, labels, epics, hide],
     )
     const setCollapsed = useCallback(
         (group_id: string, collapsed: boolean) =>
@@ -307,7 +321,7 @@ export function IssueBoard({
     const draggedIssue = (active: DragStartEvent["active"]) =>
         issues.find((issue) => issue.issue_id === active.data.current?.issue_id)
     const columnName = (id: UniqueIdentifier) =>
-        groupDisplayOf(groupBy, board.statusById, board.peopleById, String(id), board.labelById).label
+        groupDisplayOf(groupBy, board.statusById, board.peopleById, String(id), board.labelById, board.epicById).label
     const cardName = (active: DragStartEvent["active"]) => {
         const issue = draggedIssue(active)
         return issue ? issueKey({ key: projectKey }, issue) : "card"
@@ -332,7 +346,7 @@ export function IssueBoard({
         const undo = Object.fromEntries(Object.keys(change).map((field) => [field, issue[field as keyof IssueData]]))
         onChange(issue.issue_id, change)
         toast.add({
-            title: `${issueKey({ key: projectKey }, issue)} moved to ${groupDisplayOf(groupBy, board.statusById, board.peopleById, target, board.labelById).label}`,
+            title: `${issueKey({ key: projectKey }, issue)} moved to ${groupDisplayOf(groupBy, board.statusById, board.peopleById, target, board.labelById, board.epicById).label}`,
             actionProps: { children: "Undo", onClick: () => onChange(issue.issue_id, undo) },
         })
     }

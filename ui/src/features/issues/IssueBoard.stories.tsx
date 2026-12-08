@@ -1,7 +1,14 @@
 import { Toaster } from "@denrei/kit/components/ui/toast"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
 import { expect, fn, mocked, screen, waitFor, within } from "storybook/test"
-import { sampleIssues, sampleIssuesFor, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
+import {
+    sampleEpics,
+    sampleIssues,
+    sampleIssuesFor,
+    sampleLabels,
+    sampleMembers,
+    sampleStatuses,
+} from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueBoard } from "./IssueBoard"
 
@@ -26,6 +33,7 @@ const meta = preview.meta({
         statuses: sampleStatuses,
         people,
         labels: sampleLabels,
+        epics: sampleEpics,
         search: { layout: "board" },
         onChange: fn(),
         onOpen: fn(),
@@ -66,6 +74,50 @@ export const ByAssignee = meta.story({
     args: { search: { layout: "board", groupBy: "assignee" } },
     play: async ({ canvas }) => {
         await expect(columnNames(canvas).at(-1)).toBe("Unassigned")
+    },
+})
+
+const [offlineSync, paymentsV2, onboarding] = sampleEpics
+const epicIssues = sampleIssuesFor(3).map((issue, index) => ({
+    ...issue,
+    assignee_id: people[1]?.id ?? null,
+    epic_id: [offlineSync, paymentsV2, onboarding][index]?.epic_id ?? null,
+}))
+
+export const ByEpic = meta.story({
+    args: { issues: epicIssues, search: { layout: "board", groupBy: "epic" } },
+    play: async ({ canvas }) => {
+        await expect(columnNames(canvas)).toEqual([...sampleEpics.map((epic) => epic.title), "No epic"])
+    },
+})
+
+const dragFromOfflineSync = async (userEvent: { keyboard: (keys: string) => Promise<void> }, columns: number) => {
+    const [card] = cardsIn(within(document.body), offlineSync?.title ?? "")
+    card?.focus()
+    await userEvent.keyboard("m")
+    for (let column = 0; column < columns; column++) await userEvent.keyboard("{ArrowRight}")
+    await userEvent.keyboard("m")
+}
+
+/** GIVEN the board by epic WHEN a card is dragged to "Payments v2" THEN only its epic_id is set, and the assignee does not change. */
+export const DragToAnotherEpicSetsTheEpic = meta.story({
+    args: { issues: epicIssues, search: { layout: "board", groupBy: "epic" } },
+    play: async ({ args, userEvent }) => {
+        await dragFromOfflineSync(userEvent, 1)
+
+        await waitFor(() =>
+            expect(args.onChange).toHaveBeenCalledWith(epicIssues[0]?.issue_id, { epic_id: paymentsV2?.epic_id }),
+        )
+    },
+})
+
+/** GIVEN the board by epic WHEN a card is dragged to "No epic" THEN its epic_id is null. */
+export const DropOnNoEpicClearsTheEpic = meta.story({
+    args: { issues: epicIssues, search: { layout: "board", groupBy: "epic" } },
+    play: async ({ args, userEvent }) => {
+        await dragFromOfflineSync(userEvent, 3)
+
+        await waitFor(() => expect(args.onChange).toHaveBeenCalledWith(epicIssues[0]?.issue_id, { epic_id: null }))
     },
 })
 

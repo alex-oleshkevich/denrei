@@ -1,5 +1,12 @@
 import { expect, fn, waitFor, within } from "storybook/test"
-import { sampleIssues, sampleIssuesFor, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
+import {
+    sampleEpics,
+    sampleIssues,
+    sampleIssuesFor,
+    sampleLabels,
+    sampleMembers,
+    sampleStatuses,
+} from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueList, IssueListError, IssueListLoading } from "./IssueList"
 import { timeAgo } from "./issue-format"
@@ -23,6 +30,7 @@ const meta = preview.meta({
         people,
         assignable: people,
         labels: sampleLabels,
+        epics: sampleEpics,
         onChange: fn(),
         onOpen: fn(),
         onPeek: fn(),
@@ -55,6 +63,26 @@ export const WithLabels = meta.story({
     args: { issues: labelled },
     play: async ({ canvas }) => {
         await expect((await canvas.findAllByText("Frontend")).length).toBeGreaterThan(0)
+    },
+})
+
+const epicIssues = sampleIssues.map((issue, index) => ({
+    ...issue,
+    epic_id: index % 4 === 3 ? (index === 3 ? "deleted-epic" : null) : (sampleEpics[index % 4]?.epic_id ?? null),
+}))
+
+/** GIVEN grouping "Epic" THEN bands follow the epics order, "No epic" is last, an unknown epic falls in "No epic" and no band shows a count. */
+export const GroupedByEpic = meta.story({
+    args: { issues: epicIssues, search: { groupBy: "epic" } },
+    play: async ({ canvas }) => {
+        const list = await canvas.findByRole("group", { name: "Issues" })
+        const bands = within(list).getAllByRole("button", { expanded: true })
+        await expect(bands.map((band) => band.textContent)).toEqual([
+            sampleEpics[0]?.title,
+            sampleEpics[1]?.title,
+            sampleEpics[2]?.title,
+            "No epic",
+        ])
     },
 })
 

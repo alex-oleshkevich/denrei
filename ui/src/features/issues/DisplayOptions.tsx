@@ -23,6 +23,7 @@ const groupByLabel: Record<GroupBy, string> = {
     assignee: "Assignee",
     priority: "Priority",
     label: "Label",
+    epic: "Epic",
     none: "No grouping",
 }
 const orderByLabel: Record<OrderBy, string> = { priority: "Priority", updated: "Last updated", created: "Created" }
