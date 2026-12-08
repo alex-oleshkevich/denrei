@@ -6,7 +6,7 @@ use laravel::rate_limit::Limit;
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
-    activity, agents, comment_reactions, comments, config, connections, files, invitations, issue_labels,
+    activity, agents, comment_reactions, comments, config, connections, epics, files, invitations, issue_labels,
     issue_mentions, issue_relations, issue_restores, issues, label_merges, labels, live, me, members, oauth,
     password_resets, projects, references, registrations, runners, sessions, spa, uploads, workspaces,
 };
@@ -19,6 +19,15 @@ const REGISTER_PER_MINUTE: u32 = 5;
 const CONSENT_PER_MINUTE: u32 = 20;
 const UPLOADS_PER_MINUTE: u32 = 60;
 const UPLOADS_PER_DAY: u32 = 500;
+
+fn epic_routes(route: &mut Router) {
+    let epics_path = "/workspaces/{slug}/projects/{project_id}/epics";
+    let epic_path = "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}";
+    route.get(epics_path, epics::index);
+    route.post(epics_path, epics::store);
+    route.patch(epic_path, epics::update);
+    route.delete(epic_path, epics::destroy);
+}
 
 fn issue_link_routes(route: &mut Router) {
     let path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/relations/{kind}/{other_issue_id}";
@@ -152,6 +161,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
                     route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
                     route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);
+                    epic_routes(route);
                     route.get("/workspaces/{slug}/issues", issues::search);
                     route.get("/workspaces/{slug}/issues/{key}", issues::show);
                     file_routes(route);

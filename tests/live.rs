@@ -484,6 +484,48 @@ async fn project_deltas_carry_their_view_and_never_a_foreign_one(app: Applicatio
     assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
 }
 
+// GIVEN workspaces W and V, and a project with an epic in each
+// WHEN committed changes name W's epic, and V's epic under W
+// THEN the first delta carries the epic view with its state and the second carries null
+#[laravel::test(app = app_in_none_mode)]
+async fn epic_deltas_carry_their_view_and_never_a_foreign_one(app: Application) {
+    let (connection, url) = committing().await;
+    let (workspace, other) = (
+        a_committed_workspace(&connection, &url).await,
+        a_committed_workspace(&connection, &url).await,
+    );
+    let _owner = owner_in_workspaces(&connection, &url, &[&workspace, &other]).await;
+    let (own_project, foreign_project) = (
+        a_project(&connection, &url, &workspace, "PAY").await,
+        a_project(&connection, &url, &other, "API").await,
+    );
+    let mut epic_ids = Vec::new();
+    for (workspace_id, project_id) in [(workspace.id, own_project.id), (other.id, foreign_project.id)] {
+        let epic_id = uuid();
+        db::query!(
+            &connection,
+            "INSERT INTO epics (id, workspace_id, project_id, title, hue, created_at, updated_at) VALUES ({epic_id}, {workspace_id}, {project_id}, 'Offline sync', 'teal', now(), now())"
+        )
+        .statement()
+        .await
+        .expect("an inserted epic");
+        epic_ids.push(epic_id);
+    }
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+
+    for id in epic_ids.iter().copied() {
+        record(&connection, workspace.id, vec![a_change("epics", id, Action::Update)]).await;
+    }
+
+    let epic = next_json(&mut socket).await["changes"][0]["data"].clone();
+    assert_eq!(epic["epic_id"], epic_ids[0].to_string());
+    assert_eq!(epic["title"], "Offline sync");
+    assert_eq!(epic["state"], "planned");
+    assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
+}
+
 // GIVEN workspaces W and V, each with a project and an issue
 // WHEN committed changes name W's issue, and V's issue under W
 // AND the first issue carries a label

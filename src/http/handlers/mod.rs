@@ -4,6 +4,7 @@ pub mod comment_reactions;
 pub mod comments;
 pub mod config;
 pub mod connections;
+pub mod epics;
 pub mod files;
 pub mod invitations;
 pub mod issue_labels;
