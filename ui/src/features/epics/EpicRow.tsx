@@ -2,16 +2,16 @@ import { ListRow } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { HueDot } from "@denrei/kit/components/app/pills"
-import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { memo, type ReactElement } from "react"
 import { EPIC_STATE_LABEL, type EpicData, EpicStateIcon, RowTitleLink } from "@/features/issues"
 import { formatDate } from "@/lib/dates"
+import { EpicProgress } from "./EpicProgress"
 
 export type EpicRowProps = { epic: EpicData; lead: PersonOption | undefined; link: ReactElement }
 
 export const EpicRow = memo(function EpicRow({ epic, lead, link }: EpicRowProps) {
-    const { title, hue, state, target_date, counted_issues, completed_issues } = epic
+    const { title, hue, state, target_date } = epic
     return (
         <ListRow>
             <HueDot hue={hue} />
@@ -39,17 +39,7 @@ export const EpicRow = memo(function EpicRow({ epic, lead, link }: EpicRowProps)
                     {target_date ? formatDate(`${target_date}T00:00:00`) : "—"}
                 </span>
             </RowColumn>
-            <ProgressBar
-                value={completed_issues}
-                max={counted_issues}
-                label={`Progress of ${title}`}
-                valueText={
-                    counted_issues > 0
-                        ? `${completed_issues} of ${counted_issues} issues completed`
-                        : "No issues count toward progress"
-                }
-                className="w-16 shrink-0 @md/panel:w-24"
-            />
+            <EpicProgress epic={epic} className="w-16 shrink-0 @md/panel:w-24" />
         </ListRow>
     )
 })

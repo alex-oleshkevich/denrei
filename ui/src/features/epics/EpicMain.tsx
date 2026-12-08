@@ -1,0 +1,52 @@
+import { DocumentEditor } from "@denrei/editor"
+import { HueDot } from "@denrei/kit/components/app/pills"
+import { memo, type ReactNode } from "react"
+import type { EpicChange, EpicData } from "@/features/issues"
+import { EpicProgress } from "./EpicProgress"
+
+const MAX_TITLE_LENGTH = 255
+
+export type EpicMainProps = { epic: EpicData; onChange: (change: EpicChange) => void; children?: ReactNode }
+
+export const EpicMain = memo(function EpicMain({ epic, onChange, children }: EpicMainProps) {
+    const saveTitle = (field: HTMLTextAreaElement) => {
+        const title = field.value.trim()
+        if (!title) field.value = epic.title
+        else if (title !== epic.title) onChange({ title })
+    }
+
+    return (
+        <article className="mx-auto flex w-full max-w-3xl flex-col @2xl/main:px-10 px-4 pt-8 pb-12">
+            <div className="flex items-start gap-2.5">
+                <span className="flex h-[1.75em] items-center text-title">
+                    <HueDot hue={epic.hue} />
+                </span>
+                <textarea
+                    key={`${epic.epic_id}:${epic.title}`}
+                    aria-label="Epic title"
+                    defaultValue={epic.title}
+                    rows={1}
+                    maxLength={MAX_TITLE_LENGTH}
+                    onBlur={(event) => saveTitle(event.target)}
+                    onKeyDown={(event) => {
+                        if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+                        event.preventDefault()
+                        event.currentTarget.blur()
+                    }}
+                    className="field-sizing-content min-w-0 flex-1 resize-none bg-transparent font-semibold text-fg-primary text-title outline-none"
+                />
+            </div>
+            <div className="mt-3">
+                <DocumentEditor
+                    key={epic.epic_id}
+                    value={epic.description}
+                    onCommit={(description) => description !== epic.description && onChange({ description })}
+                    aria-label="Description"
+                    placeholder="Add description…"
+                />
+            </div>
+            <EpicProgress epic={epic} className="mt-6 max-w-sm" />
+            {children}
+        </article>
+    )
+})
