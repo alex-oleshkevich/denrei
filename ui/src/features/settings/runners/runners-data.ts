@@ -3,7 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
-import { collectionCache, createWorkspaceCollection } from "@/lib/live"
+import { collectionCache, createWorkspaceCollection, liveSync } from "@/lib/live"
 
 export type RunnerData = {
     runner_id: string
@@ -28,6 +28,20 @@ export function createRunnerCollection(slug: string, getToken: TokenGetter) {
         queryFn: () =>
             api<RunnerData[]>("GET", `/api/workspaces/${encodeURIComponent(slug)}/runners`, undefined, getToken),
         getKey: (runner) => runner.runner_id,
+        onDelete: async ({ transaction }) => {
+            await Promise.all(
+                transaction.mutations.map(({ key }) =>
+                    liveSync.confirmed(() =>
+                        api(
+                            "DELETE",
+                            `/api/workspaces/${encodeURIComponent(slug)}/runners/${key}`,
+                            undefined,
+                            getToken,
+                        ),
+                    ),
+                ),
+            )
+        },
     })
 }
 
@@ -35,8 +49,15 @@ const runnerCollections = collectionCache((collection: ReturnType<typeof createR
 
 export function useRunners(slug: string) {
     const { getToken } = useAuthAdapter()
-    const query = useLiveQuery(runnerCollections(slug, () => createRunnerCollection(slug, getToken)))
-    return { runners: query.data, isLoading: query.isLoading }
+    const collection = runnerCollections(slug, () => createRunnerCollection(slug, getToken))
+    const query = useLiveQuery(collection)
+    return {
+        runners: query.data,
+        isLoading: query.isLoading,
+        error: query.isSyncError ? "Could not load runners. Try again." : undefined,
+        onRetry: () => void collection.utils.refetch(),
+        onDelete: (runner_id: string) => void collection.delete(runner_id),
+    }
 }
 
 export function presenceByAgent(runners: readonly RunnerData[]): Map<string, AgentPresenceData> {

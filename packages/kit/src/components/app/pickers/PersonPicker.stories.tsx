@@ -81,3 +81,23 @@ export const Open = meta.story({
 })
 
 export const OpenDark = meta.story({ ...Open.input, globals: { theme: "dark" } })
+
+export const AgentsWithPresence = meta.story({
+    args: {
+        people: [
+            { id: "a1", name: "Builder", hue: "indigo", agent: true, state: "working" },
+            { id: "a2", name: "Reviewer", hue: "indigo", agent: true, state: "disconnected" },
+            { id: "a3", name: "Docs", hue: "indigo", agent: true },
+        ],
+        value: "a1",
+        open: true,
+        noneLabel: "No agent",
+        placeholder: "Delegate to…",
+    },
+    parameters: { docs: { story: { inline: false, iframeHeight: "300px" } } },
+    play: async () => {
+        const builder = await screen.findByRole("option", { name: /Builder/ })
+        await expect(builder).toHaveTextContent("Working")
+        await expect(screen.getByRole("option", { name: /Reviewer/ })).toHaveTextContent("Disconnected")
+    },
+})

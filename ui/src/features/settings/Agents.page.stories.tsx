@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw"
 import { expect } from "storybook/test"
 import { Route } from "@/routes/$workspace/settings/agents"
-import { sampleUser } from "@/test/sample-data"
+import { sampleRunners, sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
@@ -24,6 +24,15 @@ const members = [
         status: "active",
         joined_at: "2026-12-01T09:00:00Z",
     },
+    {
+        user_id: "a-removed",
+        name: "Removed bot",
+        email: "removed@agents.invalid",
+        kind: "agent",
+        role: "member",
+        status: "disabled",
+        joined_at: "2026-11-01T09:00:00Z",
+    },
 ]
 
 const meta = preview.meta({
@@ -31,11 +40,16 @@ const meta = preview.meta({
     parameters: screen,
     render: () => <AppAt to={Route.to} params={{ workspace: "acme" }} user={sampleUser} />,
     beforeEach({ msw }) {
-        msw.use(http.get("/api/workspaces/acme/members", () => HttpResponse.json({ members, invitations: [] })))
+        msw.use(
+            http.get("/api/workspaces/acme/members", () => HttpResponse.json({ members, invitations: [] })),
+            http.get("/api/workspaces/acme/runners", () => HttpResponse.json(sampleRunners)),
+        )
     },
     play: async (context) => {
         await settled(context)
         await expect(await context.canvas.findByText("Builder")).toBeVisible()
+        await expect(await context.canvas.findByText("Working")).toBeVisible()
+        await expect(context.canvas.queryByText("Removed bot")).toBeNull()
     },
 })
 

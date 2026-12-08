@@ -1,5 +1,7 @@
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
+import { Pill } from "@denrei/kit/components/app/pills"
+import { type AgentState, PresenceLabel } from "@denrei/kit/components/app/presence"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
@@ -8,7 +10,7 @@ import { useState } from "react"
 const SKELETON_ROW_IDS = ["first", "second"]
 const AVATAR_SIZE = 20
 
-export type AgentData = { user_id: string; name: string }
+export type AgentData = { user_id: string; name: string; labels: readonly string[]; state?: AgentState }
 
 export type AgentsSectionProps = {
     agents: readonly AgentData[]
@@ -45,7 +47,6 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                 <SettingsBox>
                     {agents.map((agent) => (
                         <SettingsRow
-                            columns
                             key={agent.user_id}
                             icon={
                                 <Person person={{ name: agent.name, hue: "indigo", agent: true }} size={AVATAR_SIZE} />
@@ -55,20 +56,34 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                                     {agent.name}
                                 </span>
                             }
-                            control={
-                                canManage && (
-                                    <RowMenu
-                                        label={`Actions for ${agent.name}`}
-                                        getActions={() => [
-                                            {
-                                                id: "remove",
-                                                label: "Remove",
-                                                destructive: true,
-                                                onSelect: () => setRemoving(agent),
-                                            },
-                                        ]}
-                                    />
+                            description={
+                                agent.labels.length > 0 && (
+                                    <span className="mt-1 flex flex-wrap gap-1.5">
+                                        {agent.labels.map((label) => (
+                                            <Pill key={label} title={label} className="min-w-0 max-w-full">
+                                                <span className="truncate">{label}</span>
+                                            </Pill>
+                                        ))}
+                                    </span>
                                 )
+                            }
+                            control={
+                                <>
+                                    {agent.state && <PresenceLabel state={agent.state} />}
+                                    {canManage && (
+                                        <RowMenu
+                                            label={`Actions for ${agent.name}`}
+                                            getActions={() => [
+                                                {
+                                                    id: "remove",
+                                                    label: "Remove",
+                                                    destructive: true,
+                                                    onSelect: () => setRemoving(agent),
+                                                },
+                                            ]}
+                                        />
+                                    )}
+                                </>
                             }
                         />
                     ))}

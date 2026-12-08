@@ -31,6 +31,7 @@ import { Route as WorkspaceSettingsApiKeysRouteImport } from './routes/$workspac
 import { Route as WorkspaceSettingsLabelsRouteImport } from './routes/$workspace/settings/labels'
 import { Route as WorkspaceSettingsMembersRouteImport } from './routes/$workspace/settings/members'
 import { Route as WorkspaceSettingsProfileRouteImport } from './routes/$workspace/settings/profile'
+import { Route as WorkspaceSettingsRunnersRouteImport } from './routes/$workspace/settings/runners'
 import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$workspace/settings/workspace'
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
@@ -149,6 +150,12 @@ const WorkspaceSettingsProfileRoute =
     path: '/profile',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsRunnersRoute =
+  WorkspaceSettingsRunnersRouteImport.update({
+    id: '/runners',
+    path: '/runners',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 const WorkspaceSettingsWorkspaceRoute =
   WorkspaceSettingsWorkspaceRouteImport.update({
     id: '/workspace',
@@ -196,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
+  '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
@@ -222,6 +230,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
+  '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/settings': typeof WorkspaceSettingsIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
@@ -251,6 +260,7 @@ export interface FileRoutesById {
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
+  '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/labels'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
+    | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
     | '/$workspace/settings/'
     | '/$workspace/projects/$key/$section'
@@ -307,6 +318,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/labels'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
+    | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
     | '/$workspace/settings'
     | '/$workspace/projects/$key/$section'
@@ -335,6 +347,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/labels'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
+    | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
     | '/$workspace/settings/'
     | '/$workspace/projects/$key/$section'
@@ -511,6 +524,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsProfileRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/settings/runners': {
+      id: '/$workspace/settings/runners'
+      path: '/runners'
+      fullPath: '/$workspace/settings/runners'
+      preLoaderRoute: typeof WorkspaceSettingsRunnersRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
     '/$workspace/settings/workspace': {
       id: '/$workspace/settings/workspace'
       path: '/workspace'
@@ -548,6 +568,7 @@ interface WorkspaceSettingsRouteRouteChildren {
   WorkspaceSettingsLabelsRoute: typeof WorkspaceSettingsLabelsRoute
   WorkspaceSettingsMembersRoute: typeof WorkspaceSettingsMembersRoute
   WorkspaceSettingsProfileRoute: typeof WorkspaceSettingsProfileRoute
+  WorkspaceSettingsRunnersRoute: typeof WorkspaceSettingsRunnersRoute
   WorkspaceSettingsWorkspaceRoute: typeof WorkspaceSettingsWorkspaceRoute
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute
   WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRoute
@@ -561,6 +582,7 @@ const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
     WorkspaceSettingsLabelsRoute: WorkspaceSettingsLabelsRoute,
     WorkspaceSettingsMembersRoute: WorkspaceSettingsMembersRoute,
     WorkspaceSettingsProfileRoute: WorkspaceSettingsProfileRoute,
+    WorkspaceSettingsRunnersRoute: WorkspaceSettingsRunnersRoute,
     WorkspaceSettingsWorkspaceRoute: WorkspaceSettingsWorkspaceRoute,
     WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
     WorkspaceSettingsProjectsKeyRoute: WorkspaceSettingsProjectsKeyRoute,

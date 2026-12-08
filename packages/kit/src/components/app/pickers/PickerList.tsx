@@ -33,6 +33,7 @@ export type PickerOption = {
     group?: string
     keywords?: string[]
     shortcut?: string
+    meta?: ReactNode
 }
 
 export function usePickerOpen(open: boolean | undefined, onOpenChange: ((open: boolean) => void) | undefined) {
@@ -260,7 +261,7 @@ const PickerItem = memo(function PickerItem({ option, selected, onSelect }: Pick
         >
             {option.icon && <span className="grid size-4 shrink-0 place-items-center">{option.icon}</span>}
             <span className="min-w-0 flex-1 truncate">{option.label}</span>
-            <PickerTrail selected={selected} shortcut={option.shortcut} />
+            <PickerTrail selected={selected} shortcut={option.shortcut} meta={option.meta} />
         </CommandItem>
     )
 })

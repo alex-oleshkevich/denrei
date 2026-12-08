@@ -8,17 +8,13 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Copy, Mail, Plus, RotateCcw, UserCheck, UserX } from "lucide-react"
 import { memo, useCallback, useDeferredValue, useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
+import { ago, formatDate } from "@/lib/dates"
 import { InviteDialog, type InviteDialogProps } from "./InviteDialog"
 import { MemberRow, MembersGroup, MembersToolbar, matchesMember } from "./member-rows"
 import { type InviteRole, type MemberRole, type MemberStatus, ROLES } from "./roles"
 
 const AVATAR_HUE: AvatarHue = "indigo"
 const SKELETON_ROW_IDS = ["first", "second", "third"]
-const MS_PER_MINUTE = 60_000
-const MINUTES_PER_HOUR = 60
-const HOURS_PER_DAY = 24
-const DAYS_PER_WEEK = 7
-const DAYS_BEFORE_DATE = 35
 
 export type { InviteRole, MemberRole, MemberStatus }
 
@@ -53,22 +49,6 @@ const GROUPS: { status: MemberStatus; label: string }[] = [
     { status: "invited", label: "Invited" },
     { status: "disabled", label: "Disabled" },
 ]
-
-const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
-const formatDate = (iso: string) => shortDate.format(new Date(iso))
-
-/** "just now", "5m ago", "3h ago", "2d ago", "1w ago", then "on Dec 5". */
-function ago(iso: string): string {
-    const minutes = Math.floor(Math.max(0, Date.now() - Date.parse(iso)) / MS_PER_MINUTE)
-    if (minutes < 1) return "just now"
-    if (minutes < MINUTES_PER_HOUR) return `${minutes}m ago`
-    const hours = Math.floor(minutes / MINUTES_PER_HOUR)
-    if (hours < HOURS_PER_DAY) return `${hours}h ago`
-    const days = Math.floor(hours / HOURS_PER_DAY)
-    if (days < DAYS_PER_WEEK) return `${days}d ago`
-    if (days < DAYS_BEFORE_DATE) return `${Math.floor(days / DAYS_PER_WEEK)}w ago`
-    return `on ${shortDate.format(new Date(iso))}`
-}
 
 export type MembersSectionProps = {
     members: readonly WorkspaceMemberData[]

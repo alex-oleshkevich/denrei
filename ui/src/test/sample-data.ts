@@ -1,7 +1,7 @@
 import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries"
 import type { ActivityData, CommentData, IssueData, StatusData, WorkspaceLabel } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
-import type { WorkspaceMemberData } from "@/features/settings"
+import type { RunnerData, WorkspaceMemberData } from "@/features/settings"
 
 export const sampleWorkspaces: WorkspaceMembership[] = [
     { workspace_id: "01900000-0000-7000-8000-000000000001", name: "Acme Studio", slug: "acme", role: "owner" },
@@ -195,5 +195,44 @@ export const sampleComments: CommentData[] = [
         reactions: {},
         files: [],
         created_at: "2026-02-04T13:00:00Z",
+    },
+]
+
+const MS_PER_MINUTE = 60_000
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * MS_PER_MINUTE).toISOString()
+
+export const sampleRunners: RunnerData[] = [
+    {
+        runner_id: "01900000-0000-7000-8000-0000000005a1",
+        name: "laptop",
+        agent_user_id: "a-builder",
+        agent_name: "Builder",
+        labels: { os: "macos", arch: "arm64", team: "infra" },
+        agent_info: { name: "claude-code", title: "Claude Code", version: "0.115.1" },
+        state: "idle",
+        status_reason: null,
+        status_changed_at: minutesAgo(30),
+    },
+    {
+        runner_id: "01900000-0000-7000-8000-0000000005a2",
+        name: "ci-box-3",
+        agent_user_id: "a-reviewer",
+        agent_name: "Reviewer",
+        labels: { os: "linux", arch: "x86_64" },
+        agent_info: { name: "codex", title: "Codex", version: "1.4.0" },
+        state: "disconnected",
+        status_reason: "agent exited (code 1)",
+        status_changed_at: minutesAgo(12),
+    },
+    {
+        runner_id: "01900000-0000-7000-8000-0000000005a3",
+        name: "desk",
+        agent_user_id: "a-builder",
+        agent_name: "Builder",
+        labels: { os: "linux", team: "web" },
+        agent_info: null,
+        state: "working",
+        status_reason: null,
+        status_changed_at: minutesAgo(5),
     },
 ]

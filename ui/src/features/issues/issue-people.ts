@@ -1,8 +1,9 @@
 import { useMemo } from "react"
-import { useWorkspaceMembers } from "@/features/settings"
+import { useAgentPresence, useWorkspaceMembers } from "@/features/settings"
 
 export function useWorkspacePeople(slug: string) {
     const { members, isLoading } = useWorkspaceMembers(slug)
+    const presence = useAgentPresence(slug)
     const { people, assignable, agents } = useMemo(() => {
         const everyone = members.map((member) => ({
             person: { id: member.user_id, name: member.name, email: member.email, hue: "indigo" as const },
@@ -13,8 +14,10 @@ export function useWorkspacePeople(slug: string) {
         return {
             people: everyone.map(({ person }) => person),
             assignable: active.filter(({ isAgent }) => !isAgent).map(({ person }) => person),
-            agents: active.filter(({ isAgent }) => isAgent).map(({ person }) => person),
+            agents: active
+                .filter(({ isAgent }) => isAgent)
+                .map(({ person }) => ({ ...person, state: presence.get(person.id)?.state })),
         }
-    }, [members])
+    }, [members, presence])
     return { people, assignable, agents, isLoading }
 }
