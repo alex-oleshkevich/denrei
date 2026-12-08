@@ -17,6 +17,10 @@
     "storybook": {
       "type": "http",
       "url": "http://localhost:6006/mcp"
+    },
+    "denrei": {
+      "type": "http",
+      "url": "https://dev.denrei.dev/mcp"
     }
   }
 }
