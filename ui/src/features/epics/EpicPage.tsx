@@ -4,15 +4,18 @@ import { Person } from "@denrei/kit/components/app/people"
 import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
+import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { CircleDot } from "lucide-react"
+import { CircleDot, Plus } from "lucide-react"
 import { useState } from "react"
-import { EpicStateIcon, ProjectIssues, useProjectEpics, useWorkspacePeople } from "@/features/issues"
+import { openOverlay, usePageCommandContext } from "@/commands"
+import { EpicStateIcon, ProjectIssues, useProjectEpics, useProjectIssues, useWorkspacePeople } from "@/features/issues"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { formatDate } from "@/lib/dates"
+import { AddIssuesPicker } from "./AddIssuesPicker"
 import { EpicMain } from "./EpicMain"
 import { EpicProperties } from "./EpicProperties"
 
@@ -54,7 +57,11 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
     const { epics, isLoading, error, retry, updateEpic, deleteEpic } = useProjectEpics(workspace, project.project_id)
     const { assignable } = useWorkspacePeople(workspace)
     const [isConfirmingDelete, setConfirmingDelete] = useState(false)
+    const { issues, updateIssue } = useProjectIssues(workspace, project.project_id)
     const epic = epics.find((candidate) => candidate.epic_id === epic_id)
+    const preset = epic && { epic_id, project_id: project.project_id, title: epic.title, hue: epic.hue }
+    const newIssue = () => openOverlay("createIssue", preset && { epic: preset })
+    usePageCommandContext({ issues: { create: newIssue } })
 
     if (!epic) {
         if (isLoading) return <EpicLoading />
@@ -86,32 +93,49 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
             header={
                 <ViewHeader
                     title={
+                        <Breadcrumb
+                            items={[
+                                {
+                                    id: project.key,
+                                    label: project.name,
+                                    render: (
+                                        <Link
+                                            to="/$workspace/projects/$key/$section"
+                                            params={{ workspace, key: project.key, section: "issues" }}
+                                        />
+                                    ),
+                                },
+                                {
+                                    id: "epics",
+                                    label: "Epics",
+                                    render: (
+                                        <Link
+                                            to="/$workspace/projects/$key/$section"
+                                            params={{ workspace, key: project.key, section: "epics" }}
+                                        />
+                                    ),
+                                },
+                                { id: epic_id, label: epic.title },
+                            ]}
+                        />
+                    }
+                    actions={
                         <>
-                            <Breadcrumb
-                                items={[
-                                    {
-                                        id: project.key,
-                                        label: project.name,
-                                        render: (
-                                            <Link
-                                                to="/$workspace/projects/$key/$section"
-                                                params={{ workspace, key: project.key, section: "issues" }}
-                                            />
-                                        ),
-                                    },
-                                    {
-                                        id: "epics",
-                                        label: "Epics",
-                                        render: (
-                                            <Link
-                                                to="/$workspace/projects/$key/$section"
-                                                params={{ workspace, key: project.key, section: "epics" }}
-                                            />
-                                        ),
-                                    },
-                                    { id: epic_id, label: epic.title },
-                                ]}
-                            />
+                            <AddIssuesPicker
+                                projectKey={project.key}
+                                epic_id={epic_id}
+                                issues={issues}
+                                epics={epics}
+                                align="end"
+                                onChange={(issue_id, next) =>
+                                    updateIssue(issue_id, { epic_id: next }).catch(reportFailure)
+                                }
+                            >
+                                <Button variant="outline">Add issues</Button>
+                            </AddIssuesPicker>
+                            <Button onClick={newIssue}>
+                                <Plus /> <span className="@max-sm/panel:sr-only">New issue</span>
+                            </Button>
                             <RowMenu
                                 label="Epic actions"
                                 getActions={() => [

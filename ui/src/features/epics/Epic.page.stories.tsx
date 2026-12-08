@@ -73,7 +73,6 @@ export const NoIssues = meta.story({
         await settled(context)
         await expect(await context.canvas.findByText("No issues in this epic", undefined, WAIT)).toBeVisible()
         await expect(context.canvas.getByText("Set the epic on an issue to add it here.")).toBeVisible()
-        await expect(context.canvas.queryByRole("button", { name: "New issue" })).toBeNull()
     },
 })
 
@@ -181,5 +180,89 @@ export const SaveError = meta.story({
         await userEvent.type(title, " v2{Enter}")
         await expect(await within(document.body).findByText("Title is too long")).toBeVisible()
         await expect(title).toHaveValue("Offline sync")
+    },
+})
+
+const issuesPatch = (onPatch: (body: unknown) => void, status = 200) =>
+    http.patch("/api/workspaces/:slug/projects/:projectId/issues/:issueId", async ({ request, params }) => {
+        const body = (await request.json()) as { epic_id: string | null }
+        onPatch(body)
+        if (status !== 200)
+            return HttpResponse.json({ message: "This epic does not belong to the project." }, { status })
+        const issue = sampleIssues.find((candidate) => candidate.issue_id === params.issueId)
+        return HttpResponse.json({ ...issue, ...body })
+    })
+
+const pickIssue = async ({ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add issues" }, WAIT))
+    return within(document.body).findByRole("option", { name: /^MOB-8 / }, WAIT)
+}
+
+const onPatch = fn()
+
+export const HeaderActions = meta.story({
+    beforeEach({ msw }) {
+        msw.use(...mockEpics())
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas } = context
+        await expect(await canvas.findByRole("button", { name: "Add issues" }, WAIT)).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "New issue" })).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Epic actions" })).toBeVisible()
+    },
+})
+
+export const HeaderActionsMobile = meta.story({
+    ...HeaderActions.input,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+export const AddIssuePicked = meta.story({
+    beforeEach({ msw }) {
+        onPatch.mockClear()
+        msw.use(...mockEpics(), issuesPatch(onPatch))
+    },
+    play: async (context) => {
+        await settled(context)
+        const option = await pickIssue(context)
+        await context.userEvent.click(option)
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ epic_id: "e1" }), WAIT)
+        await expect(await within(document.body).findByRole("option", { name: /^MOB-8 / })).toBeVisible()
+        await waitFor(() =>
+            expect(
+                context.canvas.getByRole("group", { name: "Issues" }).querySelectorAll("[data-list-row]"),
+            ).toHaveLength(EPIC_ISSUE_COUNT + 1),
+        )
+    },
+})
+
+export const AddIssueFails = meta.story({
+    beforeEach({ msw }) {
+        onPatch.mockClear()
+        msw.use(...mockEpics(), issuesPatch(onPatch, 422))
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await pickIssue(context))
+        await expect(
+            await within(document.body).findByText("This epic does not belong to the project.", undefined, WAIT),
+        ).toBeVisible()
+        await expect(
+            context.canvas.getByRole("group", { name: "Issues" }).querySelectorAll("[data-list-row]"),
+        ).toHaveLength(EPIC_ISSUE_COUNT)
+    },
+})
+
+export const NewIssueInEpic = meta.story({
+    beforeEach({ msw }) {
+        msw.use(...mockEpics())
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "New issue" }, WAIT))
+        const dialog = await within(document.body).findByRole("dialog", undefined, WAIT)
+        await expect(within(dialog).getByRole("button", { name: "Remove epic" })).toBeInTheDocument()
+        await expect(within(dialog).getByText("Offline sync")).toBeInTheDocument()
     },
 })
