@@ -21,7 +21,7 @@
 - ✅ Create a project, sidebar project tree
 - ✅ Project sections: Issues, Epics, Pages, Settings (Pages is a placeholder)
 - ✅ Project settings
-- ✅ Project epics: Epic group on the issue, Epics section (on `issues/10-epics`, dn-0rv)
+- ✅ Project epics: Epic group on the issue, Epics section, adding existing issues and creating new ones from the epic page (on `issues/10-epics`, dn-0rv)
 - 📋 Releases: Release group on the issue, release detail (branch `issues/11-releases`, dn-xne)
 
 ## Issues
