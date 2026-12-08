@@ -537,6 +537,7 @@ export const BlockHandleAfterDrag = meta.story({
         const handle = await canvas.findByRole("button", { name: "Paragraph actions" })
         const dataTransfer = new DataTransfer()
         await userEvent.pointer({ keys: "[MouseLeft>]", target: handle })
+        await waitFor(() => expect(handle).toHaveAttribute("aria-expanded", "true"))
         handle.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }))
         const last = (editor.lastElementChild as HTMLElement).getBoundingClientRect()
         editor.dispatchEvent(
