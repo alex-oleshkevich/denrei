@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::members::{
     InvitationView, MemberView, issue, lock_workspace, manager, member_view, member_views, take_invitation_quota,
 };
+use crate::actions::runners::delete_agent_runners;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{User, UserKind, WorkspaceInvitation, WorkspaceMember};
 use crate::sync::{Action, Change, record_change};
@@ -188,16 +189,15 @@ pub async fn update(
         let member = member_view(workspace.id, user_id)
             .await?
             .ok_or_else(|| laravel::Error::msg("the member vanished"))?;
-        let sync_id = record_change(
-            tx,
-            workspace.id,
-            &[Change {
-                model: "workspace_members",
-                id: user_id,
-                action: Action::Update,
-            }],
-        )
-        .await?;
+        let mut changes = vec![Change {
+            model: "workspace_members",
+            id: user_id,
+            action: Action::Update,
+        }];
+        if is_agent && change.status.as_deref() == Some("disabled") {
+            changes.extend(delete_agent_runners(tx, workspace.id, user_id).await?);
+        }
+        let sync_id = record_change(tx, workspace.id, &changes).await?;
 
         Ok(MemberChanged { member, sync_id })
     })

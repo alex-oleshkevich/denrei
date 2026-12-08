@@ -479,3 +479,25 @@ async fn a_silent_runner_is_disconnected(app: Application) {
 
     assert_eq!(row.status_reason.as_deref(), Some("heartbeat timed out"));
 }
+
+// AC-15
+// GIVEN a runner whose row is deleted while it is Starting
+// WHEN its initialize succeeds
+// THEN the socket closes 4403 and no row exists
+#[laravel::test(app = app_with_fast_timings)]
+async fn a_row_deleted_while_starting_closes_4403(app: Application) {
+    let world = world(app).await;
+    let key = world.key("write", TokenKind::Key).await;
+    let mut runner = world.runner(&key, "Builder", "laptop").await.expect("an upgrade");
+    let row = world.when_row("laptop", "disconnected").await;
+    Runner::query()
+        .filter(Runner::id.eq(row.id))
+        .delete()
+        .await
+        .expect("a deleted row");
+
+    initialize(&mut runner, initialized()).await;
+
+    assert_eq!(next_close(&mut runner).await, (4403, "agent removed".to_owned()));
+    assert!(world.runner_row("laptop").await.is_none());
+}

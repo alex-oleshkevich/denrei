@@ -221,7 +221,8 @@ async fn handle_text(
                 let info = agent_info(result);
                 let (generation, runner_id) = register(key, &session.hello, info, close_sender.clone())
                     .await
-                    .map_err(|error| server_error(&error))?;
+                    .map_err(|error| server_error(&error))?
+                    .ok_or_else(|| Close::new(CLOSE_AGENT_REMOVED, "agent removed"))?;
                 *registered = Some(Registered {
                     generation,
                     runner_id,

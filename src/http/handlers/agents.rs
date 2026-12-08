@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions::agents::find_active_agent;
 use crate::actions::members::{lock_workspace, manager};
+use crate::actions::runners::delete_agent_runners;
 use crate::http::handlers::workspaces::SlugParam;
 use crate::models::{User, WorkspaceMember};
 use crate::sync::{Action, Change, record_change};
@@ -41,11 +42,12 @@ pub async fn destroy(
             removed_at: laravel::now()
         })
         .await?;
-        let changes = [Change {
+        let mut changes = vec![Change {
             model: "workspace_members",
             id: agent_id,
             action: Action::Update,
         }];
+        changes.extend(delete_agent_runners(tx, workspace.id, agent_id).await?);
         let sync_id = record_change(tx, workspace.id, &changes).await?;
 
         Ok(AgentRemoved { sync_id })
