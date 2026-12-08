@@ -119,6 +119,12 @@ only. A new term goes here before a schema or code uses it.
   runners shows the most active state of its runners.
   _Avoid_: status (a runner row's `status` is only online or disconnected)
 
+**Agent options**
+: The models, efforts and modes an agent offers, as it reported them to the server when its
+  runner connected. The server keeps them in memory while the runner is connected; they are gone
+  when it disconnects or the server restarts. Efforts are those of the agent's default model.
+  _Avoid_: capabilities (ACP's word for protocol features)
+
 **Delegate**
 : The agent an issue is handed to. The assignee stays a person.
 

@@ -75,10 +75,24 @@ pub enum AgentState {
     Disconnected,
 }
 
+#[derive(Clone, Serialize)]
+pub struct AgentChoice {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Default, Serialize)]
+pub struct AgentOptions {
+    pub models: Vec<AgentChoice>,
+    pub efforts: Vec<AgentChoice>,
+    pub modes: Vec<AgentChoice>,
+}
+
 struct RunnerHandle {
     generation: u64,
     close: mpsc::Sender<Close>,
     state: AgentState,
+    options: Option<AgentOptions>,
 }
 
 #[derive(Default)]
@@ -127,6 +141,7 @@ impl RunnerRegistry {
             generation,
             close,
             state: AgentState::Idle,
+            options: None,
         };
         if let Some(replaced) = lock(&self.active).insert(key, handle) {
             let _ = replaced
@@ -169,6 +184,20 @@ impl RunnerRegistry {
         match lock(&self.active).get_mut(key) {
             Some(handle) if handle.generation == generation => {
                 handle.state = state;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn options(&self, key: &RunnerKey) -> Option<AgentOptions> {
+        lock(&self.active).get(key)?.options.clone()
+    }
+
+    pub fn set_options(&self, key: &RunnerKey, generation: u64, options: AgentOptions) -> bool {
+        match lock(&self.active).get_mut(key) {
+            Some(handle) if handle.generation == generation => {
+                handle.options = Some(options);
                 true
             }
             _ => false,

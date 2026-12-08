@@ -10,12 +10,15 @@ use tokio::sync::mpsc;
 use crate::actions::agents::find_active_agent;
 use crate::actions::members::lock_workspace;
 use crate::models::{Runner, User, UserKind, WorkspaceMember};
-use crate::runner::{AgentState, CLOSE_TOO_MANY, Close, RunnerHello, RunnerKey, RunnerRegistry};
+use crate::runner::{
+    AgentChoice, AgentOptions, AgentState, CLOSE_TOO_MANY, Close, RunnerHello, RunnerKey, RunnerRegistry,
+};
 use crate::sync::{Action, Change, record_change};
 
 const MAX_RUNNERS_PER_AGENT: u64 = 20;
 const MAX_RUNNERS_PER_WORKSPACE: u64 = 200;
 const MAX_INFO_CHARS: usize = 100;
+const MAX_CHOICES: usize = 50;
 
 #[derive(Serialize, Deserialize)]
 pub struct AgentInfo {
@@ -32,6 +35,7 @@ pub struct RunnerView {
     agent_name: String,
     labels: BTreeMap<String, String>,
     agent_info: Option<AgentInfo>,
+    agent_options: Option<AgentOptions>,
     state: AgentState,
     status_reason: Option<String>,
     status_changed_at: laravel::time::Timestamp,
@@ -64,6 +68,7 @@ impl RunnerView {
             agent_name: agent.name.clone(),
             labels: serde_json::from_value(runner.labels)?,
             agent_info: runner.agent_info.map(serde_json::from_value).transpose()?,
+            agent_options: registry.options(&key),
             state: registry.state(&key),
             status_reason: runner.status_reason,
             status_changed_at: runner.status_changed_at,
@@ -208,6 +213,46 @@ pub fn agent_info(result: &Value) -> Option<AgentInfo> {
         title: info_text(info.get("title"))?,
         version: info_text(info.get("version"))?,
     })
+}
+
+pub fn agent_options(reply: &Value) -> AgentOptions {
+    let entries = reply
+        .pointer("/result/configOptions")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+
+    AgentOptions {
+        models: choices(entries, "model"),
+        efforts: choices(entries, "thought_level"),
+        modes: choices(entries, "mode"),
+    }
+}
+
+fn choices(entries: &[Value], category: &str) -> Vec<AgentChoice> {
+    let Some(entry) = entries
+        .iter()
+        .find(|entry| entry["category"] == category && entry["type"] == "select")
+    else {
+        return Vec::new();
+    };
+    let options = entry["options"].as_array().map_or(&[][..], Vec::as_slice);
+
+    options
+        .iter()
+        .flat_map(|option| match option["options"].as_array() {
+            Some(group) => group.as_slice(),
+            None => std::slice::from_ref(option),
+        })
+        .filter_map(choice)
+        .take(MAX_CHOICES)
+        .collect()
+}
+
+fn choice(option: &Value) -> Option<AgentChoice> {
+    let id = info_text(option.get("value"))??;
+    let name = info_text(option.get("name"))??;
+
+    (!id.is_empty() && !name.is_empty()).then_some(AgentChoice { id, name })
 }
 
 fn info_text(value: Option<&Value>) -> Option<Option<String>> {
