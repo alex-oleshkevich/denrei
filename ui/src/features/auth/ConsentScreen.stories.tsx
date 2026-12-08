@@ -64,3 +64,15 @@ export const Loading = meta.story({
 export const InvalidRequest = meta.story({
     render: () => <ConsentInvalidScreen />,
 })
+
+export const FirstPartyWithNotice = meta.story({
+    args: {
+        redirectHost: undefined,
+        unverified: false,
+        notice: "Only allow this if you just ran denrei login yourself.",
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.queryByText("Unverified app")).toBeNull()
+        await expect(canvas.getByText(/Only allow this if you just ran/)).toBeVisible()
+    },
+})

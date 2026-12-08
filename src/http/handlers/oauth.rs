@@ -1,19 +1,28 @@
+use std::net::IpAddr;
+
 use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
+use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::actions::oauth::{
-    AuthorizeParams, INVALID_TARGET, app_url, exchange_code, is_registration_valid, is_valid_resource, refresh,
-    register_client, registered_client, revoke_token,
+    AuthorizeParams, CLI_CLIENT_ID, DEVICE_GRANT_TYPE, INVALID_TARGET, app_url, decide_device, exchange_code,
+    exchange_device, find_pending_device, is_registration_valid, is_valid_resource, normalize_user_code, refresh,
+    register_client, registered_client, revoke_token, start_device,
 };
 use crate::http::handlers::spa;
 use crate::http::handlers::workspaces::active_membership;
-use crate::models::User;
+use crate::models::{OauthClient, OauthCode, User};
 
 const REGISTERED_GRANT_TYPES: [&str; 2] = ["authorization_code", "refresh_token"];
 const DEFAULT_CLIENT_NAME: &str = "MCP client";
+const SUPPORTED_GRANT_TYPES: [&str; 3] = ["authorization_code", "refresh_token", DEVICE_GRANT_TYPE];
 const SCOPES: [&str; 2] = ["read", "write"];
+const TRIES_PER_PERSON: u32 = 5;
+const TRIES_PER_IP: u32 = 20;
+const TRY_WINDOW_MINUTES: i64 = 10;
 
 #[laravel::input]
 pub struct Registration {
@@ -33,6 +42,26 @@ pub struct TokenRequest {
     redirect_uri: Option<String>,
     refresh_token: Option<String>,
     resource: Option<String>,
+    device_code: Option<String>,
+}
+
+#[laravel::input]
+pub struct DeviceAuthorizationRequest {
+    client_id: String,
+    resource: Option<String>,
+}
+
+#[laravel::input]
+pub struct DeviceCode {
+    user_code: String,
+}
+
+#[laravel::input]
+pub struct DeviceDecision {
+    user_code: String,
+    workspace: String,
+    scope: String,
+    allow: bool,
 }
 
 #[laravel::input]
@@ -55,6 +84,13 @@ pub struct ClientView {
 }
 
 #[derive(Serialize)]
+pub struct DeviceView {
+    name: String,
+    first_party: bool,
+    created_at: Timestamp,
+}
+
+#[derive(Serialize)]
 pub struct ConsentRedirect {
     redirect_url: String,
 }
@@ -66,6 +102,26 @@ pub struct ClientParams {
 
 fn oauth_error(error: &str) -> Response {
     (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response()
+}
+
+fn no_frames(response: Response) -> Response {
+    response
+        .with_header("content-security-policy", "frame-ancestors 'none'")
+        .with_header("x-frame-options", "DENY")
+        .with_header("referrer-policy", "no-referrer")
+        .with_header("cache-control", "no-store")
+}
+
+fn check_scope(scope: &str, asked: Option<&str>) -> laravel::Result<()> {
+    let is_allowed = SCOPES.contains(&scope) && (scope == "read" || asked.is_none_or(|asked| asked.contains("write")));
+
+    if is_allowed {
+        return Ok(());
+    }
+
+    Err(InvalidInput::new()
+        .with("scope", "Choose a scope the app asked for.")
+        .into())
 }
 
 fn no_store(response: Response) -> Response {
@@ -83,9 +139,10 @@ pub async fn authorization_server() -> Json<Value> {
         "token_endpoint": format!("{app_url}/oauth/token"),
         "registration_endpoint": format!("{app_url}/oauth/register"),
         "revocation_endpoint": format!("{app_url}/oauth/revoke"),
+        "device_authorization_endpoint": format!("{app_url}/oauth/device_authorization"),
         "revocation_endpoint_auth_methods_supported": ["none"],
         "response_types_supported": ["code"],
-        "grant_types_supported": REGISTERED_GRANT_TYPES,
+        "grant_types_supported": SUPPORTED_GRANT_TYPES,
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["none"],
         "scopes_supported": SCOPES,
@@ -148,11 +205,90 @@ pub async fn authorize(Query(params): Query<AuthorizeParams>, request: Request) 
         None => spa::show(request).await?,
     };
 
-    Ok(response
-        .with_header("content-security-policy", "frame-ancestors 'none'")
-        .with_header("x-frame-options", "DENY")
-        .with_header("referrer-policy", "no-referrer")
-        .with_header("cache-control", "no-store"))
+    Ok(no_frames(response))
+}
+
+pub async fn device_page(request: Request) -> laravel::Result<Response> {
+    Ok(no_frames(spa::show(request).await?))
+}
+
+pub async fn device_authorization(request: Request) -> laravel::Result<Response> {
+    let Ok(body) = request.parse::<DeviceAuthorizationRequest>() else {
+        return Ok(no_store(oauth_error("invalid_request")));
+    };
+    if !is_valid_resource(body.resource.as_deref()) {
+        return Ok(no_store(oauth_error(INVALID_TARGET)));
+    }
+
+    Ok(no_store(match start_device(&body.client_id).await? {
+        Some(started) => Json(started).into_response(),
+        None => oauth_error("invalid_client"),
+    }))
+}
+
+async fn pending_device_for(
+    user: &User,
+    ip: IpAddr,
+    step: &str,
+    user_code: &str,
+) -> laravel::Result<(OauthCode, OauthClient)> {
+    let window = TRY_WINDOW_MINUTES.minutes();
+
+    // Every try counts, before the lookup, so parallel guesses can't all pass; a right code uses an attempt too.
+    rate_limit::attempt(
+        &format!("device-{step}:{}", user.id),
+        Limit::per(TRIES_PER_PERSON, window),
+    )
+    .await??;
+    rate_limit::attempt(&format!("device-{step}-ip:{ip}"), Limit::per(TRIES_PER_IP, window)).await??;
+
+    find_pending_device(&normalize_user_code(user_code))
+        .await?
+        .ok_or_else(|| {
+            InvalidInput::new()
+                .with("user_code", "That code is not valid. Check it and try again.")
+                .into()
+        })
+}
+
+pub async fn device_lookup(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
+    let body: DeviceCode = request.parse()?;
+    let (code, client) = pending_device_for(&user, request.ip(), "lookup", &body.user_code).await?;
+
+    Ok(no_store(
+        Json(DeviceView {
+            first_party: client.id == CLI_CLIENT_ID,
+            name: client.name,
+            created_at: code.created_at,
+        })
+        .into_response(),
+    ))
+}
+
+pub async fn device_decision(
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<StatusCode> {
+    let body: DeviceDecision = request.parse()?;
+    pending_device_for(&user, request.ip(), "decision", &body.user_code).await?;
+    let (workspace, _) = active_membership(&body.workspace, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    check_scope(&body.scope, None)?;
+
+    if !decide_device(
+        &normalize_user_code(&body.user_code),
+        workspace.id,
+        user.id,
+        &body.scope,
+        body.allow,
+    )
+    .await?
+    {
+        return Err(laravel::abort(409));
+    }
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn client(
@@ -178,13 +314,7 @@ pub async fn consent(
     let (workspace, _) = active_membership(&consent.workspace, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let is_scope_allowed = SCOPES.contains(&consent.scope.as_str())
-        && (consent.scope == "read" || params.scope.as_deref().is_none_or(|scope| scope.contains("write")));
-    if !is_scope_allowed {
-        return Err(InvalidInput::new()
-            .with("scope", "Choose a scope the app asked for.")
-            .into());
-    }
+    check_scope(&consent.scope, params.scope.as_deref())?;
 
     let redirect_url = if let Some(error) = params.error() {
         params.redirect(&[("error", error)])
@@ -216,6 +346,9 @@ pub async fn token(request: Request) -> laravel::Result<Response> {
                 .await?
             }
             "refresh_token" => refresh(&body.client_id, body.refresh_token.as_deref().unwrap_or_default()).await?,
+            DEVICE_GRANT_TYPE => {
+                exchange_device(&body.client_id, body.device_code.as_deref().unwrap_or_default()).await?
+            }
             _ => Err("unsupported_grant_type"),
         }
     };

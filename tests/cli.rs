@@ -1,0 +1,55 @@
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
+
+use app::cli::{Credentials, prepare_directory, render_token, write_credentials};
+use serde_json::json;
+
+// GIVEN an access token
+// WHEN it is rendered for Claude Code's headersHelper
+// THEN the output is one JSON object of string pairs with the bearer header, and plain mode prints the token alone
+#[test]
+fn the_headers_output_is_one_json_object_with_the_bearer_header() {
+    let output = render_token("dr_at_x", true);
+
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&output).expect("json"),
+        json!({ "Authorization": "Bearer dr_at_x" })
+    );
+    assert!(!output.contains('\n'));
+    assert_eq!(render_token("dr_at_x", false), "dr_at_x");
+}
+
+// GIVEN a credentials file that already exists with loose permissions
+// WHEN the directory is prepared and the credentials are written
+// THEN the directory is 0700 and the file is 0600
+#[test]
+fn the_credentials_directory_is_private_and_the_file_is_rewritten_private() {
+    let root = std::env::temp_dir().join(format!("denrei-cli-test-{}", std::process::id()));
+    let path = root.join("denrei").join("credentials.json");
+    fs::create_dir_all(path.parent().expect("a directory")).expect("a directory");
+    fs::write(&path, "{}").expect("a file");
+    fs::set_permissions(&path, Permissions::from_mode(0o644)).expect("loose permissions");
+
+    prepare_directory(&path).expect("a private directory");
+    write_credentials(&path, &Credentials::new()).expect("credentials");
+
+    let mode = |path: &std::path::Path| fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
+    assert_eq!(mode(path.parent().expect("a directory")), 0o700);
+    assert_eq!(mode(&path), 0o600);
+    fs::remove_dir_all(root).expect("cleanup");
+}
+
+// GIVEN a plain http server address that is not loopback
+// WHEN denrei login runs
+// THEN it fails before any request and names https
+#[test]
+fn login_rejects_plain_http_outside_loopback() {
+    let output = Command::new(env!("CARGO_BIN_EXE_denrei"))
+        .args(["login", "--device", "http://example.com"])
+        .output()
+        .expect("the binary runs");
+
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("https://"));
+}

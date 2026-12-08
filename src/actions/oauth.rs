@@ -24,12 +24,18 @@ const CHALLENGE_LENGTH: usize = 43;
 const MIN_VERIFIER_LENGTH: usize = 43;
 const MAX_VERIFIER_LENGTH: usize = 128;
 const UNUSED_CLIENT_HOURS: i64 = 24;
-const CLI_CLIENT_ID: &str = "denrei-cli";
+pub const CLI_CLIENT_ID: &str = "denrei-cli";
+const DEVICE_SECONDS: i64 = 600;
+const SLOW_DOWN_STEP_SECONDS: i32 = 5;
+const USER_CODE_LENGTH: usize = 8;
+const USER_CODE_GROUP_LENGTH: usize = 4;
+const USER_CODE_ALPHABET: &str = "BCDFGHJKLMNPQRSTVWXZ";
 const LOOPBACK_HOSTS: [&str; 3] = ["127.0.0.1", "[::1]", "localhost"];
 const BASE64_URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 pub const INVALID_GRANT: &str = "invalid_grant";
 pub const INVALID_TARGET: &str = "invalid_target";
+pub const DEVICE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 pub type Grant = Result<Value, &'static str>;
 
@@ -215,6 +221,14 @@ fn tokens(connection: &Connection, access_secret: &str, refresh_secret: &str) ->
     })
 }
 
+async fn revoke_replayed(code: &OauthCode) -> laravel::Result<Grant> {
+    if let Some(connection_id) = code.connection_id {
+        revoke(Connection::id.eq(connection_id)).await?;
+    }
+
+    Ok(Err(INVALID_GRANT))
+}
+
 pub async fn exchange_code(client_id: &str, code: &str, verifier: &str, redirect_uri: &str) -> laravel::Result<Grant> {
     let code_hash = hash_secret(code);
 
@@ -232,11 +246,7 @@ pub async fn exchange_code(client_id: &str, code: &str, verifier: &str, redirect
             return Ok(Err(INVALID_GRANT));
         };
         if claimed == 0 {
-            if let Some(connection_id) = row.connection_id {
-                revoke(Connection::id.eq(connection_id)).await?;
-            }
-
-            return Ok(Err(INVALID_GRANT));
+            return revoke_replayed(&row).await;
         }
 
         let challenge = row.code_challenge.as_deref().unwrap_or_default();
@@ -259,26 +269,157 @@ pub async fn exchange_code(client_id: &str, code: &str, verifier: &str, redirect
             return Ok(Err(INVALID_GRANT));
         }
 
-        let (access_secret, refresh_secret) = (str::random(SECRET_LENGTH), str::random(SECRET_LENGTH));
-        let connection = create!(Connection {
-            id: str::uuid7(),
-            workspace_id,
-            user_id,
-            client_id,
-            scope,
-            secret_hash: hash_secret(&refresh_secret),
-            access_token_hash: hash_secret(&access_secret),
-            access_expires_at: laravel::now().plus(ACCESS_TOKEN_SECONDS.seconds()).timestamp(),
-            expires_at: laravel::now().plus(REFRESH_IDLE_DAYS.days()).timestamp(),
-        })
-        .await?;
-        let issued = OauthCode::query().filter(OauthCode::id.eq(row.id));
-        update!(issued {
-            connection_id: connection.id
-        })
-        .await?;
+        issue_connection(&row, workspace_id, user_id, scope).await.map(Ok)
+    })
+    .await
+}
 
-        Ok(Ok(tokens(&connection, &access_secret, &refresh_secret)))
+async fn issue_connection(code: &OauthCode, workspace_id: Uuid, user_id: Uuid, scope: &str) -> laravel::Result<Value> {
+    let (access_secret, refresh_secret) = (str::random(SECRET_LENGTH), str::random(SECRET_LENGTH));
+    let connection = create!(Connection {
+        id: str::uuid7(),
+        workspace_id,
+        user_id,
+        client_id: &code.client_id,
+        scope,
+        secret_hash: hash_secret(&refresh_secret),
+        access_token_hash: hash_secret(&access_secret),
+        access_expires_at: laravel::now().plus(ACCESS_TOKEN_SECONDS.seconds()).timestamp(),
+        expires_at: laravel::now().plus(REFRESH_IDLE_DAYS.days()).timestamp(),
+    })
+    .await?;
+    let issued = OauthCode::query().filter(OauthCode::id.eq(code.id));
+    update!(issued {
+        connection_id: connection.id
+    })
+    .await?;
+
+    Ok(tokens(&connection, &access_secret, &refresh_secret))
+}
+
+pub async fn start_device(client_id: &str) -> laravel::Result<Option<Value>> {
+    if client_id != CLI_CLIENT_ID {
+        return Ok(None);
+    }
+    let device_code = str::random(SECRET_LENGTH);
+    let user_code: String = std::iter::repeat_with(|| str::random(USER_CODE_LENGTH).to_ascii_uppercase())
+        .flat_map(String::into_bytes)
+        .map(char::from)
+        .filter(|letter| USER_CODE_ALPHABET.contains(*letter))
+        .take(USER_CODE_LENGTH)
+        .collect();
+    let code = create!(OauthCode {
+        kind: "device",
+        code_hash: hash_secret(&device_code),
+        user_code: &user_code,
+        client_id,
+        expires_at: laravel::now().plus(DEVICE_SECONDS.seconds()).timestamp(),
+    })
+    .await?;
+    let (first, second) = user_code.split_at(USER_CODE_GROUP_LENGTH);
+
+    Ok(Some(json!({
+        "device_code": device_code,
+        "user_code": format!("{first}-{second}"),
+        "verification_uri": format!("{}/device", app_url()),
+        "expires_in": DEVICE_SECONDS,
+        "interval": code.interval_seconds,
+    })))
+}
+
+pub fn normalize_user_code(input: &str) -> String {
+    input
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|letter| letter.to_ascii_uppercase())
+        .collect()
+}
+
+fn pending_device(user_code: &str) -> laravel::db::Condition {
+    OauthCode::kind.eq("device")
+        & OauthCode::user_code.eq(user_code)
+        & OauthCode::status.eq("pending")
+        & OauthCode::expires_at.gt(laravel::now().timestamp())
+}
+
+pub async fn find_pending_device(user_code: &str) -> laravel::Result<Option<(OauthCode, OauthClient)>> {
+    let Some(code) = OauthCode::first_where(pending_device(user_code)).await? else {
+        return Ok(None);
+    };
+    let client = OauthClient::find(code.client_id.clone()).await?;
+
+    Ok(client.map(|client| (code, client)))
+}
+
+pub async fn decide_device(
+    user_code: &str,
+    workspace_id: Uuid,
+    user_id: Uuid,
+    scope: &str,
+    allow: bool,
+) -> laravel::Result<bool> {
+    let pending = OauthCode::query().filter(pending_device(user_code));
+    let decided = update!(pending {
+        status: if allow { "approved" } else { "denied" },
+        workspace_id,
+        user_id,
+        scope,
+    })
+    .await?;
+
+    Ok(decided > 0)
+}
+
+pub async fn exchange_device(client_id: &str, device_code: &str) -> laravel::Result<Grant> {
+    db::transaction(async |_| {
+        let Some(row) = OauthCode::query()
+            .filter(OauthCode::code_hash.eq(hash_secret(device_code)) & OauthCode::kind.eq("device"))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(Err(INVALID_GRANT));
+        };
+        if row.client_id != client_id {
+            return Ok(Err(INVALID_GRANT));
+        }
+        if row.consumed_at.is_some() {
+            return revoke_replayed(&row).await;
+        }
+        if row.expires_at <= laravel::now().timestamp() {
+            return Ok(Err("expired_token"));
+        }
+
+        let is_too_fast = row.last_polled_at.is_some_and(|last_polled_at| {
+            last_polled_at
+                > laravel::now()
+                    .minus(i64::from(row.interval_seconds).seconds())
+                    .timestamp()
+        });
+        let interval_seconds = row.interval_seconds + if is_too_fast { SLOW_DOWN_STEP_SECONDS } else { 0 };
+        let polled = OauthCode::query().filter(OauthCode::id.eq(row.id));
+        update!(polled {
+            last_polled_at: laravel::now(),
+            interval_seconds,
+        })
+        .await?;
+        if is_too_fast {
+            return Ok(Err("slow_down"));
+        }
+
+        match (row.status.as_str(), row.workspace_id, row.user_id, row.scope.as_deref()) {
+            ("approved", Some(workspace_id), Some(user_id), Some(scope)) => {
+                let claimed = OauthCode::query().filter(OauthCode::id.eq(row.id));
+                update!(claimed {
+                    consumed_at: laravel::now()
+                })
+                .await?;
+
+                issue_connection(&row, workspace_id, user_id, scope).await.map(Ok)
+            }
+            ("denied", ..) => Ok(Err("access_denied")),
+            _ => Ok(Err("authorization_pending")),
+        }
     })
     .await
 }

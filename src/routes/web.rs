@@ -76,6 +76,12 @@ fn consent_routes(route: &mut Router) {
         .group(|route| {
             route.post("/oauth/consent", oauth::consent);
         });
+    route
+        .middleware(Throttle::per_minute(CONSENT_PER_MINUTE).bucket("oauth-device-code"))
+        .group(|route| {
+            route.post("/oauth/device/lookup", oauth::device_lookup);
+            route.post("/oauth/device", oauth::device_decision);
+        });
 }
 
 pub fn routes(route: &mut Router, auth: &Auth) {

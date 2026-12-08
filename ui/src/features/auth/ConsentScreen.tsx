@@ -4,7 +4,7 @@ import { FieldError } from "@denrei/kit/components/ui/field"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
 import { TriangleAlert } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { AuthLayout } from "@/layouts/AuthLayout"
 import { ApiError } from "@/lib/api"
 
@@ -18,7 +18,9 @@ export type ConsentDecision = { workspace: string; scope: ConsentScope; allow: b
 
 type ConsentScreenProps = {
     clientName: string
-    redirectHost: string
+    redirectHost?: string
+    unverified?: boolean
+    notice?: ReactNode
     canWrite: boolean
     workspaces: { slug: string; name: string }[]
     workspace: string
@@ -29,6 +31,8 @@ type ConsentScreenProps = {
 export function ConsentScreen({
     clientName,
     redirectHost,
+    unverified = true,
+    notice,
     canWrite,
     workspaces,
     workspace,
@@ -52,10 +56,15 @@ export function ConsentScreen({
 
     return (
         <AuthLayout title={`Connect ${clientName}`} description={`${clientName} wants to work in Denrei for you.`}>
-            <div className="flex items-start gap-2 text-fg-secondary text-ui">
-                <Pill icon={<TriangleAlert className="text-warning" />}>Unverified app</Pill>
-                <span className="min-w-0 break-words">After you decide, you go to {redirectHost}.</span>
-            </div>
+            {(unverified || redirectHost) && (
+                <div className="flex items-start gap-2 text-fg-secondary text-ui">
+                    {unverified && <Pill icon={<TriangleAlert className="text-warning" />}>Unverified app</Pill>}
+                    {redirectHost && (
+                        <span className="min-w-0 break-words">After you decide, you go to {redirectHost}.</span>
+                    )}
+                </div>
+            )}
+            {notice && <p className="text-fg-secondary text-ui">{notice}</p>}
             <label className="flex flex-col gap-1.5 text-fg-secondary text-meta">
                 Workspace
                 <select

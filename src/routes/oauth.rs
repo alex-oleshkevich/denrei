@@ -9,6 +9,7 @@ use crate::http::principal::authenticate_token;
 const REGISTER_PER_MINUTE: u32 = 10;
 const AUTHORIZE_PER_MINUTE: u32 = 60;
 const TOKEN_PER_MINUTE: u32 = 60;
+const DEVICE_AUTHORIZATION_PER_MINUTE: u32 = 10;
 const REVOKE_PER_MINUTE: u32 = 60;
 const OAUTH_BODY_LIMIT_BYTES: usize = 16 * 1024;
 const MCP_BODY_LIMIT_BYTES: usize = 512 * 1024;
@@ -39,6 +40,12 @@ pub fn routes(route: &mut Router) {
                 .middleware(Throttle::per_minute(AUTHORIZE_PER_MINUTE).bucket("oauth-authorize"))
                 .group(|route| {
                     route.get("/oauth/authorize", oauth::authorize);
+                    route.get("/device", oauth::device_page);
+                });
+            route
+                .middleware(Throttle::per_minute(DEVICE_AUTHORIZATION_PER_MINUTE).bucket("oauth-device"))
+                .group(|route| {
+                    route.post("/oauth/device_authorization", oauth::device_authorization);
                 });
             route
                 .middleware(Throttle::per_minute(TOKEN_PER_MINUTE).bucket("oauth-token"))
