@@ -43,7 +43,7 @@
 - ✅ Sub-issues (branch `issues/02-editor`, dn-791)
 - ✅ Relations: blocks, blocked by, related, duplicate (on `issues/08-relations`, dn-3aj)
 - ✅ Media and files: uploads, signed downloads, cleanup sweep, local disk; S3 storage planned (on `issues/09-files`, dn-of6)
-- 📋 Due date with a date picker (branch `issues/12-due-date`, dn-2ou)
+- 📋 Due date with the kit date picker from project epics (branch `issues/12-due-date`, dn-2ou)
 - ✅ References and Mentioned in on the issue page (on `issues/13-references`, dn-k1f)
 - 📋 Notifications: header bell and Inbox (branch `issues/14-notifications`, dn-4fm)
 - 💤 Git integration (dn-a6c)
