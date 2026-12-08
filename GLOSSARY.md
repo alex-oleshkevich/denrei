@@ -134,3 +134,8 @@ only. A new term goes here before a schema or code uses it.
 
 **API key**
 : A long-lived secret for one Connection, created in Settings, shown once.
+
+**Fact**
+: A one-sentence decision, constraint, user need, metric, risk or open question about a project,
+  with its source. A newer fact can replace it; the replaced one stays in the history. Pinned
+  facts and decisions go into agent prompts. _Avoid_: memory, note

@@ -32,6 +32,7 @@ For when you just want to discuss, visualize and get the big picture of a featur
   - **Design**: the plan's mockups (see `design-and-references.md`).
   - **Outline**: a draft epic with draft issues and their acceptance criteria, editable inline.
   - **Facts**: one-sentence facts grouped by kind (decision, constraint, user, metric, risk, question), pinned first, each with a source chip.
+    - Project facts share these kinds.
     - After every plan-chat reply the assistant adds 1-3 facts it found in the user's message and in research. They go in directly; the reply's "Added to the plan" card lists "N facts" and Undo removes them.
     - Source: a chat message (the chip jumps to it in the chat and highlights it), research (title and URL, opens the link) or you (the label only).
     - Search, a kind filter, and "Add fact" (one line plus a kind). Row menu: Edit (inline), Change kind, Pin/Unpin, Delete (toast with Undo).
