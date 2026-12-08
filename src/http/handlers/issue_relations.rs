@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::actions::activity::record_activity;
+use crate::actions::epics::epic_changes;
 use crate::actions::issues::{find_issue, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
 use crate::actions::relations::{RelationsView, relations_view};
@@ -127,6 +128,7 @@ pub async fn update(
                     id: issue.id,
                     action: Action::Update,
                 });
+                changes.extend(epic_changes(issue.epic_id, None));
             }
         }
         record_change(tx, workspace.id, &changes).await?;

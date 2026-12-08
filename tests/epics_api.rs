@@ -7,7 +7,7 @@ mod roster;
 mod http;
 
 use app::models::{Issue, IssueType, Status, User, UserKind};
-use http::{a_project, a_workspace_with_member, an_api_key};
+use http::{a_project, a_workspace_with_member, an_api_key, an_issue, issue_url, issues_url};
 use laravel::model::create;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::prelude::*;
@@ -474,4 +474,129 @@ async fn a_read_only_token_cannot_write_epics(app: Application) {
         .assert_forbidden();
 
     assert_eq!(the_epics(&app, &member, &project).await, json!([epic]));
+}
+
+async fn the_issues(app: &Application, user: &User, project: &Value) -> Vec<Value> {
+    app.get(issues_url("acme", project))
+        .acting_as(user)
+        .await
+        .assert_ok()
+        .json()
+        .as_array()
+        .expect("issues")
+        .clone()
+}
+
+async fn the_epic_activity(app: &Application, user: &User, project: &Value, issue: &Value) -> Vec<Value> {
+    app.get(format!("{}/activity", issue_url("acme", project, issue)))
+        .acting_as(user)
+        .await
+        .assert_ok()
+        .json()
+        .as_array()
+        .expect("a feed")
+        .iter()
+        .filter(|row| row["data"]["field"] == "epic_id")
+        .cloned()
+        .collect()
+}
+
+// AC-9
+// GIVEN issue MOB-1 with no epic and the epic "Offline sync"
+// WHEN a member patches epic_id to the epic, then to null
+// THEN each reply carries epic_id, the issue GET agrees, each patch is one recorded change set
+// AND the activity logs epic_id from null to the epic, then from the epic to null
+#[laravel::test]
+async fn a_member_puts_an_issue_in_an_epic_and_takes_it_out(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+    let epic = an_epic(
+        &app,
+        &member,
+        &project,
+        json!({ "title": "Offline sync", "hue": "teal" }),
+    )
+    .await;
+    let issue = an_issue(&app, "acme", &project, &member, "Sync it").await;
+    let url = issue_url("acme", &project, &issue);
+    assert_eq!(issue["epic_id"], Value::Null);
+    let before = last_sync_id(&workspace).await;
+
+    let set = app
+        .patch(&url)
+        .json(json!({ "epic_id": epic["epic_id"] }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(set["epic_id"], epic["epic_id"]);
+    assert_eq!(last_sync_id(&workspace).await, before + 1);
+    assert_eq!(the_issues(&app, &member, &project).await[0]["epic_id"], epic["epic_id"]);
+
+    let cleared = app
+        .patch(&url)
+        .json(json!({ "epic_id": null }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(cleared["epic_id"], Value::Null);
+    assert_eq!(last_sync_id(&workspace).await, before + 2);
+    let feed = the_epic_activity(&app, &member, &project, &issue).await;
+    assert_eq!(feed.len(), 2);
+    for (from, to) in [(Value::Null, &epic["epic_id"]), (epic["epic_id"].clone(), &Value::Null)] {
+        assert!(
+            feed.iter()
+                .any(|row| row["data"]["from"] == from && &row["data"]["to"] == to)
+        );
+    }
+}
+
+// AC-11
+// GIVEN issue MOB-1, an epic of project PAY, and a deleted issue of MOB
+// WHEN MOB-1 is patched with PAY's epic or a random uuid
+// THEN each is 422 on epic_id, "This epic does not belong to the project.", and nothing is stored
+// AND patching the deleted issue with a valid epic is 404
+#[laravel::test]
+async fn an_issue_refuses_an_epic_outside_its_project(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let mobile = a_project(&app, "acme", &member, "MOB").await;
+    let payments = a_project(&app, "acme", &member, "PAY").await;
+    let foreign = an_epic(
+        &app,
+        &member,
+        &payments,
+        json!({ "title": "Payments v2", "hue": "teal" }),
+    )
+    .await;
+    let own = an_epic(
+        &app,
+        &member,
+        &mobile,
+        json!({ "title": "Offline sync", "hue": "teal" }),
+    )
+    .await;
+    let issue = an_issue(&app, "acme", &mobile, &member, "Sync it").await;
+    let url = issue_url("acme", &mobile, &issue);
+    let before = last_sync_id(&workspace).await;
+
+    for epic_id in [json!(foreign["epic_id"]), json!(uuid())] {
+        app.patch(&url)
+            .json(json!({ "epic_id": epic_id }))
+            .acting_as(&member)
+            .await
+            .assert_unprocessable()
+            .assert_invalid_messages(&[("epic_id", "This epic does not belong to the project.")]);
+    }
+
+    assert_eq!(the_issues(&app, &member, &mobile).await[0]["epic_id"], Value::Null);
+    assert_eq!(last_sync_id(&workspace).await, before);
+    app.delete(&url).acting_as(&member).await.assert_ok();
+    app.patch(&url)
+        .json(json!({ "epic_id": own["epic_id"] }))
+        .acting_as(&member)
+        .await
+        .assert_not_found();
 }

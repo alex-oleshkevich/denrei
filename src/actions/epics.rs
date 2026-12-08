@@ -312,6 +312,24 @@ pub async fn ensure_epic_in_project(project_id: Uuid, epic_id: Uuid) -> laravel:
     Ok(())
 }
 
+pub async fn epic_write_changes(
+    project_id: Uuid,
+    before: Option<Uuid>,
+    after: Option<Uuid>,
+    is_status_changed: bool,
+) -> laravel::Result<Vec<Change>> {
+    if after != before
+        && let Some(after) = after
+    {
+        ensure_epic_in_project(project_id, after).await?;
+    }
+    if after == before && !is_status_changed {
+        return Ok(Vec::new());
+    }
+
+    Ok(epic_changes(before, after))
+}
+
 pub fn epic_changes(before: Option<Uuid>, after: Option<Uuid>) -> Vec<Change> {
     let mut epic_ids: Vec<Uuid> = before.into_iter().chain(after).collect();
     epic_ids.dedup();

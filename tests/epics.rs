@@ -3,10 +3,11 @@
 mod roster;
 
 use app::actions::epics::{
-    EpicChange, EpicState, IssueCounts, NewEpic, create_epic, delete_epic, epic_changes, epic_state, project_epics,
-    update_epic,
+    EpicChange, EpicState, IssueCounts, NewEpic, create_epic, delete_epic, epic_changes, epic_state,
+    epic_write_changes, project_epics, update_epic,
 };
 use app::models::{Hue, Issue, IssueType, Project, Status, StatusCategory, User, UserKind, Workspace};
+use app::sync::Change;
 use laravel::db;
 use laravel::model::create;
 use laravel::str::{Uuid, uuid};
@@ -427,4 +428,79 @@ async fn deleting_an_epic_keeps_its_issues(app: Application) {
     assert_eq!(epic_changes(Some(epic_id), None).len(), 1);
     assert_eq!(epic_changes(Some(epic_id), Some(uuid())).len(), 2);
     assert!(epic_changes(None, None).is_empty());
+}
+
+async fn changed_epics(board: &Board, before: Option<Uuid>, after: Option<Uuid>, is_status_changed: bool) -> Vec<Uuid> {
+    let changes = epic_write_changes(board.project.id, before, after, is_status_changed)
+        .await
+        .expect("changes");
+
+    changes.iter().map(updated_epic).collect()
+}
+
+fn updated_epic(change: &Change) -> Uuid {
+    assert_eq!(value(change)["model"], "epics");
+    assert_eq!(value(change)["action"], "U");
+
+    change.id
+}
+
+// GIVEN epics E and F of one project
+// WHEN an issue write changes its status in E, joins E, leaves E, or moves from E to F
+// THEN each records an epics Update for exactly the epics it touches, old first, then new
+// AND a status change with no epic, or a write that changes neither, records none
+#[laravel::test]
+async fn an_issue_write_names_the_epics_it_touches(_app: Application) {
+    let mut board = Board::new().await;
+    let epic = board.epic("Launch", None, &[]).await;
+    let other = board.epic("Later", None, &[]).await;
+
+    assert_eq!(changed_epics(&board, Some(epic), Some(epic), true).await, [epic]);
+    assert_eq!(changed_epics(&board, None, Some(epic), false).await, [epic]);
+    assert_eq!(changed_epics(&board, Some(epic), None, false).await, [epic]);
+    assert_eq!(
+        changed_epics(&board, Some(epic), Some(other), false).await,
+        [epic, other]
+    );
+    assert_eq!(
+        changed_epics(&board, Some(epic), Some(other), true).await,
+        [epic, other]
+    );
+    assert!(changed_epics(&board, None, None, true).await.is_empty());
+    assert!(changed_epics(&board, Some(epic), Some(epic), false).await.is_empty());
+}
+
+// GIVEN an epic of project API and a member of project PAY
+// WHEN an issue of PAY is put in API's epic, or in a random epic id
+// THEN each is a 422 on epic_id, "This epic does not belong to the project."
+// AND leaving the epic needs no check
+#[laravel::test]
+async fn an_epic_of_another_project_is_refused(_app: Application) {
+    let board = Board::new().await;
+    let foreign_project = create!(Project {
+        workspace_id: board.workspace.id,
+        key: "API",
+        name: "Api",
+        hue: Hue::Blue
+    })
+    .await
+    .expect("a project");
+    let foreign = create_epic(board.workspace.id, foreign_project.id, new_epic("Foreign", None))
+        .await
+        .expect("an epic");
+    let foreign_id: Uuid = value(&foreign)["epic_id"]
+        .as_str()
+        .expect("an id")
+        .parse()
+        .expect("a uuid");
+
+    for epic_id in [foreign_id, uuid()] {
+        let error = epic_write_changes(board.project.id, None, Some(epic_id), false)
+            .await
+            .err()
+            .expect("an epic outside the project");
+        assert_invalid_on(&error, "epic_id");
+        assert!(format!("{error:?}").contains("This epic does not belong to the project."));
+    }
+    assert_eq!(changed_epics(&board, Some(foreign_id), None, false).await, [foreign_id]);
 }

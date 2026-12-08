@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::activity::record_activity;
+use crate::actions::epics::{epic_changes, epic_write_changes};
 use crate::actions::files::claim_body_files;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{find_project, find_project_by_key};
@@ -53,6 +54,7 @@ pub struct IssueChange {
     pub delegate_id: Sometimes<Option<Uuid>>,
     pub reporter_id: Sometimes<Uuid>,
     pub parent_id: Sometimes<Option<Uuid>>,
+    pub epic_id: Sometimes<Option<Uuid>>,
 }
 
 #[derive(Serialize)]
@@ -69,6 +71,7 @@ pub struct IssueView {
     delegate_id: Option<Uuid>,
     reporter_id: Uuid,
     parent_id: Option<Uuid>,
+    epic_id: Option<Uuid>,
     pub label_ids: Vec<Uuid>,
     created_at: Timestamp,
     updated_at: Timestamp,
@@ -90,6 +93,7 @@ impl IssueView {
             delegate_id: issue.delegate_id,
             reporter_id: issue.reporter_id,
             parent_id: issue.parent_id,
+            epic_id: issue.epic_id,
             label_ids,
             created_at: issue.created_at,
             updated_at: issue.updated_at,
@@ -396,6 +400,7 @@ pub async fn set_deleted_at(
         if is_change {
             changes.push(record_activity(workspace_id, issue.id, actor_id, None, kind, json!({})).await?);
             changes.extend(related_issue_changes(issue.id).await?);
+            changes.extend(epic_changes(issue.epic_id, None));
         }
         record_change(tx, workspace_id, &changes).await?;
 
@@ -576,6 +581,9 @@ pub async fn update_issue(
         {
             ensure_parent_is_valid(tx, workspace_id, issue.project_id, Some(issue.id), parent_id).await?;
         }
+        let epic_id = change.epic_id.present().copied().unwrap_or(issue.epic_id);
+        let epic_updates =
+            epic_write_changes(issue.project_id, issue.epic_id, epic_id, status_id != issue.status_id).await?;
         let is_description_changed = description != issue.description;
         let fields = [
             ("title", json!(issue.title), json!(title)),
@@ -586,6 +594,7 @@ pub async fn update_issue(
             ("delegate_id", json!(issue.delegate_id), json!(delegate_id)),
             ("reporter_id", json!(issue.reporter_id), json!(reporter_id)),
             ("parent_id", json!(issue.parent_id), json!(parent_id)),
+            ("epic_id", json!(issue.epic_id), json!(epic_id)),
         ];
         update!(issue {
             title,
@@ -596,7 +605,8 @@ pub async fn update_issue(
             assignee_id,
             delegate_id,
             reporter_id,
-            parent_id
+            parent_id,
+            epic_id
         })
         .await?;
         if is_description_changed {
@@ -611,6 +621,7 @@ pub async fn update_issue(
             let data = json!({ "field": field, "from": from, "to": to });
             changes.push(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data).await?);
         }
+        changes.extend(epic_updates);
         record_change(tx, workspace_id, &changes).await?;
 
         issue_view(&issue).await

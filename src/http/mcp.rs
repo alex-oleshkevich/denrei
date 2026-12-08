@@ -439,6 +439,7 @@ impl Denrei {
             delegate_id: present(parse_optional_id("delegate", params.delegate.as_deref())?.map(Some)),
             reporter_id: Sometimes::Missing,
             parent_id: Sometimes::Missing,
+            epic_id: Sometimes::Missing,
         };
         change.validate().await?;
 
