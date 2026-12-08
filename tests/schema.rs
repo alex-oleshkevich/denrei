@@ -1,11 +1,12 @@
 use app::models::{
-    Activity, Connection, Hue, Issue, IssueRelation, IssueType, Label, OauthClient, Project, RelationKind, Runner,
-    Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
+    Activity, Connection, Epic, Hue, Issue, IssueRelation, IssueType, Label, OauthClient, Project, RelationKind,
+    Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
+use laravel::time::civil::Date;
 
 async fn a_user(email: &str) -> User {
     create!(User { name: "Ada", email }).await.expect("a valid user")
@@ -612,4 +613,143 @@ async fn deleting_a_membership_cascades_its_runners(app: Application) {
         .expect("the membership is deleted");
 
     app.assert_database_empty("runners").await;
+}
+
+async fn an_epic(project: &Project, title: &str, start: Option<&str>, target: Option<&str>) -> laravel::Result<Epic> {
+    let date = |text: &str| text.parse::<Date>().expect("a date");
+
+    create!(Epic {
+        workspace_id: project.workspace_id,
+        project_id: project.id,
+        title,
+        start_date: start.map(date),
+        target_date: target.map(date),
+        hue: Hue::Green,
+        created_at: laravel::time::Timestamp::now(),
+        updated_at: laravel::time::Timestamp::now()
+    })
+    .await
+}
+
+// An epic has a title of 1 to 255 characters and a start date no later than its target date.
+// GIVEN a project
+// WHEN epics are inserted with an empty title, a 256-character title, and a target before the start
+// THEN each insert fails, while a 255-character title, equal dates and one date alone are saved
+#[laravel::test]
+async fn an_epic_needs_a_title_and_ordered_dates(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let project = a_project(&workspace, "PAY").await;
+
+    assert!(an_epic(&project, "", None, None).await.is_err());
+    assert!(an_epic(&project, &"a".repeat(256), None, None).await.is_err());
+    assert!(
+        an_epic(&project, "Launch", Some("2026-02-01"), Some("2026-01-31"))
+            .await
+            .is_err()
+    );
+    assert!(an_epic(&project, &"a".repeat(255), None, None).await.is_ok());
+    assert!(
+        an_epic(&project, "Launch", Some("2026-02-01"), Some("2026-02-01"))
+            .await
+            .is_ok()
+    );
+    assert!(an_epic(&project, "Launch", Some("2026-02-01"), None).await.is_ok());
+    assert!(an_epic(&project, "Launch", None, Some("2026-02-01")).await.is_ok());
+}
+
+// An epic color is one of the nine hues.
+// GIVEN a project
+// WHEN an epic is inserted with the hue `cyan`
+// THEN the insert fails
+#[laravel::test]
+async fn an_epic_hue_is_one_of_the_nine(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let project = a_project(&workspace, "PAY").await;
+    let (workspace_id, project_id) = (workspace.id, project.id);
+
+    let result = db::query!(
+        "INSERT INTO epics (id, workspace_id, project_id, title, hue, created_at, updated_at) \
+         VALUES (gen_random_uuid(), {workspace_id}, {project_id}, 'Launch', 'cyan', now(), now())"
+    )
+    .statement()
+    .await;
+
+    assert!(result.is_err());
+}
+
+// An issue joins only an epic of its own project.
+// GIVEN an epic in one project and an issue in another
+// WHEN the issue's epic_id is set to that epic, then to an epic of its own project
+// THEN the first update fails and the second works
+#[laravel::test]
+async fn an_issue_cannot_join_an_epic_of_another_project(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let other = a_project(&workspace, "OPS").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
+    let foreign_epic = an_epic(&other, "Launch", None, None).await.expect("an epic");
+    let own_epic = an_epic(&project, "Launch", None, None).await.expect("an epic");
+    let issue_id = issue.id;
+    let (foreign_epic_id, own_epic_id) = (foreign_epic.id, own_epic.id);
+
+    let foreign = db::query!("UPDATE issues SET epic_id = {foreign_epic_id} WHERE id = {issue_id}")
+        .statement()
+        .await;
+    let own = db::query!("UPDATE issues SET epic_id = {own_epic_id} WHERE id = {issue_id}")
+        .statement()
+        .await;
+
+    assert!(foreign.is_err());
+    assert!(own.is_ok());
+}
+
+// Deleting an epic leaves its issues in the project.
+// GIVEN an issue in an epic
+// WHEN the epic is deleted
+// THEN the issue stays with no epic and the same project
+#[laravel::test]
+async fn deleting_an_epic_clears_epic_id_and_keeps_project_id(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
+    let epic = an_epic(&project, "Launch", None, None).await.expect("an epic");
+    let (issue_id, epic_id) = (issue.id, epic.id);
+    db::query!("UPDATE issues SET epic_id = {epic_id} WHERE id = {issue_id}")
+        .statement()
+        .await
+        .expect("the issue joins the epic");
+
+    db::query!("DELETE FROM epics WHERE id = {epic_id}")
+        .statement()
+        .await
+        .expect("the epic is deleted");
+
+    let issue = Issue::find(issue_id).await.expect("a query").expect("the issue stays");
+    assert_eq!(issue.epic_id, None);
+    assert_eq!(issue.project_id, project.id);
+}
+
+// Deleting a project removes its epics.
+// GIVEN a project with an epic
+// WHEN the project is deleted
+// THEN the delete works and the epic is gone
+#[laravel::test]
+async fn deleting_a_project_cascades_its_epics(app: Application) {
+    let workspace = a_workspace("acme").await;
+    let project = a_project(&workspace, "PAY").await;
+    an_epic(&project, "Launch", None, None).await.expect("an epic");
+    let project_id = project.id;
+
+    db::query!("DELETE FROM projects WHERE id = {project_id}")
+        .statement()
+        .await
+        .expect("the project is deleted");
+
+    app.assert_database_empty("epics").await;
 }

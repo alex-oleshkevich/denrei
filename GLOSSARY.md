@@ -34,10 +34,11 @@ only. A new term goes here before a schema or code uses it.
 
 **Epic**
 : A set of issues toward one goal, inside a project. An issue is in at most one epic.
+  It has a title, a description, a lead, a start date, a target date and a color.
 
 **Epic state**
 : Where an epic stands, derived from its issues: `planned`, `in_progress` or `done`. Nobody sets
-  it by hand. Canceled issues do not count toward its progress.
+  it by hand. Canceled and duplicate issues do not count toward its state or its progress.
   _Avoid_: epic status
 
 **Issue**
