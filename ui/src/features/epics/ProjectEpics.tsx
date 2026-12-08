@@ -33,7 +33,12 @@ export function ProjectEpics({ workspace, project, isCreating, onCreatingChange 
                 projectName={project.name}
                 assignable={assignable}
                 onCreate={createEpic}
-                onOpenEpic={(epic_id) => navigate({ href: `/${workspace}/projects/${project.key}/epics/${epic_id}` })}
+                onOpenEpic={(epic_id) =>
+                    navigate({
+                        to: "/$workspace/projects/$key/epics/$epic_id",
+                        params: { workspace, key: project.key, epic_id },
+                    })
+                }
             />
         </>
     )

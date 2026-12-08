@@ -121,6 +121,7 @@ export function sampleIssuesFor(count: number, project_id = MOB): IssueData[] {
         delegate_id: null,
         reporter_id: sampleUser.user_id,
         parent_id: null,
+        epic_id: null,
         label_ids: [],
         created_at: "2026-02-01T10:00:00Z",
         updated_at: `2026-02-0${(index % 8) + 1}T10:00:00Z`,

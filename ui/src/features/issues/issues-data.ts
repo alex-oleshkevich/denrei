@@ -26,6 +26,7 @@ export type IssueData = {
     delegate_id: string | null
     reporter_id: string
     parent_id: string | null
+    epic_id: string | null
     label_ids: string[]
     created_at: string
     updated_at: string

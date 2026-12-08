@@ -3,6 +3,7 @@ import { List } from "@denrei/kit/components/app/list"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { Link } from "@tanstack/react-router"
 import { Layers, TriangleAlert } from "lucide-react"
 import { useMemo } from "react"
 import type { EpicData } from "@/features/issues"
@@ -58,7 +59,12 @@ export function EpicList({ epics, people, workspace, projectKey, isLoading, erro
                     key={epic.epic_id}
                     epic={epic}
                     lead={epic.lead_id ? personById.get(epic.lead_id) : undefined}
-                    link={<a href={`/${workspace}/projects/${projectKey}/epics/${epic.epic_id}`} />}
+                    link={
+                        <Link
+                            to="/$workspace/projects/$key/epics/$epic_id"
+                            params={{ workspace, key: projectKey, epic_id: epic.epic_id }}
+                        />
+                    }
                 />
             ))}
         </List>

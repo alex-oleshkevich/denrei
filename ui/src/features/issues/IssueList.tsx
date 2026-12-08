@@ -60,7 +60,8 @@ export type IssueListProps = {
     onChange: (issueId: string, change: IssueChange) => void
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
-    onCreate: (statusId?: string) => void
+    empty?: ReactNode
+    onCreate?: (statusId?: string) => void
 }
 
 export function IssueList({
@@ -77,6 +78,7 @@ export function IssueList({
     onChange,
     onOpen,
     onPeek,
+    empty,
     onCreate,
 }: IssueListProps) {
     const [collapsed, setCollapsed] = useState(NO_COLLAPSED)
@@ -212,16 +214,20 @@ export function IssueList({
     if (isLoading) return <IssueListLoading />
     if (items.length === 0) {
         return (
-            <EmptyState
-                icon={<CircleDot />}
-                title="No issues yet"
-                description="Create the first issue for this project."
-                action={
-                    <Button onClick={() => onCreate()}>
-                        <Plus /> New issue
-                    </Button>
-                }
-            />
+            empty ?? (
+                <EmptyState
+                    icon={<CircleDot />}
+                    title="No issues yet"
+                    description="Create the first issue for this project."
+                    action={
+                        onCreate && (
+                            <Button onClick={() => onCreate()}>
+                                <Plus /> New issue
+                            </Button>
+                        )
+                    }
+                />
+            )
         )
     }
 
@@ -245,6 +251,7 @@ export function IssueList({
                                 onToggle={() => toggleGroup(group_id)}
                                 onToggleAll={setAllCollapsed}
                                 actions={
+                                    onCreate &&
                                     groupBy === "status" && (
                                         <Button
                                             variant="ghost"

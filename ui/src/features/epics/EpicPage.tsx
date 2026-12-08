@@ -1,0 +1,187 @@
+import { Breadcrumb, EmptyState, ViewHeader } from "@denrei/kit/components/app/chrome"
+import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
+import { Person } from "@denrei/kit/components/app/people"
+import { SplitView } from "@denrei/kit/components/app/responsive"
+import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
+import { RowMenu } from "@denrei/kit/components/app/row-menu"
+import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { toast } from "@denrei/kit/components/ui/toast"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { CircleDot } from "lucide-react"
+import { useState } from "react"
+import { EpicStateIcon, ProjectIssues, useProjectEpics, useWorkspacePeople } from "@/features/issues"
+import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { PanelLayout } from "@/layouts/PanelLayout"
+import { formatDate } from "@/lib/dates"
+import { EpicMain } from "./EpicMain"
+import { EpicProperties } from "./EpicProperties"
+
+export type EpicPageProps = { workspace: string; projectKey: string; epic_id: string }
+
+export function EpicPage({ workspace, projectKey, epic_id }: EpicPageProps) {
+    const { projects, isLoading } = useWorkspaceProjects(workspace)
+    const project = projects.find((candidate) => candidate.key === projectKey)
+
+    if (project) return <ProjectEpicPage workspace={workspace} project={project} epic_id={epic_id} />
+    if (isLoading) return <EpicLoading />
+    return <EpicNotFound workspace={workspace} />
+}
+
+function EpicLoading() {
+    return (
+        <PanelLayout header={<ViewHeader title={<Skeleton className="h-4 w-40" />} />}>
+            <div role="status" aria-label="Loading epic" className="flex flex-col gap-3 px-10 pt-8">
+                <Skeleton className="h-8 w-2/3" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-1/2" />
+            </div>
+        </PanelLayout>
+    )
+}
+
+function EpicNotFound({ workspace }: { workspace: string }) {
+    return (
+        <PanelLayout header={<ViewHeader title="Epic not found" />}>
+            <NotFoundState line="Epic not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
+        </PanelLayout>
+    )
+}
+
+type ProjectEpicPageProps = { workspace: string; project: ProjectData; epic_id: string }
+
+function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) {
+    const navigate = useNavigate()
+    const { epics, isLoading, error, retry, updateEpic, deleteEpic } = useProjectEpics(workspace, project.project_id)
+    const { assignable } = useWorkspacePeople(workspace)
+    const [isConfirmingDelete, setConfirmingDelete] = useState(false)
+    const epic = epics.find((candidate) => candidate.epic_id === epic_id)
+
+    if (!epic) {
+        if (isLoading) return <EpicLoading />
+        if (error)
+            return (
+                <ErrorState
+                    message={error.message}
+                    onReload={retry}
+                    home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+                />
+            )
+        return <EpicNotFound workspace={workspace} />
+    }
+
+    const lead = assignable.find((person) => person.id === epic.lead_id)
+    const reportFailure = (failure: unknown) =>
+        toast.add({ title: failure instanceof Error ? failure.message : "Could not save the change", type: "error" })
+
+    const remove = () => {
+        navigate({
+            to: "/$workspace/projects/$key/$section",
+            params: { workspace, key: project.key, section: "epics" },
+        })
+        deleteEpic(epic_id).catch(reportFailure)
+    }
+
+    return (
+        <PanelLayout
+            header={
+                <ViewHeader
+                    title={
+                        <>
+                            <Breadcrumb
+                                items={[
+                                    {
+                                        id: project.key,
+                                        label: project.name,
+                                        render: (
+                                            <Link
+                                                to="/$workspace/projects/$key/$section"
+                                                params={{ workspace, key: project.key, section: "issues" }}
+                                            />
+                                        ),
+                                    },
+                                    {
+                                        id: "epics",
+                                        label: "Epics",
+                                        render: (
+                                            <Link
+                                                to="/$workspace/projects/$key/$section"
+                                                params={{ workspace, key: project.key, section: "epics" }}
+                                            />
+                                        ),
+                                    },
+                                    { id: epic_id, label: epic.title },
+                                ]}
+                            />
+                            <RowMenu
+                                label="Epic actions"
+                                getActions={() => [
+                                    {
+                                        id: "delete",
+                                        label: "Delete epic",
+                                        destructive: true,
+                                        onSelect: () => setConfirmingDelete(true),
+                                    },
+                                ]}
+                            />
+                        </>
+                    }
+                />
+            }
+        >
+            <SplitView
+                asideLabel="Properties"
+                asideFirstWhenStacked
+                storageKey="denrei.epic.properties"
+                asideSummary={
+                    <>
+                        <EpicStateIcon state={epic.state} />
+                        <Person person={lead} size={16} />
+                        {epic.target_date && <span>{formatDate(`${epic.target_date}T00:00:00`)}</span>}
+                    </>
+                }
+                main={
+                    <EpicMain
+                        epic={epic}
+                        onChange={(change) =>
+                            updateEpic(epic_id, change).catch((failure) => {
+                                reportFailure(failure)
+                                throw failure
+                            })
+                        }
+                    >
+                        <div className="mt-6 flex min-h-0 flex-col">
+                            <ProjectIssues
+                                workspace={workspace}
+                                project={project}
+                                epicId={epic_id}
+                                empty={
+                                    <EmptyState
+                                        icon={<CircleDot />}
+                                        title="No issues in this epic"
+                                        description="Set the epic on an issue to add it here."
+                                    />
+                                }
+                            />
+                        </div>
+                    </EpicMain>
+                }
+                aside={
+                    <EpicProperties
+                        epic={epic}
+                        people={assignable}
+                        assignable={assignable}
+                        onChange={(change) => updateEpic(epic_id, change).catch(reportFailure)}
+                    />
+                }
+            />
+            <ConfirmDialog
+                open={isConfirmingDelete}
+                onOpenChange={setConfirmingDelete}
+                title="Delete this epic?"
+                description="Its issues stay in the project, without an epic."
+                confirmLabel="Delete epic"
+                onConfirm={remove}
+            />
+        </PanelLayout>
+    )
+}

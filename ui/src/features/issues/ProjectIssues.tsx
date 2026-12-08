@@ -1,6 +1,6 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useNavigate } from "@tanstack/react-router"
-import { useCallback, useState } from "react"
+import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
 import type { ProjectData } from "@/features/projects"
 import { IssueBoard } from "./IssueBoard"
@@ -12,11 +12,27 @@ import { type IssueChange, type IssueData, useProjectIssues } from "./issues-dat
 import { useWorkspaceLabels } from "./labels-data"
 import type { IssueViewSearch } from "./view-search"
 
-export type ProjectIssuesProps = { workspace: string; project: ProjectData; search?: IssueViewSearch }
+export type ProjectIssuesProps = {
+    workspace: string
+    project: ProjectData
+    search?: IssueViewSearch
+    epicId?: string
+    empty?: ReactNode
+}
 
-export function ProjectIssues({ workspace, project, search }: ProjectIssuesProps) {
+export function ProjectIssues({ workspace, project, search, epicId, empty }: ProjectIssuesProps) {
     const navigate = useNavigate()
-    const { issues, statuses, isLoading, error, updateIssue } = useProjectIssues(workspace, project.project_id)
+    const {
+        issues: projectIssues,
+        statuses,
+        isLoading,
+        error,
+        updateIssue,
+    } = useProjectIssues(workspace, project.project_id)
+    const issues = useMemo(
+        () => (epicId ? projectIssues.filter((issue) => issue.epic_id === epicId) : projectIssues),
+        [projectIssues, epicId],
+    )
     const { people, assignable } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const [peekedId, setPeekedId] = useState<string>()
@@ -69,7 +85,8 @@ export function ProjectIssues({ workspace, project, search }: ProjectIssuesProps
                     onChange={onChange}
                     onOpen={openIssue}
                     onPeek={peekIssue}
-                    onCreate={(statusId) => openOverlay("createIssue", { statusId })}
+                    empty={empty}
+                    onCreate={epicId ? undefined : (statusId) => openOverlay("createIssue", { statusId })}
                 />
             )}
             <IssuePeek

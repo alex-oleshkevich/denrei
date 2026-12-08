@@ -6,13 +6,21 @@ import { EpicProgress } from "./EpicProgress"
 
 const MAX_TITLE_LENGTH = 255
 
-export type EpicMainProps = { epic: EpicData; onChange: (change: EpicChange) => void; children?: ReactNode }
+export type EpicMainProps = {
+    epic: EpicData
+    onChange: (change: EpicChange) => void | Promise<void>
+    children?: ReactNode
+}
 
 export const EpicMain = memo(function EpicMain({ epic, onChange, children }: EpicMainProps) {
     const saveTitle = (field: HTMLTextAreaElement) => {
         const title = field.value.trim()
         if (!title) field.value = epic.title
-        else if (title !== epic.title) onChange({ title })
+        else if (title !== epic.title) {
+            Promise.resolve(onChange({ title })).catch(() => {
+                field.value = epic.title
+            })
+        }
     }
 
     return (
