@@ -65,6 +65,7 @@ export type IssueChange = Partial<
         | "reporter_id"
         | "label_ids"
         | "parent_id"
+        | "epic_id"
     >
 >
 

@@ -3,7 +3,16 @@ import { useCallback, useState } from "react"
 import { isOverlayOpen } from "@/commands"
 import type { IssueChange } from "./issues-data"
 
-export type PropertyPicker = "status" | "priority" | "type" | "assignee" | "delegate" | "reporter" | "labels" | "parent"
+export type PropertyPicker =
+    | "status"
+    | "priority"
+    | "type"
+    | "assignee"
+    | "delegate"
+    | "reporter"
+    | "labels"
+    | "parent"
+    | "epic"
 
 const PICKER_HOTKEYS: [Hotkey, PropertyPicker][] = [
     ["S", "status"],

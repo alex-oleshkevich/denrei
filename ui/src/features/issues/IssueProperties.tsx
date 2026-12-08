@@ -1,9 +1,12 @@
 import { Person } from "@denrei/kit/components/app/people"
 import { LabelPicker, type PersonOption } from "@denrei/kit/components/app/pickers"
-import { LabelPill } from "@denrei/kit/components/app/pills"
+import { HueDot, LabelPill } from "@denrei/kit/components/app/pills"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
-import { CornerLeftUp, Plus } from "lucide-react"
+import { CornerLeftUp, Layers, Plus } from "lucide-react"
 import { memo, type ReactNode, useEffect, useMemo } from "react"
+import { EpicLink } from "./EpicLink"
+import { EpicPicker } from "./EpicPicker"
+import type { EpicData } from "./epics-data"
 import { IssuePicker } from "./IssuePicker"
 import { IssuePropertyPickers, ReporterPicker } from "./IssuePropertyPickers"
 import { issueKey } from "./issue-format"
@@ -13,10 +16,11 @@ import { labelMap, labelsOf, offeredLabels, useCreateLabel, type WorkspaceLabel 
 import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
 
 export type IssuePropertiesProps = {
-    workspace?: string
+    workspace: string
     issue: IssueData
     projectKey: string
     issues: readonly IssueData[]
+    epics: readonly EpicData[]
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
@@ -32,6 +36,7 @@ export const IssueProperties = memo(function IssueProperties({
     issue,
     projectKey,
     issues,
+    epics,
     statuses,
     people,
     assignable,
@@ -48,6 +53,7 @@ export const IssueProperties = memo(function IssueProperties({
     const onChangeLabels = (label_ids: string[]) => onChange({ label_ids })
     const onCreateLabel = useCreateLabel(workspace, offered, issue.label_ids, onChangeLabels)
     const parent = issues.find((candidate) => candidate.issue_id === issue.parent_id)
+    const epic = epics.find((candidate) => candidate.epic_id === issue.epic_id)
     const unavailableParents = useMemo(
         () => [
             issue.issue_id,
@@ -126,6 +132,23 @@ export const IssueProperties = memo(function IssueProperties({
                         )}
                     </PropRow>
                 </IssuePicker>
+            </PropGroup>
+
+            <PropGroup
+                title="Epic"
+                action={epic && <EpicLink workspace={workspace} projectKey={projectKey} epic_id={epic.epic_id} />}
+            >
+                <EpicPicker
+                    value={issue.epic_id}
+                    epics={epics}
+                    onChange={(epic_id) => onChange({ epic_id })}
+                    open={open === "epic"}
+                    onOpenChange={openChange("epic")}
+                >
+                    <PropRow icon={epic ? <HueDot hue={epic.hue} /> : <Layers />} title={epic?.title}>
+                        {epic ? epic.title : <span className="text-fg-tertiary">No epic</span>}
+                    </PropRow>
+                </EpicPicker>
             </PropGroup>
 
             <PropGroup title="Labels">

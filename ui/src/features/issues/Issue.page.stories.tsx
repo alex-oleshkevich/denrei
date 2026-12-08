@@ -7,6 +7,7 @@ import { ShellDrawerProvider } from "@/layouts/shell-drawer"
 import { Route } from "@/routes/$workspace/issue.$key"
 import {
     sampleComments,
+    sampleEpics,
     sampleIssue,
     sampleIssues,
     sampleLabels,
@@ -1023,5 +1024,50 @@ export const PostsFileIds = meta.story({
         await waitFor(() => expect(send).toBeEnabled())
         await userEvent.click(send)
         await waitFor(() => expect(postedBodies).toHaveBeenCalledWith({ body: "See attached", file_ids: ["file-1"] }))
+    },
+})
+
+const EPIC_ERROR = "This epic does not belong to the project."
+
+export const EpicRejectedByTheApi = meta.story({
+    render: issueAt("issue-epic-422", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/epics", () => HttpResponse.json(sampleEpics)),
+            http.patch("/api/workspaces/issue-epic-422/projects/:projectId/issues/:issueId", () =>
+                HttpResponse.json({ message: EPIC_ERROR }, { status: 422 }),
+            ),
+        )
+    },
+    play: async (context) => {
+        // GIVEN the API answers 422 for an epic WHEN it is picked THEN the page shows the message and the Epic row keeps its saved value
+        await settled(context)
+        const { canvas, userEvent } = context
+        await openProperties(context)
+        await userEvent.click(await canvas.findByRole("button", { name: "No epic" }))
+        await userEvent.click(await screen.findByRole("option", { name: /Offline sync/ }))
+        await expect(await canvas.findByText(EPIC_ERROR)).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "No epic" })).toBeVisible())
+    },
+})
+
+export const InAnEpic = meta.story({
+    render: issueAt("issue-epic-set", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/epics", () => HttpResponse.json(sampleEpics)),
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json([{ ...issue, epic_id: "e1" }, ...sampleIssues.slice(1)]),
+            ),
+        )
+    },
+    play: async (context) => {
+        // GIVEN an issue in an epic THEN the Epic row shows its title and links to the epic page
+        await settled(context)
+        await openProperties(context)
+        await expect(await context.canvas.findByRole("link", { name: "Open epic" })).toHaveAttribute(
+            "href",
+            "/issue-epic-set/projects/MOB/epics/e1",
+        )
     },
 })

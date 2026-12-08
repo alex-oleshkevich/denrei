@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
 import type { ProjectData } from "@/features/projects"
+import { useProjectEpics } from "./epics-data"
 import { IssueBoard } from "./IssueBoard"
 import { IssueList } from "./IssueList"
 import { IssuePeek } from "./IssuePeek"
@@ -33,6 +34,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         () => (epicId ? projectIssues.filter((issue) => issue.epic_id === epicId) : projectIssues),
         [projectIssues, epicId],
     )
+    const { epics } = useProjectEpics(workspace, project.project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const [peekedId, setPeekedId] = useState<string>()
@@ -93,6 +95,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                 workspace={workspace}
                 project={project}
                 issueId={peekedId}
+                epics={epics}
                 onClose={() => setPeekedId(undefined)}
             />
         </>

@@ -2,7 +2,7 @@ import { Toaster } from "@denrei/kit/components/ui/toast"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
 import { HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { sampleIssue, sampleIssues, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
+import { sampleEpics, sampleIssue, sampleIssues, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueProperties } from "./IssueProperties"
 
@@ -22,9 +22,11 @@ const meta = preview.meta({
     title: "Blocks/Issues/Issue properties",
     component: IssueProperties,
     args: {
+        workspace: "acme",
         issue,
         projectKey: "MOB",
         issues: sampleIssues,
+        epics: sampleEpics,
         statuses: sampleStatuses,
         people,
         assignable: people,
@@ -245,4 +247,39 @@ export const ClearsParent = meta.story({
         await userEvent.click(await screen.findByRole("option", { name: "No parent" }))
         await expect(args.onChange).toHaveBeenCalledWith({ parent_id: null })
     },
+})
+
+export const WithEpic = meta.story({
+    args: { issue: { ...issue, epic_id: "e1" } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Offline sync" })).toBeVisible()
+        await expect(canvas.getByRole("link", { name: "Open epic" })).toHaveAttribute(
+            "href",
+            "/acme/projects/MOB/epics/e1",
+        )
+    },
+})
+
+export const PicksEpic = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        // GIVEN an issue with no epic WHEN "Payments v2" is picked THEN the change carries its epic_id
+        await expect(canvas.queryByRole("link", { name: "Open epic" })).toBeNull()
+        await userEvent.click(canvas.getByRole("button", { name: "No epic" }))
+        await userEvent.click(await screen.findByRole("option", { name: /Payments v2/ }))
+        await expect(args.onChange).toHaveBeenCalledWith({ epic_id: "e2" })
+    },
+})
+
+export const ClearsEpic = meta.story({
+    args: { issue: { ...issue, epic_id: "e1" } },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Offline sync" }))
+        await userEvent.click(await screen.findByRole("option", { name: "No epic" }))
+        await expect(args.onChange).toHaveBeenCalledWith({ epic_id: null })
+    },
+})
+
+export const LongEpicTitleDark = meta.story({
+    args: { issue: { ...issue, epic_id: "e3" } },
+    globals: { theme: "dark" },
 })

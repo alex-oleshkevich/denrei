@@ -17,6 +17,7 @@ const FIELD_NAMES: Record<string, string> = {
     type: "the type",
     reporter_id: "the reporter",
     parent_id: "the parent issue",
+    epic_id: "the epic",
 }
 
 export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "data">, lookups: ActivityLookups) {

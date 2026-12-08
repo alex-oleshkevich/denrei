@@ -1,5 +1,5 @@
 import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries"
-import type { ActivityData, CommentData, IssueData, StatusData, WorkspaceLabel } from "@/features/issues"
+import type { ActivityData, CommentData, EpicData, IssueData, StatusData, WorkspaceLabel } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
 import type { RunnerData, WorkspaceMemberData } from "@/features/settings"
 
@@ -128,6 +128,33 @@ export function sampleIssuesFor(count: number, project_id = MOB): IssueData[] {
         deleted_at: null,
     }))
 }
+
+const sampleEpic = (epic_id: string, title: string, hue: EpicData["hue"], state: EpicData["state"]): EpicData => ({
+    epic_id,
+    project_id: MOB,
+    title,
+    description: "",
+    lead_id: null,
+    start_date: null,
+    target_date: null,
+    hue,
+    state,
+    counted_issues: 0,
+    completed_issues: 0,
+    created_at: "2026-02-01T10:00:00Z",
+    updated_at: "2026-02-01T10:00:00Z",
+})
+
+export const sampleEpics: EpicData[] = [
+    sampleEpic("e1", "Offline sync", "teal", "in_progress"),
+    sampleEpic("e2", "Payments v2", "green", "planned"),
+    sampleEpic(
+        "e3",
+        "Onboarding redesign with a very long title that has to truncate in the property row and the chip",
+        "purple",
+        "planned",
+    ),
+]
 
 export const sampleIssues = sampleIssuesFor(12)
 export const sampleIssue = sampleIssues[0] as IssueData

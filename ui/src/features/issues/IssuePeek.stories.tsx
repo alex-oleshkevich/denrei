@@ -3,6 +3,7 @@ import { delay, HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import type { ProjectData } from "@/features/projects"
 import {
+    sampleEpics,
     sampleIssue,
     sampleIssues,
     sampleLabels,
@@ -25,6 +26,7 @@ const meta = preview.meta({
         workspace: "acme",
         project,
         issueId: issue.issue_id,
+        epics: sampleEpics,
         onClose: fn(),
     },
     parameters: { layout: "fullscreen" },
@@ -150,8 +152,10 @@ export const Body = meta.story({
             <SheetContent side="right" showCloseButton={false} className="p-0">
                 <IssuePeekBody
                     workspace="acme"
+                    projectKey="MOB"
                     issueKey="MOB-12"
                     issue={issue}
+                    epics={sampleEpics}
                     statuses={sampleStatuses}
                     people={peopleSample}
                     assignable={peopleSample}
@@ -166,4 +170,38 @@ export const Body = meta.story({
     play: async () => {
         await waitFor(() => expect(screen.getByRole("button", { name: "Open issue" })).toBeVisible())
     },
+})
+
+export const EpicChip = meta.story({
+    args: { workspace: "peek-epic" },
+    beforeEach({ msw }) {
+        msw.use(
+            http.patch("/api/workspaces/peek-epic/projects/:projectId/issues/:issueId", async ({ request }) =>
+                HttpResponse.json({ ...issue, ...((await request.json()) as object) }),
+            ),
+        )
+    },
+    play: async ({ userEvent }) => {
+        // GIVEN the peek of an issue with no epic WHEN an epic is picked on the chip THEN the chip shows its title and links to the epic
+        const dialog = await screen.findByRole("dialog")
+        await userEvent.click(await within(dialog).findByRole("button", { name: "Epic" }))
+        await userEvent.click(await screen.findByRole("option", { name: /Offline sync/ }))
+        await waitFor(() => expect(within(dialog).getByRole("button", { name: "Offline sync" })).toBeVisible())
+        await expect(within(dialog).getByRole("link", { name: "Open epic" })).toHaveAttribute(
+            "href",
+            "/peek-epic/projects/MOB/epics/e1",
+        )
+    },
+})
+
+export const EpicChipDark = meta.story({
+    args: { workspace: "peek-epic-dark" },
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json([{ ...issue, epic_id: "e3" }, ...sampleIssues.slice(1)]),
+            ),
+        )
+    },
+    globals: { theme: "dark" },
 })

@@ -2,12 +2,15 @@ import { type RenderReference, RichTextView } from "@denrei/editor"
 import { CopyButton } from "@denrei/kit/components/app/copy-button"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
-import { Chip } from "@denrei/kit/components/app/pills"
+import { Chip, HueDot } from "@denrei/kit/components/app/pills"
 import { Button } from "@denrei/kit/components/ui/button"
 import { SheetClose, SheetTitle } from "@denrei/kit/components/ui/sheet"
-import { Link2, Maximize2, X } from "lucide-react"
+import { Layers, Link2, Maximize2, X } from "lucide-react"
 import { memo, useMemo } from "react"
 import { useFileTransfer } from "@/lib/uploads"
+import { EpicLink } from "./EpicLink"
+import { EpicPicker } from "./EpicPicker"
+import type { EpicData } from "./epics-data"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueData, StatusData } from "./issues-data"
@@ -17,8 +20,10 @@ import { type IssueChangeHandler, useIssueProperties } from "./use-issue-propert
 
 export type IssuePeekBodyProps = {
     workspace: string
+    projectKey: string
     issueKey: string
     issue: IssueData
+    epics: readonly EpicData[]
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
@@ -31,8 +36,10 @@ export type IssuePeekBodyProps = {
 
 export const IssuePeekBody = memo(function IssuePeekBody({
     workspace,
+    projectKey,
     issueKey,
     issue,
+    epics,
     statuses,
     people,
     assignable,
@@ -46,6 +53,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     const { resolveFile } = useFileTransfer(workspace)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
+    const epic = epics.find((candidate) => candidate.epic_id === issue.epic_id)
     const status = statuses.find((candidate) => candidate.status_id === issue.status_id)
 
     return (
@@ -131,6 +139,22 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                             )
                         }}
                     />
+                    <span className="flex items-center">
+                        <EpicPicker
+                            value={issue.epic_id}
+                            epics={epics}
+                            onChange={(epic_id) => onChange({ epic_id })}
+                            open={open === "epic"}
+                            onOpenChange={openChange("epic")}
+                        >
+                            {epic ? (
+                                <Chip icon={<HueDot hue={epic.hue} />} label={epic.title} title={epic.title} />
+                            ) : (
+                                <Chip icon={<Layers className="text-fg-tertiary" />} label="Epic" />
+                            )}
+                        </EpicPicker>
+                        {epic && <EpicLink workspace={workspace} projectKey={projectKey} epic_id={epic.epic_id} />}
+                    </span>
                     <LabelsChip
                         workspace={workspace}
                         labels={offered}

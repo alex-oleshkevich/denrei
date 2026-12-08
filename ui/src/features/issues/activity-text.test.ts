@@ -13,6 +13,12 @@ describe("describeActivity", () => {
         )
     })
 
+    it("reads an epic change as changing the epic", () => {
+        const change = { kind: "issue.changed", data: { field: "epic_id", to: "e1" } }
+
+        expect(describeActivity(change, lookups)).toBe("changed the epic")
+    })
+
     it("names the agent an issue was delegated to, and the removal", () => {
         const people = [{ id: "agent-1", name: "Builder", hue: "indigo" as const }]
         const change = (to: string | null) => ({ kind: "issue.changed", data: { field: "delegate_id", to } })

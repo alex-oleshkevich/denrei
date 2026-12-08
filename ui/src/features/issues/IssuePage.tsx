@@ -14,6 +14,7 @@ import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { useFileTransfer } from "@/lib/uploads"
+import { useProjectEpics } from "./epics-data"
 import { IssueActivity, type IssueActivityProps } from "./IssueActivity"
 import { IssueHeader } from "./IssueHeader"
 import { IssueMain } from "./IssueMain"
@@ -95,6 +96,7 @@ type ProjectIssuePageProps = { workspace: string; project: ProjectData; number: 
 function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePageProps) {
     const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
         useProjectIssues(workspace, project.project_id)
+    const { epics } = useProjectEpics(workspace, project.project_id)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { upload, resolveFile } = useFileTransfer(workspace)
@@ -328,6 +330,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         issue={issue}
                         projectKey={project.key}
                         issues={issues}
+                        epics={epics}
                         statuses={statuses}
                         people={people}
                         assignable={assignable}

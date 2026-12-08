@@ -6,6 +6,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { SearchX } from "lucide-react"
 import { useCallback } from "react"
 import type { ProjectData } from "@/features/projects"
+import type { EpicData } from "./epics-data"
 import { IssuePeekBody } from "./IssuePeekBody"
 import { issueKey } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
@@ -17,10 +18,11 @@ export type IssuePeekProps = {
     workspace: string
     project: ProjectData
     issueId: string | undefined
+    epics: readonly EpicData[]
     onClose: () => void
 }
 
-export function IssuePeek({ workspace, project, issueId, onClose }: IssuePeekProps) {
+export function IssuePeek({ workspace, project, issueId, epics, onClose }: IssuePeekProps) {
     const navigate = useNavigate()
     const { issues, statuses, isLoading, updateIssue } = useProjectIssues(workspace, project.project_id)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
@@ -50,8 +52,10 @@ export function IssuePeek({ workspace, project, issueId, onClose }: IssuePeekPro
                 {issue ? (
                     <IssuePeekBody
                         workspace={workspace}
+                        projectKey={project.key}
                         issueKey={issueKey(project, issue)}
                         issue={issue}
+                        epics={epics}
                         statuses={statuses}
                         people={people}
                         assignable={assignable}
