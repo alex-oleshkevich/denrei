@@ -81,14 +81,16 @@ export const LongNames = meta.story({
 
 export const NonAdmin = meta.story({
     args: { canManage: false },
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("button", { name: /^Delete/ })).toBeNull()
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Actions for ci-box-3" }))
+        await expect(within(document.body).queryByRole("menuitem", { name: "Delete" })).toBeNull()
     },
 })
 
 export const DeleteAsks = meta.story({
     play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Delete ci-box-3" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Actions for ci-box-3" }))
+        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete" }))
         await userEvent.click(await within(document.body).findByRole("button", { name: "Delete" }))
         await expect(onDelete).toHaveBeenCalledWith("01900000-0000-7000-8000-0000000005a2")
     },

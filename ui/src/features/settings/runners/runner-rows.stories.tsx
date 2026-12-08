@@ -1,5 +1,5 @@
 import { SettingsBox } from "@denrei/kit/components/app/settings/layout"
-import { expect, fn } from "storybook/test"
+import { expect, fn, within } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { RunnerRow } from "./runner-rows"
 import type { RunnerData } from "./runners-data"
@@ -39,10 +39,14 @@ const meta = preview.meta({
 export const Starting = meta.story({ args: { runner: { ...runner, state: "starting" } } })
 
 export const Idle = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Builder · Claude Code 0.115.1")).toBeVisible()
+    play: async ({ canvas, userEvent }) => {
+        await expect(canvas.getByText("Claude Code 0.115.1")).toBeVisible()
+        await expect(canvas.getByRole("img", { name: "Builder · agent" })).toBeVisible()
         await expect(canvas.getByText("Idle")).toBeVisible()
-        await expect(canvas.queryByRole("button", { name: "Delete laptop" })).toBeNull()
+        await userEvent.click(canvas.getByRole("button", { name: "Actions for laptop" }))
+        const menu = within(document.body)
+        await expect(await menu.findByRole("menuitem", { name: "View" })).toHaveAttribute("aria-disabled", "true")
+        await expect(menu.getByRole("menuitem", { name: "Delete" })).toHaveAttribute("aria-disabled", "true")
     },
 })
 
@@ -55,15 +59,18 @@ export const Disconnected = meta.story({
     play: async ({ canvas, userEvent }) => {
         await expect(canvas.getByText("12m ago")).toBeVisible()
         await expect(canvas.getByText("agent exited (code 1)")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Delete laptop" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Actions for laptop" }))
+        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete" }))
         await expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ runner_id: "r1" }))
     },
 })
 
 export const NotDeletable = meta.story({
     args: { runner: { ...runner, state: "disconnected" }, canDelete: false },
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("button", { name: "Delete laptop" })).toBeNull()
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Actions for laptop" }))
+        await expect(await within(document.body).findByRole("menuitem", { name: "View" })).toBeInTheDocument()
+        await expect(within(document.body).queryByRole("menuitem", { name: "Delete" })).toBeNull()
     },
 })
 

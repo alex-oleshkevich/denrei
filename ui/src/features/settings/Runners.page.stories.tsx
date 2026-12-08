@@ -60,7 +60,8 @@ export const LoadError = meta.story({
 export const DeleteDialog = meta.story({
     play: async (context) => {
         await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Delete ci-box-3" }))
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Actions for ci-box-3" }))
+        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete" }))
         const dialog = await within(document.body).findByRole("alertdialog")
         await waitFor(() => expect(dialog).toBeVisible())
     },
