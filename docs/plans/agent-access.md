@@ -379,7 +379,8 @@ AC-5  As a member on a headless server, I want a device code login.
       GIVEN `denrei login --device <url>` WHEN I enter the code and allow THEN the CLI stores credentials and
       `denrei token --headers` prints a header that works on /mcp. Before approval the poll answers
       `authorization_pending`; polling too fast → `slow_down` and a longer interval; expired →
-      `expired_token`; denied → `access_denied`; 6th wrong code on /device → 429.
+      `expired_token`; denied → `access_denied`. Each lookup and approval on /device counts as one try, right or wrong,
+      per person (5 per 10 minutes) and per IP (20); once the tries are used, further tries answer 429.
       Verify by: Rust test, live check.
 AC-6  As a member, I want API keys for scripts.
       GIVEN Settings → API keys WHEN I create a write key THEN it is shown once and works on /mcp; a read key
