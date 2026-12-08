@@ -37,6 +37,7 @@ pub struct NewIssue {
     pub delegate_id: Option<Uuid>,
     pub reporter_id: Option<Uuid>,
     pub parent_id: Option<Uuid>,
+    pub epic_id: Option<Uuid>,
 }
 
 #[laravel::input]
@@ -492,6 +493,7 @@ pub async fn create_issue(
         if let Some(parent_id) = input.parent_id {
             ensure_parent_is_valid(tx, workspace_id, project.id, None, parent_id).await?;
         }
+        let epic_updates = epic_write_changes(project.id, None, input.epic_id, false).await?;
 
         let number = take_issue_number(tx, project.id).await?;
         let issue = create!(Issue {
@@ -507,10 +509,11 @@ pub async fn create_issue(
             delegate_id: input.delegate_id,
             reporter_id,
             parent_id: input.parent_id,
+            epic_id: input.epic_id,
         })
         .await?;
         claim_body_files(workspace_id, user_id, &issue).await?;
-        let changes = [
+        let mut changes = vec![
             Change {
                 model: "issues",
                 id: issue.id,
@@ -518,6 +521,7 @@ pub async fn create_issue(
             },
             record_activity(workspace_id, issue.id, user_id, None, "issue.created", json!({})).await?,
         ];
+        changes.extend(epic_updates);
         record_change(tx, workspace_id, &changes).await?;
 
         issue_view(&issue).await

@@ -600,3 +600,72 @@ async fn an_issue_refuses_an_epic_outside_its_project(app: Application) {
         .await
         .assert_not_found();
 }
+
+// AC-25
+// GIVEN project MOB and its epic E
+// WHEN a member posts an issue with epic_id E
+// THEN 201 with epic_id E, the project list returns it with epic_id E, E counts 1 issue
+// AND the sync id moves by one; an issue posted without epic_id has epic_id null and E is unchanged
+#[laravel::test]
+async fn a_member_creates_an_issue_in_an_epic(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+    let epic = an_epic(
+        &app,
+        &member,
+        &project,
+        json!({ "title": "Offline sync", "hue": "teal" }),
+    )
+    .await;
+    let before = last_sync_id(&workspace).await;
+
+    let created = app
+        .post(issues_url("acme", &project))
+        .json(json!({ "title": "Queue writes", "type": "task", "epic_id": epic["epic_id"] }))
+        .acting_as(&member)
+        .await
+        .assert_created()
+        .json();
+
+    assert_eq!(created["epic_id"], epic["epic_id"]);
+    assert_eq!(last_sync_id(&workspace).await, before + 1);
+    assert_eq!(the_issues(&app, &member, &project).await[0]["epic_id"], epic["epic_id"]);
+    assert_eq!(the_epics(&app, &member, &project).await[0]["counted_issues"], 1);
+
+    let plain = an_issue(&app, "acme", &project, &member, "Plain").await;
+
+    assert_eq!(plain["epic_id"], Value::Null);
+    assert_eq!(the_epics(&app, &member, &project).await[0]["counted_issues"], 1);
+}
+
+// AC-26
+// GIVEN an epic of project PAY, or a random uuid
+// WHEN a member posts a MOB issue with it as epic_id
+// THEN 422 on epic_id "This epic does not belong to the project.", no issue is stored
+// AND the sync id does not move
+#[laravel::test]
+async fn creating_an_issue_refuses_an_epic_outside_its_project(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let mobile = a_project(&app, "acme", &member, "MOB").await;
+    let payments = a_project(&app, "acme", &member, "PAY").await;
+    let foreign = an_epic(
+        &app,
+        &member,
+        &payments,
+        json!({ "title": "Payments v2", "hue": "teal" }),
+    )
+    .await;
+    let before = last_sync_id(&workspace).await;
+
+    for epic_id in [json!(foreign["epic_id"]), json!(uuid())] {
+        app.post(issues_url("acme", &mobile))
+            .json(json!({ "title": "Queue writes", "type": "task", "epic_id": epic_id }))
+            .acting_as(&member)
+            .await
+            .assert_unprocessable()
+            .assert_invalid_messages(&[("epic_id", "This epic does not belong to the project.")]);
+    }
+
+    assert!(the_issues(&app, &member, &mobile).await.is_empty());
+    assert_eq!(last_sync_id(&workspace).await, before);
+}

@@ -406,6 +406,7 @@ impl Denrei {
             delegate_id: parse_optional_id("delegate", params.delegate.as_deref())?,
             reporter_id: None,
             parent_id: None,
+            epic_id: None,
         };
         input.validate().await?;
 
