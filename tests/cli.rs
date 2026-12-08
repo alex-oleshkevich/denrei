@@ -2,7 +2,7 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-use app::cli::{Credentials, prepare_directory, render_token, write_credentials};
+use app::cli::{Credentials, lock_credentials, prepare_directory, render_token, token_at, write_credentials};
 use serde_json::json;
 
 // GIVEN an access token
@@ -52,4 +52,43 @@ fn login_rejects_plain_http_outside_loopback() {
 
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("https://"));
+}
+
+// GIVEN a credentials file for a server with a live access token
+// WHEN the token command runs against it
+// THEN it takes the lock, creates the private lock file, and prints the stored token without a refresh
+#[tokio::test]
+async fn token_reads_a_stored_credential_under_the_lock() {
+    let root = std::env::temp_dir().join(format!("denrei-cli-token-{}", std::process::id()));
+    let path = root.join("denrei").join("credentials.json");
+    let expires_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("a clock")
+        .as_secs()
+        + 3600;
+    prepare_directory(&path).expect("a directory");
+    fs::write(
+        &path,
+        json!({ "https://denrei.example": { "access_token": "dr_at_x", "refresh_token": "dr_rt_x", "expires_at": expires_at } })
+            .to_string(),
+    )
+    .expect("credentials");
+
+    drop(lock_credentials(&path).expect("a lock"));
+    let plain = token_at(&path, None, false).await.expect("a token");
+    let headers = token_at(&path, Some("https://denrei.example".to_owned()), true)
+        .await
+        .expect("a header");
+
+    assert_eq!(plain, "dr_at_x");
+    assert_eq!(headers, r#"{"Authorization":"Bearer dr_at_x"}"#);
+    assert_eq!(
+        fs::metadata(path.with_extension("lock"))
+            .expect("a lock file")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    fs::remove_dir_all(root).expect("cleanup");
 }

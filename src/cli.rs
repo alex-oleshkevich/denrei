@@ -7,10 +7,10 @@ use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use laravel::console::clap::{self, Parser};
-use laravel::http::client::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 const CLIENT_ID: &str = "denrei-cli";
 const DEVICE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const CREDENTIALS_MODE: u32 = 0o600;
@@ -43,13 +43,13 @@ enum ClientCommand {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum ClientError {
+pub enum ClientError {
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
-    Http(#[from] laravel::http::client::Error),
+    Http(#[from] reqwest::Error),
     #[error("{0}")]
     Message(String),
 }
@@ -85,7 +85,16 @@ pub fn run() -> Option<ExitCode> {
     })
 }
 
+#[expect(
+    deprecated,
+    reason = "the only ring provider rustls 0.23.48 offers, as the framework installs"
+)]
+fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 async fn dispatch(command: ClientCommand) -> Result<(), ClientError> {
+    install_crypto_provider();
     match command {
         ClientCommand::Login { url, .. } => login(&clean_url(&url)?).await,
         ClientCommand::Token { url, headers } => token(url.as_deref().map(clean_url).transpose()?, headers).await,
@@ -128,9 +137,15 @@ fn field(body: &Value, name: &str) -> Result<String, ClientError> {
 }
 
 async fn post(url: &str, path: &str, form: &[(&str, &str)]) -> Result<(u16, Value), ClientError> {
-    let response = Client::new().post(format!("{url}{path}")).form(form).await?;
+    let response = reqwest::Client::new()
+        .post(format!("{url}{path}"))
+        .timeout(REQUEST_TIMEOUT)
+        .form(form)
+        .send()
+        .await?;
+    let status = response.status().as_u16();
 
-    Ok((response.status().as_u16(), response.json().unwrap_or(Value::Null)))
+    Ok((status, response.json().await.unwrap_or(Value::Null)))
 }
 
 fn credential_from(body: &Value) -> Result<Credential, ClientError> {
@@ -150,12 +165,12 @@ fn credentials_path() -> Result<PathBuf, ClientError> {
     Ok(config_home.join("denrei").join("credentials.json"))
 }
 
-fn open_private(path: &Path, write: bool) -> io::Result<File> {
+fn open_private(path: &Path, truncate: bool) -> io::Result<File> {
     let file = OpenOptions::new()
         .create(true)
         .read(true)
-        .write(write)
-        .truncate(write)
+        .write(true)
+        .truncate(truncate)
         .mode(CREDENTIALS_MODE)
         .open(path)?;
     file.set_permissions(Permissions::from_mode(CREDENTIALS_MODE))?;
@@ -175,13 +190,12 @@ pub fn prepare_directory(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn lock_credentials() -> Result<(PathBuf, File), ClientError> {
-    let path = credentials_path()?;
-    prepare_directory(&path)?;
+pub fn lock_credentials(path: &Path) -> Result<File, ClientError> {
+    prepare_directory(path)?;
     let lock = open_private(&path.with_extension("lock"), false)?;
     lock.lock()?;
 
-    Ok((path, lock))
+    Ok(lock)
 }
 
 fn read_credentials(path: &Path) -> Result<Credentials, ClientError> {
@@ -233,7 +247,8 @@ async fn login(url: &str) -> Result<(), ClientError> {
         )
         .await?;
         if status == 200 {
-            let (path, _lock) = lock_credentials()?;
+            let path = credentials_path()?;
+            let _lock = lock_credentials(&path)?;
             let mut credentials = read_credentials(&path)?;
             credentials.insert(url.to_owned(), credential_from(&body)?);
             write_credentials(&path, &credentials)?;
@@ -263,8 +278,15 @@ pub fn render_token(access_token: &str, headers: bool) -> String {
 }
 
 async fn token(url: Option<String>, headers: bool) -> Result<(), ClientError> {
-    let (path, _lock) = lock_credentials()?;
-    let mut credentials = read_credentials(&path)?;
+    let output = token_at(&credentials_path()?, url, headers).await?;
+    writeln!(io::stdout(), "{output}")?;
+
+    Ok(())
+}
+
+pub async fn token_at(path: &Path, url: Option<String>, headers: bool) -> Result<String, ClientError> {
+    let _lock = lock_credentials(path)?;
+    let mut credentials = read_credentials(path)?;
     let url = match (url, credentials.len()) {
         (Some(url), _) => url,
         (None, 1) => credentials.keys().next().cloned().unwrap_or_default(),
@@ -295,11 +317,10 @@ async fn token(url: Option<String>, headers: bool) -> Result<(), ClientError> {
             return Err(server_error(status));
         }
         credentials.insert(url.clone(), credential_from(&body)?);
-        write_credentials(&path, &credentials)?;
+        write_credentials(path, &credentials)?;
     }
 
     let access_token = &credentials.get(&url).ok_or_else(not_signed_in)?.access_token;
-    writeln!(io::stdout(), "{}", render_token(access_token, headers))?;
 
-    Ok(())
+    Ok(render_token(access_token, headers))
 }
