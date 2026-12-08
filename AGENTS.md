@@ -76,6 +76,9 @@ them into `.apm/skills/`, then `just install-skills`.
   our own tables, propose the tables, columns, types, keys, indexes and constraints, then wait.
   Tables and columns that ship with Laravel Rust need no approval. A new domain term goes into
   `GLOSSARY.md` first.
+- **No runner protocol change without the user's approval**: before adding, removing or changing
+  a message, field or close code between the server and the runner, propose it, then wait. The
+  protocol has no version field.
 - No secrets in the repo, logs or tests: `.env` stays local; `.env.example` holds local defaults
   and the names of secrets, never a secret value.
 - No blocking call on an async task.
