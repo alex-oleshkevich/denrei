@@ -1,5 +1,5 @@
 import { X } from "lucide-react"
-import { type FormEvent, memo, type ReactNode, type RefObject } from "react"
+import { type FormEvent, memo, type ReactNode, type RefObject, useCallback, useState } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog"
@@ -33,6 +33,23 @@ export type DialogShellProps = {
     initialFocus?: RefObject<HTMLElement | null>
 }
 
+const FOCUSABLE_SELECTOR = "a[href], button, input, select, textarea, [tabindex]"
+
+function useKeyboardScrollable() {
+    const [scrollable, setScrollable] = useState(false)
+    const ref = useCallback((body: HTMLElement | null) => {
+        if (!body) return
+        const measure = () =>
+            setScrollable(body.scrollHeight > body.clientHeight && !body.querySelector(FOCUSABLE_SELECTOR))
+        const observer = new ResizeObserver(measure)
+        observer.observe(body)
+        for (const child of body.children) observer.observe(child)
+        measure()
+        return () => observer.disconnect()
+    }, [])
+    return { ref, scrollable }
+}
+
 const solidDangerClass = (primary: NonNullable<DialogShellProps["primary"]>) =>
     primary.tone === "danger" && !primary.disabled && "bg-error text-on-solid shadow-none hover:bg-error"
 
@@ -53,6 +70,7 @@ export const DialogShell = memo(function DialogShell({
     className,
     initialFocus,
 }: DialogShellProps) {
+    const body = useKeyboardScrollable()
     const submit = (event: FormEvent) => {
         event.preventDefault()
         onSubmit?.()
@@ -76,8 +94,8 @@ export const DialogShell = memo(function DialogShell({
                 </DialogClose>
             </header>
             <div
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling body needs keyboard access
-                tabIndex={0}
+                ref={body.ref}
+                tabIndex={body.scrollable ? 0 : undefined}
                 className="flex min-h-0 flex-col gap-4 overflow-y-auto p-5 pt-2 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
             >
                 {description && (
