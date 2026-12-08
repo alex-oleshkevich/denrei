@@ -529,7 +529,7 @@ Row content: the agent line is `<agent name> · <agent_info.title ?? agent_info.
 │ Personal          │  Runners                                                            │
 │  Profile          │  Coding agents running on your machines.                            │
 │ Issues            │                                                                     │
-│  Labels           │  Filter by label  [ os=macos ▾ ] [ team=infra ▾ ]   Clear           │
+│  Labels           │  [✓ os=macos] [arch=arm64] [os=linux] [✓ team=infra]   Clear        │
 │ Administration    │ ─────────────────────────────────────────────────────────────────── │
 │  Workspace        │  laptop            (A) Builder · Claude Code 0.115.1                │
 │  Members          │  [os=macos] [arch=arm64] [team=infra]            ● Idle             │
@@ -547,7 +547,8 @@ The nav order of Agents, API keys and Connections follows dn-vn7's pages; the ex
 ```
 ┌──────────────────────────┐
 │ ☰  Runners               │
-│ Filter [ os=macos ▾ ]    │
+│ [✓ os=macos] [os=linux]  │
+│ [arch=arm64] Clear       │
 │ ──────────────────────── │
 │ laptop                   │
 │ (A) Builder              │
@@ -564,6 +565,8 @@ The nav order of Agents, API keys and Connections follows dn-vn7's pages; the ex
 │ [Delete]                 │
 └──────────────────────────┘
 ```
+
+The label filter is one toggle chip per `key=value` of the listed runners, with no visible caption; its group has the accessible name "Filter by label". A chosen chip shows a check mark. Several chosen chips must all match (AND). Clear shows when a chip is chosen.
 
 States (each has a story): loading (skeleton rows), empty, empty after filter ("No runners match" and Clear), list, one row in each `AgentState`, one disconnected with reason, null `agent_info`, long name and long label values (truncate with ellipsis, full text in the tooltip; labels wrap to more lines), error with Retry, delete confirm dialog beside the row story, and a non-admin (no Delete).
 
@@ -720,8 +723,8 @@ AC-13 Error: pre-reply and agent messages. Non-JSON lines, batch arrays and noti
       128 bytes is dropped; nothing is forwarded and no change other than `runners` is published.
       Verify by: Rust test.
 AC-14 As a member, I want to filter runners by label.
-      GIVEN runners with `os=macos` and `os=linux` WHEN I pick `os=macos` THEN only macOS runners
-      show; two picked labels both must match; Clear shows all; no match shows "No runners match".
+      GIVEN runners with `os=macos` and `os=linux` WHEN I toggle the `os=macos` chip on THEN only macOS
+      runners show and the chip has a check mark; two chosen chips both must match; Clear shows all; no match shows "No runners match".
       Verify by: story with play function.
 AC-15 As an admin, I want to delete a dead runner.
       GIVEN a disconnected runner WHEN an admin deletes it THEN it disappears for everyone live and
@@ -894,3 +897,4 @@ AC-27 Settings → Agents shows the state beside the labels at 375 and 1280, lig
 - 2026-12-08: user decided to create the agent and the runner row at connect, before `initialize`, so Starting shows on a first connect; a failed handshake leaves both, Disconnected. Task 1.1 adds the "Agent state" glossary entry. Plan edited by an opus worker; the open question on Starting is closed.
 - 2026-12-08: lead decided, during task 2.3 (dn-dmp.4), that every path that removes an agent's membership deletes its runner rows in the same transaction with a `Delete` change each, and that the startup sweep also deletes rows of removed agents. Reason: the list hides those rows (API, AC-15), so no client could reach or delete them, yet they still counted toward the 200-runner cap. Changed: Decided (polling), schema rationale, flows 5, 6 and 10, API, Security (Policy), AC-6, AC-7, AC-15, AC-25, task 2.3, Open questions (dn-dmp.12), Self-consistency. Plan edited by an opus worker; adversarial review of the change: not run.
 - 2026-12-08: lead decided dn-dmp.12: DELETE returns `409` while the runner's key is in `RunnerRegistry.starting`, and `register()` stays an update that closes `4403` on a missing row. Reason: an upsert would re-insert a row for an agent removed while Starting and could pass a filled cap. Changed: Architecture (registration transaction), flows 1 and 10, API table, Security (Policy), AC-15, Open questions, Self-consistency. Plan edited by an opus worker; adversarial review of the change: not run.
+- 2026-12-08: the user approved the Runners page as built: the label filter is one toggle chip per `key=value` (several chosen = AND, a check mark on chosen chips, group accessible name "Filter by label", no visible caption), not a dropdown. Changed: UI (both mockups, filter text), AC-14.
