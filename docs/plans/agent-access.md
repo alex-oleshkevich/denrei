@@ -38,11 +38,28 @@ delegated to them.
 
 - MCP authorization `2025-11-25`: RFC 9728 protected-resource metadata MUST; RFC 8414 server metadata MUST;
   PKCE S256 MUST; client sends `resource` (RFC 8707) on authorize and token; CIMD SHOULD, DCR MAY. (measured)
-- Claude Code: localhost callback, or prints the URL on a headless box and takes the pasted redirect back;
-  static `--header` bearer; `headersHelper` prints a JSON object of headers; `claude -p` cannot run OAuth.
-  (measured; the `headersHelper` JSON shape is checked in task 2.2)
-- Codex CLI: `codex mcp login`, `--no-browser`. (measured, docs snippet only)
-- Both clients register by DCR: **assumed**, checked in task 2.2 before the OAuth server is built.
+- Claude Code 2.1.339: registers by DCR at `/oauth/register` (a new client_id on every login). Authorize sends
+  `response_type=code`, `client_id`, `code_challenge` (S256), `state`, `scope=read+write`,
+  `resource=https://dev.denrei.dev/mcp` and `redirect_uri=http://localhost:<port>/callback`. The port is random
+  per login (55591, then 57229). (measured 2026-12-08)
+- Claude Code needs no CIMD here; `--callback-port` fixes the port only for pre-registered servers. (measured 2026-12-08)
+- Claude Code connects after consent and `claude mcp list` shows Connected; `claude mcp login <name>` runs OAuth
+  from the shell with `--no-browser`; the `/mcp` panel needs a Claude login. It did not list the 7 tools
+  itself (needs a model session). (measured 2026-12-08; tool listing assumed)
+- Claude Code `headersHelper`: a shell command that writes one JSON object of string pairs to stdout, for example
+  `{"Authorization":"Bearer <token>"}`; 10 s limit; run on each connect and after a 401 or 403; env
+  `CLAUDE_CODE_MCP_SERVER_NAME` and `CLAUDE_CODE_MCP_SERVER_URL`; with an `Authorization` header there is no OAuth
+  fallback. A valid helper token showed Connected; a bad one showed "Failed to connect ... HTTP 401".
+  (measured 2026-12-08)
+- Codex CLI 0.167.1: `codex mcp add <name> --url <url>` then `codex mcp login <name> --no-browser` registers by
+  DCR and sends the same params, with `redirect_uri=http://127.0.0.1:<port>/callback` and a random port per
+  login (37113, then 39275, each with a new client_id). The loopback listener caught the redirect;
+  stored scope `write`. (measured 2026-12-08)
+- Codex could not list tools: it has no model login in the spike. A raw `tools/list` with its token returned the
+  7 tools. Codex also has `http_headers_helper`; its JSON shape was not checked. (measured with curl; Codex
+  listing assumed)
+- Both clients register by DCR, so CIMD is not needed. Exact-match `redirect_uri` works because each run
+  registers its own port. `/oauth/revoke` answered 200 and the token then got 401 on `/mcp`. (measured 2026-12-08)
 
 ## Current state (checked 2026-12-07)
 
