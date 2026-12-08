@@ -312,8 +312,8 @@ pub async fn ensure_user_kind(user_id: Uuid, kind: UserKind, field: &str) -> lar
     let user = User::find(user_id).await?;
     if user.is_none_or(|user| user.kind != kind) {
         let message = match kind {
-            UserKind::Human => "The assignee must be a person.",
-            UserKind::Agent => "The delegate must be an agent.",
+            UserKind::Human => "Choose a person.",
+            UserKind::Agent => "Choose an agent.",
         };
 
         return Err(InvalidInput::new().with(field, message).into());

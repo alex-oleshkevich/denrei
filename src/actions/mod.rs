@@ -2,6 +2,7 @@ pub mod activity;
 pub mod agents;
 pub mod comments;
 pub mod connections;
+pub mod epics;
 pub mod files;
 pub mod issues;
 pub mod labels;

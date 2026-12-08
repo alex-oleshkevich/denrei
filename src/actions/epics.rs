@@ -1,0 +1,327 @@
+use laravel::db;
+use laravel::model::{create, update};
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use laravel::time::civil::Date;
+use laravel::validation::{InvalidInput, Sometimes};
+use serde::Serialize;
+
+use crate::actions::issues::{ensure_active_member, ensure_user_kind};
+use crate::actions::members::lock_workspace;
+use crate::actions::projects::find_project;
+use crate::models::{Epic, Hue, Issue, UserKind};
+use crate::sync::{Action, Change, record_change};
+
+const EPICS_PER_PROJECT: i64 = 200;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EpicState {
+    Planned,
+    InProgress,
+    Done,
+}
+
+pub struct IssueCounts {
+    pub total: i64,
+    pub open: i64,
+    pub started: i64,
+    pub completed: i64,
+}
+
+pub fn epic_state(counts: &IssueCounts) -> EpicState {
+    if counts.total > 0 && counts.open == 0 {
+        return EpicState::Done;
+    }
+    if counts.started + counts.completed > 0 {
+        return EpicState::InProgress;
+    }
+    EpicState::Planned
+}
+
+#[derive(db::FromRow)]
+struct EpicRow {
+    epic_id: Uuid,
+    project_id: Uuid,
+    title: String,
+    description: String,
+    lead_id: Option<Uuid>,
+    start_date: Option<Date>,
+    target_date: Option<Date>,
+    hue: Hue,
+    created_at: Timestamp,
+    updated_at: Timestamp,
+    issue_count: i64,
+    open_count: i64,
+    started_count: i64,
+    completed_count: i64,
+}
+
+#[derive(Serialize)]
+pub struct EpicView {
+    epic_id: Uuid,
+    project_id: Uuid,
+    title: String,
+    description: String,
+    lead_id: Option<Uuid>,
+    start_date: Option<Date>,
+    target_date: Option<Date>,
+    hue: Hue,
+    state: EpicState,
+    counted_issues: i64,
+    completed_issues: i64,
+    created_at: Timestamp,
+    updated_at: Timestamp,
+}
+
+impl From<EpicRow> for EpicView {
+    fn from(row: EpicRow) -> Self {
+        let counts = IssueCounts {
+            total: row.issue_count,
+            open: row.open_count,
+            started: row.started_count,
+            completed: row.completed_count,
+        };
+
+        Self {
+            epic_id: row.epic_id,
+            project_id: row.project_id,
+            title: row.title,
+            description: row.description,
+            lead_id: row.lead_id,
+            start_date: row.start_date,
+            target_date: row.target_date,
+            hue: row.hue,
+            state: epic_state(&counts),
+            counted_issues: row.open_count + row.completed_count,
+            completed_issues: row.completed_count,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        }
+    }
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewEpic {
+    #[validate(required, max_length(255))]
+    pub title: String,
+    #[validate(max_length(100000))]
+    pub description: Option<String>,
+    pub lead_id: Option<Uuid>,
+    pub start_date: Option<Date>,
+    pub target_date: Option<Date>,
+    pub hue: Hue,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct EpicChange {
+    #[validate(required, max_length(255))]
+    pub title: Sometimes<String>,
+    #[validate(max_length(100000))]
+    pub description: Sometimes<String>,
+    pub lead_id: Sometimes<Option<Uuid>>,
+    pub start_date: Sometimes<Option<Date>>,
+    pub target_date: Sometimes<Option<Date>>,
+    pub hue: Sometimes<Hue>,
+}
+
+async fn epic_rows(
+    workspace_id: Uuid,
+    project_id: Option<Uuid>,
+    epic_id: Option<Uuid>,
+) -> laravel::Result<Vec<EpicRow>> {
+    let limit = EPICS_PER_PROJECT;
+
+    db::query!(
+        "SELECT e.id AS epic_id, e.project_id, e.title, e.description, e.lead_id, e.start_date, e.target_date, e.hue, \
+                e.created_at, e.updated_at, \
+                count(i.id) AS issue_count, \
+                count(i.id) FILTER (WHERE s.category IN ('backlog', 'unstarted', 'started')) AS open_count, \
+                count(i.id) FILTER (WHERE s.category = 'started') AS started_count, \
+                count(i.id) FILTER (WHERE s.category = 'completed') AS completed_count \
+         FROM epics e \
+         LEFT JOIN issues i ON i.epic_id = e.id AND i.deleted_at IS NULL \
+         LEFT JOIN statuses s ON s.id = i.status_id \
+         WHERE e.workspace_id = {workspace_id} \
+           AND ({project_id}::uuid IS NULL OR e.project_id = {project_id}) \
+           AND ({epic_id}::uuid IS NULL OR e.id = {epic_id}) \
+         GROUP BY e.id \
+         ORDER BY e.target_date NULLS LAST, e.title, e.id \
+         LIMIT {limit}"
+    )
+    .select_as::<EpicRow>()
+    .await
+}
+
+pub async fn project_epics(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<Vec<EpicView>> {
+    let rows = epic_rows(workspace_id, Some(project_id), None).await?;
+
+    Ok(rows.into_iter().map(EpicView::from).collect())
+}
+
+pub async fn epic_view(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Option<EpicView>> {
+    let rows = epic_rows(workspace_id, None, Some(epic_id)).await?;
+
+    Ok(rows.into_iter().next().map(EpicView::from))
+}
+
+async fn find_epic_in_project(workspace_id: Uuid, project_id: Uuid, epic_id: Uuid) -> laravel::Result<Epic> {
+    Epic::first_where(Epic::workspace_id.eq(workspace_id) & Epic::project_id.eq(project_id) & Epic::id.eq(epic_id))
+        .await?
+        .ok_or_else(|| laravel::abort(404))
+}
+
+async fn ensure_lead_is_a_member(workspace_id: Uuid, lead_id: Uuid) -> laravel::Result<()> {
+    ensure_active_member(workspace_id, lead_id, "lead_id").await?;
+    ensure_user_kind(lead_id, UserKind::Human, "lead_id").await
+}
+
+fn ensure_dates_are_in_order(start_date: Option<Date>, target_date: Option<Date>) -> laravel::Result<()> {
+    if start_date
+        .zip(target_date)
+        .is_some_and(|(start, target)| target < start)
+    {
+        return Err(InvalidInput::new()
+            .with("target_date", "The target date cannot be before the start date.")
+            .into());
+    }
+
+    Ok(())
+}
+
+pub async fn create_epic(workspace_id: Uuid, project_id: Uuid, input: NewEpic) -> laravel::Result<EpicView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let project = find_project(workspace_id, project_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        if let Some(lead_id) = input.lead_id {
+            ensure_lead_is_a_member(workspace_id, lead_id).await?;
+        }
+        ensure_dates_are_in_order(input.start_date, input.target_date)?;
+
+        let epic = create!(Epic {
+            workspace_id: workspace_id,
+            project_id: project.id,
+            title: input.title.as_str(),
+            description: input.description.as_deref().unwrap_or_default(),
+            lead_id: input.lead_id,
+            start_date: input.start_date,
+            target_date: input.target_date,
+            hue: input.hue,
+        })
+        .await?;
+        let changes = [Change {
+            model: "epics",
+            id: epic.id,
+            action: Action::Insert,
+        }];
+        record_change(tx, workspace_id, &changes).await?;
+
+        epic_view(workspace_id, epic.id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))
+    })
+    .await
+}
+
+pub async fn update_epic(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    epic_id: Uuid,
+    change: EpicChange,
+) -> laravel::Result<EpicView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut epic = find_epic_in_project(workspace_id, project_id, epic_id).await?;
+        let title = change.title.present().unwrap_or(&epic.title).clone();
+        let description = change.description.present().unwrap_or(&epic.description).clone();
+        let lead_id = change.lead_id.present().copied().unwrap_or(epic.lead_id);
+        let start_date = change.start_date.present().copied().unwrap_or(epic.start_date);
+        let target_date = change.target_date.present().copied().unwrap_or(epic.target_date);
+        let hue = change.hue.present().copied().unwrap_or(epic.hue);
+        if lead_id != epic.lead_id
+            && let Some(lead_id) = lead_id
+        {
+            ensure_lead_is_a_member(workspace_id, lead_id).await?;
+        }
+        if start_date != epic.start_date || target_date != epic.target_date {
+            ensure_dates_are_in_order(start_date, target_date)?;
+        }
+
+        update!(epic {
+            title,
+            description,
+            lead_id,
+            start_date,
+            target_date,
+            hue
+        })
+        .await?;
+        let changes = [Change {
+            model: "epics",
+            id: epic.id,
+            action: Action::Update,
+        }];
+        record_change(tx, workspace_id, &changes).await?;
+
+        epic_view(workspace_id, epic.id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))
+    })
+    .await
+}
+
+pub async fn delete_epic(workspace_id: Uuid, project_id: Uuid, epic_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let epic = find_epic_in_project(workspace_id, project_id, epic_id).await?;
+        let issue_ids: Vec<Uuid> = Issue::query()
+            .filter(Issue::epic_id.eq(epic.id))
+            .pluck(Issue::id)
+            .await?;
+        Epic::query().filter(Epic::id.eq(epic.id)).delete().await?;
+
+        let mut changes = vec![Change {
+            model: "epics",
+            id: epic.id,
+            action: Action::Delete,
+        }];
+        changes.extend(issue_ids.into_iter().map(|id| Change {
+            model: "issues",
+            id,
+            action: Action::Update,
+        }));
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn ensure_epic_in_project(project_id: Uuid, epic_id: Uuid) -> laravel::Result<()> {
+    let epic = Epic::first_where(Epic::project_id.eq(project_id) & Epic::id.eq(epic_id)).await?;
+    if epic.is_none() {
+        return Err(InvalidInput::new()
+            .with("epic_id", "This epic does not belong to the project.")
+            .into());
+    }
+
+    Ok(())
+}
+
+pub fn epic_changes(before: Option<Uuid>, after: Option<Uuid>) -> Vec<Change> {
+    let mut epic_ids: Vec<Uuid> = before.into_iter().chain(after).collect();
+    epic_ids.dedup();
+
+    epic_ids
+        .into_iter()
+        .map(|id| Change {
+            model: "epics",
+            id,
+            action: Action::Update,
+        })
+        .collect()
+}
