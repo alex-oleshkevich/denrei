@@ -65,7 +65,7 @@ export const TokenShown = meta.story({
     play: async ({ userEvent }) => {
         await userEvent.type(await screen.findByLabelText("Key name"), "Laptop CLI")
         await userEvent.click(screen.getByRole("button", { name: "Create key" }))
-        await waitFor(async () => expect(await screen.findByDisplayValue("dr_key_sample")).toBeVisible())
+        await waitFor(() => expect(screen.getByDisplayValue("dr_key_sample")).toBeVisible())
         await expect(screen.getByText(/can't be shown again/)).toBeVisible()
         await expect(screen.getByRole("button", { name: "Copy key" })).toBeVisible()
     },

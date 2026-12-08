@@ -29,7 +29,7 @@ export const Default = meta.story({
 export const MenuOpen = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Issue actions" }))
-        await waitFor(async () => expect(await screen.findByRole("menuitem", { name: "Copy ID" })).toBeVisible())
+        await waitFor(() => expect(screen.getByRole("menuitem", { name: "Copy ID" })).toBeVisible())
         await expect(screen.getByRole("menuitem", { name: "Copy link" })).toBeVisible()
 
         await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }))

@@ -90,7 +90,7 @@ export const LabelSaveFailureStillCreates = meta.story({
         await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
         await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
 
-        await expect(await screen.findByText("Created MOB-12, labels not saved")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Created MOB-12, labels not saved")).toBeVisible())
         await expect(screen.queryByRole("dialog", { name: "New issue" })).toBeNull()
         await expect(onPost).toHaveBeenCalledTimes(1)
     },

@@ -30,7 +30,7 @@ const meta = preview.meta({
 export const Default = meta.story({
     play: async ({ canvas }) => {
         for (const item of ["Inbox", "My issues", "Views"]) {
-            await expect(await canvas.findByRole("link", { name: item })).toBeVisible()
+            await waitFor(() => expect(canvas.getByRole("link", { name: item })).toBeVisible())
         }
     },
 })
@@ -39,7 +39,7 @@ export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const SettingsLink = meta.story({
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("link", { name: "Settings" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("link", { name: "Settings" })).toBeVisible())
     },
 })
 

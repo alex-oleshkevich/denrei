@@ -69,7 +69,7 @@ export const WithReferences = meta.story({
     args: { value: REFERENCED },
     play: async ({ canvas }) => {
         await canvas.findByRole("textbox", { name: "Comment" })
-        await expect(await canvas.findByText("@Mira Chen")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("@Mira Chen")).toBeVisible())
         await expect(canvas.getByText("Card payments fail on retry")).toBeVisible()
     },
 })
@@ -139,7 +139,7 @@ export const PickerEnter = meta.story({
         await page.findByRole("listbox", { name: "Mention someone" })
 
         await userEvent.keyboard("{Enter}")
-        await expect(await canvas.findByText("@Mira Chen")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("@Mira Chen")).toBeVisible())
         await waitFor(() => expect(page.queryByRole("listbox")).toBeNull())
         await expect(args.onSubmit).not.toHaveBeenCalled()
 

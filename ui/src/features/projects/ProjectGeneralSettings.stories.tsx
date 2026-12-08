@@ -43,7 +43,7 @@ export const KeyError = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(await canvas.findByLabelText("Key"), "X")
         await userEvent.click(canvas.getByRole("button", { name: "Save" }))
-        await expect(await canvas.findByText("This key is already in use.")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("This key is already in use.")).toBeVisible())
     },
 })
 

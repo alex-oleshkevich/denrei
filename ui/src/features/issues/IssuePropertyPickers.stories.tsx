@@ -1,5 +1,5 @@
 import { Chip } from "@denrei/kit/components/app/pills"
-import { expect, fn, screen } from "storybook/test"
+import { expect, fn, screen, waitFor } from "storybook/test"
 import { sampleIssue, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssuePropertyPickers, ReporterPicker } from "./IssuePropertyPickers"
@@ -34,7 +34,7 @@ const meta = preview.meta({
 
 export const Triggers = meta.story({
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: "reporter" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "reporter" })).toBeVisible())
     },
 })
 
@@ -49,7 +49,7 @@ export const PicksAStatus = meta.story({
 export const WithoutReporter = meta.story({
     args: { withReporter: false },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: "assignee" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "assignee" })).toBeVisible())
         await expect(canvas.queryByRole("button", { name: "reporter" })).toBeNull()
     },
 })

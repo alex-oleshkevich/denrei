@@ -1,4 +1,4 @@
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ProjectTree } from "./ProjectTree"
 import type { ProjectData } from "./projects-data"
@@ -30,7 +30,7 @@ export const Collapsed = meta.story({
 export const Expanded = meta.story({
     args: { revealed: true },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("link", { name: "Settings" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("link", { name: "Settings" })).toBeVisible())
     },
 })
 

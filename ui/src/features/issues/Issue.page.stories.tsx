@@ -89,12 +89,12 @@ export const EditsSaveOnBlur = meta.story({
         await userEvent.clear(title)
         await userEvent.type(title, "Renamed from the page")
         await userEvent.tab()
-        await expect(await canvas.findByDisplayValue("Renamed from the page")).toBeVisible()
+        await waitFor(() => expect(canvas.getByDisplayValue("Renamed from the page")).toBeVisible())
 
         await openProperties(context)
         await userEvent.click(canvas.getByRole("button", { name: /^Backlog/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Done/ }))
-        await expect(await canvas.findByRole("button", { name: /^Done/ })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: /^Done/ })).toBeVisible())
     },
 })
 
@@ -195,7 +195,7 @@ export const EscapeClosesOnlyTheMentionPicker = meta.story({
         const { canvas, userEvent } = context
         const description = await canvas.findByRole("textbox", { name: "Description" })
         await userEvent.type(description, "@gra")
-        await expect(await screen.findByRole("option", { name: /Grace Hopper/ })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("option", { name: /Grace Hopper/ })).toBeVisible())
 
         await userEvent.keyboard("{Escape}")
         await waitFor(() => expect(screen.queryByRole("listbox", { name: "Mention someone" })).toBeNull())
@@ -250,7 +250,7 @@ export const MentionsOfferOnlyActiveMembers = meta.story({
         await waitFor(() => expect(description).toHaveTextContent("@Ada Lovelace"))
 
         await userEvent.type(description, " @")
-        await expect(await screen.findByRole("option", { name: /Grace Hopper/ })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("option", { name: /Grace Hopper/ })).toBeVisible())
         await expect(screen.queryByRole("option", { name: /Ada Lovelace/ })).toBeNull()
         await userEvent.keyboard("{Escape}")
     },
@@ -327,7 +327,7 @@ export const LiveUpdateWaitsForTheDraft = meta.story({
 
         await userEvent.tab()
         pushDescription(2, "Changed again in another tab")
-        await expect(await canvas.findByText("Changed again in another tab")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("Changed again in another tab")).toBeVisible())
     },
 })
 
@@ -470,9 +470,9 @@ export const LabelSaveFailureRollsBack = meta.story({
         await userEvent.keyboard("l")
         await userEvent.click(await screen.findByRole("option", { name: bug?.name }))
 
-        await expect(await screen.findByText("Server exploded")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Server exploded")).toBeVisible())
         await userEvent.keyboard("{Escape}")
-        await expect(await canvas.findByRole("button", { name: "Add label" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Add label" })).toBeVisible())
     },
 })
 
@@ -509,7 +509,7 @@ export const DeleteOffersUndo = meta.story({
         const { canvas, userEvent } = context
         await userEvent.click(await canvas.findByRole("button", { name: "Issue actions" }))
         await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }))
-        await expect(await canvas.findByText("MOB-12 is deleted")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("MOB-12 is deleted")).toBeVisible())
 
         await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
         await expect(await canvas.findByRole("textbox", { name: "Issue title" })).toHaveValue(issue.title)
@@ -595,8 +595,8 @@ export const AddSubIssuesInline = meta.story({
         await userEvent.type(input, "Fix B{Enter}")
         await userEvent.keyboard("{Escape}")
 
-        await expect(await canvas.findByRole("link", { name: "Fix A" })).toBeVisible()
-        await expect(await canvas.findByRole("link", { name: "Fix B" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("link", { name: "Fix A" })).toBeVisible())
+        await waitFor(() => expect(canvas.getByRole("link", { name: "Fix B" })).toBeVisible())
         await expect(onCreateSubIssue.mock.calls.map(([body]) => body)).toEqual([
             { title: "Fix A", type: "task", parent_id: issue.issue_id },
             { title: "Fix B", type: "task", parent_id: issue.issue_id },
@@ -673,7 +673,7 @@ export const PicksAnotherParent = meta.story({
         await userEvent.click(await canvas.findByRole("button", { name: /^MOB-10 / }))
         await userEvent.click(await screen.findByRole("option", { name: /^MOB-9 / }))
         await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ parent_id: newParent.issue_id }))
-        await expect(await canvas.findByRole("link", { name: "MOB-9" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("link", { name: "MOB-9" })).toBeVisible())
         await expect(canvas.queryByRole("link", { name: "MOB-10" })).toBeNull()
     },
 })
@@ -693,7 +693,7 @@ export const DeletedIssueCanBeRestored = meta.story({
     play: async (context) => {
         await settled(context)
         const { canvas, userEvent } = context
-        await expect(await canvas.findByText("MOB-12 is deleted")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("MOB-12 is deleted")).toBeVisible())
         await expect(canvas.queryByRole("button", { name: "Issue actions" })).toBeNull()
 
         await userEvent.click(canvas.getByRole("button", { name: "Restore" }))
@@ -809,7 +809,7 @@ export const NotFoundDoesNotStickToTheNextIssue = meta.story({
 
         await userEvent.click(canvas.getByRole("button", { name: "Go to MOB-500" }))
 
-        await expect(await canvas.findByRole("status", { name: "Loading issue" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("status", { name: "Loading issue" })).toBeVisible())
         await expect(canvas.queryByText("Issue not found")).toBeNull()
     },
 })
@@ -864,7 +864,7 @@ export const WithoutTheShell = meta.story({
         </WithQueryClient>
     ),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("textbox", { name: "Issue title" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("textbox", { name: "Issue title" })).toBeVisible())
     },
 })
 
@@ -898,8 +898,8 @@ export const PostsComment = meta.story({
         await settled(context)
         const editor = await typeComment(context)
         const feed = await context.canvas.findByRole("region", { name: "Activity" })
-        await expect(await within(feed).findByText(new RegExp(grace?.name ?? ""))).toBeVisible()
-        await expect(await within(feed).findByText(referenced?.title ?? "")).toBeVisible()
+        await waitFor(() => expect(within(feed).getByText(new RegExp(grace?.name ?? ""))).toBeVisible())
+        await waitFor(() => expect(within(feed).getByText(referenced?.title ?? "")).toBeVisible())
         await waitFor(() => expect(editor).toHaveTextContent(""))
         await expect(onPatch).toHaveBeenCalledWith(
             expect.stringMatching(/^Ping \[\[user:.+\]\]\s+about \[\[issue:.+\]\]/),
@@ -917,7 +917,7 @@ export const PostFailureKeepsText = meta.story({
     play: async (context) => {
         await settled(context)
         const editor = await typeComment(context)
-        await expect(await screen.findByText("The server broke")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("The server broke")).toBeVisible())
         await expect(editor).toHaveTextContent("Ping")
     },
 })

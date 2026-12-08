@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { expect, fn, screen, within } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
 import { sampleIssue, sampleIssues, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueSubIssues } from "./IssueSubIssues"
@@ -119,7 +119,7 @@ export const StatusChangeUpdatesProgress = meta.story({
         await expect(canvas.getByRole("img", { name: "1 of 3" })).toBeVisible()
         await userEvent.click(canvas.getByRole("button", { name: "Status: Todo" }))
         await userEvent.click(await screen.findByRole("option", { name: /Done/ }))
-        await expect(await canvas.findByRole("img", { name: "2 of 3" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("img", { name: "2 of 3" })).toBeVisible())
     },
 })
 

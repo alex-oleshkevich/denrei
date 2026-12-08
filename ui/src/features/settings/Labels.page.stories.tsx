@@ -60,7 +60,7 @@ export const CreateLabel = meta.story({
         await userEvent.keyboard("{Enter}")
         await screen.findByRole("dialog", { name: "New label" })
         await userEvent.keyboard("Docs{Enter}")
-        await expect(await canvas.findByRole("button", { name: "Docs" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Docs" })).toBeVisible())
         await expect(screen.queryByRole("dialog")).toBeNull()
         await expect(canvas.getByRole("heading", { name: "Labels", level: 1 })).toBeVisible()
     },
@@ -108,7 +108,7 @@ export const EditLabel = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Bug" }))
         await userEvent.type(await screen.findByLabelText("Description"), "Something is broken")
         await userEvent.click(screen.getByRole("button", { name: "Save" }))
-        await expect(await canvas.findByText("Something is broken")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("Something is broken")).toBeVisible())
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     },
 })
@@ -154,7 +154,7 @@ export const LoadError = meta.story({
         )
     },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Could not load labels.")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("Could not load labels.")).toBeVisible())
     },
 })
 

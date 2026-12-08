@@ -129,7 +129,7 @@ export const ServerError = meta.story({
 export const DefaultStatusFromGroup = meta.story({
     args: { defaultStatusId: sampleStatuses[2]?.status_id },
     play: async () => {
-        await waitFor(async () => expect(await screen.findByRole("button", { name: /In Progress/ })).toBeVisible())
+        await waitFor(() => expect(screen.getByRole("button", { name: /In Progress/ })).toBeVisible())
     },
 })
 
@@ -157,7 +157,7 @@ export const WithParent = meta.story({
     args: { parent },
     play: async ({ args, userEvent }) => {
         await dialog()
-        await waitFor(async () => expect(await screen.findByText("MOB-11")).toBeVisible())
+        await waitFor(() => expect(screen.getByText("MOB-11")).toBeVisible())
         await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
         await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))

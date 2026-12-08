@@ -20,7 +20,7 @@ export const Closed = meta.story()
 export const Open = meta.story({
     args: { open: true },
     play: async () => {
-        await waitFor(async () => expect(await screen.findByRole("option", { name: "Payments" })).toBeVisible())
+        await waitFor(() => expect(screen.getByRole("option", { name: "Payments" })).toBeVisible())
     },
 })
 

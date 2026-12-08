@@ -289,7 +289,7 @@ export const References = meta.story({
     args: { value: REFERENCED, references: REFERENCES, renderReference: renderByName },
     play: async ({ args, canvas, userEvent }) => {
         const editor = await canvas.findByRole("textbox", { name: "Description" })
-        await expect(await canvas.findByText("@Mira Chen")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("@Mira Chen")).toBeVisible())
         await expect(canvas.getByText("Card payments fail on retry")).toBeVisible()
         await expect(canvas.getByRole("img", { name: "Missing" })).toBeVisible()
 
@@ -310,7 +310,7 @@ export const ReferenceMention = meta.story({
         await waitFor(() => expect(within(menu).getAllByRole("option")).toHaveLength(2))
 
         await userEvent.keyboard("{Enter}hi")
-        await expect(await canvas.findByText("@Mira Chen")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("@Mira Chen")).toBeVisible())
         await waitFor(() => expect(page.queryByRole("listbox")).toBeNull())
 
         await userEvent.tab()
@@ -324,7 +324,7 @@ export const ReferenceAutolink = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         const editor = await canvas.findByRole("textbox", { name: "Description" })
         await userEvent.type(editor, "PAY-1 hello ")
-        await expect(await canvas.findByText("Card payments fail on retry")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("Card payments fail on retry")).toBeVisible())
         await expect(editor).toHaveTextContent("hello")
         await expect(editor.querySelectorAll("[data-slot=reference-chip]")).toHaveLength(1)
 
@@ -355,7 +355,9 @@ export const ReferencesAfterMount = meta.story({
         await canvas.findByRole("textbox", { name: "Description" })
         await userEvent.click(canvas.getByRole("button", { name: "Turn on references" }))
         await userEvent.type(await canvas.findByRole("textbox", { name: "Description" }), "@mi")
-        await expect(await within(document.body).findByRole("listbox", { name: "Mention someone" })).toBeVisible()
+        await waitFor(() =>
+            expect(within(document.body).getByRole("listbox", { name: "Mention someone" })).toBeVisible(),
+        )
     },
 })
 
@@ -400,11 +402,11 @@ export const ReferenceRendererSwap = meta.story({
     },
     play: async ({ canvas, userEvent }) => {
         const editor = await canvas.findByRole("textbox", { name: "Description" })
-        await expect(await canvas.findByText("@Mira Chen")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("@Mira Chen")).toBeVisible())
         await userEvent.type(editor, "!")
 
         await userEvent.click(canvas.getByRole("button", { name: "Show handles" }))
-        await expect(await canvas.findByText("@mira")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("@mira")).toBeVisible())
         await expect(canvas.getByRole("textbox", { name: "Description" })).toBe(editor)
         await expect(editor).toHaveFocus()
         await expect(editor).toHaveTextContent("today!")
@@ -1038,7 +1040,7 @@ export const CalloutKindChange = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Callout type: Note" }))
         await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Warning" }))
-        await expect(await canvas.findByRole("button", { name: "Callout type: Warning" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Callout type: Warning" })).toBeVisible())
         await userEvent.tab()
         await waitFor(() => expect(args.onCommit).toHaveBeenCalledWith("> [!WARNING]\n> Body"), {
             timeout: COMMIT_WAIT_MS,
@@ -1174,7 +1176,7 @@ const TABLE_MARKDOWN = "| Name    | Count |\n| ------- | ----- |\n| retries | 2 
 export const Tables = meta.story({
     args: { value: TABLE_MARKDOWN },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("columnheader", { name: "Name" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("columnheader", { name: "Name" })).toBeVisible())
         await expect(canvas.getAllByRole("row")).toHaveLength(3)
     },
 })

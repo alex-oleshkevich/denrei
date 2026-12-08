@@ -123,7 +123,7 @@ export const Filtered = meta.story({
 export const NoMatch = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(canvas.getByRole("textbox", { name: "Filter labels" }), "zzz")
-        await expect(await canvas.findByText("No labels match “zzz”")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("No labels match “zzz”")).toBeVisible())
     },
 })
 

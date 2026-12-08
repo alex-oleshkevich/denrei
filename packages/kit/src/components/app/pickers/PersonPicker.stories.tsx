@@ -64,7 +64,7 @@ export const Reporter = meta.story({
     args: { noneLabel: null, placeholder: "Set reporter to…", hotkey: "R", open: true },
     parameters: { docs: { story: { inline: false, iframeHeight: "300px" } } },
     play: async () => {
-        await waitFor(async () => expect(await screen.findByRole("option", { name: /Ada Lovelace/ })).toBeVisible())
+        await waitFor(() => expect(screen.getByRole("option", { name: /Ada Lovelace/ })).toBeVisible())
         await expect(screen.queryByRole("option", { name: /No assignee/ })).toBeNull()
     },
 })

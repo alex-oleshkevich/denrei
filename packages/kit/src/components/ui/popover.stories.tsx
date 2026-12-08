@@ -23,6 +23,6 @@ const meta = preview.meta({
 export const Default = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Details" }))
-        await waitFor(async () => expect(await screen.findByRole("dialog", { name: "Limit" })).toBeVisible())
+        await waitFor(() => expect(screen.getByRole("dialog", { name: "Limit" })).toBeVisible())
     },
 })

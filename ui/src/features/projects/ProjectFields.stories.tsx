@@ -1,5 +1,5 @@
 import { useApiForm } from "@denrei/kit/components/app/form"
-import { expect, fn } from "storybook/test"
+import { expect, fn, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ProjectFields, type ProjectFieldsProps } from "./ProjectFields"
 import type { ProjectInput } from "./projects-data"
@@ -56,6 +56,6 @@ export const InvalidKey = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(await canvas.findByLabelText("Key"), "p")
         await userEvent.tab()
-        await expect(await canvas.findByText("2–5 letters or digits, starting with a letter")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("2–5 letters or digits, starting with a letter")).toBeVisible())
     },
 })

@@ -46,7 +46,7 @@ export const FailureKeepsText = meta.story({
         await userEvent.type(editor, "Looks good")
         await userEvent.click(canvas.getByRole("button", { name: "Send" }))
 
-        await expect(await screen.findByText("The server broke")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("The server broke")).toBeVisible())
         await expect(editor).toHaveTextContent("Looks good")
     },
 })
@@ -60,7 +60,7 @@ export const SendsPickedFile = meta.story({
     play: async ({ args, canvas, canvasElement, userEvent }) => {
         const input = canvasElement.querySelector<HTMLInputElement>("input[type=file]")
         await userEvent.upload(input as HTMLInputElement, screenshot())
-        await expect(await canvas.findByRole("button", { name: "Remove screenshot.png" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Remove screenshot.png" })).toBeVisible())
 
         await userEvent.type(await canvas.findByRole("textbox", { name: "Comment" }), "See attached")
         await userEvent.click(canvas.getByRole("button", { name: "Send" }))
@@ -76,7 +76,7 @@ export const DropAddsChip = meta.story({
         const dataTransfer = new DataTransfer()
         dataTransfer.items.add(screenshot())
         box.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }))
-        await expect(await canvas.findByRole("button", { name: "Remove screenshot.png" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Remove screenshot.png" })).toBeVisible())
         await expect(args.upload).toHaveBeenCalledTimes(1)
     },
 })
@@ -113,7 +113,7 @@ export const PaperclipByKeyboard = meta.story({
 export const WithoutUpload = meta.story({
     args: { upload: undefined },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: "Send" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Send" })).toBeVisible())
         await expect(canvas.queryByRole("button", { name: "Attach files" })).toBeNull()
     },
 })

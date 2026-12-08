@@ -61,7 +61,7 @@ export const WithLabels = meta.story({
 export const Empty = meta.story({
     args: { issues: [] },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("No issues yet")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("No issues yet")).toBeVisible())
         await canvas.getByRole("button", { name: "New issue" }).click()
     },
 })
@@ -69,7 +69,7 @@ export const Empty = meta.story({
 export const Loading = meta.story({
     args: { issues: [], isLoading: true },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("status", { name: "Loading issues" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("status", { name: "Loading issues" })).toBeVisible())
     },
 })
 

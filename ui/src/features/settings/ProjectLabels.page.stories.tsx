@@ -1,5 +1,5 @@
 import { HttpResponse, http } from "msw"
-import { expect, screen } from "storybook/test"
+import { expect, screen, waitFor } from "storybook/test"
 import type { WorkspaceLabel } from "@/features/issues"
 import { Route } from "@/routes/$workspace/settings/projects.$key_.labels"
 import { sampleUser } from "@/test/sample-data"
@@ -45,7 +45,7 @@ export const CreateLabel = meta.story({
         const { canvas, userEvent } = context
         await userEvent.click(canvas.getByRole("button", { name: "New label" }))
         await userEvent.type(await screen.findByLabelText("Name"), "Push notifications{Enter}")
-        await expect(await canvas.findByRole("button", { name: "Push notifications" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Push notifications" })).toBeVisible())
     },
 })
 
@@ -65,7 +65,7 @@ export const MergeTargets = meta.story({
 export const UnknownProject = meta.story({
     args: { projectKey: "ZZZ" },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Page not found")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("Page not found")).toBeVisible())
     },
 })
 

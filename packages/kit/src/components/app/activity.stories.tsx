@@ -174,14 +174,16 @@ export const ReactWithKeyboard = meta.story({
         const thumbsUp = await within(document.body).findByRole("menuitem", { name: "React 👍" })
         await waitFor(() => expect(thumbsUp).toHaveFocus())
         await userEvent.keyboard("{Enter}")
-        await expect(await canvas.findByRole("button", { name: "👍 Grace, Alan", pressed: true })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "👍 Grace, Alan", pressed: true })).toBeVisible())
         await waitFor(() => expect(addReaction).toHaveFocus())
 
         await userEvent.tab()
         await userEvent.tab()
         await expect(canvas.getByRole("button", { name: "👍 Grace, Alan" })).toHaveFocus()
         await userEvent.keyboard("{Enter}")
-        await expect(await canvas.findByRole("button", { name: "👍 Grace, Alan", pressed: false })).toBeVisible()
+        await waitFor(() =>
+            expect(canvas.getByRole("button", { name: "👍 Grace, Alan", pressed: false })).toBeVisible(),
+        )
     },
 })
 

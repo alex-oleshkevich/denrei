@@ -42,7 +42,7 @@ export const FieldError422 = meta.story({
         await userEvent.type(canvas.getByLabelText("Email"), "a@b.co")
         await userEvent.type(canvas.getByLabelText("Password"), "wrong")
         await userEvent.click(canvas.getByRole("button", { name: "Sign in" }))
-        await expect(await canvas.findByText(/These credentials do not match/)).toBeVisible()
+        await waitFor(() => expect(canvas.getByText(/These credentials do not match/)).toBeVisible())
     },
 })
 
@@ -55,7 +55,7 @@ export const ResubmitAfterFieldError = meta.story({
         await userEvent.type(canvas.getByLabelText("Email"), "a@b.co")
         await userEvent.type(canvas.getByLabelText("Password"), "wrong")
         await userEvent.click(canvas.getByRole("button", { name: "Sign in" }))
-        await expect(await canvas.findByText(/These credentials do not match/)).toBeVisible()
+        await waitFor(() => expect(canvas.getByText(/These credentials do not match/)).toBeVisible())
 
         await userEvent.clear(canvas.getByLabelText("Password"))
         await userEvent.type(canvas.getByLabelText("Password"), "right")

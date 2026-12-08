@@ -1,4 +1,4 @@
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "./command"
 
@@ -21,6 +21,6 @@ export const Default = meta.story({
     ),
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(canvas.getByRole("combobox"), "zzz")
-        await expect(await canvas.findByText("No results")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("No results")).toBeVisible())
     },
 })

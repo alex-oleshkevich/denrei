@@ -106,7 +106,7 @@ export const WithLabels = meta.story({
 export const EmptyColumnsAreStrips = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(await canvas.findByRole("button", { name: `Show ${sampleStatuses[4]?.name}` }))
-        await expect(await canvas.findByText("No issues")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("No issues")).toBeVisible())
     },
 })
 

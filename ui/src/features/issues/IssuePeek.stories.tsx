@@ -1,6 +1,6 @@
 import { Sheet, SheetContent } from "@denrei/kit/components/ui/sheet"
 import { delay, HttpResponse, http } from "msw"
-import { expect, fn, screen, within } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
 import type { ProjectData } from "@/features/projects"
 import {
     sampleIssue,
@@ -32,7 +32,7 @@ const meta = preview.meta({
 
 export const Open = meta.story({
     play: async ({ userEvent }) => {
-        await expect(await screen.findByText(issue.title)).toBeVisible()
+        await waitFor(() => expect(screen.getByText(issue.title)).toBeVisible())
         await expect(screen.getByRole("button", { name: "Open issue" })).toBeVisible()
         await userEvent.keyboard("{Escape}")
     },
@@ -58,7 +58,7 @@ export const ChangesStatusWithTheKey = meta.story({
         await screen.findByText(issue.title)
         await userEvent.keyboard("s")
         await userEvent.click(await screen.findByRole("option", { name: /Done/ }))
-        await expect(await screen.findByRole("button", { name: /Done/ })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("button", { name: /Done/ })).toBeVisible())
     },
 })
 
@@ -73,14 +73,14 @@ export const Loading = meta.story({
         )
     },
     play: async () => {
-        await expect(await screen.findByRole("status", { name: "Loading issue" })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("status", { name: "Loading issue" })).toBeVisible())
     },
 })
 
 export const NotFound = meta.story({
     args: { issueId: "missing" },
     play: async () => {
-        await expect(await screen.findByText("Issue not found")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Issue not found")).toBeVisible())
     },
 })
 
@@ -114,7 +114,7 @@ export const LabelsWithTheHotkey = meta.story({
         await screen.findByText(issue.title)
         await userEvent.keyboard("l")
         await userEvent.click(await screen.findByRole("option", { name: "Bug" }))
-        await expect(await screen.findByRole("button", { name: "Bug" })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("button", { name: "Bug" })).toBeVisible())
     },
 })
 
@@ -129,7 +129,7 @@ export const DescriptionShowsChips = meta.story({
     },
     play: async () => {
         const peek = await screen.findByRole("dialog")
-        await expect(await within(peek).findByText(`@${sampleMembers[1]?.name}`)).toBeVisible()
+        await waitFor(() => expect(within(peek).getByText(`@${sampleMembers[1]?.name}`)).toBeVisible())
         await expect(within(peek).getByRole("link", { name: sampleIssues[1]?.title })).toHaveAttribute(
             "href",
             "/peek-rich/issue/MOB-11",
@@ -164,6 +164,6 @@ export const Body = meta.story({
         </Sheet>
     ),
     play: async () => {
-        await expect(await screen.findByRole("button", { name: "Open issue" })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("button", { name: "Open issue" })).toBeVisible())
     },
 })

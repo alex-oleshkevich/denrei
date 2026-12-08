@@ -1,4 +1,4 @@
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./collapsible"
 
@@ -19,6 +19,6 @@ export const Default = meta.story({
         const trigger = canvas.getByRole("button", { name: "Details" })
         await expect(trigger).toHaveAttribute("aria-expanded", "false")
         await userEvent.click(trigger)
-        await expect(await canvas.findByText("Hidden until opened.")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("Hidden until opened.")).toBeVisible())
     },
 })

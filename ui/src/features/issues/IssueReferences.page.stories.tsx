@@ -147,7 +147,7 @@ export const EmptyShowsOnlyTheAddButton = meta.story({
     play: async (context) => {
         await settled(context)
         const { canvas } = context
-        await expect(await canvas.findByRole("button", { name: "Add link or file" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Add link or file" })).toBeVisible())
         await expect(canvas.queryByRole("list", { name: "References" })).toBeNull()
         await expect(canvas.queryByRole("button", { name: "References" })).toBeNull()
         await expect(canvas.queryByText("Mentioned in")).toBeNull()
@@ -172,7 +172,7 @@ export const DroppedFileBecomesAReference = meta.story({
         target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
 
         const list = await canvas.findByRole("list", { name: "References" })
-        await expect(await within(list).findByText("notes.txt")).toBeVisible()
+        await waitFor(() => expect(within(list).getByText("notes.txt")).toBeVisible())
     },
 })
 
@@ -218,7 +218,7 @@ export const SummaryEnterSavesEscapeCancels = meta.story({
         const field = canvas.getByRole("textbox", { name: "Summary of docs.stripe.com" })
         await userEvent.clear(field)
         await userEvent.type(field, "Refund rules{Enter}")
-        await expect(await canvas.findByRole("button", { name: "Refund rules" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Refund rules" })).toBeVisible())
         await expect(state?.patched).toEqual([{ summary: "Refund rules" }])
     },
 })
@@ -240,7 +240,7 @@ export const RemoveOffersUndo = meta.story({
         await waitFor(() => expect(canvas.queryByRole("list", { name: "References" })).toBeNull())
 
         await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
-        await expect(await canvas.findByRole("button", { name: "Preview checkout-flow.png" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Preview checkout-flow.png" })).toBeVisible())
         await expect(current?.posted).toEqual([{ file_id: "f-shot" }])
     },
 })
@@ -257,7 +257,7 @@ export const ImageOpensTheLightbox = meta.story({
         const { canvas, userEvent } = context
         await userEvent.click(await canvas.findByRole("button", { name: "Preview checkout-flow.png" }))
         const dialog = await screen.findByRole("dialog", { name: "checkout-flow.png" })
-        await expect(await within(dialog).findByRole("img", { name: "checkout-flow.png" })).toBeVisible()
+        await waitFor(() => expect(within(dialog).getByRole("img", { name: "checkout-flow.png" })).toBeVisible())
     },
 })
 
@@ -278,7 +278,7 @@ export const PaperclipUploadsIntoReferences = meta.story({
 
         await userEvent.upload(picker, notes())
         const list = await canvas.findByRole("list", { name: "References" })
-        await expect(await within(list).findByText("notes.txt")).toBeVisible()
+        await waitFor(() => expect(within(list).getByText("notes.txt")).toBeVisible())
     },
 })
 
@@ -299,7 +299,7 @@ export const LiveDeltaRefreshesReferences = meta.story({
         const state = current
         if (state) state.references = [guide]
         push(1, "references", issue.issue_id)
-        await expect(await canvas.findByRole("list", { name: "References" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("list", { name: "References" })).toBeVisible())
     },
 })
 
@@ -349,7 +349,7 @@ export const CommentMentionsOfferActiveMembers = meta.story({
         await settled(context)
         const { canvas, userEvent } = context
         const feed = await canvas.findByRole("region", { name: "Activity" })
-        await expect(await within(feed).findByText(/Ada Lovelace/)).toBeVisible()
+        await waitFor(() => expect(within(feed).getByText(/Ada Lovelace/)).toBeVisible())
 
         await userEvent.type(await canvas.findByRole("textbox", { name: "Comment" }), "Ping @")
         await waitFor(() => expect(screen.getByRole("option", { name: new RegExp(GRACE?.name ?? "") })).toBeVisible())

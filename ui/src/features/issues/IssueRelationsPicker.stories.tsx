@@ -88,7 +88,7 @@ export const ExcludesRelatedIssues = meta.story({
     beforeEach: ({ msw }) => msw.use(searchFor("picker-excluded", () => HttpResponse.json(searchable))),
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
-        await expect(await screen.findByRole("option", { name: /^WEB-3 / })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("option", { name: /^WEB-3 / })).toBeVisible())
         await expect(screen.queryByRole("option", { name: new RegExp(`^${searchable[1]?.key} `) })).toBeNull()
     },
 })

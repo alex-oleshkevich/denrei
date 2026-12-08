@@ -1,5 +1,5 @@
 import { HttpResponse, http, type JsonBodyType, ws } from "msw"
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import { Route } from "@/routes/$workspace/settings/members"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
@@ -78,7 +78,7 @@ export const AccessRevoked = meta.story({
         msw.use(liveSocket.addEventListener("connection", ({ client }) => client.close(4403, "revoked")))
     },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("You no longer have access to this workspace.")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("You no longer have access to this workspace.")).toBeVisible())
         await expect(canvas.queryByText("Offline")).toBeNull()
     },
 })

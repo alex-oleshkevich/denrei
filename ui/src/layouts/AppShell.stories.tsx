@@ -43,7 +43,7 @@ export const Dark = meta.story({ globals: { theme: "dark" } })
 export const Collapsed = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Collapse sidebar" }))
-        await expect(await canvas.findByRole("button", { name: "Expand sidebar" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Expand sidebar" })).toBeVisible())
     },
 })
 
@@ -103,7 +103,7 @@ export const SettingsHasNoWorkspaceSwitcher = meta.story({
     render: () => <AppAt to="/$workspace" params={{ workspace: "acme" }} user={sampleUser} />,
     play: async ({ canvas, canvasElement, userEvent }) => {
         await settled({ canvasElement })
-        await expect(await canvas.findByRole("button", { name: /Acme Studio/ })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("button", { name: /Acme Studio/ })).toBeVisible())
 
         await userEvent.click(await canvas.findByRole("link", { name: "Settings" }))
         await canvas.findByRole("link", { name: "Back to app" })

@@ -1,4 +1,4 @@
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { CommentFiles } from "./CommentFiles"
 
@@ -19,7 +19,7 @@ const meta = preview.meta({
 
 export const Resolved = meta.story({
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("link", { name: "Open before.png" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("link", { name: "Open before.png" })).toBeVisible())
         await expect(canvas.getByText("trace.log")).toBeVisible()
     },
 })

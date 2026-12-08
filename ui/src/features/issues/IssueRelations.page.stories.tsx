@@ -129,7 +129,7 @@ export const RemoveThenUndo = meta.story({
         await expect(onRemove).toHaveBeenCalledWith("blocks", sampleIssues[3]?.issue_id)
 
         await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
-        await expect(await canvas.findByRole("group", { name: "Blocks" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("group", { name: "Blocks" })).toBeVisible())
         await expect(onRestore).toHaveBeenCalledWith("blocks", sampleIssues[3]?.issue_id)
     },
 })

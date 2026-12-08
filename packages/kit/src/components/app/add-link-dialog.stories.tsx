@@ -42,7 +42,7 @@ export const KeepsTheTypedName = meta.story({
 export const RejectsOtherSchemes = meta.story({
     play: async ({ userEvent }) => {
         await userEvent.type(await screen.findByLabelText("Address"), "javascript:alert(1)")
-        await expect(await screen.findByText("Enter a full http or https address.")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Enter a full http or https address.")).toBeVisible())
         await expect(screen.getByRole("button", { name: "Add link" })).toBeDisabled()
     },
 })

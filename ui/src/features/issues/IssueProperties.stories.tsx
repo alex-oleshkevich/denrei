@@ -194,7 +194,7 @@ export const CreateLabelFails = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Add label" }))
         const input = await screen.findByPlaceholderText("Add labels…")
         await userEvent.type(input, "Urgent{Enter}")
-        await expect(await screen.findByText(/invalid|already exists/i)).toBeVisible()
+        await waitFor(() => expect(screen.getByText(/invalid|already exists/i)).toBeVisible())
         await expect(input).toHaveValue("Urgent")
         await expect(args.onChange).not.toHaveBeenCalled()
     },

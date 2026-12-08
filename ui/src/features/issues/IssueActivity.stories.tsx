@@ -72,7 +72,7 @@ export const Interleaved = meta.story({
 export const Empty = meta.story({
     args: { comments: [], activity: [] },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("textbox", { name: "Comment" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("textbox", { name: "Comment" })).toBeVisible())
         await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled()
     },
 })
@@ -188,7 +188,7 @@ export const WithAttachments = meta.story({
             Promise.resolve({ url: "https://example.com/before.png", name: file_id, mime: "image/png", size: 1 }),
     },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("link", { name: "Open before.png" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("link", { name: "Open before.png" })).toBeVisible())
         await expect(canvas.getByText("trace.log")).toBeVisible()
     },
 })

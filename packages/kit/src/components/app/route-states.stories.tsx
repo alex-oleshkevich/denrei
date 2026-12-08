@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test"
+import { expect, fn, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ErrorState, NotFoundState } from "./route-states"
 
@@ -30,7 +30,7 @@ export const ErrorWithDetails = meta.story({
         const details = canvas.getByRole("button", { name: "Error details" })
         await expect(details).toHaveAttribute("aria-expanded", "false")
         await userEvent.click(details)
-        await expect(await canvas.findByText(/Failed to load the workspace/)).toBeVisible()
+        await waitFor(() => expect(canvas.getByText(/Failed to load the workspace/)).toBeVisible())
     },
 })
 

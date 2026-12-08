@@ -53,7 +53,7 @@ export const SearchNarrows = meta.story({
 export const Empty = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(canvas.getByPlaceholderText("Filter…"), "zzz")
-        await expect(await canvas.findByText("No results")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("No results")).toBeVisible())
     },
 })
 

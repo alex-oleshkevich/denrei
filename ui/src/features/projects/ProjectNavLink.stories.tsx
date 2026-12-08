@@ -1,4 +1,4 @@
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ProjectNavLink } from "./ProjectNavLink"
 import type { ProjectData } from "./projects-data"
@@ -20,7 +20,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("link", { name: "Mobile app" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("link", { name: "Mobile app" })).toBeVisible())
     },
 })
 

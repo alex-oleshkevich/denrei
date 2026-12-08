@@ -1,4 +1,4 @@
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import type { CurrentUser } from "@/auth/queries"
 import { sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
@@ -24,7 +24,7 @@ export const NotFoundInShellMobile = meta.story({
 export const NotFound = meta.story({
     render: () => <AppAt to="/sign-in/missing" user={null} />,
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Page not found")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("Page not found")).toBeVisible())
     },
 })
 
@@ -33,7 +33,7 @@ const malformedUser = { ...sampleUser, workspaces: [{ ...sampleWorkspaces[0], na
 export const ServerError = meta.story({
     render: () => <AppAt to="/acme/inbox" user={malformedUser} />,
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Something went wrong")).toBeVisible()
+        await waitFor(() => expect(canvas.getByText("Something went wrong")).toBeVisible())
     },
 })
 

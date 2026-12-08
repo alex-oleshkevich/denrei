@@ -67,9 +67,9 @@ export const ArrowKeysMoveAndWrap = meta.story({
     play: async ({ userEvent }) => {
         await screen.findByRole("dialog")
         await userEvent.keyboard("{ArrowRight}")
-        await waitFor(async () => expect(await screen.findByText("2 / 3")).toBeVisible())
+        await waitFor(() => expect(screen.getByText("2 / 3")).toBeVisible())
         await userEvent.keyboard("{ArrowLeft}{ArrowLeft}")
-        await waitFor(async () => expect(await screen.findByText("3 / 3")).toBeVisible())
+        await waitFor(() => expect(screen.getByText("3 / 3")).toBeVisible())
     },
 })
 
@@ -135,7 +135,7 @@ export const ZoomToggles = meta.story({
         await expect(screen.getByRole("button", { name: "Zoom out" })).toBeInTheDocument()
         await waitFor(() => expect(image.getBoundingClientRect().width).toBe(3000))
         await userEvent.keyboard("{ArrowRight}")
-        await expect(await screen.findByRole("button", { name: "Zoom in" })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("button", { name: "Zoom in" })).toBeVisible())
         await userEvent.click(screen.getByRole("button", { name: "Zoom in" }))
         await userEvent.click(screen.getByRole("button", { name: "Zoom out" }))
         await expect(screen.getByRole("button", { name: "Zoom in" })).toBeVisible()

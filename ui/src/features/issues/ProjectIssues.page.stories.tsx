@@ -159,7 +159,7 @@ export const CreatingFromTheHeaderStaysOnThePage = meta.story({
         await context.userEvent.click(context.canvas.getByRole("button", { name: "New issue" }))
         await fillAndCreate(context.userEvent, "Brand new")
 
-        await expect(await screen.findByText("Created MOB-13", {}, WAIT)).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Created MOB-13")).toBeVisible(), WAIT)
         await expect(screen.getByRole("button", { name: "Open" })).toBeVisible()
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "New issue" })).toBeNull())
         await expect(context.canvas.getByRole("group", { name: "Issues" })).toBeVisible()
@@ -179,7 +179,7 @@ export const CreatingWithTheCKey = meta.story({
         await context.userEvent.keyboard("c")
         await fillAndCreate(context.userEvent, "Via hotkey")
 
-        await expect(await screen.findByText("Created MOB-13", {}, WAIT)).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Created MOB-13")).toBeVisible(), WAIT)
         await expect(context.canvas.getByRole("group", { name: "Issues" })).toBeVisible()
     },
 })
@@ -198,7 +198,7 @@ export const CreatingFromAGroupBand = meta.story({
         await waitFor(() => expect(within(dialog).getByRole("button", { name: /In Progress/ })).toBeVisible())
         await fillAndCreate(context.userEvent, "In a group")
 
-        await expect(await screen.findByText("Created MOB-13", {}, WAIT)).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Created MOB-13")).toBeVisible(), WAIT)
     },
 })
 
@@ -215,7 +215,7 @@ export const CreatingFromTheCommandMenu = meta.story({
         await context.userEvent.click(await screen.findByRole("option", { name: /New issue/ }))
         await fillAndCreate(context.userEvent, "Via the menu")
 
-        await expect(await screen.findByText("Created MOB-13", {}, WAIT)).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Created MOB-13")).toBeVisible(), WAIT)
     },
 })
 
@@ -388,7 +388,7 @@ export const BoardMoveRejected = meta.story({
     play: async (context) => {
         const title = await dragFirstBacklogCardToDone(context)
 
-        await expect(await screen.findByText("Status is not allowed", {}, WAIT)).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Status is not allowed")).toBeVisible(), WAIT)
         await waitFor(() => expect(cardIn(context.canvas, backlogStatus?.name, title)).toBeVisible(), WAIT)
         await expect(cardIn(context.canvas, doneStatus?.name, title)).toBeNull()
     },

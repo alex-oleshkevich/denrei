@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test"
+import { expect, fn, waitFor } from "storybook/test"
 import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { SidebarProjects } from "./SidebarProjects"
@@ -37,7 +37,7 @@ export const Expanded = meta.story({
 export const ExpandsOnClick = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Payments" }))
-        await expect(await canvas.findByRole("link", { name: "Pages" })).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("link", { name: "Pages" })).toBeVisible())
         await userEvent.click(canvas.getByRole("button", { name: "Payments" }))
         await expect(canvas.queryAllByRole("link")).toHaveLength(0)
     },
