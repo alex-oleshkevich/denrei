@@ -5,6 +5,7 @@ pub mod comments;
 pub mod config;
 pub mod connections;
 pub mod epics;
+pub mod facts;
 pub mod files;
 pub mod invitations;
 pub mod issue_labels;

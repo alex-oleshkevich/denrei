@@ -1,6 +1,6 @@
 use app::models::{
-    Activity, Connection, Epic, Hue, Issue, IssueRelation, IssueType, Label, OauthClient, Project, RelationKind,
-    Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
+    Activity, Connection, Epic, Fact, FactKind, Hue, Issue, IssueRelation, IssueType, Label, OauthClient, Project,
+    RelationKind, Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -752,4 +752,74 @@ async fn deleting_a_project_cascades_its_epics(app: Application) {
         .expect("the project is deleted");
 
     app.assert_database_empty("epics").await;
+}
+
+async fn a_fact(project: &Project, author: &User, text: &str, epic: Option<&Epic>) -> laravel::Result<Fact> {
+    create!(Fact {
+        workspace_id: project.workspace_id,
+        project_id: project.id,
+        kind: FactKind::Decision,
+        text,
+        author_id: author.id,
+        source_epic_id: epic.map(|epic| epic.id)
+    })
+    .await
+}
+
+// A fact has 1 to 2000 characters and a replacement from its own project.
+// GIVEN two projects, a fact in one and an epic
+// WHEN facts are inserted with an empty text and a 2001-character text, and the fact is marked replaced by a fact of the other project
+// THEN each fails, while a 2000-character text and a replacement from its own project are saved
+#[laravel::test]
+async fn a_fact_needs_text_and_a_replacement_from_its_own_project(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let other = a_project(&workspace, "OPS").await;
+
+    assert!(a_fact(&project, &user, "", None).await.is_err());
+    assert!(a_fact(&project, &user, &"a".repeat(2001), None).await.is_err());
+    let old = a_fact(&project, &user, &"a".repeat(2000), None).await.expect("a fact");
+    let own = a_fact(&project, &user, "New", None).await.expect("a fact");
+    let foreign = a_fact(&other, &user, "Foreign", None).await.expect("a fact");
+    let (old_id, own_id, foreign_id) = (old.id, own.id, foreign.id);
+
+    let across = db::query!("UPDATE facts SET superseded_by = {foreign_id} WHERE id = {old_id}")
+        .statement()
+        .await;
+    let within = db::query!("UPDATE facts SET superseded_by = {own_id} WHERE id = {old_id}")
+        .statement()
+        .await;
+
+    assert!(across.is_err());
+    assert!(within.is_ok());
+}
+
+// A fact has at most one source, and a deleted source leaves the fact.
+// GIVEN a fact from an epic
+// WHEN it also gets a source issue, and then the epic is deleted
+// THEN the double source fails, and the fact stays with no source
+#[laravel::test]
+async fn a_fact_has_one_source_that_may_vanish(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let epic = an_epic(&project, "Launch", None, None).await.expect("an epic");
+    let fact = a_fact(&project, &user, "Ship it", Some(&epic)).await.expect("a fact");
+    let (fact_id, epic_id) = (fact.id, epic.id);
+
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
+    let issue_id = issue.id;
+    let both = db::query!("UPDATE facts SET source_issue_id = {issue_id} WHERE id = {fact_id}")
+        .statement()
+        .await;
+    db::query!("DELETE FROM epics WHERE id = {epic_id}")
+        .statement()
+        .await
+        .expect("the epic is deleted");
+
+    assert!(both.is_err());
+    let kept = Fact::find(fact_id).await.expect("a query").expect("the fact stays");
+    assert_eq!(kept.source_epic_id, None);
 }

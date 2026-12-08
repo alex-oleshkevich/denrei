@@ -15,6 +15,7 @@ use tokio::sync::broadcast::{self, Receiver, Sender};
 use crate::actions::activity::ActivityView;
 use crate::actions::comments::comment_view;
 use crate::actions::epics::epic_view;
+use crate::actions::facts::fact_view;
 use crate::actions::issues::{find_issue, issue_view};
 use crate::actions::labels::{LabelView, find_label};
 use crate::actions::members::{InvitationView, member_view};
@@ -238,6 +239,10 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .map(serde_json::to_value)
             .transpose()?,
         "epics" => epic_view(workspace_id, id)
+            .await?
+            .map(serde_json::to_value)
+            .transpose()?,
+        "facts" => fact_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)
             .transpose()?,

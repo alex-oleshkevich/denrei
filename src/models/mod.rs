@@ -1,6 +1,7 @@
 mod activity;
 mod comment;
 mod epic;
+mod fact;
 mod file;
 mod issue;
 mod issue_relation;
@@ -18,6 +19,7 @@ mod workspace_member;
 pub use activity::Activity;
 pub use comment::{Comment, CommentReaction};
 pub use epic::Epic;
+pub use fact::{Fact, FactKind};
 pub use file::File;
 pub use issue::{Issue, IssueType};
 pub use issue_relation::{IssueRelation, RelationKind};
