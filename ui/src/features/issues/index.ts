@@ -5,10 +5,17 @@ export { type EpicChange, type EpicData, type EpicInput, useProjectEpics } from 
 export { IssueListLoading } from "./IssueList"
 export { IssuePage } from "./IssuePage"
 export { RowTitleLink } from "./IssueRow"
+export { IssueToolbar } from "./IssueToolbar"
 export type { ActivityData, CommentData } from "./issue-feed-data"
 export { issueKey } from "./issue-format"
 export { useWorkspacePeople } from "./issue-people"
 export { type IssueData, type StatusData, useProjectIssues } from "./issues-data"
-export { type LabelChange, type LabelInput, useLabelSettings, type WorkspaceLabel } from "./labels-data"
+export {
+    type LabelChange,
+    type LabelInput,
+    useLabelSettings,
+    useWorkspaceLabels,
+    type WorkspaceLabel,
+} from "./labels-data"
 export { ProjectIssues } from "./ProjectIssues"
-export { type IssueViewSearch, parseIssueViewSearch } from "./view-search"
+export { clearIssueFilters, hasIssueFilters, type IssueViewSearch, parseIssueViewSearch } from "./view-search"

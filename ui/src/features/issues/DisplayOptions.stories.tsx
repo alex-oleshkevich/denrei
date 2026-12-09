@@ -52,10 +52,10 @@ export const ChangingOptions = meta.story({
     },
 })
 
-export const SwitchingToTheBoard = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
+export const HasNoLayoutRow = meta.story({
+    play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Display options" }))
-        await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Layout" }), "board")
-        await expect(args.onChange).toHaveBeenLastCalledWith({ layout: "board" })
+        await expect(await screen.findByRole("combobox", { name: "Grouping" })).toHaveValue("status")
+        await expect(screen.queryByRole("combobox", { name: "Layout" })).not.toBeInTheDocument()
     },
 })

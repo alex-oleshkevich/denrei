@@ -11,7 +11,7 @@ import { issueKey } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
 import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
-import type { IssueViewSearch } from "./view-search"
+import { filterIssues, type IssueViewSearch } from "./view-search"
 
 export type ProjectIssuesProps = {
     workspace: string
@@ -30,10 +30,10 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         error,
         updateIssue,
     } = useProjectIssues(workspace, project.project_id)
-    const issues = useMemo(
-        () => (epicId ? projectIssues.filter((issue) => issue.epic_id === epicId) : projectIssues),
-        [projectIssues, epicId],
-    )
+    const issues = useMemo(() => {
+        const filtered = search ? filterIssues(projectIssues, statuses, search) : projectIssues
+        return epicId ? filtered.filter((issue) => issue.epic_id === epicId) : filtered
+    }, [projectIssues, statuses, search, epicId])
     const { epics } = useProjectEpics(workspace, project.project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)

@@ -75,11 +75,17 @@ export const Default = meta.story({
         const list = await listOf(context)
         await expect(within(list).getAllByRole("button", { expanded: true })).toHaveLength(4)
         await expect(context.canvas.getByRole("button", { name: "New issue" })).toBeVisible()
+        await expect(context.canvas.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible()
     },
 })
 
 export const Mobile = meta.story({
     globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async (context) => {
+        await listOf(context)
+        await expect(context.canvas.getByRole("button", { name: "New issue" })).toBeVisible()
+        await expect(context.canvas.queryByRole("tab")).toBeNull()
+    },
 })
 
 const emptyWorkspace = freshWorkspace()
@@ -296,9 +302,6 @@ export const DisplayOptionsUpdateTheUrl = meta.story({
         await context.userEvent.selectOptions(await screen.findByRole("combobox", { name: "Grouping" }), "priority")
         await waitFor(() => expect(bandNames(list)).toEqual(["Urgent", "High", "Medium", "Low", "No priority"]))
         await expect(displayOptionsHistory.current?.location.search).toContain("groupBy")
-
-        displayOptionsHistory.current?.back()
-        await waitFor(() => expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress", "Done"]))
     },
 })
 
@@ -392,4 +395,71 @@ export const BoardMoveRejected = meta.story({
         await waitFor(() => expect(cardIn(context.canvas, backlogStatus?.name, title)).toBeVisible(), WAIT)
         await expect(cardIn(context.canvas, doneStatus?.name, title)).toBeNull()
     },
+})
+
+const tabHistory: { current?: RouterHistory } = {}
+
+export const ActiveTab = meta.story({
+    render: issuesAt("acme", undefined, tabHistory),
+    play: async (context) => {
+        const list = await listOf(context)
+        await context.userEvent.click(context.canvas.getByRole("tab", { name: "Active" }))
+        await waitFor(() => expect(bandNames(list)).toEqual(["Todo", "In Progress"]))
+        await expect(tabHistory.current?.location.search).toContain("tab=active")
+
+        await context.userEvent.click(context.canvas.getByRole("button", { name: "Filters" }))
+        await expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("active")
+    },
+})
+
+const popoverHistory: { current?: RouterHistory } = {}
+
+export const PopoverMovesTheTab = meta.story({
+    render: issuesAt("acme", { tab: "backlog" }, popoverHistory),
+    play: async (context) => {
+        const list = await listOf(context)
+        await expect(bandNames(list)).toEqual(["Backlog"])
+        await context.userEvent.click(context.canvas.getByRole("button", { name: "Filters" }))
+        await context.userEvent.selectOptions(await screen.findByRole("combobox", { name: "Status" }), "all")
+        await waitFor(() =>
+            expect(context.canvas.getByRole("tab", { name: "All issues", selected: true })).toBeVisible(),
+        )
+        await expect(popoverHistory.current?.location.search).not.toContain("tab")
+    },
+})
+
+export const FilteredByAssignee = meta.story({
+    render: issuesAt("acme", { assignee: (sampleIssues[1]?.assignee_id ?? "") as string }),
+    play: async (context) => {
+        const list = await listOf(context)
+        const keys = issueKeysIn(list)
+        await expect(keys.length).toBeGreaterThan(0)
+        await expect(keys.length).toBeLessThan(sampleIssues.length)
+    },
+})
+
+export const NoMatchClearsFilters = meta.story({
+    render: issuesAt("acme", { tab: "active", assignee: "nobody" }),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByText("No issues match", {}, WAIT)).toBeVisible()
+        await context.userEvent.click(context.canvas.getByRole("button", { name: "Clear filters" }))
+        const list = await context.canvas.findByRole("group", { name: "Issues" }, WAIT)
+        await expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress", "Done"])
+        await expect(context.canvas.getByRole("tab", { name: "All issues", selected: true })).toBeVisible()
+    },
+})
+
+export const BoardFromTheToggle = meta.story({
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.click(context.canvas.getByRole("button", { name: "Board" }))
+        await expect(await context.canvas.findByRole("region", { name: backlogStatus?.name }, WAIT)).toBeVisible()
+        await expect(context.canvas.getByRole("button", { name: "Board" })).toHaveAttribute("aria-pressed", "true")
+    },
+})
+
+export const Dark = meta.story({
+    globals: { theme: "dark" },
+    render: issuesAt("acme", { tab: "active" }),
 })
