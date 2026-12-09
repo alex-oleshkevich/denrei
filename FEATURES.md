@@ -68,6 +68,7 @@
 - ✅ Device login and `denrei token` for CLI agents (on `issues/02-editor`, dn-vn7.9)
 - 🚧 Runner: spawn an ACP agent, live agent state on Settings -> Runners (dn-dmp)
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent (dn-1ib)
+- ✅ Connection project limits: a key, OAuth or device login can be limited to chosen projects, set on the consent screens and the New API key dialog and edited in Settings (plan `docs/plans/connection-projects.md`)
 - ✅ Agent memories: project decisions agents record through MCP tools; people read, filter and delete them on a settings page (dn-1ib)
 
 ## Navigation and commands
