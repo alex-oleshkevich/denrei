@@ -189,9 +189,14 @@ deploy-dev *args:
     scripts/deploy-dev.sh "$@"
 
 [group("deploy")]
-[doc("Deploy the committed HEAD to https://app.denrei.dev on Uncloud. Reads secrets from .env.prod")]
+[doc("Deploy the committed HEAD to https://denrei.dev on Uncloud. Reads secrets from .env.prod")]
 deploy-prod *args:
     scripts/deploy-prod.sh "$@"
+
+[group("deploy")]
+[doc("Run Terraform on the DNS and zone settings in deploy/terraform: just infra plan")]
+infra *args:
+    terraform -chdir=deploy/terraform "$@"
 
 [group("deploy")]
 [doc("Show the dev.denrei.dev logs. Extra words are uc logs flags: just dev-logs --follow")]

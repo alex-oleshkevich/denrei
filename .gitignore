@@ -4,6 +4,8 @@
 !.env.example
 /.cargo/config.local.toml
 .envrc
+/deploy/terraform/.terraform/
+/deploy/terraform/*.tfstate*
 
 # Rust
 /target/
@@ -36,3 +38,4 @@ apm_modules/
 /.codebase-memory/
 .playwright-cli
 ui/.tanstack/
+deploy/terraform/.terraform.lock.hcl
