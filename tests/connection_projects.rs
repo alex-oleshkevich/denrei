@@ -385,6 +385,11 @@ async fn a_token_cannot_edit_connection_projects(app: Application) {
         .json(json!({ "project_ids": [pay, web] }))
         .await
         .assert_unauthorized();
+    app.patch(format!("{CONNECTIONS_URL}/{connection_id}"))
+        .token(&token)
+        .json(json!({ "project_ids": null }))
+        .await
+        .assert_unauthorized();
     app.post(CONNECTIONS_URL)
         .token(&token)
         .json(json!({ "name": "Wider", "scope": "write" }))
@@ -392,6 +397,9 @@ async fn a_token_cannot_edit_connection_projects(app: Application) {
         .assert_unauthorized();
 
     assert_eq!(listed_keys(&app, &token).await, ["PAY"]);
+    let stored = Connection::query().get().await.expect("connections");
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].project_ids.as_ref().map(|ids| ids.0.len()), Some(1));
 }
 
 // AC-15

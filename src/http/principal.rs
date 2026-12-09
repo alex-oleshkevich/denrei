@@ -110,7 +110,6 @@ fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspa
 
     match segments.as_slice() {
         [] | ["members"] | ["projects"] | ["issues", _] => is_read,
-        ["connections", ..] => true,
         ["projects", project_id, _, ..] => project_id.parse::<Uuid>().is_ok_and(|id| project_ids.contains(&id)),
         _ => false,
     }
