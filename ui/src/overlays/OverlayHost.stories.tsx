@@ -45,7 +45,7 @@ export const GoToPageFlow = meta.story({
                     {
                         page_id: "01900000-0000-7000-8000-000000000001",
                         home: "wiki",
-                        is_index: false,
+                        parent_id: null,
                         title: "Release checklist",
                         icon: "📦",
                     },

@@ -275,7 +275,9 @@ export const CopyLinkToastSaysPageLink = meta.story({
     },
 })
 
-const [handbook, onCall, sso] = sampleTreePages as [
+const [handbook, , sso, , runbook] = sampleTreePages as [
+    (typeof sampleTreePages)[number],
+    (typeof sampleTreePages)[number],
     (typeof sampleTreePages)[number],
     (typeof sampleTreePages)[number],
     (typeof sampleTreePages)[number],
@@ -284,7 +286,7 @@ const crumb = ({ page_id, title, icon }: (typeof sampleTreePages)[number]) => ({
 const nested = samplePageDetail({
     ...sso,
     ancestors: [crumb(handbook)],
-    children: [crumb(onCall), crumb(handbook)],
+    children: [crumb(runbook)],
 })
 
 export const WithSubpages = meta.story({
@@ -293,7 +295,7 @@ export const WithSubpages = meta.story({
     play: async (context) => {
         await settled(context)
         const subpages = within(await context.canvas.findByRole("navigation", { name: "Subpages" }))
-        await expect(subpages.getByRole("link", { name: /On-call/ })).toBeVisible()
+        await expect(subpages.getByRole("link", { name: /SSO runbook/ })).toBeVisible()
         await expect(subpages.getByRole("button", { name: "Add subpage" })).toBeVisible()
     },
 })
