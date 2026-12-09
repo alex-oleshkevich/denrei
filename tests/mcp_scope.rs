@@ -294,6 +294,16 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
         ),
         ("issue_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
+            "epic_page_add",
+            json!({ "epic_id": epic_id, "page": page_id }),
+            "Not found.",
+        ),
+        (
+            "epic_page_remove",
+            json!({ "epic_id": epic_id, "page": page_id }),
+            "Not found.",
+        ),
+        (
             "page_search",
             json!({ "query": "", "home": "WEB" }),
             "Unknown project 'WEB'.",
@@ -684,4 +694,44 @@ async fn titles_resolve_among_allowed_pages_only(app: Application) {
     .await;
     let linked = site.call("issue_get", json!({ "key": "PAY-1" })).await;
     assert_eq!(structured(&linked)["description"], format!("See [[page:{notes}]]"));
+}
+
+// AC-9
+// GIVEN a PAY epic with a PAY page, a WEB page and a Wiki page attached, and a PAY-only token
+// WHEN it calls epic_get, then epic_page_add and epic_page_remove with the WEB page and the Wiki page
+// THEN epic_get lists the PAY page only
+// AND each add and remove answers "Not found." and the attached pages stay as they were
+#[laravel::test]
+async fn epic_page_tools_leave_out_pages_of_other_homes(app: Application) {
+    let site = a_site(app).await;
+    let epic_id = site.epic("PAY", "Pay epic").await;
+    let pay_page = site.page("PAY", "Pay page").await;
+    let web_page = site.page("WEB", "Web page").await;
+    let wiki_page = site.page("wiki", "Wiki page").await;
+    for page in [&pay_page, &web_page, &wiki_page] {
+        site.call("epic_page_add", json!({ "epic_id": epic_id, "page": page }))
+            .await;
+    }
+
+    let epic = site.limited_call("epic_get", json!({ "epic_id": epic_id })).await;
+    let titles = |reply: &Value| -> Vec<String> {
+        structured(reply)["pages"]
+            .as_array()
+            .expect("pages")
+            .iter()
+            .map(|page| text(page, "title"))
+            .collect()
+    };
+
+    assert_eq!(titles(&epic), ["Pay page"]);
+    for page in [&web_page, &wiki_page] {
+        for name in ["epic_page_add", "epic_page_remove"] {
+            let refused = site
+                .limited_call(name, json!({ "epic_id": epic_id, "page": page }))
+                .await;
+            assert_eq!(failure_text(&refused), "Not found.", "{name}");
+        }
+    }
+    let all = site.call("epic_get", json!({ "epic_id": epic_id })).await;
+    assert_eq!(titles(&all).len(), 3);
 }

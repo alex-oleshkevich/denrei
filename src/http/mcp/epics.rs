@@ -52,7 +52,7 @@ struct EpicIdParams {
 }
 
 async fn epic_pages_reply(caller: &Caller, epic_id: Uuid) -> ToolResult {
-    reply(json!({ "pages": epic_pages(caller.workspace_id, epic_id).await? }))
+    reply(json!({ "pages": epic_pages(caller.workspace_id, epic_id, &caller.projects).await? }))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -119,7 +119,7 @@ impl Denrei {
         reply(json!({
             "epic": view,
             "issues": issue_summaries(&issues).await?,
-            "pages": epic_pages(caller.workspace_id, epic.id).await?,
+            "pages": epic_pages(caller.workspace_id, epic.id, &caller.projects).await?,
         }))
     }
 
@@ -178,20 +178,20 @@ impl Denrei {
 
     #[tool(description = "Attach a page to an epic's Pages section; attaching twice changes nothing.")]
     async fn epic_page_add(&self, Parameters(params): Parameters<EpicPageParams>, caller: Caller) -> ToolResult {
-        let epic = epic_in_workspace(&caller, &params.epic_id).await?;
+        let epic = epic_in_scope(&caller, &params.epic_id).await?;
         let page_id = parse_id("page", &params.page)?;
 
-        attach_epic_page(caller.workspace_id, epic.project_id, epic.id, page_id).await?;
+        attach_epic_page(caller.workspace_id, epic.project_id, epic.id, page_id, &caller.projects).await?;
 
         epic_pages_reply(&caller, epic.id).await
     }
 
     #[tool(description = "Detach a page from an epic's Pages section; the page itself stays.")]
     async fn epic_page_remove(&self, Parameters(params): Parameters<EpicPageParams>, caller: Caller) -> ToolResult {
-        let epic = epic_in_workspace(&caller, &params.epic_id).await?;
+        let epic = epic_in_scope(&caller, &params.epic_id).await?;
         let page_id = parse_id("page", &params.page)?;
 
-        detach_epic_page(caller.workspace_id, epic.project_id, epic.id, page_id).await?;
+        detach_epic_page(caller.workspace_id, epic.project_id, epic.id, page_id, &caller.projects).await?;
 
         epic_pages_reply(&caller, epic.id).await
     }
