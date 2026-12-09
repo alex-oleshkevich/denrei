@@ -102,7 +102,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const labels = useWorkspaceLabels(workspace)
     const { upload, resolveFile } = useFileTransfer(workspace)
     const issue = allIssues.find((candidate) => candidate.number === number)
-    const { renderReference } = useReferenceChips(workspace, project, issues, statuses, people)
+    const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const references = useReferenceSources(workspace, project, issue?.issue_id, issues, statuses, assignable)
     const ordered = useMemo(() => listOrder(issues, statuses), [issues, statuses])
     const subIssues = useMemo(
@@ -193,10 +193,10 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     statuses={statuses}
                     labels={labels}
                     references={references}
-                    renderReference={renderReference}
+                    renderReference={renderLinkedReference}
                 />
             ),
-        [viewer, workspace, project.project_id, issueId, people, statuses, labels, references, renderReference],
+        [viewer, workspace, project.project_id, issueId, people, statuses, labels, references, renderLinkedReference],
     )
 
     const restore = useCallback(
@@ -303,7 +303,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         onChange={onChange}
                         error={error}
                         references={references}
-                        renderReference={renderReference}
+                        renderReference={renderLinkedReference}
                         upload={upload}
                         resolveFile={resolveFile}
                     >

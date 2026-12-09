@@ -219,6 +219,7 @@ export const RichDescription = meta.story({
 })
 
 const PAGE_ID = "01900000-0000-7000-8000-000000000099"
+const EPIC_ID = "01900000-0000-7000-8000-0000000000e1"
 
 export const PageLinkInDescription = meta.story({
     render: issueAt("issue-page-link", "MOB-12"),
@@ -226,19 +227,29 @@ export const PageLinkInDescription = meta.story({
         msw.use(
             http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
                 HttpResponse.json([
-                    { ...issue, description: `see [[page:${PAGE_ID}]] here` },
+                    { ...issue, description: `see [[page:${PAGE_ID}]] and [[epic:${EPIC_ID}]] here` },
                     ...sampleIssues.slice(1),
                 ]),
             ),
             http.get("/api/workspaces/:slug/link-targets", () =>
-                HttpResponse.json([{ id: PAGE_ID, kind: "page", title: "Runbook", home: "wiki", state: "live" }]),
+                HttpResponse.json([
+                    { id: PAGE_ID, kind: "page", title: "Runbook", home: "wiki", state: "live" },
+                    { id: EPIC_ID, kind: "epic", title: "Offline sync", home: "MOB", state: "live" },
+                ]),
             ),
         )
     },
     play: async (context) => {
         await settled(context)
         const description = await context.canvas.findByRole("textbox", { name: "Description" })
-        await expect(await within(description).findByText("Runbook")).toBeVisible()
+        await expect(await within(description).findByRole("link", { name: "Runbook" })).toHaveAttribute(
+            "href",
+            `/issue-page-link/pages/runbook-${PAGE_ID}`,
+        )
+        await expect(within(description).getByRole("link", { name: "Offline sync" })).toHaveAttribute(
+            "href",
+            expect.stringMatching(new RegExp(`/projects/MOB/epics/${EPIC_ID}$`)),
+        )
         await expect(description).not.toHaveTextContent("Unknown")
     },
 })
