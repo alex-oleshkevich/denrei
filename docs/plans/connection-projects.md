@@ -826,6 +826,8 @@ All stay inside decisions 1 to 3.
   move into the token group, the gate answers `404`, so a key cannot widen itself.
 - **Relation PUT:** for a limited key an issue of another project and a missing one both answer `404`; the `422`
   would tell the two apart. An unlimited caller keeps `422` for a missing issue.
+- **Activity:** `GET …/issues/{id}/activity` leaves out `relation.added` and `relation.removed` rows whose
+  `data.issue_id` is an issue outside the scope, since the row holds that issue's id.
 - **Second route walk:** `every_project_route_is_closed_to_the_children_of_another_project` calls every token route
   under PAY with the issue, epic, page, comment and memory of WEB and expects `404`.
 - **MCP:** `every_mcp_tool_has_a_row_aimed_at_another_project` lists the tools over `tools/list` and fails when a

@@ -472,6 +472,40 @@ async fn api_reads_stay_hidden(site: &Site) {
         .map(|page| page["title"].as_str().expect("a title"))
         .collect();
     assert_eq!(attached, ["Pay deploy"]);
+    activity_stays_hidden(site, &one_path).await;
+}
+
+async fn activity_stays_hidden(site: &Site, one_path: &str) {
+    let mut hidden = Vec::new();
+    for key in ["WEB-1", "WEB-2"] {
+        let issue = site
+            .app
+            .get(format!("/api/workspaces/acme/issues/{key}"))
+            .acting_as(&site.owner)
+            .await
+            .assert_ok()
+            .json();
+        hidden.push(text(&issue, "issue_id"));
+    }
+
+    let activity = site
+        .app
+        .get(format!("{one_path}/activity"))
+        .token(&site.limited)
+        .await
+        .assert_ok()
+        .json();
+
+    let related: Vec<&Value> = activity
+        .as_array()
+        .expect("activity")
+        .iter()
+        .filter(|row| row["kind"] == "relation.added")
+        .collect();
+    assert_eq!(related.len(), 1);
+    for id in &hidden {
+        assert!(!activity.to_string().contains(id.as_str()));
+    }
 }
 
 // AC-10

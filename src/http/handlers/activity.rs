@@ -1,7 +1,8 @@
 use laravel::prelude::*;
 
-use crate::actions::activity::ActivityView;
+use crate::actions::activity::{ActivityView, without_relations_outside_scope};
 use crate::actions::issues::find_issue_in_project;
+use crate::actions::projects::ProjectScope;
 use crate::http::handlers::issues::IssueParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Activity, User};
@@ -15,6 +16,7 @@ pub async fn index(
         project_id,
         issue_id,
     }): Params<IssueParams>,
+    scope: ProjectScope,
 ) -> laravel::Result<Json<Vec<ActivityView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
@@ -29,6 +31,7 @@ pub async fn index(
         .get()
         .await?;
     activity.reverse();
+    let activity = without_relations_outside_scope(workspace.id, &scope, activity).await?;
 
     Ok(Json(activity.iter().map(ActivityView::from).collect()))
 }
