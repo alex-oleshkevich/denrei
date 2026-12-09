@@ -184,6 +184,8 @@ export const ReadOnly = meta.story({
 export const RevokeInvitation = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Actions for omar@acme.dev" }))
+        const items = await screen.findAllByRole("menuitem")
+        for (const item of items) await expect(item.querySelector("svg")).toBeNull()
         await userEvent.click(await screen.findByRole("menuitem", { name: "Revoke invite" }))
         await waitFor(() => expect(onRevokeInvite).toHaveBeenCalledWith("inv-omar"))
     },

@@ -4,7 +4,7 @@ import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
-import { Copy, ListFilter, Mail, Plus, RotateCcw, UserCheck, Users, UserX } from "lucide-react"
+import { ListFilter, Plus, Users } from "lucide-react"
 import { memo, useCallback, useDeferredValue, useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import { ago, formatDate } from "@/lib/dates"
@@ -207,7 +207,6 @@ export function MembersSection({
 const copyEmailAction = (email: string): RowMenuAction => ({
     id: "copy-email",
     label: "Copy email",
-    icon: <Copy />,
     onSelect: () => copyToClipboard(email, "email"),
 })
 
@@ -233,13 +232,11 @@ const InvitationRow = memo(function InvitationRow({
             {
                 id: "resend",
                 label: "Resend invite",
-                icon: <Mail />,
                 onSelect: () => onResendInvite(invitation_id),
             },
             {
                 id: "revoke",
                 label: "Revoke invite",
-                icon: <UserX />,
                 destructive: true,
                 onSelect: () => onRevokeInvite(invitation_id),
             },
@@ -281,10 +278,7 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
         const copyEmail = copyEmailAction(member.email)
         if (!canManage || isCurrentUser || member.role === "owner") return [copyEmail]
         if (member.status === "disabled") {
-            return [
-                copyEmail,
-                { id: "enable", label: "Enable", icon: <RotateCcw />, onSelect: () => onEnable(member.user_id) },
-            ]
+            return [copyEmail, { id: "enable", label: "Enable", onSelect: () => onEnable(member.user_id) }]
         }
         return [
             copyEmail,
@@ -292,7 +286,6 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
                 type: "submenu",
                 id: "role",
                 label: "Change role",
-                icon: <UserCheck />,
                 items: ROLES.map((role) => ({
                     id: role.value,
                     label: role.label,
@@ -303,7 +296,6 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
             {
                 id: "disable",
                 label: "Disable member",
-                icon: <UserX />,
                 destructive: true,
                 onSelect: () => onDisable(member.user_id),
             },
