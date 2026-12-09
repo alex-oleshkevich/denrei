@@ -1,14 +1,15 @@
+import type { StoryContext } from "@storybook/react-vite"
 import { delay, HttpResponse, http } from "msw"
-import { expect, waitFor } from "storybook/test"
+import { screen as dialogScreen, expect, waitFor } from "storybook/test"
 import { Route } from "@/routes/$workspace/settings/projects.$key"
 import { sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
-const projectAt = (key: string, slug = "acme") => {
+const projectAt = (key: string, slug = "acme", role = "owner") => {
     const user = {
         ...sampleUser,
-        workspaces: sampleWorkspaces.slice(0, 1).map((workspace) => ({ ...workspace, slug })),
+        workspaces: sampleWorkspaces.slice(0, 1).map((workspace) => ({ ...workspace, slug, role })),
     }
     return () => <AppAt to={Route.to} params={{ workspace: slug, key }} user={user} />
 }
@@ -108,5 +109,53 @@ export const SwitchingProjectsDropsUnsavedEdits = meta.story({
 
         await waitFor(() => expect(context.canvas.getByLabelText("Key")).toHaveValue("PAY"))
         await expect(context.canvas.getByLabelText("Name")).toHaveValue("Payments")
+    },
+})
+
+async function confirmDeletingMobileApp({ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">) {
+    await userEvent.click(await canvas.findByRole("button", { name: "Delete…" }))
+    await userEvent.type(await dialogScreen.findByLabelText(/Type .* to confirm/), "Mobile app")
+    await userEvent.click(dialogScreen.getByRole("button", { name: "Delete project" }))
+}
+
+export const DeletingTheProjectGoesHome = meta.story({
+    render: projectAt("MOB"),
+    beforeEach({ msw }) {
+        msw.use(http.delete("/api/workspaces/acme/projects/:project_id", () => new HttpResponse(null, { status: 204 })))
+    },
+    play: async (context) => {
+        await settled(context)
+        await confirmDeletingMobileApp(context)
+
+        await expect(await dialogScreen.findByText("Deleted Mobile app")).toBeVisible()
+        await waitFor(() => expect(context.canvas.queryByLabelText("Key")).toBeNull())
+    },
+})
+
+export const DeleteFailureKeepsTheDialog = meta.story({
+    render: projectAt("MOB"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.delete("/api/workspaces/acme/projects/:project_id", () =>
+                HttpResponse.json({ message: "Could not delete the project." }, { status: 500 }),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await confirmDeletingMobileApp(context)
+
+        await expect(await dialogScreen.findByText("Could not delete the project.")).toBeVisible()
+        await expect(dialogScreen.getByRole("button", { name: "Delete project" })).toBeEnabled()
+        await expect(context.canvas.getByLabelText("Key")).toBeVisible()
+    },
+})
+
+export const MembersSeeNoDangerZone = meta.story({
+    render: projectAt("MOB", "acme", "member"),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByLabelText("Key")).toBeVisible()
+        await expect(context.canvas.queryByRole("button", { name: "Delete…" })).toBeNull()
     },
 })

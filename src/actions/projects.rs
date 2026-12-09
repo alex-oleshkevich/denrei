@@ -1,8 +1,17 @@
+use laravel::db;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
+use tracing::error;
 
+use crate::actions::files::{drop_orphaned_references, mark_project_files, project_reference_ids, purge_file};
+use crate::actions::members::lock_workspace;
 use crate::models::{Hue, Project};
+use crate::sync::{Action, Change, record_change};
+
+// purge_file re-checks deleted_at < cutoff, so the cutoff must sit after the mark.
+const PURGE_AFTER_MARK_SECONDS: i64 = 1;
 
 #[derive(Serialize)]
 pub struct ProjectView {
@@ -44,6 +53,40 @@ pub async fn ensure_key_is_free(workspace_id: Uuid, key: &str, except: Option<Uu
     let holder = Project::first_where(Project::workspace_id.eq(workspace_id) & Project::key.eq(key)).await?;
     if holder.is_some_and(|holder| Some(holder.id) != except) {
         return Err(InvalidInput::new().with("key", "This key is already in use.").into());
+    }
+
+    Ok(())
+}
+
+pub async fn delete_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<()> {
+    let marked_at = laravel::now().timestamp();
+    let files = db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let project = find_project(workspace_id, project_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let reference_ids = project_reference_ids(project.id).await?;
+        let mut files = mark_project_files(project.id, marked_at).await?;
+
+        Project::query().filter(Project::id.eq(project.id)).delete().await?;
+        files.extend(drop_orphaned_references(&reference_ids, marked_at).await?);
+        let change = Change {
+            model: "projects",
+            id: project.id,
+            action: Action::Delete,
+        };
+        record_change(tx, workspace_id, &[change]).await?;
+
+        Ok(files)
+    })
+    .await?;
+
+    let cutoff = marked_at.plus(PURGE_AFTER_MARK_SECONDS.seconds());
+    for file in files {
+        let file_id = file.id;
+        if let Err(error) = purge_file(file, cutoff).await {
+            error!(file_id = %file_id, error = %format_args!("{error:#}"), "file purge after project delete failed");
+        }
     }
 
     Ok(())

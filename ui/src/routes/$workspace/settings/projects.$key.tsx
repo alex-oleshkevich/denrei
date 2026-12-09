@@ -5,9 +5,10 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Lightbulb, Tag } from "lucide-react"
 import { useRef } from "react"
-import { ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
+import { ProjectDangerZone, ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
+import { MANAGER_ROLES } from "@/lib/roles"
 
 export const Route = createFileRoute("/$workspace/settings/projects/$key")({
     component: ProjectSettingsRoute,
@@ -15,9 +16,10 @@ export const Route = createFileRoute("/$workspace/settings/projects/$key")({
 
 function ProjectSettingsRoute() {
     const { workspace, key } = Route.useParams()
+    const { user } = Route.useRouteContext()
     const navigate = useNavigate()
     const hasAccess = useWorkspaceAccess(workspace)
-    const { projects, isLoading, error, updateProject } = useWorkspaceProjects(workspace)
+    const { projects, isLoading, error, updateProject, deleteProject } = useWorkspaceProjects(workspace)
     const rekeyedProjectId = useRef<string | undefined>(undefined)
     const project =
         projects.find((candidate) => candidate.key === key) ??
@@ -54,6 +56,18 @@ function ProjectSettingsRoute() {
         }
     }
 
+    const role = user.workspaces.find((membership) => membership.slug === workspace)?.role ?? ""
+    const remove = async () => {
+        try {
+            await deleteProject(project.project_id)
+        } catch (error) {
+            toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
+            throw error
+        }
+        await navigate({ to: "/$workspace", params: { workspace } })
+        toast.add({ title: `Deleted ${project.name}` })
+    }
+
     return (
         <SettingsPage>
             <ProjectGeneralSettings key={project.project_id} project={project} onSave={save} />
@@ -83,6 +97,7 @@ function ProjectSettingsRoute() {
                     />
                 </SettingsBox>
             </SettingsGroup>
+            {MANAGER_ROLES.includes(role) && <ProjectDangerZone projectName={project.name} onDelete={remove} />}
         </SettingsPage>
     )
 }

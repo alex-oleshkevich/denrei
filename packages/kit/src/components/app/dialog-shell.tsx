@@ -87,7 +87,7 @@ export const DialogShell = memo(function DialogShell({
                         </span>
                     </>
                 )}
-                <DialogTitle className="font-normal text-fg-primary text-ui">{title}</DialogTitle>
+                <DialogTitle className="min-w-0 truncate font-normal text-fg-primary text-ui">{title}</DialogTitle>
                 <DialogClose render={<Button variant="ghost" size="icon-sm" className="ml-auto" />}>
                     <X />
                     <span className="sr-only">Close</span>

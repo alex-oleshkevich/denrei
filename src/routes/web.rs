@@ -218,6 +218,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     route.get("/workspaces/{slug}/projects", projects::index);
                     route.post("/workspaces/{slug}/projects", projects::store);
                     route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
+                    route.delete("/workspaces/{slug}/projects/{project_id}", projects::destroy);
                     route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
                     route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
                     route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);

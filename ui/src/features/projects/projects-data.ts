@@ -3,7 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
-import { createWorkspaceCollection } from "@/lib/live"
+import { createWorkspaceCollection, liveSync } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
 
@@ -16,13 +16,30 @@ type ProjectCollection = ReturnType<typeof createProjectCollection>
 
 const projectsPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}/projects`
 
-function createProjectCollection(slug: string, getToken: TokenGetter) {
-    return createWorkspaceCollection<ProjectData>({
+export function createProjectCollection(slug: string, getToken: TokenGetter) {
+    const collection = createWorkspaceCollection<ProjectData>({
         slug,
         model: PROJECTS_MODEL,
         queryFn: () => api<ProjectData[]>("GET", projectsPath(slug), undefined, getToken),
         getKey: (project) => project.project_id,
     })
+
+    // A deleted project takes rows of other projects with it; the collections that hold them cannot see which.
+    const stopWatching = liveSync.register(
+        slug,
+        PROJECTS_MODEL,
+        {
+            queryKey: workspaceQueryKey(slug, PROJECTS_MODEL),
+            apply: async (changes) => {
+                if (changes.some((change) => change.action === "D"))
+                    void queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug) })
+            },
+        },
+        "deleted",
+    )
+    collection.on("status:cleaned-up", stopWatching)
+
+    return collection
 }
 
 const cache = new Map<string, ProjectCollection>()
@@ -53,6 +70,8 @@ export function useWorkspaceProjects(slug: string) {
                 save(await api<ProjectData>("POST", projectsPath(slug), input, getToken)),
             updateProject: async (project_id: string, change: Partial<ProjectInput>) =>
                 save(await api<ProjectData>("PATCH", `${projectsPath(slug)}/${project_id}`, change, getToken)),
+            deleteProject: (project_id: string) =>
+                api<void>("DELETE", `${projectsPath(slug)}/${project_id}`, undefined, getToken),
         }
     }, [collection, slug, getToken])
 

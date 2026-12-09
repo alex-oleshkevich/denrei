@@ -1,4 +1,5 @@
 export { CreateProjectDialog } from "./CreateProjectDialog"
+export { ProjectDangerZone } from "./ProjectDangerZone"
 export { ProjectGeneralSettings } from "./ProjectGeneralSettings"
 export { ProjectHeader } from "./ProjectHeader"
 export { ProjectNavLink } from "./ProjectNavLink"

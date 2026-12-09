@@ -1,5 +1,5 @@
 use laravel::db;
-use laravel::http::Created;
+use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -7,9 +7,10 @@ use laravel::validation::Sometimes;
 use serde::Deserialize;
 
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::{ProjectView, ensure_key_is_free, find_project, list_projects};
+use crate::actions::projects::{ProjectView, delete_project, ensure_key_is_free, find_project, list_projects};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{Hue, Project, Status, StatusCategory, User};
+use crate::http::principal::Principal;
+use crate::models::{Hue, MemberPolicy, Project, Status, StatusCategory, User};
 use crate::sync::{Action, Change, record_change};
 
 const SEEDED_STATUSES: [(&str, StatusCategory); 6] = [
@@ -136,4 +137,26 @@ pub async fn update(
     .await?;
 
     Ok(Json(project))
+}
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    Params(ProjectParams {
+        slug: SlugParam(slug),
+        project_id,
+    }): Params<ProjectParams>,
+    request: Request,
+) -> laravel::Result<NoContent> {
+    let (workspace, membership) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    // An owner's key in an agent's hands must not wipe a project: deletes need a person's session.
+    if request.extension::<Principal>().is_some() {
+        return Err(laravel::abort(403));
+    }
+    user.authorize(MemberPolicy::manage, &membership).await?;
+
+    delete_project(workspace.id, project_id).await?;
+
+    Ok(NoContent)
 }

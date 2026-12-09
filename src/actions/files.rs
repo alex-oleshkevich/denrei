@@ -135,6 +135,72 @@ pub fn has_targets() -> Condition {
     db::exists(db::table("reference_targets").filter(col("reference_targets.reference_id").eq(col("references.id"))))
 }
 
+fn project_issue_ids(project_id: Uuid) -> db::Builder {
+    db::table("issues")
+        .select(["id"])
+        .filter(col("project_id").eq(project_id))
+}
+
+pub async fn project_reference_ids(project_id: Uuid) -> laravel::Result<Vec<Uuid>> {
+    db::query!(
+        "SELECT DISTINCT reference_id FROM reference_targets WHERE project_id = {project_id} OR issue_id IN (SELECT id FROM issues WHERE project_id = {project_id})"
+    )
+    .select_as::<Uuid>()
+    .await
+}
+
+pub async fn mark_project_files(project_id: Uuid, marked_at: Timestamp) -> laravel::Result<Vec<File>> {
+    let comment_ids = db::table("comments")
+        .select(["id"])
+        .filter(col("issue_id").is_in(project_issue_ids(project_id)));
+    let page_ids = db::table("pages")
+        .select(["id"])
+        .filter(col("project_id").eq(project_id));
+
+    mark_files(
+        File::issue_id.is_in(project_issue_ids(project_id))
+            | File::comment_id.is_in(comment_ids)
+            | File::page_id.is_in(page_ids),
+        marked_at,
+    )
+    .await
+}
+
+pub async fn drop_orphaned_references(reference_ids: &[Uuid], marked_at: Timestamp) -> laravel::Result<Vec<File>> {
+    let orphans = Reference::query()
+        .filter(Reference::id.is_in(reference_ids) & !has_targets())
+        .get()
+        .await?;
+    let orphan_ids: Vec<Uuid> = orphans.iter().map(|reference| reference.id).collect();
+    let file_ids: Vec<Uuid> = orphans.iter().filter_map(|reference| reference.file_id).collect();
+    Reference::query()
+        .filter(Reference::id.is_in(orphan_ids))
+        .delete()
+        .await?;
+
+    mark_files(
+        File::id.is_in(file_ids)
+            & File::issue_id.is_null()
+            & File::comment_id.is_null()
+            & File::page_id.is_null()
+            & !is_referenced(),
+        marked_at,
+    )
+    .await
+}
+
+async fn mark_files(condition: Condition, marked_at: Timestamp) -> laravel::Result<Vec<File>> {
+    let files = File::query().filter(condition).get().await?;
+    let file_ids: Vec<Uuid> = files.iter().map(|file| file.id).collect();
+    File::query()
+        .filter(File::id.is_in(file_ids))
+        .update()
+        .deleted_at(Some(marked_at))
+        .await?;
+
+    Ok(files)
+}
+
 fn body_file_ids(text: &str) -> Vec<Uuid> {
     let mut file_ids: Vec<Uuid> = text
         .split("file:")

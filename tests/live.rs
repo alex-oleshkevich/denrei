@@ -1029,3 +1029,30 @@ async fn a_deleted_label_arrives_as_a_delete_delta(app: Application) {
     assert_eq!(frame["changes"][0]["action"], "D");
     assert!(frame["changes"][0]["data"].is_null());
 }
+
+// GIVEN an open socket on a workspace
+// WHEN a commit records projects D for a project
+// THEN the socket receives a projects delta with action D and no data
+#[laravel::test(app = app_in_none_mode)]
+async fn a_project_delete_reaches_other_sockets(app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let _owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+    let project_id = uuid();
+
+    record(
+        &connection,
+        workspace.id,
+        vec![a_change("projects", project_id, Action::Delete)],
+    )
+    .await;
+
+    let frame = next_json(&mut socket).await;
+    assert_eq!(frame["changes"][0]["model"], "projects");
+    assert_eq!(frame["changes"][0]["id"], project_id.to_string());
+    assert_eq!(frame["changes"][0]["action"], "D");
+    assert!(frame["changes"][0]["data"].is_null());
+}
