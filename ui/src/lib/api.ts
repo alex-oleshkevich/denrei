@@ -22,12 +22,25 @@ function toApiError(status: number, body: ErrorBody | null): ApiError {
             messages[0] ? [[name, messages[0].slice(0, MAX_MESSAGE_LENGTH)]] : [],
         ),
     )
-    return new ApiError(status, (body?.message ?? `Request failed (${status})`).slice(0, MAX_MESSAGE_LENGTH), fields)
+    return new ApiError(
+        status,
+        (body?.message ?? `Request failed (${status})`).slice(0, MAX_MESSAGE_LENGTH),
+        fields,
+        body,
+    )
 }
 
 export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
-export async function api<T>(method: ApiMethod, path: string, body?: unknown, getToken?: TokenGetter): Promise<T> {
+export type ApiOptions = { keepalive?: boolean }
+
+export async function api<T>(
+    method: ApiMethod,
+    path: string,
+    body?: unknown,
+    getToken?: TokenGetter,
+    options?: ApiOptions,
+): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" }
     if (body !== undefined) headers["Content-Type"] = "application/json"
     if (method !== "GET") {
@@ -41,6 +54,7 @@ export async function api<T>(method: ApiMethod, path: string, body?: unknown, ge
         method,
         headers,
         credentials: "same-origin",
+        keepalive: options?.keepalive,
         body: body === undefined ? undefined : JSON.stringify(body),
     })
     if (!response.ok) throw toApiError(response.status, await response.json().catch(() => null))

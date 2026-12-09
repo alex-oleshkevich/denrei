@@ -1,0 +1,141 @@
+import type { Hue } from "@denrei/kit/components/app/initial-mark"
+import { useQueryClient } from "@tanstack/react-query"
+import { useMemo, useRef } from "react"
+import { useAuthAdapter } from "@/auth/adapter"
+import { ApiError, api } from "@/lib/api"
+import { useLiveFetch } from "@/lib/live"
+import { workspaceQueryKey } from "@/lib/live/sync"
+
+const PAGES_MODEL = "pages"
+const WIKI_HOME = "wiki"
+
+export type PageSummaryData = {
+    page_id: string
+    project_id: string | null
+    home: string
+    is_index: boolean
+    title: string
+    icon: string | null
+    version: number
+    author_id: string
+    created_at: string
+    updated_at: string
+    deleted_at: string | null
+}
+
+export type PageEpicData = { epic_id: string; project_id: string; home: string; title: string; hue: Hue }
+
+export type PageDetailData = PageSummaryData & { body: string; discardable: boolean; epics: PageEpicData[] }
+
+type PageDetailWire = Omit<PageDetailData, "body"> & { body: string | null }
+
+export type PageChange = Partial<{
+    title: string
+    icon: string | null
+    body: string
+    base_version: number
+    project_id: string | null
+}>
+
+export type PageConflict = { message: string; version: number; body: string }
+
+export function pageConflict(error: unknown): PageConflict | undefined {
+    return error instanceof ApiError && error.status === 409 ? (error.body as PageConflict) : undefined
+}
+
+export function mergePageBody(wire: PageDetailWire, cached: PageDetailData | undefined): PageDetailData {
+    return { ...wire, body: wire.body ?? cached?.body ?? "" }
+}
+
+const pagesPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}/pages`
+
+const withKnownVersion = (path: string, cached: PageDetailData | undefined) =>
+    cached ? `${path}${path.includes("?") ? "&" : "?"}known_version=${cached.version}` : path
+
+const pageQueryKey = (slug: string, scope: string) => workspaceQueryKey(slug, PAGES_MODEL, scope)
+
+function usePageQuery(workspace: string, scope: string, path: string) {
+    const { getToken } = useAuthAdapter()
+    const queryClient = useQueryClient()
+    const query = useLiveFetch(workspace, [PAGES_MODEL, "epic_pages", "epics"], scope, async () => {
+        const cached = queryClient.getQueryData<PageDetailData>(pageQueryKey(workspace, scope))
+        const wire = await api<PageDetailWire>("GET", withKnownVersion(path, cached), undefined, getToken)
+        return mergePageBody(wire, cached)
+    })
+    return { page: query.data, isLoading: query.isLoading, error: query.error ?? undefined }
+}
+
+export function usePage(workspace: string, page_id: string) {
+    return usePageQuery(workspace, page_id, `${pagesPath(workspace)}/${page_id}`)
+}
+
+export function useIndexPage(workspace: string, project_id: string | null) {
+    const query = project_id ? `?project_id=${project_id}` : ""
+    return usePageQuery(workspace, `index:${project_id ?? WIKI_HOME}`, `${pagesPath(workspace)}/index${query}`)
+}
+
+export function useHomePages(workspace: string, project_id: string | null, trashed: boolean) {
+    const { getToken } = useAuthAdapter()
+    const params = new URLSearchParams({ trashed: String(trashed) })
+    if (project_id) params.set("project_id", project_id)
+    const query = useLiveFetch(workspace, PAGES_MODEL, `list:${project_id ?? WIKI_HOME}:${trashed}`, () =>
+        api<PageSummaryData[]>("GET", `${pagesPath(workspace)}?${params}`, undefined, getToken),
+    )
+    return {
+        pages: query.data ?? [],
+        isLoading: query.isLoading,
+        error: query.error ?? undefined,
+        retry: () => void query.refetch(),
+    }
+}
+
+export function useFavoritePages(workspace: string): PageSummaryData[] {
+    const { getToken } = useAuthAdapter()
+    const query = useLiveFetch(workspace, [PAGES_MODEL, "page_favorites"], "favorites", () =>
+        api<PageSummaryData[]>(
+            "GET",
+            `/api/workspaces/${encodeURIComponent(workspace)}/favorites`,
+            undefined,
+            getToken,
+        ),
+    )
+    return query.data ?? []
+}
+
+export function usePageActions(workspace: string) {
+    const { getToken } = useAuthAdapter()
+    const queryClient = useQueryClient()
+    const lastToken = useRef<string | null>(null)
+
+    return useMemo(() => {
+        const path = pagesPath(workspace)
+        const cachingToken = async () => {
+            lastToken.current = await getToken()
+            return lastToken.current
+        }
+        const send = <T>(method: Parameters<typeof api>[0], url: string, body?: unknown) =>
+            api<T>(method, url, body, cachingToken)
+
+        return {
+            createPage: (project_id: string | null) => send<PageDetailData>("POST", path, { project_id }),
+            updatePage: async (page_id: string, change: PageChange) => {
+                const wire = await send<PageDetailWire>("PATCH", `${path}/${page_id}`, change)
+                const page = mergePageBody(wire, undefined)
+                queryClient.setQueryData(pageQueryKey(workspace, page_id), page)
+                return page
+            },
+            trashPage: (page_id: string) => send<void>("DELETE", `${path}/${page_id}`),
+            restorePage: async (page_id: string) =>
+                void (await send<PageDetailData>("POST", `${path}/${page_id}/restore`)),
+            deleteForever: (page_id: string) => send<void>("DELETE", `${path}/${page_id}/forever`),
+            discardPage: (page_id: string, keepalive = false) =>
+                keepalive
+                    ? api<void>("POST", `${path}/${page_id}/discard`, undefined, async () => lastToken.current, {
+                          keepalive: true,
+                      })
+                    : send<void>("POST", `${path}/${page_id}/discard`),
+            setFavorite: (page_id: string, is_favorite: boolean) =>
+                send<void>(is_favorite ? "PUT" : "DELETE", `${path}/${page_id}/favorite`),
+        }
+    }, [workspace, getToken, queryClient])
+}

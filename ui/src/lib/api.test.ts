@@ -33,3 +33,23 @@ test("writes send the XSRF header, reads do not", async () => {
     expect(write?.["X-XSRF-TOKEN"]).toBe("t0k")
     expect(read?.["X-XSRF-TOKEN"]).toBeUndefined()
 })
+
+test("a 409 keeps its parsed body on the ApiError", async () => {
+    vi.stubGlobal("document", { cookie: "" })
+    const body = { message: "This page changed.", version: 5, body: "A" }
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status: 409 }))
+
+    const error = await api("PATCH", "/api/p", {}).catch((e: unknown) => e)
+
+    expect((error as ApiError).body).toEqual(body)
+})
+
+test("the keepalive option reaches fetch", async () => {
+    vi.stubGlobal("document", { cookie: "" })
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    await api("POST", "/api/discard", undefined, undefined, { keepalive: true })
+
+    expect(fetchMock.mock.calls[0]?.[1].keepalive).toBe(true)
+})

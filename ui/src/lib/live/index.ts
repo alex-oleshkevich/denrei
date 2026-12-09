@@ -1,6 +1,6 @@
 import { type QueryCollectionConfig, queryCollectionOptions } from "@tanstack/query-db-collection"
 import { createCollection } from "@tanstack/react-db"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo } from "react"
 import { queryClient } from "@/lib/query-client"
 import type { Change } from "./frames"
@@ -89,20 +89,42 @@ export function collectionCache<T>(evictWith: (value: T) => CleanedUp) {
     }
 }
 
-export function useLiveFetch<T>(slug: string, model: string, scope: string | undefined, queryFn: () => Promise<T>) {
-    const client = useQueryClient()
-    const queryKey = useMemo(() => workspaceQueryKey(slug, model, scope ?? ""), [slug, model, scope])
+type LiveFetchOptions = { keepPrevious?: boolean }
 
-    useEffect(
-        () =>
-            liveSync.register(
-                slug,
-                model,
-                { queryKey, apply: () => client.invalidateQueries({ queryKey }) },
-                scope ?? "",
-            ),
-        [slug, model, scope, queryKey, client],
+export function useLiveFetch<T>(
+    slug: string,
+    model: string | readonly string[],
+    scope: string | undefined,
+    queryFn: () => Promise<T>,
+    options?: LiveFetchOptions,
+) {
+    const client = useQueryClient()
+    const modelNames = typeof model === "string" ? model : model.join(",")
+    const queryKey = useMemo(
+        () => workspaceQueryKey(slug, modelNames.split(",")[0] ?? "", scope ?? ""),
+        [slug, modelNames, scope],
     )
 
-    return useQuery({ queryKey, queryFn, enabled: scope !== undefined })
+    useEffect(() => {
+        const unregister = modelNames
+            .split(",")
+            .map((name) =>
+                liveSync.register(
+                    slug,
+                    name,
+                    { queryKey, apply: () => client.invalidateQueries({ queryKey }) },
+                    scope ?? "",
+                ),
+            )
+        return () => {
+            for (const stop of unregister) stop()
+        }
+    }, [slug, modelNames, scope, queryKey, client])
+
+    return useQuery({
+        queryKey,
+        queryFn,
+        enabled: scope !== undefined,
+        placeholderData: options?.keepPrevious ? keepPreviousData : undefined,
+    })
 }
