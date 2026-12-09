@@ -153,7 +153,8 @@ only. A new term goes here before a schema or code uses it.
 
 **Connection**
 : One grant of MCP access: which program (OAuth client or API key), acting as which member
-  (person or agent), approved by which person, in which workspace. Revocable.
+  (person or agent), approved by which person, in which workspace, for all projects or for chosen
+  ones. Revocable.
 
 **API key**
 : A long-lived secret for one Connection, created in Settings, shown once.
