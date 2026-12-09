@@ -33,7 +33,7 @@ pub struct PageSummary {
     is_index: bool,
     pub title: String,
     icon: Option<String>,
-    version: i32,
+    pub version: i32,
     author_id: Uuid,
     created_at: Timestamp,
     updated_at: Timestamp,
@@ -180,7 +180,7 @@ pub async fn page_summaries(
     }
 }
 
-pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<i32>) -> laravel::Result<PageDetail> {
+pub async fn page_summary(workspace_id: Uuid, page: &Page) -> laravel::Result<PageSummary> {
     let home = match page.project_id {
         Some(project_id) => {
             find_project(workspace_id, project_id)
@@ -190,6 +190,23 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
         }
         None => "wiki".to_string(),
     };
+
+    Ok(PageSummary {
+        page_id: page.id,
+        project_id: page.project_id,
+        home,
+        is_index: page.is_index,
+        title: page.title.clone(),
+        icon: page.icon.clone(),
+        version: page.version,
+        author_id: page.author_id,
+        created_at: page.created_at,
+        updated_at: page.updated_at,
+        deleted_at: page.deleted_at,
+    })
+}
+
+pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<i32>) -> laravel::Result<PageDetail> {
     let page_id = page.id;
     let epics = db::query!(
         "SELECT e.id AS epic_id, e.project_id, pr.key AS home, e.title, e.hue \
@@ -204,19 +221,7 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
     let is_known = known_version == Some(page.version);
 
     Ok(PageDetail {
-        page: PageSummary {
-            page_id: page.id,
-            project_id: page.project_id,
-            home,
-            is_index: page.is_index,
-            title: page.title.clone(),
-            icon: page.icon.clone(),
-            version: page.version,
-            author_id: page.author_id,
-            created_at: page.created_at,
-            updated_at: page.updated_at,
-            deleted_at: page.deleted_at,
-        },
+        page: page_summary(workspace_id, page).await?,
         body: (!is_known).then(|| page.body.clone()),
         discardable: page.discardable,
         epics,
