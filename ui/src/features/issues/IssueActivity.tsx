@@ -90,6 +90,7 @@ export const IssueActivity = memo(function IssueActivity({
 
     return (
         <section aria-label="Activity" className="mt-8 flex flex-col">
+            <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
             {entries.map((entry) => {
                 if ("activity" in entry) {
                     const { activity: event } = entry

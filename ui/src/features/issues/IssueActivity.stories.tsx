@@ -60,6 +60,7 @@ export const Interleaved = meta.story({
     args: { comments: [...sampleComments].reverse(), activity: [...sampleActivity].reverse() },
     play: async ({ canvas }) => {
         const feed = (await canvas.findByRole("region", { name: "Activity" })).textContent ?? ""
+        await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible()
         const order = ["created the issue", "I can reproduce", "moved to Todo", "Fixed in the next release"]
         await expect(order.map((text) => feed.indexOf(text))).toEqual(
             order.map((text) => feed.indexOf(text)).sort((a, b) => a - b),

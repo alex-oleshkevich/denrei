@@ -1,5 +1,6 @@
+import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { useState } from "react"
-import { expect, fn, screen, waitFor, within } from "storybook/test"
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test"
 import { sampleIssue, sampleIssues, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueSubIssues } from "./IssueSubIssues"
@@ -159,5 +160,28 @@ export const PaperclipInTheHeader = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Add reference" }))
         await expect(args.onAttach).toHaveBeenCalledOnce()
+    },
+})
+
+export const RemoveFromParent = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getAllByRole("button", { name: "Sub-issue actions" })[0] as HTMLElement)
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Remove from parent" }))
+        await expect(args.onChange).toHaveBeenCalledWith(subIssues[0]?.issue_id, { parent_id: null })
+    },
+})
+
+export const PerfMenuOpen = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ canvas }) => {
+        const trigger = canvas.getAllByRole("button", { name: "Sub-issue actions" })[0] as HTMLElement
+        const p95 = await p95ToFrameReady({
+            prepare: async () => {
+                await userEvent.keyboard("{Escape}")
+                await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull())
+            },
+            run: () => press(trigger),
+        })
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })

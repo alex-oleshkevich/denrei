@@ -1,6 +1,7 @@
 import { CollapsibleSection } from "@denrei/kit/components/app/collapsible-section"
 import { List } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
+import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Link } from "@tanstack/react-router"
 import { CornerDownRight, Paperclip, Plus } from "lucide-react"
@@ -101,6 +102,18 @@ const SubIssueRow = memo(function SubIssueRow({
             updated={timeAgo(issue.updated_at)}
             link={link}
             wrapProperty={wrapProperty}
+            actions={
+                <RowMenu
+                    label="Sub-issue actions"
+                    getActions={() => [
+                        {
+                            id: "remove",
+                            label: "Remove from parent",
+                            onSelect: () => onChange(issue_id, { parent_id: null }),
+                        },
+                    ]}
+                />
+            }
         />
     )
 })

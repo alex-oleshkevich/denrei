@@ -72,6 +72,7 @@ export type IssueRowProps = Omit<ComponentProps<"div">, "title" | "children"> & 
     updated: string
     link?: ReactElement
     wrapProperty?: WrapProperty
+    actions?: ReactNode
     selected?: boolean
     focused?: boolean
 }
@@ -93,6 +94,7 @@ export const IssueRow = memo(function IssueRow({
     updated,
     link,
     wrapProperty,
+    actions,
     className,
     ...props
 }: IssueRowProps) {
@@ -158,6 +160,7 @@ export const IssueRow = memo(function IssueRow({
                     </RowColumn>
                 )}
             </span>
+            {actions && <span className="relative z-[1] shrink-0">{actions}</span>}
         </ListRow>
     )
 })
