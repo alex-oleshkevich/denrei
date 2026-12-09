@@ -3,6 +3,7 @@ mod common;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use app::actions::connections::{TokenKind, format_token, hash_secret};
 use app::sync::{Action, Change, record_change};
 use common::{CommittedRow, a_committed_workspace, committing, slug_for};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
@@ -1055,4 +1056,44 @@ async fn a_project_delete_reaches_other_sockets(app: Application) {
     assert_eq!(frame["changes"][0]["id"], project_id.to_string());
     assert_eq!(frame["changes"][0]["action"], "D");
     assert!(frame["changes"][0]["data"].is_null());
+}
+
+// AC-14
+// GIVEN a dr_ key of a member of W
+// WHEN it opens W's socket
+// THEN the socket closes 4401 and receives no hello
+#[laravel::test(app = app_in_none_mode)]
+async fn a_connection_token_cannot_open_the_live_socket(app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let (connection_id, secret) = (uuid(), "s".repeat(43));
+    let (workspace_id, user_id, secret_hash) = (workspace.id, owner.id, hash_secret(&secret));
+    db::query!(
+        &connection,
+        "INSERT INTO connections (id, workspace_id, user_id, name, scope, secret_hash, created_at) VALUES ({connection_id}, {workspace_id}, {user_id}, 'CI', 'write', {secret_hash}, now())"
+    )
+    .statement()
+    .await
+    .expect("an inserted connection");
+    let token = format_token(TokenKind::Key, connection_id, &secret);
+    let address = serving(app).await;
+
+    let mut request = format!("ws://localhost:8040/api/workspaces/{}/ws", slug_for(workspace.id))
+        .into_client_request()
+        .expect("a request");
+    request
+        .headers_mut()
+        .insert("origin", APP_URL.parse().expect("a header value"));
+    request.headers_mut().insert(
+        "authorization",
+        format!("Bearer {token}").parse().expect("a header value"),
+    );
+    let stream = TcpStream::connect(address).await.expect("a connection");
+    let (mut socket, _) = client_async(request, stream).await.expect("an upgraded socket");
+
+    assert_eq!(
+        closed_with(&mut socket).await.map(|(code, _)| code),
+        Some(UNAUTHENTICATED)
+    );
 }

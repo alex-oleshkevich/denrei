@@ -5,6 +5,7 @@ use axum::http::request::Parts;
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::http::{Method, Next, Request, Response, StatusCode, middleware};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
 use crate::actions::oauth::app_url;
@@ -90,6 +91,31 @@ fn is_in_scope(path: &str, workspace: &Workspace) -> bool {
     path == "/api/me" || path == own || path.starts_with(&format!("{own}/"))
 }
 
+fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspace: &Workspace) -> bool {
+    if path == "/api/me" {
+        return true;
+    }
+    let own = format!("/api/workspaces/{}", workspace.slug);
+    let rest = if path == own {
+        ""
+    } else {
+        path.strip_prefix(&format!("{own}/")).unwrap_or("/")
+    };
+    let segments: Vec<&str> = if rest.is_empty() {
+        Vec::new()
+    } else {
+        rest.split('/').collect()
+    };
+    let is_read = matches!(*method, Method::GET | Method::HEAD);
+
+    match segments.as_slice() {
+        [] | ["members"] | ["projects"] | ["issues", _] => is_read,
+        ["connections", ..] => true,
+        ["projects", project_id, _, ..] => project_id.parse::<Uuid>().is_ok_and(|id| project_ids.contains(&id)),
+        _ => false,
+    }
+}
+
 pub fn unauthorized(is_mcp: bool) -> Response {
     let challenge = if is_mcp {
         format!(
@@ -127,6 +153,12 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
         .await?
         .ok_or_else(|| laravel::abort(404))?;
     if !is_mcp && !is_in_scope(request.path(), &workspace) {
+        return Err(laravel::abort(404));
+    }
+    if let ProjectScope::Only(project_ids) = &principal.projects
+        && !is_mcp
+        && !is_open_to_limited(project_ids, request.method(), request.path(), &workspace)
+    {
         return Err(laravel::abort(404));
     }
     let is_read = matches!(*request.method(), Method::GET | Method::HEAD);

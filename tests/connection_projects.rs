@@ -12,7 +12,8 @@ mod mcp;
 
 use app::actions::oauth::app_url;
 use app::models::{Connection, OauthCode, User, Workspace};
-use http::a_project;
+use http::{a_project, an_issue};
+use laravel::http::Method;
 use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -397,9 +398,13 @@ async fn a_token_cannot_edit_connection_projects(app: Application) {
 // GIVEN a PAY-only token
 // WHEN PAY is deleted
 // THEN project_list is empty
+// AND issue_list returns nothing
 #[laravel::test]
 async fn deleting_every_allowed_project_leaves_the_connection_empty(app: Application) {
-    let Acme { owner, pay, .. } = acme_with_projects(&app).await;
+    let Acme { owner, pay, web, .. } = acme_with_projects(&app).await;
+    for project in [&pay, &web] {
+        an_issue(&app, "acme", &json!({ "project_id": project }), &owner, "Work").await;
+    }
     let created = a_key(&app, &owner, json!({ "project_ids": [pay] })).await;
     let token = text(&created, "token");
 
@@ -409,6 +414,13 @@ async fn deleting_every_allowed_project_leaves_the_connection_empty(app: Applica
         .assert_status(204);
 
     assert!(listed_keys(&app, &token).await.is_empty());
+    let issues = tool(&app, &token, "issue_list", json!({})).await;
+    assert!(
+        issues["structuredContent"]["issues"]
+            .as_array()
+            .expect("issues")
+            .is_empty()
+    );
 }
 
 // AC-18
@@ -433,4 +445,221 @@ async fn refreshing_a_token_keeps_its_projects(app: Application) {
         .json();
 
     assert_eq!(listed_keys(&app, &text(&refreshed, "access_token")).await, ["PAY"]);
+}
+
+struct Scoped {
+    pay: Value,
+    web: Value,
+    pay_issue: Value,
+    web_issue: Value,
+    web_page: Value,
+    pay_epic: Value,
+    write_token: String,
+    read_token: String,
+}
+
+async fn a_scoped_site(app: &Application) -> Scoped {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let pay = a_project(app, "acme", &owner, "PAY").await;
+    let web = a_project(app, "acme", &owner, "WEB").await;
+    let pay_issue = an_issue(app, "acme", &pay, &owner, "Pay one").await;
+    let web_issue = an_issue(app, "acme", &web, &owner, "Web one").await;
+    let web_page = app
+        .post("/api/workspaces/acme/pages")
+        .json(json!({ "title": "Web page", "project_id": id_of(&web) }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let pay_epic = app
+        .post(format!("/api/workspaces/acme/projects/{}/epics", id_of(&pay)))
+        .json(json!({ "title": "Pay epic", "hue": "teal" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let projects = json!([id_of(&pay)]);
+    let write = a_key(app, &owner, json!({ "project_ids": projects })).await;
+    let read = a_key(app, &owner, json!({ "scope": "read", "project_ids": projects })).await;
+
+    Scoped {
+        pay,
+        web,
+        pay_issue,
+        web_issue,
+        web_page,
+        pay_epic,
+        write_token: text(&write, "token"),
+        read_token: text(&read, "token"),
+    }
+}
+
+fn project_path(project: &Value) -> String {
+    format!("/api/workspaces/acme/projects/{}", id_of(project))
+}
+
+fn issue_path(project: &Value, issue: &Value) -> String {
+    format!("{}/issues/{}", project_path(project), text(issue, "issue_id"))
+}
+
+// AC-13
+// GIVEN a PAY-only write key
+// WHEN GET …/projects THEN PAY only
+// AND GET …/projects/WEB/issues, PATCH a WEB issue, GET …/issues/WEB-1, GET …/pages, GET …/labels, GET …/link-targets/search,
+// GET …/issues?q=, POST …/projects, POST …/uploads, PATCH …/projects/PAY and PUT …/epics/E/pages/<WEB page> answer 404
+// AND PUT …/PAY-1/relations/blocks/<WEB-1> answers the same 422 as for a missing issue
+// AND a PAY-only read key POSTing a WEB issue answers 404, not 403
+// AND GET /api/me and GET …/projects/PAY/issues answer 200
+#[laravel::test]
+async fn the_api_answers_404_outside_the_scope(app: Application) {
+    let site = a_scoped_site(&app).await;
+    let token = &site.write_token;
+    let workspace = "/api/workspaces/acme";
+    let epic_pages = format!(
+        "{}/epics/{}/pages",
+        project_path(&site.pay),
+        text(&site.pay_epic, "epic_id")
+    );
+    let relation = |other: &str| format!("{}/relations/blocks/{other}", issue_path(&site.pay, &site.pay_issue));
+
+    let projects: Value = app
+        .get(format!("{workspace}/projects"))
+        .token(token)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(projects.as_array().expect("projects").len(), 1);
+    assert_eq!(projects[0]["key"], "PAY");
+    app.get("/api/me").token(token).await.assert_ok();
+    app.get(format!("{}/issues", project_path(&site.pay)))
+        .token(token)
+        .await
+        .assert_ok();
+    app.get(format!("{workspace}/issues/PAY-1"))
+        .token(token)
+        .await
+        .assert_ok();
+
+    for path in [
+        format!("{}/issues", project_path(&site.web)),
+        format!("{workspace}/issues/WEB-1"),
+        format!("{workspace}/pages"),
+        format!("{workspace}/labels"),
+        format!("{workspace}/link-targets/search?q=web"),
+        format!("{workspace}/issues?q=web"),
+    ] {
+        app.get(&path).token(token).await.assert_not_found();
+    }
+    app.patch(issue_path(&site.web, &site.web_issue))
+        .token(token)
+        .json(json!({ "title": "Changed" }))
+        .await
+        .assert_not_found();
+    app.post(format!("{workspace}/projects"))
+        .token(token)
+        .json(json!({ "name": "Mobile", "key": "MOB", "hue": "blue" }))
+        .await
+        .assert_not_found();
+    app.post(format!("{workspace}/uploads"))
+        .token(token)
+        .await
+        .assert_not_found();
+    app.patch(project_path(&site.pay))
+        .token(token)
+        .json(json!({ "name": "Renamed" }))
+        .await
+        .assert_not_found();
+    app.put(format!("{epic_pages}/{}", text(&site.web_page, "page_id")))
+        .token(token)
+        .await
+        .assert_not_found();
+
+    let missing = app
+        .put(relation(&laravel::str::uuid().to_string()))
+        .token(token)
+        .await
+        .assert_status(422)
+        .json();
+    let foreign = app
+        .put(relation(&text(&site.web_issue, "issue_id")))
+        .token(token)
+        .await
+        .assert_status(422)
+        .json();
+    assert_eq!(foreign, missing);
+    app.post(format!("{}/issues", project_path(&site.web)))
+        .token(&site.read_token)
+        .json(json!({ "title": "New", "type": "task" }))
+        .await
+        .assert_not_found();
+}
+
+const OPEN_TO_LIMITED_KEYS: [(&str, &str); 4] = [
+    ("GET", "/api/me"),
+    ("GET", "/api/workspaces/{slug}"),
+    ("GET", "/api/workspaces/{slug}/members"),
+    ("GET", "/api/workspaces/{slug}/projects"),
+];
+
+// A route added later stays closed to limited keys until someone opens it on purpose.
+// GIVEN a PAY-only write key
+// WHEN it calls every route that accepts a token, aimed at project WEB and the ids of WEB
+// THEN each answers 404
+// AND only the four routes that carry no project data answer 200
+#[laravel::test]
+async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(app: Application) {
+    let site = a_scoped_site(&app).await;
+    let web_issue_id = text(&site.web_issue, "issue_id");
+    let web_page_id = text(&site.web_page, "page_id");
+    let fresh = || laravel::str::uuid().to_string();
+    let mut walked = 0;
+
+    for route in app.routes().iter() {
+        let is_token_route =
+            route.uri.starts_with("/api/") && route.middleware.iter().any(|name| name.contains("authenticate_token"));
+        if !is_token_route {
+            continue;
+        }
+        let uri = route
+            .uri
+            .replace("{slug}", "acme")
+            .replace("{project_id}", &id_of(&site.web))
+            .replace("{issue_id}", &web_issue_id)
+            .replace("{other_issue_id}", &web_issue_id)
+            .replace("{page_id}", &web_page_id)
+            .replace("{key}", "WEB-1")
+            .replace("{kind}", "blocks")
+            .replace("{emoji}", "x")
+            .replace("{token}", "x")
+            .replace("{epic_id}", &fresh())
+            .replace("{comment_id}", &fresh())
+            .replace("{reference_id}", &fresh())
+            .replace("{memory_id}", &fresh())
+            .replace("{label_id}", &fresh())
+            .replace("{file_id}", &fresh())
+            .replace("{user_id}", &fresh())
+            .replace("{agent_id}", &fresh())
+            .replace("{runner_id}", &fresh())
+            .replace("{invitation_id}", &fresh());
+        assert!(!uri.contains('{'), "an unfilled parameter in {uri}");
+
+        for method in route.methods.iter().filter(|method| method.as_str() != "HEAD") {
+            walked += 1;
+            let response = app
+                .request(Method::from_bytes(method.as_bytes()).expect("a method"), &uri)
+                .token(&site.write_token)
+                .json(json!({}))
+                .await;
+            let is_open = OPEN_TO_LIMITED_KEYS.contains(&(method.as_str(), route.uri.as_str()));
+            assert_eq!(
+                response.status().as_u16(),
+                if is_open { 200 } else { 404 },
+                "{method} {}",
+                route.uri
+            );
+        }
+    }
+
+    assert!(walked > 50, "walked only {walked} routes");
 }
