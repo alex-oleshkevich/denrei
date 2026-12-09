@@ -12,7 +12,7 @@ mod mcp;
 
 use app::actions::oauth::app_url;
 use app::models::{Connection, OauthCode, User, Workspace};
-use http::{a_project, an_issue};
+use http::{a_comment, a_project, an_issue};
 use laravel::http::Method;
 use laravel::model::update;
 use laravel::testing::TestResponse;
@@ -453,6 +453,9 @@ struct Scoped {
     pay_issue: Value,
     web_issue: Value,
     web_page: Value,
+    web_epic: Value,
+    web_comment: Value,
+    web_memory: Value,
     pay_epic: Value,
     write_token: String,
     read_token: String,
@@ -479,6 +482,21 @@ async fn a_scoped_site(app: &Application) -> Scoped {
         .await
         .assert_created()
         .json();
+    let web_epic = app
+        .post(format!("/api/workspaces/acme/projects/{}/epics", id_of(&web)))
+        .json(json!({ "title": "Web epic", "hue": "teal" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let web_comment = a_comment(app, "acme", &web, &web_issue, &owner, json!({ "body": "Web comment" })).await;
+    let web_memory = app
+        .post(format!("/api/workspaces/acme/projects/{}/memories", id_of(&web)))
+        .json(json!({ "kind": "risk", "text": "Web memory" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
     let projects = json!([id_of(&pay)]);
     let write = a_key(app, &owner, json!({ "project_ids": projects })).await;
     let read = a_key(app, &owner, json!({ "scope": "read", "project_ids": projects })).await;
@@ -489,6 +507,9 @@ async fn a_scoped_site(app: &Application) -> Scoped {
         pay_issue,
         web_issue,
         web_page,
+        web_epic,
+        web_comment,
+        web_memory,
         pay_epic,
         write_token: text(&write, "token"),
         read_token: text(&read, "token"),
@@ -508,7 +529,7 @@ fn issue_path(project: &Value, issue: &Value) -> String {
 // WHEN GET …/projects THEN PAY only
 // AND GET …/projects/WEB/issues, PATCH a WEB issue, GET …/issues/WEB-1, GET …/pages, GET …/labels, GET …/link-targets/search,
 // GET …/issues?q=, POST …/projects, POST …/uploads, PATCH …/projects/PAY and PUT …/epics/E/pages/<WEB page> answer 404
-// AND PUT …/PAY-1/relations/blocks/<WEB-1> answers the same 422 as for a missing issue
+// AND PUT …/PAY-1/relations/blocks/<WEB-1> answers 404, as for a missing issue
 // AND a PAY-only read key POSTing a WEB issue answers 404, not 403
 // AND GET /api/me and GET …/projects/PAY/issues answer 200
 #[laravel::test]
@@ -575,24 +596,30 @@ async fn the_api_answers_404_outside_the_scope(app: Application) {
         .await
         .assert_not_found();
 
-    let missing = app
-        .put(relation(&laravel::str::uuid().to_string()))
-        .token(token)
-        .await
-        .assert_status(422)
-        .json();
-    let foreign = app
-        .put(relation(&text(&site.web_issue, "issue_id")))
-        .token(token)
-        .await
-        .assert_status(422)
-        .json();
-    assert_eq!(foreign, missing);
+    for other in [laravel::str::uuid().to_string(), text(&site.web_issue, "issue_id")] {
+        app.put(relation(&other)).token(token).await.assert_not_found();
+    }
     app.post(format!("{}/issues", project_path(&site.web)))
         .token(&site.read_token)
         .json(json!({ "title": "New", "type": "task" }))
         .await
         .assert_not_found();
+}
+
+fn token_routes(app: &Application) -> Vec<(String, String)> {
+    let mut routes = Vec::new();
+    for route in app.routes().iter() {
+        let is_token_route =
+            route.uri.starts_with("/api/") && route.middleware.iter().any(|name| name.contains("authenticate_token"));
+        if !is_token_route {
+            continue;
+        }
+        for method in route.methods.iter().filter(|method| method.as_str() != "HEAD") {
+            routes.push((method.to_string(), route.uri.to_string()));
+        }
+    }
+
+    routes
 }
 
 const OPEN_TO_LIMITED_KEYS: [(&str, &str); 4] = [
@@ -615,14 +642,8 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
     let fresh = || laravel::str::uuid().to_string();
     let mut walked = 0;
 
-    for route in app.routes().iter() {
-        let is_token_route =
-            route.uri.starts_with("/api/") && route.middleware.iter().any(|name| name.contains("authenticate_token"));
-        if !is_token_route {
-            continue;
-        }
-        let uri = route
-            .uri
+    for (method, template) in token_routes(&app) {
+        let uri = template
             .replace("{slug}", "acme")
             .replace("{project_id}", &id_of(&site.web))
             .replace("{issue_id}", &web_issue_id)
@@ -644,22 +665,74 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
             .replace("{invitation_id}", &fresh());
         assert!(!uri.contains('{'), "an unfilled parameter in {uri}");
 
-        for method in route.methods.iter().filter(|method| method.as_str() != "HEAD") {
-            walked += 1;
-            let response = app
-                .request(Method::from_bytes(method.as_bytes()).expect("a method"), &uri)
-                .token(&site.write_token)
-                .json(json!({}))
-                .await;
-            let is_open = OPEN_TO_LIMITED_KEYS.contains(&(method.as_str(), route.uri.as_str()));
-            assert_eq!(
-                response.status().as_u16(),
-                if is_open { 200 } else { 404 },
-                "{method} {}",
-                route.uri
-            );
-        }
+        walked += 1;
+        let response = app
+            .request(Method::from_bytes(method.as_bytes()).expect("a method"), &uri)
+            .token(&site.write_token)
+            .json(json!({}))
+            .await;
+        let is_open = OPEN_TO_LIMITED_KEYS.contains(&(method.as_str(), template.as_str()));
+        assert_eq!(
+            response.status().as_u16(),
+            if is_open { 200 } else { 404 },
+            "{method} {template}"
+        );
     }
 
     assert!(walked > 50, "walked only {walked} routes");
+}
+
+const THUMBS_UP: &str = "%F0%9F%91%8D";
+const CHILD_PARAMETERS: [&str; 5] = ["{issue_id}", "{epic_id}", "{memory_id}", "{page_id}", "{comment_id}"];
+
+// A handler under an allowed project must not load a row of another project.
+// GIVEN a PAY-only write key
+// WHEN it calls every token route under the PAY project with the issue, epic, page, comment or memory of WEB
+// THEN each answers 404
+// AND PUT …/PAY-1/relations/blocks/<WEB-1> answers 404, as for a missing issue
+#[laravel::test]
+async fn every_project_route_is_closed_to_the_children_of_another_project(app: Application) {
+    let site = a_scoped_site(&app).await;
+    let fresh = || laravel::str::uuid().to_string();
+    let mut walked = 0;
+
+    for (method, template) in token_routes(&app) {
+        let has_child = CHILD_PARAMETERS.iter().any(|parameter| template.contains(parameter));
+        if !template.contains("{project_id}") || !has_child {
+            continue;
+        }
+        let issue = if template.contains("{other_issue_id}") {
+            &site.pay_issue
+        } else {
+            &site.web_issue
+        };
+        let epic = if template.contains("{page_id}") {
+            &site.pay_epic
+        } else {
+            &site.web_epic
+        };
+        let uri = template
+            .replace("{slug}", "acme")
+            .replace("{project_id}", &id_of(&site.pay))
+            .replace("{issue_id}", &text(issue, "issue_id"))
+            .replace("{other_issue_id}", &text(&site.web_issue, "issue_id"))
+            .replace("{epic_id}", &text(epic, "epic_id"))
+            .replace("{page_id}", &text(&site.web_page, "page_id"))
+            .replace("{comment_id}", &text(&site.web_comment, "comment_id"))
+            .replace("{memory_id}", &text(&site.web_memory, "memory_id"))
+            .replace("{kind}", "blocks")
+            .replace("{emoji}", THUMBS_UP)
+            .replace("{reference_id}", &fresh());
+        assert!(!uri.contains('{'), "an unfilled parameter in {uri}");
+
+        walked += 1;
+        let response = app
+            .request(Method::from_bytes(method.as_bytes()).expect("a method"), &uri)
+            .token(&site.write_token)
+            .json(json!({ "body": "x", "title": "x", "text": "x", "kind": "risk", "label_ids": [] }))
+            .await;
+        assert_eq!(response.status().as_u16(), 404, "{method} {template}");
+    }
+
+    assert!(walked > 20, "walked only {walked} routes");
 }

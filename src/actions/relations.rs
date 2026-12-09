@@ -176,9 +176,12 @@ pub async fn add_relation(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
-        let other = find_issue(workspace_id, other_issue_id)
-            .await?
-            .filter(|other| other.id != issue.id && other.deleted_at.is_none() && scope.allows(other.project_id))
+        let other = find_issue(workspace_id, other_issue_id).await?;
+        if *scope != ProjectScope::All && !other.as_ref().is_some_and(|other| scope.allows(other.project_id)) {
+            return Err(laravel::abort(404));
+        }
+        let other = other
+            .filter(|other| other.id != issue.id && other.deleted_at.is_none())
             .ok_or_else(|| {
                 InvalidInput::new().with("other_issue_id", "Choose another issue of this workspace that is not deleted.")
             })?;

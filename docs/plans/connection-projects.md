@@ -406,7 +406,7 @@ an error, so `{}` never widens a connection.
 | `GET …/issues/{key}` | open; `issues::show` answers 404 when `!scope.allows(issue.project_id)` |
 | `* …/projects/{project_id}/…` | open when `project_id` is in the scope, else 404; inside: |
 | — `…/issues/{id}/relations` GET | `relations_view(.., &scope)` |
-| — `…/relations/{kind}/{other_issue_id}` PUT, DELETE | `add_relation` and `remove_relation` take the scope and treat another project's issue as missing: PUT → the same `422 other_issue_id` "Choose another issue of this workspace that is not deleted." (`src/actions/relations.rs:172-177`), DELETE → `404`; PUT returns `relations_view(.., &scope)` |
+| — `…/relations/{kind}/{other_issue_id}` PUT, DELETE | `add_relation` and `remove_relation` take the scope and treat another project's issue as missing: PUT and DELETE → `404` for an issue of another project and for a missing one alike (an unlimited caller keeps the `422 other_issue_id` for a missing one); PUT returns `relations_view(.., &scope)` |
 | — `…/issues/{id}/mentioned-in` | `mentioned_in(.., &scope)`: pages and issues of other homes left out |
 | — `…/epics/{id}/pages` GET | `epic_pages(.., &scope)` |
 | — `…/epics/{id}/pages/{page_id}` PUT, DELETE | `attach_epic_page` and `detach_epic_page` take the scope; the page `require_page` returns (`src/actions/pages.rs:989`, `:1011`) gives `404` when `!scope.allows_home(page.project_id)` |
@@ -687,7 +687,7 @@ AC-13 Error: the API closes everything outside the scope.
       GIVEN a PAY-only write key WHEN GET …/projects THEN PAY only; GET …/projects/WEB/issues, PATCH a WEB issue,
       GET …/issues/WEB-1, GET …/pages, GET …/labels, GET …/link-targets/search, GET …/issues?q=, POST …/projects,
       POST …/uploads, PATCH …/projects/PAY, PUT …/epics/E/pages/<WEB page> THEN 404; PUT …/PAY-1/relations/
-      blocks/<WEB-1> THEN the same 422 as for a missing issue; a PAY-only read key POSTing a WEB issue THEN 404,
+      blocks/<WEB-1> THEN 404, as for a missing issue; a PAY-only read key POSTing a WEB issue THEN 404,
       not 403; GET /api/me and GET …/projects/PAY/issues THEN 200.
       Verify by: the_api_answers_404_outside_the_scope.
 AC-14 Error: a connection token gets no live events.
@@ -799,7 +799,7 @@ tree). The approved decisions are kept. Changed:
   after the id. The gate runs before the read-only check, so a read-only key gets 404, not 403, outside its
   projects.
 - **Existence leaks:** `page_create` checks `parent` before `new_page_project_id`'s raw lookup; a relation PUT to
-  another project's issue gives the same 422 as a missing one; `remove_relation`, `attach_epic_page` and
+  another project's issue gives the same 404 as a missing one for a limited key; `remove_relation`, `attach_epic_page` and
   `detach_epic_page` take the scope.
 - **Search:** the scope filter goes inside `search_pages`' `hits` CTE, before the rank window, else PAY hits drop
   out; `search_link_targets` scopes its epic query too.
@@ -821,8 +821,15 @@ All stay inside decisions 1 to 3.
 
 - **Migration number:** `0001_01_01_000032_add_project_ids_to_connections.rs`; main took `000031` for the epic source
   on links.
-- **API gate and AC-7:** `is_open_to_limited` also opens `["connections", ..]`. Those routes are session-only, so a
-  limited key still gets `401` from `AppGuard`, as AC-7 says; without the arm the gate answered `404`.
+- **API gate and AC-7:** the connection routes sit in the session group behind `AppGuard`, outside
+  `authenticate_token`, so a limited key gets `401` there and `is_open_to_limited` has no arm for them. If they ever
+  move into the token group, the gate answers `404`, so a key cannot widen itself.
+- **Relation PUT:** for a limited key an issue of another project and a missing one both answer `404`; the `422`
+  would tell the two apart. An unlimited caller keeps `422` for a missing issue.
+- **Second route walk:** `every_project_route_is_closed_to_the_children_of_another_project` calls every token route
+  under PAY with the issue, epic, page, comment and memory of WEB and expects `404`.
+- **MCP:** `every_mcp_tool_has_a_row_aimed_at_another_project` lists the tools over `tools/list` and fails when a
+  tool has no row in the table of calls aimed at another project.
 - **`page_create` and `page_move` for unlimited connections:** the `page_in_scope` checks on `parent`, `after` and
   the page run for a limited scope only. An unlimited connection keeps its old messages ("parent_id: Pick a page in
   this workspace."), as AC-16 requires; a limited one gets "Not found." for a missing page and for a page of another
