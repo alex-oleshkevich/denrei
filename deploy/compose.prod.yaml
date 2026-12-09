@@ -19,7 +19,11 @@ x-app-environment: &app-environment
   CLERK_API_URL: https://api.clerk.com/v1
   CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?set CLERK_PUBLISHABLE_KEY}
   CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?set CLERK_SECRET_KEY}
-  MAIL_MAILER: log
+  APP_NAME: Denrei
+  MAIL_MAILER: resend
+  RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
+  MAIL_FROM_ADDRESS: hello@denrei.dev
+  MAIL_FROM_NAME: Denrei
   LOG_CHANNEL: stderr
   LOG_FORMAT: json
   DB_CONNECTION: postgres

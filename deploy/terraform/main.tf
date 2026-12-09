@@ -54,6 +54,24 @@ resource "cloudflare_dns_record" "clerk" {
   ttl     = local.automatic
 }
 
+# Resend sends the app's email from denrei.dev; Resend verifies these, so Cloudflare must not proxy them.
+resource "cloudflare_dns_record" "resend" {
+  for_each = {
+    dkim   = { name = "resend._domainkey.denrei.dev", type = "TXT", content = "\"p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCcDc7awugmwccFqcRyGcEsXU35H6llmleLkkCuUV2C48r7uLEybwS5oVSTavkSX0mKZbKi77D9phWBe+vMiVWlIkCGiSajkERnw6mQkNqd/zHjKggdtT5iTrrGTz6T7qhCYYdN779bYNqIeM8P/cAI9MW4nhbaXGJjed7cxh74mQIDAQAB\"" }
+    spf    = { name = "send.denrei.dev", type = "TXT", content = "\"v=spf1 include:amazonses.com ~all\"" }
+    bounce = { name = "send.denrei.dev", type = "MX", content = "feedback-smtp.eu-west-1.amazonses.com", priority = 10 }
+    forge  = { name = "rsend.denrei.dev", type = "CNAME", content = "send.forge.rmta.net" }
+  }
+
+  zone_id  = local.zone_id
+  name     = each.value.name
+  type     = each.value.type
+  content  = each.value.content
+  priority = lookup(each.value, "priority", null)
+  proxied  = false
+  ttl      = local.automatic
+}
+
 # Google Search Console ownership proof, needed for OAuth brand verification.
 resource "cloudflare_dns_record" "google_site_verification" {
   zone_id = local.zone_id
