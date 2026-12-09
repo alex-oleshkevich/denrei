@@ -5,8 +5,8 @@ Original spec sections: §4.6. Section numbers (§) in this file keep the origin
 ### 4.6 Pages (wiki) — P0
 **Break down into issues** (P1, page menu and ⌘K) turns a spec page into issues through the Assistant breakdown card (`assistant.md` §4.17).
 
-Flat, linked pages in each project and in one workspace Wiki; each home opens its index page.
-- Favorites (personal); no tree, nesting or ordering; recently viewed is P1.
+Nested, linked pages in each project and in one workspace Wiki; each home opens its page list.
+- Favorites (personal); subpages in any order; recently viewed is P1.
 - Block editor: headings, lists, task lists, tables, code (syntax hl), mermaid, callouts, images/files, dividers, toggles; slash menu; drag handle.
 - `[[` inserts a `[[page:<id>]]` link; chips show the current title; Linked from on every page; agents may write `[[page:Title]]`, resolved on write.
 - Live mentions: `@user`, `@agent`, `KEY-123` chips render live status; `/issue-list` embed of a saved filter (P1); mentions in pages notify nobody.

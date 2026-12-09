@@ -88,19 +88,22 @@ only. A new term goes here before a schema or code uses it.
   One reference can attach to several issues; removing the last attachment deletes it.
 
 **Page**
-: A markdown document in a project or in the Wiki, with a title and an optional emoji icon. Pages
-  are flat: they link to each other, never nest. Every member and agent can read and edit every
-  page. A trashed page is deleted after 30 days.
+: A markdown document in a project or in the Wiki, with a title and an optional emoji icon. A page
+  may sit under another page of the same home, and pages link to each other. Every member and
+  agent can read and edit every page. A trashed page is deleted after 30 days.
   _Avoid_: doc, document, note
+
+**Subpage**
+: A page under another page, its parent, in the same home. Pages under one parent keep the order
+  people give them. Trashing, restoring, deleting or moving a page takes its subpages with it.
+  _Avoid_: child page, nested page
 
 **Wiki**
 : The pages of the workspace that belong to no project.
 
 **Home**
-: Where a page lives: one project or the Wiki. Moving a page changes its home and nothing else.
-
-**Index page**
-: The page a home opens with. Each home has exactly one; it cannot be trashed or moved.
+: Where a page lives: one project or the Wiki. Moving a page changes its home and that of its
+  subpages, nothing else.
 
 **Link**
 : A `[[kind:id]]` token in a page, issue description or comment that points at a page, issue or

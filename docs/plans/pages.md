@@ -1,6 +1,6 @@
 # Plan: Pages and the Wiki
 
-Status: reviewed 2026-12-09, findings applied. Idea and scope decided by the user 2026-12-08 (below). **The schema and the glossary entries were approved by the user exactly as written on 2026-12-09.** OQ-1 accepted by the user 2026-12-09. Amended 2026-12-09 for three user decisions (below); OQ-2 (new packages) and OQ-3 (criterion comments) accepted by the user 2026-12-09; no skin-tone selector. Commit this file (or `bd create --spec-id docs/plans/pages.md`) before slicing.
+Status: reviewed 2026-12-09, findings applied. Nesting replaces the flat rules and the index page: see `docs/plans/page-nesting.md` for every row of its section 2. Idea and scope decided by the user 2026-12-08 (below). **The schema and the glossary entries were approved by the user exactly as written on 2026-12-09.** OQ-1 accepted by the user 2026-12-09. Amended 2026-12-09 for three user decisions (below); OQ-2 (new packages) and OQ-3 (criterion comments) accepted by the user 2026-12-09; no skin-tone selector. Commit this file (or `bd create --spec-id docs/plans/pages.md`) before slicing.
 
 ## Goal
 
