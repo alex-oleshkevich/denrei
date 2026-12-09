@@ -1,0 +1,108 @@
+name: denrei-prod
+
+x-hardened: &hardened
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+x-app-environment: &app-environment
+  APP_ENV: production
+  APP_BASE_PATH: /home/nonroot
+  APP_DEBUG: "false"
+  APP_URL: https://${APP_DOMAIN:?set APP_DOMAIN}
+  APP_KEY: ${APP_KEY:?set APP_KEY}
+  AUTH_MODE: clerk
+  CLERK_API_URL: https://api.clerk.com/v1
+  CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?set CLERK_PUBLISHABLE_KEY}
+  CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?set CLERK_SECRET_KEY}
+  MAIL_MAILER: log
+  LOG_CHANNEL: stderr
+  LOG_FORMAT: json
+  DB_CONNECTION: postgres
+  DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@denrei-prod-postgres:5432/denrei
+  TRUSTED_PROXIES: 10.210.0.0/16
+
+services:
+  denrei-prod:
+    <<: *hardened
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: denrei:{{gitsha 7}}
+    command: ["serve", "--host", "0.0.0.0", "--port", "8040", "--migrate"]
+    x-machines:
+      - machine-ckni
+    mem_limit: 512m
+    cpus: 1.0
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    environment: *app-environment
+    volumes:
+      - denrei-prod-storage:/home/nonroot/storage/app/private
+    depends_on:
+      - denrei-prod-postgres
+    # Cloudflare serves the public certificate (SSL mode Full, not Strict); Caddy cannot get one for this zone.
+    x-caddy: |
+      ${APP_DOMAIN:?set APP_DOMAIN} {
+        tls internal
+        @not_cloudflare not remote_ip 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+        abort @not_cloudflare
+        reverse_proxy {{upstreams 8040}} {
+          header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+          import common_proxy
+        }
+      }
+
+  denrei-prod-scheduler:
+    <<: *hardened
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: denrei:{{gitsha 7}}
+    command: ["schedule:work"]
+    x-machines:
+      - machine-ckni
+    mem_limit: 256m
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    environment: *app-environment
+    volumes:
+      - denrei-prod-storage:/home/nonroot/storage/app/private
+    depends_on:
+      - denrei-prod
+      - denrei-prod-postgres
+
+  denrei-prod-postgres:
+    <<: *hardened
+    image: postgres:18-alpine
+    x-machines:
+      - machine-ckni
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+      - /run/postgresql:size=1m
+    cap_drop: []
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    environment:
+      POSTGRES_DB: denrei
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - denrei-prod-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "denrei"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  denrei-prod-postgres:
+  denrei-prod-storage:

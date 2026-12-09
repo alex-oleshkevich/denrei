@@ -160,9 +160,9 @@ ui-perf *args:
     scripts/ui-perf.sh "$@"
 
 [group("ui")]
-[doc("Storybook on :6006")]
-storybook:
-    pnpm --dir ui storybook
+[doc("Storybook on :6006; e.g. just storybook --host $(tailscale ip -4)")]
+storybook *args:
+    pnpm --dir ui storybook "$@"
 
 [group("ui")]
 [doc("Build the static Storybook into ui/storybook-static")]
@@ -187,6 +187,11 @@ ui-add +args:
 [doc("Build, deploy to https://dev.denrei.dev on Uncloud and migrate. Reads secrets from .env.dev")]
 deploy-dev *args:
     scripts/deploy-dev.sh "$@"
+
+[group("deploy")]
+[doc("Deploy the committed HEAD to https://app.denrei.dev on Uncloud. Reads secrets from .env.prod")]
+deploy-prod *args:
+    scripts/deploy-prod.sh "$@"
 
 [group("deploy")]
 [doc("Show the dev.denrei.dev logs. Extra words are uc logs flags: just dev-logs --follow")]
