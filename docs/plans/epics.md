@@ -24,7 +24,7 @@ Nobody sets the state of an epic. Denrei works it out from the epic's issues.
   - **In progress**: a counted issue has started or completed, and a counted issue is still open.
   - **Done**: the epic has issues and none is open.
   - The prototype's manual Active, Planned, Paused, Completed picker is not ported.
-- Progress bar: completed issues out of counted issues. No numbers beside it (repo rule: no counters, no tally badges). A number for accessibility goes in aria only.
+- Progress: completed issues of the counted issues (canceled and duplicate excluded). The epic page shows a bar; an epics list row shows a ring, the percent and the counted issue count as plain text.
 - Later: linked pages, planned releases, the critical path, agent breakdown.
 
 ## Dependencies measured (2026-12-08)

@@ -23,6 +23,7 @@
 - ✅ Project settings
 - ✅ Project epics: Epic group on the issue, Epics section, adding existing issues and creating new ones from the epic page (on `issues/10-epics`, dn-0rv)
 - 🚧 Pages and Wiki: flat linked pages with an index page per project and a workspace Wiki, links and Linked from, epic pages, MCP page tools (plan `docs/plans/pages.md`, dn-bpa, dn-8vf, dn-nr0, dn-uh4)
+- 🚧 List parity: shared project header, tabs and filters on issues, epics and pages, epic progress ring, delegate avatar (plan `docs/plans/list-parity.md`)
 - 📋 Releases: Release group on the issue, release detail (branch `issues/11-releases`, dn-xne)
 
 ## Issues

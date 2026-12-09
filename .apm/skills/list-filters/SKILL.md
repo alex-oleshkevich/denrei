@@ -1,17 +1,23 @@
 ---
 name: list-filters
-description: Use when adding or changing a filter, filters, search or sorting on a list page, "search a list", a settings list, or any screen that narrows rows by kind, status, pinned or similar.
+description: Use when adding or changing a filter, filters, search or sorting on a list page, "search a list", a settings list, or any screen that narrows rows by kind, status, pinned or similar, or a list page header, toolbar or tabs.
 ---
 
 # List filters
 
-Filters on a list page are one icon button that opens a popover, plus a search field. Copy the Issues pattern; never invent a tab strip or a row of toggles.
+Filters on a list page are one icon button that opens a popover, plus a search field, and at most five tabs for its most important filter. Copy the Issues pattern; never invent a row of toggles.
+
+## Header, toolbar and tabs
+
+Every list page renders `ProjectHeader` (`ui/src/features/projects/ProjectHeader.tsx`) as its `PanelLayout` header, with a ghost "New …" button whose text sits in `CollapsibleLabel`, and puts its view controls (tabs left; search, Filters, layout, Display options right) in the kit `Toolbar` in the `PanelLayout` `toolbar` slot; never a `ViewHeader` with a string title.
+
+A list may show its most important filter as tabs: kit `ResponsiveTabs`, at most five, the first "All …". A tab is a preset of a URL filter param: the tabs and that filter's select in the popover render from one `<NAME>_TAB_ITEMS` array, both read `search.<param> ?? "all"` and both write the param (omitted for "all"), so the selected tab is derived from the URL and the two never disagree. Tabs show no counts.
 
 ## Pieces
 
 - Search: `SearchField` (`packages/kit/src/components/app/search-field.tsx`), text kept in local `useState` and read through `useDeferredValue(query.trim().toLowerCase())`, as in `ui/src/features/settings/members/MembersSection.tsx`. Typing never navigates.
-- Filters button: `Popover` + `Button variant="ghost" size="icon"` with a lucide icon and `aria-label="Filters"`, as in `ui/src/features/issues/DisplayOptions.tsx`. Reference: `ui/src/features/settings/memories/MemoryFilters.tsx`.
-- Rows inside the popover: a `h-prop` row, label left, control right. One choice among many is a native `<select className={cn(inputClass, "w-auto")}>` (`inputClass` from `components/app/settings/controls`), whose first option is "All". An on/off filter is `Switch size="sm"` with an `aria-label`.
+- Filters button: `OptionsPopover` (`packages/kit/src/components/app/options-popover.tsx`) with `label="Filters"` and a `ListFilter` icon, as in `ui/src/features/issues/IssueFilters.tsx`.
+- Rows inside the popover: `OptionRow`, label left, control right. One choice among many is a native `<select className={cn(inputClass, "w-auto")}>` (`inputClass` from `components/app/settings/controls`), whose first option is "All". An on/off filter is `Switch size="sm"` with an `aria-label`.
 - Multi-select chips (labels): `Chip` with `aria-pressed`, as in `ui/src/features/settings/runners/LabelFilter.tsx`.
 - Empty result: `EmptyState` with a "Clear filters" `Button variant="outline"` as `action`; "No <things> yet" is a separate state for an empty list.
 
@@ -25,7 +31,7 @@ On the block: default, empty list, no match (with Clear filters), one story per 
 
 ## Never
 
-- No custom tab strips, pill rows or checkbox rows to filter; use the popover.
-- No counters or badges on the button, options or groups ("Pinned 3").
+- No tab that is not a value of a popover filter, no pill rows or checkbox rows to filter.
+- No counters or badges on the button, tabs, options or groups ("Pinned 3").
 - Menu and select options are text only, no leading icons.
 - No filter state in `useState` when it can live in the URL, other than the search text.

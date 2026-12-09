@@ -21,7 +21,7 @@ Workflow statuses (categories, default workflow) and labels (scope, groups, arch
 ### 4.4 Epics — P0
 - Project-scoped container: title, description, lead, start/target date, color.
 - **State is derived from its issues**, never set by hand. Canceled and duplicate issues do not count. `planned`: no counted issue has started or completed (also an epic with no issues). `in_progress`: a counted issue has started or completed, and a counted issue is still open. `done`: the epic has issues and none is open (every issue is completed, canceled or duplicate).
-- Progress bar from its issues (count): completed issues of the counted issues; breakdown by status category.
+- Progress: completed issues of the counted issues (canceled and duplicate excluded). The epic page shows a bar; an epics list row shows a ring, the percent and the counted issue count as plain text.
 - Epic page shows issues (list/board), linked pages, planned releases, activity.
 - Can be delegated to an agent for **breakdown** ("split this epic into issues") — agent session on the epic, output = created issues.
 - **Break down into issues** (P1) on epics and pages (spec → issues): opens the Assistant issue breakdown card (issues with acceptance criteria and `blockedBy`), created only on Apply (`assistant.md` §4.17).
