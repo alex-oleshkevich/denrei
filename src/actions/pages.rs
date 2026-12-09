@@ -5,6 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::actions::files::claim_page_files;
 use crate::actions::links::{LinkSource, write_links};
@@ -21,10 +22,8 @@ const PAGE_SEARCH_RESULTS: i64 = 20;
 const SEARCH_TERMS: usize = 8;
 const SEARCH_MIN_WORD_CHARS: usize = 2;
 const SEARCH_RANK_WINDOW: i64 = 200;
-pub const PAGE_ICONS: [&str; 24] = [
-    "📄", "📘", "📝", "🗒️", "📐", "🚂", "🚨", "🔐", "🗝️", "🔄", "⚖️", "💳", "⚡", "🎨", "🧪", "🧭", "🛠️", "📦", "🚀",
-    "🐛", "💡", "🎯", "🧩", "🪝",
-];
+const ICON_MAX_CHARS: usize = 16;
+const COMBINING_KEYCAP: char = '\u{20E3}';
 
 #[derive(db::FromRow, Serialize)]
 pub struct PageSummary {
@@ -229,9 +228,23 @@ async fn find_index_page(workspace_id: Uuid, project_id: Option<Uuid>) -> larave
         .await
 }
 
+fn is_one_emoji(icon: &str) -> bool {
+    let Some(first) = icon.chars().next() else {
+        return false;
+    };
+    let starts_an_emoji = match first {
+        '#' | '*' | '0'..='9' => icon.ends_with(COMBINING_KEYCAP),
+        '\u{A9}' | '\u{AE}' | '\u{203C}' | '\u{2049}' | '\u{3030}' | '\u{303D}' | '\u{3297}' | '\u{3299}' => true,
+        '\u{2122}'..='\u{2BFF}' | '\u{1F000}'..='\u{1FAFF}' => true,
+        _ => false,
+    };
+
+    starts_an_emoji && icon.chars().count() <= ICON_MAX_CHARS && icon.graphemes(true).count() == 1
+}
+
 fn ensure_icon(icon: Option<&str>) -> laravel::Result<()> {
-    if icon.is_some_and(|icon| !PAGE_ICONS.contains(&icon)) {
-        return Err(InvalidInput::new().with("icon", "Pick an icon from the list.").into());
+    if icon.is_some_and(|icon| !is_one_emoji(icon)) {
+        return Err(InvalidInput::new().with("icon", "Pick one emoji.").into());
     }
 
     Ok(())
@@ -264,7 +277,7 @@ pub async fn index_page(workspace_id: Uuid, user_id: Uuid, project_id: Option<Uu
         let now = laravel::now().timestamp();
         let inserted = db::query!(
             "INSERT INTO pages (id, workspace_id, project_id, is_index, title, author_id, created_at, updated_at) \
-             VALUES (gen_random_uuid(), {workspace_id}, {project_id}, true, 'Index', {user_id}, {now}, {now}) \
+             VALUES (gen_random_uuid(), {workspace_id}, {project_id}, true, 'Overview', {user_id}, {now}, {now}) \
              ON CONFLICT (workspace_id, project_id) WHERE is_index DO NOTHING \
              RETURNING id"
         )

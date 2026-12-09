@@ -6,7 +6,6 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
-use app::actions::pages::PAGE_ICONS;
 use app::models::User;
 use http::{a_file_row, a_project, a_workspace_with_member, an_api_key, fake_default_disk};
 use laravel::db;
@@ -75,7 +74,7 @@ fn titles(pages: &[Value]) -> Vec<&str> {
 // AC-1
 // GIVEN a project MOB with no pages
 // WHEN a member opens its index page twice, then the Wiki's
-// THEN the first read makes one empty "Index" page of home MOB and the second returns the same page
+// THEN the first read makes one empty "Overview" page of home MOB and the second returns the same page
 // AND the second read changes nothing and the Wiki gets its own index page
 // AND an unknown project is 404
 #[laravel::test]
@@ -100,7 +99,7 @@ async fn a_home_opens_with_one_empty_index_page(app: Application) {
         .json();
     let wiki: Value = app.get(&index_url).acting_as(&member).await.assert_ok().json();
 
-    assert_eq!(first["title"], "Index");
+    assert_eq!(first["title"], "Overview");
     assert_eq!(first["body"], "");
     assert_eq!(first["home"], "MOB");
     assert_eq!(first["is_index"], true);
@@ -411,14 +410,14 @@ async fn favorites_are_personal_and_keep_the_order_starred(app: Application) {
 
 // AC-9
 // GIVEN a member
-// WHEN a page is made with an icon outside the list, a 256-char title and a 100 001-char body
+// WHEN a page is made with an icon that is not one emoji, a 256-char title and a 100 001-char body
 // THEN each reply is 422 naming its field and no page is stored
-// AND a listed icon, a 255-char title and a 100 000-char body are accepted, and the same limits hold on edit
+// AND one emoji, a 255-char title and a 100 000-char body are accepted, and the same limits hold on edit
 #[laravel::test]
 async fn bad_page_input_stores_nothing(app: Application) {
     let (_, member) = a_workspace_with_member().await;
     let cases = [
-        (json!({ "icon": "🍕" }), "icon"),
+        (json!({ "icon": "ab" }), "icon"),
         (json!({ "title": "x".repeat(TITLE_LIMIT + 1) }), "title"),
         (json!({ "body": "x".repeat(BODY_LIMIT + 1) }), "body"),
     ];
@@ -436,12 +435,12 @@ async fn bad_page_input_stores_nothing(app: Application) {
     let page = a_page(
         &app,
         &member,
-        json!({ "title": "x".repeat(TITLE_LIMIT), "body": "x".repeat(BODY_LIMIT), "icon": PAGE_ICONS[17] }),
+        json!({ "title": "x".repeat(TITLE_LIMIT), "body": "x".repeat(BODY_LIMIT), "icon": "📦" }),
     )
     .await;
     assert_eq!(page["icon"], "📦");
     for (change, field) in [
-        (json!({ "icon": "🍕" }), "icon"),
+        (json!({ "icon": "ab" }), "icon"),
         (json!({ "title": "x".repeat(TITLE_LIMIT + 1) }), "title"),
         (json!({ "title": "" }), "title"),
         (json!({ "body": "x".repeat(BODY_LIMIT + 1), "base_version": 1 }), "body"),

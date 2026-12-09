@@ -8,7 +8,7 @@ mod http;
 
 use app::actions::files::{delete_orphan_reference, sweep_files};
 use app::actions::pages::{
-    NewPage, PAGE_ICONS, PageChange, PageWrite, create_page, delete_page_forever, discard_blank_pages, discard_page,
+    NewPage, PageChange, PageWrite, create_page, delete_page_forever, discard_blank_pages, discard_page,
     favorite_pages, find_page, index_page, page_detail, page_summaries, purge_trashed_pages, restore_page,
     set_favorite, trash_page, update_page,
 };
@@ -143,7 +143,7 @@ fn rejected_on(error: laravel::Error, field: &str, message: &str) {
 // AC-1
 // GIVEN a project MOB and a workspace with no pages
 // WHEN the index page of MOB and of the Wiki are read
-// THEN each is an empty page titled "Index" by the reader, that cannot be discarded
+// THEN each is an empty page titled "Overview" by the reader, that cannot be discarded
 // AND the home reads "MOB" and "wiki"
 // AND each creation moves the workspace sync id by one
 #[laravel::test]
@@ -160,7 +160,7 @@ async fn a_home_opens_with_an_empty_index_page(_app: Application) {
 
     for (page, home) in [(&project_index, "MOB"), (&wiki_index, "wiki")] {
         let detail = site.detail(page, None).await;
-        assert_eq!(detail["title"], "Index");
+        assert_eq!(detail["title"], "Overview");
         assert_eq!(detail["body"], "");
         assert_eq!(detail["is_index"], true);
         assert_eq!(detail["discardable"], false);
@@ -566,38 +566,85 @@ async fn a_page_icon_shows_in_the_detail_and_the_list(_app: Application) {
 
 // AC-9
 // GIVEN a page
-// WHEN an icon outside the list is set on it, or sent with a new page
-// THEN both are rejected on icon, while every icon of the list is accepted
+// WHEN an icon that is one emoji is set on it, or sent with a new page
+// THEN it is accepted: 📦, ⚖️, 1️⃣, #️⃣, flags, tag flags, ZWJ sequences, skin tones and 🍕
+// AND an icon that is not one emoji is rejected on icon with "Pick one emoji." and nothing is stored
 #[laravel::test]
-async fn an_icon_outside_the_list_is_rejected(_app: Application) {
+async fn an_icon_must_be_one_emoji(_app: Application) {
     let site = Site::new().await;
     let page = site.page("Notes").await;
+    let accepted = ["📦", "⚖️", "1️⃣", "#️⃣", "🇺🇦", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "👨‍👩‍👧‍👦", "🧑🏽‍💻", "👩🏻‍❤️‍💋‍👨🏼", "🍕"];
+    let too_long = ["👨"; 9].join("\u{200D}");
+    let rejected = [
+        "",
+        "a",
+        "1",
+        "ab",
+        "🚀🚀",
+        "📦a",
+        " 📦",
+        "📦 ",
+        "\u{202E}",
+        too_long.as_str(),
+    ];
 
-    let change = PageChange {
-        icon: Sometimes::Present(Some("🍕".to_string())),
-        ..no_change()
-    };
-    let error = site.update(&page, change).await.err().expect("a rejection");
-    rejected_on(error, "icon", "Pick an icon from the list.");
-
-    let input = NewPage {
-        project_id: None,
-        title: None,
-        body: None,
-        icon: Some("🍕".to_string()),
-    };
-    let error = create_page(site.workspace.id, site.member.id, input, false)
-        .await
-        .expect_err("a rejection");
-    rejected_on(error, "icon", "Pick an icon from the list.");
-
-    for icon in PAGE_ICONS {
+    for icon in accepted {
         let change = PageChange {
             icon: Sometimes::Present(Some(icon.to_string())),
             ..no_change()
         };
         saved(site.update(&page, change).await);
+        assert_eq!(site.detail(&page, None).await["icon"], icon);
+
+        let input = NewPage {
+            project_id: None,
+            title: None,
+            body: None,
+            icon: Some(icon.to_string()),
+        };
+        create_page(site.workspace.id, site.member.id, input, false)
+            .await
+            .expect("a page");
     }
+
+    let cleared = PageChange {
+        icon: Sometimes::Present(None),
+        ..no_change()
+    };
+    saved(site.update(&page, cleared).await);
+    let wiki_pages = page_summaries(site.workspace.id, None, false)
+        .await
+        .expect("a list")
+        .len();
+
+    for icon in rejected {
+        let change = PageChange {
+            icon: Sometimes::Present(Some(icon.to_string())),
+            ..no_change()
+        };
+        let error = site.update(&page, change).await.err().expect("a rejection");
+        rejected_on(error, "icon", "Pick one emoji.");
+
+        let input = NewPage {
+            project_id: None,
+            title: None,
+            body: None,
+            icon: Some(icon.to_string()),
+        };
+        let error = create_page(site.workspace.id, site.member.id, input, false)
+            .await
+            .expect_err("a rejection");
+        rejected_on(error, "icon", "Pick one emoji.");
+    }
+
+    assert_eq!(site.detail(&page, None).await["icon"], Value::Null);
+    assert_eq!(
+        page_summaries(site.workspace.id, None, false)
+            .await
+            .expect("a list")
+            .len(),
+        wiki_pages
+    );
 }
 
 // AC-6
