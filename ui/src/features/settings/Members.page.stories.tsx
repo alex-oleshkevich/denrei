@@ -1,5 +1,5 @@
 import { HttpResponse, http, type JsonBodyType, ws } from "msw"
-import { expect, waitFor } from "storybook/test"
+import { expect, waitFor, within } from "storybook/test"
 import { Route } from "@/routes/$workspace/settings/members"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
@@ -80,5 +80,34 @@ export const AccessRevoked = meta.story({
     play: async ({ canvas }) => {
         await waitFor(() => expect(canvas.getByText("You no longer have access to this workspace.")).toBeVisible())
         await expect(canvas.queryByText("Offline")).toBeNull()
+    },
+})
+
+const INVITE_URL = "https://denrei.dev/invite/token0for0stories"
+
+export const CopyInviteLink = meta.story({
+    beforeEach({ msw }) {
+        msw.use(
+            http.post("/api/workspaces/acme/members", async ({ request }) => {
+                const body = (await request.json()) as { send_email?: boolean }
+                return HttpResponse.json(
+                    { invited: [], invite_url: body.send_email === false ? INVITE_URL : null, sync_id: 0 },
+                    { status: 201 },
+                )
+            }),
+        )
+    },
+    play: async (context) => {
+        Object.defineProperty(navigator, "clipboard", {
+            value: { writeText: () => Promise.resolve() },
+            configurable: true,
+        })
+        await settled(context)
+        const body = within(context.canvasElement.ownerDocument.body)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Invite members" }))
+        await context.userEvent.type(await body.findByLabelText("Email addresses"), "jane@acme.dev")
+        await context.userEvent.click(body.getByRole("button", { name: "Copy invite link" }))
+        await expect(await body.findByText("Copied invite link")).toBeVisible()
+        await waitFor(() => expect(body.queryByRole("dialog", { name: "Invite members" })).not.toBeInTheDocument())
     },
 })

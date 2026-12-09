@@ -29,6 +29,7 @@ export type PickerBaseProps = {
 export type PickerOption = {
     value: string
     label: string
+    description?: string
     icon?: ReactNode
     group?: string
     keywords?: string[]
@@ -257,10 +258,17 @@ const PickerItem = memo(function PickerItem({ option, selected, onSelect }: Pick
             keywords={option.keywords ? [option.label, ...option.keywords] : [option.label]}
             onSelect={onSelect}
             data-checked={selected}
-            className={pickerItem}
+            className={cn(pickerItem, option.description && "h-auto min-h-item py-1.5")}
         >
             {option.icon && <span className="grid size-4 shrink-0 place-items-center">{option.icon}</span>}
-            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+            {option.description ? (
+                <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-fg-primary">{option.label}</span>
+                    <span className="text-fg-tertiary text-meta">{option.description}</span>
+                </span>
+            ) : (
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+            )}
             <PickerTrail selected={selected} shortcut={option.shortcut} meta={option.meta} />
         </CommandItem>
     )

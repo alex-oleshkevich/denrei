@@ -83,3 +83,16 @@ export const PerfOpen = meta.story({
         await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
+
+const describedOptions: SelectOption<string>[] = [
+    { value: "admin", label: "Admin", description: "Manage members, billing and settings" },
+    { value: "member", label: "Member", description: "Full access to projects" },
+]
+
+export const WithDescriptions = meta.story({
+    args: { label: "Role", options: describedOptions, value: "member" },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Role: Admin" }))
+        await waitFor(() => expect(screen.getByText("Manage members, billing and settings")).toBeVisible())
+    },
+})

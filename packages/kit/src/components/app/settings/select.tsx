@@ -40,6 +40,7 @@ export function OptionSelect<T extends string>({
             open={open}
             onOpenChange={setOpen}
             align={align}
+            className={cn("min-w-(--anchor-width)", options.some((option) => option.description) && "w-80")}
             trigger={
                 <button type="button" disabled={disabled} className={cn(chipClass, className)}>
                     <span className="truncate">

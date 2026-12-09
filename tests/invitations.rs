@@ -369,3 +369,116 @@ async fn a_disabled_member_accepting_is_told_they_are_disabled(app: Application)
     );
     assert!(reload(&invitation).await.accepted_at.is_none());
 }
+
+// GIVEN an admin of "acme"
+// WHEN the admin adds a new email with send_email false
+// THEN the reply carries an invite URL, the invitation is pending, and no email is queued
+// AND the URL's token matches the stored hash and lets the invited user accept
+#[laravel::test]
+async fn adding_without_an_email_returns_a_link_that_accepts(app: Application) {
+    let (owner, admin, ada) = (
+        a_user("owner@example.com").await,
+        a_user("admin@example.com").await,
+        a_user("ada@example.com").await,
+    );
+    let workspace = a_workspace(&owner, "acme").await;
+    join(&workspace, &admin, "admin").await;
+    let mail = mail::fake();
+
+    let reply = app
+        .post("/api/workspaces/acme/members")
+        .json(json!({ "emails": ["ada@example.com"], "role": "member", "send_email": false }))
+        .acting_as(&admin)
+        .await
+        .assert_created()
+        .json();
+
+    mail.assert_queued_times::<InvitationEmail>(0);
+    let url = reply["invite_url"].as_str().expect("an invite url");
+    assert!(url.starts_with(&laravel::config().app.url), "{url}");
+    let invitation = WorkspaceInvitation::first_where(WorkspaceInvitation::email.eq("ada@example.com"))
+        .await
+        .expect("a query")
+        .expect("an invitation");
+    assert_eq!(invitation.token_hash, WorkspaceInvitation::hash_token(&token_in(url)));
+    app.post(format!("/api/invitations/{}/accept", token_in(url)))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .assert_json_path("workspace.slug", "acme");
+}
+
+// GIVEN an owner of "acme"
+// WHEN they add an email with send_email true, or without the field
+// THEN an email is queued and invite_url is null
+#[laravel::test]
+async fn adding_with_an_email_returns_no_link(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let mail = mail::fake();
+
+    for body in [
+        json!({ "emails": ["a@example.com"], "role": "member", "send_email": true }),
+        json!({ "emails": ["b@example.com"], "role": "member" }),
+    ] {
+        let reply = app
+            .post("/api/workspaces/acme/members")
+            .json(body)
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json();
+        assert!(reply["invite_url"].is_null());
+    }
+
+    mail.assert_queued_times::<InvitationEmail>(2);
+}
+
+// GIVEN an owner of "acme"
+// WHEN they ask for a link with no email, or with two emails
+// THEN both replies are 422 and no invitation exists
+#[laravel::test]
+async fn a_link_is_made_for_exactly_one_email(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+
+    for emails in [json!([]), json!(["a@example.com", "b@example.com"])] {
+        app.post("/api/workspaces/acme/members")
+            .json(json!({ "emails": emails, "role": "member", "send_email": false }))
+            .acting_as(&owner)
+            .await
+            .assert_unprocessable();
+    }
+
+    assert_eq!(WorkspaceInvitation::query().count().await.expect("a count"), 0);
+}
+
+// GIVEN a plain member of "acme" and an owner of "beta"
+// WHEN each asks for a link in "acme"
+// THEN the member gets 403 and the other workspace's owner gets 404
+// AND no invitation exists
+#[laravel::test]
+async fn a_link_needs_invite_rights_in_that_workspace(app: Application) {
+    let (owner, member, other) = (
+        a_user("owner@example.com").await,
+        a_user("member@example.com").await,
+        a_user("other@example.com").await,
+    );
+    let workspace = a_workspace(&owner, "acme").await;
+    join(&workspace, &member, "member").await;
+    a_workspace(&other, "beta").await;
+    let body = json!({ "emails": ["new@example.com"], "role": "member", "send_email": false });
+
+    app.post("/api/workspaces/acme/members")
+        .json(body.clone())
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+    app.post("/api/workspaces/acme/members")
+        .json(body)
+        .acting_as(&other)
+        .await
+        .assert_not_found();
+
+    assert_eq!(WorkspaceInvitation::query().count().await.expect("a count"), 0);
+}

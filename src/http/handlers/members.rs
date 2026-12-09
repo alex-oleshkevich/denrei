@@ -24,6 +24,7 @@ pub struct MemberList {
 #[derive(Serialize)]
 pub struct MembersInvited {
     invited: Vec<InvitationView>,
+    invite_url: Option<String>,
     sync_id: i64,
 }
 
@@ -40,6 +41,7 @@ pub struct NewMembers {
     emails: Vec<String>,
     #[validate(required, one_of("admin", "member"))]
     role: String,
+    send_email: Option<bool>,
 }
 
 #[laravel::input]
@@ -86,6 +88,12 @@ pub async fn store(
     let mut emails: Vec<String> = input.emails.iter().map(|email| email.to_lowercase()).collect();
     emails.sort();
     emails.dedup();
+    let send_email = input.send_email.unwrap_or(true);
+    if !send_email && emails.len() != 1 {
+        return Err(InvalidInput::new()
+            .with("emails", "A link is made for one email at a time.")
+            .into());
+    }
 
     let invited = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
@@ -93,9 +101,11 @@ pub async fn store(
         take_invitation_quota(user.id, emails.len()).await?;
 
         let mut invited = Vec::new();
+        let mut invite_url = None;
         let mut changes = Vec::new();
         for email in &emails {
-            let (invitation, action) = issue(&workspace, &user, email, &input.role).await?;
+            let (invitation, action, url) = issue(&workspace, &user, email, &input.role, send_email).await?;
+            invite_url = url;
             changes.push(Change {
                 model: "workspace_invitations",
                 id: invitation.id,
@@ -106,7 +116,11 @@ pub async fn store(
 
         let sync_id = record_change(tx, workspace.id, &changes).await?;
 
-        Ok(MembersInvited { invited, sync_id })
+        Ok(MembersInvited {
+            invited,
+            invite_url,
+            sync_id,
+        })
     })
     .await?;
 

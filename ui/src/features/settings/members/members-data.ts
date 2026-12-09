@@ -103,6 +103,20 @@ export function useWorkspaceMembers(slug: string) {
             onInvite: async (emails: string[], role: InviteRole) => {
                 await liveSync.confirmed(() => api<SyncResponse>("POST", `${base}/members`, { emails, role }, getToken))
             },
+            onCreateLink: async (email: string, role: InviteRole) => {
+                let inviteUrl = ""
+                await liveSync.confirmed(async () => {
+                    const reply = await api<SyncResponse & { invite_url: string }>(
+                        "POST",
+                        `${base}/members`,
+                        { emails: [email], role, send_email: false },
+                        getToken,
+                    )
+                    inviteUrl = reply.invite_url
+                    return reply
+                })
+                return inviteUrl
+            },
             onChangeRole: (user_id: string, role: InviteRole) =>
                 setMember(
                     user_id,

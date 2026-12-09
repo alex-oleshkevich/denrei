@@ -136,7 +136,8 @@ pub async fn issue(
     inviter: &User,
     email: &str,
     role: &str,
-) -> laravel::Result<(WorkspaceInvitation, Action)> {
+    send_email: bool,
+) -> laravel::Result<(WorkspaceInvitation, Action, Option<String>)> {
     let existing = WorkspaceInvitation::query()
         .filter(
             WorkspaceInvitation::workspace_id.eq(workspace.id)
@@ -175,23 +176,28 @@ pub async fn issue(
             (invitation, token, Action::Insert)
         }
     };
-    queue_email(workspace, inviter, &invitation, &token).await?;
+    let url = url::to(&format!("/invite/{token}"));
+    if send_email {
+        queue_email(workspace, inviter, &invitation, url).await?;
 
-    Ok((invitation, action))
+        return Ok((invitation, action, None));
+    }
+
+    Ok((invitation, action, Some(url)))
 }
 
 async fn queue_email(
     workspace: &Workspace,
     inviter: &User,
     invitation: &WorkspaceInvitation,
-    token: &str,
+    url: String,
 ) -> laravel::Result<()> {
     mail::to(invitation.email.as_str())
         .queue(InvitationEmail {
             workspace_name: workspace.name.clone(),
             invited_by_name: inviter.name.clone(),
             role: invitation.role.clone(),
-            url: url::to(&format!("/invite/{token}")),
+            url,
         })
         .await
 }

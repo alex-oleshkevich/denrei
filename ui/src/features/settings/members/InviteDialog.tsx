@@ -1,16 +1,13 @@
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
+import { Button } from "@denrei/kit/components/ui/button"
+import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { cn } from "@denrei/kit/lib/utils"
 import { type RefObject, useMemo, useRef, useState } from "react"
 import { ApiError } from "@/lib/api"
 import { type InviteRole, ROLES } from "./roles"
 
-const ROLE_OPTIONS = ROLES.map(({ value, label, description }) => ({
-    value,
-    label,
-    meta: <span className="max-w-48 truncate">{description}</span>,
-}))
 const NETWORK_ERROR_MESSAGE = "Could not reach the server. Try again."
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -30,11 +27,15 @@ export type InviteDialogProps = {
     onOpenChange: (open: boolean) => void
     /** Sends the invites. A rejected `ApiError` shows its message in the dialog. */
     onInvite: (emails: string[], role: InviteRole) => Promise<unknown>
+    /** Invites one address without sending an email and resolves to the invite link. */
+    onCreateLink: (email: string, role: InviteRole) => Promise<string>
 }
 
-export function InviteDialog({ open, onOpenChange, onInvite }: InviteDialogProps) {
+export function InviteDialog({ open, onOpenChange, onInvite, onCreateLink }: InviteDialogProps) {
     // Mounted only while open, so every opening starts with an empty form.
-    return open ? <InviteForm onClose={() => onOpenChange(false)} onInvite={onInvite} /> : null
+    return open ? (
+        <InviteForm onClose={() => onOpenChange(false)} onInvite={onInvite} onCreateLink={onCreateLink} />
+    ) : null
 }
 
 type EmailsFieldProps = {
@@ -78,9 +79,13 @@ function EmailsField({ error, onEmailsChange, textareaRef }: EmailsFieldProps) {
     )
 }
 
-type InviteFormProps = { onClose: () => void; onInvite: InviteDialogProps["onInvite"] }
+type InviteFormProps = {
+    onClose: () => void
+    onInvite: InviteDialogProps["onInvite"]
+    onCreateLink: InviteDialogProps["onCreateLink"]
+}
 
-function InviteForm({ onClose, onInvite }: InviteFormProps) {
+function InviteForm({ onClose, onInvite, onCreateLink }: InviteFormProps) {
     const [emails, setEmails] = useState<string[]>([])
     const [role, setRole] = useState<InviteRole>("member")
     const [error, setError] = useState<string>()
@@ -88,17 +93,25 @@ function InviteForm({ onClose, onInvite }: InviteFormProps) {
     const emailsRef = useRef<HTMLTextAreaElement>(null)
     const valid = emails.length > 0 && emails.every((email) => EMAIL.test(email))
 
-    const send = async () => {
+    const run = async (action: () => Promise<boolean>) => {
         setSending(true)
         setError(undefined)
         try {
-            await onInvite(emails, role)
-            onClose()
+            if (await action()) onClose()
+            else setSending(false)
         } catch (failure) {
             setError(failure instanceof ApiError ? (failure.fields.emails ?? failure.message) : NETWORK_ERROR_MESSAGE)
             setSending(false)
         }
     }
+
+    const send = () =>
+        run(async () => {
+            await onInvite(emails, role)
+            return true
+        })
+
+    const copyLink = () => run(async () => copyToClipboard(await onCreateLink(emails[0] ?? "", role), "invite link"))
 
     const label = sending ? "Sending…" : "Send invites"
     const primary = useMemo(() => ({ label, disabled: !valid || sending }), [label, valid, sending])
@@ -111,6 +124,16 @@ function InviteForm({ onClose, onInvite }: InviteFormProps) {
             width={480}
             onSubmit={send}
             primary={primary}
+            footerStart={
+                <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!valid || emails.length !== 1 || sending}
+                    onClick={copyLink}
+                >
+                    Copy invite link
+                </Button>
+            }
             initialFocus={emailsRef}
         >
             <EmailsField
@@ -119,13 +142,7 @@ function InviteForm({ onClose, onInvite }: InviteFormProps) {
                 onEmailsChange={(next) => setEmails((prev) => (prev.join() === next.join() ? prev : next))}
             />
             <Field group label="Role">
-                <OptionSelect
-                    label="Invite role"
-                    value={role}
-                    options={ROLE_OPTIONS}
-                    onChange={setRole}
-                    className="w-full"
-                />
+                <OptionSelect label="Invite role" value={role} options={ROLES} onChange={setRole} className="w-full" />
             </Field>
         </DialogShell>
     )

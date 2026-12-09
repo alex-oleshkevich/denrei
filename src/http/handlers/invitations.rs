@@ -88,7 +88,7 @@ pub async fn resend(
         lock_workspace(workspace.id).await?;
         let pending = pending_in_workspace(workspace.id, invitation_id).await?;
         take_invitation_quota(user.id, 1).await?;
-        let (invitation, action) = issue(&workspace, &user, &pending.email, &pending.role).await?;
+        let (invitation, action, _) = issue(&workspace, &user, &pending.email, &pending.role, true).await?;
         let sync_id = record_change(
             tx,
             workspace.id,

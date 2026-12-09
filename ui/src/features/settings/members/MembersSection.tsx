@@ -54,6 +54,7 @@ export type MembersSectionProps = {
     /** Message shown when the members failed to load. */
     error?: string
     onInvite: InviteDialogProps["onInvite"]
+    onCreateLink: InviteDialogProps["onCreateLink"]
     onChangeRole: (user_id: string, role: InviteRole) => void
     /** Members are never deleted: disabling keeps the row. `onEnable` is the Undo of it. */
     onDisable: (user_id: string) => void
@@ -72,6 +73,7 @@ export function MembersSection({
     isLoading = false,
     error,
     onInvite,
+    onCreateLink,
     onChangeRole,
     onDisable,
     onEnable,
@@ -156,7 +158,14 @@ export function MembersSection({
                 </MembersGroup>
             ))}
 
-            {canManage && <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} onInvite={onInvite} />}
+            {canManage && (
+                <InviteDialog
+                    open={inviteOpen}
+                    onOpenChange={setInviteOpen}
+                    onInvite={onInvite}
+                    onCreateLink={onCreateLink}
+                />
+            )}
         </div>
     )
 }

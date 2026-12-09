@@ -6,7 +6,9 @@ import { ApiError } from "@/lib/api"
 import preview from "../../../../.storybook/preview"
 import { InviteDialog, type InviteDialogProps } from "./InviteDialog"
 
+const INVITE_URL = "https://denrei.dev/invite/token0for0stories"
 const onInvite = fn(async () => undefined)
+const onCreateLink = fn(async (_email: string, _role: string) => INVITE_URL)
 
 function InviteDialogDemo({ open = false, ...props }: Partial<InviteDialogProps>) {
     const [isOpen, setIsOpen] = useState(open)
@@ -15,7 +17,13 @@ function InviteDialogDemo({ open = false, ...props }: Partial<InviteDialogProps>
             <Button variant="outline" onClick={() => setIsOpen(true)}>
                 Invite members
             </Button>
-            <InviteDialog open={isOpen} onOpenChange={setIsOpen} onInvite={onInvite} {...props} />
+            <InviteDialog
+                open={isOpen}
+                onOpenChange={setIsOpen}
+                onInvite={onInvite}
+                onCreateLink={onCreateLink}
+                {...props}
+            />
         </>
     )
 }
@@ -41,6 +49,30 @@ export const Open = meta.story({
     args: { open: true },
     play: async () => {
         await expect(await screen.findByRole("button", { name: "Send invites" })).toBeDisabled()
+    },
+})
+
+export const CopyLink = meta.story({
+    args: { open: true },
+    play: async ({ userEvent }) => {
+        Object.defineProperty(navigator, "clipboard", {
+            value: { writeText: () => Promise.resolve() },
+            configurable: true,
+        })
+        await expect(await screen.findByRole("button", { name: "Copy invite link" })).toBeDisabled()
+        await userEvent.type(screen.getByLabelText("Email addresses"), "jane@acme.dev")
+        await userEvent.click(screen.getByRole("button", { name: "Copy invite link" }))
+        await waitFor(() => expect(onCreateLink).toHaveBeenCalledWith("jane@acme.dev", "member"))
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    },
+})
+
+/** A link is made for one address, so two addresses disable it. */
+export const CopyLinkNeedsOneAddress = meta.story({
+    args: { open: true },
+    play: async ({ userEvent }) => {
+        await userEvent.type(await screen.findByLabelText("Email addresses"), "jane@acme.dev, omar@acme.dev")
+        await expect(screen.getByRole("button", { name: "Copy invite link" })).toBeDisabled()
     },
 })
 
@@ -152,5 +184,14 @@ export const PerfType = meta.story({
         const field = (await screen.findByLabelText("Email addresses")) as HTMLTextAreaElement
         const p95 = await p95ToFrameReady({ run: () => typeIntoTextarea(field, "a") })
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const RolePickerOpen = meta.story({
+    args: { open: true },
+    play: async ({ userEvent }) => {
+        await userEvent.click(await screen.findByRole("button", { name: "Invite role: Member" }))
+        const admin = await screen.findByRole("option", { name: /Admin/ })
+        await waitFor(() => expect(admin).toBeVisible())
     },
 })

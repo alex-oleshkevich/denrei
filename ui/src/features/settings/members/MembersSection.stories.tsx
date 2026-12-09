@@ -59,6 +59,7 @@ function Stateful({ search: initial, ...args }: MembersSectionProps) {
 }
 
 const onInvite = fn(async () => undefined)
+const onCreateLink = fn(async () => "https://denrei.dev/invite/token0for0stories")
 const onChangeRole = fn()
 const onDisable = fn()
 const onEnable = fn()
@@ -79,6 +80,7 @@ const meta = preview.meta({
         search: {},
         onSearchChange: fn(),
         onInvite,
+        onCreateLink,
         onChangeRole,
         onDisable,
         onEnable,
