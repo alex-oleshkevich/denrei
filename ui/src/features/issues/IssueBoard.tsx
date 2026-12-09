@@ -21,11 +21,12 @@ import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot } from "lucide-react"
 import { type ComponentProps, type CSSProperties, memo, useCallback, useMemo, useState } from "react"
+import { compactAgo } from "@/lib/dates"
 import type { EpicData } from "./epics-data"
 import { groupDisplayOf } from "./group-display"
 import { IssueCard } from "./IssueCard"
 import { IssueListError, IssueListLoading } from "./IssueList"
-import { issueKey, timeAgo } from "./issue-format"
+import { issueKey } from "./issue-format"
 import { groupIssues, NO_EPIC, NO_LABEL, UNASSIGNED } from "./issue-groups"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
@@ -97,7 +98,7 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
             delegate={issue.delegate_id ? board.peopleById.get(issue.delegate_id) : undefined}
             labels={labels}
             hide={board.hide}
-            updated={timeAgo(issue.updated_at)}
+            updated={compactAgo(issue.updated_at)}
             link={link}
         />
     )

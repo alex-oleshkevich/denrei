@@ -1,7 +1,14 @@
 import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
+import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import preview from "../../../../.storybook/preview"
-import { type InvitationData, MembersSection, type WorkspaceMemberData } from "./MembersSection"
+import {
+    type InvitationData,
+    MembersSection,
+    type MembersSectionProps,
+    type WorkspaceMemberData,
+} from "./MembersSection"
+import type { MemberSearch } from "./member-search"
 
 const CURRENT_USER_ID = "u-alex"
 const longName = "Maximilian Alexander Featherstonehaugh-Wolfeschlegelstein"
@@ -46,6 +53,11 @@ const sampleInvitations: InvitationData[] = [
     { invitation_id: "inv-omar", email: "omar@acme.dev", role: "member", invited_at: "2026-12-03T09:00:00Z" },
 ]
 
+function Stateful({ search: initial, ...args }: MembersSectionProps) {
+    const [search, setSearch] = useState<MemberSearch>(initial)
+    return <MembersSection {...args} search={search} onSearchChange={setSearch} />
+}
+
 const onInvite = fn(async () => undefined)
 const onChangeRole = fn()
 const onDisable = fn()
@@ -57,12 +69,15 @@ const onRevokeInvite = fn()
 const meta = preview.meta({
     title: "Blocks/Members/Members",
     component: MembersSection,
+    render: (args) => <Stateful {...args} />,
     parameters: { layout: "padded" },
     args: {
         members: sampleMembers,
         invitations: sampleInvitations,
         current_user_id: CURRENT_USER_ID,
         canManage: true,
+        search: {},
+        onSearchChange: fn(),
         onInvite,
         onChangeRole,
         onDisable,
@@ -114,7 +129,8 @@ export const LongContent = meta.story({
 
 export const FilterDisabled = meta.story({
     play: async ({ canvas, userEvent }) => {
-        await userEvent.click(await screen.findByRole("button", { name: /^Filter members:/ }))
+        await userEvent.click(await screen.findByRole("button", { name: "Filters" }))
+        await userEvent.click(await screen.findByRole("button", { name: /^Status:/ }))
         await userEvent.click(await screen.findByRole("option", { name: "Disabled" }))
         await expect(canvas.queryByText("Mira Kowal")).toBeNull()
         await expect(canvas.getByText("Lena Brandt")).toBeVisible()

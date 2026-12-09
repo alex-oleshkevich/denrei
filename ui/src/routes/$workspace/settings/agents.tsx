@@ -4,8 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { AgentsSection, useAgents } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
-
-const MANAGER_ROLES = ["owner", "admin"]
+import { MANAGER_ROLES } from "@/lib/roles"
 
 export const Route = createFileRoute("/$workspace/settings/agents")({
     component: AgentsRoute,

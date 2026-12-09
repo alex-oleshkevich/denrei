@@ -1,4 +1,5 @@
 import { expect, fn, waitFor, within } from "storybook/test"
+import { compactAgo } from "@/lib/dates"
 import {
     sampleEpics,
     sampleIssues,
@@ -9,7 +10,6 @@ import {
 } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueList, IssueListError, IssueListLoading } from "./IssueList"
-import { timeAgo } from "./issue-format"
 import type { IssueData } from "./issues-data"
 
 const people = sampleMembers.map((member) => ({
@@ -290,7 +290,7 @@ export const HiddenUpdated = meta.story({
     args: { search: { hide: ["updated"] } },
     play: async ({ canvas }) => {
         await canvas.findByRole("group", { name: "Issues" })
-        await expect(canvas.queryAllByText(timeAgo(sampleIssues[0]?.updated_at ?? ""))).toHaveLength(0)
+        await expect(canvas.queryAllByText(compactAgo(sampleIssues[0]?.updated_at ?? ""))).toHaveLength(0)
     },
 })
 

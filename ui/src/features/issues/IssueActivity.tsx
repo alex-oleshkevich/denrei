@@ -10,11 +10,11 @@ import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
 import { Button } from "@denrei/kit/components/ui/button"
 import { memo, useMemo, useState } from "react"
+import { compactAgo } from "@/lib/dates"
 import { type ActivityLookups, describeActivity } from "./activity-text"
 import { CommentBox } from "./CommentBox"
 import { CommentFiles } from "./CommentFiles"
 import type { ActivityData, CommentData } from "./issue-feed-data"
-import { timeAgo } from "./issue-format"
 
 const REACTION_CHOICES = ["👍", "❤️", "🎉", "👀"]
 const AVATAR_SIZE = 16
@@ -98,7 +98,7 @@ export const IssueActivity = memo(function IssueActivity({
                         <FeedEvent
                             key={entry.id}
                             icon={<Person person={personOf(event.actor_id)} size={AVATAR_SIZE} />}
-                            time={timeAgo(event.created_at)}
+                            time={compactAgo(event.created_at)}
                         >
                             {nameOf(event.actor_id)}
                             {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
@@ -113,7 +113,7 @@ export const IssueActivity = memo(function IssueActivity({
                         key={entry.id}
                         person={personOf(comment.author_id)}
                         name={nameOf(comment.author_id)}
-                        time={timeAgo(comment.created_at)}
+                        time={compactAgo(comment.created_at)}
                         timeTitle={new Date(comment.created_at).toLocaleString()}
                         body={body(comment)}
                         reactions={reactionsOf(comment)}
@@ -128,7 +128,7 @@ export const IssueActivity = memo(function IssueActivity({
                                 key={reply.comment_id}
                                 person={personOf(reply.author_id)}
                                 name={nameOf(reply.author_id)}
-                                time={timeAgo(reply.created_at)}
+                                time={compactAgo(reply.created_at)}
                                 timeTitle={new Date(reply.created_at).toLocaleString()}
                                 body={body(reply)}
                                 onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}

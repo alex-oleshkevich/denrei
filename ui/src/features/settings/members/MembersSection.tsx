@@ -1,6 +1,5 @@
 import type { AvatarHue, PersonData } from "@denrei/kit/components/app/people"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
-import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
@@ -9,7 +8,9 @@ import { memo, useCallback, useDeferredValue, useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import { ago, formatDate } from "@/lib/dates"
 import { InviteDialog, type InviteDialogProps } from "./InviteDialog"
+import { MembersFilters } from "./MembersFilters"
 import { MemberRow, MembersGroup, MembersToolbar, matchesMember } from "./member-rows"
+import type { MemberSearch } from "./member-search"
 import { type InviteRole, type MemberRole, type MemberStatus, ROLES } from "./roles"
 
 const AVATAR_HUE: AvatarHue = "indigo"
@@ -35,14 +36,6 @@ export type InvitationData = {
     invited_at: string
 }
 
-type Filter = "all" | MemberStatus
-const FILTERS: { value: Filter; label: string }[] = [
-    { value: "all", label: "All" },
-    { value: "active", label: "Active" },
-    { value: "invited", label: "Invited" },
-    { value: "disabled", label: "Disabled" },
-]
-
 const GROUPS: { status: MemberStatus; label: string }[] = [
     { status: "active", label: "Active" },
     { status: "invited", label: "Invited" },
@@ -55,6 +48,8 @@ export type MembersSectionProps = {
     /** The signed-in user: their row has no role or disable actions. */
     current_user_id: string
     canManage: boolean
+    search: MemberSearch
+    onSearchChange: (next: MemberSearch) => void
     isLoading?: boolean
     /** Message shown when the members failed to load. */
     error?: string
@@ -72,6 +67,8 @@ export function MembersSection({
     invitations,
     current_user_id,
     canManage,
+    search,
+    onSearchChange,
     isLoading = false,
     error,
     onInvite,
@@ -82,7 +79,6 @@ export function MembersSection({
     onRevokeInvite,
 }: MembersSectionProps) {
     const [query, setQuery] = useState("")
-    const [filter, setFilter] = useState<Filter>("all")
     const [inviteOpen, setInviteOpen] = useState(false)
     usePageCommandContext({ members: canManage ? { invite: () => setInviteOpen(true) } : undefined })
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
@@ -100,14 +96,15 @@ export function MembersSection({
             return { ...group, members: groupMembers, invitations: groupInvitations }
         }).filter(
             (group) =>
-                (filter === "all" || filter === group.status) && group.members.length + group.invitations.length > 0,
+                (!search.status || search.status === group.status) &&
+                group.members.length + group.invitations.length > 0,
         )
-    }, [members, invitations, deferredQuery, filter])
+    }, [members, invitations, deferredQuery, search.status])
 
     return (
         <div className="@container/panel flex flex-col [&>section:first-of-type]:mt-0 [&>section]:mt-6">
             <MembersToolbar query={query} onQueryChange={setQuery}>
-                <OptionSelect label="Filter members" value={filter} options={FILTERS} onChange={setFilter} />
+                <MembersFilters search={search} onSearchChange={onSearchChange} />
                 {canManage && (
                     <Button className="ml-auto" onClick={() => setInviteOpen(true)}>
                         <Plus />

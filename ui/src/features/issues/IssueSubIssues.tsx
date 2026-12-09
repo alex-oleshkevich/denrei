@@ -7,8 +7,9 @@ import { Link } from "@tanstack/react-router"
 import { CornerDownRight, Paperclip, Plus } from "lucide-react"
 import { memo, useCallback, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
+import { compactAgo } from "@/lib/dates"
 import { IssueRow, type WrapProperty } from "./IssueRow"
-import { issueKey, timeAgo } from "./issue-format"
+import { issueKey } from "./issue-format"
 import type { IssueChange, IssueData, StatusCategory, StatusData } from "./issues-data"
 import { PriorityPicker } from "./PriorityPicker"
 import { StatusPicker } from "./StatusPicker"
@@ -99,7 +100,7 @@ const SubIssueRow = memo(function SubIssueRow({
             status={status}
             priority={priority}
             assignee={assignee}
-            updated={timeAgo(issue.updated_at)}
+            updated={compactAgo(issue.updated_at)}
             link={link}
             wrapProperty={wrapProperty}
             actions={

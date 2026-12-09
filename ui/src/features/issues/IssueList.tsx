@@ -9,10 +9,11 @@ import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/rea
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
 import { type CSSProperties, memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
 import { isOverlayOpen } from "@/commands"
+import { compactAgo } from "@/lib/dates"
 import type { EpicData } from "./epics-data"
 import { groupDisplayOf } from "./group-display"
 import { type IssueProperty, IssueRow, type WrapProperty } from "./IssueRow"
-import { issueKey, timeAgo } from "./issue-format"
+import { issueKey } from "./issue-format"
 import { groupIssues, type IssueGroup } from "./issue-groups"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
@@ -412,7 +413,7 @@ const ConnectedRow = memo(function ConnectedRow({
             delegate={delegate}
             labels={labels}
             hide={hide}
-            updated={timeAgo(issue.updated_at)}
+            updated={compactAgo(issue.updated_at)}
             link={link}
             wrapProperty={wrapProperty}
             focused={focused}
