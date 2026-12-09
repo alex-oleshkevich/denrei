@@ -1,8 +1,8 @@
-import { Inbox, Plus } from "lucide-react"
+import { Inbox, ListFilter, Plus } from "lucide-react"
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "../ui/button"
-import { Breadcrumb, EmptyState, ViewHeader } from "./chrome"
+import { Breadcrumb, EmptyState, Toolbar, ViewHeader } from "./chrome"
 
 const meta = preview.meta({
     component: EmptyState,
@@ -64,5 +64,37 @@ export const Breadcrumbs = meta.story({
 
 export const BreadcrumbsNarrow = meta.story({
     render: () => <ViewHeader title={<Breadcrumb items={crumbs} />} />,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+const toolbarTabs = (
+    <div className="flex gap-1 text-fg-secondary text-ui">
+        <span>Active</span>
+        <span>Backlog</span>
+    </div>
+)
+
+const toolbarFilter = (
+    <Button variant="ghost" size="icon-sm" aria-label="Filters">
+        <ListFilter />
+    </Button>
+)
+
+export const ToolbarBoth = meta.story({
+    render: () => <Toolbar left={toolbarTabs} right={toolbarFilter} />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Filters" })).toBeVisible()
+        await expect(canvas.getByText("Active")).toBeVisible()
+    },
+})
+
+export const ToolbarLeftOnly = meta.story({ render: () => <Toolbar left={toolbarTabs} /> })
+
+export const ToolbarRightOnly = meta.story({ render: () => <Toolbar right={toolbarFilter} /> })
+
+export const ToolbarDark = meta.story({ ...ToolbarBoth.input, globals: { theme: "dark" } })
+
+export const ToolbarNarrow = meta.story({
+    ...ToolbarBoth.input,
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })

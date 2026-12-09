@@ -112,3 +112,14 @@ export const ViewHeader = memo(function ViewHeader({ title, actions }: ViewHeade
         </header>
     )
 })
+
+export type ToolbarProps = { left?: ReactNode; right?: ReactNode }
+
+export const Toolbar = memo(function Toolbar({ left, right }: ToolbarProps) {
+    return (
+        <div className="flex h-toolbar shrink-0 items-center gap-2 px-4">
+            {left}
+            {right && <div className="ml-auto flex items-center gap-0.5">{right}</div>}
+        </div>
+    )
+})

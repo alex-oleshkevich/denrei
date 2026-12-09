@@ -2,7 +2,7 @@ import { Plus } from "lucide-react"
 import { expect, fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "../ui/button"
-import { GroupBand, List, ListRow } from "./list"
+import { GroupBand, List, ListHeader, ListRow } from "./list"
 
 const meta = preview.meta({
     title: "Components/List",
@@ -62,5 +62,42 @@ export const Grouped = meta.story({
         await userEvent.tab()
         await expect(canvas.getByRole("button", { name: "In Progress" })).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Backlog" })).toHaveAttribute("aria-expanded", "false")
+    },
+})
+
+const headerRow = (
+    <ListHeader>
+        <span className="min-w-0 flex-1">Name</span>
+        <span className="w-24 shrink-0">Updated</span>
+    </ListHeader>
+)
+
+export const Header = meta.story({
+    render: () => headerRow,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Updated")).toBeVisible()
+    },
+})
+
+export const HeaderAboveRows = meta.story({
+    render: () => (
+        <>
+            {headerRow}
+            <Row text="Getting started" />
+            <Row text="Release checklist" />
+        </>
+    ),
+})
+
+export const HeaderDark = meta.story({ ...Header.input, globals: { theme: "dark" } })
+
+export const HeaderNarrow = meta.story({
+    render: () => (
+        <div className="w-[375px]">
+            <div className="@container/panel">{headerRow}</div>
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.queryByText("Updated")).not.toBeVisible()
     },
 })

@@ -114,6 +114,20 @@ function rowFocusTarget(row: HTMLElement): HTMLElement | null {
     return row.querySelector<HTMLElement>("a[href],button:not([tabindex='-1']),[tabindex='0']")
 }
 
+export type ListHeaderProps = ComponentProps<"div">
+
+export function ListHeader({ className, ...props }: ListHeaderProps) {
+    return (
+        <div
+            className={cn(
+                "flex @max-md/panel:hidden h-band items-center gap-3 px-4 text-fg-tertiary text-meta",
+                className,
+            )}
+            {...props}
+        />
+    )
+}
+
 export type ListProps = Omit<ComponentProps<"div">, "aria-label" | "aria-labelledby"> & {
     "aria-label": string
 }

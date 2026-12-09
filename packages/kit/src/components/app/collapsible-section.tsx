@@ -1,9 +1,7 @@
 import { ChevronRight } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { cn } from "../../lib/utils"
-
-const RING_RADIUS = 5
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+import { ProgressRing } from "./progress-ring"
 
 export type CollapsibleSectionProps = {
     title: string
@@ -55,7 +53,13 @@ export function CollapsibleSection({
                         className={cn("size-3.5 shrink-0 text-fg-tertiary transition-transform", isOpen && "rotate-90")}
                     />
                     <span className="truncate font-medium text-fg-secondary">{title}</span>
-                    {progress && <ProgressRing value={progress.value} max={progress.max} />}
+                    {progress && (
+                        <ProgressRing
+                            value={progress.value}
+                            max={progress.max}
+                            label={`${progress.value} of ${progress.max}`}
+                        />
+                    )}
                 </button>
                 {actions && (
                     <div className="flex items-center gap-0.5 opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
@@ -69,25 +73,5 @@ export function CollapsibleSection({
                 </div>
             )}
         </section>
-    )
-}
-
-type ProgressRingProps = { value: number; max: number }
-
-function ProgressRing({ value, max }: ProgressRingProps) {
-    return (
-        <svg viewBox="0 0 14 14" role="img" aria-label={`${value} of ${max}`} className="size-3 shrink-0 -rotate-90">
-            <circle cx="7" cy="7" r={RING_RADIUS} fill="none" strokeWidth="2" className="stroke-line-secondary" />
-            <circle
-                cx="7"
-                cy="7"
-                r={RING_RADIUS}
-                fill="none"
-                strokeWidth="2"
-                strokeDasharray={`${(RING_CIRCUMFERENCE * value) / max} ${RING_CIRCUMFERENCE}`}
-                strokeLinecap="round"
-                className="stroke-brand"
-            />
-        </svg>
     )
 }
