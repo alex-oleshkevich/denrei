@@ -1,4 +1,4 @@
-import { EmptyState, ViewHeader } from "@denrei/kit/components/app/chrome"
+import { EmptyState, Toolbar, ViewHeader } from "@denrei/kit/components/app/chrome"
 import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { Inbox } from "lucide-react"
 import { expect, waitFor, within } from "storybook/test"
@@ -39,6 +39,16 @@ const meta = preview.meta({
 export const Default = meta.story()
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const WithToolbar = meta.story({
+    args: {
+        children: (
+            <PanelLayout header={<ViewHeader title="Issues" />} toolbar={<Toolbar left="Tabs" right="Filters" />}>
+                {body}
+            </PanelLayout>
+        ),
+    },
+})
 
 export const Collapsed = meta.story({
     play: async ({ canvas, userEvent }) => {

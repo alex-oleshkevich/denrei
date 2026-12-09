@@ -1,5 +1,6 @@
 export { CreateProjectDialog } from "./CreateProjectDialog"
 export { ProjectGeneralSettings } from "./ProjectGeneralSettings"
+export { ProjectHeader } from "./ProjectHeader"
 export { ProjectNavLink } from "./ProjectNavLink"
 export { projectSections } from "./project-sections"
 export type { ProjectData } from "./projects-data"
