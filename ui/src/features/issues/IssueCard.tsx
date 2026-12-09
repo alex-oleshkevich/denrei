@@ -15,6 +15,7 @@ export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> &
     status: StatusIconData | undefined
     priority: number
     assignee?: PersonData
+    delegate?: PersonData
     labels?: readonly LabelData[]
     hide?: IssueViewSearch["hide"]
     updated: string
@@ -27,6 +28,7 @@ export const IssueCard = memo(function IssueCard({
     status,
     priority,
     assignee,
+    delegate,
     labels,
     hide,
     updated,
@@ -46,7 +48,8 @@ export const IssueCard = memo(function IssueCard({
                 <span className="tabular shrink-0 whitespace-nowrap text-fg-tertiary text-meta tracking-[-0.02em]">
                     {issueKey}
                 </span>
-                <span className="ml-auto flex items-center">
+                <span className="ml-auto flex items-center -space-x-1">
+                    {delegate && <Person person={delegate} />}
                     <Person person={assignee} />
                 </span>
             </div>

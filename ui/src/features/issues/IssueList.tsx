@@ -288,6 +288,7 @@ export function IssueList({
                             statusOptions={statusOptions}
                             assignable={assignable}
                             assignee={issue.assignee_id ? peopleById.get(issue.assignee_id) : undefined}
+                            delegate={issue.delegate_id ? peopleById.get(issue.delegate_id) : undefined}
                             labelById={labelById}
                             hide={hide}
                             focused={issue.issue_id === focused?.issue_id}
@@ -312,6 +313,7 @@ type ConnectedRowProps = {
     statusOptions: readonly (StatusData & { id: string })[]
     assignable: readonly PersonOption[]
     assignee: PersonOption | undefined
+    delegate: PersonOption | undefined
     labelById: ReadonlyMap<string, WorkspaceLabel>
     hide: IssueViewSearch["hide"]
     focused: boolean
@@ -329,6 +331,7 @@ const ConnectedRow = memo(function ConnectedRow({
     statusOptions,
     assignable,
     assignee,
+    delegate,
     labelById,
     hide,
     focused,
@@ -406,6 +409,7 @@ const ConnectedRow = memo(function ConnectedRow({
             status={status}
             priority={issue.priority}
             assignee={assignee}
+            delegate={delegate}
             labels={labels}
             hide={hide}
             updated={timeAgo(issue.updated_at)}

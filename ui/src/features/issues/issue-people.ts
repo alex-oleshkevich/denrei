@@ -6,7 +6,13 @@ export function useWorkspacePeople(slug: string) {
     const presence = useAgentPresence(slug)
     const { people, assignable, agents } = useMemo(() => {
         const everyone = members.map((member) => ({
-            person: { id: member.user_id, name: member.name, email: member.email, hue: "indigo" as const },
+            person: {
+                id: member.user_id,
+                name: member.name,
+                email: member.email,
+                hue: "indigo" as const,
+                agent: member.kind === "agent",
+            },
             isActive: member.status === "active",
             isAgent: member.kind === "agent",
         }))

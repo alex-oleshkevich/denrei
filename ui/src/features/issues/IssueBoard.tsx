@@ -94,6 +94,7 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
             status={board.statusById.get(issue.status_id)}
             priority={issue.priority}
             assignee={issue.assignee_id ? board.peopleById.get(issue.assignee_id) : undefined}
+            delegate={issue.delegate_id ? board.peopleById.get(issue.delegate_id) : undefined}
             labels={labels}
             hide={board.hide}
             updated={timeAgo(issue.updated_at)}

@@ -65,6 +65,7 @@ export type IssueRowProps = Omit<ComponentProps<"div">, "title" | "children"> & 
     status: StatusIconData | undefined
     priority: number
     assignee?: PersonData
+    delegate?: PersonData
     labels?: readonly LabelData[]
     hide?: IssueViewSearch["hide"]
     /** Relative time, e.g. "2h". */
@@ -86,6 +87,7 @@ export const IssueRow = memo(function IssueRow({
     status,
     priority,
     assignee,
+    delegate,
     labels,
     hide,
     updated,
@@ -94,7 +96,12 @@ export const IssueRow = memo(function IssueRow({
     className,
     ...props
 }: IssueRowProps) {
-    const assigneeMark = <Person person={assignee} />
+    const assigneeMark = (
+        <>
+            {delegate && <Person person={delegate} />}
+            <Person person={assignee} />
+        </>
+    )
     return (
         <ListRow {...props} className={cn("@max-md/panel:h-[calc(var(--spacing-row)*1.6)]", className)}>
             {propertyTrigger(
@@ -125,7 +132,7 @@ export const IssueRow = memo(function IssueRow({
                 </span>
                 <span className="@max-md/panel:flex hidden min-w-0 items-center gap-2 text-fg-tertiary text-meta">
                     <span className="tabular whitespace-nowrap tracking-[-0.02em]">{issueKey}</span>
-                    <span className="ml-auto flex shrink-0 items-center">{assigneeMark}</span>
+                    <span className="ml-auto flex shrink-0 items-center -space-x-1">{assigneeMark}</span>
                 </span>
             </span>
             <span className="ml-auto flex shrink-0 items-center gap-3">
@@ -138,8 +145,8 @@ export const IssueRow = memo(function IssueRow({
                     {propertyTrigger(
                         wrapProperty,
                         "assignee",
-                        `Assignee: ${assignee?.name ?? "Unassigned"}`,
-                        "-my-0.5 -mr-0.5 ml-1 flex items-center rounded-full p-0.5",
+                        `Assignee: ${assignee?.name ?? "Unassigned"}${delegate ? `, delegate: ${delegate.name}` : ""}`,
+                        "-my-0.5 -mr-0.5 ml-1 flex items-center -space-x-1 rounded-full p-0.5",
                         assigneeMark,
                     )}
                 </RowColumn>

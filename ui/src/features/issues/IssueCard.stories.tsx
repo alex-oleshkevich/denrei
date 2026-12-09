@@ -46,4 +46,12 @@ export const HiddenProperties = meta.story({
     },
 })
 
+export const Delegated = meta.story({
+    args: { delegate: { name: "Build Agent", hue: "indigo", agent: true } },
+})
+
+export const DelegatedNoAssignee = meta.story({
+    args: { assignee: undefined, delegate: { name: "Build Agent", hue: "indigo", agent: true } },
+})
+
 export const Dark = meta.story({ globals: { theme: "dark" } })

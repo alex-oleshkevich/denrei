@@ -65,6 +65,19 @@ export const Narrow = meta.story({
     },
 })
 
+const buildAgent = { name: "Build Agent", hue: "indigo", agent: true } as const
+
+export const Delegated = meta.story({ args: { delegate: buildAgent } })
+
+export const DelegatedNoAssignee = meta.story({ args: { assignee: undefined, delegate: buildAgent } })
+
+export const DelegatedNarrow = meta.story({
+    ...Narrow.input,
+    args: { ...Narrow.input.args, delegate: buildAgent },
+})
+
+export const DelegatedDark = meta.story({ ...Delegated.input, globals: { theme: "dark" } })
+
 export const RowDark = meta.story({ ...Row.input, globals: { theme: "dark" } })
 
 const labels = sampleLabels.slice(0, 2)
