@@ -35,6 +35,25 @@ resource "cloudflare_dns_record" "prod" {
   ttl     = local.automatic
 }
 
+# Clerk's production instance; Clerk verifies these, so Cloudflare must not proxy them.
+resource "cloudflare_dns_record" "clerk" {
+  for_each = {
+    "clerk.denrei.dev"           = { type = "CNAME", content = "frontend-api.clerk.services" }
+    "accounts.denrei.dev"        = { type = "CNAME", content = "accounts.clerk.services" }
+    "clkmail.denrei.dev"         = { type = "CNAME", content = "mail.d2rsrj1dxl8l.clerk.services" }
+    "clk._domainkey.denrei.dev"  = { type = "CNAME", content = "dkim1.d2rsrj1dxl8l.clerk.services" }
+    "clk2._domainkey.denrei.dev" = { type = "CNAME", content = "dkim2.d2rsrj1dxl8l.clerk.services" }
+    "_dmarc.denrei.dev"          = { type = "TXT", content = "\"v=DMARC1; p=none;\"" }
+  }
+
+  zone_id = local.zone_id
+  name    = each.key
+  type    = each.value.type
+  content = each.value.content
+  proxied = false
+  ttl     = local.automatic
+}
+
 # Caddy serves an internal certificate, so Cloudflare must not verify it (Full, not Strict).
 resource "cloudflare_zone_setting" "ssl" {
   zone_id    = local.zone_id
