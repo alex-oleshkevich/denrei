@@ -12,6 +12,7 @@ import { chipFor, HOSTILE_BODIES, PAGE_REFERENCE, REFERENCES, renderByName } fro
 import { IMAGE_ID, MEDIA_MARKDOWN, resolveSampleFile, uploadSampleFile } from "./test/sample-files"
 import type { ReferenceSource } from "./types"
 
+const MERMAID_LOAD_MS = 10_000
 const PERF_BLOCK_COUNT = 500
 const PERF_REFERENCE_EVERY = 10
 const COMMIT_WAIT_MS = 1500
@@ -108,6 +109,56 @@ export const Default = meta.story({
     },
 })
 
+const DIAGRAM_VALUE = "```mermaid\nflowchart LR\n    A --> B\n```\n\nAfter the diagram"
+
+export const Diagram = meta.story({
+    args: { value: DIAGRAM_VALUE },
+    play: async ({ args, canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await waitFor(() => expect(editor.querySelector("[role=img] svg")).toBeTruthy(), { timeout: MERMAID_LOAD_MS })
+
+        await userEvent.click(canvas.getByRole("img", { name: "Diagram" }))
+        await waitFor(() => expect(editor.querySelector("[role=img]")).toBeNull())
+        await userEvent.tab()
+        await waitFor(() => expect(editor.querySelector("[role=img] svg")).toBeTruthy(), { timeout: MERMAID_LOAD_MS })
+        await expect(args.onCommit).not.toHaveBeenCalled()
+    },
+})
+
+export const NewDiagramOpensInEditMode = meta.story({
+    args: { value: "" },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.click(editor)
+        await userEvent.keyboard("```mermaid ")
+        await userEvent.keyboard("flowchart LR")
+        await expect(editor.querySelector("code")).toHaveTextContent("flowchart LR")
+        await expect(editor.querySelector("[role=alert]")).toBeNull()
+        await expect(editor.querySelector("[role=img]")).toBeNull()
+    },
+})
+
+export const DiagramDark = meta.story({ ...Diagram.input, name: "Diagram dark", globals: { theme: "dark" } })
+
+export const DiagramReadOnly = meta.story({
+    name: "Diagram read only",
+    args: { value: DIAGRAM_VALUE, editable: false },
+    play: async ({ canvas }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await waitFor(() => expect(editor.querySelector("[role=img] svg")).toBeTruthy(), { timeout: MERMAID_LOAD_MS })
+        await expect(canvas.getByRole("img", { name: "Diagram" })).not.toHaveFocus()
+    },
+})
+
+export const ColorCode = meta.story({
+    name: "Color code",
+    args: { value: "Brand `#3b82f6`, plain `npm run dev`" },
+    play: async ({ canvas }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await expect(editor.querySelectorAll(".color-code")).toHaveLength(1)
+    },
+})
+
 export const Empty = meta.story({
     args: { value: "" },
     play: async ({ args, canvas, userEvent }) => {
@@ -118,6 +169,34 @@ export const Empty = meta.story({
         await userEvent.tab()
         await expect(args.onCommit).toHaveBeenCalledOnce()
         await expect(args.onCommit).toHaveBeenCalledWith("abc")
+    },
+})
+
+export const EmptyWithPlaceholder = meta.story({
+    name: "Empty with placeholder",
+    args: { value: "" },
+    play: async ({ canvas }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const paragraph = editor.querySelector("p.is-editor-empty") as HTMLElement
+        await expect(paragraph.getBoundingClientRect().height).toBeCloseTo(
+            Number.parseFloat(getComputedStyle(paragraph).lineHeight),
+            0,
+        )
+    },
+})
+
+export const EmptyWithPlaceholderMobile = meta.story({
+    ...EmptyWithPlaceholder.input,
+    name: "Empty with placeholder mobile",
+    args: {
+        value: "",
+        placeholder: "Describe the problem, the steps to reproduce it and what you expected to happen instead",
+    },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const paragraph = editor.querySelector("p.is-editor-empty") as HTMLElement
+        await expect(paragraph.getBoundingClientRect().height).toBeGreaterThanOrEqual(paragraph.scrollHeight)
     },
 })
 

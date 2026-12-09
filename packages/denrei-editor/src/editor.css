@@ -71,7 +71,13 @@
         @apply my-2 border-line-secondary border-l-[3px] pl-4;
     }
     code {
-        @apply rounded-sm bg-band px-1 py-px font-mono text-fg-primary text-meta;
+        @apply rounded-sm bg-band px-1 py-px font-mono text-fg-primary;
+        font-size: inherit;
+    }
+    .color-code::before {
+        @apply mr-1 inline-block size-[0.75em] rounded-full border border-line-secondary align-baseline;
+        background: var(--color-code);
+        content: "";
     }
     pre {
         @apply my-2 rounded-card bg-band p-card font-mono text-fg-primary text-meta leading-relaxed;
@@ -79,7 +85,7 @@
         overflow-wrap: anywhere;
     }
     pre code {
-        @apply bg-transparent p-0 leading-[inherit];
+        @apply bg-transparent p-0 text-meta leading-[inherit];
     }
     .code-token {
         color: var(--shiki-light);
@@ -172,11 +178,10 @@
     overflow-clip-margin: --spacing(1);
 }
 [data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child {
-    @apply grid;
+    @apply relative;
 }
-[data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child > *,
-[data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child::before {
-    grid-area: 1 / 1;
+[data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child > br.ProseMirror-trailingBreak {
+    @apply absolute top-0 left-0;
 }
 [data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child::before {
     @apply pointer-events-none text-fg-tertiary;

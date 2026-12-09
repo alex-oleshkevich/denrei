@@ -5,6 +5,7 @@ import { Markdown } from "@tiptap/markdown"
 import { StarterKit } from "@tiptap/starter-kit"
 import type { RefObject } from "react"
 import { CodeHighlight } from "./code-highlight"
+import { ColorCode } from "./color-code"
 import { embed } from "./embed-node"
 import { type MediaFiles, mediaExtensions } from "./media-node"
 import { referenceNode } from "./reference-node"
@@ -54,6 +55,7 @@ export function documentExtensions(
         ...table,
         ...toggle,
         CodeHighlight,
+        ColorCode,
         referenceNode(references),
     ]
 }

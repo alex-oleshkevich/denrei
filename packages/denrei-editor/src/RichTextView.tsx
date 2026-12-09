@@ -5,9 +5,11 @@ import { type CSSProperties, Fragment, type ReactNode, useEffect, useMemo, useSt
 import type { ThemedToken } from "shiki/core"
 import { Callout } from "./Callout"
 import { CodeBlockFrame } from "./CodeBlockFrame"
+import { COLOR_CODE_CLASS, COLOR_CODE_VAR, isColor } from "./color"
 import { EmbedBlock } from "./EmbedBlock"
 import { ready, TOKEN_CLASS, tokenize } from "./highlight"
 import { MediaBlock } from "./MediaBlock"
+import { MermaidDiagram } from "./MermaidDiagram"
 import { referenceElement } from "./ReferenceChip"
 import {
     type BlockLexer,
@@ -101,7 +103,17 @@ function inline(tokens: Token[], renderReference: RenderReference | undefined, d
             case "del":
                 return <s key={key}>{inline(token.tokens, renderReference, depth + 1)}</s>
             case "codespan":
-                return <code key={key}>{token.text}</code>
+                return isColor(token.text) ? (
+                    <code
+                        key={key}
+                        className={COLOR_CODE_CLASS}
+                        style={{ [COLOR_CODE_VAR]: token.text.trim() } as CSSProperties}
+                    >
+                        {token.text}
+                    </code>
+                ) : (
+                    <code key={key}>{token.text}</code>
+                )
             case "br":
                 return <br key={key} />
             case "link":
@@ -187,6 +199,13 @@ function blocks(
                     <blockquote key={key}>{blocks(token.tokens, renderReference, resolveFile, depth + 1)}</blockquote>
                 )
             case "code":
+                if (token.lang === "mermaid") {
+                    return (
+                        <div key={key} className="my-2">
+                            <MermaidDiagram source={token.text} />
+                        </div>
+                    )
+                }
                 return (
                     <div key={key} className="my-2">
                         <CodeBlockFrame code={token.text} language={token.lang}>

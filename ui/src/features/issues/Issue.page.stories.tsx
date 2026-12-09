@@ -22,6 +22,7 @@ import { IssuePage } from "./IssuePage"
 import type { IssueData } from "./issues-data"
 
 type PlayContext = StoryContext
+const MERMAID_LOAD_MS = 10_000
 const COMMIT_WAIT_MS = 1500
 const issue = sampleIssue
 const richIssues = () => [{ ...issue, description: sampleRichDescription }, ...sampleIssues.slice(1)]
@@ -215,6 +216,28 @@ export const RichDescription = meta.story({
         await expect(description).toHaveTextContent(`@${sampleMembers[1]?.name}`)
         await expect(description).toHaveTextContent(`${sampleIssues[1]?.title}`)
         await expect(description).not.toHaveTextContent("[[")
+    },
+})
+
+const DIAGRAM_DESCRIPTION =
+    "Retry flow:\n\n```mermaid\nflowchart LR\n    A[Open checkout] --> B{Saved card?}\n    B -->|yes| C[Retry once]\n    B -->|no| D[Ask for card]\n```\n"
+
+export const DiagramDescription = meta.story({
+    render: issueAt("issue-diagram", "MOB-12"),
+    globals: { theme: "dark" },
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json([{ ...issue, description: DIAGRAM_DESCRIPTION }, ...sampleIssues.slice(1)]),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const description = await context.canvas.findByRole("textbox", { name: "Description" })
+        await waitFor(() => expect(description.querySelector("[role=img] svg")).toBeTruthy(), {
+            timeout: MERMAID_LOAD_MS,
+        })
     },
 })
 

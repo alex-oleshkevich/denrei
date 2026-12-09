@@ -10,12 +10,15 @@ import {
     ReactNodeViewRenderer,
     type ReactNodeViewRendererOptions,
 } from "@tiptap/react"
-import { useCallback } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Callout } from "./Callout"
 import { CodeBlockFrame } from "./CodeBlockFrame"
+import { MermaidDiagram } from "./MermaidDiagram"
 import { type BlockLexer, type CalloutKind, calloutTokenizer, detailsTokenizer, escapeSummary } from "./syntax"
 
 const QUOTE_PREFIX = ">"
+const MERMAID_LANGUAGE = "mermaid"
+const MERMAID_DEBOUNCE_MS = 300
 const CHEVRON_SVG =
     '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>'
 
@@ -42,7 +45,82 @@ function CalloutView({ node, updateAttributes }: NodeViewProps) {
     )
 }
 
-function CodeBlockView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
+function MermaidView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
+    const getCode = useCallback(() => editor.state.doc.nodeAt(getPos() ?? 0)?.textContent ?? "", [editor, getPos])
+    const onLanguageChange = useCallback(
+        (language: string | null) => updateAttributes({ language }),
+        [updateAttributes],
+    )
+    const [source, setSource] = useState(node.textContent)
+    const [isEditing, setIsEditing] = useState(false)
+
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout>
+        const onUpdate = () => {
+            clearTimeout(timer)
+            timer = setTimeout(() => setSource(getCode()), MERMAID_DEBOUNCE_MS)
+        }
+        const syncEditing = () => {
+            const start = getPos() ?? 0
+            const { from } = editor.state.selection
+            setIsEditing(
+                editor.isFocused && from > start && from < start + (editor.state.doc.nodeAt(start)?.nodeSize ?? 0),
+            )
+        }
+        const leaveEditing = () => setIsEditing(false)
+        editor.on("update", onUpdate)
+        editor.on("selectionUpdate", syncEditing)
+        editor.on("focus", syncEditing)
+        editor.on("blur", leaveEditing)
+        syncEditing()
+        return () => {
+            clearTimeout(timer)
+            editor.off("update", onUpdate)
+            editor.off("selectionUpdate", syncEditing)
+            editor.off("focus", syncEditing)
+            editor.off("blur", leaveEditing)
+        }
+    }, [editor, getPos, getCode])
+
+    useEffect(() => {
+        if (isEditing) editor.commands.focus()
+    }, [isEditing, editor])
+
+    const edit = () => {
+        if (editor.isEditable)
+            editor
+                .chain()
+                .focus()
+                .setTextSelection((getPos() ?? 0) + 1)
+                .run()
+    }
+
+    return (
+        <NodeViewWrapper>
+            {!isEditing && (
+                // biome-ignore lint/a11y/noStaticElementInteractions: the diagram opens its source on click or Enter
+                <div
+                    tabIndex={editor.isEditable ? 0 : undefined}
+                    onClick={edit}
+                    onKeyDown={(event) => event.key === "Enter" && edit()}
+                >
+                    {source.trim() ? (
+                        <MermaidDiagram source={source} />
+                    ) : (
+                        <p className="min-h-16 text-muted-foreground text-sm">Empty diagram</p>
+                    )}
+                </div>
+            )}
+            <div hidden={!isEditing}>
+                <CodeBlockFrame code={getCode} language={node.attrs.language} onLanguageChange={onLanguageChange}>
+                    <NodeViewContent<"code"> as="code" />
+                </CodeBlockFrame>
+            </div>
+        </NodeViewWrapper>
+    )
+}
+
+function PlainCodeView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
     const getCode = useCallback(() => editor.state.doc.nodeAt(getPos() ?? 0)?.textContent ?? "", [editor, getPos])
     const onLanguageChange = useCallback(
         (language: string | null) => updateAttributes({ language }),
@@ -56,6 +134,10 @@ function CodeBlockView({ node, editor, getPos, updateAttributes }: NodeViewProps
             </CodeBlockFrame>
         </NodeViewWrapper>
     )
+}
+
+function CodeBlockView(props: NodeViewProps) {
+    return props.node.attrs.language === MERMAID_LANGUAGE ? <MermaidView {...props} /> : <PlainCodeView {...props} />
 }
 
 const tiptapTokenizer =

@@ -8,6 +8,7 @@ import { RichTextView } from "./RichTextView"
 import { MEDIA_MARKDOWN, resolveSampleFile } from "./test/sample-files"
 import type { RenderReference } from "./types"
 
+const MERMAID_LOAD_MS = 10_000
 const LONG_PARAGRAPH_COUNT = 60
 const UI_LINE_HEIGHT = 1.5
 const DEEP_NESTING = 80
@@ -307,3 +308,33 @@ export const Table = meta.story({
 })
 
 export const TableDark = meta.story({ ...Table.input, name: "Table dark", globals: { theme: "dark" } })
+
+export const Diagram = meta.story({
+    args: { markdown: "```mermaid\nflowchart LR\n    A --> B\n```" },
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByRole("img", { name: "Diagram" }).querySelector("svg")).toBeTruthy(), {
+            timeout: MERMAID_LOAD_MS,
+        })
+    },
+})
+
+const COLORS =
+    "Hex `#3b82f6`, short `#fff`, black `#000`, rgb `rgb(59 130 246)`, hsl `hsl(217 91% 60%)`, named `rebeccapurple`, plain `npm run dev`.\n\n## Heading with `#3b82f6` code"
+
+export const ColorCode = meta.story({
+    args: { markdown: COLORS },
+    play: async ({ canvasElement }) => {
+        await expect(canvasElement.querySelectorAll("code.color-code")).toHaveLength(7)
+        await expect(canvasElement.querySelectorAll("code:not(.color-code)")).toHaveLength(1)
+        const code = canvasElement.querySelector("h2 code") as HTMLElement
+        await expect(getComputedStyle(code).fontSize).toBe(getComputedStyle(code.parentElement as HTMLElement).fontSize)
+    },
+})
+
+export const ColorCodeDark = meta.story({ ...ColorCode.input, name: "Color code dark", globals: { theme: "dark" } })
+
+export const ColorCodeMobile = meta.story({
+    ...ColorCode.input,
+    name: "Color code mobile",
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
