@@ -73,8 +73,8 @@ export function useLinkSearchSource(workspace: string): ReferenceSource {
         let supersede: (() => void) | undefined
         return {
             trigger: "[[",
-            label: "Link a page",
-            empty: "No pages found",
+            label: "Link a page or epic",
+            empty: "No pages or epics found",
             allowSpaces: true,
             search: (query) =>
                 new Promise<readonly ReferenceItem[]>((resolve) => {
@@ -89,7 +89,7 @@ export function useLinkSearchSource(workspace: string): ReferenceSource {
                             undefined,
                             getToken,
                         ).then(
-                            (targets) => resolve(targets.filter(({ kind }) => kind === "page").map(toSuggestion)),
+                            (targets) => resolve(targets.map(toSuggestion)),
                             () => resolve([]),
                         )
                     }, SEARCH_DEBOUNCE_MS)

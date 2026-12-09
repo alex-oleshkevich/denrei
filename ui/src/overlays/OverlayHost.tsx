@@ -9,6 +9,7 @@ import {
     useCommandEnv,
     useCommandHotkeys,
 } from "@/commands"
+import { GoToPageHost } from "@/features/pages"
 import { CommandMenu } from "./CommandMenu"
 import { ShortcutSheet } from "./ShortcutSheet"
 
@@ -34,6 +35,7 @@ export function OverlayHost() {
                     runCommand(command, env)
                 }}
             />
+            {env.workspace && <GoToPageHost workspace={env.workspace} />}
             <ShortcutSheet open={active === "shortcuts"} onOpenChange={setOpen("shortcuts")} shortcuts={shortcuts} />
         </>
     )

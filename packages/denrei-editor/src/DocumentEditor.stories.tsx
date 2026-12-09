@@ -341,6 +341,25 @@ export const PageLinkTrigger = meta.story({
     },
 })
 
+export const PageLinkUndo = meta.story({
+    name: "Page link undo",
+    args: { value: "", references: [PAGE_REFERENCE], renderReference: renderByName },
+    play: async ({ args, canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const page = within(document.body)
+        await userEvent.type(editor, "[[[[run the")
+        await page.findByRole("listbox", { name: "Link a page" })
+        await userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(canvas.getByText("Run the release checklist")).toBeVisible())
+
+        await userEvent.keyboard("{Control>}z{/Control}")
+        await waitFor(() => expect(canvas.queryByText("Run the release checklist")).toBeNull())
+
+        await userEvent.tab()
+        await expect(args.onCommit).not.toHaveBeenCalledWith(expect.stringContaining("[[page:"))
+    },
+})
+
 export const PageLinkTriggerDark = meta.story({
     ...PageLinkTrigger.input,
     name: "Page link trigger dark",

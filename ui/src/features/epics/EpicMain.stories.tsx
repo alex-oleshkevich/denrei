@@ -1,6 +1,11 @@
-import { expect, fn } from "storybook/test"
+import { ReferenceChip } from "@denrei/editor"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { HttpResponse, http } from "msw"
+import { expect, fn, waitFor, within } from "storybook/test"
+import { useLinkSearchSource } from "@/features/issues"
+import { queryClient } from "@/lib/query-client"
 import preview from "../../../.storybook/preview"
-import { EpicMain } from "./EpicMain"
+import { EpicMain, type EpicMainProps } from "./EpicMain"
 import { sampleEpic } from "./epics-sample"
 
 const epic = sampleEpic({
@@ -78,6 +83,65 @@ export const EmptyTitleKeepsSaved = meta.story({
         await userEvent.tab()
         await expect(field).toHaveValue("Offline sync")
         await expect(args.onChange).not.toHaveBeenCalled()
+    },
+})
+
+export const EpicChip = meta.story({
+    args: {
+        epic: { ...epic, description: "Follows [[epic:e2]] closely." },
+        renderReference: ({ kind }) => <ReferenceChip label={kind === "epic" ? "Store review" : "Other"} />,
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Store review")).toBeVisible()
+    },
+})
+
+const SUGGESTIONS = [
+    { id: "p1", kind: "page", title: "Launch plan", home: "MOB", state: "live" },
+    { id: "e2", kind: "epic", title: "Launch", home: "MOB", state: "live" },
+]
+
+function LinkSourceMain(args: EpicMainProps) {
+    const source = useLinkSearchSource("acme")
+    return (
+        <QueryClientProvider client={queryClient}>
+            <EpicMain {...args} references={[source]} />
+        </QueryClientProvider>
+    )
+}
+
+export const PicksEpicFromLinkSource = meta.story({
+    render: (args) => <LinkSourceMain {...args} />,
+    args: { epic: { ...epic, description: "" } },
+    beforeEach: ({ msw }) => {
+        msw.use(http.get("/api/workspaces/acme/link-targets/search", () => HttpResponse.json(SUGGESTIONS)))
+    },
+    play: async ({ canvas, args, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const page = within(document.body)
+        await userEvent.type(editor, "[[[[lau")
+        const menu = await page.findByRole("listbox", { name: "Link a page or epic" })
+        await waitFor(() => expect(within(menu).getAllByRole("option")).toHaveLength(2))
+        await userEvent.click(within(menu).getByRole("option", { name: /Launch MOB/ }))
+        await waitFor(() => expect(page.queryByRole("listbox")).toBeNull())
+        await userEvent.tab()
+        await expect(args.onChange).toHaveBeenCalledWith({ description: "[[epic:e2]] " })
+    },
+})
+
+export const UndoRemovesEpicChip = meta.story({
+    ...PicksEpicFromLinkSource.input,
+    play: async ({ canvas, args, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const page = within(document.body)
+        await userEvent.type(editor, "[[[[lau")
+        const menu = await page.findByRole("listbox", { name: "Link a page or epic" })
+        await waitFor(() => expect(within(menu).getAllByRole("option")).toHaveLength(2))
+        await userEvent.click(within(menu).getByRole("option", { name: /Launch MOB/ }))
+        await waitFor(() => expect(page.queryByRole("listbox")).toBeNull())
+        await userEvent.keyboard("{Control>}z{/Control}")
+        await userEvent.tab()
+        await expect(args.onChange).not.toHaveBeenCalledWith({ description: expect.stringContaining("[[epic:") })
     },
 })
 

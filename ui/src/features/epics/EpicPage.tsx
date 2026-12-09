@@ -11,12 +11,21 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { CircleDot, Plus } from "lucide-react"
 import { useState } from "react"
 import { openOverlay, usePageCommandContext } from "@/commands"
-import { EpicStateIcon, ProjectIssues, useProjectEpics, useProjectIssues, useWorkspacePeople } from "@/features/issues"
+import {
+    EpicStateIcon,
+    ProjectIssues,
+    useProjectEpics,
+    useProjectIssues,
+    useReferenceChips,
+    useReferenceSources,
+    useWorkspacePeople,
+} from "@/features/issues"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { formatDate } from "@/lib/dates"
 import { AddIssuesPicker } from "./AddIssuesPicker"
 import { EpicMain } from "./EpicMain"
+import { EpicPages } from "./EpicPages"
 import { EpicProperties } from "./EpicProperties"
 
 export type EpicPageProps = { workspace: string; projectKey: string; epic_id: string }
@@ -57,9 +66,11 @@ type ProjectEpicPageProps = { workspace: string; project: ProjectData; epic_id: 
 function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) {
     const navigate = useNavigate()
     const { epics, isLoading, error, retry, updateEpic, deleteEpic } = useProjectEpics(workspace, project.project_id)
-    const { assignable } = useWorkspacePeople(workspace)
+    const { people, assignable } = useWorkspacePeople(workspace)
     const [isConfirmingDelete, setConfirmingDelete] = useState(false)
-    const { issues, updateIssue } = useProjectIssues(workspace, project.project_id)
+    const { issues, statuses, updateIssue } = useProjectIssues(workspace, project.project_id)
+    const references = useReferenceSources(workspace, project, undefined, issues, statuses, assignable)
+    const { renderReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const epic = epics.find((candidate) => candidate.epic_id === epic_id)
     const preset = epic && { epic_id, project_id: project.project_id, title: epic.title, hue: epic.hue }
     const newIssue = () => openOverlay("createIssue", preset && { epic: preset })
@@ -159,6 +170,8 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                 main={
                     <EpicMain
                         epic={epic}
+                        references={references}
+                        renderReference={renderReference}
                         onChange={(change) =>
                             updateEpic(epic_id, change).catch((failure) => {
                                 reportFailure(failure)
@@ -183,12 +196,15 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                     </EpicMain>
                 }
                 aside={
-                    <EpicProperties
-                        epic={epic}
-                        people={assignable}
-                        assignable={assignable}
-                        onChange={(change) => updateEpic(epic_id, change).catch(reportFailure)}
-                    />
+                    <>
+                        <EpicProperties
+                            epic={epic}
+                            people={assignable}
+                            assignable={assignable}
+                            onChange={(change) => updateEpic(epic_id, change).catch(reportFailure)}
+                        />
+                        <EpicPages workspace={workspace} projectId={project.project_id} epicId={epic_id} />
+                    </>
                 }
             />
             <ConfirmDialog

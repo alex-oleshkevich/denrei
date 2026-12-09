@@ -35,8 +35,24 @@ const epic = sampleEpic({
 })
 const issuesInEpic = (ids: readonly number[]) =>
     sampleIssues.map((issue, index) => ({ ...issue, epic_id: ids.includes(index) ? "e1" : null }))
+const epicPages = [
+    {
+        page_id: "01900000-0000-7000-8000-000000000001",
+        project_id: null,
+        home: "wiki",
+        is_index: false,
+        title: "Release checklist",
+        icon: "📦",
+        version: 1,
+        author_id: sampleUser.user_id,
+        created_at: "2026-12-01T09:00:00Z",
+        updated_at: "2026-12-02T09:00:00Z",
+        deleted_at: null,
+    },
+]
 const mockEpics = (epics = [epic], issues = issuesInEpic([0, 1, 2, 3])) =>
     [
+        http.get(`${EPIC_URL}/pages`, () => HttpResponse.json(epicPages)),
         http.get(EPICS_URL, () => HttpResponse.json(epics)),
         http.get("/api/workspaces/:slug/projects/:projectId/issues", () => HttpResponse.json(issues)),
     ] as const

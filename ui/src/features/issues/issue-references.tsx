@@ -98,7 +98,8 @@ export function useReferenceChips(
         const personById = new Map(people.map((person) => [person.id, person]))
 
         function chip({ kind, id }: Reference, isLinked: boolean) {
-            if (kind === "page") return <PageReferenceChip workspace={workspace} page_id={id} linked={isLinked} />
+            if (kind === "page" || kind === "epic")
+                return <PageReferenceChip workspace={workspace} page_id={id} linked={isLinked} kind={kind} />
 
             const person = kind === "user" ? personById.get(id) : undefined
             if (person)

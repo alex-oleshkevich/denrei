@@ -2,6 +2,7 @@ import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
 import {
     Copy,
+    FileSearch,
     Keyboard,
     Link,
     LogOut,
@@ -77,6 +78,15 @@ export const commands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace/settings/members"),
+    },
+    {
+        id: "go-page",
+        title: "Go to page…",
+        section: "Navigation",
+        icon: FileSearch,
+        scope: "global",
+        when: hasWorkspace,
+        run: () => openOverlay("goToPage"),
     },
     {
         id: "open-command-menu",

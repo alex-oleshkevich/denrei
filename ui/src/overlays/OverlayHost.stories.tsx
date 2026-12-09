@@ -36,6 +36,34 @@ export const CommandMenuFlow = meta.story({
     },
 })
 
+export const GoToPageFlow = meta.story({
+    render: MembersPage,
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/acme/pages/search", () =>
+                HttpResponse.json([
+                    {
+                        page_id: "01900000-0000-7000-8000-000000000001",
+                        home: "wiki",
+                        is_index: false,
+                        title: "Release checklist",
+                        icon: "📦",
+                    },
+                ]),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "go to page")
+        await context.userEvent.keyboard("{Enter}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "rel")
+        await context.userEvent.click(await screen.findByRole("option", { name: /Release checklist/ }))
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    },
+})
+
 export const InviteOnMembersPage = meta.story({
     render: MembersPage,
     play: async (context) => {

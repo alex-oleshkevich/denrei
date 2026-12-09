@@ -7,16 +7,28 @@ export type PageReferenceChipProps = {
     workspace: string
     page_id: string
     linked?: boolean
+    kind?: "page" | "epic"
 }
 
-export function PageReferenceChip({ workspace, page_id, linked }: PageReferenceChipProps) {
+export function PageReferenceChip({ workspace, page_id, linked, kind = "page" }: PageReferenceChipProps) {
     const { target, isLoading } = useLinkTarget(workspace, page_id)
 
     if (isLoading) return <ReferenceChip label="Loading" />
-    if (target?.kind !== "page" || target.state === "trashed") return <ReferenceChip label="Unknown page" missing />
+    if (target?.kind !== kind || target.state === "trashed")
+        return <ReferenceChip label={kind === "epic" ? "Deleted epic" : "Unknown page"} missing />
 
     const chip = <ReferenceChip label={target.title} />
     if (!linked) return chip
+    if (kind === "epic")
+        return (
+            <Link
+                to="/$workspace/projects/$key/epics/$epic_id"
+                params={{ workspace, key: target.home, epic_id: page_id }}
+                className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+                {chip}
+            </Link>
+        )
     return (
         <Link
             {...pageLink(workspace, { page_id, title: target.title, home: target.home, is_index: false })}

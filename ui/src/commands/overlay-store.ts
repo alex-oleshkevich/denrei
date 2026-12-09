@@ -1,7 +1,7 @@
 import type { Hue } from "@denrei/kit/components/app/initial-mark"
 import { useSyncExternalStore } from "react"
 
-export type OverlayName = "command" | "shortcuts" | "createIssue"
+export type OverlayName = "command" | "shortcuts" | "createIssue" | "goToPage"
 export type CreateIssueParent = { issue_id: string; key: string; project_id: string }
 export type CreateIssueEpic = { epic_id: string; project_id: string; title: string; hue: Hue }
 export type CreateIssueDefaults = { statusId?: string; parent?: CreateIssueParent; epic?: CreateIssueEpic }

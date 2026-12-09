@@ -18,6 +18,12 @@ export {
     useWorkspaceLabels,
     type WorkspaceLabel,
 } from "./labels-data"
-export { type LinkedFrom, useLinkedFrom, useLinkSearchSource, useLinkTarget } from "./links-data"
+export {
+    type LinkedFrom,
+    SEARCH_DEBOUNCE_MS,
+    useLinkedFrom,
+    useLinkSearchSource,
+    useLinkTarget,
+} from "./links-data"
 export { ProjectIssues } from "./ProjectIssues"
 export { clearIssueFilters, hasIssueFilters, type IssueViewSearch, parseIssueViewSearch } from "./view-search"

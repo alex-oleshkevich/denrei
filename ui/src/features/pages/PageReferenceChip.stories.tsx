@@ -37,6 +37,28 @@ export const Linked = meta.story({
     },
 })
 
+const epicTarget = { id: "e1", kind: "epic", title: "Offline sync", home: "MOB", state: "live" }
+
+export const LinkedEpic = meta.story({
+    args: { page_id: "e1", kind: "epic", linked: true },
+    beforeEach: ({ msw }) =>
+        msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([epicTarget]))),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("link", { name: "Offline sync" })).toHaveAttribute(
+            "href",
+            "/acme/projects/MOB/epics/e1",
+        )
+    },
+})
+
+export const DeletedEpic = meta.story({
+    args: { page_id: "e1", kind: "epic" },
+    beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([]))),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Deleted epic")).toBeVisible()
+    },
+})
+
 export const Plain = meta.story({
     beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([target]))),
     play: async ({ canvas }) => {
