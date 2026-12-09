@@ -54,6 +54,15 @@ resource "cloudflare_dns_record" "clerk" {
   ttl     = local.automatic
 }
 
+# Google Search Console ownership proof, needed for OAuth brand verification.
+resource "cloudflare_dns_record" "google_site_verification" {
+  zone_id = local.zone_id
+  name    = "denrei.dev"
+  type    = "TXT"
+  content = "\"google-site-verification=hgL1WqnTB4xKEtINwOt8VNgK551_u5hUq06ew29wlsM\""
+  ttl     = local.automatic
+}
+
 # Caddy serves an internal certificate, so Cloudflare must not verify it (Full, not Strict).
 resource "cloudflare_zone_setting" "ssl" {
   zone_id    = local.zone_id
