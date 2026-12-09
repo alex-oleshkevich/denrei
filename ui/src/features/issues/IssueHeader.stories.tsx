@@ -1,4 +1,5 @@
 import { expect, fn, screen, waitFor } from "storybook/test"
+import { PanelFrame } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { IssueHeader } from "./IssueHeader"
 
@@ -17,6 +18,13 @@ const meta = preview.meta({
         onDelete: fn(),
     },
     parameters: { layout: "fullscreen" },
+    decorators: [
+        (Story) => (
+            <PanelFrame>
+                <Story />
+            </PanelFrame>
+        ),
+    ],
 })
 
 export const Default = meta.story({

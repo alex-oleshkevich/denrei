@@ -42,6 +42,27 @@ export const WithMentions = meta.story({
     },
 })
 
+export const WithPages = meta.story({
+    beforeEach({ msw }) {
+        msw.use(
+            http.get(MENTIONED_IN_URL, () =>
+                HttpResponse.json({
+                    pages: [
+                        { page_id: "11111111-1111-4111-8111-111111111111", title: "Roadmap", icon: null, home: "wiki" },
+                    ],
+                    issues: mentions,
+                }),
+            ),
+        )
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("link", { name: "Roadmap" })).toHaveAttribute(
+            "href",
+            "/acme/pages/roadmap-11111111-1111-4111-8111-111111111111",
+        )
+    },
+})
+
 // GIVEN no issue mentions this one
 // THEN nothing renders
 export const Empty = meta.story({

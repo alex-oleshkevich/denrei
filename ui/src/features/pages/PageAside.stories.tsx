@@ -52,3 +52,20 @@ export const AuthorLeft = meta.story({
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
+export const WithLinkedFrom = meta.story({
+    args: {
+        linkedFrom: {
+            pages: [{ page_id: "11111111-1111-4111-8111-111111111111", title: "Roadmap", icon: "🗺️", home: "wiki" }],
+            issues: [{ issue_id: "i1", key: "MOB-1", title: "Checkout fails" }],
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Linked from")).toBeVisible()
+        await expect(canvas.getByRole("link", { name: /Roadmap/ })).toHaveAttribute(
+            "href",
+            "/acme/pages/roadmap-11111111-1111-4111-8111-111111111111",
+        )
+        await expect(canvas.getByRole("link", { name: /MOB-1/ })).toHaveAttribute("href", "/acme/issue/MOB-1")
+    },
+})

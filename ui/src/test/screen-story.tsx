@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory, createRouter, type RouterHistory, RouterProvider } from "@tanstack/react-router"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { expect, fn, waitFor } from "storybook/test"
 import { type AuthAdapter, sessionAdapter } from "@/auth/adapter"
 import { type AppConfig, type CurrentUser, configQuery, meQueryKey } from "@/auth/queries"
+import { PanelLayout } from "@/layouts/PanelLayout"
+import { ShellDrawerProvider } from "@/layouts/shell-drawer"
 import { RouteError, RouteNotFound } from "@/router"
 import { routeTree } from "@/routeTree.gen"
 import { sampleConfigs } from "./sample-data"
@@ -60,11 +62,22 @@ export function AppAt({
     )
 }
 
+export function PanelFrame({ children }: { children: ReactNode }) {
+    return (
+        <ShellDrawerProvider drawer={null}>
+            <main className="flex h-svh flex-col">
+                <PanelLayout>{children}</PanelLayout>
+            </main>
+        </ShellDrawerProvider>
+    )
+}
+
 export async function settled({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> {
     await waitFor(
         () => {
             const main = canvasElement.ownerDocument.querySelector("main")
             expect(main?.childElementCount).toBeGreaterThan(0)
+            if (!main?.classList.contains("bg-settings-panel")) expect(main?.querySelectorAll("header")).toHaveLength(1)
         },
         { timeout: SETTLE_TIMEOUT_MS },
     )

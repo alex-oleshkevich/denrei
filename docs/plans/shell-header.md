@@ -670,6 +670,7 @@ light and dark of each changed story.
       `Issue.page.stories.tsx` (wrappers at `:781`, `:856`)
     - `ui/src/features/epics/EpicPage.tsx`
     - `.apm/skills/list-filters/SKILL.md`, then `just install-skills`
+  - Spec correction: settings screens render `SettingsPage` with no shell header (the `bg-settings-panel` frame), so `settled()` skips the one-header check there.
   - ACs: AC-1, 2, 3, 17.
   - Source: sections 4, 5.1-5.3, 5.8 "States".
   - Depends on: the lead's commit of the working tree (dn-7b7.11 T8, dn-bpa.11 P.10, focus fix).

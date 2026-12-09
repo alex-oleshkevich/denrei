@@ -7,7 +7,6 @@ import { useState } from "react"
 import { EpicsToolbar, ProjectEpics, parseEpicsSearch } from "@/features/epics"
 import { IssueListLoading, useWorkspacePeople } from "@/features/issues"
 import { ProjectHeader, useWorkspaceProjects } from "@/features/projects"
-import { PanelLayout } from "@/layouts/PanelLayout"
 
 export const Route = createFileRoute("/$workspace/projects/$key/epics/")({
     validateSearch: parseEpicsSearch,
@@ -24,35 +23,38 @@ function ProjectEpicsRoute() {
     const project = projects.find((candidate) => candidate.key === key)
     const onSearchChange = (next: typeof search) => navigate({ to: ".", search: next, replace: true })
 
-    if (!isLoading && !project) return <NotFoundState home={<Link to="/" />} />
+    if (!isLoading && !project) {
+        return (
+            <>
+                <ProjectHeader workspace={workspace} projectKey={key} crumbs={[]} />
+                <NotFoundState home={<Link to="/" />} />
+            </>
+        )
+    }
 
     if (!project) {
         return (
-            <PanelLayout
-                header={<ProjectHeader workspace={workspace} projectKey={key} crumbs={[{ label: "Epics" }]} />}
-            >
+            <>
+                <ProjectHeader workspace={workspace} projectKey={key} crumbs={[{ label: "Epics" }]} />
                 <IssueListLoading />
-            </PanelLayout>
+            </>
         )
     }
 
     return (
-        <PanelLayout
-            header={
-                <ProjectHeader
-                    workspace={workspace}
-                    projectKey={key}
-                    crumbs={[{ label: "Epics" }]}
-                    actions={
-                        <Button variant="ghost" onClick={() => setIsCreatingEpic(true)}>
-                            <Plus />
-                            <CollapsibleLabel>New epic</CollapsibleLabel>
-                        </Button>
-                    }
-                />
-            }
-            toolbar={<EpicsToolbar search={search} people={people} onSearchChange={onSearchChange} />}
-        >
+        <>
+            <ProjectHeader
+                workspace={workspace}
+                projectKey={key}
+                crumbs={[{ label: "Epics" }]}
+                actions={
+                    <Button variant="ghost" onClick={() => setIsCreatingEpic(true)}>
+                        <Plus />
+                        <CollapsibleLabel>New epic</CollapsibleLabel>
+                    </Button>
+                }
+                toolbar={<EpicsToolbar search={search} people={people} onSearchChange={onSearchChange} />}
+            />
             <ProjectEpics
                 workspace={workspace}
                 project={project}
@@ -61,6 +63,6 @@ function ProjectEpicsRoute() {
                 isCreating={isCreatingEpic}
                 onCreatingChange={setIsCreatingEpic}
             />
-        </PanelLayout>
+        </>
     )
 }

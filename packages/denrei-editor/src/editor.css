@@ -161,10 +161,6 @@
         @apply pt-1 pl-5;
     }
 }
-[data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child::before {
-    @apply pointer-events-none float-left h-0 text-fg-tertiary;
-    content: attr(data-placeholder);
-}
 [data-slot="rich-editor"] .ProseMirror-selectednode [data-slot="reference-chip"] {
     @apply ring-2 ring-focus;
 }
@@ -174,4 +170,15 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 1lh;
     overflow-clip-margin: --spacing(1);
+}
+[data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child {
+    @apply grid;
+}
+[data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child > *,
+[data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child::before {
+    grid-area: 1 / 1;
+}
+[data-slot="rich-editor"] .ProseMirror p.is-editor-empty:first-child::before {
+    @apply pointer-events-none text-fg-tertiary;
+    content: attr(data-placeholder);
 }

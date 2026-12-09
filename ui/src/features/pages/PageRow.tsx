@@ -2,21 +2,13 @@ import { ListRow } from "@denrei/kit/components/app/list"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { Button } from "@denrei/kit/components/ui/button"
 import { cn } from "@denrei/kit/lib/utils"
-import { FileText } from "lucide-react"
 import { memo, type ReactElement } from "react"
 import { RowTitleLink } from "@/features/issues"
 import { ago, formatDate } from "@/lib/dates"
+import { PageIcon } from "./PageIcon"
 import type { PageSummaryData } from "./pages-data"
 
 export const PAGE_UPDATED_COLUMN = "w-20 shrink-0 text-right"
-
-function PageIcon({ icon }: { icon: string | null }) {
-    return (
-        <span aria-hidden className="grid size-5 shrink-0 place-items-center text-glyph-sm">
-            {icon ?? <FileText className="size-4 text-fg-tertiary" />}
-        </span>
-    )
-}
 
 export type PageRowProps = { page: PageSummaryData; link: ReactElement }
 

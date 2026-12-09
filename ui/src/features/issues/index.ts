@@ -9,6 +9,7 @@ export { IssueToolbar } from "./IssueToolbar"
 export type { ActivityData, CommentData } from "./issue-feed-data"
 export { issueKey } from "./issue-format"
 export { useWorkspacePeople } from "./issue-people"
+export { useReferenceChips, useReferenceSources } from "./issue-references"
 export { type IssueData, type StatusData, useProjectIssues } from "./issues-data"
 export {
     type LabelChange,
@@ -17,5 +18,6 @@ export {
     useWorkspaceLabels,
     type WorkspaceLabel,
 } from "./labels-data"
+export { type LinkedFrom, useLinkedFrom, useLinkSearchSource, useLinkTarget } from "./links-data"
 export { ProjectIssues } from "./ProjectIssues"
 export { clearIssueFilters, hasIssueFilters, type IssueViewSearch, parseIssueViewSearch } from "./view-search"

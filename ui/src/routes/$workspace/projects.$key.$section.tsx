@@ -17,7 +17,6 @@ import {
 } from "@/features/issues"
 import { HomeIndex } from "@/features/pages"
 import { ProjectHeader, projectSections, useWorkspaceProjects } from "@/features/projects"
-import { PanelLayout } from "@/layouts/PanelLayout"
 
 export const Route = createFileRoute("/$workspace/projects/$key/$section")({
     validateSearch: parseIssueViewSearch,
@@ -34,29 +33,33 @@ function ProjectSectionRoute() {
     const project = projects.find((candidate) => candidate.key === key)
     const section = projectSections.find((candidate) => candidate.id === sectionId)
 
-    if (!section || (!isLoading && !project)) return <NotFoundState home={<Link to="/" />} />
+    if (!section || (!isLoading && !project)) {
+        return (
+            <>
+                <ProjectHeader workspace={workspace} projectKey={key} crumbs={[]} />
+                <NotFoundState home={<Link to="/" />} />
+            </>
+        )
+    }
 
     if (section.id === "issues" && project) {
         const onSearchChange = (next: typeof search) => navigate({ search: next, replace: true })
         return (
-            <PanelLayout
-                header={
-                    <ProjectHeader
-                        workspace={workspace}
-                        projectKey={key}
-                        crumbs={[{ label: section.label }]}
-                        actions={
-                            <Button variant="ghost" onClick={() => openOverlay("createIssue")}>
-                                <Plus />
-                                <CollapsibleLabel>New issue</CollapsibleLabel>
-                            </Button>
-                        }
-                    />
-                }
-                toolbar={
-                    <IssueToolbar search={search} onSearchChange={onSearchChange} people={people} labels={labels} />
-                }
-            >
+            <>
+                <ProjectHeader
+                    workspace={workspace}
+                    projectKey={key}
+                    crumbs={[{ label: section.label }]}
+                    actions={
+                        <Button variant="ghost" onClick={() => openOverlay("createIssue")}>
+                            <Plus />
+                            <CollapsibleLabel>New issue</CollapsibleLabel>
+                        </Button>
+                    }
+                    toolbar={
+                        <IssueToolbar search={search} onSearchChange={onSearchChange} people={people} labels={labels} />
+                    }
+                />
                 <ProjectIssues
                     workspace={workspace}
                     project={project}
@@ -76,17 +79,16 @@ function ProjectSectionRoute() {
                         ) : undefined
                     }
                 />
-            </PanelLayout>
+            </>
         )
     }
 
     if (section.id === "pages") return <HomeIndex workspace={workspace} projectKey={key} />
 
     return (
-        <PanelLayout
-            header={<ProjectHeader workspace={workspace} projectKey={key} crumbs={[{ label: section.label }]} />}
-        >
+        <>
+            <ProjectHeader workspace={workspace} projectKey={key} crumbs={[{ label: section.label }]} />
             <IssueListLoading />
-        </PanelLayout>
+        </>
     )
 }

@@ -1,4 +1,4 @@
-import { Breadcrumb, EmptyState, ViewHeader } from "@denrei/kit/components/app/chrome"
+import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
 import { SplitView } from "@denrei/kit/components/app/responsive"
@@ -13,7 +13,7 @@ import { useState } from "react"
 import { openOverlay, usePageCommandContext } from "@/commands"
 import { EpicStateIcon, ProjectIssues, useProjectEpics, useProjectIssues, useWorkspacePeople } from "@/features/issues"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
-import { PanelLayout } from "@/layouts/PanelLayout"
+import { ShellHeader } from "@/layouts/PanelLayout"
 import { formatDate } from "@/lib/dates"
 import { AddIssuesPicker } from "./AddIssuesPicker"
 import { EpicMain } from "./EpicMain"
@@ -32,21 +32,23 @@ export function EpicPage({ workspace, projectKey, epic_id }: EpicPageProps) {
 
 function EpicLoading() {
     return (
-        <PanelLayout header={<ViewHeader title={<Skeleton className="h-4 w-40" />} />}>
+        <>
+            <ShellHeader crumbs={[{ label: <Skeleton className="h-4 w-40" /> }]} />
             <div role="status" aria-label="Loading epic" className="flex flex-col gap-3 px-10 pt-8">
                 <Skeleton className="h-8 w-2/3" />
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-1/2" />
             </div>
-        </PanelLayout>
+        </>
     )
 }
 
 function EpicNotFound({ workspace }: { workspace: string }) {
     return (
-        <PanelLayout header={<ViewHeader title="Epic not found" />}>
+        <>
+            <ShellHeader crumbs={[{ label: "Epic not found" }]} />
             <NotFoundState line="Epic not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
-        </PanelLayout>
+        </>
     )
 }
 
@@ -89,69 +91,60 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
     }
 
     return (
-        <PanelLayout
-            header={
-                <ViewHeader
-                    title={
-                        <Breadcrumb
-                            items={[
+        <>
+            <ShellHeader
+                crumbs={[
+                    {
+                        id: project.key,
+                        label: project.name,
+                        render: (
+                            <Link
+                                to="/$workspace/projects/$key/$section"
+                                params={{ workspace, key: project.key, section: "issues" }}
+                            />
+                        ),
+                    },
+                    {
+                        id: "epics",
+                        label: "Epics",
+                        render: (
+                            <Link
+                                to="/$workspace/projects/$key/$section"
+                                params={{ workspace, key: project.key, section: "epics" }}
+                            />
+                        ),
+                    },
+                    { id: epic_id, label: epic.title },
+                ]}
+                actions={
+                    <>
+                        <AddIssuesPicker
+                            projectKey={project.key}
+                            epic_id={epic_id}
+                            issues={issues}
+                            epics={epics}
+                            align="end"
+                            onChange={(issue_id, next) => updateIssue(issue_id, { epic_id: next }).catch(reportFailure)}
+                        >
+                            <Button variant="outline">Add issues</Button>
+                        </AddIssuesPicker>
+                        <Button onClick={newIssue}>
+                            <Plus /> <span className="@max-sm/panel:sr-only">New issue</span>
+                        </Button>
+                        <RowMenu
+                            label="Epic actions"
+                            getActions={() => [
                                 {
-                                    id: project.key,
-                                    label: project.name,
-                                    render: (
-                                        <Link
-                                            to="/$workspace/projects/$key/$section"
-                                            params={{ workspace, key: project.key, section: "issues" }}
-                                        />
-                                    ),
+                                    id: "delete",
+                                    label: "Delete epic",
+                                    destructive: true,
+                                    onSelect: () => setConfirmingDelete(true),
                                 },
-                                {
-                                    id: "epics",
-                                    label: "Epics",
-                                    render: (
-                                        <Link
-                                            to="/$workspace/projects/$key/$section"
-                                            params={{ workspace, key: project.key, section: "epics" }}
-                                        />
-                                    ),
-                                },
-                                { id: epic_id, label: epic.title },
                             ]}
                         />
-                    }
-                    actions={
-                        <>
-                            <AddIssuesPicker
-                                projectKey={project.key}
-                                epic_id={epic_id}
-                                issues={issues}
-                                epics={epics}
-                                align="end"
-                                onChange={(issue_id, next) =>
-                                    updateIssue(issue_id, { epic_id: next }).catch(reportFailure)
-                                }
-                            >
-                                <Button variant="outline">Add issues</Button>
-                            </AddIssuesPicker>
-                            <Button onClick={newIssue}>
-                                <Plus /> <span className="@max-sm/panel:sr-only">New issue</span>
-                            </Button>
-                            <RowMenu
-                                label="Epic actions"
-                                getActions={() => [
-                                    {
-                                        id: "delete",
-                                        label: "Delete epic",
-                                        destructive: true,
-                                        onSelect: () => setConfirmingDelete(true),
-                                    },
-                                ]}
-                            />
-                        </>
-                    }
-                />
-            }
-        >
+                    </>
+                }
+            />
             <SplitView
                 asideLabel="Properties"
                 asideFirstWhenStacked
@@ -206,6 +199,6 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                 confirmLabel="Delete epic"
                 onConfirm={remove}
             />
-        </PanelLayout>
+        </>
     )
 }

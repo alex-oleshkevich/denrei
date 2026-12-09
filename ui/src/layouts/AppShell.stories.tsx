@@ -1,4 +1,4 @@
-import { EmptyState, Toolbar, ViewHeader } from "@denrei/kit/components/app/chrome"
+import { EmptyState, Toolbar } from "@denrei/kit/components/app/chrome"
 import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { Inbox } from "lucide-react"
 import { expect, waitFor, within } from "storybook/test"
@@ -6,11 +6,12 @@ import { sampleUser } from "@/test/sample-data"
 import { AppAt, settled } from "@/test/screen-story"
 import preview from "../../.storybook/preview"
 import { AppFrame, AppShell } from "./AppShell"
-import { PanelLayout } from "./PanelLayout"
+import { PanelLayout, ShellHeader } from "./PanelLayout"
 import { WorkspaceNav } from "./Sidebar"
 
 const body = (
-    <PanelLayout header={<ViewHeader title="Inbox" />}>
+    <PanelLayout>
+        <ShellHeader crumbs={[{ label: "Inbox" }]} />
         <EmptyState
             icon={<Inbox />}
             title="Nothing here yet"
@@ -43,8 +44,13 @@ export const Dark = meta.story({ globals: { theme: "dark" } })
 export const WithToolbar = meta.story({
     args: {
         children: (
-            <PanelLayout header={<ViewHeader title="Issues" />} toolbar={<Toolbar left="Tabs" right="Filters" />}>
-                {body}
+            <PanelLayout>
+                <ShellHeader crumbs={[{ label: "Issues" }]} toolbar={<Toolbar left="Tabs" right="Filters" />} />
+                <EmptyState
+                    icon={<Inbox />}
+                    title="Nothing here yet"
+                    description="Page content renders inside the inset panel."
+                />
             </PanelLayout>
         ),
     },

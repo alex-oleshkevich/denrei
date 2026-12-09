@@ -10,7 +10,7 @@ export const NotFoundInShell = meta.story({
     render: () => <AppAt to="/acme/missing" user={sampleUser} />,
     play: async (context) => {
         await settled(context)
-        await expect(await context.canvas.findByText("Page not found")).toBeVisible()
+        await expect(await context.canvas.findAllByText("Page not found")).toHaveLength(2)
     },
 })
 

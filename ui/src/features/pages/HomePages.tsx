@@ -6,8 +6,8 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useMemo, useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import { ProjectHeader } from "@/features/projects"
-import { PanelLayout } from "@/layouts/PanelLayout"
 import { PageFilters } from "./PageFilters"
 import { PageList } from "./PageList"
 import { PagesLoading, PagesNotFound } from "./PageStates"
@@ -56,51 +56,49 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
         <Link to="/$workspace/wiki" params={{ workspace }} />
     )
     const newPage = useNewPage(workspace, project_id)
+    usePageCommandContext({ pages: { create: newPage } })
     const report = (failure: unknown) =>
         toast.add({ title: failure instanceof Error ? failure.message : "Could not change the page", type: "error" })
 
     return (
-        <PanelLayout
-            header={
-                <ProjectHeader
-                    workspace={workspace}
-                    projectKey={projectKey}
-                    crumbs={[{ id: "pages", label: "Pages", render: indexLink }, { label: "All pages" }]}
-                    actions={
-                        <Button variant="ghost" onClick={newPage}>
-                            <Plus />
-                            <CollapsibleLabel>New page</CollapsibleLabel>
-                        </Button>
-                    }
-                />
-            }
-            toolbar={
-                <Toolbar
-                    left={
-                        <ResponsiveTabs
-                            items={PAGE_TAB_ITEMS}
-                            value={search.author ?? "all"}
-                            onChange={(author) =>
-                                onSearchChange({ ...search, author: author === "me" ? "me" : undefined })
-                            }
-                            aria-label="Page views"
-                        />
-                    }
-                    right={
-                        <>
-                            <SearchField
-                                label="Search pages"
-                                placeholder="Search pages"
-                                value={query}
-                                onValueChange={setQuery}
-                                className="w-48"
+        <>
+            <ProjectHeader
+                workspace={workspace}
+                projectKey={projectKey}
+                crumbs={[{ id: "pages", label: "Pages", render: indexLink }, { label: "All pages" }]}
+                actions={
+                    <Button variant="ghost" onClick={newPage}>
+                        <Plus />
+                        <CollapsibleLabel>New page</CollapsibleLabel>
+                    </Button>
+                }
+                toolbar={
+                    <Toolbar
+                        left={
+                            <ResponsiveTabs
+                                items={PAGE_TAB_ITEMS}
+                                value={search.author ?? "all"}
+                                onChange={(author) =>
+                                    onSearchChange({ ...search, author: author === "me" ? "me" : undefined })
+                                }
+                                aria-label="Page views"
                             />
-                            <PageFilters search={search} onSearchChange={onSearchChange} />
-                        </>
-                    }
-                />
-            }
-        >
+                        }
+                        right={
+                            <>
+                                <SearchField
+                                    label="Search pages"
+                                    placeholder="Search pages"
+                                    value={query}
+                                    onValueChange={setQuery}
+                                    className="w-48"
+                                />
+                                <PageFilters search={search} onSearchChange={onSearchChange} />
+                            </>
+                        }
+                    />
+                }
+            />
             <PageList
                 pages={pages}
                 isLoading={isLoading}
@@ -116,6 +114,6 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 onRestore={(page_id) => restorePage(page_id).catch(report)}
                 onDeleteForever={(page_id) => deleteForever(page_id).catch(report)}
             />
-        </PanelLayout>
+        </>
     )
 }

@@ -2,6 +2,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { Plus } from "lucide-react"
 import { delay, HttpResponse, http } from "msw"
 import { expect } from "storybook/test"
+import { PanelFrame } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { ProjectHeader } from "./ProjectHeader"
 
@@ -17,6 +18,13 @@ const meta = preview.meta({
     title: "Blocks/Projects/ProjectHeader",
     args: { workspace: "acme", projectKey: "MOB", crumbs: [{ label: "Issues" }], actions: newAction },
     parameters: { bare: true },
+    decorators: [
+        (Story) => (
+            <PanelFrame>
+                <Story />
+            </PanelFrame>
+        ),
+    ],
 })
 
 export const Project = meta.story({

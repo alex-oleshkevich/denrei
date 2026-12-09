@@ -57,6 +57,11 @@ export default definePreview({
             http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/references", ({ params }) =>
                 HttpResponse.json({ issue_id: params.issueId, references: [] }),
             ),
+            http.get("/api/workspaces/:slug/pages/:pageId/linked-from", () =>
+                HttpResponse.json({ pages: [], issues: [] }),
+            ),
+            http.get("/api/workspaces/:slug/favorites", () => HttpResponse.json([])),
+            http.get("/api/workspaces/:slug/runners", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/labels", () => HttpResponse.json(sampleLabels)),
             http.get("/api/workspaces/:slug/members", () =>
                 HttpResponse.json({ members: sampleMembers, invitations: [] }),

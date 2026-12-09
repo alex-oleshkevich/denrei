@@ -1,4 +1,3 @@
-import { Breadcrumb, ViewHeader } from "@denrei/kit/components/app/chrome"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { buttonVariants } from "@denrei/kit/components/ui/button"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
@@ -6,6 +5,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { memo, type ReactNode, useMemo } from "react"
+import { ShellHeader } from "@/layouts/PanelLayout"
 import { StatusIcon, type StatusIconData } from "./issue-icons"
 
 export type IssueHeaderProps = {
@@ -82,13 +82,9 @@ export const IssueHeader = memo(function IssueHeader({
     ]
 
     return (
-        <ViewHeader
-            title={
-                <>
-                    <Breadcrumb items={crumbs} />
-                    {onDelete && <RowMenu getActions={getActions} label="Issue actions" />}
-                </>
-            }
+        <ShellHeader
+            crumbs={crumbs}
+            menu={onDelete && <RowMenu getActions={getActions} label="Issue actions" />}
             actions={
                 <>
                     <NeighborLink workspace={workspace} issueKey={previousKey} label="Previous issue">

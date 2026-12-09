@@ -14,7 +14,7 @@ export const PageMenu = memo(function PageMenu({ url, isIndex, onRename, onMoveT
     const getActions = (): RowMenuAction[] => [
         { id: "rename", label: "Rename", movesFocus: true, onSelect: onRename },
         ...(isIndex ? [] : [{ id: "move", label: "Move to…", movesFocus: true, onSelect: onMoveTo }]),
-        { id: "copy", label: "Copy link", onSelect: () => void copyToClipboard(url, "link") },
+        { id: "copy", label: "Copy link", onSelect: () => void copyToClipboard(url, "page link") },
         ...(isIndex
             ? []
             : [

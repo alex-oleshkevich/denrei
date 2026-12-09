@@ -10,9 +10,12 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { TriangleAlert } from "lucide-react"
 import { memo, useEffect, useRef } from "react"
 import type { PageChange, PageConflict, PageDetailData } from "./pages-data"
+import { takeTypedTitle } from "./title-draft"
 
 const MAX_TITLE_LENGTH = 255
+const TITLE_SAVE_DELAY_MS = 600
 const NEW_PAGE_TITLE = "Untitled"
+const BODY_PLACEHOLDER = "Write something. Type / for blocks, [[ or # for objects, @ for people."
 const INDEX_PLACEHOLDER = "Link pages here with [[ …"
 
 export type PageDocumentProps = {
@@ -39,11 +42,27 @@ export const PageDocument = memo(function PageDocument({
     onCopyMine,
 }: PageDocumentProps) {
     const titleField = useRef<HTMLTextAreaElement>(null)
+    const saveTimer = useRef<number>(undefined)
+    const latestOnChange = useRef(onChange)
+    latestOnChange.current = onChange
     useEffect(() => {
-        if (page.discardable) titleField.current?.select()
+        const field = titleField.current
+        if (!field || !page.discardable) return
+        field.select()
+        const typed = takeTypedTitle().slice(0, MAX_TITLE_LENGTH)
+        if (!typed) return
+        field.value = typed
+        field.setSelectionRange(typed.length, typed.length)
+        latestOnChange.current({ title: typed })
     }, [page.discardable])
 
+    useEffect(() => {
+        const field = titleField.current
+        if (field && field !== document.activeElement) field.value = page.title
+    }, [page.title])
+
     const saveTitle = (field: HTMLTextAreaElement) => {
+        window.clearTimeout(saveTimer.current)
         const title = field.value.trim()
         if (!title) field.value = page.title
         else if (title !== page.title) onChange({ title })
@@ -77,7 +96,7 @@ export const PageDocument = memo(function PageDocument({
                 emptyLabel="No emoji found"
             />
             <textarea
-                key={`${page.page_id}:${page.title}`}
+                key={page.page_id}
                 ref={titleField}
                 data-page-title
                 aria-label="Page title"
@@ -87,10 +106,28 @@ export const PageDocument = memo(function PageDocument({
                 maxLength={MAX_TITLE_LENGTH}
                 readOnly={page.deleted_at !== null}
                 onFocus={(event) => event.currentTarget.value === NEW_PAGE_TITLE && event.currentTarget.select()}
+                onMouseDown={(event) => {
+                    const field = event.currentTarget
+                    if (field.value !== NEW_PAGE_TITLE) return
+                    event.preventDefault()
+                    field.focus()
+                    field.select()
+                }}
+                onInput={(event) => {
+                    const field = event.currentTarget
+                    window.clearTimeout(saveTimer.current)
+                    saveTimer.current = window.setTimeout(
+                        () => field.value.trim() && saveTitle(field),
+                        TITLE_SAVE_DELAY_MS,
+                    )
+                }}
                 onBlur={(event) => saveTitle(event.target)}
                 onKeyDown={(event) => {
                     if (event.nativeEvent.isComposing) return
-                    if (event.key === "Escape") event.currentTarget.value = page.title
+                    if (event.key === "Escape") {
+                        window.clearTimeout(saveTimer.current)
+                        event.currentTarget.value = page.title
+                    }
                     if (event.key !== "Enter" && event.key !== "Escape") return
                     event.preventDefault()
                     event.currentTarget.blur()
@@ -109,7 +146,7 @@ export const PageDocument = memo(function PageDocument({
                     upload={upload}
                     resolveFile={resolveFile}
                     editable={page.deleted_at === null}
-                    placeholder={page.is_index ? INDEX_PLACEHOLDER : undefined}
+                    placeholder={page.is_index ? INDEX_PLACEHOLDER : BODY_PLACEHOLDER}
                     aria-label="Page body"
                 />
             </div>

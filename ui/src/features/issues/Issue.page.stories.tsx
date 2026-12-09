@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { delay, HttpResponse, http, ws } from "msw"
 import { type ReactNode, useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
-import { ShellDrawerProvider } from "@/layouts/shell-drawer"
 import { Route } from "@/routes/$workspace/issue.$key"
 import {
     sampleComments,
@@ -17,7 +16,7 @@ import {
     sampleStatuses,
     sampleUser,
 } from "@/test/sample-data"
-import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { AppAt, PanelFrame, screen as screenParameters, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { IssuePage } from "./IssuePage"
 import type { IssueData } from "./issues-data"
@@ -231,15 +230,8 @@ export const PageLinkInDescription = meta.story({
                     ...sampleIssues.slice(1),
                 ]),
             ),
-            http.get("/api/workspaces/:slug/pages/:pageId", () =>
-                HttpResponse.json({
-                    page_id: PAGE_ID,
-                    title: "Runbook",
-                    body: "",
-                    home: "wiki",
-                    is_index: false,
-                    deleted_at: null,
-                }),
+            http.get("/api/workspaces/:slug/link-targets", () =>
+                HttpResponse.json([{ id: PAGE_ID, kind: "page", title: "Runbook", home: "wiki", state: "live" }]),
             ),
         )
     },
@@ -810,18 +802,16 @@ function KeySwitcher() {
     const [key, setKey] = useState("MOB-999")
     return (
         <WithQueryClient>
-            <ShellDrawerProvider drawer={null}>
-                <button type="button" onClick={() => setKey("MOB-500")}>
-                    Go to MOB-500
-                </button>
-                <div className="flex h-svh">
-                    <IssuePage
-                        workspace="issue-switch"
-                        issueKey={key}
-                        viewer={{ user_id: sampleUser.user_id, role: "owner" }}
-                    />
-                </div>
-            </ShellDrawerProvider>
+            <button type="button" onClick={() => setKey("MOB-500")}>
+                Go to MOB-500
+            </button>
+            <PanelFrame>
+                <IssuePage
+                    workspace="issue-switch"
+                    issueKey={key}
+                    viewer={{ user_id: sampleUser.user_id, role: "owner" }}
+                />
+            </PanelFrame>
         </WithQueryClient>
     )
 }
@@ -885,15 +875,13 @@ export const Dark = meta.story({ render: issueAt("issue-dark", "MOB-12"), global
 export const WithoutTheShell = meta.story({
     render: () => (
         <WithQueryClient>
-            <ShellDrawerProvider drawer={null}>
-                <div className="flex h-svh">
-                    <IssuePage
-                        workspace="issue-bare"
-                        issueKey="MOB-12"
-                        viewer={{ user_id: sampleUser.user_id, role: "owner" }}
-                    />
-                </div>
-            </ShellDrawerProvider>
+            <PanelFrame>
+                <IssuePage
+                    workspace="issue-bare"
+                    issueKey="MOB-12"
+                    viewer={{ user_id: sampleUser.user_id, role: "owner" }}
+                />
+            </PanelFrame>
         </WithQueryClient>
     ),
     play: async ({ canvas }) => {

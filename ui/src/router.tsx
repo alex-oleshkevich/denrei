@@ -1,6 +1,7 @@
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { createRouter, type ErrorComponentProps, Link, useMatch, useParams, useRouter } from "@tanstack/react-router"
 import { sessionAdapter } from "@/auth/adapter"
+import { ShellHeader } from "@/layouts/PanelLayout"
 import { queryClient } from "@/lib/query-client"
 import { routeTree } from "./routeTree.gen"
 
@@ -18,7 +19,12 @@ function useInboxLink() {
 export function RouteNotFound() {
     const inShell = useMatch({ strict: false, select: ({ routeId }) => isInShell(routeId) })
     const home = useInboxLink()
-    return <NotFoundState fullScreen={!inShell} home={home} />
+    return (
+        <>
+            {inShell && <ShellHeader crumbs={[{ label: "Page not found" }]} />}
+            <NotFoundState fullScreen={!inShell} home={home} />
+        </>
+    )
 }
 
 export function RouteError({ error, reset }: ErrorComponentProps) {
@@ -31,12 +37,15 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
         void router.invalidate()
     }
     return (
-        <ErrorState
-            fullScreen={!inShell}
-            message={error instanceof Error ? error.message || error.name : String(error)}
-            onReload={reload}
-            home={home}
-        />
+        <>
+            {inShell && <ShellHeader crumbs={[{ label: "Something went wrong" }]} />}
+            <ErrorState
+                fullScreen={!inShell}
+                message={error instanceof Error ? error.message || error.name : String(error)}
+                onReload={reload}
+                home={home}
+            />
+        </>
     )
 }
 

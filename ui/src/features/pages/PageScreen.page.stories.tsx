@@ -15,6 +15,7 @@ const ERROR_WAIT_MS = 15000
 const onPatch = fn()
 const onDiscard = fn()
 const onCreate = fn()
+const onFavorite = fn()
 const onNavigateCheck = fn()
 const history: { current?: RouterHistory } = {}
 
@@ -67,8 +68,9 @@ export const LinkedPageChip = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) =>
         msw.use(
-            http.get("/api/workspaces/acme/pages/:pageId", ({ params }) =>
-                HttpResponse.json(params.pageId === LINKED_ID ? linked : linksToRunbook),
+            http.get("/api/workspaces/acme/pages/:pageId", () => HttpResponse.json(linksToRunbook)),
+            http.get("/api/workspaces/acme/link-targets", () =>
+                HttpResponse.json([{ id: LINKED_ID, kind: "page", title: linked.title, home: "wiki", state: "live" }]),
             ),
         ),
     play: async (context) => {
@@ -82,11 +84,8 @@ export const MissingLinkedPageChip = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) =>
         msw.use(
-            http.get("/api/workspaces/acme/pages/:pageId", ({ params }) =>
-                params.pageId === LINKED_ID
-                    ? HttpResponse.json({ message: "Not found" }, { status: 404 })
-                    : HttpResponse.json(linksToRunbook),
-            ),
+            http.get("/api/workspaces/acme/pages/:pageId", () => HttpResponse.json(linksToRunbook)),
+            http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([])),
         ),
     play: async (context) => {
         await settled(context)
@@ -241,5 +240,40 @@ export const CopyLinkFromTheCommandMenu = meta.story({
         await waitFor(() =>
             expect(writeText).toHaveBeenCalledWith(`${location.origin}/acme/pages/release-checklist-${page.page_id}`),
         )
+    },
+})
+
+export const StarMarksFavorite = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        onFavorite.mockClear()
+        msw.use(
+            getPage(),
+            http.put("/api/workspaces/acme/pages/:pageId/favorite", () => {
+                onFavorite()
+                return new HttpResponse(null, { status: 204 })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add to favorites" }))
+        await waitFor(() => expect(onFavorite).toHaveBeenCalledTimes(1))
+    },
+})
+
+export const CopyLinkToastSaysPageLink = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    play: async (context) => {
+        Object.defineProperty(navigator, "clipboard", {
+            value: { writeText: () => Promise.resolve() },
+            configurable: true,
+        })
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await within(document.body).findByText("Copy page link"))
+        await expect(await within(document.body).findByText("Copied page link")).toBeVisible()
     },
 })

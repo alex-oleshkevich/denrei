@@ -1,16 +1,34 @@
 import { ReferenceChip, type ReferenceSource } from "@denrei/editor"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
+import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
 import { expect, fn, screen, waitFor, type within } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { PageDocument } from "./PageDocument"
 import { LONG_PAGE_TITLE, samplePageDetail } from "./pages-sample"
+import { captureTitleKeys } from "./title-draft"
 
 const pageSource: ReferenceSource = {
     trigger: "[[",
     label: "Pages",
     empty: "No pages found",
     allowSpaces: true,
-    search: () => [],
+    search: (query) =>
+        [{ kind: "page", id: "p2", label: "Runbook", hint: "wiki" }].filter((item) =>
+            item.label.toLowerCase().includes(query.toLowerCase()),
+        ),
+}
+
+const mentionSource: ReferenceSource = {
+    trigger: "@",
+    label: "Mention someone",
+    empty: "No matching people",
+    search: () => [{ kind: "user", id: "u1", label: "Ana Kim" }],
+}
+
+const issueSource: ReferenceSource = {
+    trigger: "#",
+    label: "Reference an issue",
+    empty: "No matching issues",
+    search: () => [{ kind: "issue", id: "i1", label: "Checkout fails", hint: "MOB-3" }],
 }
 
 const meta = preview.meta({
@@ -18,7 +36,7 @@ const meta = preview.meta({
     component: PageDocument,
     args: {
         page: samplePageDetail(),
-        references: [pageSource],
+        references: [mentionSource, issueSource, pageSource],
         renderReference: (reference) => <ReferenceChip label={reference.id} />,
         upload: () => Promise.resolve({ file_id: "f1" }),
         resolveFile: () => Promise.resolve(undefined),
@@ -108,6 +126,66 @@ export const NewPageSelectsTitle = meta.story({
     },
 })
 
+export const ClickingFocusedUntitledKeepsSelection = meta.story({
+    args: { page: samplePageDetail({ title: "Untitled", icon: null, body: "", discardable: true }) },
+    play: async ({ canvas, userEvent }) => {
+        const title = canvas.getByRole("textbox", { name: "Page title" })
+        await waitFor(() => expect(title).toHaveFocus())
+        await userEvent.click(title)
+        await userEvent.keyboard("slowTitle")
+        await expect(title).toHaveValue("slowTitle")
+    },
+})
+
+export const TitleSavesWhileTyping = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        const title = canvas.getByRole("textbox", { name: "Page title" })
+        await userEvent.clear(title)
+        await userEvent.type(title, "Launch plan")
+        await expect(title).toHaveFocus()
+        await waitFor(() => expect(args.onChange).toHaveBeenCalledWith({ title: "Launch plan" }))
+    },
+})
+
+export const KeysTypedBeforeMountFillTitle = meta.story({
+    args: { page: samplePageDetail({ title: "Untitled", icon: null, body: "", discardable: true }) },
+    beforeEach: () => {
+        captureTitleKeys()
+        for (const key of "Plan") window.dispatchEvent(new KeyboardEvent("keydown", { key }))
+    },
+    play: async ({ canvas, args }) => {
+        await expect(canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("Plan")
+        await waitFor(() => expect(args.onChange).toHaveBeenCalledWith({ title: "Plan" }))
+    },
+})
+
+export const EmptyBodyShowsHint = meta.story({
+    args: { page: samplePageDetail({ body: "" }) },
+    play: async ({ canvasElement }) => {
+        await waitFor(() =>
+            expect(canvasElement.querySelector("[data-placeholder]")).toHaveAttribute(
+                "data-placeholder",
+                "Write something. Type / for blocks, [[ or # for objects, @ for people.",
+            ),
+        )
+    },
+})
+
+export const PickersOpenInBody = meta.story({
+    args: { page: samplePageDetail({ body: "" }) },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await body(canvas)
+        await userEvent.click(editor)
+        await userEvent.keyboard("[[[[run")
+        await expect(await screen.findByText("Runbook")).toBeVisible()
+        await userEvent.keyboard("{Escape}")
+        await userEvent.keyboard(" #")
+        await expect(await screen.findByText("Checkout fails")).toBeVisible()
+        await userEvent.keyboard("{Escape} @")
+        await expect(await screen.findByText("Ana Kim")).toBeVisible()
+    },
+})
+
 export const PickIcon = meta.story({
     args: { page: samplePageDetail({ icon: null }) },
     play: async ({ canvas, args, userEvent }) => {
@@ -190,6 +268,23 @@ export const PerfTitleKeystroke = meta.story({
             },
         })
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const PerfPickerOpen = meta.story({
+    tags: ["perf", "!dev"],
+    args: { page: samplePageDetail({ body: "" }) },
+    play: async ({ canvas }) => {
+        const editor = await body(canvas)
+        editor.focus()
+        const p95 = await p95ToFrameReady({
+            prepare: () => {
+                document.execCommand("selectAll")
+                document.execCommand("delete")
+            },
+            run: () => document.execCommand("insertText", false, "[["),
+        })
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 

@@ -5,14 +5,16 @@ import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Link } from "@tanstack/react-router"
 import { CalendarDays, Pencil } from "lucide-react"
 import { memo } from "react"
+import type { LinkedFrom } from "@/features/issues"
 import { ago, formatDate } from "@/lib/dates"
+import { pageLink } from "@/lib/page-path"
 import type { PageDetailData } from "./pages-data"
 
 const staticRow = "hover:bg-transparent hover:text-fg-secondary"
 
-export type PageAsideProps = { page: PageDetailData; author?: PersonOption; workspace: string }
+export type PageAsideProps = { page: PageDetailData; author?: PersonOption; workspace: string; linkedFrom?: LinkedFrom }
 
-export const PageAside = memo(function PageAside({ page, author, workspace }: PageAsideProps) {
+export const PageAside = memo(function PageAside({ page, author, workspace, linkedFrom }: PageAsideProps) {
     return (
         <>
             <PropGroup title="Properties">
@@ -40,6 +42,28 @@ export const PageAside = memo(function PageAside({ page, author, workspace }: Pa
                             }
                         >
                             {epic.title}
+                        </PropRow>
+                    ))}
+                </PropGroup>
+            )}
+            {linkedFrom && (linkedFrom.pages.length > 0 || linkedFrom.issues.length > 0) && (
+                <PropGroup title="Linked from">
+                    {linkedFrom.pages.map((linked) => (
+                        <PropRow
+                            key={linked.page_id}
+                            icon={linked.icon}
+                            render={<Link {...pageLink(workspace, { ...linked, is_index: false })} />}
+                        >
+                            {linked.title}
+                        </PropRow>
+                    ))}
+                    {linkedFrom.issues.map((issue) => (
+                        <PropRow
+                            key={issue.issue_id}
+                            icon={null}
+                            render={<Link to="/$workspace/issue/$key" params={{ workspace, key: issue.key }} />}
+                        >
+                            {issue.key} {issue.title}
                         </PropRow>
                     ))}
                 </PropGroup>

@@ -8,6 +8,7 @@ import type { ProjectData } from "@/features/projects"
 import { issueKey } from "./issue-format"
 import { StatusIcon } from "./issue-icons"
 import type { IssueData, StatusData } from "./issues-data"
+import { useLinkSearchSource } from "./links-data"
 
 const MAX_SUGGESTIONS = 20
 const AVATAR_SIZE = 16
@@ -19,65 +20,75 @@ const statusIcon = (issue: IssueData, statuses: readonly StatusData[]) => (
     <StatusIcon status={statuses.find((status) => status.status_id === issue.status_id)} />
 )
 
-export function useReferenceSources(
+const mentionSource = (assignable: readonly PersonOption[]): ReferenceSource => ({
+    trigger: "@",
+    label: "Mention someone",
+    empty: "No matching people",
+    search: (query) =>
+        assignable
+            .filter((person) => matches(person.name, query))
+            .slice(0, MAX_SUGGESTIONS)
+            .map((person) => ({
+                kind: "user",
+                id: person.id,
+                label: person.name,
+                icon: <Person person={person} size={AVATAR_SIZE} />,
+            })),
+})
+
+const issueSource = (
     project: ProjectData,
+    issue_id: string | undefined,
+    issues: readonly IssueData[],
+    statuses: readonly StatusData[],
+): ReferenceSource => ({
+    trigger: "#",
+    label: "Reference an issue",
+    empty: "No matching issues",
+    search: (query) =>
+        issues
+            .filter(
+                (issue) => issue.issue_id !== issue_id && matches(`${issueKey(project, issue)} ${issue.title}`, query),
+            )
+            .slice(0, MAX_SUGGESTIONS)
+            .map((issue) => ({
+                kind: "issue",
+                id: issue.issue_id,
+                label: issue.title,
+                hint: issueKey(project, issue),
+                icon: statusIcon(issue, statuses),
+            })),
+    autolink: {
+        pattern: ISSUE_KEY,
+        accept: (key) => {
+            const issue = issues.find((candidate) => issueKey(project, candidate) === key)
+            return issue && { kind: "issue", id: issue.issue_id }
+        },
+    },
+})
+
+export function useReferenceSources(
+    workspace: string,
+    project: ProjectData | undefined,
     issue_id: string | undefined,
     issues: readonly IssueData[],
     statuses: readonly StatusData[],
     assignable: readonly PersonOption[],
 ) {
+    const linkSource = useLinkSearchSource(workspace)
     return useMemo<readonly ReferenceSource[]>(
         () => [
-            {
-                trigger: "@",
-                label: "Mention someone",
-                empty: "No matching people",
-                search: (query) =>
-                    assignable
-                        .filter((person) => matches(person.name, query))
-                        .slice(0, MAX_SUGGESTIONS)
-                        .map((person) => ({
-                            kind: "user",
-                            id: person.id,
-                            label: person.name,
-                            icon: <Person person={person} size={AVATAR_SIZE} />,
-                        })),
-            },
-            {
-                trigger: "#",
-                label: "Reference an issue",
-                empty: "No matching issues",
-                search: (query) =>
-                    issues
-                        .filter(
-                            (issue) =>
-                                issue.issue_id !== issue_id &&
-                                matches(`${issueKey(project, issue)} ${issue.title}`, query),
-                        )
-                        .slice(0, MAX_SUGGESTIONS)
-                        .map((issue) => ({
-                            kind: "issue",
-                            id: issue.issue_id,
-                            label: issue.title,
-                            hint: issueKey(project, issue),
-                            icon: statusIcon(issue, statuses),
-                        })),
-                autolink: {
-                    pattern: ISSUE_KEY,
-                    accept: (key) => {
-                        const issue = issues.find((candidate) => issueKey(project, candidate) === key)
-                        return issue && { kind: "issue", id: issue.issue_id }
-                    },
-                },
-            },
+            mentionSource(assignable),
+            ...(project ? [issueSource(project, issue_id, issues, statuses)] : []),
+            linkSource,
         ],
-        [project, issue_id, issues, statuses, assignable],
+        [project, issue_id, issues, statuses, assignable, linkSource],
     )
 }
 
 export function useReferenceChips(
     workspace: string,
-    project: ProjectData,
+    project: ProjectData | undefined,
     issues: readonly IssueData[],
     statuses: readonly StatusData[],
     people: readonly PersonOption[],
@@ -95,7 +106,8 @@ export function useReferenceChips(
 
             // shortcut: only the open project's issues resolve; others show as missing until a workspace-wide lookup exists.
             const issue = kind === "issue" ? issueById.get(id) : undefined
-            if (!issue) return <ReferenceChip label={kind === "user" ? "Unknown person" : "Unknown issue"} missing />
+            if (!issue || !project)
+                return <ReferenceChip label={kind === "user" ? "Unknown person" : "Unknown issue"} missing />
 
             const issueChip = <ReferenceChip label={issue.title} icon={statusIcon(issue, statuses)} />
             if (!isLinked) return issueChip

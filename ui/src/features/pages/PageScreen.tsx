@@ -1,5 +1,4 @@
-import type { Reference, ReferenceSource } from "@denrei/editor"
-import { Breadcrumb, ViewHeader } from "@denrei/kit/components/app/chrome"
+import type { ReferenceSource, RenderReference } from "@denrei/editor"
 import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -10,17 +9,25 @@ import { Link, linkOptions, useLocation, useNavigate, useRouter } from "@tanstac
 import { Plus, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePageCommandContext } from "@/commands"
-import { useWorkspacePeople } from "@/features/issues"
-import { ProjectHeader } from "@/features/projects"
-import { PanelLayout } from "@/layouts/PanelLayout"
+import {
+    type IssueData,
+    type StatusData,
+    useLinkedFrom,
+    useProjectIssues,
+    useReferenceChips,
+    useReferenceSources,
+    useWorkspacePeople,
+} from "@/features/issues"
+import { type ProjectData, ProjectHeader, useWorkspaceProjects } from "@/features/projects"
+import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { pageIdFromRef, pageLink } from "@/lib/page-path"
 import { useFileTransfer } from "@/lib/uploads"
+import { FavoriteButton } from "./FavoriteButton"
 import { MoveToPicker } from "./MoveToPicker"
 import { PageAside } from "./PageAside"
 import { PageDocument } from "./PageDocument"
 import { PageMenu } from "./PageMenu"
-import { PageReferenceChip } from "./PageReferenceChip"
 import { PagesLoading, PagesNotFound } from "./PageStates"
 import {
     type PageChange,
@@ -28,6 +35,7 @@ import {
     type PageDetailData,
     pageConflict,
     pageQueryKey,
+    useFavoritePages,
     useIndexPage,
     usePage,
     usePageActions,
@@ -37,7 +45,8 @@ import { useNewPage } from "./use-new-page"
 
 const NEW_PAGE_TITLE = "Untitled"
 const WIKI_HOME = "wiki"
-const NO_REFERENCES: readonly ReferenceSource[] = []
+const NO_ISSUES: readonly IssueData[] = []
+const NO_STATUSES: readonly StatusData[] = []
 
 const failureTitle = (failure: unknown, fallback: string) => (failure instanceof Error ? failure.message : fallback)
 const reportFailure = (fallback: string) => (failure: unknown) =>
@@ -52,6 +61,19 @@ const renameTitle = () => {
     title?.select()
 }
 
+function PageError({ workspace, error }: { workspace: string; error: Error }) {
+    return (
+        <>
+            <ShellHeader crumbs={[{ label: "Pages" }]} />
+            <ErrorState
+                message={error.message}
+                onReload={() => location.reload()}
+                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+            />
+        </>
+    )
+}
+
 export type PageScreenProps = { workspace: string; pageRef: string }
 
 export function PageScreen({ workspace, pageRef }: PageScreenProps) {
@@ -64,15 +86,7 @@ function PageById({ workspace, page_id }: { workspace: string; page_id: string }
     const { page, error } = usePage(workspace, page_id)
     if (page) return <PageView workspace={workspace} page={page} />
     if (error instanceof ApiError && error.status === 404) return <PagesNotFound workspace={workspace} />
-    if (error) {
-        return (
-            <ErrorState
-                message={error.message}
-                onReload={() => location.reload()}
-                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
-            />
-        )
-    }
+    if (error) return <PageError workspace={workspace} error={error} />
     return <PagesLoading />
 }
 
@@ -88,21 +102,58 @@ export function HomeIndex({ workspace, projectKey }: HomeIndexProps) {
 function IndexById({ workspace, project_id }: { workspace: string; project_id: string | null }) {
     const { page, error } = useIndexPage(workspace, project_id)
     if (page) return <PageView workspace={workspace} page={page} />
-    if (error) {
-        return (
-            <ErrorState
-                message={error.message}
-                onReload={() => location.reload()}
-                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
-            />
-        )
-    }
+    if (error) return <PageError workspace={workspace} error={error} />
     return <PagesLoading />
 }
 
 type PageViewProps = { workspace: string; page: PageDetailData }
 
 function PageView({ workspace, page }: PageViewProps) {
+    return page.project_id ? (
+        <ProjectPageView workspace={workspace} page={page} project_id={page.project_id} />
+    ) : (
+        <ReferencedPageView workspace={workspace} page={page} />
+    )
+}
+
+function ProjectPageView({ workspace, page, project_id }: PageViewProps & { project_id: string }) {
+    const { projects } = useWorkspaceProjects(workspace)
+    const { issues, statuses } = useProjectIssues(workspace, project_id)
+    const project = projects.find((candidate) => candidate.project_id === project_id)
+    return (
+        <ReferencedPageView workspace={workspace} page={page} project={project} issues={issues} statuses={statuses} />
+    )
+}
+
+type ReferencedPageViewProps = PageViewProps & {
+    project?: ProjectData
+    issues?: readonly IssueData[]
+    statuses?: readonly StatusData[]
+}
+
+function ReferencedPageView({
+    workspace,
+    page,
+    project,
+    issues = NO_ISSUES,
+    statuses = NO_STATUSES,
+}: ReferencedPageViewProps) {
+    const { people, assignable } = useWorkspacePeople(workspace)
+    const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
+    const references = useReferenceSources(workspace, project, undefined, issues, statuses, assignable)
+    return (
+        <PageViewBody
+            workspace={workspace}
+            page={page}
+            references={references}
+            renderReference={renderLinkedReference}
+        />
+    )
+}
+
+type PageViewBodyProps = PageViewProps & { references: readonly ReferenceSource[]; renderReference: RenderReference }
+
+function PageViewBody({ workspace, page, references, renderReference }: PageViewBodyProps) {
     const router = useRouter()
     const navigate = useNavigate()
     const pathname = useLocation({ select: (location) => location.pathname })
@@ -119,12 +170,6 @@ function PageView({ workspace, page }: PageViewProps) {
     const latest = useRef(page)
     latest.current = page
     const discardTimer = useRef<number>(undefined)
-
-    const renderReference = useCallback(
-        ({ kind, id }: Reference) =>
-            kind === "page" ? <PageReferenceChip workspace={workspace} page_id={id} linked /> : undefined,
-        [workspace],
-    )
 
     const link = pageLink(workspace, page)
     const homeLink = pageLink(workspace, { ...page, is_index: true })
@@ -193,8 +238,10 @@ function PageView({ workspace, page }: PageViewProps) {
     const url = new URL(router.buildLocation(link).href, location.origin).href
     usePageCommandContext({
         pages: { create: newPage },
-        page: { rename: renameTitle, copyLink: () => void copyToClipboard(url, "link") },
+        page: { rename: renameTitle, copyLink: () => void copyToClipboard(url, "page link") },
     })
+    const isFavorite = useFavoritePages(workspace).some((favorite) => favorite.page_id === page_id)
+    const linkedFrom = useLinkedFrom(workspace, `pages/${page_id}/linked-from`, `linked-from:${page_id}`)
     const author = useMemo(() => people.find((person) => person.id === page.author_id), [people, page.author_id])
 
     const header = page.is_index ? (
@@ -215,15 +262,19 @@ function PageView({ workspace, page }: PageViewProps) {
             }
         />
     ) : (
-        <ViewHeader
-            title={
-                <Breadcrumb
-                    items={[
-                        { id: page.home, label: homeLabel, render: <Link {...homeLink} /> },
-                        { id: page_id, label: page.title || NEW_PAGE_TITLE },
-                    ]}
+        <ShellHeader
+            menu={
+                <FavoriteButton
+                    isFavorite={isFavorite}
+                    onToggle={() =>
+                        actions.setFavorite(page_id, !isFavorite).catch(reportFailure("Could not change the favorite"))
+                    }
                 />
             }
+            crumbs={[
+                { id: page.home, label: homeLabel, render: <Link {...homeLink} /> },
+                { id: page_id, label: page.title || NEW_PAGE_TITLE },
+            ]}
             actions={
                 isTrashed ? undefined : (
                     <>
@@ -260,7 +311,8 @@ function PageView({ workspace, page }: PageViewProps) {
     )
 
     return (
-        <PanelLayout header={header}>
+        <>
+            {header}
             <SplitView
                 asideLabel="Properties"
                 asideFirstWhenStacked
@@ -285,7 +337,7 @@ function PageView({ workspace, page }: PageViewProps) {
                         <PageDocument
                             key={reloads}
                             page={page}
-                            references={NO_REFERENCES}
+                            references={references}
                             renderReference={renderReference}
                             upload={upload}
                             resolveFile={resolveFile}
@@ -296,8 +348,8 @@ function PageView({ workspace, page }: PageViewProps) {
                         />
                     </>
                 }
-                aside={<PageAside page={page} author={author} workspace={workspace} />}
+                aside={<PageAside page={page} author={author} workspace={workspace} linkedFrom={linkedFrom} />}
             />
-        </PanelLayout>
+        </>
     )
 }

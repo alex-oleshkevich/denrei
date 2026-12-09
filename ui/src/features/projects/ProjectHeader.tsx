@@ -1,22 +1,18 @@
-import { Breadcrumb, type BreadcrumbItem, ViewHeader } from "@denrei/kit/components/app/chrome"
+import type { BreadcrumbItem } from "@denrei/kit/components/app/chrome"
 import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Link } from "@tanstack/react-router"
 import { BookOpen } from "lucide-react"
-import { memo, type ReactNode } from "react"
+import { memo } from "react"
+import { ShellHeader, type ShellHeaderProps } from "@/layouts/PanelLayout"
 import { useWorkspaceProjects } from "./projects-data"
 
-export type ProjectHeaderProps = {
-    workspace: string
-    projectKey?: string
-    crumbs: readonly BreadcrumbItem[]
-    actions?: ReactNode
-}
+export type ProjectHeaderProps = ShellHeaderProps & { workspace: string; projectKey?: string }
 
 export const ProjectHeader = memo(function ProjectHeader({
     workspace,
     projectKey,
     crumbs,
-    actions,
+    ...header
 }: ProjectHeaderProps) {
     const { projects } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === projectKey)
@@ -39,5 +35,5 @@ export const ProjectHeader = memo(function ProjectHeader({
               render: <Link to="/$workspace/wiki" params={{ workspace }} />,
           }
 
-    return <ViewHeader title={<Breadcrumb items={[root, ...crumbs]} />} actions={actions} />
+    return <ShellHeader {...header} crumbs={[root, ...crumbs]} />
 })

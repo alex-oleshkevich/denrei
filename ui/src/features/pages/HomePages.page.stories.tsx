@@ -12,6 +12,7 @@ import { manyPages, samplePage, samplePageDetail, samplePages, sampleTrashedPage
 
 const ERROR_WAIT_MS = 15000
 const onRestore = fn()
+const onCreate = fn()
 const OTHER_AUTHOR_ID = "01900000-0000-7000-8000-0000000000a9"
 const history: { current?: RouterHistory } = {}
 
@@ -125,5 +126,24 @@ export const UnknownProject = meta.story({
     play: async (context) => {
         await settled(context)
         await expect((await context.canvas.findAllByText("Page not found"))[0]).toBeVisible()
+    },
+})
+
+export const NCreatesAPage = meta.story({
+    render: allAt(),
+    beforeEach: ({ msw }) => {
+        onCreate.mockClear()
+        msw.use(
+            http.post("/api/workspaces/acme/pages", () => {
+                onCreate()
+                return HttpResponse.json(samplePageDetail())
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("link", { name: /Release checklist/ })
+        await context.userEvent.keyboard("n")
+        await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1))
     },
 })

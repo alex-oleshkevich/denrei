@@ -1,5 +1,5 @@
 import { expect } from "storybook/test"
-import { ShellDrawerProvider } from "@/layouts/shell-drawer"
+import { PanelFrame } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { PagesLoading, PagesNotFound } from "./PageStates"
 
@@ -8,11 +8,9 @@ const meta = preview.meta({
     parameters: { layout: "fullscreen" },
     decorators: [
         (Story) => (
-            <ShellDrawerProvider drawer={null}>
-                <div className="flex h-96 flex-col">
-                    <Story />
-                </div>
-            </ShellDrawerProvider>
+            <PanelFrame>
+                <Story />
+            </PanelFrame>
         ),
     ],
 })

@@ -4,11 +4,13 @@ import { expect } from "storybook/test"
 import { queryClient } from "@/lib/query-client"
 import preview from "../../../.storybook/preview"
 import { PageReferenceChip } from "./PageReferenceChip"
-import { samplePageDetail } from "./pages-sample"
+import { samplePage, samplePageDetail } from "./pages-sample"
 
 const page = samplePageDetail({ title: "Runbook" })
+const target = { id: page.page_id, kind: "page", title: page.title, home: "wiki", state: "live" }
+const other = samplePage(2, { title: "Handbook" })
+const requests: string[] = []
 const LOADING_MS = 600000
-const ERROR_WAIT_MS = 15000
 
 const meta = preview.meta({
     component: PageReferenceChip,
@@ -26,7 +28,7 @@ const meta = preview.meta({
 
 export const Linked = meta.story({
     args: { linked: true },
-    beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/pages/:pageId", () => HttpResponse.json(page))),
+    beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([target]))),
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("link", { name: "Runbook" })).toHaveAttribute(
             "href",
@@ -36,7 +38,7 @@ export const Linked = meta.story({
 })
 
 export const Plain = meta.story({
-    beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/pages/:pageId", () => HttpResponse.json(page))),
+    beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([target]))),
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Runbook")).toBeVisible()
         await expect(canvas.queryByRole("link")).toBeNull()
@@ -46,9 +48,9 @@ export const Plain = meta.story({
 export const Loading = meta.story({
     beforeEach: ({ msw }) =>
         msw.use(
-            http.get("/api/workspaces/acme/pages/:pageId", async () => {
+            http.get("/api/workspaces/acme/link-targets", async () => {
                 await delay(LOADING_MS)
-                return HttpResponse.json(page)
+                return HttpResponse.json([target])
             }),
         ),
     play: async ({ canvas }) => {
@@ -57,13 +59,41 @@ export const Loading = meta.story({
 })
 
 export const Missing = meta.story({
+    beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([]))),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Unknown page")).toBeVisible()
+    },
+})
+
+export const Trashed = meta.story({
     beforeEach: ({ msw }) =>
         msw.use(
-            http.get("/api/workspaces/acme/pages/:pageId", () =>
-                HttpResponse.json({ message: "Not found" }, { status: 404 }),
-            ),
+            http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([{ ...target, state: "trashed" }])),
         ),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Unknown page", undefined, { timeout: ERROR_WAIT_MS })).toBeVisible()
+        await expect(await canvas.findByText("Unknown page")).toBeVisible()
+    },
+})
+
+export const Batched = meta.story({
+    render: (args) => (
+        <>
+            <PageReferenceChip {...args} />
+            <PageReferenceChip {...args} page_id={other.page_id} />
+        </>
+    ),
+    beforeEach: ({ msw }) => {
+        requests.length = 0
+        msw.use(
+            http.get("/api/workspaces/acme/link-targets", ({ request }) => {
+                requests.push(new URL(request.url).searchParams.get("ids") ?? "")
+                return HttpResponse.json([target, { ...target, id: other.page_id, title: "Handbook" }])
+            }),
+        )
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Runbook")).toBeVisible()
+        await expect(await canvas.findByText("Handbook")).toBeVisible()
+        await expect(requests).toEqual([`${page.page_id},${other.page_id}`])
     },
 })

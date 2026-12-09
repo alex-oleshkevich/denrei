@@ -1,4 +1,4 @@
-import { EmptyState, ViewHeader } from "@denrei/kit/components/app/chrome"
+import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { SplitView } from "@denrei/kit/components/app/responsive"
@@ -11,8 +11,9 @@ import { Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { openOverlay, usePageCommandContext } from "@/commands"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
-import { PanelLayout } from "@/layouts/PanelLayout"
+import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
+import { MANAGER_ROLES } from "@/lib/roles"
 import { useFileTransfer } from "@/lib/uploads"
 import { useProjectEpics } from "./epics-data"
 import { IssueActivity, type IssueActivityProps } from "./IssueActivity"
@@ -38,8 +39,6 @@ import {
 import { useWorkspaceLabels } from "./labels-data"
 import { MentionedIn } from "./MentionedIn"
 import { useIssueReferences } from "./references-data"
-
-const MANAGER_ROLES = ["owner", "admin"]
 
 export type IssuePageViewer = { user_id: string; role: string }
 
@@ -73,21 +72,23 @@ export function IssuePage({ workspace, issueKey, viewer }: IssuePageProps) {
 
 function IssueLoading() {
     return (
-        <PanelLayout header={<ViewHeader title={<Skeleton className="h-4 w-40" />} />}>
+        <>
+            <ShellHeader crumbs={[{ label: <Skeleton className="h-4 w-40" /> }]} />
             <div role="status" aria-label="Loading issue" className="flex flex-col gap-3 px-10 pt-8">
                 <Skeleton className="h-8 w-2/3" />
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-1/2" />
             </div>
-        </PanelLayout>
+        </>
     )
 }
 
 function IssueNotFound({ workspace }: { workspace: string }) {
     return (
-        <PanelLayout header={<ViewHeader title="Issue not found" />}>
+        <>
+            <ShellHeader crumbs={[{ label: "Issue not found" }]} />
             <NotFoundState line="Issue not found" home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
-        </PanelLayout>
+        </>
     )
 }
 
@@ -102,7 +103,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const { upload, resolveFile } = useFileTransfer(workspace)
     const issue = allIssues.find((candidate) => candidate.number === number)
     const { renderReference } = useReferenceChips(workspace, project, issues, statuses, people)
-    const references = useReferenceSources(project, issue?.issue_id, issues, statuses, assignable)
+    const references = useReferenceSources(workspace, project, issue?.issue_id, issues, statuses, assignable)
     const ordered = useMemo(() => listOrder(issues, statuses), [issues, statuses])
     const subIssues = useMemo(
         () => ordered.filter((candidate) => candidate.parent_id === issue?.issue_id),
@@ -261,7 +262,8 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
 
     if (issue.deleted_at) {
         return (
-            <PanelLayout header={header}>
+            <>
+                {header}
                 <EmptyState
                     icon={<Trash2 />}
                     title={`${key} is deleted`}
@@ -282,12 +284,13 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         </div>
                     }
                 />
-            </PanelLayout>
+            </>
         )
     }
 
     return (
-        <PanelLayout header={header}>
+        <>
+            {header}
             <SplitView
                 asideLabel="Properties"
                 asideFirstWhenStacked
@@ -350,7 +353,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     </IssueProperties>
                 }
             />
-        </PanelLayout>
+        </>
     )
 }
 

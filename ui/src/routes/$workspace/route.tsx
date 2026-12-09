@@ -7,6 +7,7 @@ import { CreateIssueHost } from "@/features/issues"
 import { FavoritePages, useFavoritePages } from "@/features/pages"
 import { CreateProjectDialog, ProjectNavLink, SidebarProjects, useWorkspaceProjects } from "@/features/projects"
 import { AppShell } from "@/layouts/AppShell"
+import { PanelLayout } from "@/layouts/PanelLayout"
 import { SettingsNav } from "@/layouts/SettingsLayout"
 import { WorkspaceNav } from "@/layouts/Sidebar"
 
@@ -85,7 +86,13 @@ function WorkspaceShell() {
                     : () => signOut.mutate(undefined, { onSuccess: () => router.navigate({ to: "/" }) })
             }
         >
-            <Outlet />
+            {isSettings ? (
+                <Outlet />
+            ) : (
+                <PanelLayout>
+                    <Outlet />
+                </PanelLayout>
+            )}
             <CreateIssueHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>
