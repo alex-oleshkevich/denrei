@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 
+use laravel::db::Json;
 use laravel::model::{create, update};
 use laravel::str::{self, Uuid};
 use laravel::time::Timestamp;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use crate::actions::projects::checked_project_ids;
 use crate::models::{Connection, OauthClient, User};
 
 pub const TOKEN_PREFIX: &str = "dr_";
@@ -18,6 +20,7 @@ pub struct ConnectionView {
     name: Option<String>,
     client_name: Option<String>,
     scope: String,
+    project_ids: Option<Vec<Uuid>>,
     expires_at: Option<Timestamp>,
     created_at: Timestamp,
 }
@@ -29,6 +32,7 @@ impl From<&Connection> for ConnectionView {
             name: connection.name.clone(),
             client_name: None,
             scope: connection.scope.clone(),
+            project_ids: connection.project_ids.as_ref().map(|ids| ids.0.clone()),
             expires_at: connection.expires_at,
             created_at: connection.created_at,
         }
@@ -84,6 +88,7 @@ pub async fn create_api_key(
     name: &str,
     scope: &str,
     expires_at: Option<Timestamp>,
+    project_ids: Option<Json<Vec<Uuid>>>,
 ) -> laravel::Result<(Connection, String)> {
     let connection_id = str::uuid7();
     let secret = str::random(SECRET_LENGTH);
@@ -93,6 +98,7 @@ pub async fn create_api_key(
         user_id,
         name,
         scope,
+        project_ids,
         secret_hash: hash_secret(&secret),
         expires_at,
     })
@@ -135,6 +141,30 @@ pub async fn visible_connections(workspace_id: Uuid, user: &User) -> laravel::Re
             ..ConnectionView::from(connection)
         })
         .collect())
+}
+
+pub async fn set_connection_projects(
+    workspace_id: Uuid,
+    user: &User,
+    connection_id: Uuid,
+    project_ids: Option<Vec<Uuid>>,
+) -> laravel::Result<ConnectionView> {
+    let connection = Connection::query()
+        .filter(visible_to(workspace_id, user) & Connection::id.eq(connection_id))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let project_ids = checked_project_ids(workspace_id, project_ids).await?;
+    let current = Connection::query().filter(Connection::id.eq(connection.id));
+    update!(current {
+        project_ids: project_ids.clone()
+    })
+    .await?;
+
+    Ok(ConnectionView::from(&Connection {
+        project_ids,
+        ..connection
+    }))
 }
 
 pub async fn revoke_visible(workspace_id: Uuid, user: &User, connection_id: Uuid) -> laravel::Result<()> {

@@ -1,9 +1,14 @@
+use std::convert::Infallible;
+
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::http::{Method, Next, Request, Response, StatusCode, middleware};
 use laravel::prelude::*;
 
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
 use crate::actions::oauth::app_url;
+use crate::actions::projects::ProjectScope;
 use crate::models::{Connection, User, Workspace, WorkspaceMember};
 
 const UNAUTHORIZED_CHALLENGE: &str = r#"Bearer error="invalid_token""#;
@@ -13,6 +18,18 @@ const MCP_PATH: &str = "/mcp";
 pub struct Principal {
     pub user: User,
     pub connection: Connection,
+    pub projects: ProjectScope,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for ProjectScope {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        Ok(parts
+            .extensions
+            .get::<Principal>()
+            .map_or(ProjectScope::All, |principal| principal.projects.clone()))
+    }
 }
 
 impl Principal {
@@ -58,7 +75,13 @@ pub async fn principal(token: &str) -> laravel::Result<Option<Principal>> {
         return Ok(None);
     };
 
-    Ok(Some(Principal { user, connection }))
+    let projects = ProjectScope::of(connection.project_ids.as_ref());
+
+    Ok(Some(Principal {
+        user,
+        connection,
+        projects,
+    }))
 }
 
 fn is_in_scope(path: &str, workspace: &Workspace) -> bool {

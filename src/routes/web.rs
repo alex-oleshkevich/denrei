@@ -191,6 +191,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
             route.middleware(Authenticate::via::<AppGuard>()).group(|route| {
                 route.get("/workspaces/{slug}/connections", connections::index);
                 route.post("/workspaces/{slug}/connections", connections::store);
+                route.patch("/workspaces/{slug}/connections/{connection_id}", connections::update);
                 route.delete("/workspaces/{slug}/connections/{connection_id}", connections::destroy);
                 consent_routes(route);
             });

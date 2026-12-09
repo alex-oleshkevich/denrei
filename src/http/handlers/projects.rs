@@ -7,7 +7,9 @@ use laravel::validation::Sometimes;
 use serde::Deserialize;
 
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::{ProjectView, delete_project, ensure_key_is_free, find_project, list_projects};
+use crate::actions::projects::{
+    ProjectScope, ProjectView, delete_project, ensure_key_is_free, find_project, list_projects,
+};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::http::principal::Principal;
 use crate::models::{Hue, MemberPolicy, Project, Status, StatusCategory, User};
@@ -51,12 +53,13 @@ pub struct ProjectParams {
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
+    scope: ProjectScope,
 ) -> laravel::Result<Json<Vec<ProjectView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let projects = list_projects(workspace.id).await?;
+    let projects = list_projects(workspace.id, &scope).await?;
 
     Ok(Json(projects.iter().map(ProjectView::from).collect()))
 }

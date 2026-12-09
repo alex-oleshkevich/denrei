@@ -1,4 +1,4 @@
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::InvalidInput;
@@ -9,6 +9,8 @@ use crate::actions::files::{drop_orphaned_references, mark_project_files, projec
 use crate::actions::members::lock_workspace;
 use crate::models::{Hue, Project};
 use crate::sync::{Action, Change, record_change};
+
+pub const MAX_CONNECTION_PROJECTS: usize = 100;
 
 // purge_file re-checks deleted_at < cutoff, so the cutoff must sit after the mark.
 const PURGE_AFTER_MARK_SECONDS: i64 = 1;
@@ -40,13 +42,80 @@ pub async fn find_project_by_key(workspace_id: Uuid, key: &str) -> laravel::Resu
     Project::first_where(Project::workspace_id.eq(workspace_id) & Project::key.eq(key.to_uppercase())).await
 }
 
-pub async fn list_projects(workspace_id: Uuid) -> laravel::Result<Vec<Project>> {
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum ProjectScope {
+    #[default]
+    All,
+    Only(Vec<Uuid>),
+}
+
+impl ProjectScope {
+    pub fn of(project_ids: Option<&Json<Vec<Uuid>>>) -> Self {
+        project_ids.map_or(Self::All, |ids| Self::Only(ids.0.clone()))
+    }
+
+    pub fn allows(&self, project_id: Uuid) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(ids) => ids.contains(&project_id),
+        }
+    }
+
+    pub fn allows_home(&self, project_id: Option<Uuid>) -> bool {
+        match project_id {
+            Some(project_id) => self.allows(project_id),
+            None => *self == Self::All,
+        }
+    }
+
+    pub fn project_ids(&self) -> Option<Vec<Uuid>> {
+        match self {
+            Self::All => None,
+            Self::Only(ids) => Some(ids.clone()),
+        }
+    }
+
+    pub fn sql_args(&self) -> (bool, String) {
+        match self {
+            Self::All => (true, String::new()),
+            Self::Only(ids) => (false, ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",")),
+        }
+    }
+}
+
+pub async fn list_projects(workspace_id: Uuid, scope: &ProjectScope) -> laravel::Result<Vec<Project>> {
     Project::query()
         .filter(Project::workspace_id.eq(workspace_id))
+        .filter(scope.project_ids().map(|ids| Project::id.is_in(ids)))
         .order_by(Project::name.asc())
         .order_by(Project::id.asc())
         .get()
         .await
+}
+
+pub async fn checked_project_ids(
+    workspace_id: Uuid,
+    project_ids: Option<Vec<Uuid>>,
+) -> laravel::Result<Option<Json<Vec<Uuid>>>> {
+    let Some(mut ids) = project_ids else {
+        return Ok(None);
+    };
+    let invalid = || InvalidInput::new().with("project_ids", "Choose one or more projects of this workspace.");
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() || ids.len() > MAX_CONNECTION_PROJECTS {
+        return Err(invalid().into());
+    }
+    let found = Project::query()
+        .filter(Project::workspace_id.eq(workspace_id) & Project::id.is_in(ids.clone()))
+        .get()
+        .await?
+        .len();
+    if found != ids.len() {
+        return Err(invalid().into());
+    }
+
+    Ok(Some(Json(ids)))
 }
 
 pub async fn ensure_key_is_free(workspace_id: Uuid, key: &str, except: Option<Uuid>) -> laravel::Result<()> {

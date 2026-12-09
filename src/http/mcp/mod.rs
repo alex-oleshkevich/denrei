@@ -31,7 +31,7 @@ use crate::actions::issues::{PRIORITY_NAMES, find_issue_by_key, project_statuses
 use crate::actions::labels::{ensure_label_cap, usable_labels};
 use crate::actions::links::resolve_page_titles;
 use crate::actions::oauth::app_url;
-use crate::actions::projects::find_project_by_key;
+use crate::actions::projects::{ProjectScope, find_project_by_key};
 use crate::http::middleware::authority;
 use crate::http::principal::Principal;
 use crate::models::{Issue, IssueType, Label, Project, Status};
@@ -121,6 +121,7 @@ fn principal(context: &RequestContext<RoleServer>) -> Result<Principal, ErrorDat
 struct Caller {
     user_id: Uuid,
     workspace_id: Uuid,
+    projects: ProjectScope,
 }
 
 impl<C: AsRequestContext> FromContextPart<C> for Caller {
@@ -130,6 +131,7 @@ impl<C: AsRequestContext> FromContextPart<C> for Caller {
         Ok(Self {
             user_id: principal.user.id,
             workspace_id: principal.connection.workspace_id,
+            projects: principal.projects,
         })
     }
 }

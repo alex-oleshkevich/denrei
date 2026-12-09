@@ -74,7 +74,7 @@ async fn world(app: Application) -> World {
 
 impl World {
     async fn key(&self, scope: &str, kind: TokenKind) -> String {
-        let (connection, token) = create_api_key(self.workspace.id, self.owner_id, "runner", scope, None)
+        let (connection, token) = create_api_key(self.workspace.id, self.owner_id, "runner", scope, None, None)
             .await
             .expect("a key");
 

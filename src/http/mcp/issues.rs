@@ -178,7 +178,7 @@ struct CommentCreateParams {
 impl Denrei {
     #[tool(description = "List the projects.", annotations(read_only_hint = true))]
     async fn project_list(&self, caller: Caller) -> ToolResult {
-        let projects = list_projects(caller.workspace_id).await?;
+        let projects = list_projects(caller.workspace_id, &caller.projects).await?;
 
         reply(json!({ "projects": projects.iter().map(ProjectView::from).collect::<Vec<_>>() }))
     }
@@ -208,7 +208,7 @@ impl Denrei {
         let workspace_id = caller.workspace_id;
         let projects = match &params.project {
             Some(key) => vec![project_named(&caller, key).await?],
-            None => list_projects(workspace_id).await?,
+            None => list_projects(workspace_id, &caller.projects).await?,
         };
         let status_ids = match &params.status {
             Some(name) => {

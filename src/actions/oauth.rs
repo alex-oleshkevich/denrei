@@ -191,7 +191,13 @@ impl AuthorizeParams {
         redirect_url(&self.redirect_uri, &all)
     }
 
-    pub async fn issue_code(&self, workspace_id: Uuid, user_id: Uuid, scope: &str) -> laravel::Result<String> {
+    pub async fn issue_code(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+        scope: &str,
+        project_ids: Option<Json<Vec<Uuid>>>,
+    ) -> laravel::Result<String> {
         let code = str::random(SECRET_LENGTH);
         create!(OauthCode {
             kind: "authorization",
@@ -202,6 +208,7 @@ impl AuthorizeParams {
             scope,
             workspace_id,
             user_id,
+            project_ids,
             status: "approved",
             expires_at: laravel::now().plus(CODE_SECONDS.seconds()).timestamp(),
         })
@@ -282,6 +289,7 @@ async fn issue_connection(code: &OauthCode, workspace_id: Uuid, user_id: Uuid, s
         user_id,
         client_id: &code.client_id,
         scope,
+        project_ids: code.project_ids.clone(),
         secret_hash: hash_secret(&refresh_secret),
         access_token_hash: hash_secret(&access_secret),
         access_expires_at: laravel::now().plus(ACCESS_TOKEN_SECONDS.seconds()).timestamp(),
@@ -356,6 +364,7 @@ pub async fn decide_device(
     workspace_id: Uuid,
     user_id: Uuid,
     scope: &str,
+    project_ids: Option<Json<Vec<Uuid>>>,
     allow: bool,
 ) -> laravel::Result<bool> {
     let pending = OauthCode::query().filter(pending_device(user_code));
@@ -364,6 +373,7 @@ pub async fn decide_device(
         workspace_id,
         user_id,
         scope,
+        project_ids,
     })
     .await?;
 

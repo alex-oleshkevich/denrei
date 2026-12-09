@@ -2,9 +2,13 @@ use laravel::http::Created;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::ToSpan;
+use laravel::validation::{InvalidInput, Sometimes};
 use serde::{Deserialize, Serialize};
 
-use crate::actions::connections::{ConnectionView, create_api_key, revoke_visible, visible_connections};
+use crate::actions::connections::{
+    ConnectionView, create_api_key, revoke_visible, set_connection_projects, visible_connections,
+};
+use crate::actions::projects::checked_project_ids;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
 
@@ -17,6 +21,13 @@ pub struct NewApiKey {
     scope: String,
     #[validate(min_value(1), max_value(365))]
     expires_in_days: Option<i64>,
+    project_ids: Option<Vec<Uuid>>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ConnectionChange {
+    project_ids: Sometimes<Option<Vec<Uuid>>>,
 }
 
 #[derive(Serialize)]
@@ -54,12 +65,44 @@ pub async fn store(
         .expires_in_days
         .map(|days| laravel::now().plus(days.days()).timestamp());
 
-    let (connection, token) = create_api_key(workspace.id, user.id, &input.name, &input.scope, expires_at).await?;
+    let project_ids = checked_project_ids(workspace.id, input.project_ids).await?;
+
+    let (connection, token) = create_api_key(
+        workspace.id,
+        user.id,
+        &input.name,
+        &input.scope,
+        expires_at,
+        project_ids,
+    )
+    .await?;
 
     Ok(Created(ApiKeyCreated {
         connection: ConnectionView::from(&connection),
         token,
     }))
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    Params(ConnectionParams {
+        slug: SlugParam(slug),
+        connection_id,
+    }): Params<ConnectionParams>,
+    Valid(input): Valid<ConnectionChange>,
+) -> laravel::Result<Json<ConnectionView>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let project_ids = input
+        .project_ids
+        .present()
+        .ok_or_else(|| InvalidInput::new().with("project_ids", "Send null for all projects, or a list."))?
+        .clone();
+
+    Ok(Json(
+        set_connection_projects(workspace.id, &user, connection_id, project_ids).await?,
+    ))
 }
 
 pub async fn destroy(

@@ -2,6 +2,7 @@ use std::net::IpAddr;
 
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,7 @@ use crate::actions::oauth::{
     exchange_device, find_pending_device, is_registration_valid, is_valid_resource, normalize_user_code, refresh,
     register_client, registered_client, revoke_token, start_device,
 };
+use crate::actions::projects::checked_project_ids;
 use crate::http::handlers::spa;
 use crate::http::handlers::workspaces::active_membership;
 use crate::models::{OauthClient, OauthCode, User};
@@ -61,6 +63,7 @@ pub struct DeviceDecision {
     user_code: String,
     workspace: String,
     scope: String,
+    project_ids: Option<Vec<Uuid>>,
     allow: bool,
 }
 
@@ -75,6 +78,7 @@ pub struct Consent {
     request: AuthorizeParams,
     workspace: String,
     scope: String,
+    project_ids: Option<Vec<Uuid>>,
     allow: bool,
 }
 
@@ -275,12 +279,18 @@ pub async fn device_decision(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
     check_scope(&body.scope, None)?;
+    let project_ids = if body.allow {
+        checked_project_ids(workspace.id, body.project_ids).await?
+    } else {
+        None
+    };
 
     if !decide_device(
         &normalize_user_code(&body.user_code),
         workspace.id,
         user.id,
         &body.scope,
+        project_ids,
         body.allow,
     )
     .await?
@@ -319,7 +329,10 @@ pub async fn consent(
     let redirect_url = if let Some(error) = params.error() {
         params.redirect(&[("error", error)])
     } else if consent.allow {
-        let code = params.issue_code(workspace.id, user.id, &consent.scope).await?;
+        let project_ids = checked_project_ids(workspace.id, consent.project_ids).await?;
+        let code = params
+            .issue_code(workspace.id, user.id, &consent.scope, project_ids)
+            .await?;
         params.redirect(&[("code", &code)])
     } else {
         params.redirect(&[("error", "access_denied")])

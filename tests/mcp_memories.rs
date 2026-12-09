@@ -287,7 +287,7 @@ async fn an_agent_works_as_itself(app: Application) {
     .await
     .expect("an agent");
     join(&workspace, &agent, "member").await;
-    let (_, token) = create_api_key(workspace.id, agent.id, "runner", "write", None)
+    let (_, token) = create_api_key(workspace.id, agent.id, "runner", "write", None, None)
         .await
         .expect("a key");
 
