@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { type ConsentDecision, ConsentScreen, DeviceCodeScreen, DeviceDoneScreen } from "@/features/auth"
+import { useWorkspaceProjects } from "@/features/projects"
 import { api } from "@/lib/api"
 
 type DeviceRequest = { name: string; created_at: string }
@@ -13,7 +14,6 @@ type Step =
     | { name: "done"; allowed: boolean }
 
 const MINUTE_MS = 60_000
-
 function requestedAgo(createdAt: string): string {
     const minutes = Math.floor((Date.now() - Date.parse(createdAt)) / MINUTE_MS)
     return `Requested ${new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(-minutes, "minute")}`
@@ -33,6 +33,7 @@ function DeviceRoute() {
     const { getToken } = useAuthAdapter()
     const [step, setStep] = useState<Step>({ name: "code" })
     const [workspace, setWorkspace] = useState(user.workspaces[0]?.slug ?? "")
+    const projects = useWorkspaceProjects(workspace)
 
     if (step.name === "done") return <DeviceDoneScreen allowed={step.allowed} />
 
@@ -56,6 +57,9 @@ function DeviceRoute() {
                 workspaces={user.workspaces}
                 workspace={workspace}
                 onWorkspaceChange={setWorkspace}
+                projects={projects.projects}
+                isLoadingProjects={projects.isLoading}
+                isProjectsError={Boolean(projects.error)}
                 onDecide={decide}
             />
         )

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { type ConsentDecision, ConsentInvalidScreen, ConsentLoadingScreen, ConsentScreen } from "@/features/auth"
+import { useWorkspaceProjects } from "@/features/projects"
 import { api } from "@/lib/api"
 
 const REQUEST_FIELDS = [
@@ -37,6 +38,7 @@ function AuthorizeRoute() {
     const { user } = Route.useRouteContext()
     const { getToken } = useAuthAdapter()
     const [workspace, setWorkspace] = useState(user.workspaces[0]?.slug ?? "")
+    const projects = useWorkspaceProjects(workspace)
     const clientId = search.client_id ?? ""
     const client = useQuery({
         queryKey: ["oauth-client", clientId],
@@ -66,6 +68,9 @@ function AuthorizeRoute() {
             workspaces={user.workspaces}
             workspace={workspace}
             onWorkspaceChange={setWorkspace}
+            projects={projects.projects}
+            isLoadingProjects={projects.isLoading}
+            isProjectsError={Boolean(projects.error)}
             onDecide={decide}
         />
     )

@@ -5,7 +5,7 @@ import { PickerList, type PickerOption, PickerPopover } from "../pickers/PickerL
 
 const SEARCH_THRESHOLD = 7
 
-const chipClass =
+export const selectTriggerClass =
     "flex h-control min-w-0 max-w-full items-center gap-1.5 rounded-md bg-settings-control px-2 text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-settings-control-hover hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-settings-control-hover disabled:pointer-events-none disabled:text-fg-tertiary"
 
 export type SelectOption<T extends string> = Omit<PickerOption, "value"> & { value: T }
@@ -42,7 +42,7 @@ export function OptionSelect<T extends string>({
             align={align}
             className={cn("min-w-(--anchor-width)", options.some((option) => option.description) && "w-80")}
             trigger={
-                <button type="button" disabled={disabled} className={cn(chipClass, className)}>
+                <button type="button" disabled={disabled} className={cn(selectTriggerClass, className)}>
                     <span className="truncate">
                         <span className="sr-only">{label}: </span>
                         {current?.label}

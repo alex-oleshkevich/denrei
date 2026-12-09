@@ -11,7 +11,7 @@ import { formatForDisplay } from "@tanstack/react-hotkeys"
 import { CornerLeftUp, X } from "lucide-react"
 import { type KeyboardEvent, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
 import type { CreateIssueEpic, CreateIssueParent } from "@/commands"
-import type { ProjectData } from "@/features/projects"
+import { type ProjectData, ProjectPicker } from "@/features/projects"
 import { ApiError } from "@/lib/api"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
 import { issueKey } from "./issue-format"
@@ -19,7 +19,6 @@ import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from
 import type { IssueChange, IssueData, IssueInput, IssueType, StatusData } from "./issues-data"
 import { LabelsChip } from "./LabelsChip"
 import { offeredLabels, type WorkspaceLabel } from "./labels-data"
-import { ProjectPicker } from "./ProjectPicker"
 import type { PropertyPicker } from "./use-issue-properties"
 
 const DIALOG_WIDTH_PX = 720

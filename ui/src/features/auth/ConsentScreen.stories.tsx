@@ -1,5 +1,6 @@
-import { expect, fn, waitFor } from "storybook/test"
+import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
+import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { ConsentInvalidScreen, ConsentLoadingScreen, ConsentScreen } from "./ConsentScreen"
 
@@ -15,6 +16,7 @@ const meta = preview.meta({
         ],
         workspace: "acme",
         onWorkspaceChange: fn(),
+        projects: sampleProjects,
         onDecide: fn(async () => undefined),
     },
 })
@@ -25,6 +27,7 @@ export const Allow = meta.story({
         await expect(args.onDecide).toHaveBeenCalledWith({
             workspace: "acme",
             scope: "write",
+            project_ids: null,
             allow: true,
         })
     },
@@ -70,5 +73,34 @@ export const WithNotice = meta.story({
     },
     play: async ({ canvas }) => {
         await expect(canvas.getByText(/Only allow this if you just ran/)).toBeVisible()
+    },
+})
+
+export const ChosenProjects = meta.story({
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Projects: All projects" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Chosen projects" }))
+        await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled()
+        await userEvent.click(canvas.getByRole("button", { name: /^Chosen projects: / }))
+        await userEvent.click(await screen.findByRole("option", { name: "Payments" }))
+        await userEvent.keyboard("{Escape}")
+        await userEvent.click(canvas.getByRole("button", { name: "Allow" }))
+        await expect(args.onDecide).toHaveBeenCalledWith({
+            workspace: "acme",
+            scope: "write",
+            project_ids: [sampleProjects[2]?.project_id],
+            allow: true,
+        })
+    },
+})
+
+export const ProjectsLoading = meta.story({
+    args: { projects: [], isLoadingProjects: true },
+})
+
+export const ProjectsFailed = meta.story({
+    args: { projects: [], isProjectsError: true },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Could not load projects. Try again.")).toBeVisible()
     },
 })

@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw"
-import { expect, waitFor } from "storybook/test"
+import { expect, screen as storybookScreen, waitFor } from "storybook/test"
 import { Route } from "@/routes/device"
-import { sampleUser } from "@/test/sample-data"
+import { sampleProjects, sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
@@ -77,6 +77,31 @@ export const Connected = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Continue" }))
         await userEvent.click(await canvas.findByRole("button", { name: "Allow" }))
         await waitFor(() => expect(canvas.getByRole("heading", { name: "Device connected" })).toBeVisible())
+    },
+})
+
+let sentDecision: unknown
+
+export const ConnectedToChosenProjects = meta.story({
+    beforeEach({ msw }) {
+        msw.use(
+            http.post("/api/oauth/device", async ({ request }) => {
+                sentDecision = await request.json()
+                return new HttpResponse(null, { status: 204 })
+            }),
+        )
+    },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(await canvas.findByLabelText("Code"), "BCDF-GHJK")
+        await userEvent.click(canvas.getByRole("button", { name: "Continue" }))
+        await userEvent.click(await canvas.findByRole("button", { name: "Projects: All projects" }))
+        await userEvent.click(await storybookScreen.findByRole("option", { name: "Chosen projects" }))
+        await userEvent.click(canvas.getByRole("button", { name: /^Chosen projects: / }))
+        await userEvent.click(await storybookScreen.findByRole("option", { name: "Payments" }))
+        await userEvent.keyboard("{Escape}")
+        await userEvent.click(canvas.getByRole("button", { name: "Allow" }))
+        await waitFor(() => expect(canvas.getByRole("heading", { name: "Device connected" })).toBeVisible())
+        await expect(sentDecision).toMatchObject({ project_ids: [sampleProjects[2]?.project_id], allow: true })
     },
 })
 
