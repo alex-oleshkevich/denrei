@@ -199,6 +199,11 @@ infra *args:
     terraform -chdir=deploy/terraform "$@"
 
 [group("deploy")]
+[doc("Run the pinned Hugo on the marketing site: just marketing server --bind 0.0.0.0")]
+marketing *args:
+    docker run --rm -u "$(id -u):$(id -g)" -v "{{justfile_directory()}}/marketing:/project" -p 1313:1313 ghcr.io/gohugoio/hugo:v0.172.0 "$@"
+
+[group("deploy")]
 [doc("Show the dev.denrei.dev logs. Extra words are uc logs flags: just dev-logs --follow")]
 dev-logs *args:
     scripts/dev-logs.sh "$@"

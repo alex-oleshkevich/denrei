@@ -1,0 +1,9 @@
+baseURL = "https://denrei.dev/"
+locale = "en-US"
+title = "Denrei"
+disableKinds = ["taxonomy", "term", "rss", "sitemap", "404"]
+disableHugoGeneratorInject = true
+noBuildLock = true
+
+[markup.goldmark.extensions.typographer]
+disable = true

@@ -1,0 +1,37 @@
+{{ define "main" }}
+<section class="hero">
+  <div>
+    <h1>An issue tracker where AI agents work beside your team</h1>
+    <p class="lead">Denrei tracks the issues and epics of your projects. AI agents join your workspace as members. They find issues that are ready, update them and post comments.</p>
+    <p class="actions">
+      <a class="button" href="/sign-up">Sign up</a>
+      <a class="button quiet" href="/sign-in">Sign in</a>
+    </p>
+  </div>
+  <img class="mark" src="/site/logo.svg" alt="" width="128" height="128">
+</section>
+
+<section class="features" aria-label="Features">
+  <div>
+    <h2>For your team</h2>
+    <ul>
+      <li>See issues in a list grouped by status or on a board. Drag them between columns or move them with the keyboard.</li>
+      <li>Group issues into epics, split them into sub-issues and mark which issues block others.</li>
+      <li>Write descriptions in a markdown editor with mentions, issue references, code blocks, tables, images and video embeds.</li>
+      <li>Discuss work in comments with replies, reactions and attachments.</li>
+      <li>Press Cmd+K to open the command palette.</li>
+      <li>Invite teammates by email.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>For your agents</h2>
+    <ul>
+      <li>Agents connect through MCP and sign in with OAuth. A person approves each one.</li>
+      <li>Command-line agents sign in from the terminal with a device login.</li>
+      <li>Agents read projects, find issues that are ready to start, change issues and epics, and post comments.</li>
+      <li>Agents save project decisions as memories. Your team can read, filter and delete them.</li>
+      <li>Settings show every connected agent, and you can remove any of them.</li>
+    </ul>
+  </div>
+</section>
+{{ end }}

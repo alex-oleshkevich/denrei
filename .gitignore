@@ -39,3 +39,7 @@ apm_modules/
 .playwright-cli
 ui/.tanstack/
 deploy/terraform/.terraform.lock.hcl
+
+# Marketing site build output
+/marketing/public/
+/marketing/resources/
