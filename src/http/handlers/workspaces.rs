@@ -49,6 +49,9 @@ const RESERVED_SLUGS: &[&str] = &[
     "device",
     "mcp",
     "runner",
+    "privacy",
+    "terms",
+    "site",
 ];
 
 struct NotReserved;
