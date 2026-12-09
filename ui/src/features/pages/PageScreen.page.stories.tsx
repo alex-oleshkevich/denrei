@@ -172,9 +172,6 @@ export const BlankPageIsDiscardedOnLeave = meta.story({
     beforeEach: ({ msw }) => {
         onDiscard.mockClear()
         msw.use(
-            http.get("/api/workspaces/acme/pages/index", () =>
-                HttpResponse.json(samplePageDetail({ is_index: true, title: "Overview" })),
-            ),
             getPage(blank),
             http.post("/api/workspaces/acme/pages/:pageId/discard", () => {
                 onDiscard()

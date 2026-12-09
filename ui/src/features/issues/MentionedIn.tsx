@@ -29,7 +29,7 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
             {mentions.pages.map((page) => (
                 <Link
                     key={page.page_id}
-                    {...pageLink(workspace, { ...page, is_index: false })}
+                    {...pageLink(workspace, page)}
                     className="min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                     <ReferenceChip label={page.title} />

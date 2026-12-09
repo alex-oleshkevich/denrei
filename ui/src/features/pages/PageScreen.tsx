@@ -1,12 +1,12 @@
 import type { ReferenceSource, RenderReference } from "@denrei/editor"
-import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsive"
+import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, linkOptions, useLocation, useNavigate, useRouter } from "@tanstack/react-router"
-import { Plus, Trash2 } from "lucide-react"
+import { Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import {
@@ -18,7 +18,7 @@ import {
     useReferenceSources,
     useWorkspacePeople,
 } from "@/features/issues"
-import { type ProjectData, ProjectHeader, useWorkspaceProjects } from "@/features/projects"
+import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { pageIdFromRef, pageLink } from "@/lib/page-path"
@@ -36,11 +36,10 @@ import {
     pageConflict,
     pageQueryKey,
     useFavoritePages,
-    useIndexPage,
     usePage,
     usePageActions,
 } from "./pages-data"
-import { useHome, useHomes } from "./use-home"
+import { useHomes } from "./use-home"
 import { useNewPage } from "./use-new-page"
 
 const NEW_PAGE_TITLE = "Untitled"
@@ -86,22 +85,6 @@ function PageById({ workspace, page_id }: { workspace: string; page_id: string }
     const { page, error } = usePage(workspace, page_id)
     if (page) return <PageView workspace={workspace} page={page} />
     if (error instanceof ApiError && error.status === 404) return <PagesNotFound workspace={workspace} />
-    if (error) return <PageError workspace={workspace} error={error} />
-    return <PagesLoading />
-}
-
-export type HomeIndexProps = { workspace: string; projectKey?: string }
-
-export function HomeIndex({ workspace, projectKey }: HomeIndexProps) {
-    const home = useHome(workspace, projectKey)
-    if (home.status === "missing") return <PagesNotFound workspace={workspace} />
-    if (home.status === "loading") return <PagesLoading />
-    return <IndexById key={home.project_id ?? WIKI_HOME} workspace={workspace} project_id={home.project_id} />
-}
-
-function IndexById({ workspace, project_id }: { workspace: string; project_id: string | null }) {
-    const { page, error } = useIndexPage(workspace, project_id)
-    if (page) return <PageView workspace={workspace} page={page} />
     if (error) return <PageError workspace={workspace} error={error} />
     return <PagesLoading />
 }
@@ -172,11 +155,10 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const discardTimer = useRef<number>(undefined)
 
     const link = pageLink(workspace, page)
-    const homeLink = pageLink(workspace, { ...page, is_index: true })
-    const allPagesLink =
+    const homeLink =
         page.home === WIKI_HOME
-            ? linkOptions({ to: "/$workspace/wiki/all", params: { workspace } })
-            : linkOptions({ to: "/$workspace/projects/$key/pages/all", params: { workspace, key: page.home } })
+            ? linkOptions({ to: "/$workspace/wiki", params: { workspace } })
+            : linkOptions({ to: "/$workspace/projects/$key/pages", params: { workspace, key: page.home } })
     const href = router.buildLocation(link).pathname
     const isTrashed = page.deleted_at !== null
     const page_id = page.page_id
@@ -244,24 +226,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const linkedFrom = useLinkedFrom(workspace, `pages/${page_id}/linked-from`, `linked-from:${page_id}`)
     const author = useMemo(() => people.find((person) => person.id === page.author_id), [people, page.author_id])
 
-    const header = page.is_index ? (
-        <ProjectHeader
-            workspace={workspace}
-            projectKey={page.home === WIKI_HOME ? undefined : page.home}
-            crumbs={[{ label: "Pages" }]}
-            actions={
-                <>
-                    <Button variant="ghost" render={<Link {...allPagesLink} />}>
-                        All pages
-                    </Button>
-                    <Button variant="ghost" onClick={newPage}>
-                        <Plus />
-                        <CollapsibleLabel>New page</CollapsibleLabel>
-                    </Button>
-                </>
-            }
-        />
-    ) : (
+    const header = (
         <ShellHeader
             menu={
                 <FavoriteButton
@@ -278,13 +243,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             actions={
                 isTrashed ? undefined : (
                     <>
-                        <PageMenu
-                            url={url}
-                            isIndex={false}
-                            onRename={renameTitle}
-                            onMoveTo={() => setMoving(true)}
-                            onTrash={trash}
-                        />
+                        <PageMenu url={url} onRename={renameTitle} onMoveTo={() => setMoving(true)} onTrash={trash} />
                         <MoveToPicker
                             homes={homes}
                             value={page.project_id}

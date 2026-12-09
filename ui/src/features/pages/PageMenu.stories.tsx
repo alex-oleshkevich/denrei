@@ -8,7 +8,7 @@ const url = "https://denrei.test/acme/pages/release-checklist-0190"
 const meta = preview.meta({
     title: "Blocks/Pages/PageMenu",
     component: PageMenu,
-    args: { url, isIndex: false, onRename: fn(), onMoveTo: fn(), onTrash: fn() },
+    args: { url, onRename: fn(), onMoveTo: fn(), onTrash: fn() },
     decorators: [
         (Story) => (
             <div className="flex h-64 w-80 justify-end p-4">
@@ -25,16 +25,6 @@ export const Default = meta.story({
         await waitFor(() => expect(screen.getByRole("menuitem", { name: "Move to…" })).toBeVisible())
         await expect(screen.getByRole("menuitem", { name: "Copy link" })).toBeVisible()
         await expect(screen.getByRole("menuitem", { name: "Move to trash" })).toBeVisible()
-    },
-})
-
-export const IndexPage = meta.story({
-    args: { isIndex: true },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
-        await expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeInTheDocument()
-        await expect(screen.queryByRole("menuitem", { name: "Move to…" })).toBeNull()
-        await expect(screen.queryByRole("menuitem", { name: "Move to trash" })).toBeNull()
     },
 })
 

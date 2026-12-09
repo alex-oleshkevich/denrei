@@ -6,7 +6,8 @@ const page: PageDetailData = {
     page_id: "p1",
     project_id: null,
     home: "wiki",
-    is_index: false,
+    parent_id: null,
+    sort_order: 1,
     title: "Runbook",
     icon: null,
     version: 4,
@@ -17,6 +18,8 @@ const page: PageDetailData = {
     body: "# Runbook",
     discardable: false,
     epics: [],
+    ancestors: [],
+    children: [],
 }
 
 test("GIVEN a 409 with a conflict body WHEN read THEN pageConflict returns it", () => {

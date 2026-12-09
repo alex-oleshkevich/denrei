@@ -1,26 +1,9 @@
 import { HttpResponse, http } from "msw"
 import { expect, within } from "storybook/test"
 import { Route } from "@/routes/$workspace/projects.$key.$section"
-import { sampleProjects, sampleUser } from "@/test/sample-data"
+import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
-
-const overview = {
-    page_id: "01900000-0000-7000-8000-000000000001",
-    project_id: sampleProjects[1]?.project_id ?? null,
-    home: "MOB",
-    is_index: true,
-    title: "Overview",
-    icon: null,
-    version: 1,
-    author_id: sampleUser.user_id,
-    created_at: "2026-12-01T09:00:00Z",
-    updated_at: "2026-12-01T09:00:00Z",
-    deleted_at: null,
-    body: "",
-    discardable: false,
-    epics: [],
-}
 
 const sectionAt = (key: string, section: string) => () => (
     <AppAt to={Route.to} params={{ workspace: "acme", key, section }} user={sampleUser} />
@@ -33,11 +16,10 @@ const meta = preview.meta({
 
 export const Default = meta.story({
     render: sectionAt("MOB", "pages"),
-    beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/pages/index", () => HttpResponse.json(overview))),
+    beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/pages", () => HttpResponse.json([]))),
     play: async (context) => {
         await settled(context)
-        await expect(await context.canvas.findByRole("link", { name: "All pages" })).toBeVisible()
-        await expect(await context.canvas.findByRole("textbox", { name: "Page title" })).toBeVisible()
+        await expect(await context.canvas.findByRole("button", { name: "New page" })).toBeVisible()
         await expect(context.canvas.getByRole("button", { name: "Mobile app" })).toHaveAttribute(
             "aria-expanded",
             "true",

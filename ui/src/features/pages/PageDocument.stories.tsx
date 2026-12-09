@@ -240,15 +240,6 @@ export const Trashed = meta.story({
     },
 })
 
-export const EmptyIndex = meta.story({
-    args: { page: samplePageDetail({ title: "Overview", icon: null, body: "", is_index: true }) },
-    play: async () => {
-        await waitFor(() =>
-            expect(document.querySelector('[data-placeholder="Link pages here with [[ …"]')).not.toBeNull(),
-        )
-    },
-})
-
 export const LongTitle = meta.story({
     args: { page: samplePageDetail({ title: LONG_PAGE_TITLE }) },
     play: async ({ canvas }) => {

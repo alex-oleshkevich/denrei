@@ -52,7 +52,7 @@ export const PageAside = memo(function PageAside({ page, author, workspace, link
                         <PropRow
                             key={linked.page_id}
                             icon={linked.icon}
-                            render={<Link {...pageLink(workspace, { ...linked, is_index: false })} />}
+                            render={<Link {...pageLink(workspace, linked)} />}
                         >
                             {linked.title}
                         </PropRow>

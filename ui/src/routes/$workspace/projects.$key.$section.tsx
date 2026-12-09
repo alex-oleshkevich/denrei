@@ -15,7 +15,6 @@ import {
     useWorkspaceLabels,
     useWorkspacePeople,
 } from "@/features/issues"
-import { HomeIndex } from "@/features/pages"
 import { ProjectHeader, projectSections, useWorkspaceProjects } from "@/features/projects"
 
 export const Route = createFileRoute("/$workspace/projects/$key/$section")({
@@ -82,8 +81,6 @@ function ProjectSectionRoute() {
             </>
         )
     }
-
-    if (section.id === "pages") return <HomeIndex workspace={workspace} projectKey={key} />
 
     return (
         <>

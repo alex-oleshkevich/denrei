@@ -11,7 +11,6 @@ const meta = preview.meta({
         pages: [
             samplePage(1, { title: "Release checklist", icon: "📦" }),
             samplePage(2, { title: "Runbook", icon: "📘" }),
-            samplePage(3, { title: "Overview", home: "MOB", is_index: true }),
         ],
     },
     decorators: [
@@ -30,7 +29,6 @@ export const Default = meta.story({
         await expect(links.map((link) => link.getAttribute("href"))).toEqual([
             "/acme/pages/release-checklist-01900000-0000-7000-8000-000000000001",
             "/acme/pages/runbook-01900000-0000-7000-8000-000000000002",
-            "/acme/projects/MOB/pages",
         ])
     },
 })

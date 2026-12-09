@@ -13,7 +13,8 @@ export type PageSummaryData = {
     page_id: string
     project_id: string | null
     home: string
-    is_index: boolean
+    parent_id: string | null
+    sort_order: number
     title: string
     icon: string | null
     version: number
@@ -25,7 +26,15 @@ export type PageSummaryData = {
 
 export type PageEpicData = { epic_id: string; project_id: string; home: string; title: string; hue: Hue }
 
-export type PageDetailData = PageSummaryData & { body: string; discardable: boolean; epics: PageEpicData[] }
+export type PageCrumbData = { page_id: string; title: string; icon: string | null }
+
+export type PageDetailData = PageSummaryData & {
+    body: string
+    discardable: boolean
+    epics: PageEpicData[]
+    ancestors: PageCrumbData[]
+    children: PageCrumbData[]
+}
 
 type PageDetailWire = Omit<PageDetailData, "body"> & { body: string | null }
 
@@ -35,6 +44,8 @@ export type PageChange = Partial<{
     body: string
     base_version: number
     project_id: string | null
+    parent_id: string | null
+    after_page_id: string | null
 }>
 
 export type PageConflict = { message: string; version: number; body: string }
@@ -67,11 +78,6 @@ function usePageQuery(workspace: string, scope: string, path: string) {
 
 export function usePage(workspace: string, page_id: string) {
     return usePageQuery(workspace, page_id, `${pagesPath(workspace)}/${page_id}`)
-}
-
-export function useIndexPage(workspace: string, project_id: string | null) {
-    const query = project_id ? `?project_id=${project_id}` : ""
-    return usePageQuery(workspace, `index:${project_id ?? WIKI_HOME}`, `${pagesPath(workspace)}/index${query}`)
 }
 
 export function useHomePages(workspace: string, project_id: string | null, trashed: boolean) {

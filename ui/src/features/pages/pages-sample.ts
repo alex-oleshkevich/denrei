@@ -13,7 +13,8 @@ export const samplePage = (index: number, change: Partial<PageSummaryData> = {})
     page_id: `01900000-0000-7000-8000-${String(index).padStart(12, "0")}`,
     project_id: null,
     home: "wiki",
-    is_index: false,
+    parent_id: null,
+    sort_order: 1,
     title: `Page ${index}`,
     icon: null,
     version: 1,
@@ -53,5 +54,7 @@ export const samplePageDetail = (change: Partial<PageDetailData> = {}): PageDeta
     body: "## Before the freeze\n\nAsk the team to merge.",
     discardable: false,
     epics: [],
+    ancestors: [],
+    children: [],
     ...change,
 })

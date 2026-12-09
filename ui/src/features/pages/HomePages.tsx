@@ -3,7 +3,6 @@ import { CollapsibleLabel, ResponsiveTabs } from "@denrei/kit/components/app/res
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
-import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
@@ -50,11 +49,6 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
         [allPages, search.author, viewerId],
     )
     const { restorePage, deleteForever } = usePageActions(workspace)
-    const indexLink = projectKey ? (
-        <Link to="/$workspace/projects/$key/$section" params={{ workspace, key: projectKey, section: "pages" }} />
-    ) : (
-        <Link to="/$workspace/wiki" params={{ workspace }} />
-    )
     const newPage = useNewPage(workspace, project_id)
     usePageCommandContext({ pages: { create: newPage } })
     const report = (failure: unknown) =>
@@ -65,7 +59,7 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
             <ProjectHeader
                 workspace={workspace}
                 projectKey={projectKey}
-                crumbs={[{ id: "pages", label: "Pages", render: indexLink }, { label: "All pages" }]}
+                crumbs={[{ label: "Pages" }]}
                 actions={
                     <Button variant="ghost" onClick={newPage}>
                         <Plus />

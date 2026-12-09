@@ -2,8 +2,8 @@ import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/te
 import type { RouterHistory } from "@tanstack/react-router"
 import { HttpResponse, http } from "msw"
 import { expect, fn, waitFor } from "storybook/test"
-import { Route as ProjectAll } from "@/routes/$workspace/projects.$key.pages.all"
-import { Route as WikiAll } from "@/routes/$workspace/wiki.all"
+import { Route as ProjectIndex } from "@/routes/$workspace/projects.$key.pages.index"
+import { Route as WikiIndex } from "@/routes/$workspace/wiki.index"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
@@ -22,11 +22,11 @@ const listFor = (pages = samplePages, trashedPages = sampleTrashedPages) =>
     )
 
 const allAt = (search?: Record<string, string>) => () => (
-    <AppAt to={WikiAll.to} params={{ workspace: "acme" }} search={search} historyRef={history} user={sampleUser} />
+    <AppAt to={WikiIndex.to} params={{ workspace: "acme" }} search={search} historyRef={history} user={sampleUser} />
 )
 
 const meta = preview.meta({
-    title: "Pages/Pages/All pages",
+    title: "Pages/Pages/Home pages",
     component: HomePages,
     parameters: screen,
     beforeEach: ({ msw }) => msw.use(listFor()),
@@ -38,7 +38,7 @@ export const Default = meta.story({
         await settled(context)
         await expect(await context.canvas.findByRole("link", { name: /Release checklist/ })).toBeVisible()
         await expect(context.canvas.getByRole("button", { name: "New page" })).toBeVisible()
-        await expect(context.canvas.getByRole("link", { name: "Pages" })).toHaveAttribute("href", "/acme/wiki")
+        await expect(context.canvas.getByText("Pages")).toBeVisible()
         await expect(context.canvas.getByText("Updated")).toBeVisible()
         await expect(context.canvas.getByRole("tab", { name: "All", selected: true })).toBeVisible()
     },
@@ -122,7 +122,7 @@ export const LoadError = meta.story({
 })
 
 export const UnknownProject = meta.story({
-    render: () => <AppAt to={ProjectAll.to} params={{ workspace: "acme", key: "NOPE" }} user={sampleUser} />,
+    render: () => <AppAt to={ProjectIndex.to} params={{ workspace: "acme", key: "NOPE" }} user={sampleUser} />,
     play: async (context) => {
         await settled(context)
         await expect((await context.canvas.findAllByText("Page not found"))[0]).toBeVisible()

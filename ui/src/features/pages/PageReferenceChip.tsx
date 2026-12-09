@@ -31,7 +31,7 @@ export function PageReferenceChip({ workspace, page_id, linked, kind = "page" }:
         )
     return (
         <Link
-            {...pageLink(workspace, { page_id, title: target.title, home: target.home, is_index: false })}
+            {...pageLink(workspace, { page_id, title: target.title })}
             className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
             {chip}

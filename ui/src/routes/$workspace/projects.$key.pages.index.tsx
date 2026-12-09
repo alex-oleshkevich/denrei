@@ -1,19 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { HomePages, parsePagesSearch } from "@/features/pages"
 
-export const Route = createFileRoute("/$workspace/wiki/all")({
+export const Route = createFileRoute("/$workspace/projects/$key/pages/")({
     validateSearch: parsePagesSearch,
-    component: WikiAllRoute,
+    component: ProjectPagesIndexRoute,
 })
 
-function WikiAllRoute() {
-    const { workspace } = Route.useParams()
+function ProjectPagesIndexRoute() {
+    const { workspace, key } = Route.useParams()
     const search = Route.useSearch()
     const navigate = Route.useNavigate()
     const { user } = Route.useRouteContext()
     return (
         <HomePages
             workspace={workspace}
+            projectKey={key}
             viewerId={user.user_id}
             search={search}
             onSearchChange={(next) => navigate({ to: ".", search: next, replace: true })}

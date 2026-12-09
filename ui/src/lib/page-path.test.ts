@@ -32,14 +32,8 @@ test("pageIdFromRef rejects an id glued to a letter", () => {
     expect(pageIdFromRef(`release${PAGE_ID}`)).toBeUndefined()
 })
 
-test("pageLink opens an index page at its home and any other page by ref", () => {
-    const page = { page_id: PAGE_ID, title: "Overview", home: "wiki", is_index: true }
-    expect(pageLink("acme", page)).toEqual({ to: "/$workspace/wiki", params: { workspace: "acme" } })
-    expect(pageLink("acme", { ...page, home: "MOB" })).toEqual({
-        to: "/$workspace/projects/$key/$section",
-        params: { workspace: "acme", key: "MOB", section: "pages" },
-    })
-    expect(pageLink("acme", { ...page, is_index: false, title: "Runbook" })).toEqual({
+test("pageLink opens a page by ref", () => {
+    expect(pageLink("acme", { page_id: PAGE_ID, title: "Runbook" })).toEqual({
         to: "/$workspace/pages/$page_ref",
         params: { workspace: "acme", page_ref: `runbook-${PAGE_ID}` },
     })

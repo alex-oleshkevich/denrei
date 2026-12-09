@@ -16,7 +16,6 @@ const MAX_TITLE_LENGTH = 255
 const TITLE_SAVE_DELAY_MS = 600
 const NEW_PAGE_TITLE = "Untitled"
 const BODY_PLACEHOLDER = "Write something. Type / for blocks, [[ or # for objects, @ for people."
-const INDEX_PLACEHOLDER = "Link pages here with [[ …"
 
 export type PageDocumentProps = {
     page: PageDetailData
@@ -146,7 +145,7 @@ export const PageDocument = memo(function PageDocument({
                     upload={upload}
                     resolveFile={resolveFile}
                     editable={page.deleted_at === null}
-                    placeholder={page.is_index ? INDEX_PLACEHOLDER : BODY_PLACEHOLDER}
+                    placeholder={BODY_PLACEHOLDER}
                     aria-label="Page body"
                 />
             </div>
