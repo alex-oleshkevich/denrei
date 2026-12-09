@@ -1,10 +1,9 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { HueDot } from "@denrei/kit/components/app/pills"
-import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { inputClass } from "@denrei/kit/components/app/settings/controls"
-import { SettingsBox, SettingsGroup } from "@denrei/kit/components/app/settings/layout"
+import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { cn } from "@denrei/kit/lib/utils"
@@ -213,13 +212,13 @@ function labelActions(label: WorkspaceLabel, actions: LabelActions): RowMenuActi
     ]
 }
 
-type LabelRowProps = ComponentProps<"div"> & {
+type LabelRowProps = Omit<ComponentProps<"div">, "title"> & {
     label: WorkspaceLabel
     isRenaming: boolean
     actions: LabelActions
 }
 
-function LabelRowView({ label, isRenaming, actions, className, ...props }: LabelRowProps) {
+function LabelRowView({ label, isRenaming, actions, ...props }: LabelRowProps) {
     const handle = {
         edit() {
             actions.onEdit(label)
@@ -227,12 +226,16 @@ function LabelRowView({ label, isRenaming, actions, className, ...props }: Label
     }
 
     return (
-        <div {...props} data-label-row className={cn("flex min-h-row items-center gap-3 px-4 py-1", className)}>
-            <span className={cn("inline-flex", label.archived_at && "grayscale")}>
-                <HueDot hue={label.hue} />
-            </span>
-            <span className="w-[190px] min-w-0 shrink text-ui @max-md/panel:flex-1">
-                {isRenaming ? (
+        <SettingsRow
+            {...props}
+            data-label-row
+            icon={
+                <span className={cn("inline-flex", label.archived_at && "grayscale")}>
+                    <HueDot hue={label.hue} />
+                </span>
+            }
+            title={
+                isRenaming ? (
                     <RenameInput label={label} onRename={actions.onRename} onDone={actions.stopRename} />
                 ) : (
                     <button
@@ -241,22 +244,23 @@ function LabelRowView({ label, isRenaming, actions, className, ...props }: Label
                         onClick={handle.edit}
                         className={cn(
                             "block max-w-full truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus",
-                            label.archived_at ? "text-fg-secondary" : "text-fg-primary",
+                            label.archived_at && "text-fg-secondary",
                         )}
                     >
                         {label.name}
                     </button>
-                )}
-            </span>
-            <RowColumn priority={1}>
-                <span className="min-w-0 flex-1 truncate text-fg-tertiary text-ui" title={label.description}>
-                    {label.description}
-                </span>
-            </RowColumn>
-            <span className="ml-auto shrink-0">
-                <RowMenu label={`Actions for ${label.name}`} getActions={() => labelActions(label, actions)} />
-            </span>
-        </div>
+                )
+            }
+            description={
+                label.description && (
+                    <span className="block truncate" title={label.description}>
+                        {label.description}
+                    </span>
+                )
+            }
+            control={<RowMenu label={`Actions for ${label.name}`} getActions={() => labelActions(label, actions)} />}
+            columns
+        />
     )
 }
 

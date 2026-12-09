@@ -32,7 +32,7 @@ function LabelsRoute() {
     if (error) return <ErrorState line="Could not load labels." onReload={() => location.reload()} home={home} />
 
     return (
-        <SettingsPage wide>
+        <SettingsPage>
             <SettingsTitle title="Labels" description="Labels every project in the workspace can use." />
             {isLoading ? (
                 <Skeleton className="h-48 w-full" />

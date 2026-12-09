@@ -57,7 +57,7 @@ export function SettingsBox({ className, ...props }: ComponentProps<"div">) {
     )
 }
 
-type SettingsRowProps = {
+type SettingsRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     title: ReactNode
     description?: ReactNode
     /** Right side: a button, or fixed-width columns when `columns` is set. */
@@ -70,7 +70,16 @@ type SettingsRowProps = {
 }
 
 /** Row of a settings box: title and description left, control right. */
-export function SettingsRow({ title, description, control, icon, columns, render }: SettingsRowProps) {
+export function SettingsRow({
+    title,
+    description,
+    control,
+    icon,
+    columns,
+    render,
+    className,
+    ...props
+}: SettingsRowProps) {
     const content = (
         <>
             {icon && (
@@ -100,12 +109,14 @@ export function SettingsRow({ title, description, control, icon, columns, render
     return useRender({
         render: render ?? <div />,
         props: {
+            ...props,
             className: cn(
                 "flex min-h-14 items-center gap-3 p-4",
                 // Narrow cards put the label above the control.
                 control && !columns && "@max-md/card:flex-col @max-md/card:items-stretch @max-md/card:gap-1.5",
                 render &&
                     "w-full text-left outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:bg-band focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
+                className,
             ),
             children: content,
         },
