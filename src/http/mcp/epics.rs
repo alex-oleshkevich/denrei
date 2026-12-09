@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::{
     Caller, Denrei, ToolError, ToolResult, clearable, invalid, not_found, parse_enum, parse_id, parse_member, present,
-    project_named, reply,
+    project_named, reply, resolve_titles,
 };
 use crate::actions::epics::{EpicChange, NewEpic, create_epic, epic_view, update_epic};
 use crate::actions::issues::issue_summaries;
@@ -109,7 +109,7 @@ impl Denrei {
         let project = project_named(&caller, &params.project).await?;
         let input = NewEpic {
             title: params.title,
-            description: params.description,
+            description: resolve_titles(&caller, "description", params.description).await?,
             lead_id: parse_member(&caller, "lead", params.lead.as_deref())?.flatten(),
             start_date: params
                 .start_date
@@ -135,7 +135,7 @@ impl Denrei {
         let epic = epic_in_workspace(&caller, &params.epic_id).await?;
         let change = EpicChange {
             title: params.title.map_or(Sometimes::Missing, Sometimes::Present),
-            description: params.description.map_or(Sometimes::Missing, Sometimes::Present),
+            description: present(resolve_titles(&caller, "description", params.description).await?),
             lead_id: present(parse_member(&caller, "lead", params.lead.as_deref())?),
             start_date: present(clearable(params.start_date.as_deref(), |date| {
                 parse_date("start_date", date)

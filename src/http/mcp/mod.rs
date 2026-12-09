@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 
 use crate::actions::issues::{PRIORITY_NAMES, find_issue_by_key, project_statuses};
 use crate::actions::labels::{ensure_label_cap, usable_labels};
+use crate::actions::links::resolve_page_titles;
 use crate::actions::oauth::app_url;
 use crate::actions::projects::find_project_by_key;
 use crate::http::middleware::authority;
@@ -141,6 +142,13 @@ fn parse_optional_id(field: &str, text: Option<&str>) -> Result<Option<Uuid>, To
 
 fn present<T>(value: Option<T>) -> Sometimes<T> {
     value.map_or(Sometimes::Missing, Sometimes::Present)
+}
+
+async fn resolve_titles(caller: &Caller, field: &str, text: Option<String>) -> Result<Option<String>, ToolError> {
+    match text {
+        Some(text) => Ok(Some(resolve_page_titles(caller.workspace_id, &text, field).await?)),
+        None => Ok(None),
+    }
 }
 
 fn clearable<T>(

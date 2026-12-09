@@ -8,7 +8,8 @@ use serde_json::json;
 
 use super::{
     Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, label_ids, not_found, parse_id,
-    parse_member, parse_optional_id, parse_priority, parse_type, pick, present, project_named, reply, status_id,
+    parse_member, parse_optional_id, parse_priority, parse_type, pick, present, project_named, reply, resolve_titles,
+    status_id,
 };
 use crate::actions::comments::{NewComment, create_comment, issue_comments};
 use crate::actions::epics::project_epics;
@@ -16,6 +17,7 @@ use crate::actions::issues::{
     IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, update_issue,
 };
 use crate::actions::labels::{set_issue_labels, usable_labels};
+use crate::actions::links::resolve_page_titles;
 use crate::actions::members::member_views;
 use crate::actions::projects::{ProjectView, list_projects};
 use crate::actions::relations::{contains_pattern, relations_view};
@@ -306,7 +308,7 @@ impl Denrei {
         let labels = label_ids(&caller, project.id, params.labels.as_deref()).await?;
         let input = NewIssue {
             title: params.title,
-            description: params.description,
+            description: resolve_titles(&caller, "description", params.description).await?,
             r#type: parse_type(&params.r#type)?,
             status_id,
             priority: params.priority.as_deref().map(parse_priority).transpose()?,
@@ -340,7 +342,11 @@ impl Denrei {
         let labels = label_ids(&caller, issue.project_id, params.labels.as_deref()).await?;
         let change = IssueChange {
             title: present(params.title),
-            description: present(params.description.map(Some)),
+            description: present(
+                resolve_titles(&caller, "description", params.description)
+                    .await?
+                    .map(Some),
+            ),
             r#type: present(params.r#type.as_deref().map(parse_type).transpose()?),
             status_id: present(status_id),
             priority: present(params.priority.as_deref().map(parse_priority).transpose()?),
@@ -364,7 +370,7 @@ impl Denrei {
     async fn comment_create(&self, Parameters(params): Parameters<CommentCreateParams>, caller: Caller) -> ToolResult {
         let issue = issue_keyed(&caller, &params.key).await?;
         let input = NewComment {
-            body: params.body,
+            body: resolve_page_titles(caller.workspace_id, &params.body, "body").await?,
             parent_id: parse_optional_id("parent_comment_id", params.parent_comment_id.as_deref())?,
             file_ids: None,
         };

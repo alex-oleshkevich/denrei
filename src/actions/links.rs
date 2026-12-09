@@ -1,5 +1,9 @@
+use std::collections::HashMap;
+use std::ops::Range;
+
 use laravel::db;
 use laravel::str::Uuid;
+use laravel::validation::InvalidInput;
 use serde::Serialize;
 
 use crate::actions::pages::search_pages;
@@ -9,6 +13,8 @@ pub const LINKS_PER_BODY: usize = 200;
 const LINKED_FROM_RESULTS: i64 = 50;
 const PAGE_SUGGESTIONS: usize = 15;
 const EPIC_SUGGESTIONS: i64 = 5;
+const TITLE_CANDIDATES: usize = 5;
+const TITLE_MAX_CHARS: usize = 255;
 
 pub enum LinkSource {
     Page(Uuid),
@@ -66,6 +72,13 @@ struct EpicTargetRow {
     epic_id: Uuid,
     title: String,
     home: String,
+}
+
+#[derive(db::FromRow)]
+struct TitleMatch {
+    title_key: String,
+    matches: i64,
+    page_id: Uuid,
 }
 
 impl From<PageTargetRow> for LinkTarget {
@@ -261,4 +274,105 @@ async fn linked_to(
     .await?;
 
     Ok(LinkedFrom { pages, issues })
+}
+
+pub async fn resolve_page_titles(workspace_id: Uuid, text: &str, field: &str) -> laravel::Result<String> {
+    let spans = title_spans(text);
+    if spans.is_empty() {
+        return Ok(text.to_owned());
+    }
+    if spans.len() > LINKS_PER_BODY {
+        return Err(InvalidInput::new()
+            .with(field, format!("Link at most {LINKS_PER_BODY} pages by title."))
+            .into());
+    }
+
+    let keys: Vec<String> = spans.iter().map(|span| text[span.clone()].to_lowercase()).collect();
+    let found: HashMap<String, TitleMatch> = db::query!(
+        "SELECT lower(p.title) AS title_key, count(*) AS matches, (array_agg(p.id))[1] AS page_id \
+         FROM pages p \
+         WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL AND lower(p.title) IN ({...keys}) \
+         GROUP BY lower(p.title)"
+    )
+    .select_as::<TitleMatch>()
+    .await?
+    .into_iter()
+    .map(|row| (row.title_key.clone(), row))
+    .collect();
+
+    let mut resolved = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (span, key) in spans.iter().zip(&keys) {
+        let Some(page_id) = found.get(key).filter(|row| row.matches == 1).map(|row| row.page_id) else {
+            return Err(no_single_page(workspace_id, field, &text[span.clone()]).await);
+        };
+
+        resolved.push_str(&text[copied..span.start]);
+        resolved.push_str(&page_id.to_string());
+        copied = span.end;
+    }
+    resolved.push_str(&text[copied..]);
+
+    Ok(resolved)
+}
+
+async fn no_single_page(workspace_id: Uuid, field: &str, title: &str) -> laravel::Error {
+    let candidates = match search_pages(workspace_id, title, None).await {
+        Ok(pages) => pages,
+        Err(error) => return error,
+    };
+    let names: Vec<String> = candidates
+        .iter()
+        .take(TITLE_CANDIDATES)
+        .map(|page| format!("{} ({})", page.title, page.home))
+        .collect();
+    let mut message = format!("No single page is titled '{title}'.");
+    if !names.is_empty() {
+        message.push_str(&format!(" Candidates: {}.", names.join(", ")));
+    }
+
+    InvalidInput::new().with(field, message).into()
+}
+
+fn title_spans(text: &str) -> Vec<Range<usize>> {
+    let mut spans = Vec::new();
+    let mut at = 0;
+
+    while at < text.len() {
+        let rest = &text[at..];
+
+        if let Some(length) = code_length(rest) {
+            at += length;
+        } else if let Some(length) = rest.strip_prefix("[[page:").and_then(title_length) {
+            let start = at + "[[page:".len();
+            spans.push(start..start + length);
+            at = start + length;
+        } else {
+            at += rest.chars().next().map_or(1, char::len_utf8);
+        }
+    }
+
+    spans
+}
+
+fn code_length(rest: &str) -> Option<usize> {
+    let fence = if rest.starts_with("```") { "```" } else { "`" };
+    let inner = rest.strip_prefix(fence)?;
+    let end = inner.find(fence)?;
+    if fence == "`" && inner[..end].contains('\n') {
+        return None;
+    }
+
+    Some(fence.len() * 2 + end)
+}
+
+fn title_length(after_open: &str) -> Option<usize> {
+    let end = after_open.find("]]")?;
+    let title = &after_open[..end];
+    let is_title = !title.is_empty()
+        && title.chars().count() <= TITLE_MAX_CHARS
+        && !title.contains(['[', ']', '\n'])
+        && title.parse::<Uuid>().is_err();
+
+    is_title.then_some(end)
 }
