@@ -15,7 +15,7 @@ function NewWorkspaceRoute() {
 
     return (
         <WorkspaceNameScreen
-            defaultName={`${user.name}'s workspace`}
+            defaultName={`${user.name.split(" ")[0]}'s workspace`}
             onSubmit={async (values) => {
                 const workspace = await createWorkspace.mutateAsync(values)
                 await router.navigate({ to: "/$workspace", params: { workspace: workspace.slug } })

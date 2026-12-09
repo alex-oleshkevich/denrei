@@ -29,7 +29,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
     play: async ({ canvas }) => {
-        for (const item of ["Inbox", "My issues", "Views", "Wiki"]) {
+        for (const item of ["Inbox", "Wiki"]) {
             await waitFor(() => expect(canvas.getByRole("link", { name: item })).toBeVisible())
         }
     },
@@ -64,6 +64,18 @@ export const LongNames = meta.story({
     args: {
         workspace: { name: "A workspace with a name far longer than the sidebar can hold", slug: "long" },
         user: { name: "Alexandria Montgomery-Featherstonehaugh" },
+    },
+})
+
+export const LongWorkspaceMenu = meta.story({
+    args: {
+        workspace: { name: "A workspace with a name far longer than the sidebar can hold", slug: "long" },
+        workspaces: [{ name: "A workspace with a name far longer than the sidebar can hold", slug: "long" }],
+    },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: /A workspace/ }))
+        const menu = await within(document.body).findByRole("menu")
+        await waitFor(() => expect(menu.getBoundingClientRect().width).toBe(312))
     },
 })
 

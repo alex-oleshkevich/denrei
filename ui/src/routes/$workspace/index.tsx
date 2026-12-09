@@ -13,7 +13,7 @@ function HomeRoute() {
             <EmptyState
                 icon={<House />}
                 title="Nothing here yet"
-                description="Your issues, projects and views will live here."
+                description="Your issues and projects will live here."
             />
         </>
     )

@@ -12,7 +12,7 @@ import {
 import { cn } from "@denrei/kit/lib/utils"
 import { useTheme } from "@denrei/kit/theme"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { Check, ChevronDown, LogOut, Moon, PanelLeftClose, Settings, Sun, UserRound } from "lucide-react"
+import { Check, ChevronDown, LogOut, Moon, PanelLeftClose, Plug, Settings, Sun, UserRound } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { navItemClass, primaryLinks } from "./sidebar-nav"
 
@@ -53,6 +53,11 @@ export const Sidebar = memo(function Sidebar({
             )}
 
             <div className={cn("flex min-h-0 flex-1 flex-col", showWorkspaceMenu && "mt-2")}>{children}</div>
+
+            <Link to="/$workspace/connect" params={{ workspace: workspace.slug }} className={cn(navItemClass, "mt-2")}>
+                <Plug />
+                <span className="truncate">Connect an agent</span>
+            </Link>
 
             <SidebarFooter
                 workspace={workspace}
@@ -102,7 +107,7 @@ function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps)
                 <span className="truncate">{workspace.name}</span>
                 <ChevronDown className="size-3 shrink-0 text-fg-tertiary" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent>
+            <DropdownMenuContent className="w-78 max-w-[calc(100vw-1rem)]">
                 <DropdownMenuItem
                     onClick={() =>
                         navigate({ to: "/$workspace/settings/workspace", params: { workspace: workspace.slug } })
@@ -128,7 +133,7 @@ function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps)
                             <span className="grid size-4 place-items-center rounded-sm bg-brand font-bold text-brand-foreground text-glyph-xs">
                                 {w.name.charAt(0).toUpperCase()}
                             </span>
-                            {w.name}
+                            <span className="min-w-0 flex-1 truncate">{w.name}</span>
                             {w.slug === workspace.slug && <Check className="ml-auto" />}
                         </DropdownMenuItem>
                     ))}
@@ -152,7 +157,7 @@ function SidebarFooter({ workspace, user, onSignOut, onCollapse }: SidebarFooter
     const { resolvedTheme, setTheme } = useTheme()
     const toggleTheme = () => setTheme(resolvedTheme === "dark" ? "light" : "dark")
     return (
-        <div className="mt-2 flex items-center gap-0.5 pl-1">
+        <div className="flex items-center gap-0.5 pl-1">
             <DropdownMenu>
                 <DropdownMenuTrigger
                     render={
