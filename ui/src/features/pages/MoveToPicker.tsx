@@ -8,17 +8,24 @@ import {
 import { memo, useMemo } from "react"
 
 const WIKI_VALUE = "__wiki"
+const PAGE_PREFIX = "page:"
+
+export type MoveToPage = { page_id: string; title: string; path?: string }
 
 export type MoveToPickerProps = PickerBaseProps & {
     homes: readonly { project_id: string | null; label: string }[]
+    pages?: readonly MoveToPage[]
     value: string | null
     onChange: (project_id: string | null) => void
+    onChangeParent?: (page_id: string) => void
 }
 
 export const MoveToPicker = memo(function MoveToPicker({
     homes,
+    pages = [],
     value,
     onChange,
+    onChangeParent,
     children,
     open,
     onOpenChange,
@@ -29,8 +36,16 @@ export const MoveToPicker = memo(function MoveToPicker({
 }: MoveToPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const options = useMemo<PickerOption[]>(
-        () => homes.map((home) => ({ value: home.project_id ?? WIKI_VALUE, label: home.label })),
-        [homes],
+        () => [
+            ...homes.map((home) => ({ value: home.project_id ?? WIKI_VALUE, label: home.label, group: "Homes" })),
+            ...pages.map((page) => ({
+                value: PAGE_PREFIX + page.page_id,
+                label: page.title || "Untitled",
+                group: "Under a page",
+                meta: page.path,
+            })),
+        ],
+        [homes, pages],
     )
     return (
         <PickerPopover
@@ -46,8 +61,8 @@ export const MoveToPicker = memo(function MoveToPicker({
                 isSelected={(option) => option === (value ?? WIKI_VALUE)}
                 onSelect={(option) => {
                     setOpen(false)
-                    const next = option === WIKI_VALUE ? null : option
-                    if (next !== value) onChange(next)
+                    if (option.startsWith(PAGE_PREFIX)) onChangeParent?.(option.slice(PAGE_PREFIX.length))
+                    else onChange(option === WIKI_VALUE ? null : option)
                 }}
                 placeholder="Move to…"
                 hotkey={hotkey}

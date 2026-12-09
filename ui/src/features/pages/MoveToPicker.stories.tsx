@@ -6,6 +6,11 @@ import preview from "../../../.storybook/preview"
 import { MoveToPicker, type MoveToPickerProps } from "./MoveToPicker"
 import { sampleHomes } from "./pages-sample"
 
+const sampleMoveTargets = [
+    { page_id: "01900000-0000-7000-8000-000000000021", title: "Mobile handbook" },
+    { page_id: "01900000-0000-7000-8000-000000000025", title: "SSO runbook", path: "Mobile handbook › SSO rollout" },
+]
+
 function Stateful(args: MoveToPickerProps) {
     const [value, setValue] = useState(args.value)
     return (
@@ -55,14 +60,21 @@ export const MoveToProject = meta.story({
     },
 })
 
-export const SameHomeChangesNothing = meta.story({
+export const SameHomeMakesTopLevel = meta.story({
     play: async ({ canvas, userEvent, args }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Move to…" }))
         await userEvent.click(await screen.findByRole("option", { name: /Mobile app/ }))
-        await waitFor(() =>
-            expect(canvas.getByRole("button", { name: "Move to…" })).toHaveAttribute("aria-expanded", "false"),
-        )
-        await expect(args.onChange).not.toHaveBeenCalled()
+        await expect(args.onChange).toHaveBeenCalledWith("p1")
+    },
+})
+
+export const UnderAPage = meta.story({
+    args: { pages: sampleMoveTargets, onChangeParent: fn() },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Move to…" }))
+        await expect(await screen.findByText("Mobile handbook › SSO rollout")).toBeInTheDocument()
+        await userEvent.click(screen.getByRole("option", { name: /SSO runbook/ }))
+        await expect(args.onChangeParent).toHaveBeenCalledWith(sampleMoveTargets[1]?.page_id)
     },
 })
 

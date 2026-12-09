@@ -50,6 +50,12 @@ export function parentPath(page: PageSummaryData, byId: ReadonlyMap<string, Page
     return titles.length ? titles.join(" › ") : undefined
 }
 
+export function subtreeIds(page_id: string, groups: PageGroups): Set<string> {
+    const ids = new Set([page_id])
+    for (const id of ids) for (const child of groups.get(id) ?? []) ids.add(child.page_id)
+    return ids
+}
+
 export function afterPageIdAt(row: PageTreeRow, toIndex: number): string | null {
     const order = arrayMove([...row.siblings], row.index, toIndex)
     return order[toIndex - 1]?.page_id ?? null

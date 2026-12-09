@@ -6,12 +6,14 @@ export type PageMenuProps = {
     url: string
     onRename: () => void
     onMoveTo: () => void
+    onNewSubpage: () => void
     onTrash: () => void
 }
 
-export const PageMenu = memo(function PageMenu({ url, onRename, onMoveTo, onTrash }: PageMenuProps) {
+export const PageMenu = memo(function PageMenu({ url, onRename, onMoveTo, onNewSubpage, onTrash }: PageMenuProps) {
     const getActions = (): RowMenuAction[] => [
         { id: "rename", label: "Rename", movesFocus: true, onSelect: onRename },
+        { id: "subpage", label: "New subpage", onSelect: onNewSubpage },
         { id: "move", label: "Move to…", movesFocus: true, onSelect: onMoveTo },
         { id: "copy", label: "Copy link", onSelect: () => void copyToClipboard(url, "page link") },
         { type: "separator", id: "separator" },

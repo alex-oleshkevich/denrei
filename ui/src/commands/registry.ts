@@ -26,7 +26,7 @@ export type CommandContext = {
     issues?: { create(): void }
     issue?: { markDuplicate(): void }
     pages?: { create(): void }
-    page?: { rename(): void; copyLink(): void }
+    page?: { rename(): void; copyLink(): void; newSubpage(): void }
 }
 
 export type CommandEnv = {
@@ -168,6 +168,14 @@ export const commands: readonly Command[] = [
         hotkey: "F2",
         scope: "page",
         run: ({ page }) => page.rename(),
+    },
+    {
+        id: "new-subpage",
+        title: "New subpage",
+        section: "General",
+        icon: Plus,
+        scope: "page",
+        run: ({ page }) => page.newSubpage(),
     },
     {
         id: "copy-page-link",

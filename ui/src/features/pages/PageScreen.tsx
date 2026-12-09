@@ -29,6 +29,7 @@ import { PageAside } from "./PageAside"
 import { PageDocument } from "./PageDocument"
 import { PageMenu } from "./PageMenu"
 import { PagesLoading, PagesNotFound } from "./PageStates"
+import { groupByParent, parentPath, subtreeIds } from "./page-tree"
 import {
     type PageChange,
     type PageConflict,
@@ -36,9 +37,11 @@ import {
     pageConflict,
     pageQueryKey,
     useFavoritePages,
+    useHomePages,
     usePage,
     usePageActions,
 } from "./pages-data"
+import { Subpages } from "./Subpages"
 import { useHomes } from "./use-home"
 import { useNewPage } from "./use-new-page"
 
@@ -216,11 +219,28 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             return navigate(homeLink)
         }, reportFailure("Could not move the page to the trash"))
 
+    const { pages: homePages } = useHomePages(workspace, page.project_id, false, isMoving)
+    const moveTargets = useMemo(() => {
+        const excluded = subtreeIds(page_id, groupByParent(homePages))
+        const byId = new Map(homePages.map((candidate) => [candidate.page_id, candidate]))
+        return homePages
+            .filter((candidate) => !excluded.has(candidate.page_id))
+            .map((candidate) => ({
+                page_id: candidate.page_id,
+                title: candidate.title,
+                path: parentPath(candidate, byId),
+            }))
+    }, [homePages, page_id])
+
     const homeLabel = homes.find((home) => home.project_id === page.project_id)?.label ?? page.home
     const url = new URL(router.buildLocation(link).href, location.origin).href
     usePageCommandContext({
         pages: { create: newPage },
-        page: { rename: renameTitle, copyLink: () => void copyToClipboard(url, "page link") },
+        page: {
+            rename: renameTitle,
+            copyLink: () => void copyToClipboard(url, "page link"),
+            newSubpage: () => newPage(page_id),
+        },
     })
     const isFavorite = useFavoritePages(workspace).some((favorite) => favorite.page_id === page_id)
     const linkedFrom = useLinkedFrom(workspace, `pages/${page_id}/linked-from`, `linked-from:${page_id}`)
@@ -243,13 +263,25 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             actions={
                 isTrashed ? undefined : (
                     <>
-                        <PageMenu url={url} onRename={renameTitle} onMoveTo={() => setMoving(true)} onTrash={trash} />
+                        <PageMenu
+                            url={url}
+                            onRename={renameTitle}
+                            onMoveTo={() => setMoving(true)}
+                            onNewSubpage={() => newPage(page_id)}
+                            onTrash={trash}
+                        />
                         <MoveToPicker
                             homes={homes}
                             value={page.project_id}
+                            pages={moveTargets}
                             onChange={(project_id) =>
                                 actions
-                                    .updatePage(page_id, { project_id })
+                                    .updatePage(page_id, { project_id, parent_id: null })
+                                    .catch(reportFailure("Could not move the page"))
+                            }
+                            onChangeParent={(parent_id) =>
+                                actions
+                                    .updatePage(page_id, { parent_id })
                                     .catch(reportFailure("Could not move the page"))
                             }
                             open={isMoving}
@@ -304,6 +336,15 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                             onChange={onChange}
                             onReload={onReload}
                             onCopyMine={onCopyMine}
+                            subpages={
+                                isTrashed ? undefined : (
+                                    <Subpages
+                                        workspace={workspace}
+                                        pages={page.children}
+                                        onAdd={() => newPage(page_id)}
+                                    />
+                                )
+                            }
                         />
                     </>
                 }

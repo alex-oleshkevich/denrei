@@ -6,7 +6,7 @@ import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { PageScreen } from "./PageScreen"
-import { samplePageDetail } from "./pages-sample"
+import { samplePageDetail, sampleTreePages } from "./pages-sample"
 
 const page = samplePageDetail()
 const blank = samplePageDetail({ title: "Untitled", icon: null, body: "", version: 1, discardable: true })
@@ -273,4 +273,82 @@ export const CopyLinkToastSaysPageLink = meta.story({
         await context.userEvent.click(await within(document.body).findByText("Copy page link"))
         await expect(await within(document.body).findByText("Copied page link")).toBeVisible()
     },
+})
+
+const [handbook, onCall, sso] = sampleTreePages as [
+    (typeof sampleTreePages)[number],
+    (typeof sampleTreePages)[number],
+    (typeof sampleTreePages)[number],
+]
+const crumb = ({ page_id, title, icon }: (typeof sampleTreePages)[number]) => ({ page_id, title, icon })
+const nested = samplePageDetail({
+    ...sso,
+    ancestors: [crumb(handbook)],
+    children: [crumb(onCall), crumb(handbook)],
+})
+
+export const WithSubpages = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(nested)),
+    play: async (context) => {
+        await settled(context)
+        const subpages = within(await context.canvas.findByRole("navigation", { name: "Subpages" }))
+        await expect(subpages.getByRole("link", { name: /On-call/ })).toBeVisible()
+        await expect(subpages.getByRole("button", { name: "Add subpage" })).toBeVisible()
+    },
+})
+
+export const AddSubpageOpensIt = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) => {
+        onCreate.mockClear()
+        msw.use(
+            getPage(nested),
+            http.post("/api/workspaces/acme/pages", async ({ request }) => {
+                onCreate(await request.json())
+                return HttpResponse.json(blank)
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add subpage" }))
+        await waitFor(() =>
+            expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ parent_id: nested.page_id })),
+        )
+    },
+})
+
+export const MoveUnderAPage = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) => {
+        onPatch.mockClear()
+        msw.use(
+            getPage(nested),
+            http.get("/api/workspaces/acme/pages", () => HttpResponse.json(sampleTreePages)),
+            http.patch("/api/workspaces/acme/pages/:pageId", async ({ request }) => {
+                onPatch(await request.json())
+                return HttpResponse.json(nested)
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
+        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Move to…" }))
+        await context.userEvent.click(await within(document.body).findByRole("option", { name: /Release checklist/ }))
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ parent_id: sampleTreePages[3]?.page_id }))
+    },
+})
+
+export const WithSubpagesDark = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(nested)),
+    globals: { theme: "dark" },
+})
+
+export const WithSubpagesMobile = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(nested)),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
 })

@@ -8,7 +8,7 @@ import {
 import { EmojiPicker } from "@denrei/kit/components/app/emoji-picker"
 import { Button } from "@denrei/kit/components/ui/button"
 import { TriangleAlert } from "lucide-react"
-import { memo, useEffect, useRef } from "react"
+import { memo, type ReactNode, useEffect, useRef } from "react"
 import type { PageChange, PageConflict, PageDetailData } from "./pages-data"
 import { takeTypedTitle } from "./title-draft"
 
@@ -27,6 +27,7 @@ export type PageDocumentProps = {
     onChange: (change: PageChange) => void
     onReload: () => void
     onCopyMine: () => void
+    subpages?: ReactNode
 }
 
 export const PageDocument = memo(function PageDocument({
@@ -39,6 +40,7 @@ export const PageDocument = memo(function PageDocument({
     onChange,
     onReload,
     onCopyMine,
+    subpages,
 }: PageDocumentProps) {
     const titleField = useRef<HTMLTextAreaElement>(null)
     const saveTimer = useRef<number>(undefined)
@@ -94,45 +96,48 @@ export const PageDocument = memo(function PageDocument({
                 searchLabel="Search emoji"
                 emptyLabel="No emoji found"
             />
-            <textarea
-                key={page.page_id}
-                ref={titleField}
-                data-page-title
-                aria-label="Page title"
-                defaultValue={page.title}
-                placeholder={NEW_PAGE_TITLE}
-                rows={1}
-                maxLength={MAX_TITLE_LENGTH}
-                readOnly={page.deleted_at !== null}
-                onFocus={(event) => event.currentTarget.value === NEW_PAGE_TITLE && event.currentTarget.select()}
-                onMouseDown={(event) => {
-                    const field = event.currentTarget
-                    if (field.value !== NEW_PAGE_TITLE) return
-                    event.preventDefault()
-                    field.focus()
-                    field.select()
-                }}
-                onInput={(event) => {
-                    const field = event.currentTarget
-                    window.clearTimeout(saveTimer.current)
-                    saveTimer.current = window.setTimeout(
-                        () => field.value.trim() && saveTitle(field),
-                        TITLE_SAVE_DELAY_MS,
-                    )
-                }}
-                onBlur={(event) => saveTitle(event.target)}
-                onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing) return
-                    if (event.key === "Escape") {
+            <div className="group/title flex flex-col">
+                <textarea
+                    key={page.page_id}
+                    ref={titleField}
+                    data-page-title
+                    aria-label="Page title"
+                    defaultValue={page.title}
+                    placeholder={NEW_PAGE_TITLE}
+                    rows={1}
+                    maxLength={MAX_TITLE_LENGTH}
+                    readOnly={page.deleted_at !== null}
+                    onFocus={(event) => event.currentTarget.value === NEW_PAGE_TITLE && event.currentTarget.select()}
+                    onMouseDown={(event) => {
+                        const field = event.currentTarget
+                        if (field.value !== NEW_PAGE_TITLE) return
+                        event.preventDefault()
+                        field.focus()
+                        field.select()
+                    }}
+                    onInput={(event) => {
+                        const field = event.currentTarget
                         window.clearTimeout(saveTimer.current)
-                        event.currentTarget.value = page.title
-                    }
-                    if (event.key !== "Enter" && event.key !== "Escape") return
-                    event.preventDefault()
-                    event.currentTarget.blur()
-                }}
-                className="field-sizing-content mt-2 resize-none bg-transparent font-semibold text-fg-primary text-title outline-none placeholder:text-fg-quaternary"
-            />
+                        saveTimer.current = window.setTimeout(
+                            () => field.value.trim() && saveTitle(field),
+                            TITLE_SAVE_DELAY_MS,
+                        )
+                    }}
+                    onBlur={(event) => saveTitle(event.target)}
+                    onKeyDown={(event) => {
+                        if (event.nativeEvent.isComposing) return
+                        if (event.key === "Escape") {
+                            window.clearTimeout(saveTimer.current)
+                            event.currentTarget.value = page.title
+                        }
+                        if (event.key !== "Enter" && event.key !== "Escape") return
+                        event.preventDefault()
+                        event.currentTarget.blur()
+                    }}
+                    className="field-sizing-content mt-2 resize-none bg-transparent font-semibold text-fg-primary text-title outline-none placeholder:text-fg-quaternary"
+                />
+                {subpages}
+            </div>
             <div className="mt-3 flex flex-1 flex-col">
                 <DocumentEditor
                     key={page.page_id}

@@ -8,7 +8,7 @@ const url = "https://denrei.test/acme/pages/release-checklist-0190"
 const meta = preview.meta({
     title: "Blocks/Pages/PageMenu",
     component: PageMenu,
-    args: { url, onRename: fn(), onMoveTo: fn(), onTrash: fn() },
+    args: { url, onRename: fn(), onMoveTo: fn(), onNewSubpage: fn(), onTrash: fn() },
     decorators: [
         (Story) => (
             <div className="flex h-64 w-80 justify-end p-4">
@@ -43,6 +43,14 @@ export const Rename = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
         await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
         await expect(args.onRename).toHaveBeenCalledTimes(1)
+    },
+})
+
+export const NewSubpage = meta.story({
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
+        await userEvent.click(await screen.findByRole("menuitem", { name: "New subpage" }))
+        await expect(args.onNewSubpage).toHaveBeenCalledTimes(1)
     },
 })
 

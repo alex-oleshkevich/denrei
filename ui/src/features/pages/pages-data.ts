@@ -80,12 +80,15 @@ export function usePage(workspace: string, page_id: string) {
     return usePageQuery(workspace, page_id, `${pagesPath(workspace)}/${page_id}`)
 }
 
-export function useHomePages(workspace: string, project_id: string | null, trashed: boolean) {
+export function useHomePages(workspace: string, project_id: string | null, trashed: boolean, enabled = true) {
     const { getToken } = useAuthAdapter()
     const params = new URLSearchParams({ trashed: String(trashed) })
     if (project_id) params.set("project_id", project_id)
-    const query = useLiveFetch(workspace, PAGES_MODEL, `list:${project_id ?? WIKI_HOME}:${trashed}`, () =>
-        api<PageSummaryData[]>("GET", `${pagesPath(workspace)}?${params}`, undefined, getToken),
+    const query = useLiveFetch(
+        workspace,
+        PAGES_MODEL,
+        enabled ? `list:${project_id ?? WIKI_HOME}:${trashed}` : undefined,
+        () => api<PageSummaryData[]>("GET", `${pagesPath(workspace)}?${params}`, undefined, getToken),
     )
     return {
         pages: query.data ?? [],
