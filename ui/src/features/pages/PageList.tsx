@@ -1,18 +1,21 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
-import { List, ListHeader } from "@denrei/kit/components/app/list"
+import { List } from "@denrei/kit/components/app/list"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import {
-    closestCenter,
+    type ClientRect,
     DndContext,
-    type DragEndEvent,
+    type DragMoveEvent,
+    DragOverlay,
     MeasuringStrategy,
     PointerSensor,
+    pointerWithin,
+    useDraggable,
+    useDroppable,
     useSensor,
     useSensors,
 } from "@dnd-kit/core"
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { FileText, ListFilter, Plus, Trash2, TriangleAlert } from "lucide-react"
 import {
@@ -21,38 +24,57 @@ import {
     type ReactNode,
     useCallback,
     useDeferredValue,
-    useLayoutEffect,
+    useEffect,
     useMemo,
     useRef,
     useState,
 } from "react"
-import { PAGE_ACTIONS_COLUMN, PAGE_UPDATED_COLUMN, PageRow, type PageRowProps, TrashedPageRow } from "./PageRow"
-import { afterPageIdAt, flatRows, groupByParent, type PageTreeRow, parentPath, visibleRows } from "./page-tree"
+import { PageIcon } from "./PageIcon"
+import { PageRow, type PageRowProps, TrashedPageRow } from "./PageRow"
+import {
+    afterPageIdAt,
+    type DropZone,
+    flatRows,
+    groupByParent,
+    type PageMove,
+    pageMove,
+    parentPath,
+    subtreeIds,
+    visibleRows,
+} from "./page-tree"
 import type { PageSummaryData } from "./pages-data"
 
 const ROW_ESTIMATE_PX = 40
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 6
 const DRAG_DISTANCE_PX = 5
-const NO_LAYOUT_ANIMATION = () => false
-const DROPPABLE_MEASURING = { droppable: { strategy: MeasuringStrategy.WhileDragging } }
+const EDGE_BAND = 0.25
+const AUTO_EXPAND_MS = 600
+const measureRow = (row: HTMLElement): ClientRect => {
+    const { top, left, width, height } = row.getBoundingClientRect()
+    return { top, left, width, height, bottom: top + height, right: left + width }
+}
+const ROW_MEASURING = {
+    draggable: { measure: measureRow },
+    droppable: { strategy: MeasuringStrategy.WhileDragging, measure: measureRow },
+}
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
-const SCROLLABLE_OVERFLOW = /auto|scroll/
 const TRASH_RETENTION_DAYS = 30
 
-const positionStyle = (top: number, offset: number): CSSProperties => ({
+const positionStyle = (top: number): CSSProperties => ({
     position: "absolute",
     top: 0,
     left: 0,
     width: "100%",
-    transform: `translate3d(0, ${top + offset}px, 0)`,
+    transform: `translateY(${top}px)`,
 })
 
-function scrollParentOf(element: HTMLElement): HTMLElement {
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-        if (SCROLLABLE_OVERFLOW.test(getComputedStyle(parent).overflowY)) return parent
-    }
-    return document.documentElement
+type DropTarget = { page_id: string; zone: DropZone }
+
+function zoneAt(pointerY: number, { top, height }: ClientRect): DropZone {
+    const offset = (pointerY - top) / height
+    if (offset < EDGE_BAND) return "before"
+    return offset > 1 - EDGE_BAND ? "after" : "inside"
 }
 
 export type PageListProps = {
@@ -69,35 +91,41 @@ export type PageListProps = {
     onDeleteForever: (page_id: string) => void
     nested?: boolean
     onAddSubpage?: (page_id: string) => void
-    onReorder?: (page_id: string, after_page_id: string | null) => void
+    onMovePage?: (page_id: string, move: PageMove) => void
 }
 
 type RowFrameProps = PageRowProps & {
     top: number
     index: number
     disabled: boolean
+    dropZone?: DropZone
     measure: (node: HTMLElement | null) => void
 }
 
 const RowFrame = memo(function RowFrame({ top, index, disabled, measure, ...rowProps }: RowFrameProps) {
-    const { setNodeRef, setActivatorNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({
-        id: rowProps.page.page_id,
-        disabled,
-        animateLayoutChanges: NO_LAYOUT_ANIMATION,
-    })
+    const id = rowProps.page.page_id
+    const {
+        setNodeRef: setDragRef,
+        setActivatorNodeRef,
+        listeners,
+        attributes,
+        isDragging,
+    } = useDraggable({ id, disabled })
+    const { setNodeRef: setDropRef } = useDroppable({ id, disabled })
     const ref = useCallback(
         (node: HTMLElement | null) => {
-            setNodeRef(node)
+            setDragRef(node)
+            setDropRef(node)
             measure(node)
         },
-        [setNodeRef, measure],
+        [setDragRef, setDropRef, measure],
     )
     const dragHandle = useMemo(
         () => (disabled ? undefined : { ref: setActivatorNodeRef, ...attributes, ...listeners }),
         [disabled, setActivatorNodeRef, attributes, listeners],
     )
     return (
-        <div ref={ref} data-index={index} style={{ ...positionStyle(top, transform?.y ?? 0), transition }}>
+        <div ref={ref} data-index={index} style={positionStyle(top)}>
             <PageRow {...rowProps} dragging={isDragging} dragHandle={dragHandle} />
         </div>
     )
@@ -117,7 +145,7 @@ export function PageList({
     onDeleteForever,
     nested = false,
     onAddSubpage,
-    onReorder,
+    onMovePage,
 }: PageListProps) {
     const [deleting, setDeleting] = useState<PageSummaryData>()
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
@@ -138,63 +166,93 @@ export function PageList({
             }),
         [],
     )
+    const groups = useMemo(() => groupByParent(shown), [shown])
     const rows = useMemo(
-        () => (isTree ? visibleRows(groupByParent(shown), expanded) : flatRows(shown)),
-        [isTree, shown, expanded],
+        () => (isTree ? visibleRows(groups, expanded) : flatRows(shown)),
+        [isTree, groups, shown, expanded],
     )
-    const rowIds = useMemo(() => rows.map((row) => row.page.page_id), [rows])
+    const rowById = useMemo(() => new Map(rows.map((row) => [row.page.page_id, row])), [rows])
     const byId = useMemo(() => new Map(pages.map((page) => [page.page_id, page])), [pages])
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: DRAG_DISTANCE_PX } }))
 
-    const move = (row: PageTreeRow, toIndex: number) => onReorder?.(row.page.page_id, afterPageIdAt(row, toIndex))
     const rowsRef = useRef(rows)
     rowsRef.current = rows
     const onMove = useCallback(
         (page_id: string, delta: -1 | 1) => {
             const row = rowsRef.current.find((candidate) => candidate.page.page_id === page_id)
-            if (row) onReorder?.(page_id, afterPageIdAt(row, row.index + delta))
+            if (row) onMovePage?.(page_id, { after_page_id: afterPageIdAt(row, row.index + delta) })
         },
-        [onReorder],
+        [onMovePage],
     )
-    const onDragEnd = ({ active, over }: DragEndEvent) => {
-        const from = rows.find((row) => row.page.page_id === active.id)
-        const to = rows.find((row) => row.page.page_id === over?.id)
-        if (from && to && from !== to && from.siblings === to.siblings) move(from, to.index)
-    }
 
-    const listRef = useRef<HTMLDivElement>(null)
-    const [scroller, setScroller] = useState<HTMLElement>()
-    const [scrollMargin, setScrollMargin] = useState(0)
-    const hasList = !error && !isLoading && shown.length > 0
-    // biome-ignore lint/correctness/useExhaustiveDependencies: measure once when the list mounts, not on every render
-    useLayoutEffect(() => {
-        const list = listRef.current
-        if (!list) return
-        const parent = scrollParentOf(list)
-        const parentTop = parent === document.documentElement ? 0 : parent.getBoundingClientRect().top
-        setScroller(parent)
-        setScrollMargin(list.getBoundingClientRect().top - parentTop + parent.scrollTop)
-    }, [hasList])
+    const [draggedId, setDraggedId] = useState<string>()
+    const [drop, setDrop] = useState<DropTarget>()
+    const blockedIds = useRef<ReadonlySet<string>>(new Set())
+    const dropAt = ({ over, activatorEvent, delta }: DragMoveEvent): DropTarget | undefined => {
+        if (!over || blockedIds.current.has(String(over.id))) return undefined
+        const pointerY = (activatorEvent as PointerEvent).clientY + delta.y
+        return { page_id: String(over.id), zone: zoneAt(pointerY, over.rect) }
+    }
+    const onDragMove = (event: DragMoveEvent) => {
+        const next = dropAt(event)
+        setDrop((current) => (current?.page_id === next?.page_id && current?.zone === next?.zone ? current : next))
+    }
+    const onDragEnd = (event: DragMoveEvent) => {
+        const target = dropAt(event)
+        const dragged = byId.get(String(event.active.id))
+        const row = target && rowById.get(target.page_id)
+        if (dragged && row && target) {
+            onMovePage?.(dragged.page_id, pageMove(dragged, row, target.zone, groups))
+            if (target.zone === "inside") setExpanded((current) => new Set(current).add(target.page_id))
+        }
+        setDraggedId(undefined)
+        setDrop(undefined)
+    }
+    const onDragCancel = () => {
+        setDraggedId(undefined)
+        setDrop(undefined)
+    }
+    const dropId = drop?.page_id
+    useEffect(() => {
+        const target = dropId ? rowById.get(dropId) : undefined
+        if (!target?.hasChildren || expanded.has(target.page.page_id)) return
+        const timer = setTimeout(() => toggle(target.page.page_id), AUTO_EXPAND_MS)
+        return () => clearTimeout(timer)
+    }, [dropId, rowById, expanded, toggle])
+
+    const scrollRef = useRef<HTMLDivElement>(null)
     const virtualizer = useVirtualizer({
         count: rows.length,
-        getScrollElement: () => scroller ?? null,
-        scrollMargin,
+        getScrollElement: () => scrollRef.current,
         estimateSize: () => ROW_ESTIMATE_PX,
         getItemKey: (index) => rows[index]?.page.page_id ?? index,
         overscan: OVERSCAN_ROWS,
     })
 
+    const dragged = draggedId ? byId.get(draggedId) : undefined
     const tree = (list: ReactNode) =>
         isTree ? (
             <DndContext
                 sensors={sensors}
-                collisionDetection={closestCenter}
-                measuring={DROPPABLE_MEASURING}
+                collisionDetection={pointerWithin}
+                measuring={ROW_MEASURING}
+                onDragStart={({ active }) => {
+                    setDraggedId(String(active.id))
+                    blockedIds.current = subtreeIds(String(active.id), groups)
+                }}
+                onDragMove={onDragMove}
                 onDragEnd={onDragEnd}
+                onDragCancel={onDragCancel}
             >
-                <SortableContext items={rowIds} strategy={verticalListSortingStrategy}>
-                    {list}
-                </SortableContext>
+                {list}
+                <DragOverlay dropAnimation={null}>
+                    {dragged && (
+                        <span className="flex w-fit translate-x-8 translate-y-8 items-center gap-1.5 rounded-md bg-band px-2 py-1 text-fg-primary text-ui shadow-medium">
+                            <PageIcon icon={dragged.icon} />
+                            {dragged.title || "Untitled"}
+                        </span>
+                    )}
+                </DragOverlay>
             </DndContext>
         ) : (
             list
@@ -254,17 +312,9 @@ export function PageList({
                     action={clearAction}
                 />
             ) : (
-                <>
-                    {!isTrash && (
-                        <ListHeader className="sticky top-0 z-10 shrink-0 border-line-primary border-b bg-background">
-                            <span className="mr-auto pl-8">Name</span>
-                            <span className={PAGE_UPDATED_COLUMN}>Updated</span>
-                            <span className={PAGE_ACTIONS_COLUMN} />
-                        </ListHeader>
-                    )}
+                <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto pb-4">
                     {tree(
                         <List
-                            ref={listRef}
                             aria-label={isTrash ? "Trashed pages" : "Pages"}
                             className="relative"
                             style={{ height: virtualizer.getTotalSize() }}
@@ -273,14 +323,14 @@ export function PageList({
                                 const row = rows[virtualItem.index]
                                 if (!row) return null
                                 const { page } = row
-                                const top = virtualItem.start - scrollMargin
+                                const top = virtualItem.start
                                 if (isTrash) {
                                     return (
                                         <div
                                             key={virtualItem.key}
                                             ref={virtualizer.measureElement}
                                             data-index={virtualItem.index}
-                                            style={positionStyle(top, 0)}
+                                            style={positionStyle(top)}
                                         >
                                             <TrashedPageRow
                                                 page={page}
@@ -296,6 +346,7 @@ export function PageList({
                                         index={virtualItem.index}
                                         top={top}
                                         disabled={!isTree}
+                                        dropZone={drop?.page_id === page.page_id ? drop.zone : undefined}
                                         measure={virtualizer.measureElement}
                                         page={page}
                                         workspace={workspace}
@@ -313,7 +364,7 @@ export function PageList({
                             })}
                         </List>,
                     )}
-                </>
+                </div>
             )}
             <ConfirmDialog
                 open={deleting !== undefined}

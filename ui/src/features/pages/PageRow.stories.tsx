@@ -52,6 +52,28 @@ export const Dragging = meta.story({
     },
 })
 
+export const DropInside = meta.story({
+    args: { dropZone: "inside" },
+    play: async ({ canvasElement }) => {
+        await expect(canvasElement.querySelector("[data-list-row]")).toHaveAttribute("data-drop-zone", "inside")
+    },
+})
+
+export const DropBefore = meta.story({
+    args: { dropZone: "before", depth: 1 },
+    play: async ({ canvasElement }) => {
+        await expect(canvasElement.querySelector("[data-list-row]")).toHaveAttribute("data-drop-zone", "before")
+    },
+})
+
+export const DropAfter = meta.story({
+    args: { dropZone: "after", depth: 1 },
+    globals: { theme: "dark" },
+    play: async ({ canvasElement }) => {
+        await expect(canvasElement.querySelector("[data-list-row]")).toHaveAttribute("data-drop-zone", "after")
+    },
+})
+
 export const WithoutIconOrTitle = meta.story({
     args: { page: samplePage(2, { title: "" }) },
     play: async ({ canvas }) => {

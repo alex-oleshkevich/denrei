@@ -299,17 +299,21 @@ pub struct PageChange {                  // + two fields
     children, an "Add subpage to <title>" button revealed on hover and focus, and a `RowMenu` "Actions for <title>"
     with "New subpage", "Move up" and "Move down", text only (`proto:PageListRow.tsx:100-184`,
     `proto:actions.tsx:32-41`).
-  - **Drag to reorder** (`proto:features/pages/PageList.tsx:5-7,119-142,151-153,178,277-280`,
+  - **Drag to reorder and nest** (`proto:features/pages/PageList.tsx:5-7,119-142,151-153,178,277-280`,
     `proto:mock/pages.ts:1166-1176`).
-    - One `DndContext` with `PointerSensor` (`activationConstraint: { distance: 5 }`) and `closestCenter`, mounted
-      only when `nested`.
+    - One `DndContext` with `PointerSensor` (`activationConstraint: { distance: 5 }`) and `pointerWithin`, mounted
+      only when `nested`. Each row is a `useDraggable` and a `useDroppable`, and a `DragOverlay` chip follows the
+      pointer. The droppable rects are measured with `getBoundingClientRect`, because the default measure ignores the
+      virtualizer's transform.
     - The row's emoji is the drag handle (`setActivatorNodeRef` + `listeners`, `proto:PageListRow.tsx:35`).
-    - The prototype nests one `SortableContext` per level. Denrei's rows are one flat virtualized array, so one
-      `SortableContext` holds the visible ids with `verticalListSortingStrategy`, and `onDragEnd` drops only on a
-      sibling (same `parent_id`), as `movePage` does (`proto:mock/pages.ts:1170`). Any other drop does nothing.
-    - On a drop the client sends `PATCH {after_page_id}`: the sibling before the drop position, or null for first.
-    - The row's style adds the sortable transform to the virtualizer's `translateY` as one inline
-      `translate3d(x, top + y, 0)`, so `@dnd-kit/utilities` is not imported.
+    - The row under the pointer has three zones. The middle half is "inside": the page becomes the row's last
+      subpage, and the row is highlighted. The top and bottom quarters are "before" and "after": the page goes
+      beside the row, under the row's parent (any parent, or top level), and a line shows where.
+    - A drop on the dragged page or on its own subtree shows no indicator and does nothing.
+    - Hovering a collapsed row that has subpages for 600 ms while dragging expands it.
+    - On a drop the client sends one `PATCH {parent_id, after_page_id}`. `parent_id` is left out when the parent does
+      not change. `after_page_id` is the sibling before the drop position, or null for first. The list updates at
+      once and rolls back with an error toast when the request fails.
   - **Keyboard path: "Move up" and "Move down" in the row menu**, as in the prototype (`proto:actions.tsx:40-41`),
     not `KeyboardSensor`. The prototype has no `KeyboardSensor` (`proto:PageList.tsx:178`). In a virtualized list a
     keyboard drag moves toward rows that are not mounted, and a menu item is announced by screen readers with no
@@ -395,12 +399,20 @@ N-AC-3  As a member, I want the All tab as a tree and the other views flat.
         home reaches the next frame within INTERACTION_BUDGET_MS (p95).
         Verify by: PageList stories Tree, Expanded, FlatWithPath, Perf; HomePages page story.
 N-AC-4  As a member, I want to order pages under one parent by drag, or by keyboard.
-        GIVEN siblings A, B, C WHEN I drag C onto A THEN the order is C, A, B. WHEN I choose "Move down" on C THEN
-        it is A, C, B. WHEN I drop a page on a row with another parent THEN nothing changes. Each drop and each
-        move reaches the next frame within INTERACTION_BUDGET_MS (p95).
+        GIVEN siblings A, B, C WHEN I drop C on the top edge of A THEN the order is C, A, B. WHEN I choose "Move
+        down" on C THEN it is A, C, B. Each drop and each move reaches the next frame within INTERACTION_BUDGET_MS
+        (p95).
         Verify by: Rust test (after_page_id first, middle, last; the renumber when the midpoint is used up;
-        updated_at and version unchanged; 422 for a non-sibling); PageList stories DragReorder, DropOnOtherParent,
-        MoveUpDown, DragPerf.
+        updated_at and version unchanged; 422 for a non-sibling); PageList stories DragReorder, MoveUp, MoveDown,
+        PerfDragOver.
+N-AC-13 As a member, I want to drag a page onto another page to nest it.
+        GIVEN pages A, B and C, with D under A WHEN I drop C on the middle of B THEN C is B's last subpage and B
+        expands. WHEN I drop C on the top edge of D THEN C is under A, before D. WHEN I hold a dragged page over a
+        collapsed row for 600 ms THEN the row expands. WHEN I drop A on its own subpage D THEN no row is
+        highlighted and nothing changes. WHEN the request fails THEN the list returns to its order and a toast says
+        why.
+        Verify by: Rust test (parent_id and after_page_id in one PATCH); PageList stories DropInside,
+        DropBetweenRowsUnderOtherParent, DropOnOwnDescendantRefused, AutoExpandOnHover.
 N-AC-5  As a member, I want Move to to change the parent or the home.
         GIVEN A › A1 and A › A2 (trashed) WHEN I move A to the Wiki THEN A, A1 and A2 are in the Wiki, A1 and A2
         stay under A, and A is top-level. WHEN I open Move to on A THEN neither A nor A1 is offered as a parent.

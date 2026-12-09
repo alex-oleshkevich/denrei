@@ -1,7 +1,9 @@
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { useState } from "react"
 import { expect, fn, screen, type userEvent as UserEvent, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { PageList } from "./PageList"
+import { type DropZone, movedPages } from "./page-tree"
 import {
     LONG_PAGE_TITLE,
     manyPages,
@@ -26,7 +28,7 @@ const meta = preview.meta({
         onRestore: fn(),
         onDeleteForever: fn(),
         onAddSubpage: fn(),
-        onReorder: fn(),
+        onMovePage: fn(),
     },
     decorators: [
         (Story) => (
@@ -43,8 +45,6 @@ export const Default = meta.story({
         await expect(list.querySelectorAll("[data-list-row]")).toHaveLength(samplePages.length)
         await expect(canvas.getByRole("link", { name: "Release checklist" })).toBeVisible()
         await expect(canvas.getByText("Untitled")).toBeVisible()
-        await expect(canvas.getByText("Name")).toBeVisible()
-        await expect(canvas.getByText("Updated")).toBeVisible()
     },
 })
 
@@ -144,19 +144,29 @@ const center = (element: Element) => {
     return y + height / 2
 }
 
+const EDGE_OFFSET_PX = 4
+const DRAG_DISTANCE_PX = 5
+
+const dropY = (target: HTMLElement, zone: DropZone) => {
+    const { top, bottom } = (target.closest("[data-list-row]") ?? target).getBoundingClientRect()
+    if (zone === "before") return top + EDGE_OFFSET_PX
+    return zone === "after" ? bottom - EDGE_OFFSET_PX : center(target.closest("[data-list-row]") ?? target)
+}
+
 const drag = async (
     userEvent: Pick<ReturnType<typeof UserEvent.setup>, "pointer">,
     handle: HTMLElement,
     target: HTMLElement,
+    zone: DropZone = "inside",
     hold = false,
 ) => {
-    const row = handle.closest("[data-list-row]") ?? handle
     const { x, y } = handle.getBoundingClientRect()
-    const endY = y + 4 + center(target) - center(row)
+    const endY = dropY(target, zone)
     await userEvent.pointer([
         { keys: "[MouseLeft>]", target: handle, coords: { clientX: x + 4, clientY: y + 4 } },
         { coords: { clientX: x + 4, clientY: y + 20 } },
         { coords: { clientX: x + 4, clientY: endY } },
+        { coords: { clientX: x + 4, clientY: endY + 1 } },
         ...(hold ? [] : [{ keys: "[/MouseLeft]" }]),
     ])
 }
@@ -212,7 +222,7 @@ export const MoveUp = meta.story({
         await userEvent.click(await canvas.findByRole("button", { name: "Actions for Release checklist" }))
         await expect(screen.queryByRole("menuitem", { name: "Move down" })).toBeNull()
         await userEvent.click(await screen.findByRole("menuitem", { name: "Move up" }))
-        await expect(args.onReorder).toHaveBeenCalledWith(samplePage(24).page_id, null)
+        await expect(args.onMovePage).toHaveBeenCalledWith(samplePage(24).page_id, { after_page_id: null })
     },
 })
 
@@ -222,7 +232,9 @@ export const MoveDown = meta.story({
         await userEvent.click(await canvas.findByRole("button", { name: "Actions for Mobile handbook" }))
         await expect(screen.queryByRole("menuitem", { name: "Move up" })).toBeNull()
         await userEvent.click(await screen.findByRole("menuitem", { name: "Move down" }))
-        await expect(args.onReorder).toHaveBeenCalledWith(samplePage(21).page_id, samplePage(24).page_id)
+        await expect(args.onMovePage).toHaveBeenCalledWith(samplePage(21).page_id, {
+            after_page_id: samplePage(24).page_id,
+        })
     },
 })
 
@@ -230,18 +242,83 @@ export const DragReorder = meta.story({
     args: { pages: sampleTreePages, nested: true },
     play: async ({ canvas, userEvent, args }) => {
         const handle = await canvas.findByRole("button", { name: "Drag to reorder Release checklist" })
-        await drag(userEvent, handle, canvas.getByRole("link", { name: "Mobile handbook" }))
-        await waitFor(() => expect(args.onReorder).toHaveBeenCalledWith(samplePage(24).page_id, null))
+        await drag(userEvent, handle, canvas.getByRole("link", { name: "Mobile handbook" }), "before")
+        await waitFor(() =>
+            expect(args.onMovePage).toHaveBeenCalledWith(samplePage(24).page_id, { after_page_id: null }),
+        )
     },
 })
 
-export const DropOnOtherParent = meta.story({
+export const DropInside = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent, args }) => {
+        const handle = await canvas.findByRole("button", { name: "Drag to reorder Release checklist" })
+        await drag(userEvent, handle, canvas.getByRole("link", { name: "Mobile handbook" }))
+        await waitFor(() =>
+            expect(args.onMovePage).toHaveBeenCalledWith(samplePage(24).page_id, {
+                parent_id: samplePage(21).page_id,
+                after_page_id: samplePage(23).page_id,
+            }),
+        )
+    },
+})
+
+export const DropInsideExpandsTarget = meta.story({
+    args: { nested: true },
+    render: (args) => {
+        const [pages, setPages] = useState(sampleTreePages)
+        return (
+            <PageList
+                {...args}
+                pages={pages}
+                onMovePage={(page_id, move) => setPages((current) => movedPages(current, page_id, move))}
+            />
+        )
+    },
+    play: async ({ canvas, userEvent }) => {
+        const handle = await canvas.findByRole("button", { name: "Drag to reorder Mobile handbook" })
+        await drag(userEvent, handle, canvas.getByRole("link", { name: "Release checklist" }))
+        await expect(await canvas.findByRole("button", { name: "Collapse Release checklist" })).toBeVisible()
+        await expect(canvas.getByRole("link", { name: "Mobile handbook" })).toBeVisible()
+    },
+})
+
+export const DropBetweenRowsUnderOtherParent = meta.story({
     args: { pages: sampleTreePages, nested: true },
     play: async ({ canvas, userEvent, args }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Expand Mobile handbook" }))
-        const handle = await canvas.findByRole("button", { name: "Drag to reorder On-call" })
-        await drag(userEvent, handle, await canvas.findByRole("link", { name: "Release checklist" }))
-        await expect(args.onReorder).not.toHaveBeenCalled()
+        const handle = await canvas.findByRole("button", { name: "Drag to reorder Release checklist" })
+        await drag(userEvent, handle, await canvas.findByRole("link", { name: "SSO rollout" }), "before")
+        await waitFor(() =>
+            expect(args.onMovePage).toHaveBeenCalledWith(samplePage(24).page_id, {
+                parent_id: samplePage(21).page_id,
+                after_page_id: samplePage(22).page_id,
+            }),
+        )
+    },
+})
+
+export const DropOnOwnDescendantRefused = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Expand Mobile handbook" }))
+        await userEvent.click(await canvas.findByRole("button", { name: "Expand SSO rollout" }))
+        const handle = await canvas.findByRole("button", { name: "Drag to reorder Mobile handbook" })
+        const runbook = await canvas.findByRole("link", { name: "SSO runbook" })
+        await drag(userEvent, handle, runbook, "inside", true)
+        await expect(runbook.closest("[data-list-row]")).not.toHaveAttribute("data-drop-zone")
+        await userEvent.pointer({ keys: "[/MouseLeft]" })
+        await expect(args.onMovePage).not.toHaveBeenCalled()
+    },
+})
+
+export const AutoExpandOnHover = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent }) => {
+        const handle = await canvas.findByRole("button", { name: "Drag to reorder Release checklist" })
+        await expect(canvas.queryByRole("link", { name: "On-call" })).toBeNull()
+        await drag(userEvent, handle, canvas.getByRole("link", { name: "Mobile handbook" }), "inside", true)
+        await waitFor(() => expect(canvas.getByRole("link", { name: "On-call" })).toBeVisible(), { timeout: 3000 })
     },
 })
 
@@ -251,6 +328,36 @@ export const PerfToggleExpand = meta.story({
     play: async ({ canvas }) => {
         const toggle = await canvas.findByRole("button", { name: "Expand Mobile handbook" })
         const p95 = await p95ToFrameReady({ run: () => press(toggle) })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const PerfDragOver = meta.story({
+    tags: ["perf", "!dev"],
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas }) => {
+        const handle = await canvas.findByRole("button", { name: "Drag to reorder Release checklist" })
+        const target = canvas.getByRole("link", { name: "Mobile handbook" }).closest("[data-list-row]") as HTMLElement
+        const { left, top, height } = handle.getBoundingClientRect()
+        const pointer = (type: string, clientY: number) =>
+            new PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                clientX: left + 4,
+                clientY,
+                button: 0,
+                isPrimary: true,
+                pointerType: "mouse",
+            })
+        handle.dispatchEvent(pointer("pointerdown", top + height / 2))
+        document.dispatchEvent(pointer("pointermove", top + height / 2 + DRAG_DISTANCE_PX * 4))
+        const zones = [dropY(target, "inside"), dropY(target, "before")]
+        let runs = 0
+        const p95 = await p95ToFrameReady({
+            run: () => document.dispatchEvent(pointer("pointermove", zones[runs++ % zones.length] as number)),
+        })
+        await expect(target).toHaveAttribute("data-drop-zone")
+        document.dispatchEvent(pointer("pointerup", zones[0] as number))
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
     },
 })
@@ -275,7 +382,9 @@ export const DragInProgress = meta.story({
     args: { pages: sampleTreePages, nested: true },
     play: async ({ canvas, userEvent }) => {
         const handle = await canvas.findByRole("button", { name: "Drag to reorder Release checklist" })
-        await drag(userEvent, handle, canvas.getByRole("link", { name: "Mobile handbook" }), true)
+        const target = canvas.getByRole("link", { name: "Mobile handbook" })
+        await drag(userEvent, handle, target, "inside", true)
         await expect(handle).toHaveAttribute("aria-pressed", "true")
+        await waitFor(() => expect(target.closest("[data-list-row]")).toHaveAttribute("data-drop-zone", "inside"))
     },
 })

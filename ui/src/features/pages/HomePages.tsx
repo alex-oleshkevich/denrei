@@ -10,7 +10,7 @@ import { ProjectHeader } from "@/features/projects"
 import { PageFilters } from "./PageFilters"
 import { PageList } from "./PageList"
 import { PagesLoading, PagesNotFound } from "./PageStates"
-import { useHomePages, usePageActions } from "./pages-data"
+import { useHomePages, useMovePage, usePageActions } from "./pages-data"
 import { PAGE_TAB_ITEMS, type PagesSearch } from "./pages-search"
 import { useHome } from "./use-home"
 import { useNewPage } from "./use-new-page"
@@ -48,7 +48,8 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
         () => (search.author === "me" ? allPages.filter((page) => page.author_id === viewerId) : allPages),
         [allPages, search.author, viewerId],
     )
-    const { restorePage, deleteForever, updatePage } = usePageActions(workspace)
+    const { restorePage, deleteForever } = usePageActions(workspace)
+    const movePage = useMovePage(workspace, project_id)
     const newPage = useNewPage(workspace, project_id)
     usePageCommandContext({ pages: { create: newPage } })
     const report = (failure: unknown) =>
@@ -110,7 +111,7 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 onDeleteForever={(page_id) => deleteForever(page_id).catch(report)}
                 nested={search.author !== "me"}
                 onAddSubpage={(parent_id) => newPage(parent_id)}
-                onReorder={(page_id, after_page_id) => updatePage(page_id, { after_page_id }).catch(report)}
+                onMovePage={(page_id, move) => movePage(page_id, move).catch(report)}
             />
         </>
     )

@@ -39,7 +39,6 @@ export const Default = meta.story({
         await expect(await context.canvas.findByRole("link", { name: /Release checklist/ })).toBeVisible()
         await expect(context.canvas.getByRole("button", { name: "New page" })).toBeVisible()
         await expect(context.canvas.getByText("Pages")).toBeVisible()
-        await expect(context.canvas.getByText("Updated")).toBeVisible()
         await expect(context.canvas.getByRole("tab", { name: "All", selected: true })).toBeVisible()
     },
 })

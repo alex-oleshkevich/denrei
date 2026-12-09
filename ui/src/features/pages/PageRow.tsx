@@ -7,15 +7,14 @@ import { Link } from "@tanstack/react-router"
 import { ChevronRight, Plus } from "lucide-react"
 import { type ComponentProps, memo } from "react"
 import { RowTitleLink } from "@/features/issues"
-import { ago, formatDate } from "@/lib/dates"
+import { compactAgo, formatDate } from "@/lib/dates"
 import { pageLink } from "@/lib/page-path"
 import { PageIcon } from "./PageIcon"
+import type { DropZone } from "./page-tree"
 import type { PageSummaryData } from "./pages-data"
 
-export const PAGE_UPDATED_COLUMN = "w-20 shrink-0 text-right"
-
 const INDENT_PX = 20
-export const PAGE_ACTIONS_COLUMN = "w-16 shrink-0"
+const PAGE_ACTIONS_COLUMN = "w-16 shrink-0"
 
 export type PageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     page: PageSummaryData
@@ -25,6 +24,7 @@ export type PageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     expanded?: boolean
     parentPath?: string
     dragging?: boolean
+    dropZone?: DropZone
     dragHandle?: ComponentProps<"button">
     canMoveUp?: boolean
     canMoveDown?: boolean
@@ -41,6 +41,7 @@ export const PageRow = memo(function PageRow({
     expanded = false,
     parentPath,
     dragging,
+    dropZone,
     dragHandle,
     canMoveUp,
     canMoveDown,
@@ -57,7 +58,25 @@ export const PageRow = memo(function PageRow({
         ...(canMoveDown && onMove ? [{ id: "down", label: "Move down", onSelect: () => onMove(page.page_id, 1) }] : []),
     ]
     return (
-        <ListRow className={cn("gap-1.5", dragging && "z-10 bg-band shadow-medium", className)} {...props}>
+        <ListRow
+            className={cn(
+                dragging && "z-10 bg-band shadow-medium",
+                dropZone === "inside" && "bg-selected ring-1 ring-brand ring-inset",
+                className,
+            )}
+            data-drop-zone={dropZone}
+            {...props}
+        >
+            {(dropZone === "before" || dropZone === "after") && (
+                <span
+                    aria-hidden
+                    style={{ marginLeft: depth * INDENT_PX }}
+                    className={cn(
+                        "pointer-events-none absolute inset-x-4 z-20 h-0.5 bg-brand",
+                        dropZone === "before" ? "top-0" : "bottom-0",
+                    )}
+                />
+            )}
             <span className="flex min-w-0 flex-1 items-center gap-1.5" style={{ paddingLeft: depth * INDENT_PX }}>
                 {hasChildren ? (
                     <button
@@ -91,9 +110,11 @@ export const PageRow = memo(function PageRow({
                 </RowTitleLink>
                 {parentPath && <span className="min-w-0 truncate text-fg-tertiary">in {parentPath}</span>}
             </span>
-            <span className={cn("tabular text-fg-tertiary text-meta", PAGE_UPDATED_COLUMN)}>
-                {ago(page.updated_at)}
-            </span>
+            <RowColumn priority={2}>
+                <span className="tabular w-[6ch] shrink-0 whitespace-nowrap text-right text-fg-secondary text-meta">
+                    {compactAgo(page.updated_at)}
+                </span>
+            </RowColumn>
             <span
                 className={cn(
                     "relative z-[1] flex items-center justify-end opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-data-popup-open:opacity-100",

@@ -5,6 +5,7 @@ import { useAuthAdapter } from "@/auth/adapter"
 import { ApiError, api } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
+import { movedPages, type PageMove } from "./page-tree"
 
 const PAGES_MODEL = "pages"
 const WIKI_HOME = "wiki"
@@ -95,6 +96,23 @@ export function useHomePages(workspace: string, project_id: string | null, trash
         isLoading: query.isLoading,
         error: query.error ?? undefined,
         retry: () => void query.refetch(),
+    }
+}
+
+export function useMovePage(workspace: string, project_id: string | null) {
+    const queryClient = useQueryClient()
+    const { updatePage } = usePageActions(workspace)
+    const listKey = pageQueryKey(workspace, `list:${project_id ?? WIKI_HOME}:false`)
+
+    return async (page_id: string, move: PageMove) => {
+        const before = queryClient.getQueryData<PageSummaryData[]>(listKey)
+        queryClient.setQueryData<PageSummaryData[]>(listKey, (pages) => pages && movedPages(pages, page_id, move))
+        try {
+            await updatePage(page_id, move)
+        } catch (failure) {
+            queryClient.setQueryData(listKey, before)
+            throw failure
+        }
     }
 }
 

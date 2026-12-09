@@ -1296,6 +1296,31 @@ async fn a_page_that_gets_a_subpage_by_a_move_is_never_discarded_as_blank(_app: 
     assert_eq!(site.detail(&parent, None).await["discardable"], false);
 }
 
+// N-AC-13
+// GIVEN "Handbook" with subpages "On-call" and "SSO", and a top-level page "Notes"
+// WHEN "Notes" moves under "Handbook" after "On-call" in one change
+// THEN the order under "Handbook" is "On-call", "Notes", "SSO"
+#[laravel::test]
+async fn a_page_moves_under_a_parent_and_after_a_subpage_in_one_change(_app: Application) {
+    let site = Site::new().await;
+    let handbook = site.page("Handbook").await;
+    let on_call = site.subpage(&handbook, "On-call").await;
+    site.subpage(&handbook, "SSO").await;
+    let notes = site.page("Notes").await;
+
+    let change = PageChange {
+        parent_id: Sometimes::Present(Some(handbook.id)),
+        after_page_id: Sometimes::Present(Some(on_call.id)),
+        ..no_change()
+    };
+    saved(site.update(&notes, change).await);
+
+    assert_eq!(
+        site.order_in_project(Some(&handbook)).await,
+        ["On-call", "Notes", "SSO"]
+    );
+}
+
 // N-AC-1, N-AC-9
 // GIVEN a trashed page, a live page of workspace "globex", and a page "Notes"
 // WHEN a page is created or "Notes" is moved under the trashed page, the "globex" page or an unknown id
