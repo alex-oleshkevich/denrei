@@ -1,9 +1,14 @@
+import type { RouterHistory } from "@tanstack/react-router"
 import { HttpResponse, http } from "msw"
-import { expect, within } from "storybook/test"
+import { expect, waitFor, within } from "storybook/test"
+import { queryClient } from "@/lib/query-client"
 import { Route } from "@/routes/$workspace/projects.$key.$section"
-import { sampleUser } from "@/test/sample-data"
+import { sampleProjects, sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
+
+const history: { current?: RouterHistory } = {}
+const deletion = { isDeleted: false }
 
 const sectionAt = (key: string, section: string) => () => (
     <AppAt to={Route.to} params={{ workspace: "acme", key, section }} user={sampleUser} />
@@ -12,6 +17,16 @@ const sectionAt = (key: string, section: string) => () => (
 const meta = preview.meta({
     title: "Pages/Projects/Project section",
     parameters: screen,
+    beforeEach: ({ msw }) => {
+        deletion.isDeleted = false
+        msw.use(
+            http.get("/api/workspaces/acme/projects", () =>
+                HttpResponse.json(
+                    deletion.isDeleted ? sampleProjects.filter((project) => project.key !== "MOB") : sampleProjects,
+                ),
+            ),
+        )
+    },
 })
 
 export const Default = meta.story({
@@ -71,4 +86,36 @@ export const CreatingAProjectStaysOnThePage = meta.story({
         await expect(canvas.getByRole("link", { name: "Inbox" })).toHaveAttribute("data-status", "active")
         await expect(canvas.queryByRole("link", { name: "Back to app" })).toBeNull()
     },
+})
+
+const deletedAt = (to: string) => () => (
+    <AppAt
+        to={to}
+        params={{ workspace: "acme", key: "MOB", section: "issues" }}
+        historyRef={history}
+        user={sampleUser}
+    />
+)
+const leavesToHome = async (context: Parameters<typeof settled>[0] & { canvas: ReturnType<typeof within> }) => {
+    await settled(context)
+    await expect(await context.canvas.findByRole("button", { name: "Mobile app" })).toBeVisible()
+    deletion.isDeleted = true
+    await queryClient.invalidateQueries({ queryKey: ["workspaces", "acme"] })
+    await waitFor(() => expect(history.current?.location.pathname).toBe("/acme"))
+    await expect(await context.canvas.findByText("Nothing here yet")).toBeVisible()
+}
+
+export const DeletedProjectIssuesLeaveToHome = meta.story({
+    render: deletedAt("/$workspace/projects/$key/$section"),
+    play: leavesToHome,
+})
+
+export const DeletedProjectEpicsLeaveToHome = meta.story({
+    render: deletedAt("/$workspace/projects/$key/epics/"),
+    play: leavesToHome,
+})
+
+export const DeletedProjectPagesLeaveToHome = meta.story({
+    render: deletedAt("/$workspace/projects/$key/pages/"),
+    play: leavesToHome,
 })

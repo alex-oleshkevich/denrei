@@ -5,7 +5,13 @@ import { useSignOut } from "@/auth/mutations"
 import { openOverlay, usePageCommandContext } from "@/commands"
 import { CreateIssueHost } from "@/features/issues"
 import { FavoritePages, useFavoritePages } from "@/features/pages"
-import { CreateProjectDialog, ProjectNavLink, SidebarProjects, useWorkspaceProjects } from "@/features/projects"
+import {
+    CreateProjectDialog,
+    ProjectNavLink,
+    SidebarProjects,
+    useLeaveDeletedProject,
+    useWorkspaceProjects,
+} from "@/features/projects"
 import { AppShell } from "@/layouts/AppShell"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { SettingsNav } from "@/layouts/SettingsLayout"
@@ -26,6 +32,7 @@ function WorkspaceShell() {
     const router = useRouter()
     const signOut = useSignOut()
     const { projects, createProject } = useWorkspaceProjects(workspace.slug)
+    useLeaveDeletedProject(workspace.slug, projects)
     const favoritePages = useFavoritePages(workspace.slug)
     const [isCreatingProject, setIsCreatingProject] = useState(false)
     const [revealedProjectId, setRevealedProjectId] = useState<string>()
