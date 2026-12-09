@@ -13,11 +13,11 @@ const WAIT = { timeout: 5000 }
 let workspaceNumber = 0
 
 // The data layer caches collections per workspace across stories, so each story gets a workspace of its own.
-const epicsPage = () => {
+const epicsPage = (search?: Record<string, string>) => {
     workspaceNumber += 1
     const slug = `story-epics-${workspaceNumber}`
     const user = { ...sampleUser, workspaces: [{ ...(sampleUser.workspaces[0] as WorkspaceMembership), slug }] }
-    return () => <AppAt to={Route.to} params={{ workspace: slug, key: "MOB" }} user={user} />
+    return () => <AppAt to={Route.to} params={{ workspace: slug, key: "MOB" }} search={search} user={user} />
 }
 
 const epics = sampleEpics.map((epic) => ({ ...epic, lead_id: sampleUser.user_id }))
@@ -35,8 +35,12 @@ export const Default = meta.story({
     play: async (context) => {
         await settled(context)
         const { canvas } = context
-        await expect(await canvas.findByText("Mobile app / Epics")).toBeVisible()
+        const breadcrumb = await canvas.findByRole("navigation", { name: "Breadcrumb" })
+        await waitFor(() => expect(breadcrumb).toHaveTextContent("Mobile app"))
+        await expect(breadcrumb).toHaveTextContent("Epics")
         await expect(canvas.getByRole("link", { name: "Epics" })).toHaveAttribute("data-status", "active")
+        await expect(canvas.getByRole("tab", { name: "All epics", selected: true })).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Filters" })).toBeVisible()
         const list = await canvas.findByRole("group", { name: "Epics" }, WAIT)
         await expect(list.querySelectorAll("[data-list-row]")).toHaveLength(epics.length)
         await expect(within(list).getByRole("link", { name: /Offline sync/ })).toBeVisible()
@@ -73,7 +77,65 @@ export const LoadError = meta.story({
     play: async (context) => {
         await settled(context)
         await expect(await context.canvas.findByText("Could not load epics", undefined, WAIT)).toBeVisible()
+        await expect(context.canvas.getByRole("tab", { name: "All epics" })).toBeVisible()
+        await expect(context.canvas.getByRole("button", { name: "Filters" })).toBeVisible()
         await expect(context.canvas.getByRole("button", { name: "Retry" })).toBeVisible()
+    },
+})
+
+export const DoneTab = meta.story({
+    render: epicsPage(),
+    beforeEach({ msw }) {
+        msw.use(http.get(EPICS_URL, () => HttpResponse.json(epics)))
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await userEvent.click(await canvas.findByRole("tab", { name: "Done" }, WAIT))
+        await waitFor(() => expect(canvas.getByRole("tab", { name: "Done", selected: true })).toBeVisible())
+        const list = await canvas.findByRole("group", { name: "Epics" }, WAIT)
+        await expect(list.querySelectorAll("[data-list-row]")).toHaveLength(
+            epics.filter((e) => e.state === "done").length,
+        )
+        await expect(within(list).queryByRole("link", { name: /Offline sync/ })).toBeNull()
+    },
+})
+
+export const NoLead = meta.story({
+    render: epicsPage({ lead: "none" }),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get(EPICS_URL, () =>
+                HttpResponse.json([...epics, sampleEpic({ epic_id: "e-nolead", title: "Unowned", lead_id: null })]),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const list = await context.canvas.findByRole("group", { name: "Epics" }, WAIT)
+        await expect(list.querySelectorAll("[data-list-row]")).toHaveLength(1)
+        await expect(within(list).getByRole("link", { name: /Unowned/ })).toBeVisible()
+    },
+})
+
+export const SortedByProgress = meta.story({
+    render: epicsPage(),
+    beforeEach({ msw }) {
+        msw.use(http.get(EPICS_URL, () => HttpResponse.json(epics)))
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await userEvent.click(await canvas.findByRole("button", { name: "Progress" }, WAIT))
+        await waitFor(() =>
+            expect(canvas.getByRole("button", { name: "Progress" })).toHaveAttribute("aria-pressed", "true"),
+        )
+        const list = await canvas.findByRole("group", { name: "Epics" }, WAIT)
+        const ratio = (epic: (typeof epics)[number]) =>
+            epic.counted_issues ? epic.completed_issues / epic.counted_issues : 0
+        const expected = [...epics].sort((a, b) => ratio(b) - ratio(a) || a.title.localeCompare(b.title))
+        const links = within(list).getAllByRole("link")
+        await expect(links[0]).toHaveTextContent(expected[0]?.title ?? "")
     },
 })
 

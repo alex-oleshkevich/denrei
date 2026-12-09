@@ -8,7 +8,14 @@ import { ProjectEpics } from "./ProjectEpics"
 const meta = preview.meta({
     title: "Blocks/Epics/Project epics",
     component: ProjectEpics,
-    args: { workspace: "acme", project: sampleProjects[1], isCreating: false, onCreatingChange: fn() },
+    args: {
+        workspace: "acme",
+        project: sampleProjects[1],
+        search: {},
+        onSearchChange: fn(),
+        isCreating: false,
+        onCreatingChange: fn(),
+    },
     decorators: [
         (Story) => (
             <div className="@container/panel flex h-[640px] flex-col">

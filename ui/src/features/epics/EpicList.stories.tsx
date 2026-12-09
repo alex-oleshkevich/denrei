@@ -11,6 +11,8 @@ const meta = preview.meta({
         people: samplePeople,
         workspace: "acme",
         projectKey: "MOB",
+        search: {},
+        onSearchChange: fn(),
         onRetry: fn(),
     },
     decorators: [
@@ -26,6 +28,7 @@ export const Default = meta.story({
     play: async ({ canvas }) => {
         const list = await canvas.findByRole("group", { name: "Epics" })
         await expect(list.querySelectorAll("[data-list-row]")).toHaveLength(sampleEpics.length)
+        await expect(canvas.getByRole("button", { name: "Name" })).toBeVisible()
         await expect(canvas.getByRole("link", { name: /Offline sync/ })).toHaveAttribute(
             "href",
             "/acme/projects/MOB/epics/e1",
@@ -76,3 +79,32 @@ export const Narrow = meta.story({
         ),
     ],
 })
+
+export const SortedByProgress = meta.story({
+    args: { search: { orderBy: "progress" } },
+    play: async ({ args, canvas, userEvent }) => {
+        const links = await canvas.findAllByRole("link")
+        await expect(links[0]).toHaveTextContent("Onboarding refresh")
+        await expect(canvas.getByRole("button", { name: "Progress" })).toHaveAttribute("aria-pressed", "true")
+        await userEvent.click(canvas.getByRole("button", { name: "Target date" }))
+        await expect(args.onSearchChange).toHaveBeenCalledWith({ orderBy: undefined })
+    },
+})
+
+export const DoneTab = meta.story({
+    args: { search: { state: "done" } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findAllByRole("link")).toHaveLength(2)
+    },
+})
+
+export const NoMatchClearsFilters = meta.story({
+    args: { search: { state: "planned", lead: "u1", orderBy: "name" } },
+    play: async ({ args, canvas, userEvent }) => {
+        await expect(await canvas.findByText("No epics match")).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }))
+        await expect(args.onSearchChange).toHaveBeenCalledWith({ orderBy: "name", state: undefined, lead: undefined })
+    },
+})
+
+export const Dark = meta.story({ globals: { theme: "dark" } })

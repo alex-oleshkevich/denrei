@@ -1,2 +1,5 @@
+export { EpicFilters } from "./EpicFilters"
 export { EpicPage } from "./EpicPage"
+export { EpicsToolbar } from "./EpicsToolbar"
+export { EPIC_TAB_ITEMS, type EpicsSearch, hasEpicFilters, NO_LEAD, parseEpicsSearch } from "./epics-search"
 export { ProjectEpics } from "./ProjectEpics"

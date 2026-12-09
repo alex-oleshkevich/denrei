@@ -7,7 +7,9 @@ import { Link } from "@tanstack/react-router"
 import { Layers, TriangleAlert } from "lucide-react"
 import { useMemo } from "react"
 import type { EpicData } from "@/features/issues"
+import { EpicColumnsHeader } from "./EpicColumnsHeader"
 import { EpicRow } from "./EpicRow"
+import { type EpicOrder, type EpicsSearch, hasEpicFilters, visibleEpics } from "./epics-search"
 
 const SKELETON_ROWS = 6
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
@@ -19,11 +21,24 @@ export type EpicListProps = {
     projectKey: string
     isLoading?: boolean
     error?: string
+    search: EpicsSearch
+    onSearchChange: (next: EpicsSearch) => void
     onRetry: () => void
 }
 
-export function EpicList({ epics, people, workspace, projectKey, isLoading, error, onRetry }: EpicListProps) {
+export function EpicList({
+    epics,
+    people,
+    workspace,
+    projectKey,
+    isLoading,
+    error,
+    search,
+    onSearchChange,
+    onRetry,
+}: EpicListProps) {
     const personById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people])
+    const shown = useMemo(() => visibleEpics(epics, search), [epics, search])
 
     if (error) {
         return (
@@ -51,22 +66,48 @@ export function EpicList({ epics, people, workspace, projectKey, isLoading, erro
         )
     }
     if (epics.length === 0) return <EmptyState icon={<Layers />} title="No epics yet" />
+    if (shown.length === 0) {
+        return (
+            <EmptyState
+                icon={<Layers />}
+                title="No epics match"
+                action={
+                    hasEpicFilters(search) && (
+                        <Button
+                            variant="outline"
+                            onClick={() => onSearchChange({ ...search, state: undefined, lead: undefined })}
+                        >
+                            Clear filters
+                        </Button>
+                    )
+                }
+            />
+        )
+    }
 
     return (
-        <List aria-label="Epics" className="min-h-0 flex-1 overflow-auto">
-            {epics.map((epic) => (
-                <EpicRow
-                    key={epic.epic_id}
-                    epic={epic}
-                    lead={epic.lead_id ? personById.get(epic.lead_id) : undefined}
-                    link={
-                        <Link
-                            to="/$workspace/projects/$key/epics/$epic_id"
-                            params={{ workspace, key: projectKey, epic_id: epic.epic_id }}
-                        />
-                    }
-                />
-            ))}
-        </List>
+        <>
+            <EpicColumnsHeader
+                orderBy={search.orderBy ?? "target"}
+                onOrder={(order: EpicOrder) =>
+                    onSearchChange({ ...search, orderBy: order === "target" ? undefined : order })
+                }
+            />
+            <List aria-label="Epics" className="min-h-0 flex-1 overflow-auto">
+                {shown.map((epic) => (
+                    <EpicRow
+                        key={epic.epic_id}
+                        epic={epic}
+                        lead={epic.lead_id ? personById.get(epic.lead_id) : undefined}
+                        link={
+                            <Link
+                                to="/$workspace/projects/$key/epics/$epic_id"
+                                params={{ workspace, key: projectKey, epic_id: epic.epic_id }}
+                            />
+                        }
+                    />
+                ))}
+            </List>
+        </>
     )
 }

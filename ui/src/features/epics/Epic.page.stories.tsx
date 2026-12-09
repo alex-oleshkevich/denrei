@@ -160,7 +160,7 @@ export const DeleteReturnsToEpics = meta.story({
         await settled(context)
         const dialog = await openDeleteConfirm(context)
         await context.userEvent.click(within(dialog).getByRole("button", { name: "Delete epic" }))
-        await expect(await context.canvas.findByText("Mobile app / Epics", undefined, WAIT)).toBeVisible()
+        await expect(await context.canvas.findByRole("tab", { name: "All epics" }, WAIT)).toBeVisible()
         await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1))
     },
 })

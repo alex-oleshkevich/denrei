@@ -24,7 +24,9 @@ const meta = preview.meta({
 export const InProgress = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByText("In progress")).toBeVisible()
-        await expect(canvas.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "3 of 8 issues completed")
+        await expect(canvas.getByRole("img", { name: /3 of 8 issues completed/ })).toBeVisible()
+        await expect(canvas.getByText("38%")).toBeVisible()
+        await expect(canvas.getByText("8")).toBeVisible()
     },
 })
 
@@ -40,10 +42,7 @@ export const Planned = meta.story({
     },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Planned")).toBeVisible()
-        await expect(canvas.getByRole("progressbar")).toHaveAttribute(
-            "aria-valuetext",
-            "No issues count toward progress",
-        )
+        await expect(canvas.getByText("0%")).toBeVisible()
     },
 })
 
@@ -59,7 +58,7 @@ export const Done = meta.story({
     },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Done")).toBeVisible()
-        await expect(canvas.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "6 of 6 issues completed")
+        await expect(canvas.getByText("100%")).toBeVisible()
     },
 })
 
@@ -72,6 +71,11 @@ export const AllCanceled = meta.story({
             counted_issues: 0,
             completed_issues: 0,
         }),
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("0%")).toBeVisible()
+        await expect(canvas.getByText("0", { exact: true })).toBeVisible()
+        await expect(canvas.queryByText(/NaN/)).toBeNull()
     },
 })
 
@@ -106,3 +110,5 @@ export const Narrow = meta.story({
         ),
     ],
 })
+
+export const Dark = meta.story({ globals: { theme: "dark" } })
