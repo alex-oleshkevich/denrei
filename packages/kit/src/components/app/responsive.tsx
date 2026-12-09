@@ -2,8 +2,9 @@
 // one place. They query the `@container/panel` that PanelLayout sets; outside a panel container no query matches and
 // the wide layout shows.
 import { ChevronDown } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react"
 import { cn } from "../../lib/utils"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
 
 export type RowColumnPriority = 1 | 2 | 3 | 4 | 5
 
@@ -98,5 +99,122 @@ export function SplitView({
                 </div>
             </aside>
         </div>
+    )
+}
+
+export type CollapsibleLabelProps = { children: ReactNode }
+
+export function CollapsibleLabel({ children }: CollapsibleLabelProps) {
+    return <span className="@max-md/panel:sr-only">{children}</span>
+}
+
+export type TabItem<T extends string> = { value: T; label: string }
+
+export type ResponsiveTabsProps<T extends string> = {
+    items: readonly TabItem<T>[]
+    value: T
+    onChange: (value: T) => void
+    "aria-label": string
+}
+
+type TabPillsProps<T extends string> = ResponsiveTabsProps<T> & { className?: string }
+
+const tabKeyIndex: Record<string, (current: number, count: number) => number> = {
+    ArrowRight: (current, count) => (current + 1) % count,
+    ArrowLeft: (current, count) => (current - 1 + count) % count,
+    Home: () => 0,
+    End: (_current, count) => count - 1,
+}
+
+function TabPills<T extends string>({ items, value, onChange, className, "aria-label": ariaLabel }: TabPillsProps<T>) {
+    const listRef = useRef<HTMLDivElement>(null)
+    const current = Math.max(
+        0,
+        items.findIndex((item) => item.value === value),
+    )
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        const next = tabKeyIndex[event.key]?.(current, items.length)
+        if (next === undefined) return
+        event.preventDefault()
+        onChange(items[next]?.value ?? value)
+        listRef.current?.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus()
+    }
+    return (
+        <div
+            ref={listRef}
+            role="tablist"
+            aria-label={ariaLabel}
+            onKeyDown={onKeyDown}
+            className={cn("flex items-center gap-1", className)}
+        >
+            {items.map((item, index) => {
+                const selected = item.value === value
+                return (
+                    <button
+                        key={item.value}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        tabIndex={index === current ? 0 : -1}
+                        onClick={() => onChange(item.value)}
+                        className={cn(
+                            "flex h-control shrink-0 items-center whitespace-nowrap rounded-full px-3 font-medium text-ui outline-none transition-colors duration-150 hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                            selected
+                                ? "bg-band text-fg-secondary"
+                                : "text-fg-tertiary hover:bg-hover hover:text-fg-secondary",
+                        )}
+                    >
+                        {item.label}
+                    </button>
+                )
+            })}
+        </div>
+    )
+}
+
+export function ResponsiveTabs<T extends string>({
+    items,
+    value,
+    onChange,
+    "aria-label": ariaLabel,
+}: ResponsiveTabsProps<T>) {
+    const current = items.find((item) => item.value === value) ?? items[0]
+    return (
+        <>
+            <TabPills
+                items={items}
+                value={value}
+                onChange={onChange}
+                aria-label={ariaLabel}
+                className="@3xl/panel:flex hidden"
+            />
+            <DropdownMenu>
+                <DropdownMenuTrigger
+                    render={
+                        <button
+                            type="button"
+                            className="flex @3xl/panel:hidden h-control min-w-0 items-center gap-1.5 rounded-full bg-band px-2.5 font-medium text-fg-secondary text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                        />
+                    }
+                >
+                    <span className="truncate">
+                        <span className="sr-only">{ariaLabel}: </span>
+                        {current?.label}
+                    </span>
+                    <ChevronDown className="size-3.5 shrink-0 text-fg-tertiary" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                    {items.map((item) => (
+                        <DropdownMenuItem
+                            key={item.value}
+                            className={cn(item.value === value && "text-fg-primary")}
+                            onClick={() => onChange(item.value)}
+                        >
+                            {item.label}
+                        </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </>
     )
 }

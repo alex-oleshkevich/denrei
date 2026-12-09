@@ -1,8 +1,10 @@
-import { CircleCheck, CircleSlash } from "lucide-react"
-import { expect } from "storybook/test"
+import { CircleCheck, CircleSlash, Plus } from "lucide-react"
+import { useState } from "react"
+import { expect, screen } from "storybook/test"
 import preview from "../../../.storybook/preview"
+import { Button } from "../ui/button"
 import { PropGroup, PropRow } from "./properties"
-import { RowColumn, SplitView } from "./responsive"
+import { CollapsibleLabel, ResponsiveTabs, RowColumn, SplitView, type TabItem } from "./responsive"
 
 type MemberSample = { name: string; email: string; role: string; status: "Active" | "Disabled"; joined: string }
 
@@ -140,3 +142,96 @@ export const SplitStacked = meta.story({
 })
 
 export const SplitStackedDark = meta.story({ ...SplitStacked.input, play: undefined, globals: { theme: "dark" } })
+
+const tabItems: readonly TabItem<string>[] = [
+    { value: "all", label: "All issues" },
+    { value: "active", label: "Active" },
+    { value: "backlog", label: "Backlog" },
+]
+
+const longTabItems: readonly TabItem<string>[] = [
+    { value: "all", label: "All issues across every project in the workspace" },
+    { value: "active", label: "Active and currently being worked on by agents" },
+    { value: "backlog", label: "Backlog" },
+]
+
+function Tabs({ items, width }: { items: readonly TabItem<string>[]; width: number }) {
+    const [value, setValue] = useState("all")
+    return (
+        <Panel width={width}>
+            <div className="flex h-toolbar items-center px-4">
+                <ResponsiveTabs items={items} value={value} onChange={setValue} aria-label="Issue view" />
+            </div>
+        </Panel>
+    )
+}
+
+export const TabsWide = meta.story({
+    render: () => <Tabs items={tabItems} width={1100} />,
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("tab", { name: "Active" }))
+        await expect(canvas.getByRole("tab", { name: "Active" })).toHaveAttribute("aria-selected", "true")
+    },
+})
+
+export const TabsKeyboard = meta.story({
+    render: () => <Tabs items={tabItems} width={1100} />,
+    play: async ({ canvas, userEvent }) => {
+        canvas.getByRole("tab", { name: "All issues" }).focus()
+        await userEvent.keyboard("{ArrowRight}")
+        await expect(canvas.getByRole("tab", { name: "Active" })).toHaveFocus()
+        await userEvent.keyboard("{End}")
+        await expect(canvas.getByRole("tab", { name: "Backlog" })).toHaveAttribute("aria-selected", "true")
+        await userEvent.keyboard("{ArrowRight}")
+        await expect(canvas.getByRole("tab", { name: "All issues" })).toHaveFocus()
+        await userEvent.keyboard("{Home}")
+        await expect(canvas.getByRole("tab", { name: "All issues" })).toHaveAttribute("aria-selected", "true")
+    },
+})
+
+export const TabsNarrowMenu = meta.story({
+    render: () => <Tabs items={tabItems} width={360} />,
+    play: async ({ canvas, userEvent }) => {
+        await expect(canvas.queryByRole("tab")).toBeNull()
+        await userEvent.click(canvas.getByRole("button", { name: /Issue view/ }))
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Backlog" }))
+        await expect(canvas.getByRole("button", { name: /Issue view/ })).toHaveTextContent("Backlog")
+    },
+})
+
+export const TabsLongLabels = meta.story({ render: () => <Tabs items={longTabItems} width={1100} /> })
+
+export const TabsLongLabelsNarrow = meta.story({ render: () => <Tabs items={longTabItems} width={360} /> })
+
+export const TabsWideDark = meta.story({ ...TabsWide.input, play: undefined, globals: { theme: "dark" } })
+
+export const TabsNarrowDark = meta.story({ ...TabsNarrowMenu.input, play: undefined, globals: { theme: "dark" } })
+
+function NewButton({ width }: { width: number }) {
+    return (
+        <Panel width={width}>
+            <div className="flex h-toolbar items-center justify-end px-4">
+                <Button variant="ghost">
+                    <Plus />
+                    <CollapsibleLabel>New issue</CollapsibleLabel>
+                </Button>
+            </div>
+        </Panel>
+    )
+}
+
+export const CollapsibleLabelWide = meta.story({
+    render: () => <NewButton width={1100} />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "New issue" })).toBeVisible()
+        await expect(canvas.getByText("New issue")).toBeVisible()
+    },
+})
+
+export const CollapsibleLabelNarrow = meta.story({
+    render: () => <NewButton width={360} />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "New issue" })).toBeVisible()
+        await expect(canvas.getByText("New issue").getBoundingClientRect().width).toBeLessThanOrEqual(1)
+    },
+})
