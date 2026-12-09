@@ -103,7 +103,7 @@ export const PickCalendarDay = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.click(canvas.getByRole("button"))
         await findInput()
-        await userEvent.click(screen.getByRole("button", { name: /^\d{1,2} \w+ \d{4}, \w+, today/ }))
+        await userEvent.click(await screen.findByRole("button", { name: /^\d{1,2} \w+ \d{4}, \w+, today/ }))
         await expect(args.onChange).toHaveBeenCalledWith(iso(today))
     },
 })

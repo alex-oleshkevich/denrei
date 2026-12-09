@@ -63,7 +63,12 @@ export default defineConfig(({ command }) => ({
             {
                 extends: true,
                 plugins: [storybookTest({ tags: { exclude: ["perf"] } })],
-                test: { name: "storybook", browser, maxWorkers: STORYBOOK_MAX_WORKERS, sequence: { groupOrder: 1 } },
+                test: {
+                    name: "storybook",
+                    browser: { ...browser, provider: playwright({ contextOptions: { reducedMotion: "reduce" } }) },
+                    maxWorkers: STORYBOOK_MAX_WORKERS,
+                    sequence: { groupOrder: 1 },
+                },
             },
             {
                 extends: true,

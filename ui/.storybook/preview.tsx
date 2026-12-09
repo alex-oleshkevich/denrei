@@ -34,6 +34,14 @@ function StoryRouter({ Story }: StoryRouterProps) {
     return <RouterProvider router={router} />
 }
 
+// The kit's reduced-motion rule leaves 1 ms, which is still mid-transition when a play function asserts.
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const style = document.createElement("style")
+    style.textContent =
+        "*, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; }"
+    document.head.append(style)
+}
+
 const liveSync = ws.link("ws://*/api/workspaces/*/ws")
 
 export default definePreview({
