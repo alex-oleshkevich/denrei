@@ -1,7 +1,8 @@
 import * as chrono from "chrono-node"
 import { addDays, addWeeks, format, isSameDay, nextFriday, nextMonday, parseISO, startOfDay } from "date-fns"
-import { memo, useDeferredValue, useState } from "react"
+import { memo, useState } from "react"
 import { labelDayButton } from "../../../lib/day-label"
+import { useAfterPaint } from "../../../lib/use-after-paint"
 import { Calendar } from "../../ui/calendar"
 import { Command, CommandItem, CommandList } from "../../ui/command"
 import { type PickerBaseProps, PickerInput, PickerPopover, PickerTrail, pickerItem, usePickerOpen } from "./PickerList"
@@ -68,7 +69,7 @@ type DateOptionsProps = {
 
 function DateOptions({ value, clearLabel, hotkey, onPick }: DateOptionsProps) {
     const [text, setText] = useState("")
-    const calendarReady = useDeferredValue(true, false)
+    const calendarReady = useAfterPaint()
     const today = startOfDay(new Date())
     const selected = value ? parseISO(value) : undefined
     const query = text.trim().toLowerCase()
