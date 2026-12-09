@@ -30,6 +30,30 @@ export const Default = meta.story({
     },
 })
 
+export const Nested = meta.story({
+    args: { depth: 2, hasChildren: true, expanded: true, onToggleExpand: fn(), onAddSubpage: fn() },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Collapse Release checklist" }))
+        await expect(args.onToggleExpand).toHaveBeenCalledWith(page.page_id)
+        await userEvent.click(canvas.getByRole("button", { name: "Add subpage to Release checklist" }))
+        await expect(args.onAddSubpage).toHaveBeenCalledWith(page.page_id)
+    },
+})
+
+export const WithParentPath = meta.story({
+    args: { parentPath: "Mobile handbook › SSO rollout" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("in Mobile handbook › SSO rollout")).toBeVisible()
+    },
+})
+
+export const Dragging = meta.story({
+    args: { dragging: true, dragHandle: {} },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Drag to reorder Release checklist" })).toBeVisible()
+    },
+})
+
 export const WithoutIconOrTitle = meta.story({
     args: { page: samplePage(2, { title: "" }) },
     play: async ({ canvas }) => {

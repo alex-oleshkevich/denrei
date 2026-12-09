@@ -48,7 +48,7 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
         () => (search.author === "me" ? allPages.filter((page) => page.author_id === viewerId) : allPages),
         [allPages, search.author, viewerId],
     )
-    const { restorePage, deleteForever } = usePageActions(workspace)
+    const { restorePage, deleteForever, updatePage } = usePageActions(workspace)
     const newPage = useNewPage(workspace, project_id)
     usePageCommandContext({ pages: { create: newPage } })
     const report = (failure: unknown) =>
@@ -61,7 +61,7 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 projectKey={projectKey}
                 crumbs={[{ label: "Pages" }]}
                 actions={
-                    <Button variant="ghost" onClick={newPage}>
+                    <Button variant="ghost" onClick={() => newPage()}>
                         <Plus />
                         <CollapsibleLabel>New page</CollapsibleLabel>
                     </Button>
@@ -107,6 +107,9 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 workspace={workspace}
                 onRestore={(page_id) => restorePage(page_id).catch(report)}
                 onDeleteForever={(page_id) => deleteForever(page_id).catch(report)}
+                nested={search.author !== "me"}
+                onAddSubpage={(parent_id) => newPage(parent_id)}
+                onReorder={(page_id, after_page_id) => updatePage(page_id, { after_page_id }).catch(report)}
             />
         </>
     )

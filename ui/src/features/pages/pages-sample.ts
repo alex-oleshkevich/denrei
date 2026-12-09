@@ -58,3 +58,11 @@ export const samplePageDetail = (change: Partial<PageDetailData> = {}): PageDeta
     children: [],
     ...change,
 })
+
+export const sampleTreePages: PageSummaryData[] = [
+    samplePage(21, { title: "Mobile handbook", icon: "🚂", sort_order: 1 }),
+    samplePage(22, { title: "On-call", icon: "🚨", parent_id: samplePage(21).page_id, sort_order: 1 }),
+    samplePage(23, { title: "SSO rollout", icon: "🗝️", parent_id: samplePage(21).page_id, sort_order: 2 }),
+    samplePage(24, { title: "Release checklist", icon: "📦", sort_order: 2 }),
+    samplePage(25, { title: "SSO runbook", parent_id: samplePage(23).page_id, sort_order: 1 }),
+]

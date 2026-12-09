@@ -1,8 +1,10 @@
 import { ListRow } from "@denrei/kit/components/app/list"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
+import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { cn } from "@denrei/kit/lib/utils"
-import { memo, type ReactElement } from "react"
+import { ChevronRight, Plus } from "lucide-react"
+import { type ComponentProps, memo, type ReactElement } from "react"
 import { RowTitleLink } from "@/features/issues"
 import { ago, formatDate } from "@/lib/dates"
 import { PageIcon } from "./PageIcon"
@@ -10,18 +12,107 @@ import type { PageSummaryData } from "./pages-data"
 
 export const PAGE_UPDATED_COLUMN = "w-20 shrink-0 text-right"
 
-export type PageRowProps = { page: PageSummaryData; link: ReactElement }
+const INDENT_PX = 20
+export const PAGE_ACTIONS_COLUMN = "w-16 shrink-0"
 
-export const PageRow = memo(function PageRow({ page, link }: PageRowProps) {
+export type PageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
+    page: PageSummaryData
+    link: ReactElement
+    depth?: number
+    hasChildren?: boolean
+    expanded?: boolean
+    parentPath?: string
+    dragging?: boolean
+    dragHandle?: ComponentProps<"button">
+    canMoveUp?: boolean
+    canMoveDown?: boolean
+    onToggleExpand?: (page_id: string) => void
+    onAddSubpage?: (page_id: string) => void
+    onMove?: (page_id: string, delta: -1 | 1) => void
+}
+
+export const PageRow = memo(function PageRow({
+    page,
+    link,
+    depth = 0,
+    hasChildren = false,
+    expanded = false,
+    parentPath,
+    dragging,
+    dragHandle,
+    canMoveUp,
+    canMoveDown,
+    onToggleExpand,
+    onAddSubpage,
+    onMove,
+    className,
+    ...props
+}: PageRowProps) {
     const title = page.title || "Untitled"
+    const getActions = (): RowMenuAction[] => [
+        ...(onAddSubpage ? [{ id: "subpage", label: "New subpage", onSelect: () => onAddSubpage(page.page_id) }] : []),
+        ...(canMoveUp && onMove ? [{ id: "up", label: "Move up", onSelect: () => onMove(page.page_id, -1) }] : []),
+        ...(canMoveDown && onMove ? [{ id: "down", label: "Move down", onSelect: () => onMove(page.page_id, 1) }] : []),
+    ]
     return (
-        <ListRow>
-            <PageIcon icon={page.icon} />
-            <RowTitleLink link={link} className="flex-1 truncate text-fg-primary">
-                <span title={title}>{title}</span>
-            </RowTitleLink>
+        <ListRow className={cn("gap-1.5", dragging && "z-10 bg-band shadow-medium", className)} {...props}>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5" style={{ paddingLeft: depth * INDENT_PX }}>
+                {hasChildren ? (
+                    <button
+                        type="button"
+                        aria-label={`${expanded ? "Collapse" : "Expand"} ${title}`}
+                        aria-expanded={expanded}
+                        onClick={() => onToggleExpand?.(page.page_id)}
+                        className="relative z-[1] grid size-5 shrink-0 place-items-center rounded-md text-fg-tertiary hover:bg-band hover:text-fg-primary"
+                    >
+                        <ChevronRight className={cn("size-3.5", expanded && "rotate-90")} />
+                    </button>
+                ) : (
+                    <span aria-hidden className="size-5 shrink-0" />
+                )}
+                {dragHandle ? (
+                    <button
+                        type="button"
+                        aria-label={`Drag to reorder ${title}`}
+                        title="Drag to reorder"
+                        {...dragHandle}
+                        tabIndex={-1}
+                        className="relative z-[1] shrink-0 cursor-grab touch-none rounded-md active:cursor-grabbing"
+                    >
+                        <PageIcon icon={page.icon} />
+                    </button>
+                ) : (
+                    <PageIcon icon={page.icon} />
+                )}
+                <RowTitleLink link={link} className="truncate text-fg-primary">
+                    <span title={title}>{title}</span>
+                </RowTitleLink>
+                {parentPath && <span className="min-w-0 truncate text-fg-tertiary">in {parentPath}</span>}
+            </span>
             <span className={cn("tabular text-fg-tertiary text-meta", PAGE_UPDATED_COLUMN)}>
                 {ago(page.updated_at)}
+            </span>
+            <span
+                className={cn(
+                    "relative z-[1] flex items-center justify-end opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-data-popup-open:opacity-100",
+                    PAGE_ACTIONS_COLUMN,
+                )}
+            >
+                {onAddSubpage && (
+                    <>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Add subpage to ${title}`}
+                            title="Add subpage"
+                            className="text-fg-tertiary hover:text-fg-primary"
+                            onClick={() => onAddSubpage(page.page_id)}
+                        >
+                            <Plus />
+                        </Button>
+                        <RowMenu getActions={getActions} label={`Actions for ${title}`} />
+                    </>
+                )}
             </span>
         </ListRow>
     )

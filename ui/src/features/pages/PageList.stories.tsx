@@ -1,7 +1,15 @@
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { expect, fn, screen, type userEvent as UserEvent, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { PageList } from "./PageList"
-import { LONG_PAGE_TITLE, manyPages, samplePage, samplePages, sampleTrashedPages } from "./pages-sample"
+import {
+    LONG_PAGE_TITLE,
+    manyPages,
+    samplePage,
+    samplePages,
+    sampleTrashedPages,
+    sampleTreePages,
+} from "./pages-sample"
 
 const meta = preview.meta({
     title: "Blocks/Pages/PageList",
@@ -16,6 +24,8 @@ const meta = preview.meta({
         workspace: "acme",
         onRestore: fn(),
         onDeleteForever: fn(),
+        onAddSubpage: fn(),
+        onReorder: fn(),
     },
     decorators: [
         (Story) => (
@@ -122,3 +132,147 @@ export const ThousandPages = meta.story({
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+
+const rowTitles = (canvas: Pick<typeof screen, "getAllByRole">) =>
+    canvas.getAllByRole("link").map((link: HTMLElement) => link.textContent)
+
+const center = (element: Element) => {
+    const { y, height } = element.getBoundingClientRect()
+    return y + height / 2
+}
+
+const drag = async (
+    userEvent: Pick<ReturnType<typeof UserEvent.setup>, "pointer">,
+    handle: HTMLElement,
+    target: HTMLElement,
+    hold = false,
+) => {
+    const row = handle.closest("[data-list-row]") ?? handle
+    const { x, y } = handle.getBoundingClientRect()
+    const endY = y + 4 + center(target) - center(row)
+    await userEvent.pointer([
+        { keys: "[MouseLeft>]", target: handle, coords: { clientX: x + 4, clientY: y + 4 } },
+        { coords: { clientX: x + 4, clientY: y + 20 } },
+        { coords: { clientX: x + 4, clientY: endY } },
+        ...(hold ? [] : [{ keys: "[/MouseLeft]" }]),
+    ])
+}
+
+export const Tree = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("button", { name: "Expand Mobile handbook" })).toHaveAttribute(
+            "aria-expanded",
+            "false",
+        )
+        await expect(rowTitles(canvas)).toEqual(["Mobile handbook", "Release checklist"])
+    },
+})
+
+export const Expanded = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Expand Mobile handbook" }))
+        await userEvent.click(await canvas.findByRole("button", { name: "Expand SSO rollout" }))
+        await expect(rowTitles(canvas)).toEqual([
+            "Mobile handbook",
+            "On-call",
+            "SSO rollout",
+            "SSO runbook",
+            "Release checklist",
+        ])
+        await userEvent.click(canvas.getByRole("button", { name: "Collapse Mobile handbook" }))
+        await waitFor(() => expect(rowTitles(canvas)).toEqual(["Mobile handbook", "Release checklist"]))
+    },
+})
+
+export const FlatWithPath = meta.story({
+    args: { pages: sampleTreePages, nested: true, query: "sso" },
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByText("in Mobile handbook")).toBeVisible())
+        await expect(canvas.getByText("in Mobile handbook › SSO rollout")).toBeVisible()
+        await expect(canvas.queryByRole("button", { name: /Expand/ })).toBeNull()
+    },
+})
+
+export const AddSubpage = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Add subpage to Release checklist" }))
+        await expect(args.onAddSubpage).toHaveBeenCalledWith(samplePage(24).page_id)
+    },
+})
+
+export const MoveUp = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Actions for Release checklist" }))
+        await expect(screen.queryByRole("menuitem", { name: "Move down" })).toBeNull()
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Move up" }))
+        await expect(args.onReorder).toHaveBeenCalledWith(samplePage(24).page_id, null)
+    },
+})
+
+export const MoveDown = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Actions for Mobile handbook" }))
+        await expect(screen.queryByRole("menuitem", { name: "Move up" })).toBeNull()
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Move down" }))
+        await expect(args.onReorder).toHaveBeenCalledWith(samplePage(21).page_id, samplePage(24).page_id)
+    },
+})
+
+export const DragReorder = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent, args }) => {
+        const handle = await canvas.findByRole("button", { name: "Drag to reorder Release checklist" })
+        await drag(userEvent, handle, canvas.getByRole("link", { name: "Mobile handbook" }))
+        await waitFor(() => expect(args.onReorder).toHaveBeenCalledWith(samplePage(24).page_id, null))
+    },
+})
+
+export const DropOnOtherParent = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Expand Mobile handbook" }))
+        const handle = await canvas.findByRole("button", { name: "Drag to reorder On-call" })
+        await drag(userEvent, handle, await canvas.findByRole("link", { name: "Release checklist" }))
+        await expect(args.onReorder).not.toHaveBeenCalled()
+    },
+})
+
+export const PerfToggleExpand = meta.story({
+    tags: ["perf", "!dev"],
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas }) => {
+        const toggle = await canvas.findByRole("button", { name: "Expand Mobile handbook" })
+        const p95 = await p95ToFrameReady({ run: () => press(toggle) })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const TreeDark = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    globals: { theme: "dark" },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Expand Mobile handbook" }))
+    },
+})
+
+export const TreeMobile = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Expand Mobile handbook" }))
+    },
+})
+
+export const DragInProgress = meta.story({
+    args: { pages: sampleTreePages, nested: true },
+    play: async ({ canvas, userEvent }) => {
+        const handle = await canvas.findByRole("button", { name: "Drag to reorder Release checklist" })
+        await drag(userEvent, handle, canvas.getByRole("link", { name: "Mobile handbook" }), true)
+        await expect(handle).toHaveAttribute("aria-pressed", "true")
+    },
+})

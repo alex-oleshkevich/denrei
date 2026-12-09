@@ -7,9 +7,9 @@ import { captureTitleKeys } from "./title-draft"
 export function useNewPage(workspace: string, project_id: string | null) {
     const { createPage } = usePageActions(workspace)
     const navigate = useNavigate()
-    return () => {
+    return (parent_id?: string) => {
         captureTitleKeys()
-        return createPage(project_id).then(
+        return createPage(project_id, parent_id).then(
             (page) => navigate(pageLink(workspace, page)),
             (failure) =>
                 toast.add({

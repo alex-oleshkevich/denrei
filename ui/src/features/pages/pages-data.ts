@@ -123,7 +123,8 @@ export function usePageActions(workspace: string) {
             api<T>(method, url, body, cachingToken)
 
         return {
-            createPage: (project_id: string | null) => send<PageDetailData>("POST", path, { project_id }),
+            createPage: (project_id: string | null, parent_id?: string) =>
+                send<PageDetailData>("POST", path, { project_id, parent_id }),
             updatePage: async (page_id: string, change: PageChange) => {
                 const wire = await send<PageDetailWire>("PATCH", `${path}/${page_id}`, change)
                 const page = mergePageBody(wire, undefined)
