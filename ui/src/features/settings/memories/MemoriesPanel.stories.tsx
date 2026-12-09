@@ -36,9 +36,11 @@ const meta = preview.meta({
 
 export const Default = meta.story({
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Decisions")).toBeVisible()
-        await expect(canvas.getByText("Constraints")).toBeVisible()
+        await expect(canvas.queryByText("Decisions")).toBeNull()
         await expect(canvas.getByLabelText("Pinned")).toBeVisible()
+        await expect(canvas.getAllByRole("button", { name: /^Actions for/ })[0]).toHaveAccessibleName(
+            `Actions for ${sampleMemories[0]?.text}`,
+        )
         await expect(canvas.queryByText(REPLACED_MEMORY_TEXT)).toBeNull()
     },
 })
@@ -54,9 +56,9 @@ export const Empty = meta.story({
 export const NoMatch = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(canvas.getByRole("textbox", { name: "Search memories" }), "zzz")
-        await waitFor(() => expect(canvas.getByText("No matching memories")).toBeVisible())
+        await waitFor(() => expect(canvas.getByText("No memories match")).toBeVisible())
         await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }))
-        await expect(canvas.getByText("Decisions")).toBeVisible()
+        await expect(await canvas.findByText("Postgres is the only database.")).toBeVisible()
     },
 })
 
@@ -65,8 +67,8 @@ export const FilterByKind = meta.story({
         await userEvent.click(openFilters(canvas))
         await userEvent.click(await screen.findByRole("button", { name: /^Kind:/ }))
         await userEvent.click(await screen.findByRole("option", { name: "Risks" }))
-        await expect(canvas.queryByText("Decisions")).toBeNull()
-        await expect(canvas.getByText("Risks")).toBeVisible()
+        await expect(canvas.queryByText("Postgres is the only database.")).toBeNull()
+        await expect(canvas.getByText("The card processor rate limits us at 50 requests a second.")).toBeVisible()
     },
 })
 
@@ -89,7 +91,7 @@ export const ShowReplaced = meta.story({
 
 export const LongText = meta.story({
     play: async ({ canvas }) => {
-        await expect(canvas.getByText(LONG_MEMORY_TEXT)).toHaveAttribute("title", LONG_MEMORY_TEXT)
+        await expect(canvas.getByText(LONG_MEMORY_TEXT)).not.toHaveClass("truncate")
     },
 })
 

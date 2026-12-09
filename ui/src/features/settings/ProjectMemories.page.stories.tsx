@@ -84,7 +84,8 @@ export const ThousandMemories = meta.story({
     },
     play: async (context) => {
         await settled(context)
-        await expect(await context.canvas.findByText("Memory number 1 about how the project works.")).toBeVisible()
+        const rows = await context.canvas.findAllByText(/^Memory number \d+ about how the project works\.$/)
+        await expect(rows.length).toBeLessThan(manyMemories.length)
     },
 })
 
