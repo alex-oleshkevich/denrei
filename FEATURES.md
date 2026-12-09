@@ -22,7 +22,7 @@
 - ✅ Project sections: Issues, Epics, Pages, Settings (Pages is a placeholder)
 - ✅ Project settings
 - ✅ Project epics: Epic group on the issue, Epics section, adding existing issues and creating new ones from the epic page (on `issues/10-epics`, dn-0rv)
-- 📋 Pages and Wiki: flat linked pages with an index page per project and a workspace Wiki, links and Linked from, epic pages, MCP page tools (plan `docs/plans/pages.md`, dn-bpa, dn-8vf, dn-nr0, dn-uh4)
+- 🚧 Pages and Wiki: flat linked pages with an index page per project and a workspace Wiki, links and Linked from, epic pages, MCP page tools (plan `docs/plans/pages.md`, dn-bpa, dn-8vf, dn-nr0, dn-uh4)
 - 📋 Releases: Release group on the issue, release detail (branch `issues/11-releases`, dn-xne)
 
 ## Issues

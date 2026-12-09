@@ -31,7 +31,7 @@ async fn an_issue_saying(
 async fn mentioned_in(app: &Application, project: &Value, issue: &Value, user: &User) -> Vec<Value> {
     let url = format!("{}/mentioned-in", issue_url("acme", project, issue));
     let list: Value = app.get(url).acting_as(user).await.assert_ok().json();
-    list.as_array().expect("a list").clone()
+    list["issues"].as_array().expect("a list").clone()
 }
 
 fn titles(list: &[Value]) -> Vec<&str> {

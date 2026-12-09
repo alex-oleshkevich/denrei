@@ -516,6 +516,32 @@ async fn only_the_uploader_may_reference_an_unclaimed_file(app: Application) {
     assert_eq!(reference_rows().await, 0);
 }
 
+// GIVEN a file that a page body claims, and an issue
+// WHEN the uploader adds the file to the issue as a reference
+// THEN the reply is 422 on file_id and no reference exists
+// AND the file still belongs to the page
+#[laravel::test]
+async fn a_file_a_page_owns_cannot_become_a_reference(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
+    app.post("/api/workspaces/acme/pages")
+        .json(json!({ "title": "Runbook", "body": format!("![a](file:{})", file.id) }))
+        .acting_as(&member)
+        .await
+        .assert_created();
+    assert!(reloaded(&file).await.page_id.is_some());
+
+    refer_to_file(&app, &issue, &member, &file)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["file_id"]);
+
+    assert_eq!(reference_rows().await, 0);
+    assert!(reloaded(&file).await.page_id.is_some());
+}
+
 // GIVEN a file that a reference holds and that an issue body claims afterwards
 // WHEN the reference is removed
 // THEN the file is not marked deleted

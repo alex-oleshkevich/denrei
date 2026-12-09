@@ -9,7 +9,7 @@ use serde::Serialize;
 use tracing::error;
 
 use crate::actions::members::lock_workspace;
-use crate::models::{Comment, File, Issue, Reference};
+use crate::models::{Comment, File, Issue, Page, Reference};
 
 const BYTES_PER_MB: i64 = 1024 * 1024;
 pub const UPLOAD_URL_LIFETIME_MINUTES: i64 = 10;
@@ -123,9 +123,11 @@ fn is_referenced() -> Condition {
     db::exists(db::table("references").filter(col("references.file_id").eq(col("files.id"))))
 }
 
-fn is_named_by_another_issue() -> Condition {
+fn is_named_by_another_body() -> Condition {
     db::exists(db::table("issues").filter(db::raw!(
         "issues.workspace_id = files.workspace_id AND issues.deleted_at IS NULL AND issues.id IS DISTINCT FROM files.issue_id AND issues.description LIKE '%file:' || files.id::text || '%'"
+    ))) | db::exists(db::table("pages").filter(db::raw!(
+        "pages.workspace_id = files.workspace_id AND pages.deleted_at IS NULL AND pages.id IS DISTINCT FROM files.page_id AND pages.body LIKE '%file:' || files.id::text || '%'"
     )))
 }
 
@@ -151,6 +153,7 @@ fn is_claimable_by(workspace_id: Uuid, uploader_id: Uuid, file_ids: &[Uuid]) -> 
         & File::id.is_in(file_ids)
         & File::issue_id.is_null()
         & File::comment_id.is_null()
+        & File::page_id.is_null()
         & !is_referenced()
 }
 
@@ -174,7 +177,33 @@ pub async fn claim_body_files(workspace_id: Uuid, editor_id: Uuid, issue: &Issue
                 & File::id.is_not_in(&file_ids)
                 & File::deleted_at.is_null()
                 & !is_referenced()
-                & !is_named_by_another_issue(),
+                & !is_named_by_another_body(),
+        )
+        .update()
+        .deleted_at(Some(laravel::now().timestamp()))
+        .await?;
+
+    Ok(())
+}
+
+pub async fn claim_page_files(workspace_id: Uuid, editor_id: Uuid, page: &Page) -> laravel::Result<()> {
+    let file_ids = body_file_ids(&page.body);
+    let is_pages_own =
+        File::workspace_id.eq(workspace_id) & File::id.is_in(&file_ids) & File::page_id.eq(page.id) & !is_referenced();
+
+    File::query()
+        .filter(is_pages_own | is_claimable_by(workspace_id, editor_id, &file_ids))
+        .update()
+        .page_id(Some(page.id))
+        .deleted_at(None::<Timestamp>)
+        .await?;
+    File::query()
+        .filter(
+            File::page_id.eq(page.id)
+                & File::id.is_not_in(&file_ids)
+                & File::deleted_at.is_null()
+                & !is_referenced()
+                & !is_named_by_another_body(),
         )
         .update()
         .deleted_at(Some(laravel::now().timestamp()))
@@ -271,6 +300,7 @@ pub async fn delete_orphan_reference(reference: &Reference, cutoff: Timestamp) -
                     File::id.eq(file_id)
                         & File::issue_id.is_null()
                         & File::comment_id.is_null()
+                        & File::page_id.is_null()
                         & File::deleted_at.is_null()
                         & !is_referenced(),
                 )
@@ -290,10 +320,11 @@ async fn mark_unclaimed_files() -> laravel::Result<()> {
         .filter(
             File::issue_id.is_null()
                 & File::comment_id.is_null()
+                & File::page_id.is_null()
                 & File::deleted_at.is_null()
                 & File::created_at.lt(cutoff)
                 & !is_referenced()
-                & !is_named_by_another_issue(),
+                & !is_named_by_another_body(),
         )
         .update()
         .deleted_at(Some(laravel::now().timestamp()))

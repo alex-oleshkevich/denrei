@@ -5,7 +5,7 @@ Original spec sections: §2, §3, §4.1, §4.2. Section numbers (§) in this fil
 ## 2. Product principles
 1. **Keyboard-first, instant UI** — Linear's feel is the product: optimistic updates, command palette, single-key shortcuts, no spinners on navigation.
 2. **Agents are teammates, humans are accountable** — delegate ≠ assignee; every agent action visible and attributable.
-3. **Project is the unit** — statuses, labels, apps, releases, pages, repos, agent guidance all scoped to a project; workspace adds shared labels, members, agents.
+3. **Project is the unit** — statuses, labels, apps, releases, pages, repos, agent guidance all scoped to a project; workspace adds shared labels, members, agents and the Wiki.
 4. **Markdown everywhere agents touch** — issues, pages, release notes round-trip as markdown through MCP.
 5. **Same behavior with or without auth** — auth mode changes only who you are, never what features exist.
 
@@ -25,6 +25,9 @@ erDiagram
   PROJECT ||--o{ ISSUE : contains
   PROJECT ||--o{ EPIC : contains
   PROJECT ||--o{ PAGE : contains
+  WORKSPACE ||--o{ PAGE : "wiki"
+  EPIC }o--o{ PAGE : "pages"
+  PAGE }o--o{ PAGE : "links"
   PROJECT ||--o{ APP : contains
   PROJECT ||--o{ RELEASE : contains
   PROJECT ||--o{ REPO_LINK : "repos"
@@ -78,27 +81,26 @@ Self-contained unit (Jira-project semantics).
 - Project templates: create project from another (copy statuses, labels, apps, guidance).
 
 #### Project features — P0
-Six parts of a project are optional, because not every project needs them. Settings → **Features** (second page of project settings, after Members) lists one switch per part, each with a one-line description:
+Five parts of a project are optional, because not every project needs them. Settings → **Features** (second page of project settings, after Members) lists one switch per part, each with a one-line description:
 
 | Switch | Covers | Description |
 |---|---|---|
-| **Pages** | Pages, `[[page]]` links | Docs and notes your team and agents can reference. |
 | **Mockups** | Mockups, the plan Design view | Design screens that agents build against. |
 | **Environments and deployments** | Environments, deployments, temporary PR environments | Where each issue is deployed, including temporary pull request environments. |
 | **Releases and apps** | Releases, the planner, changelog and Apps | Dated releases and the apps they ship. Apps exist to plan releases, so one switch covers both. |
 | **Roadmap** | The Roadmap timeline (`roadmap.md`, §4.21) | A timeline of epics and releases by date. |
 | **Workflows** | Workflows and their runs (`workflows.md`, §4.22) | Automations that react to issue, pull request and release events. |
 
-- Model: `project.features = { pages, mockups, environments, releases, roadmap, workflows }`, booleans, **all on by default** (new projects, and projects that never stored the field). The seeded API demo project has Roadmap off. Workflows off hides its sidebar item and routes, and no event starts a workflow; workflows and runs are kept.
-- **Off hides, never deletes.** Pages, mockups, releases, apps, environments and deployments keep their data and come back, unchanged, when the switch is turned on again. Turning one off asks for a confirmation **only when the project has data in it**, and says what is kept ("Your 12 pages stay and come back if you turn Pages on again."); for Roadmap the data is the project's dated epics. Roadmap off leaves epics and releases untouched; with Releases and apps off the Roadmap shows no release lane.
+- Model: `project.features = { mockups, environments, releases, roadmap, workflows }`, booleans, **all on by default** (new projects, and projects that never stored the field). The seeded API demo project has Roadmap off. Workflows off hides its sidebar item and routes, and no event starts a workflow; workflows and runs are kept.
+- **Off hides, never deletes.** Mockups, releases, apps, environments and deployments keep their data and come back, unchanged, when the switch is turned on again. Turning one off asks for a confirmation **only when the project has data in it**, and says what is kept ("Your 12 mockups stay and come back if you turn Mockups on again."); for Roadmap the data is the project's dated epics. Roadmap off leaves epics and releases untouched; with Releases and apps off the Roadmap shows no release lane.
 - A feature that is off **vanishes everywhere for that project**:
-  - **Navigation and routes**: its sidebar items and ⌘K commands (`Go to Pages`, `Go to Mockups`, `Go to Releases`, `Go to Apps`, `Go to Roadmap`, `Go to Environments`, `Go to Changelog`, `New mockup…`, `Go to page…`) are hidden. Opening its URL (`/p/<key>/pages`, `/pages/<id>`, `/mockups`, `/mockup/<key>`, `/releases`, `/apps`, `/changelog`, `/roadmap`, `/environments`) shows one empty state, "<Feature> is turned off for this project", with **Turn on in settings** going to Settings → Features. The project layout handles this once, not each page.
-  - **Search and ⌘K results** leave out its objects (pages, mockups, releases, apps).
-  - **Issues, lists and epics**: Environments off hides the Deployed property, list column, filter, activity lines and the epic rollup. Releases off hides the issue Release and Apps properties, the release display option, and the Release and Apps pickers in the create dialog and quick view, and the epic release controls. Mockups off hides the issue Mockups block and cards, and no mockup link or "Matches mockup" criterion is created. Pages off hides the page entries in "Mentioned in" and the epic's linked pages.
+  - **Navigation and routes**: its sidebar items and ⌘K commands (`Go to Mockups`, `Go to Releases`, `Go to Apps`, `Go to Roadmap`, `Go to Environments`, `Go to Changelog`, `New mockup…`) are hidden. Opening its URL (`/mockups`, `/mockup/<key>`, `/releases`, `/apps`, `/changelog`, `/roadmap`, `/environments`) shows one empty state, "<Feature> is turned off for this project", with **Turn on in settings** going to Settings → Features. The project layout handles this once, not each page.
+  - **Search and ⌘K results** leave out its objects (mockups, releases, apps).
+  - **Issues, lists and epics**: Environments off hides the Deployed property, list column, filter, activity lines and the epic rollup. Releases off hides the issue Release and Apps properties, the release display option, and the Release and Apps pickers in the create dialog and quick view, and the epic release controls. Mockups off hides the issue Mockups block and cards, and no mockup link or "Matches mockup" criterion is created.
   - **Editor**: `[[` and `#` pickers leave out the feature's objects (also those of other projects that turned it off), and the `/mockup` command goes. Existing embeds and chips still render.
   - **Planning**: the plan's Design tab is hidden while Mockups is off in the plan's project, Finish creates no mockup links, and the target-release control goes while Releases is off.
   - **Settings**: the project settings entries for Apps and Environments are hidden when their switch is off.
-  - **Agents and MCP**: `agentContextFor` and the issue context blocks (`promptContext`, delegation payload) leave out the `Environments` block and the `Mockups` block when those features are off for the issue's project. MCP tools of a feature that is off for the project are omitted from `tools/list` for tokens scoped to it and return `feature_disabled` when called with an explicit project: `page_*` (Pages), `mockup_get` (Mockups), `environment_list` and `deployment_list` (Environments), `release_*`, `release_plan`, `app_list` and `build_list` (Releases and apps). `project_get` reports the `features` object.
+  - **Agents and MCP**: `agentContextFor` and the issue context blocks (`promptContext`, delegation payload) leave out the `Environments` block and the `Mockups` block when those features are off for the issue's project. MCP tools of a feature that is off for the project are omitted from `tools/list` for tokens scoped to it and return `feature_disabled` when called with an explicit project: `mockup_get` (Mockups), `environment_list` and `deployment_list` (Environments), `release_*`, `release_plan`, `app_list` and `build_list` (Releases and apps). `project_get` reports the `features` object.
 
 **Workflow / WorkflowRun** (`workflows.md`, §4.22; mock types in `ui/src/mock/workflow-types.ts`)
 - `Workflow`: `id`, `project`, `name`, `enabled`, `status` (`draft | published`), `version`, `trigger` + `graph {nodes[{id, type, name?, config}], edges[{from, to, branch?}]}` (draft), `published` snapshot `{version, trigger, graph, publishedAt}`, `owner`, timestamps. Workflow MCP tools (`workflow_*`) follow the Workflows switch like the other feature tools.

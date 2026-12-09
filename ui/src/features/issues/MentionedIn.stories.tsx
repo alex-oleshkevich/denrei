@@ -29,7 +29,7 @@ const meta = preview.meta({
     ],
     beforeEach({ msw }) {
         queryClient.clear()
-        msw.use(http.get(MENTIONED_IN_URL, () => HttpResponse.json(mentions)))
+        msw.use(http.get(MENTIONED_IN_URL, () => HttpResponse.json({ pages: [], issues: mentions })))
     },
 })
 
@@ -49,7 +49,7 @@ export const Empty = meta.story({
         msw.use(
             http.get(MENTIONED_IN_URL, async () => {
                 await delay(LOAD_MS)
-                return HttpResponse.json([])
+                return HttpResponse.json({ pages: [], issues: [] })
             }),
         )
     },
@@ -64,12 +64,13 @@ export const LongTitles = meta.story({
     beforeEach({ msw }) {
         msw.use(
             http.get(MENTIONED_IN_URL, () =>
-                HttpResponse.json(
-                    mentions.map((mention) => ({
+                HttpResponse.json({
+                    pages: [],
+                    issues: mentions.map((mention) => ({
                         ...mention,
                         title: `${mention.title} and a very long continuation that keeps going past the edge of the column`,
                     })),
-                ),
+                }),
             ),
         )
     },

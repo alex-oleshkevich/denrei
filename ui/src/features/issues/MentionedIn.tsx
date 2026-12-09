@@ -10,8 +10,8 @@ export type MentionedInProps = { workspace: string; projectId: string; issueId: 
 
 export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps) {
     const { getToken } = useAuthAdapter()
-    const { data: issues } = useLiveFetch(workspace, "issues", `mentioned-in:${issueId}`, () =>
-        api<MentioningIssue[]>(
+    const { data } = useLiveFetch(workspace, "issues", `mentioned-in:${issueId}`, () =>
+        api<{ issues: MentioningIssue[] }>(
             "GET",
             `/api/workspaces/${encodeURIComponent(workspace)}/projects/${projectId}/issues/${issueId}/mentioned-in`,
             undefined,
@@ -19,6 +19,7 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
         ),
     )
 
+    const issues = data?.issues
     if (!issues?.length) return null
     return (
         <section aria-label="Mentioned in" className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui">

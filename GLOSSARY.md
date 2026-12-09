@@ -4,7 +4,7 @@ The words Denrei uses for its domain. Code, schema, API, UI and docs use them wi
 only. A new term goes here before a schema or code uses it.
 
 **Workspace**
-: The team: one tenant of Denrei, with its members, projects and agents. A user can belong to
+: The team: one tenant of Denrei, with its members, projects, agents and its Wiki. A user can belong to
   many workspaces. There is no separate Team entity; "team" in the UI or in talk means the
   workspace. Addressed by its slug in URLs: `/<workspace-slug>/…`.
 
@@ -81,11 +81,31 @@ only. A new term goes here before a schema or code uses it.
 : An emoji a user puts on a comment. A user gives each emoji once per comment.
 
 **File**
-: An uploaded attachment on an issue or a comment.
+: An uploaded attachment on an issue, a comment or a page.
 
 **Reference**
 : A file or link with a one-line summary, attached to an issue as context for people and agents.
   One reference can attach to several issues; removing the last attachment deletes it.
+
+**Page**
+: A markdown document in a project or in the Wiki, with a title and an optional emoji icon. Pages
+  are flat: they link to each other, never nest. Every member and agent can read and edit every
+  page. A trashed page is deleted after 30 days.
+  _Avoid_: doc, document, note
+
+**Wiki**
+: The pages of the workspace that belong to no project.
+
+**Home**
+: Where a page lives: one project or the Wiki. Moving a page changes its home and nothing else.
+
+**Index page**
+: The page a home opens with. Each home has exactly one; it cannot be trashed or moved.
+
+**Link**
+: A `[[kind:id]]` token in a page, issue description or comment that points at a page, issue or
+  epic and shows as a chip. Not a Relation.
+  _Avoid_: wikilink, backlink (say "Linked from")
 
 **Activity**
 : The append-only record of every change: the actor (a user; an agent is a user) and, for agent

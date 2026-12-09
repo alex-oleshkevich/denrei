@@ -1,0 +1,264 @@
+use laravel::db;
+use laravel::str::Uuid;
+use serde::Serialize;
+
+use crate::actions::pages::search_pages;
+use crate::actions::relations::{LightIssue, contains_pattern};
+
+pub const LINKS_PER_BODY: usize = 200;
+const LINKED_FROM_RESULTS: i64 = 50;
+const PAGE_SUGGESTIONS: usize = 15;
+const EPIC_SUGGESTIONS: i64 = 5;
+
+pub enum LinkSource {
+    Page(Uuid),
+    Issue(Uuid),
+    Comment(Uuid),
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkKind {
+    Page,
+    Epic,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkState {
+    Live,
+    Trashed,
+}
+
+#[derive(Serialize)]
+pub struct LinkTarget {
+    id: Uuid,
+    kind: LinkKind,
+    title: String,
+    home: String,
+    state: LinkState,
+}
+
+#[derive(db::FromRow, Serialize)]
+pub struct LinkedPage {
+    page_id: Uuid,
+    title: String,
+    icon: Option<String>,
+    home: String,
+}
+
+#[derive(Serialize)]
+pub struct LinkedFrom {
+    pub pages: Vec<LinkedPage>,
+    pub issues: Vec<LightIssue>,
+}
+
+#[derive(db::FromRow)]
+struct PageTargetRow {
+    page_id: Uuid,
+    title: String,
+    home: String,
+    is_trashed: bool,
+}
+
+#[derive(db::FromRow)]
+struct EpicTargetRow {
+    epic_id: Uuid,
+    title: String,
+    home: String,
+}
+
+impl From<PageTargetRow> for LinkTarget {
+    fn from(row: PageTargetRow) -> Self {
+        Self {
+            id: row.page_id,
+            kind: LinkKind::Page,
+            title: row.title,
+            home: row.home,
+            state: if row.is_trashed {
+                LinkState::Trashed
+            } else {
+                LinkState::Live
+            },
+        }
+    }
+}
+
+impl From<EpicTargetRow> for LinkTarget {
+    fn from(row: EpicTargetRow) -> Self {
+        Self {
+            id: row.epic_id,
+            kind: LinkKind::Epic,
+            title: row.title,
+            home: row.home,
+            state: LinkState::Live,
+        }
+    }
+}
+
+pub async fn write_links(workspace_id: Uuid, source: LinkSource, text: &str) -> laravel::Result<()> {
+    let (source_page_id, source_issue_id, source_comment_id) = match source {
+        LinkSource::Page(page_id) => (Some(page_id), None, None),
+        LinkSource::Issue(issue_id) => (None, Some(issue_id), None),
+        LinkSource::Comment(comment_id) => (None, None, Some(comment_id)),
+    };
+    let limit = LINKS_PER_BODY as i64;
+
+    // The extraction mirrors database/backfills/links.sql; tests/links.rs compares the two.
+    db::query!(
+        r#"WITH deleted AS (
+               DELETE FROM links
+               WHERE workspace_id = {workspace_id}
+                 AND (source_page_id = {source_page_id}::uuid OR source_issue_id = {source_issue_id}::uuid
+                      OR source_comment_id = {source_comment_id}::uuid)
+           ),
+           prose AS (
+               SELECT regexp_replace(regexp_replace({text}::text, '```.*?```', '', 'g'), '`[^`\n]*`', '', 'g') AS text
+           ),
+           candidates AS (
+               SELECT m[1] AS kind, m[2] AS ref, NULL::text AS number
+               FROM prose, regexp_matches(prose.text, '\[\[(page|issue):([^\[\]\s]+)\]\]', 'g') AS m
+               UNION ALL
+               SELECT 'key', m[1], m[2]
+               FROM prose, regexp_matches(prose.text, '(?:^|[^A-Za-z0-9-])([A-Z][A-Z0-9]{{1,4}})-([1-9][0-9]{{0,8}})(?=$|[^A-Za-z0-9-])', 'g') AS m
+           ),
+           targets AS (
+               SELECT pg.id AS target_page_id, NULL::uuid AS target_issue_id
+               FROM candidates c
+               JOIN pages pg ON pg.workspace_id = {workspace_id} AND pg.id::text = c.ref
+               WHERE c.kind = 'page' AND pg.id IS DISTINCT FROM {source_page_id}::uuid
+               UNION
+               SELECT NULL::uuid, i.id
+               FROM candidates c
+               JOIN issues i ON i.workspace_id = {workspace_id} AND i.id::text = c.ref
+               WHERE c.kind = 'issue' AND i.id IS DISTINCT FROM {source_issue_id}::uuid
+               UNION
+               SELECT NULL::uuid, i.id
+               FROM candidates c
+               JOIN projects p ON p.workspace_id = {workspace_id} AND p.key = c.ref
+               JOIN issues i ON i.project_id = p.id AND i.number = c.number::int
+               WHERE c.kind = 'key' AND i.id IS DISTINCT FROM {source_issue_id}::uuid
+           )
+           INSERT INTO links (workspace_id, source_page_id, source_issue_id, source_comment_id, target_page_id, target_issue_id)
+           SELECT {workspace_id}, {source_page_id}::uuid, {source_issue_id}::uuid, {source_comment_id}::uuid,
+                  target_page_id, target_issue_id
+           FROM targets
+           ORDER BY target_page_id, target_issue_id
+           LIMIT {limit}"#
+    )
+    .statement()
+    .await?;
+
+    Ok(())
+}
+
+pub async fn link_targets(workspace_id: Uuid, ids: &[Uuid]) -> laravel::Result<Vec<LinkTarget>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let pages = db::query!(
+        "SELECT p.id AS page_id, p.title, COALESCE(pr.key, 'wiki') AS home, p.deleted_at IS NOT NULL AS is_trashed \
+         FROM pages p \
+         LEFT JOIN projects pr ON pr.id = p.project_id \
+         WHERE p.workspace_id = {workspace_id} AND p.id IN ({...ids})"
+    )
+    .select_as::<PageTargetRow>()
+    .await?;
+    let epics = db::query!(
+        "SELECT e.id AS epic_id, e.title, pr.key AS home \
+         FROM epics e \
+         JOIN projects pr ON pr.id = e.project_id \
+         WHERE e.workspace_id = {workspace_id} AND e.id IN ({...ids})"
+    )
+    .select_as::<EpicTargetRow>()
+    .await?;
+
+    Ok(pages
+        .into_iter()
+        .map(LinkTarget::from)
+        .chain(epics.into_iter().map(LinkTarget::from))
+        .collect())
+}
+
+pub async fn search_link_targets(workspace_id: Uuid, query: &str) -> laravel::Result<Vec<LinkTarget>> {
+    let pattern = contains_pattern(query);
+    let limit = EPIC_SUGGESTIONS;
+
+    let pages = search_pages(workspace_id, query, None).await?;
+    let epics = db::query!(
+        "SELECT e.id AS epic_id, e.title, pr.key AS home \
+         FROM epics e \
+         JOIN projects pr ON pr.id = e.project_id \
+         WHERE e.workspace_id = {workspace_id} AND e.title ILIKE {pattern} \
+         ORDER BY e.updated_at DESC, e.id \
+         LIMIT {limit}"
+    )
+    .select_as::<EpicTargetRow>()
+    .await?;
+
+    Ok(pages
+        .into_iter()
+        .take(PAGE_SUGGESTIONS)
+        .map(|page| LinkTarget {
+            id: page.page_id,
+            kind: LinkKind::Page,
+            title: page.title,
+            home: page.home,
+            state: LinkState::Live,
+        })
+        .chain(epics.into_iter().map(LinkTarget::from))
+        .collect())
+}
+
+pub async fn linked_from(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<LinkedFrom> {
+    linked_to(workspace_id, Some(page_id), None).await
+}
+
+pub async fn mentioned_in(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<LinkedFrom> {
+    linked_to(workspace_id, None, Some(issue_id)).await
+}
+
+async fn linked_to(
+    workspace_id: Uuid,
+    target_page_id: Option<Uuid>,
+    target_issue_id: Option<Uuid>,
+) -> laravel::Result<LinkedFrom> {
+    let limit = LINKED_FROM_RESULTS;
+
+    let pages = db::query!(
+        "SELECT p.id AS page_id, p.title, p.icon, COALESCE(pr.key, 'wiki') AS home \
+         FROM pages p \
+         LEFT JOIN projects pr ON pr.id = p.project_id \
+         WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL \
+           AND p.id IN (SELECT l.source_page_id FROM links l \
+                        WHERE l.workspace_id = {workspace_id} \
+                          AND (l.target_page_id = {target_page_id}::uuid OR l.target_issue_id = {target_issue_id}::uuid)) \
+         ORDER BY p.updated_at DESC, p.id \
+         LIMIT {limit}"
+    )
+    .select_as::<LinkedPage>()
+    .await?;
+    let issues = db::query!(
+        "SELECT i.id AS issue_id, i.project_id, pr.key || '-' || i.number AS key, i.title, i.status_id, s.category, \
+                i.deleted_at \
+         FROM issues i \
+         JOIN projects pr ON pr.id = i.project_id \
+         JOIN statuses s ON s.id = i.status_id \
+         WHERE i.workspace_id = {workspace_id} AND i.deleted_at IS NULL \
+           AND i.id IS DISTINCT FROM {target_issue_id}::uuid \
+           AND i.id IN (SELECT l.source_issue_id FROM links l \
+                        WHERE l.workspace_id = {workspace_id} \
+                          AND (l.target_page_id = {target_page_id}::uuid OR l.target_issue_id = {target_issue_id}::uuid) \
+                        UNION \
+                        SELECT c.issue_id FROM links l JOIN comments c ON c.id = l.source_comment_id \
+                        WHERE l.workspace_id = {workspace_id} \
+                          AND (l.target_page_id = {target_page_id}::uuid OR l.target_issue_id = {target_issue_id}::uuid)) \
+         ORDER BY i.created_at DESC, i.id \
+         LIMIT {limit}"
+    )
+    .select_as::<LightIssue>()
+    .await?;
+
+    Ok(LinkedFrom { pages, issues })
+}

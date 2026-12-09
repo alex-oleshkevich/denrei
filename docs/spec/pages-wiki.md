@@ -5,13 +5,13 @@ Original spec sections: §4.6. Section numbers (§) in this file keep the origin
 ### 4.6 Pages (wiki) — P0
 **Break down into issues** (P1, page menu and ⌘K) turns a spec page into issues through the Assistant breakdown card (`assistant.md` §4.17).
 
-Obsidian-style wiki per project.
-- Per-project switch: Settings → Features → **Pages**. Off hides the Pages nav, routes, search results, `[[page]]` suggestions and "Mentioned in" page lines; pages are kept (domain-model.md, Project features).
-- Page tree (nesting, drag reorder), favorites, recently viewed.
+Flat, linked pages in each project and in one workspace Wiki; each home opens its index page.
+- Favorites (personal); no tree, nesting or ordering; recently viewed is P1.
 - Block editor: headings, lists, task lists, tables, code (syntax hl), mermaid, callouts, images/files, dividers, toggles; slash menu; drag handle.
-- `[[Page name]]` wikilinks with autocomplete; **backlinks** panel; unresolved links create the page on click.
-- Live mentions: `@user`, `@agent`, `KEY-123` chips render live status; `/issue-list` embed of a saved filter (P1).
-- Pages can be attached to epics/releases (spec, release plan).
-- Version history (snapshots on save; diff + restore) — P1.
+- `[[` inserts a `[[page:<id>]]` link; chips show the current title; Linked from on every page; agents may write `[[page:Title]]`, resolved on write.
+- Live mentions: `@user`, `@agent`, `KEY-123` chips render live status; `/issue-list` embed of a saved filter (P1); mentions in pages notify nobody.
+- Pages attach to epics (many to many); releases later.
+- Version history — History epic (P1).
 - Markdown import/export (single page, whole tree as folder) — P1.
-- Real-time co-editing — P2 (see open decisions).
+- Single editor with a body version check and a conflict banner; co-editing is the Collaboration epic (P2).
+- Trash: a trashed page is deleted after 30 days, or at once with Delete forever; files are claimed by the page; Go to page searches the full text.

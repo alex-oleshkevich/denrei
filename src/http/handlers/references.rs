@@ -230,7 +230,8 @@ async fn file_reference(
             & File::id.eq(file_id)
             & File::uploader_id.eq(user_id)
             & File::issue_id.is_null()
-            & File::comment_id.is_null(),
+            & File::comment_id.is_null()
+            & File::page_id.is_null(),
     )
     .await?
     .ok_or_else(|| InvalidInput::new().with("file_id", "Choose a file you uploaded and have not used elsewhere."))?;

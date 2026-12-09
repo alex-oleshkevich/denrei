@@ -15,7 +15,7 @@ use crate::sync::{Action, Change, record_change};
 
 const RELATIONS_PER_ISSUE: i64 = 500;
 const SEARCH_RESULTS: i64 = 20;
-const SEARCH_QUERY_CHARS: usize = 100;
+pub const SEARCH_QUERY_CHARS: usize = 100;
 
 #[derive(db::FromRow)]
 struct RelationRow {

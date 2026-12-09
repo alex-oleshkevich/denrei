@@ -52,7 +52,7 @@ export default definePreview({
                 HttpResponse.json({ issue_id: params.issueId, relations: [] }),
             ),
             http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/mentioned-in", () =>
-                HttpResponse.json([]),
+                HttpResponse.json({ pages: [], issues: [] }),
             ),
             http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/references", ({ params }) =>
                 HttpResponse.json({ issue_id: params.issueId, references: [] }),

@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use crate::actions::files::{FileView, claim_comment_files};
 use crate::actions::issues::find_live_issue_in_project;
+use crate::actions::links::{LinkSource, write_links};
 use crate::actions::members::lock_workspace;
 use crate::models::{Comment, CommentReaction, File};
 use crate::sync::{Action, Change, record_change};
@@ -152,6 +153,7 @@ pub async fn create_comment(
         })
         .await?;
         claim_comment_files(workspace_id, user_id, &comment, &file_ids).await?;
+        write_links(workspace_id, LinkSource::Comment(comment.id), &comment.body).await?;
         let changes = [Change {
             model: "comments",
             id: comment.id,

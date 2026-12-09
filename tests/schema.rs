@@ -1,6 +1,7 @@
 use app::models::{
-    Activity, AgentMemory, AgentMemoryKind, Connection, Epic, Hue, Issue, IssueRelation, IssueType, Label, OauthClient,
-    Project, RelationKind, Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
+    Activity, AgentMemory, AgentMemoryKind, Connection, Epic, File, Hue, Issue, IssueRelation, IssueType, Label,
+    OauthClient, Page, Project, RelationKind, Runner, Status, StatusCategory, User, UserKind, Workspace,
+    WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -847,4 +848,263 @@ async fn agent_memories_keeps_no_facts_names(_app: Application) {
         .expect("a count");
 
     assert_eq!((relations, constraints), (Some(0), Some(0)));
+}
+
+async fn a_page(
+    workspace: &Workspace,
+    project_id: Option<Uuid>,
+    author: &User,
+    title: &str,
+    body: &str,
+) -> laravel::Result<Page> {
+    create!(Page {
+        workspace_id: workspace.id,
+        project_id,
+        is_index: false,
+        title,
+        body,
+        version: 1,
+        discardable: false,
+        author_id: author.id,
+        created_at: laravel::time::Timestamp::now(),
+        updated_at: laravel::time::Timestamp::now()
+    })
+    .await
+}
+
+async fn an_index_page(
+    workspace: &Workspace,
+    project_id: Option<Uuid>,
+    author: &User,
+    is_discardable: bool,
+    is_trashed: bool,
+) -> laravel::Result<Page> {
+    create!(Page {
+        workspace_id: workspace.id,
+        project_id,
+        is_index: true,
+        title: "Index",
+        version: 1,
+        discardable: is_discardable,
+        author_id: author.id,
+        deleted_at: is_trashed.then(laravel::time::Timestamp::now),
+        created_at: laravel::time::Timestamp::now(),
+        updated_at: laravel::time::Timestamp::now()
+    })
+    .await
+}
+
+// A home has one index page, and the Wiki is a home.
+// GIVEN a project and a workspace, each with an index page
+// WHEN a second index page is inserted in the project, and a second in the Wiki
+// THEN both inserts fail
+// AND an index page in another project and a plain page in the Wiki are saved
+#[laravel::test]
+async fn a_home_has_one_index_page_and_the_wiki_is_a_home(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let other = a_project(&workspace, "OPS").await;
+    an_index_page(&workspace, Some(project.id), &user, false, false)
+        .await
+        .expect("a project index page");
+    an_index_page(&workspace, None, &user, false, false)
+        .await
+        .expect("a Wiki index page");
+
+    assert!(
+        an_index_page(&workspace, Some(project.id), &user, false, false)
+            .await
+            .is_err()
+    );
+    assert!(an_index_page(&workspace, None, &user, false, false).await.is_err());
+    assert!(
+        an_index_page(&workspace, Some(other.id), &user, false, false)
+            .await
+            .is_ok()
+    );
+    assert!(a_page(&workspace, None, &user, "Notes", "").await.is_ok());
+}
+
+// An index page cannot be trashed or discardable.
+// GIVEN a workspace
+// WHEN an index page is inserted already trashed, and another as discardable
+// THEN both inserts fail
+#[laravel::test]
+async fn an_index_page_is_never_trashed_or_discardable(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+
+    assert!(an_index_page(&workspace, None, &user, false, true).await.is_err());
+    assert!(an_index_page(&workspace, None, &user, true, false).await.is_err());
+}
+
+// A page has a title of 1 to 255 characters and a body of at most 100 000.
+// GIVEN a workspace
+// WHEN pages are inserted with an empty title, a 256-character title and a 100 001-character body
+// THEN each insert fails, while a 255-character title and a 100 000-character body are saved
+#[laravel::test]
+async fn a_page_needs_a_title_and_a_bounded_body(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+
+    assert!(a_page(&workspace, None, &user, "", "").await.is_err());
+    assert!(a_page(&workspace, None, &user, &"a".repeat(256), "").await.is_err());
+    assert!(
+        a_page(&workspace, None, &user, "Notes", &"a".repeat(100_001))
+            .await
+            .is_err()
+    );
+    assert!(a_page(&workspace, None, &user, &"a".repeat(255), "").await.is_ok());
+    assert!(
+        a_page(&workspace, None, &user, "Notes", &"a".repeat(100_000))
+            .await
+            .is_ok()
+    );
+}
+
+// A page lives only in a project of its own workspace.
+// GIVEN a project in workspace "acme"
+// WHEN a page of workspace "globex" is inserted in that project
+// THEN the insert fails
+#[laravel::test]
+async fn a_page_cannot_live_in_another_workspaces_project(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let other = a_workspace("globex").await;
+    let project = a_project(&workspace, "PAY").await;
+
+    assert!(a_page(&other, Some(project.id), &user, "Notes", "").await.is_err());
+    assert!(a_page(&workspace, Some(project.id), &user, "Notes", "").await.is_ok());
+}
+
+// Deleting a page removes what hangs on it and keeps its files.
+// GIVEN a page with a favorite, an epic attachment and a file
+// WHEN the page is deleted
+// THEN the favorite and the attachment are gone
+// AND the file stays with no page
+#[laravel::test]
+async fn deleting_a_page_drops_favorites_and_attachments_and_clears_files(app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let epic = an_epic(&project, "Launch", None, None).await.expect("an epic");
+    let page = a_page(&workspace, Some(project.id), &user, "Notes", "")
+        .await
+        .expect("a page");
+    let file = create!(File {
+        workspace_id: workspace.id,
+        page_id: Some(page.id),
+        uploader_id: user.id,
+        disk: "local",
+        path: "files/a.png",
+        name: "a.png",
+        mime: "image/png",
+        size: 10
+    })
+    .await
+    .expect("a file row");
+    let (user_id, workspace_id, page_id, epic_id, file_id) = (user.id, workspace.id, page.id, epic.id, file.id);
+    db::query!(
+        "INSERT INTO page_favorites (user_id, page_id, workspace_id, created_at) \
+         VALUES ({user_id}, {page_id}, {workspace_id}, now())"
+    )
+    .statement()
+    .await
+    .expect("a favorite");
+    db::query!(
+        "INSERT INTO epic_pages (epic_id, page_id, workspace_id, created_at) \
+         VALUES ({epic_id}, {page_id}, {workspace_id}, now())"
+    )
+    .statement()
+    .await
+    .expect("an attachment");
+
+    db::query!("DELETE FROM pages WHERE id = {page_id}")
+        .statement()
+        .await
+        .expect("the page is deleted");
+
+    app.assert_database_empty("page_favorites").await;
+    app.assert_database_empty("epic_pages").await;
+    let file = File::find(file_id).await.expect("a query").expect("the file stays");
+    assert_eq!(file.page_id, None);
+}
+
+async fn a_link(
+    workspace_id: Uuid,
+    source: (Option<Uuid>, Option<Uuid>),
+    target: (Option<Uuid>, Option<Uuid>),
+) -> laravel::Result<()> {
+    let (source_page_id, source_issue_id) = source;
+    let (target_page_id, target_issue_id) = target;
+
+    db::query!(
+        "INSERT INTO links (workspace_id, source_page_id, source_issue_id, target_page_id, target_issue_id) \
+         VALUES ({workspace_id}, {source_page_id}::uuid, {source_issue_id}::uuid, {target_page_id}::uuid, \
+                 {target_issue_id}::uuid)"
+    )
+    .statement()
+    .await?;
+
+    Ok(())
+}
+
+// A link has one source and one target.
+// GIVEN a page and an issue
+// WHEN a link names two sources, or two targets, or no target
+// THEN the database refuses each
+// AND a link from the issue to the page is stored
+#[laravel::test]
+async fn a_link_has_one_source_and_one_target(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
+    let page = a_page(&workspace, None, &user, "Notes", "").await.expect("a page");
+    let (page_id, issue_id) = (Some(page.id), Some(issue.id));
+
+    let two_sources = a_link(workspace.id, (page_id, issue_id), (page_id, None)).await;
+    let two_targets = a_link(workspace.id, (None, issue_id), (page_id, issue_id)).await;
+    let no_target = a_link(workspace.id, (None, issue_id), (None, None)).await;
+    let valid = a_link(workspace.id, (None, issue_id), (page_id, None)).await;
+
+    assert!(two_sources.is_err());
+    assert!(two_targets.is_err());
+    assert!(no_target.is_err());
+    assert!(valid.is_ok());
+}
+
+// Links go when either end goes.
+// GIVEN a link from an issue to a page and a link from the page to the issue
+// WHEN the page is deleted, then the issue
+// THEN each deletion takes its links with it
+#[laravel::test]
+async fn deleting_either_end_of_a_link_drops_it(app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
+    let page = a_page(&workspace, None, &user, "Notes", "").await.expect("a page");
+    let (page_id, issue_id) = (page.id, issue.id);
+    a_link(workspace.id, (None, Some(issue_id)), (Some(page_id), None))
+        .await
+        .expect("a link");
+
+    db::query!("DELETE FROM pages WHERE id = {page_id}")
+        .statement()
+        .await
+        .expect("the page is deleted");
+
+    app.assert_database_empty("links").await;
+    let other_page = a_page(&workspace, None, &user, "More", "").await.expect("a page");
+    a_link(workspace.id, (Some(other_page.id), None), (None, Some(issue_id)))
+        .await
+        .expect("a link");
+
+    db::query!("DELETE FROM issues WHERE id = {issue_id}")
+        .statement()
+        .await
+        .expect("the issue is deleted");
+
+    app.assert_database_empty("links").await;
 }

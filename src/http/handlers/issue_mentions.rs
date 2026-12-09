@@ -1,8 +1,7 @@
 use laravel::prelude::*;
 
 use crate::actions::issues::find_live_issue_in_project;
-use crate::actions::mentions::mentioned_in;
-use crate::actions::relations::LightIssue;
+use crate::actions::links::{LinkedFrom, mentioned_in};
 use crate::http::handlers::issues::IssueParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
@@ -14,7 +13,7 @@ pub async fn index(
         project_id,
         issue_id,
     }): Params<IssueParams>,
-) -> laravel::Result<Json<Vec<LightIssue>>> {
+) -> laravel::Result<Json<LinkedFrom>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;

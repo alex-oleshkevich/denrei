@@ -6,9 +6,10 @@ use laravel::rate_limit::Limit;
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
-    activity, agents, comment_reactions, comments, config, connections, epics, files, invitations, issue_labels,
-    issue_mentions, issue_relations, issue_restores, issues, label_merges, labels, live, me, members, memories, oauth,
-    password_resets, projects, references, registrations, runners, sessions, spa, uploads, workspaces,
+    activity, agents, comment_reactions, comments, config, connections, epics, favorites, files, invitations,
+    issue_labels, issue_mentions, issue_relations, issue_restores, issues, label_merges, labels, link_targets, live,
+    me, members, memories, oauth, pages, password_resets, projects, references, registrations, runners, sessions, spa,
+    uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -38,9 +39,32 @@ fn memory_routes(route: &mut Router) {
     route.delete(memory_path, memories::destroy);
 }
 
-fn project_content_routes(route: &mut Router) {
+fn content_routes(route: &mut Router) {
     epic_routes(route);
     memory_routes(route);
+    page_routes(route);
+}
+
+fn page_routes(route: &mut Router) {
+    let pages_path = "/workspaces/{slug}/pages";
+    let page_path = "/workspaces/{slug}/pages/{page_id}";
+    let favorite_path = "/workspaces/{slug}/pages/{page_id}/favorite";
+    route.get(pages_path, pages::index);
+    route.post(pages_path, pages::store);
+    route.get("/workspaces/{slug}/pages/index", pages::home);
+    route.get("/workspaces/{slug}/pages/search", pages::search);
+    route.get("/workspaces/{slug}/pages/{page_id}/linked-from", pages::linked);
+    route.get("/workspaces/{slug}/link-targets", link_targets::index);
+    route.get("/workspaces/{slug}/link-targets/search", link_targets::search);
+    route.get(page_path, pages::show);
+    route.patch(page_path, pages::update);
+    route.delete(page_path, pages::destroy);
+    route.post("/workspaces/{slug}/pages/{page_id}/restore", pages::restore);
+    route.delete("/workspaces/{slug}/pages/{page_id}/forever", pages::forever);
+    route.post("/workspaces/{slug}/pages/{page_id}/discard", pages::discard);
+    route.put(favorite_path, favorites::update);
+    route.delete(favorite_path, favorites::destroy);
+    route.get("/workspaces/{slug}/favorites", favorites::index);
 }
 
 fn issue_link_routes(route: &mut Router) {
@@ -175,7 +199,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
                     route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
                     route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);
-                    project_content_routes(route);
+                    content_routes(route);
                     route.get("/workspaces/{slug}/issues", issues::search);
                     route.get("/workspaces/{slug}/issues/{key}", issues::show);
                     file_routes(route);

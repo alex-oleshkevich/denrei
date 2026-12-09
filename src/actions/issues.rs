@@ -12,6 +12,7 @@ use serde_json::json;
 use crate::actions::activity::record_activity;
 use crate::actions::epics::{epic_changes, epic_write_changes};
 use crate::actions::files::claim_body_files;
+use crate::actions::links::{LinkSource, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{find_project, find_project_by_key};
 use crate::actions::relations::related_issue_changes;
@@ -556,6 +557,7 @@ pub async fn create_issue(
         })
         .await?;
         claim_body_files(workspace_id, user_id, &issue).await?;
+        write_links(workspace_id, LinkSource::Issue(issue.id), &issue.description).await?;
         let mut changes = vec![
             Change {
                 model: "issues",
@@ -658,6 +660,7 @@ pub async fn update_issue(
         .await?;
         if is_description_changed {
             claim_body_files(workspace_id, user_id, &issue).await?;
+            write_links(workspace_id, LinkSource::Issue(issue.id), &issue.description).await?;
         }
         let mut changes = vec![Change {
             model: "issues",

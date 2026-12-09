@@ -172,6 +172,11 @@ pub async fn destroy(
                 id,
                 action: Action::Update,
             }))
+            .chain(file.page_id.map(|id| Change {
+                model: "pages",
+                id,
+                action: Action::Update,
+            }))
             .collect();
         storage::disk(&file.disk)?.delete(&file.path).await?;
         File::query().filter(File::id.eq(file.id)).delete().await?;
