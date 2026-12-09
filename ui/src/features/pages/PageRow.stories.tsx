@@ -1,0 +1,55 @@
+import { Link } from "@tanstack/react-router"
+import { expect, fn } from "storybook/test"
+import { pageLink } from "@/lib/page-path"
+import preview from "../../../.storybook/preview"
+import { PageRow, TrashedPageRow } from "./PageRow"
+import { LONG_PAGE_TITLE, samplePage, sampleTrashedPages } from "./pages-sample"
+
+const [trashed] = sampleTrashedPages as [(typeof sampleTrashedPages)[number]]
+const page = samplePage(1, { title: "Release checklist", icon: "📦" })
+
+const meta = preview.meta({
+    title: "Blocks/Pages/PageRow",
+    component: PageRow,
+    args: { page, link: <Link {...pageLink("acme", page)} /> },
+    decorators: [
+        (Story) => (
+            <div className="@container/panel max-w-4xl">
+                <Story />
+            </div>
+        ),
+    ],
+})
+
+export const Default = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("link", { name: "Release checklist" })).toHaveAttribute(
+            "href",
+            expect.stringMatching(/^\/acme\/pages\/release-checklist-/),
+        )
+    },
+})
+
+export const WithoutIconOrTitle = meta.story({
+    args: { page: samplePage(2, { title: "" }) },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Untitled")).toBeVisible()
+    },
+})
+
+export const LongTitle = meta.story({
+    args: { page: samplePage(3, { title: LONG_PAGE_TITLE, icon: "🚀" }) },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText(LONG_PAGE_TITLE)).toHaveAttribute("title", LONG_PAGE_TITLE)
+    },
+})
+
+export const Trashed = meta.story({
+    render: () => <TrashedPageRow page={trashed} onRestore={fn()} onDeleteForever={fn()} />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Restore Old notes" })).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Delete forever Old notes" })).toBeVisible()
+    },
+})
+
+export const Dark = meta.story({ globals: { theme: "dark" } })

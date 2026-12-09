@@ -25,6 +25,7 @@ import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
 import { Route as WorkspaceIssueKeyRouteImport } from './routes/$workspace/issue.$key'
+import { Route as WorkspacePagesPage_refRouteImport } from './routes/$workspace/pages.$page_ref'
 import { Route as WorkspaceSettingsIndexRouteImport } from './routes/$workspace/settings/index'
 import { Route as WorkspaceSettingsAgentsRouteImport } from './routes/$workspace/settings/agents'
 import { Route as WorkspaceSettingsApiKeysRouteImport } from './routes/$workspace/settings/api-keys'
@@ -33,9 +34,12 @@ import { Route as WorkspaceSettingsMembersRouteImport } from './routes/$workspac
 import { Route as WorkspaceSettingsProfileRouteImport } from './routes/$workspace/settings/profile'
 import { Route as WorkspaceSettingsRunnersRouteImport } from './routes/$workspace/settings/runners'
 import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$workspace/settings/workspace'
+import { Route as WorkspaceWikiIndexRouteImport } from './routes/$workspace/wiki.index'
+import { Route as WorkspaceWikiAllRouteImport } from './routes/$workspace/wiki.all'
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
 import { Route as WorkspaceProjectsKeyEpicsEpic_idRouteImport } from './routes/$workspace/projects.$key.epics.$epic_id'
+import { Route as WorkspaceProjectsKeyPagesAllRouteImport } from './routes/$workspace/projects.$key.pages.all'
 import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key_.labels'
 import { Route as WorkspaceSettingsProjectsKeyMemoriesRouteImport } from './routes/$workspace/settings/projects.$key_.memories'
 
@@ -119,6 +123,11 @@ const WorkspaceIssueKeyRoute = WorkspaceIssueKeyRouteImport.update({
   path: '/issue/$key',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
+const WorkspacePagesPage_refRoute = WorkspacePagesPage_refRouteImport.update({
+  id: '/pages/$page_ref',
+  path: '/pages/$page_ref',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
 const WorkspaceSettingsIndexRoute = WorkspaceSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -164,6 +173,16 @@ const WorkspaceSettingsWorkspaceRoute =
     path: '/workspace',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceWikiIndexRoute = WorkspaceWikiIndexRouteImport.update({
+  id: '/wiki/',
+  path: '/wiki/',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const WorkspaceWikiAllRoute = WorkspaceWikiAllRouteImport.update({
+  id: '/wiki/all',
+  path: '/wiki/all',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
 const WorkspaceProjectsKeySectionRoute =
   WorkspaceProjectsKeySectionRouteImport.update({
     id: '/projects/$key/$section',
@@ -180,6 +199,12 @@ const WorkspaceProjectsKeyEpicsEpic_idRoute =
   WorkspaceProjectsKeyEpicsEpic_idRouteImport.update({
     id: '/projects/$key/epics/$epic_id',
     path: '/projects/$key/epics/$epic_id',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
+const WorkspaceProjectsKeyPagesAllRoute =
+  WorkspaceProjectsKeyPagesAllRouteImport.update({
+    id: '/projects/$key/pages/all',
+    path: '/projects/$key/pages/all',
     getParentRoute: () => WorkspaceRouteRoute,
   } as any)
 const WorkspaceSettingsProjectsKeyLabelsRoute =
@@ -212,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
+  '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
@@ -219,10 +245,13 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
+  '/$workspace/wiki/all': typeof WorkspaceWikiAllRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
+  '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  '/$workspace/projects/$key/pages/all': typeof WorkspaceProjectsKeyPagesAllRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
 }
@@ -241,6 +270,7 @@ export interface FileRoutesByTo {
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
+  '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
@@ -248,10 +278,13 @@ export interface FileRoutesByTo {
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
+  '/$workspace/wiki/all': typeof WorkspaceWikiAllRoute
   '/$workspace/settings': typeof WorkspaceSettingsIndexRoute
+  '/$workspace/wiki': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  '/$workspace/projects/$key/pages/all': typeof WorkspaceProjectsKeyPagesAllRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
 }
@@ -273,6 +306,7 @@ export interface FileRoutesById {
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
+  '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
@@ -280,10 +314,13 @@ export interface FileRoutesById {
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
+  '/$workspace/wiki/all': typeof WorkspaceWikiAllRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
+  '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  '/$workspace/projects/$key/pages/all': typeof WorkspaceProjectsKeyPagesAllRoute
   '/$workspace/settings/projects/$key_/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key_/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
 }
@@ -306,6 +343,7 @@ export interface FileRouteTypes {
     | '/reset-password/$token'
     | '/$workspace/'
     | '/$workspace/issue/$key'
+    | '/$workspace/pages/$page_ref'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
@@ -313,10 +351,13 @@ export interface FileRouteTypes {
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
+    | '/$workspace/wiki/all'
     | '/$workspace/settings/'
+    | '/$workspace/wiki/'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/projects/$key'
     | '/$workspace/projects/$key/epics/$epic_id'
+    | '/$workspace/projects/$key/pages/all'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
   fileRoutesByTo: FileRoutesByTo
@@ -335,6 +376,7 @@ export interface FileRouteTypes {
     | '/reset-password/$token'
     | '/$workspace'
     | '/$workspace/issue/$key'
+    | '/$workspace/pages/$page_ref'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
@@ -342,10 +384,13 @@ export interface FileRouteTypes {
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
+    | '/$workspace/wiki/all'
     | '/$workspace/settings'
+    | '/$workspace/wiki'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/projects/$key'
     | '/$workspace/projects/$key/epics/$epic_id'
+    | '/$workspace/projects/$key/pages/all'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
   id:
@@ -366,6 +411,7 @@ export interface FileRouteTypes {
     | '/reset-password/$token'
     | '/$workspace/'
     | '/$workspace/issue/$key'
+    | '/$workspace/pages/$page_ref'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
@@ -373,10 +419,13 @@ export interface FileRouteTypes {
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
+    | '/$workspace/wiki/all'
     | '/$workspace/settings/'
+    | '/$workspace/wiki/'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/projects/$key'
     | '/$workspace/projects/$key/epics/$epic_id'
+    | '/$workspace/projects/$key/pages/all'
     | '/$workspace/settings/projects/$key_/labels'
     | '/$workspace/settings/projects/$key_/memories'
   fileRoutesById: FileRoutesById
@@ -508,6 +557,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceIssueKeyRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/$workspace/pages/$page_ref': {
+      id: '/$workspace/pages/$page_ref'
+      path: '/pages/$page_ref'
+      fullPath: '/$workspace/pages/$page_ref'
+      preLoaderRoute: typeof WorkspacePagesPage_refRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
     '/$workspace/settings/': {
       id: '/$workspace/settings/'
       path: '/'
@@ -564,6 +620,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsWorkspaceRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/wiki/': {
+      id: '/$workspace/wiki/'
+      path: '/wiki'
+      fullPath: '/$workspace/wiki/'
+      preLoaderRoute: typeof WorkspaceWikiIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/wiki/all': {
+      id: '/$workspace/wiki/all'
+      path: '/wiki/all'
+      fullPath: '/$workspace/wiki/all'
+      preLoaderRoute: typeof WorkspaceWikiAllRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
     '/$workspace/projects/$key/$section': {
       id: '/$workspace/projects/$key/$section'
       path: '/projects/$key/$section'
@@ -583,6 +653,13 @@ declare module '@tanstack/react-router' {
       path: '/projects/$key/epics/$epic_id'
       fullPath: '/$workspace/projects/$key/epics/$epic_id'
       preLoaderRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/projects/$key/pages/all': {
+      id: '/$workspace/projects/$key/pages/all'
+      path: '/projects/$key/pages/all'
+      fullPath: '/$workspace/projects/$key/pages/all'
+      preLoaderRoute: typeof WorkspaceProjectsKeyPagesAllRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
     '/$workspace/settings/projects/$key_/labels': {
@@ -645,8 +722,12 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceViewsRoute: typeof WorkspaceViewsRoute
   WorkspaceIndexRoute: typeof WorkspaceIndexRoute
   WorkspaceIssueKeyRoute: typeof WorkspaceIssueKeyRoute
+  WorkspacePagesPage_refRoute: typeof WorkspacePagesPage_refRoute
+  WorkspaceWikiAllRoute: typeof WorkspaceWikiAllRoute
+  WorkspaceWikiIndexRoute: typeof WorkspaceWikiIndexRoute
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
   WorkspaceProjectsKeyEpicsEpic_idRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  WorkspaceProjectsKeyPagesAllRoute: typeof WorkspaceProjectsKeyPagesAllRoute
 }
 
 const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
@@ -656,8 +737,12 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceViewsRoute: WorkspaceViewsRoute,
   WorkspaceIndexRoute: WorkspaceIndexRoute,
   WorkspaceIssueKeyRoute: WorkspaceIssueKeyRoute,
+  WorkspacePagesPage_refRoute: WorkspacePagesPage_refRoute,
+  WorkspaceWikiAllRoute: WorkspaceWikiAllRoute,
+  WorkspaceWikiIndexRoute: WorkspaceWikiIndexRoute,
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,
   WorkspaceProjectsKeyEpicsEpic_idRoute: WorkspaceProjectsKeyEpicsEpic_idRoute,
+  WorkspaceProjectsKeyPagesAllRoute: WorkspaceProjectsKeyPagesAllRoute,
 }
 
 const WorkspaceRouteRouteWithChildren = WorkspaceRouteRoute._addFileChildren(
