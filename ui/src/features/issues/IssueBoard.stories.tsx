@@ -38,6 +38,7 @@ const meta = preview.meta({
         onChange: fn(),
         onOpen: fn(),
         onPeek: fn(),
+        onCreate: fn(),
     },
     decorators: [
         (Story) => (
@@ -179,7 +180,13 @@ export const Loading = meta.story({ args: { issues: [], isLoading: true } })
 
 export const LoadFailed = meta.story({ args: { issues: [], error: "Server exploded" } })
 
-export const NoIssues = meta.story({ args: { issues: [] } })
+export const NoIssues = meta.story({
+    args: { issues: [] },
+    play: async ({ args, canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "New issue" }))
+        await expect(args.onCreate).toHaveBeenCalledTimes(1)
+    },
+})
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 

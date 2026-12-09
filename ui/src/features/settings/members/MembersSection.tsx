@@ -1,9 +1,10 @@
+import { EmptyState } from "@denrei/kit/components/app/chrome"
 import type { AvatarHue, PersonData } from "@denrei/kit/components/app/people"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
-import { Copy, Mail, Plus, RotateCcw, UserCheck, UserX } from "lucide-react"
+import { Copy, ListFilter, Mail, Plus, RotateCcw, UserCheck, Users, UserX } from "lucide-react"
 import { memo, useCallback, useDeferredValue, useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import { ago, formatDate } from "@/lib/dates"
@@ -85,6 +86,8 @@ export function MembersSection({
     usePageCommandContext({ members: canManage ? { invite: () => setInviteOpen(true) } : undefined })
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
+    const isEmpty = invitations.length === 0 && members.every((member) => member.kind === "agent")
+
     const groups = useMemo(() => {
         const shownMembers = members.filter(
             (member) => member.kind !== "agent" && matchesMember(deferredQuery, member.name, member.email),
@@ -130,9 +133,40 @@ export function MembersSection({
                     {error}
                 </p>
             )}
-            {!isLoading && !error && groups.length === 0 && (
-                <p className="py-10 text-center text-fg-tertiary text-ui">No members match “{query}”</p>
-            )}
+            {!isLoading &&
+                !error &&
+                groups.length === 0 &&
+                (isEmpty ? (
+                    <EmptyState
+                        icon={<Users />}
+                        title="No members yet"
+                        description="Invite people to join this workspace."
+                        action={
+                            canManage && (
+                                <Button onClick={() => setInviteOpen(true)}>
+                                    <Plus /> Invite members
+                                </Button>
+                            )
+                        }
+                    />
+                ) : (
+                    <EmptyState
+                        icon={<ListFilter />}
+                        title="No members match"
+                        description="Try another name or clear the filters."
+                        action={
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    setQuery("")
+                                    onSearchChange({})
+                                }}
+                            >
+                                Clear filters
+                            </Button>
+                        }
+                    />
+                ))}
             {groups.map((group, index) => (
                 <MembersGroup key={group.status} title={group.label} header={index === 0}>
                     {group.members.map((member) => (

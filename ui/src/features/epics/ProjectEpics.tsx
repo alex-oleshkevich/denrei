@@ -38,6 +38,7 @@ export function ProjectEpics({
                 isLoading={isLoading}
                 error={error?.message}
                 onRetry={retry}
+                onCreate={() => onCreatingChange(true)}
             />
             <NewEpicDialog
                 open={isCreating}

@@ -14,7 +14,7 @@ import {
 } from "@dnd-kit/core"
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { FileText, Trash2, TriangleAlert } from "lucide-react"
+import { FileText, ListFilter, Plus, Trash2, TriangleAlert } from "lucide-react"
 import {
     type CSSProperties,
     memo,
@@ -63,6 +63,7 @@ export type PageListProps = {
     query: string
     isTrash: boolean
     onClearFilters: () => void
+    onCreate: () => void
     workspace: string
     onRestore: (page_id: string) => void
     onDeleteForever: (page_id: string) => void
@@ -110,6 +111,7 @@ export function PageList({
     query,
     isTrash,
     onClearFilters,
+    onCreate,
     workspace,
     onRestore,
     onDeleteForever,
@@ -231,14 +233,22 @@ export function PageList({
                         icon={<Trash2 />}
                         title="The trash is empty"
                         description={`Pages in the trash are deleted after ${TRASH_RETENTION_DAYS} days.`}
-                        action={clearAction}
                     />
                 ) : (
-                    <EmptyState icon={<FileText />} title="No pages yet" description="Create one with New page." />
+                    <EmptyState
+                        icon={<FileText />}
+                        title="No pages yet"
+                        description="Create the first page for this project."
+                        action={
+                            <Button onClick={onCreate}>
+                                <Plus /> New page
+                            </Button>
+                        }
+                    />
                 )
             ) : shown.length === 0 ? (
                 <EmptyState
-                    icon={<FileText />}
+                    icon={<ListFilter />}
                     title="No pages match"
                     description="Try another word or clear the filters."
                     action={clearAction}

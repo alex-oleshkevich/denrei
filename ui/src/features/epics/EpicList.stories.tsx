@@ -14,6 +14,7 @@ const meta = preview.meta({
         search: {},
         onSearchChange: fn(),
         onRetry: fn(),
+        onCreate: fn(),
     },
     decorators: [
         (Story) => (
@@ -45,8 +46,11 @@ export const Loading = meta.story({
 
 export const Empty = meta.story({
     args: { epics: [] },
-    play: async ({ canvas }) => {
+    play: async ({ args, canvas, userEvent }) => {
         await expect(await canvas.findByText("No epics yet")).toBeVisible()
+        await expect(canvas.getByText("Create the first epic for this project.")).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "New epic" }))
+        await expect(args.onCreate).toHaveBeenCalledTimes(1)
     },
 })
 

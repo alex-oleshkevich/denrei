@@ -43,7 +43,7 @@ export const NoMatch = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "os=macos" }))
         await userEvent.click(canvas.getByRole("button", { name: "team=web" }))
         await expect(canvas.getByText("No runners match")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Clear filter" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }))
         await expect(canvas.getByText("laptop")).toBeVisible()
     },
 })

@@ -1,3 +1,4 @@
+import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
 import { Pill } from "@denrei/kit/components/app/pills"
@@ -5,6 +6,7 @@ import { type AgentState, PresenceLabel } from "@denrei/kit/components/app/prese
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { Bot } from "lucide-react"
 import { useState } from "react"
 
 const SKELETON_ROW_IDS = ["first", "second"]
@@ -41,7 +43,11 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                 </SettingsBox>
             )}
             {!isLoading && !error && agents.length === 0 && (
-                <p className="py-10 text-center text-fg-tertiary text-ui">Agents appear here when a runner connects.</p>
+                <EmptyState
+                    icon={<Bot />}
+                    title="No agents yet"
+                    description="Agents appear here when a runner connects."
+                />
             )}
             {agents.length > 0 && (
                 <SettingsBox>

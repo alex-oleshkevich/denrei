@@ -19,7 +19,7 @@ A list may show its most important filter as tabs: kit `ResponsiveTabs`, at most
 - Filters button: `OptionsPopover` (`packages/kit/src/components/app/options-popover.tsx`) with `label="Filters"` and a `ListFilter` icon, as in `ui/src/features/issues/IssueFilters.tsx`.
 - Rows inside the popover: `OptionRow`, label left, control right. One choice among many is a native `<select className={cn(inputClass, "w-auto")}>` (`inputClass` from `components/app/settings/controls`), whose first option is "All". An on/off filter is `Switch size="sm"` with an `aria-label`.
 - Multi-select chips (labels): `Chip` with `aria-pressed`, as in `ui/src/features/settings/runners/LabelFilter.tsx`.
-- Empty result: `EmptyState` with a "Clear filters" `Button variant="outline"` as `action`; "No <things> yet" is a separate state for an empty list.
+- Empty list: `EmptyState` with an icon, "No <things> yet", one sentence, and the create action as a primary `Button` (as in Issues). Lists nobody creates into (Inbox, Agent memories) omit the button. No match after filtering: `EmptyState` with "No <things> match", one sentence, and an outline "Clear filters" button. Never a bare `<p>` or custom markup; settings lists use it too. Stories cover both states.
 
 ## Declaring a filter
 

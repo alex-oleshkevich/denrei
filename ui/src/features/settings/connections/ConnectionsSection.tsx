@@ -1,3 +1,4 @@
+import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { CopyButton } from "@denrei/kit/components/app/copy-button"
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
@@ -175,7 +176,16 @@ export function ConnectionsSection({
                 </SettingsBox>
             )}
             {!isLoading && !error && shown.length === 0 && (
-                <p className="py-10 text-center text-fg-tertiary text-ui">No keys or connections yet</p>
+                <EmptyState
+                    icon={<KeyRound />}
+                    title="No API keys yet"
+                    description="Create the first API key to connect a runner or an app."
+                    action={
+                        <Button onClick={() => setCreateOpen(true)}>
+                            <Plus /> New API key
+                        </Button>
+                    }
+                />
             )}
             {shown.length > 0 && (
                 <SettingsBox>

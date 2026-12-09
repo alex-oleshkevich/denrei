@@ -83,7 +83,8 @@ export const Default = meta.story({
 export const Empty = meta.story({
     args: { connections: [] },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("No keys or connections yet")).toBeVisible()
+        await expect(canvas.getByText("No API keys yet")).toBeVisible()
+        await expect(canvas.getAllByRole("button", { name: "New API key" })).toHaveLength(2)
     },
 })
 

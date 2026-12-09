@@ -21,6 +21,7 @@ const meta = preview.meta({
         query: "",
         isTrash: false,
         onClearFilters: fn(),
+        onCreate: fn(),
         workspace: "acme",
         onRestore: fn(),
         onDeleteForever: fn(),
@@ -65,9 +66,11 @@ export const ErrorState = meta.story({
 
 export const Empty = meta.story({
     args: { pages: [] },
-    play: async ({ canvas }) => {
+    play: async ({ args, canvas, userEvent }) => {
         await expect(await canvas.findByText("No pages yet")).toBeVisible()
-        await expect(canvas.getByText("Create one with New page.")).toBeVisible()
+        await expect(canvas.getByText("Create the first page for this project.")).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "New page" }))
+        await expect(args.onCreate).toHaveBeenCalledTimes(1)
     },
 })
 
@@ -107,10 +110,10 @@ export const DeleteForever = meta.story({
 
 export const TrashEmpty = meta.story({
     args: { pages: [], isTrash: true },
-    play: async ({ canvas, userEvent }) => {
+    play: async ({ canvas }) => {
         await expect(await canvas.findByText("The trash is empty")).toBeVisible()
         await expect(canvas.getByText("Pages in the trash are deleted after 30 days.")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }))
+        await expect(canvas.queryByRole("button", { name: "Clear filters" })).toBeNull()
     },
 })
 

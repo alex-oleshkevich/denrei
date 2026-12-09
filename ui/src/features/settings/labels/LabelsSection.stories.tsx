@@ -123,7 +123,9 @@ export const Filtered = meta.story({
 export const NoMatch = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(canvas.getByRole("textbox", { name: "Filter labels" }), "zzz")
-        await waitFor(() => expect(canvas.getByText("No labels match “zzz”")).toBeVisible())
+        await waitFor(() => expect(canvas.getByText("No labels match")).toBeVisible())
+        await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }))
+        await expect(canvas.queryByText("No labels match")).toBeNull()
     },
 })
 
@@ -149,8 +151,16 @@ export const Empty = meta.story({
     args: { labels: [] },
     play: async ({ args, canvas, userEvent }) => {
         await expect(canvas.getByText("No labels yet")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "New label" }))
+        await userEvent.click(canvas.getAllByRole("button", { name: "New label" })[1] as HTMLElement)
         await expect(args.onNew).toHaveBeenCalled()
+    },
+})
+
+export const EmptyWithArchived = meta.story({
+    args: { labels: sampleLabels.filter((label) => label.archived_at) },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("No labels yet")).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Archived" })).toBeVisible()
     },
 })
 

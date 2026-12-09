@@ -1,3 +1,4 @@
+import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
@@ -7,7 +8,7 @@ import { SettingsBox, SettingsGroup } from "@denrei/kit/components/app/settings/
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { cn } from "@denrei/kit/lib/utils"
-import { ChevronRight, FolderPlus, Plus } from "lucide-react"
+import { ChevronRight, FolderPlus, ListFilter, Plus, Tag } from "lucide-react"
 import {
     type ChangeEvent,
     type ComponentProps,
@@ -107,6 +108,7 @@ export function LabelsSection({
             setArchivedOpen((open) => !open)
         },
     }
+    const hasActiveLabels = labels.some((label) => !label.archived_at)
     const showArchived = isArchivedOpen || deferredQuery !== ""
 
     const rows = (shown: readonly WorkspaceLabel[]) =>
@@ -142,9 +144,29 @@ export function LabelsSection({
                 </span>
             </div>
 
-            {labels.length === 0 && <p className="py-10 text-center text-fg-tertiary text-ui">No labels yet</p>}
-            {labels.length > 0 && groups.length + archived.length === 0 && (
-                <p className="py-10 text-center text-fg-tertiary text-ui">No labels match “{query}”</p>
+            {!hasActiveLabels && (
+                <EmptyState
+                    icon={<Tag />}
+                    title="No labels yet"
+                    description="Create the first label for this workspace."
+                    action={
+                        <Button onClick={onNew}>
+                            <Plus /> New label
+                        </Button>
+                    }
+                />
+            )}
+            {labels.length > 0 && hasActiveLabels && groups.length + archived.length === 0 && (
+                <EmptyState
+                    icon={<ListFilter />}
+                    title="No labels match"
+                    description="Try another name or clear the filters."
+                    action={
+                        <Button variant="outline" onClick={() => setQuery("")}>
+                            Clear filters
+                        </Button>
+                    }
+                />
             )}
             {groups.map(([group_name, groupLabels]) => (
                 <SettingsGroup key={group_name} title={group_name}>

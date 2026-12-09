@@ -1,6 +1,7 @@
 import { BoardColumn } from "@denrei/kit/components/app/board-column"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
+import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { cn } from "@denrei/kit/lib/utils"
 import {
@@ -19,7 +20,7 @@ import {
 } from "@dnd-kit/core"
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { CircleDot } from "lucide-react"
+import { CircleDot, Plus } from "lucide-react"
 import { type ComponentProps, type CSSProperties, memo, useCallback, useMemo, useState } from "react"
 import { compactAgo } from "@/lib/dates"
 import type { EpicData } from "./epics-data"
@@ -258,6 +259,7 @@ export type IssueBoardProps = {
     onChange: (issue_id: string, change: IssueChange) => void
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
+    onCreate?: () => void
 }
 
 export function IssueBoard({
@@ -274,6 +276,7 @@ export function IssueBoard({
     onChange,
     onOpen,
     onPeek,
+    onCreate,
 }: IssueBoardProps) {
     const { groupBy = "status", orderBy, completed, hide } = search
     const [collapsedByUser, setCollapsedByUser] = useState<ReadonlyMap<string, boolean>>(new Map())
@@ -361,6 +364,13 @@ export function IssueBoard({
                 icon={<CircleDot />}
                 title="No issues yet"
                 description="Create the first issue for this project."
+                action={
+                    onCreate && (
+                        <Button onClick={onCreate}>
+                            <Plus /> New issue
+                        </Button>
+                    )
+                }
             />
         )
     }

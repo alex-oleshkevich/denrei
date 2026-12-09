@@ -104,6 +104,7 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                     setQuery("")
                     onSearchChange({})
                 }}
+                onCreate={() => newPage()}
                 workspace={workspace}
                 onRestore={(page_id) => restorePage(page_id).catch(report)}
                 onDeleteForever={(page_id) => deleteForever(page_id).catch(report)}

@@ -142,7 +142,17 @@ export const FilterDisabled = meta.story({
 export const NoMatch = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(canvas.getByRole("textbox", { name: "Search members" }), "zzz")
-        await waitFor(() => expect(canvas.getByText("No members match “zzz”")).toBeVisible())
+        await waitFor(() => expect(canvas.getByText("No members match")).toBeVisible())
+        await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }))
+        await expect(canvas.queryByText("No members match")).toBeNull()
+    },
+})
+
+export const Empty = meta.story({
+    args: { members: [], invitations: [] },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("No members yet")).toBeVisible()
+        await expect(canvas.getAllByRole("button", { name: "Invite members" })).toHaveLength(2)
     },
 })
 

@@ -1,8 +1,10 @@
+import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { CopyButton } from "@denrei/kit/components/app/copy-button"
 import { SettingsBox } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { ListFilter, Server } from "lucide-react"
 import { useMemo, useState } from "react"
 import { LabelFilter } from "./LabelFilter"
 import { RunnerRow } from "./runner-rows"
@@ -74,26 +76,31 @@ export function RunnersSection({
                 </SettingsBox>
             )}
             {!isLoading && !error && runners.length === 0 && (
-                <div className="flex flex-col items-center gap-3 py-10 text-center text-ui">
-                    <p className="font-medium text-fg-primary">No runners yet</p>
-                    <p className="text-fg-tertiary">
-                        Create an API key in Settings, then start a runner on your machine.
-                    </p>
-                    <div className="flex w-full max-w-xl items-start gap-1.5 rounded-lg bg-band p-3 text-left">
-                        <code className="min-w-0 flex-1 break-all font-mono text-fg-secondary text-meta">
-                            {command}
-                        </code>
-                        <CopyButton text={command} what="command" label="Copy command" />
-                    </div>
-                </div>
+                <EmptyState
+                    icon={<Server />}
+                    title="No runners yet"
+                    description="Create an API key in Settings, then start a runner on your machine."
+                    action={
+                        <div className="flex w-full max-w-xl items-start gap-1.5 rounded-lg bg-band p-3 text-left">
+                            <code className="min-w-0 flex-1 break-all font-mono text-fg-secondary text-meta">
+                                {command}
+                            </code>
+                            <CopyButton text={command} what="command" label="Copy command" />
+                        </div>
+                    }
+                />
             )}
             {runners.length > 0 && shown.length === 0 && (
-                <div className="flex flex-col items-center gap-3 py-10 text-center text-ui">
-                    <p className="text-fg-tertiary">No runners match</p>
-                    <Button variant="outline" onClick={clear}>
-                        Clear filter
-                    </Button>
-                </div>
+                <EmptyState
+                    icon={<ListFilter />}
+                    title="No runners match"
+                    description="Try other labels or clear the filters."
+                    action={
+                        <Button variant="outline" onClick={clear}>
+                            Clear filters
+                        </Button>
+                    }
+                />
             )}
             {shown.length > 0 && (
                 <SettingsBox>

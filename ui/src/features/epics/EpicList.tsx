@@ -4,7 +4,7 @@ import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
-import { Layers, TriangleAlert } from "lucide-react"
+import { Layers, ListFilter, Plus, TriangleAlert } from "lucide-react"
 import { useMemo } from "react"
 import type { EpicData } from "@/features/issues"
 import { EpicColumnsHeader } from "./EpicColumnsHeader"
@@ -24,6 +24,7 @@ export type EpicListProps = {
     search: EpicsSearch
     onSearchChange: (next: EpicsSearch) => void
     onRetry: () => void
+    onCreate: () => void
 }
 
 export function EpicList({
@@ -36,6 +37,7 @@ export function EpicList({
     search,
     onSearchChange,
     onRetry,
+    onCreate,
 }: EpicListProps) {
     const personById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people])
     const shown = useMemo(() => visibleEpics(epics, search), [epics, search])
@@ -65,12 +67,26 @@ export function EpicList({
             </div>
         )
     }
-    if (epics.length === 0) return <EmptyState icon={<Layers />} title="No epics yet" />
-    if (shown.length === 0) {
+    if (epics.length === 0) {
         return (
             <EmptyState
                 icon={<Layers />}
+                title="No epics yet"
+                description="Create the first epic for this project."
+                action={
+                    <Button onClick={onCreate}>
+                        <Plus /> New epic
+                    </Button>
+                }
+            />
+        )
+    }
+    if (shown.length === 0) {
+        return (
+            <EmptyState
+                icon={<ListFilter />}
                 title="No epics match"
+                description="Try a different search or clear the filters."
                 action={
                     hasEpicFilters(search) && (
                         <Button

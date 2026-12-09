@@ -72,6 +72,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     onChange={onChange}
                     onOpen={openIssue}
                     onPeek={peekIssue}
+                    onCreate={epicId ? undefined : () => openOverlay("createIssue", {})}
                 />
             ) : (
                 <IssueList

@@ -48,6 +48,7 @@ export const Default = meta.story({
 export const Empty = meta.story({
     args: { agents: [] },
     play: async ({ canvas }) => {
+        await expect(canvas.getByText("No agents yet")).toBeVisible()
         await expect(canvas.getByText("Agents appear here when a runner connects.")).toBeVisible()
     },
 })
