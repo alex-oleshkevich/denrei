@@ -52,7 +52,7 @@ const pagesPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}
 const withKnownVersion = (path: string, cached: PageDetailData | undefined) =>
     cached ? `${path}${path.includes("?") ? "&" : "?"}known_version=${cached.version}` : path
 
-const pageQueryKey = (slug: string, scope: string) => workspaceQueryKey(slug, PAGES_MODEL, scope)
+export const pageQueryKey = (slug: string, scope: string) => workspaceQueryKey(slug, PAGES_MODEL, scope)
 
 function usePageQuery(workspace: string, scope: string, path: string) {
     const { getToken } = useAuthAdapter()

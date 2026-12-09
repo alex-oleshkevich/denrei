@@ -1,0 +1,192 @@
+import { ReferenceChip, type ReferenceSource } from "@denrei/editor"
+import { INTERACTION_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
+import { expect, fn, screen, waitFor, type within } from "storybook/test"
+import preview from "../../../.storybook/preview"
+import { PageDocument } from "./PageDocument"
+import { LONG_PAGE_TITLE, samplePageDetail } from "./pages-sample"
+
+const pageSource: ReferenceSource = {
+    trigger: "[[",
+    label: "Pages",
+    empty: "No pages found",
+    allowSpaces: true,
+    search: () => [],
+}
+
+const meta = preview.meta({
+    title: "Blocks/Pages/PageDocument",
+    component: PageDocument,
+    args: {
+        page: samplePageDetail(),
+        references: [pageSource],
+        renderReference: (reference) => <ReferenceChip label={reference.id} />,
+        upload: () => Promise.resolve({ file_id: "f1" }),
+        resolveFile: () => Promise.resolve(undefined),
+        onChange: fn(),
+        onReload: fn(),
+        onCopyMine: fn(),
+    },
+    parameters: { layout: "fullscreen" },
+    decorators: [
+        (Story) => (
+            <div className="@container/main">
+                <Story />
+            </div>
+        ),
+    ],
+})
+
+const body = (canvas: ReturnType<typeof within>) => canvas.findByRole("textbox", { name: "Page body" })
+
+export const Default = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("Release checklist")
+        await expect(canvas.getByRole("button", { name: "Choose an icon" })).toHaveTextContent("📦")
+        await expect(await canvas.findByText("Before the freeze")).toBeVisible()
+    },
+})
+
+export const SavesBodyOnBlur = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(await body(canvas), " More.")
+        await userEvent.tab()
+        await expect(args.onChange).toHaveBeenCalledWith({
+            body: expect.stringMatching(/More\.$/),
+            base_version: 3,
+        })
+    },
+})
+
+export const UnchangedBodySendsNothing = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(await body(canvas))
+        await userEvent.tab()
+        await expect(args.onChange).not.toHaveBeenCalled()
+    },
+})
+
+export const TitleSavesOnBlur = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        const title = canvas.getByRole("textbox", { name: "Page title" })
+        await userEvent.clear(title)
+        await userEvent.type(title, "Launch plan")
+        await userEvent.tab()
+        await expect(args.onChange).toHaveBeenCalledWith({ title: "Launch plan" })
+    },
+})
+
+export const EnterSavesTitle = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        const title = canvas.getByRole("textbox", { name: "Page title" })
+        await userEvent.clear(title)
+        await userEvent.type(title, "Launch plan{Enter}")
+        await expect(args.onChange).toHaveBeenCalledWith({ title: "Launch plan" })
+    },
+})
+
+export const EscapeKeepsTitle = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        const title = canvas.getByRole("textbox", { name: "Page title" })
+        await userEvent.type(title, " draft{Escape}")
+        await expect(title).toHaveValue("Release checklist")
+        await expect(args.onChange).not.toHaveBeenCalled()
+    },
+})
+
+export const NewPageSelectsTitle = meta.story({
+    args: { page: samplePageDetail({ title: "Untitled", icon: null, body: "", discardable: true }) },
+    play: async ({ canvas }) => {
+        const title = canvas.getByRole("textbox", { name: "Page title" }) as HTMLTextAreaElement
+        await waitFor(() => expect(title).toHaveFocus())
+        await expect(title.selectionEnd - title.selectionStart).toBe("Untitled".length)
+    },
+})
+
+export const PickIcon = meta.story({
+    args: { page: samplePageDetail({ icon: null }) },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Choose an icon" }))
+        await userEvent.type(await screen.findByRole("searchbox", { name: "Search emoji" }), "rocket")
+        await userEvent.click(await screen.findByRole("gridcell", { name: "Rocket" }))
+        await expect(args.onChange).toHaveBeenCalledWith({ icon: "🚀" })
+    },
+})
+
+export const RemoveIcon = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Choose an icon" }))
+        await userEvent.click(await screen.findByRole("button", { name: "Remove icon" }))
+        await expect(args.onChange).toHaveBeenCalledWith({ icon: null })
+    },
+})
+
+export const NoEmojiMatch = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Choose an icon" }))
+        await userEvent.type(await screen.findByRole("searchbox", { name: "Search emoji" }), "zzzzqqq")
+        await expect(await screen.findByText("No emoji found")).toBeVisible()
+    },
+})
+
+export const Conflict = meta.story({
+    args: { conflict: { message: "This page changed since version 3.", version: 4, body: "Their text" } },
+    play: async ({ canvas, args, userEvent }) => {
+        await expect(canvas.getByRole("alert")).toHaveTextContent("This page changed since you opened it.")
+        await userEvent.click(canvas.getByRole("button", { name: "Copy my text" }))
+        await expect(args.onCopyMine).toHaveBeenCalledTimes(1)
+        await userEvent.click(canvas.getByRole("button", { name: "Reload" }))
+        await expect(args.onReload).toHaveBeenCalledTimes(1)
+    },
+})
+
+export const ConflictHoldsSaves = meta.story({
+    args: { conflict: { message: "This page changed since version 3.", version: 4, body: "Their text" } },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(await body(canvas), " More.")
+        await userEvent.tab()
+        await expect(args.onChange).not.toHaveBeenCalled()
+    },
+})
+
+export const Trashed = meta.story({
+    args: { page: samplePageDetail({ deleted_at: "2026-12-05T09:00:00Z" }) },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("textbox", { name: "Page title" })).toHaveAttribute("readonly")
+        await expect(await body(canvas)).toHaveAttribute("contenteditable", "false")
+    },
+})
+
+export const EmptyIndex = meta.story({
+    args: { page: samplePageDetail({ title: "Overview", icon: null, body: "", is_index: true }) },
+    play: async () => {
+        await waitFor(() =>
+            expect(document.querySelector('[data-placeholder="Link pages here with [[ …"]')).not.toBeNull(),
+        )
+    },
+})
+
+export const LongTitle = meta.story({
+    args: { page: samplePageDetail({ title: LONG_PAGE_TITLE }) },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("textbox", { name: "Page title" })).toHaveValue(LONG_PAGE_TITLE)
+    },
+})
+
+export const PerfTitleKeystroke = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ canvas }) => {
+        const title = (await canvas.findByRole("textbox", { name: "Page title" })) as HTMLTextAreaElement
+        title.focus()
+        const p95 = await p95ToFrameReady({
+            run: () => {
+                title.value += "a"
+                title.dispatchEvent(new InputEvent("input", { bubbles: true, data: "a", inputType: "insertText" }))
+            },
+        })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

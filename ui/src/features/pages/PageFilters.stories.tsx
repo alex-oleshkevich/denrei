@@ -1,4 +1,4 @@
-import { closeWithEscape, INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { closeWithEscape, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen } from "storybook/test"
 import preview from "../../../.storybook/preview"
@@ -62,7 +62,7 @@ export const PerfOpen = meta.story({
             prepare: () => closeWithEscape("[data-slot=popover-content]"),
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 

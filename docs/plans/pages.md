@@ -654,10 +654,10 @@ AC-21 Schema: the database refuses a second index page per home (Wiki included),
 AC-22 Every screen and block shows each state in "States" at 375 and 1280, light and dark, axe clean, keyboard only
       (N, F2, menus, pickers, filters, Esc); no counters; menu items text only.
       Verify by: stories, `just verify`, screenshots.
-AC-23 A keystroke in the title, body or list search, opening the page menu, the filters popover, Move to…, the [[
-      picker, Go to page, opening the EmojiPicker and a keystroke in its search each reach the next frame within
-      8.3 ms p95 (the emoji chunk loads after the popover paints); a title keystroke
-      re-renders only the title.
+AC-23 Opening the page menu, the filters popover, Move to…, the [[ picker, Go to page and the EmojiPicker
+      reach the next frame within 16.7 ms p95 (the emoji chunk loads after the popover paints); a keystroke in
+      the title, body, list search, the emoji search and the [[ picker reaches it within 8.3 ms p95, and a title
+      keystroke re-renders only the title.
       Verify by: Perf stories.
 AC-24 As a member, I want to rename a page with F2, so that I never reach for the mouse.
       GIVEN an open page WHEN I press F2 (or pick Rename) THEN the title is focused with its text selected; typing

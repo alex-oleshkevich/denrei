@@ -1,7 +1,7 @@
 import { delay, HttpResponse, http } from "msw"
 import { screen as documentScreen, expect, waitFor, within } from "storybook/test"
 import type { WorkspaceMembership } from "@/auth/queries"
-import { Route } from "@/routes/$workspace/projects.$key.$section"
+import { Route } from "@/routes/$workspace/projects.$key.epics.index"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
@@ -17,7 +17,7 @@ const epicsPage = () => {
     workspaceNumber += 1
     const slug = `story-epics-${workspaceNumber}`
     const user = { ...sampleUser, workspaces: [{ ...(sampleUser.workspaces[0] as WorkspaceMembership), slug }] }
-    return () => <AppAt to={Route.to} params={{ workspace: slug, key: "MOB", section: "epics" }} user={user} />
+    return () => <AppAt to={Route.to} params={{ workspace: slug, key: "MOB" }} user={user} />
 }
 
 const epics = sampleEpics.map((epic) => ({ ...epic, lead_id: sampleUser.user_id }))

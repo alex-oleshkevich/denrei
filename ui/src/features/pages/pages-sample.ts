@@ -1,4 +1,5 @@
-import type { PageSummaryData } from "./pages-data"
+import type { PersonOption } from "@denrei/kit/components/app/pickers"
+import type { PageDetailData, PageSummaryData } from "./pages-data"
 
 const ANA_ID = "01900000-0000-7000-8000-0000000000a1"
 const MANY_PAGES = 1000
@@ -38,3 +39,19 @@ export const sampleTrashedPages: PageSummaryData[] = [
 export const manyPages: PageSummaryData[] = Array.from({ length: MANY_PAGES }, (_, index) =>
     samplePage(index + 1, { title: `Page number ${index + 1}` }),
 )
+
+export const sampleAuthor: PersonOption = { id: ANA_ID, name: "Ana Kim", hue: "indigo" }
+
+export const sampleHomes = [
+    { project_id: null, label: "Wiki" },
+    { project_id: "p1", label: "Mobile app" },
+    { project_id: "p2", label: "Payments" },
+]
+
+export const samplePageDetail = (change: Partial<PageDetailData> = {}): PageDetailData => ({
+    ...samplePage(1, { title: "Release checklist", icon: "📦", version: 3 }),
+    body: "## Before the freeze\n\nAsk the team to merge.",
+    discardable: false,
+    epics: [],
+    ...change,
+})

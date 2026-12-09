@@ -38,6 +38,7 @@ import { Route as WorkspaceWikiIndexRouteImport } from './routes/$workspace/wiki
 import { Route as WorkspaceWikiAllRouteImport } from './routes/$workspace/wiki.all'
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
+import { Route as WorkspaceProjectsKeyEpicsIndexRouteImport } from './routes/$workspace/projects.$key.epics.index'
 import { Route as WorkspaceProjectsKeyEpicsEpic_idRouteImport } from './routes/$workspace/projects.$key.epics.$epic_id'
 import { Route as WorkspaceProjectsKeyPagesAllRouteImport } from './routes/$workspace/projects.$key.pages.all'
 import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key_.labels'
@@ -195,6 +196,12 @@ const WorkspaceSettingsProjectsKeyRoute =
     path: '/projects/$key',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceProjectsKeyEpicsIndexRoute =
+  WorkspaceProjectsKeyEpicsIndexRouteImport.update({
+    id: '/projects/$key/epics/',
+    path: '/projects/$key/epics/',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
 const WorkspaceProjectsKeyEpicsEpic_idRoute =
   WorkspaceProjectsKeyEpicsEpic_idRouteImport.update({
     id: '/projects/$key/epics/$epic_id',
@@ -254,6 +261,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/projects/$key/pages/all': typeof WorkspaceProjectsKeyPagesAllRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -287,6 +295,7 @@ export interface FileRoutesByTo {
   '/$workspace/projects/$key/pages/all': typeof WorkspaceProjectsKeyPagesAllRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/projects/$key/epics': typeof WorkspaceProjectsKeyEpicsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -323,6 +332,7 @@ export interface FileRoutesById {
   '/$workspace/projects/$key/pages/all': typeof WorkspaceProjectsKeyPagesAllRoute
   '/$workspace/settings/projects/$key_/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key_/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -360,6 +370,7 @@ export interface FileRouteTypes {
     | '/$workspace/projects/$key/pages/all'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
+    | '/$workspace/projects/$key/epics/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -393,6 +404,7 @@ export interface FileRouteTypes {
     | '/$workspace/projects/$key/pages/all'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
+    | '/$workspace/projects/$key/epics'
   id:
     | '__root__'
     | '/'
@@ -428,6 +440,7 @@ export interface FileRouteTypes {
     | '/$workspace/projects/$key/pages/all'
     | '/$workspace/settings/projects/$key_/labels'
     | '/$workspace/settings/projects/$key_/memories'
+    | '/$workspace/projects/$key/epics/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -648,6 +661,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeyRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/projects/$key/epics/': {
+      id: '/$workspace/projects/$key/epics/'
+      path: '/projects/$key/epics'
+      fullPath: '/$workspace/projects/$key/epics/'
+      preLoaderRoute: typeof WorkspaceProjectsKeyEpicsIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
     '/$workspace/projects/$key/epics/$epic_id': {
       id: '/$workspace/projects/$key/epics/$epic_id'
       path: '/projects/$key/epics/$epic_id'
@@ -728,6 +748,7 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
   WorkspaceProjectsKeyEpicsEpic_idRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   WorkspaceProjectsKeyPagesAllRoute: typeof WorkspaceProjectsKeyPagesAllRoute
+  WorkspaceProjectsKeyEpicsIndexRoute: typeof WorkspaceProjectsKeyEpicsIndexRoute
 }
 
 const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
@@ -743,6 +764,7 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,
   WorkspaceProjectsKeyEpicsEpic_idRoute: WorkspaceProjectsKeyEpicsEpic_idRoute,
   WorkspaceProjectsKeyPagesAllRoute: WorkspaceProjectsKeyPagesAllRoute,
+  WorkspaceProjectsKeyEpicsIndexRoute: WorkspaceProjectsKeyEpicsIndexRoute,
 }
 
 const WorkspaceRouteRouteWithChildren = WorkspaceRouteRoute._addFileChildren(

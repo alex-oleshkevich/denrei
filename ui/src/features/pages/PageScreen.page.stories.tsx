@@ -1,0 +1,160 @@
+import type { RouterHistory } from "@tanstack/react-router"
+import { HttpResponse, http } from "msw"
+import { expect, fn, waitFor } from "storybook/test"
+import { Route } from "@/routes/$workspace/pages.$page_ref"
+import { sampleUser } from "@/test/sample-data"
+import { AppAt, screen, settled } from "@/test/screen-story"
+import preview from "../../../.storybook/preview"
+import { PageScreen } from "./PageScreen"
+import { samplePageDetail } from "./pages-sample"
+
+const page = samplePageDetail()
+const blank = samplePageDetail({ title: "Untitled", icon: null, body: "", version: 1, discardable: true })
+const trashed = samplePageDetail({ deleted_at: "2026-12-05T09:00:00Z" })
+const ERROR_WAIT_MS = 15000
+const onPatch = fn()
+const onDiscard = fn()
+const onNavigateCheck = fn()
+const history: { current?: RouterHistory } = {}
+
+const pageAt = (ref: string) => () => (
+    <AppAt to={Route.to} params={{ workspace: "acme", page_ref: ref }} historyRef={history} user={sampleUser} />
+)
+const getPage = (detail = page) => http.get("/api/workspaces/acme/pages/:pageId", () => HttpResponse.json(detail))
+
+const meta = preview.meta({
+    title: "Pages/Pages/Page",
+    component: PageScreen,
+    parameters: screen,
+})
+
+export const Default = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
+            "Release checklist",
+        )
+        await expect(context.canvas.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible()
+    },
+})
+
+export const NotFoundWithoutRequest = meta.story({
+    render: pageAt("release-checklist"),
+    beforeEach: ({ msw }) => {
+        onNavigateCheck.mockClear()
+        msw.use(
+            http.get("/api/workspaces/acme/pages/:pageId", () => {
+                onNavigateCheck()
+                return HttpResponse.json(page)
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect((await context.canvas.findAllByText("Page not found"))[0]).toBeVisible()
+        await expect(onNavigateCheck).not.toHaveBeenCalled()
+    },
+})
+
+export const MissingPage = meta.story({
+    render: pageAt(page.page_id),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            http.get("/api/workspaces/acme/pages/:pageId", () =>
+                HttpResponse.json({ message: "Not found" }, { status: 404 }),
+            ),
+        ),
+    play: async (context) => {
+        await settled(context)
+        await expect(
+            (await context.canvas.findAllByText("Page not found", undefined, { timeout: ERROR_WAIT_MS }))[0],
+        ).toBeVisible()
+    },
+})
+
+export const Trashed = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(trashed)),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByText("This page is in the trash")).toBeVisible()
+        await expect(context.canvas.getByRole("button", { name: "Restore" })).toBeVisible()
+    },
+})
+
+export const OldSlugIsReplaced = meta.story({
+    render: pageAt(`old-name-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    play: async (context) => {
+        await settled(context)
+        await waitFor(() =>
+            expect(history.current?.location.href).toBe(`/acme/pages/release-checklist-${page.page_id}`),
+        )
+        await expect(history.current?.length).toBe(1)
+    },
+})
+
+export const RenameKeepsTheScreen = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        onPatch.mockClear()
+        msw.use(
+            getPage(),
+            http.patch("/api/workspaces/acme/pages/:pageId", async ({ request }) => {
+                const change = (await request.json()) as object
+                onPatch(change)
+                return HttpResponse.json({ ...page, ...change, version: 4 })
+            }),
+            http.post("/api/workspaces/acme/pages/:pageId/discard", () => {
+                onDiscard()
+                return new HttpResponse(null, { status: 204 })
+            }),
+        )
+        onDiscard.mockClear()
+    },
+    play: async (context) => {
+        await settled(context)
+        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
+        await context.userEvent.clear(title)
+        await context.userEvent.type(title, "Launch plan")
+        await context.userEvent.tab()
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ title: "Launch plan" }))
+        await waitFor(() =>
+            expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("Launch plan"),
+        )
+        await waitFor(() => expect(history.current?.location.href).toBe(`/acme/pages/launch-plan-${page.page_id}`))
+        await expect(history.current?.length).toBe(1)
+        await expect(onDiscard).not.toHaveBeenCalled()
+    },
+})
+
+export const BlankPageIsDiscardedOnLeave = meta.story({
+    render: pageAt(`untitled-${blank.page_id}`),
+    beforeEach: ({ msw }) => {
+        onDiscard.mockClear()
+        msw.use(
+            http.get("/api/workspaces/acme/pages/index", () =>
+                HttpResponse.json(samplePageDetail({ is_index: true, title: "Overview" })),
+            ),
+            getPage(blank),
+            http.post("/api/workspaces/acme/pages/:pageId/discard", () => {
+                onDiscard()
+                return new HttpResponse(null, { status: 204 })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByRole("textbox", { name: "Page title" })).toHaveValue("Untitled")
+        await expect(onDiscard).not.toHaveBeenCalled()
+        console.log(
+            "DBG",
+            context.canvas.getAllByRole("link", { name: "Wiki" }).map((l) => l.outerHTML.slice(0, 200)),
+        )
+        await context.userEvent.click(context.canvas.getByRole("link", { name: "Wiki" }))
+        await waitFor(() => expect(history.current?.location.href).toBe("/acme/wiki"))
+        await waitFor(() => expect(onDiscard).toHaveBeenCalledTimes(1), { timeout: 5000 })
+    },
+})
