@@ -6,6 +6,7 @@ Original spec sections: §4.6. Section numbers (§) in this file keep the origin
 **Break down into issues** (P1, page menu and ⌘K) turns a spec page into issues through the Assistant breakdown card (`assistant.md` §4.17).
 
 Nested, linked pages in each project and in one workspace Wiki; each home opens its page list.
+- A page lists its subpages in sibling order under its body, each a link row, followed by "Add subpage".
 - In the page list, drag a page by its emoji onto the middle of another page to make it that page's last subpage, or onto a row's top or bottom edge to place it beside that row under its parent. "Move up", "Move down" and "Move to" do the same without a pointer.
 - Favorites (personal); subpages in any order; recently viewed is P1.
 - Block editor: headings, lists, task lists, tables, code (syntax hl), mermaid, callouts, images/files, dividers, toggles; slash menu; drag handle.

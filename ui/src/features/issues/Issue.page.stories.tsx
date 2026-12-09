@@ -16,7 +16,7 @@ import {
     sampleStatuses,
     sampleUser,
 } from "@/test/sample-data"
-import { AppAt, PanelFrame, screen as screenParameters, settled } from "@/test/screen-story"
+import { AppAt, expectCurrentCrumbVisible, PanelFrame, screen as screenParameters, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { IssuePage } from "./IssuePage"
 import type { IssueData } from "./issues-data"
@@ -886,6 +886,16 @@ export const LongTitleAndDescription = meta.story({
             ),
             http.get("/api/workspaces/:slug/projects/:projectId/statuses", () => HttpResponse.json(sampleStatuses)),
         )
+    },
+})
+
+export const LongTitleMobile = meta.story({
+    ...LongTitleAndDescription.input,
+    render: issueAt("issue-long-mobile", "MOB-12"),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async (context) => {
+        await settled(context)
+        await expectCurrentCrumbVisible(context)
     },
 })
 

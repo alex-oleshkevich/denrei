@@ -8,7 +8,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { CircleDot, Plus } from "lucide-react"
+import { CircleDot, ListPlus, Plus } from "lucide-react"
 import { useState } from "react"
 import { openOverlay, usePageCommandContext } from "@/commands"
 import {
@@ -137,7 +137,9 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                             align="end"
                             onChange={(issue_id, next) => updateIssue(issue_id, { epic_id: next }).catch(reportFailure)}
                         >
-                            <Button variant="outline">Add issues</Button>
+                            <Button variant="outline">
+                                <ListPlus /> <span className="@max-sm/panel:sr-only">Add issues</span>
+                            </Button>
                         </AddIssuesPicker>
                         <Button onClick={newIssue}>
                             <Plus /> <span className="@max-sm/panel:sr-only">New issue</span>

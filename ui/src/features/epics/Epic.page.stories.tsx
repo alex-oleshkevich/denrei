@@ -4,7 +4,7 @@ import { expect, fn, waitFor, within } from "storybook/test"
 import type { WorkspaceMembership } from "@/auth/queries"
 import { Route } from "@/routes/$workspace/projects.$key.epics.$epic_id"
 import { sampleIssues, sampleUser } from "@/test/sample-data"
-import { AppAt, screen, settled } from "@/test/screen-story"
+import { AppAt, expectCurrentCrumbVisible, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { EpicPage } from "./EpicPage"
 import { sampleEpic } from "./epics-sample"
@@ -233,6 +233,25 @@ export const HeaderActions = meta.story({
 export const HeaderActionsMobile = meta.story({
     ...HeaderActions.input,
     globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async (context) => {
+        await settled(context)
+        await expectCurrentCrumbVisible(context)
+    },
+})
+
+export const LongTitleMobile = meta.story({
+    beforeEach({ msw }) {
+        msw.use(
+            ...mockEpics([
+                { ...epic, title: "Offline synchronisation and conflict resolution for the mobile checkout flow" },
+            ]),
+        )
+    },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async (context) => {
+        await settled(context)
+        await expectCurrentCrumbVisible(context)
+    },
 })
 
 export const AddIssuePicked = meta.story({

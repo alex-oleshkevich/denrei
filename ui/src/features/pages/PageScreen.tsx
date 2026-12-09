@@ -1,4 +1,5 @@
 import type { ReferenceSource, RenderReference } from "@denrei/editor"
+import type { BreadcrumbItem } from "@denrei/kit/components/app/chrome"
 import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -6,9 +7,9 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, linkOptions, useLocation, useNavigate, useRouter } from "@tanstack/react-router"
-import { Trash2 } from "lucide-react"
+import { FileSearch, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { usePageCommandContext } from "@/commands"
+import { openOverlay, usePageCommandContext } from "@/commands"
 import {
     type IssueData,
     type StatusData,
@@ -18,7 +19,7 @@ import {
     useReferenceSources,
     useWorkspacePeople,
 } from "@/features/issues"
-import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { type ProjectData, ProjectHeader, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { pageIdFromRef, pageLink } from "@/lib/page-path"
@@ -26,6 +27,7 @@ import { useFileTransfer } from "@/lib/uploads"
 import { FavoriteButton } from "./FavoriteButton"
 import { MoveToPicker } from "./MoveToPicker"
 import { PageAside } from "./PageAside"
+import { PageCrumbMenu } from "./PageCrumbMenu"
 import { PageDocument } from "./PageDocument"
 import { PageMenu } from "./PageMenu"
 import { PagesLoading, PagesNotFound } from "./PageStates"
@@ -235,7 +237,6 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             }))
     }, [homePages, page_id])
 
-    const homeLabel = homes.find((home) => home.project_id === page.project_id)?.label ?? page.home
     const url = new URL(router.buildLocation(link).href, location.origin).href
     usePageCommandContext({
         pages: { create: newPage },
@@ -249,8 +250,43 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const linkedFrom = useLinkedFrom(workspace, `pages/${page_id}/linked-from`, `linked-from:${page_id}`)
     const author = useMemo(() => people.find((person) => person.id === page.author_id), [people, page.author_id])
 
+    const currentCrumb = { page_id, title: page.title, icon: page.icon }
+    const crumbs: BreadcrumbItem[] = [
+        ...(page.project_id ? [{ id: "pages", label: "Pages", render: <Link {...homeLink} /> }] : []),
+        ...page.ancestors.map((ancestor, index) => ({
+            id: ancestor.page_id,
+            label: isTrashed ? (
+                ancestor.title || NEW_PAGE_TITLE
+            ) : (
+                <PageCrumbMenu
+                    workspace={workspace}
+                    project_id={page.project_id}
+                    crumb={ancestor}
+                    isCurrent={false}
+                    selectedId={page.ancestors[index + 1]?.page_id ?? page_id}
+                />
+            ),
+        })),
+        {
+            id: page_id,
+            label: isTrashed ? (
+                page.title || NEW_PAGE_TITLE
+            ) : (
+                <PageCrumbMenu
+                    workspace={workspace}
+                    project_id={page.project_id}
+                    crumb={currentCrumb}
+                    isCurrent
+                    selectedId={page_id}
+                />
+            ),
+        },
+    ]
+
     const header = (
-        <ShellHeader
+        <ProjectHeader
+            workspace={workspace}
+            projectKey={page.project_id ? page.home : undefined}
             menu={
                 <FavoriteButton
                     isFavorite={isFavorite}
@@ -259,18 +295,25 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                     }
                 />
             }
-            crumbs={[
-                { id: page.home, label: homeLabel, render: <Link {...homeLink} /> },
-                { id: page_id, label: page.title || NEW_PAGE_TITLE },
-            ]}
+            crumbs={crumbs}
             actions={
                 isTrashed ? undefined : (
                     <>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Go to page…"
+                            className="@max-xl/panel:hidden"
+                            onClick={() => openOverlay("goToPage")}
+                        >
+                            <FileSearch aria-hidden />
+                        </Button>
                         <PageMenu
                             url={url}
                             onRename={renameTitle}
                             onMoveTo={() => setMoving(true)}
                             onNewSubpage={() => newPage(page_id)}
+                            onGoToPage={() => openOverlay("goToPage")}
                             onTrash={trash}
                         />
                         <MoveToPicker

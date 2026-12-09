@@ -150,6 +150,20 @@ export function usePageActions(workspace: string) {
                 const wire = await send<PageDetailWire>("PATCH", `${path}/${page_id}`, change)
                 const page = mergePageBody(wire, undefined)
                 queryClient.setQueryData(pageQueryKey(workspace, page_id), page)
+                if (page.parent_id) {
+                    queryClient.setQueryData<PageDetailData>(
+                        pageQueryKey(workspace, page.parent_id),
+                        (parent) =>
+                            parent && {
+                                ...parent,
+                                children: parent.children.map((child) =>
+                                    child.page_id === page_id
+                                        ? { ...child, title: page.title, icon: page.icon }
+                                        : child,
+                                ),
+                            },
+                    )
+                }
                 return page
             },
             trashPage: (page_id: string) => send<void>("DELETE", `${path}/${page_id}`),

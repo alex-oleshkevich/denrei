@@ -2,11 +2,11 @@ import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
 import { expect, fn, waitFor, within } from "storybook/test"
 import { Route } from "@/routes/$workspace/pages.$page_ref"
-import { sampleUser } from "@/test/sample-data"
-import { AppAt, screen, settled } from "@/test/screen-story"
+import { sampleProjects, sampleUser } from "@/test/sample-data"
+import { AppAt, expectCurrentCrumbVisible, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { PageScreen } from "./PageScreen"
-import { samplePageDetail, sampleTreePages } from "./pages-sample"
+import { LONG_PAGE_TITLE, samplePage, samplePageDetail, sampleTreePages } from "./pages-sample"
 
 const page = samplePageDetail()
 const blank = samplePageDetail({ title: "Untitled", icon: null, body: "", version: 1, discardable: true })
@@ -384,6 +384,45 @@ export const TitleTypedWhileTheSubpageOpensIsKept = meta.story({
     },
 })
 
+const STALE_REFETCH_MS = 1500
+
+export const RenamedSubpageNeverShowsUntitled = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) => {
+        onPatch.mockClear()
+        let isTitled = false
+        const subpage = { ...blank, parent_id: nested.page_id }
+        msw.use(
+            http.get("/api/workspaces/acme/pages/:pageId", async ({ params }) => {
+                if (params.pageId === blank.page_id) return HttpResponse.json(subpage)
+                if (isTitled) await delay(STALE_REFETCH_MS)
+                const title = isTitled ? "Plan" : "Untitled"
+                return HttpResponse.json({ ...nested, children: [crumb({ ...subpage, title })] })
+            }),
+            http.post("/api/workspaces/acme/pages", () => HttpResponse.json(subpage)),
+            http.patch("/api/workspaces/acme/pages/:pageId", async ({ request }) => {
+                isTitled = true
+                const change = (await request.json()) as object
+                onPatch(change)
+                return HttpResponse.json({ ...subpage, ...change, version: 2 })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add subpage" }))
+        await context.userEvent.keyboard("Plan")
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ title: "Plan" }), { timeout: SAVE_WAIT_MS })
+        history.current?.back()
+        await waitFor(() =>
+            expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("SSO rollout"),
+        )
+        const subpages = within(context.canvas.getByRole("navigation", { name: "Subpages" }))
+        await expect(subpages.getByRole("link", { name: /Plan/ })).toBeVisible()
+        await expect(subpages.queryByText("Untitled")).toBeNull()
+    },
+})
+
 export const MoveUnderAPage = meta.story({
     render: pageAt(`sso-rollout-${nested.page_id}`),
     beforeEach: ({ msw }) => {
@@ -416,4 +455,165 @@ export const WithSubpagesMobile = meta.story({
     render: pageAt(`sso-rollout-${nested.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(nested)),
     globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+const loaded = ({ canvasElement }: Parameters<typeof settled>[0]) =>
+    within(canvasElement).findByRole("textbox", { name: "Page title" })
+
+const MOBILE = { value: "mobile1", isRotated: false }
+const mobile = sampleProjects[1]
+const deep = [
+    samplePage(31, { title: "Mobile handbook", icon: "🚂" }),
+    samplePage(32, { title: "Operations", parent_id: samplePage(31).page_id }),
+    samplePage(33, { title: "Releases", icon: "📦", parent_id: samplePage(32).page_id }),
+    samplePage(34, { title: "Store review", parent_id: samplePage(33).page_id }),
+]
+const inMobile = { project_id: mobile?.project_id ?? null, home: mobile?.key ?? "MOB" }
+const depthFour = samplePageDetail({
+    ...samplePage(35, { title: "Rollback steps", icon: "⏪", parent_id: samplePage(34).page_id }),
+    ...inMobile,
+    ancestors: deep.map(crumb),
+})
+const longTitle = samplePageDetail({
+    ...inMobile,
+    title: LONG_PAGE_TITLE,
+    ancestors: [crumb(deep[0] as (typeof deep)[number])],
+})
+const crumbsFor = (detail: typeof depthFour) => () => (
+    <AppAt
+        to={Route.to}
+        params={{ workspace: "acme", page_ref: `p-${detail.page_id}` }}
+        historyRef={history}
+        user={sampleUser}
+    />
+)
+const treeHandlers = (detail: typeof depthFour) => [
+    getPage(detail),
+    http.get("/api/workspaces/acme/pages", () => HttpResponse.json([...deep, detail])),
+]
+
+export const TopLevelCrumbs = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    play: async (context) => {
+        await settled(context)
+        await loaded(context)
+        const trail = within(await context.canvas.findByRole("navigation", { name: "Breadcrumb" }))
+        await expect(await trail.findByRole("button", { name: "Release checklist: pages nearby" })).toBeVisible()
+        await expect(trail.getByRole("link", { name: "Wiki" })).toBeVisible()
+    },
+})
+
+export const DepthOneCrumbs = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(nested)),
+    play: async (context) => {
+        await settled(context)
+        await loaded(context)
+        const trail = within(await context.canvas.findByRole("navigation", { name: "Breadcrumb" }))
+        await expect(
+            await trail.findByRole("button", { name: "Mobile handbook: open or pick a subpage" }),
+        ).toBeVisible()
+        await expect(trail.getByRole("button", { name: "SSO rollout: pages nearby" })).toBeVisible()
+    },
+})
+
+export const DepthFourCrumbs = meta.story({
+    render: crumbsFor(depthFour),
+    beforeEach: ({ msw }) => msw.use(...treeHandlers(depthFour)),
+    play: async (context) => {
+        await settled(context)
+        await loaded(context)
+        const trail = within(await context.canvas.findByRole("navigation", { name: "Breadcrumb" }))
+        await expect(await trail.findByRole("link", { name: "Pages" })).toBeVisible()
+        await expect(trail.getByRole("button", { name: "Store review: open or pick a subpage" })).toBeVisible()
+        await expect(trail.getByRole("button", { name: "Rollback steps: pages nearby" })).toBeVisible()
+    },
+})
+
+export const DepthFourCrumbsMobile = meta.story({
+    render: crumbsFor(depthFour),
+    beforeEach: ({ msw }) => msw.use(...treeHandlers(depthFour)),
+    globals: { viewport: MOBILE },
+})
+
+export const DepthFourCrumbsDark = meta.story({
+    render: crumbsFor(depthFour),
+    beforeEach: ({ msw }) => msw.use(...treeHandlers(depthFour)),
+    globals: { theme: "dark" },
+})
+
+export const LongTitleCrumbs = meta.story({
+    render: crumbsFor(longTitle),
+    beforeEach: ({ msw }) => msw.use(...treeHandlers(longTitle)),
+})
+
+export const LongTitleCrumbsMobile = meta.story({
+    render: crumbsFor(longTitle),
+    beforeEach: ({ msw }) => msw.use(...treeHandlers(longTitle)),
+    globals: { viewport: MOBILE },
+    play: async (context) => {
+        await settled(context)
+        await expectCurrentCrumbVisible(context)
+    },
+})
+
+export const CrumbMenuNavigates = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            getPage(nested),
+            http.get("/api/workspaces/acme/pages", () => HttpResponse.json(sampleTreePages)),
+        ),
+    play: async (context) => {
+        await settled(context)
+        await loaded(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "SSO rollout: pages nearby" }))
+        const menu = within(await within(document.body).findByRole("dialog"))
+        await expect(await menu.findByText("In Mobile handbook")).toBeVisible()
+        await expect(menu.getByRole("option", { name: /SSO rollout/ })).toBeVisible()
+        await expect(menu.getByText("Subpages")).toBeVisible()
+        await context.userEvent.click(menu.getByRole("option", { name: "On-call" }))
+        await waitFor(() => expect(history.current?.location.pathname).toContain("on-call-"))
+    },
+})
+
+export const CrumbMenuOpenDark = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            getPage(nested),
+            http.get("/api/workspaces/acme/pages", () => HttpResponse.json(sampleTreePages)),
+        ),
+    globals: { theme: "dark" },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "SSO rollout: pages nearby" }))
+        await expect(await within(document.body).findByText("In Mobile handbook")).toBeVisible()
+    },
+})
+
+const threeSubpages = samplePageDetail({
+    ...nested,
+    children: [
+        crumb(runbook),
+        crumb(sampleTreePages[1] as (typeof sampleTreePages)[number]),
+        crumb(deep[1] as (typeof deep)[number]),
+    ],
+})
+
+export const ThreeSubpages = meta.story({
+    render: pageAt(`sso-rollout-${threeSubpages.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(threeSubpages)),
+    play: async (context) => {
+        await settled(context)
+        const subpages = within(await context.canvas.findByRole("navigation", { name: "Subpages" }))
+        await expect(subpages.getAllByRole("link")).toHaveLength(3)
+    },
+})
+
+export const ThreeSubpagesDark = meta.story({
+    render: pageAt(`sso-rollout-${threeSubpages.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(threeSubpages)),
+    globals: { theme: "dark" },
 })

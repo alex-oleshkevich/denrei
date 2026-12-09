@@ -8,7 +8,7 @@ Status: **approved. The user approved the schema, migration and glossary in sect
 > "ok, get back page nesting as in the prototype, so this replaces our index page"
 
 They come with these points from the shell-header answers: bring back parent pages, port the prototype's nesting in
-full (ancestor crumbs, `PageCrumbMenu`, Subpages chips, "Add subpage"), and choose a parent in Move to.
+full (ancestor crumbs, `PageCrumbMenu`, Subpages rows, "Add subpage"), and choose a parent in Move to.
 
 Prototype root: `../tasktracker/ui/src` (written `proto:`). Denrei paths are from the repo root. Line numbers are
 from the working tree of 2026-12-09. `docs/plans/shell-header.md` holds the header pieces (ancestor crumbs and
@@ -24,7 +24,7 @@ In scope:
 - The tree in the list's "All" tab, with expand and collapse, "Add subpage", drag to reorder among siblings, and
   "New subpage", "Move up" and "Move down" on each row (`proto:features/pages/PageList.tsx:116-140,233-283`,
   `proto:features/pages/PageListRow.tsx:100-184`, `proto:features/pages/actions.tsx:24-65`).
-- Subpage chips and "Add subpage" under the page title (`proto:features/pages/Subpages.tsx:19-75`, mounted at
+- Subpage rows and "Add subpage" under the page body (`proto:features/pages/Subpages.tsx:19-75`, mounted at
   `proto:features/pages/PageView.tsx:317` and `proto:features/pages/PageDocument.tsx:24,67`).
 - "New subpage" in ⌘K on a page (`proto:commands/registry.ts:1040-1048`).
 - Choosing a parent in Move to.
@@ -320,9 +320,10 @@ pub struct PageChange {                  // + two fields
     drag instructions. They send `after_page_id` (the sibling two above, or null; the next sibling). The first row
     has no "Move up" and the last no "Move down".
 - **Page view.**
-  - `PageDocument` gets a `subpages` slot under the title (`proto:PageDocument.tsx:24,67`). `Subpages` renders
-    `page.children` as chip links (`pageLink`), plus "Add subpage", which is revealed on title hover and focus while
-    there are no children (`proto:Subpages.tsx:43-73`).
+  - Spec correction (2026-12-09): the subpages list sits under the document body, as in Notion, not under the
+    title. `PageDocument`'s `subpages` slot renders after the editor. `Subpages` renders `page.children`, in sibling
+    order, as link rows (`PageIcon` and a wrapping title, `pageLink`), then an "Add subpage" row. With no children
+    only the quiet "Add subpage" row shows. There are no chips and no hover reveal.
   - "Add subpage" creates "Untitled" under the page, `discardable`, and opens it (the `useNewPage` pattern,
     `ui/src/features/pages/use-new-page.ts`).
   - The command `new-subpage` ("New subpage", page scope) and a "New subpage" item in `PageMenu` do the same
@@ -592,7 +593,7 @@ and N.4: N.2 removes `GET pages/index`, which the UI calls until N.4.
   - `parent_id`: tree, Move to, MCP, crumbs;
   - `sort_order`: tree order;
   - `ancestors`: shell-header S.5 crumbs;
-  - `children`: `Subpages` chips;
+  - `children`: `Subpages` rows;
   - `after_page_id`: drag, "Move up" and "Move down";
   - `PageCrumb`: both lists.
 - `PageCrumbData` mirrors `PageCrumb`. `PageSummaryData` mirrors `PageSummary`: 12 fields after the change.

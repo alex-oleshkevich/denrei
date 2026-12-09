@@ -1,7 +1,6 @@
 import type { BreadcrumbItem } from "@denrei/kit/components/app/chrome"
 import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Link } from "@tanstack/react-router"
-import { BookOpen } from "lucide-react"
 import { memo } from "react"
 import { ShellHeader, type ShellHeaderProps } from "@/layouts/PanelLayout"
 import { useWorkspaceProjects } from "./projects-data"
@@ -31,7 +30,6 @@ export const ProjectHeader = memo(function ProjectHeader({
         : {
               id: "wiki",
               label: "Wiki",
-              icon: <BookOpen />,
               render: <Link to="/$workspace/wiki" params={{ workspace }} />,
           }
 

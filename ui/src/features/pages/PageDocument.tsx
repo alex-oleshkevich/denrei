@@ -107,7 +107,7 @@ export const PageDocument = memo(function PageDocument({
                 searchLabel="Search emoji"
                 emptyLabel="No emoji found"
             />
-            <div className="group/title flex flex-col">
+            <div className="flex flex-col">
                 <textarea
                     key={page.page_id}
                     ref={titleField}
@@ -147,23 +147,25 @@ export const PageDocument = memo(function PageDocument({
                     }}
                     className="field-sizing-content mt-2 resize-none bg-transparent font-semibold text-fg-primary text-title outline-none placeholder:text-fg-quaternary"
                 />
-                {subpages}
             </div>
-            <div className="mt-3 flex flex-1 flex-col">
-                <DocumentEditor
-                    key={page.page_id}
-                    value={page.body}
-                    onCommit={(body) =>
-                        !conflict && body !== page.body && onChange({ body, base_version: page.version })
-                    }
-                    references={references}
-                    renderReference={renderReference}
-                    upload={upload}
-                    resolveFile={resolveFile}
-                    editable={page.deleted_at === null}
-                    placeholder={BODY_PLACEHOLDER}
-                    aria-label="Page body"
-                />
+            <div className="mt-3 flex flex-col">
+                <div className="flex min-h-24 flex-col">
+                    <DocumentEditor
+                        key={page.page_id}
+                        value={page.body}
+                        onCommit={(body) =>
+                            !conflict && body !== page.body && onChange({ body, base_version: page.version })
+                        }
+                        references={references}
+                        renderReference={renderReference}
+                        upload={upload}
+                        resolveFile={resolveFile}
+                        editable={page.deleted_at === null}
+                        placeholder={BODY_PLACEHOLDER}
+                        aria-label="Page body"
+                    />
+                </div>
+                {subpages}
             </div>
         </article>
     )

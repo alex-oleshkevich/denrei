@@ -15,7 +15,7 @@ const meta = preview.meta({
     args: { workspace: "acme", pages, onAdd: fn() },
     decorators: [
         (Story) => (
-            <div className="group/title w-full max-w-xl p-4">
+            <div className="w-full max-w-xl p-4">
                 <Story />
             </div>
         ),
@@ -39,14 +39,11 @@ export const AddSubpage = meta.story({
     },
 })
 
-export const NoSubpagesShowsAddOnHover = meta.story({
+export const NoSubpages = meta.story({
     args: { pages: [] },
-    play: async ({ canvas, userEvent }) => {
-        const add = canvas.getByRole("button", { name: "Add subpage" })
-        await expect(add.closest("nav")).toHaveClass("opacity-0")
-        await userEvent.hover(add)
-        await userEvent.tab()
-        await expect(add).toBeInTheDocument()
+    play: async ({ canvas }) => {
+        await expect(canvas.queryAllByRole("link")).toHaveLength(0)
+        await expect(canvas.getByRole("button", { name: "Add subpage" })).toBeVisible()
     },
 })
 

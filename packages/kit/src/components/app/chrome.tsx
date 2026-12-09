@@ -77,10 +77,10 @@ export const Breadcrumb = memo(function Breadcrumb({ items, className }: Breadcr
                             className={cn(
                                 "flex items-center gap-1.5",
                                 current ? "min-w-0 shrink" : cn("shrink-[100000]", item.icon ? "min-w-8.5" : "min-w-3"),
-                                current && items.length > 1 && "@max-sm/panel:grow @max-sm/panel:basis-24",
+                                current && items.length > 1 && "@max-sm/panel:grow @max-sm/panel:basis-12",
                                 !current && !back && "@max-sm/panel:hidden",
                                 back &&
-                                    "@max-sm/panel:min-w-0 @max-sm/panel:max-w-[70%] @max-sm/panel:shrink-0 @max-sm/panel:[&_[data-crumb-icon]]:hidden",
+                                    "@max-sm/panel:min-w-0 @max-sm/panel:max-w-[25%] @max-sm/panel:shrink-0 @max-sm/panel:[&_[data-crumb-icon]]:hidden",
                             )}
                         >
                             <Crumb item={item} current={current} back={back} />
