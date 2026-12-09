@@ -12,6 +12,7 @@ use super::{
 };
 use crate::actions::epics::{EpicChange, NewEpic, create_epic, epic_view, update_epic};
 use crate::actions::issues::issue_summaries;
+use crate::actions::pages::{attach_epic_page, detach_epic_page, epic_pages};
 use crate::models::{Epic, Hue, Issue};
 
 const EPIC_ISSUE_LIMIT: u64 = 100;
@@ -46,6 +47,18 @@ async fn epic_reply(caller: &Caller, epic_id: Uuid) -> ToolResult {
 struct EpicIdParams {
     /// An epic id from project_get.
     epic_id: String,
+}
+
+async fn epic_pages_reply(caller: &Caller, epic_id: Uuid) -> ToolResult {
+    reply(json!({ "pages": epic_pages(caller.workspace_id, epic_id).await? }))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct EpicPageParams {
+    /// An epic id from project_get.
+    epic_id: String,
+    /// A page id: the last 36 characters of a page URL.
+    page: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -85,7 +98,7 @@ struct EpicUpdateParams {
 #[tool_router(router = epic_router, vis = "pub(super)")]
 impl Denrei {
     #[tool(
-        description = "One epic with its progress and issues.",
+        description = "One epic with its progress, issues and attached pages.",
         annotations(read_only_hint = true)
     )]
     async fn epic_get(&self, Parameters(params): Parameters<EpicIdParams>, caller: Caller) -> ToolResult {
@@ -101,7 +114,11 @@ impl Denrei {
             .await?;
         let view = epic_view(caller.workspace_id, epic.id).await?.ok_or_else(not_found)?;
 
-        reply(json!({ "epic": view, "issues": issue_summaries(&issues).await? }))
+        reply(json!({
+            "epic": view,
+            "issues": issue_summaries(&issues).await?,
+            "pages": epic_pages(caller.workspace_id, epic.id).await?,
+        }))
     }
 
     #[tool(description = "Create an epic in a project.")]
@@ -155,5 +172,25 @@ impl Denrei {
         update_epic(caller.workspace_id, caller.user_id, epic.project_id, epic.id, change).await?;
 
         epic_reply(&caller, epic.id).await
+    }
+
+    #[tool(description = "Attach a page to an epic's Pages section; attaching twice changes nothing.")]
+    async fn epic_page_add(&self, Parameters(params): Parameters<EpicPageParams>, caller: Caller) -> ToolResult {
+        let epic = epic_in_workspace(&caller, &params.epic_id).await?;
+        let page_id = parse_id("page", &params.page)?;
+
+        attach_epic_page(caller.workspace_id, epic.project_id, epic.id, page_id).await?;
+
+        epic_pages_reply(&caller, epic.id).await
+    }
+
+    #[tool(description = "Detach a page from an epic's Pages section; the page itself stays.")]
+    async fn epic_page_remove(&self, Parameters(params): Parameters<EpicPageParams>, caller: Caller) -> ToolResult {
+        let epic = epic_in_workspace(&caller, &params.epic_id).await?;
+        let page_id = parse_id("page", &params.page)?;
+
+        detach_epic_page(caller.workspace_id, epic.project_id, epic.id, page_id).await?;
+
+        epic_pages_reply(&caller, epic.id).await
     }
 }

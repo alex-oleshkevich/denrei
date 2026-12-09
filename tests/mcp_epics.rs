@@ -11,11 +11,12 @@ mod mcp;
 
 use app::models::Activity;
 use http::{a_project, an_api_key};
+use laravel::str::uuid;
 use laravel::testing::prelude::*;
 use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
 use serde_json::Value;
 
-const WRITE_TOOLS: [&str; 2] = ["epic_create", "epic_update"];
+const WRITE_TOOLS: [&str; 4] = ["epic_create", "epic_update", "epic_page_add", "epic_page_remove"];
 use roster::{a_user, a_workspace};
 
 // AC-4
@@ -202,4 +203,157 @@ async fn an_mcp_epic_update_is_logged_with_the_callers_user(app: Application) {
     let kinds: Vec<&str> = rows.iter().map(|row| row.kind.as_str()).collect();
     assert_eq!(kinds, ["epic.created", "epic.changed"]);
     assert!(rows.iter().all(|row| row.actor_id == owner.id));
+}
+
+async fn an_epic_and_a_page(app: &Application, token: &str) -> (String, String) {
+    let created = tool(app, token, "epic_create", json!({ "project": "DEN", "title": "Sync" })).await;
+    let epic_id = created["structuredContent"]["epic"]["epic_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    let page = tool(app, token, "page_create", json!({ "home": "wiki", "title": "Runbook" })).await;
+    let page_id = page["structuredContent"]["page"]["page_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    (epic_id, page_id)
+}
+
+fn titles(reply: &Value) -> Vec<&str> {
+    reply["structuredContent"]["pages"]
+        .as_array()
+        .expect("pages")
+        .iter()
+        .map(|page| page["title"].as_str().expect("a title"))
+        .collect()
+}
+
+// GIVEN an epic and a Wiki page
+// WHEN a write key calls epic_page_add twice, then epic_page_remove
+// THEN each reply lists the epic's pages: once after both adds, none after the remove
+// AND epic_get lists the attached page while it is attached
+// AND the page itself survives
+#[laravel::test]
+async fn a_page_is_attached_to_and_detached_from_an_epic(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let (epic_id, page_id) = an_epic_and_a_page(&app, &token).await;
+    let arguments = json!({ "epic_id": epic_id, "page": page_id });
+
+    let first = tool(&app, &token, "epic_page_add", arguments.clone()).await;
+    let second = tool(&app, &token, "epic_page_add", arguments.clone()).await;
+    let fetched = tool(&app, &token, "epic_get", json!({ "epic_id": epic_id })).await;
+    let removed = tool(&app, &token, "epic_page_remove", arguments).await;
+
+    assert_eq!(titles(&first), ["Runbook"]);
+    assert_eq!(titles(&second), ["Runbook"]);
+    assert_eq!(titles(&fetched), ["Runbook"]);
+    assert!(titles(&removed).is_empty());
+    app.assert_database_count("epic_pages", 0).await;
+    app.assert_database_count("pages", 1).await;
+}
+
+// GIVEN an epic in acme with a page, and a write key of workspace other
+// WHEN the acme key attaches an unknown epic and an unknown page, and the other key attaches acme's page and detaches from acme's epic
+// THEN every call is "Not found." and nothing is attached
+#[laravel::test]
+async fn unknown_and_foreign_epics_and_pages_are_not_found(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let (epic_id, page_id) = an_epic_and_a_page(&app, &token).await;
+    let missing = uuid().to_string();
+
+    let stranger = a_user("stranger@example.com").await;
+    a_workspace(&stranger, "other").await;
+    let created: Value = app
+        .post("/api/workspaces/other/connections")
+        .json(json!({ "name": "CI", "scope": "write" }))
+        .acting_as(&stranger)
+        .await
+        .assert_created()
+        .json();
+    let other_token = created["token"].as_str().expect("a token");
+    let other_page = tool(
+        &app,
+        other_token,
+        "page_create",
+        json!({ "home": "wiki", "title": "Theirs" }),
+    )
+    .await["structuredContent"]["page"]["page_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    let refused = [
+        tool(
+            &app,
+            &token,
+            "epic_page_add",
+            json!({ "epic_id": missing, "page": page_id }),
+        )
+        .await,
+        tool(
+            &app,
+            &token,
+            "epic_page_add",
+            json!({ "epic_id": epic_id, "page": missing }),
+        )
+        .await,
+        tool(
+            &app,
+            &token,
+            "epic_page_add",
+            json!({ "epic_id": epic_id, "page": other_page }),
+        )
+        .await,
+        tool(
+            &app,
+            other_token,
+            "epic_page_add",
+            json!({ "epic_id": epic_id, "page": other_page }),
+        )
+        .await,
+        tool(
+            &app,
+            other_token,
+            "epic_page_remove",
+            json!({ "epic_id": epic_id, "page": other_page }),
+        )
+        .await,
+    ];
+
+    assert!(refused.iter().all(|reply| failure_text(reply) == "Not found."));
+    app.assert_database_count("epic_pages", 0).await;
+}
+
+// GIVEN a read key
+// WHEN it lists tools and calls epic_page_add
+// THEN neither page tool is listed and the call is "This key is read-only."
+#[laravel::test]
+async fn a_read_key_cannot_attach_pages(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let write_token = an_api_key(&app, &owner, "write").await;
+    let (epic_id, page_id) = an_epic_and_a_page(&app, &write_token).await;
+    let token = an_api_key(&app, &owner, "read").await;
+
+    let listed = rpc(&app, &token, LEGACY_VERSION, "tools/list", json!({})).await;
+    let refused = tool(
+        &app,
+        &token,
+        "epic_page_add",
+        json!({ "epic_id": epic_id, "page": page_id }),
+    )
+    .await;
+
+    let names = tool_names(&listed);
+    assert!(!names.contains(&"epic_page_add") && !names.contains(&"epic_page_remove"));
+    assert_eq!(failure_text(&refused), "This key is read-only.");
+    app.assert_database_count("epic_pages", 0).await;
 }
