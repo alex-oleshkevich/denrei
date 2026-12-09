@@ -16,9 +16,9 @@ pub struct ProjectParams {
 
 #[derive(Deserialize)]
 pub struct EpicParams {
-    slug: SlugParam,
-    project_id: Uuid,
-    epic_id: Uuid,
+    pub slug: SlugParam,
+    pub project_id: Uuid,
+    pub epic_id: Uuid,
 }
 
 pub async fn index(

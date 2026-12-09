@@ -546,3 +546,159 @@ async fn the_page_search_condition_uses_the_search_index(_app: Application) {
 
     assert!(plan.contains("pages_search_index"), "{plan}");
 }
+
+// A typed [[Title]] becomes a page link when the body is saved.
+// GIVEN a live page titled "Test Page"
+// WHEN a page body is saved with [[test page]]
+// THEN the stored body holds [[page:<id>]] and the links index points at that page
+#[laravel::test]
+async fn a_typed_title_is_saved_as_a_page_link(_app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let target = a_page(&workspace, &member, None, "Test Page", "").await;
+
+    let page = a_page(
+        &workspace,
+        &member,
+        None,
+        "Source",
+        "See [[test page]] and [[Test Page]].",
+    )
+    .await;
+
+    let expected = format!("See [[page:{0}]] and [[page:{0}]].", target.id);
+    assert_eq!(page.body, expected);
+    assert_eq!(link_rows().await, [format!("{}>>>{}>", page.id, target.id)]);
+}
+
+// The editor escapes the brackets and the markdown inside a typed title.
+// GIVEN a live page titled "zzA_1 *x*"
+// WHEN a page body is saved as the editor sends it, \[\[zzA\_1 \*x\*\]\]
+// THEN the stored body holds [[page:<id>]] and the links index points at that page
+#[laravel::test]
+async fn an_escaped_typed_title_is_saved_as_a_page_link(_app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let target = a_page(&workspace, &member, None, "zzA_1 *x*", "").await;
+
+    let page = a_page(&workspace, &member, None, "Source", r"see \[\[zzA\_1 \*x\*\]\] here").await;
+
+    assert_eq!(page.body, format!("see [[page:{}]] here", target.id));
+    assert_eq!(link_rows().await, [format!("{}>>>{}>", page.id, target.id)]);
+}
+
+// An escaped title with no page keeps its escapes, so the view shows it as text.
+// GIVEN no page titled "Nowhere"
+// WHEN a page body is saved with \[\[Nowhere\]\]
+// THEN the body is stored unchanged
+#[laravel::test]
+async fn an_unknown_escaped_title_stays_escaped(_app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+
+    let page = a_page(&workspace, &member, None, "Source", r"See \[\[Nowhere\]\].").await;
+
+    assert_eq!(page.body, r"See \[\[Nowhere\]\].");
+}
+
+// A title with no page stays text.
+// GIVEN no page titled "Nowhere"
+// WHEN a page body is saved with [[Nowhere]]
+// THEN the body is stored unchanged and no link is written
+#[laravel::test]
+async fn an_unknown_title_stays_text(_app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+
+    let page = a_page(&workspace, &member, None, "Source", "See [[Nowhere]].").await;
+
+    assert_eq!(page.body, "See [[Nowhere]].");
+    assert!(link_rows().await.is_empty());
+}
+
+// A title shared by two pages is ambiguous.
+// GIVEN two live pages titled "Twin"
+// WHEN a page body is saved with [[Twin]]
+// THEN the body is stored unchanged and no link is written
+#[laravel::test]
+async fn a_title_shared_by_two_pages_stays_text(_app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    a_page(&workspace, &member, None, "Twin", "").await;
+    a_page(&workspace, &member, None, "Twin", "").await;
+
+    let page = a_page(&workspace, &member, None, "Source", "See [[Twin]].").await;
+
+    assert_eq!(page.body, "See [[Twin]].");
+    assert!(link_rows().await.is_empty());
+}
+
+// A trashed page is not a target.
+// GIVEN a trashed page titled "Gone"
+// WHEN a page body is saved with [[Gone]]
+// THEN the body is stored unchanged and no link is written
+#[laravel::test]
+async fn a_trashed_page_does_not_match_a_typed_title(_app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let gone = a_page(&workspace, &member, None, "Gone", "").await;
+    trash_page(workspace.id, gone.id).await.expect("a trashed page");
+
+    let page = a_page(&workspace, &member, None, "Source", "See [[Gone]].").await;
+
+    assert_eq!(page.body, "See [[Gone]].");
+    assert!(link_rows().await.is_empty());
+}
+
+// A page of another workspace is not a target.
+// GIVEN a page titled "Foreign" in "globex"
+// WHEN a page body of "acme" is saved with [[Foreign]]
+// THEN the body is stored unchanged and no link is written
+#[laravel::test]
+async fn a_page_of_another_workspace_does_not_match_a_typed_title(_app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let owner = a_user("other@example.com").await;
+    let globex = a_workspace(&owner, "globex").await;
+    a_page(&globex, &owner, None, "Foreign", "").await;
+
+    let page = a_page(&workspace, &member, None, "Source", "See [[Foreign]].").await;
+
+    assert_eq!(page.body, "See [[Foreign]].");
+    assert!(link_rows().await.is_empty());
+}
+
+// An issue description resolves a typed title.
+// GIVEN a live page titled "Runbook"
+// WHEN an issue is created with [[runbook]] in its description
+// THEN the description holds [[page:<id>]] and the issue links to the page
+#[laravel::test]
+async fn an_issue_description_resolves_a_typed_title(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+    let target = a_page(&workspace, &member, None, "Runbook", "").await;
+
+    let issue = an_issue_saying(&app, "acme", &project, &member, "Linked", "See [[runbook]]").await;
+
+    assert_eq!(issue["description"], format!("See [[page:{}]]", target.id));
+    assert_eq!(link_rows().await, [format!(">{}>>{}>", id_of(&issue), target.id)]);
+}
+
+// A comment resolves a typed title.
+// GIVEN a live page titled "Runbook" and an issue
+// WHEN a comment says [[Runbook]]
+// THEN the comment body holds [[page:<id>]] and the comment links to the page
+#[laravel::test]
+async fn a_comment_resolves_a_typed_title(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+    let issue = an_issue(&app, "acme", &project, &member, "One").await;
+    let target = a_page(&workspace, &member, None, "Runbook", "").await;
+
+    let comment = a_comment(
+        &app,
+        "acme",
+        &project,
+        &issue,
+        &member,
+        json!({ "body": "See [[Runbook]]" }),
+    )
+    .await;
+
+    assert_eq!(comment["body"], format!("See [[page:{}]]", target.id));
+    let comment_id = comment["comment_id"].as_str().expect("an id");
+    assert_eq!(link_rows().await, [format!(">>{comment_id}>{}>", target.id)]);
+}

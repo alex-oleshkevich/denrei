@@ -197,6 +197,7 @@ How the pieces connect:
 - **Favorites** list live pages only, starred order. Trashing hides the row; purge removes it.
 - **Epic pages.** Any active member attaches any page of the workspace to an epic of a project; trashed pages stay listed, muted. Attachments emit `epic_pages` (id = epic); `delete_epic` also emits `epic_pages` for the epic. `page_detail` reads the page's epics from `epic_pages` from P.2 on (`PageDetail.epics`, empty until E.1 adds attach).
 - **Title resolution (MCP)**, in every markdown write tool, epics included. `resolve_page_titles` skips fenced and inline code, collects every `[[page:<text>]]` whose text is not a UUID (at most `LINKS_PER_BODY`; more → 422 on the field), and resolves them in one query `lower(title) = ANY($2)` over live pages of the workspace: one page per title → `[[page:<id>]]`; none or several → 422 on the field: "No single page is titled '<text>'. Candidates: <title> (<home>), …" with up to `TITLE_CANDIDATES` candidates by `search_pages`. Text with `[`, `]` or a newline, or over 255 chars, is left as is.
+- 2026-12-09: a typed [[Title]] resolves to [[page:<id>]] on save when exactly one live page has that title (case-insensitive); otherwise it stays text.
 - **Code places.** Shared link UI (`links-data.ts`, `link-chips.tsx`, the `[[` source) lives in `features/issues`, as epic data does, exported through `features/issues/index.ts`; `features/pages` imports `features/issues`; `features/epics` imports `features/pages` (`PagePicker`) and `features/issues`; never the other way.
 
 ## Rust types

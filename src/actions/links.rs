@@ -15,6 +15,8 @@ const PAGE_SUGGESTIONS: usize = 15;
 const EPIC_SUGGESTIONS: i64 = 5;
 const TITLE_CANDIDATES: usize = 5;
 const TITLE_MAX_CHARS: usize = 255;
+const BARE_BRACKETS: (&str, &str) = ("[[", "]]");
+const ESCAPED_BRACKETS: (&str, &str) = (r"\[\[", r"\]\]");
 
 pub enum LinkSource {
     Page(Uuid),
@@ -277,7 +279,7 @@ async fn linked_to(
 }
 
 pub async fn resolve_page_titles(workspace_id: Uuid, text: &str, field: &str) -> laravel::Result<String> {
-    let spans = title_spans(text);
+    let spans = title_spans(text, ("[[page:", "]]"));
     if spans.is_empty() {
         return Ok(text.to_owned());
     }
@@ -288,17 +290,7 @@ pub async fn resolve_page_titles(workspace_id: Uuid, text: &str, field: &str) ->
     }
 
     let keys: Vec<String> = spans.iter().map(|span| text[span.clone()].to_lowercase()).collect();
-    let found: HashMap<String, TitleMatch> = db::query!(
-        "SELECT lower(p.title) AS title_key, count(*) AS matches, (array_agg(p.id))[1] AS page_id \
-         FROM pages p \
-         WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL AND lower(p.title) IN ({...keys}) \
-         GROUP BY lower(p.title)"
-    )
-    .select_as::<TitleMatch>()
-    .await?
-    .into_iter()
-    .map(|row| (row.title_key.clone(), row))
-    .collect();
+    let found = pages_by_title(workspace_id, &keys).await?;
 
     let mut resolved = String::with_capacity(text.len());
     let mut copied = 0;
@@ -314,6 +306,79 @@ pub async fn resolve_page_titles(workspace_id: Uuid, text: &str, field: &str) ->
     resolved.push_str(&text[copied..]);
 
     Ok(resolved)
+}
+
+pub async fn link_page_titles(workspace_id: Uuid, text: &str) -> laravel::Result<String> {
+    let spans = bare_title_spans(text);
+    if spans.is_empty() {
+        return Ok(text.to_owned());
+    }
+
+    let keys: Vec<String> = spans
+        .iter()
+        .map(|span| {
+            let title = text[span.clone()].trim();
+            if is_escaped(text, span) {
+                unescape(title)
+            } else {
+                title.to_owned()
+            }
+            .to_lowercase()
+        })
+        .collect();
+    let found = pages_by_title(workspace_id, &keys).await?;
+
+    let mut linked = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (span, key) in spans.iter().zip(&keys) {
+        let Some(row) = found.get(key).filter(|row| row.matches == 1) else {
+            continue;
+        };
+
+        let (open, close) = if is_escaped(text, span) {
+            ESCAPED_BRACKETS
+        } else {
+            BARE_BRACKETS
+        };
+        linked.push_str(&text[copied..span.start - open.len()]);
+        linked.push_str(&format!("[[page:{}]]", row.page_id));
+        copied = span.end + close.len();
+    }
+    linked.push_str(&text[copied..]);
+
+    Ok(linked)
+}
+
+fn is_escaped(text: &str, span: &Range<usize>) -> bool {
+    text[..span.start].ends_with(ESCAPED_BRACKETS.0)
+}
+
+// The editor serializes a typed "[[Title]]" as "\[\[Title\]\]", with markdown escapes inside the title too.
+fn unescape(title: &str) -> String {
+    let mut plain = String::with_capacity(title.len());
+    let mut chars = title.chars();
+    while let Some(character) = chars.next() {
+        if character == '\\' {
+            plain.extend(chars.next());
+        } else {
+            plain.push(character);
+        }
+    }
+
+    plain
+}
+
+async fn pages_by_title(workspace_id: Uuid, keys: &[String]) -> laravel::Result<HashMap<String, TitleMatch>> {
+    let rows = db::query!(
+        "SELECT lower(p.title) AS title_key, count(*) AS matches, (array_agg(p.id))[1] AS page_id \
+         FROM pages p \
+         WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL AND lower(p.title) IN ({...keys}) \
+         GROUP BY lower(p.title)"
+    )
+    .select_as::<TitleMatch>()
+    .await?;
+
+    Ok(rows.into_iter().map(|row| (row.title_key.clone(), row)).collect())
 }
 
 async fn no_single_page(workspace_id: Uuid, field: &str, title: &str) -> laravel::Error {
@@ -334,7 +399,24 @@ async fn no_single_page(workspace_id: Uuid, field: &str, title: &str) -> laravel
     InvalidInput::new().with(field, message).into()
 }
 
-fn title_spans(text: &str) -> Vec<Range<usize>> {
+fn bare_title_spans(text: &str) -> Vec<Range<usize>> {
+    let mut spans: Vec<Range<usize>> = title_spans(text, BARE_BRACKETS)
+        .into_iter()
+        .chain(title_spans(text, ESCAPED_BRACKETS))
+        .collect();
+    spans.sort_by_key(|span| span.start);
+
+    spans
+        .into_iter()
+        .filter(|span| {
+            let title = &text[span.clone()];
+            !title.contains(':') || title.contains(char::is_whitespace)
+        })
+        .take(LINKS_PER_BODY)
+        .collect()
+}
+
+fn title_spans(text: &str, (opener, closer): (&str, &str)) -> Vec<Range<usize>> {
     let mut spans = Vec::new();
     let mut at = 0;
 
@@ -343,8 +425,11 @@ fn title_spans(text: &str) -> Vec<Range<usize>> {
 
         if let Some(length) = code_length(rest) {
             at += length;
-        } else if let Some(length) = rest.strip_prefix("[[page:").and_then(title_length) {
-            let start = at + "[[page:".len();
+        } else if let Some(length) = rest
+            .strip_prefix(opener)
+            .and_then(|after_open| title_length(after_open, closer))
+        {
+            let start = at + opener.len();
             spans.push(start..start + length);
             at = start + length;
         } else {
@@ -366,8 +451,12 @@ fn code_length(rest: &str) -> Option<usize> {
     Some(fence.len() * 2 + end)
 }
 
-fn title_length(after_open: &str) -> Option<usize> {
-    let end = after_open.find("]]")?;
+fn title_length(after_open: &str, closer: &str) -> Option<usize> {
+    let window = after_open
+        .char_indices()
+        .nth(TITLE_MAX_CHARS + closer.len())
+        .map_or(after_open.len(), |(index, _)| index);
+    let end = after_open[..window].find(closer)?;
     let title = &after_open[..end];
     let is_title = !title.is_empty()
         && title.chars().count() <= TITLE_MAX_CHARS

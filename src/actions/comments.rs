@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::actions::files::{FileView, claim_comment_files};
 use crate::actions::issues::find_live_issue_in_project;
-use crate::actions::links::{LinkSource, write_links};
+use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
 use crate::models::{Comment, CommentReaction, File};
 use crate::sync::{Action, Change, record_change};
@@ -144,12 +144,13 @@ pub async fn create_comment(
             }
         }
 
+        let body = link_page_titles(workspace_id, body).await?;
         let comment = create!(Comment {
             workspace_id: workspace_id,
             issue_id: issue.id,
             parent_id: input.parent_id,
             author_id: user_id,
-            body,
+            body: body.as_str(),
         })
         .await?;
         claim_comment_files(workspace_id, user_id, &comment, &file_ids).await?;

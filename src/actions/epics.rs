@@ -167,7 +167,7 @@ pub async fn epic_view(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Opt
     Ok(rows.into_iter().next().map(EpicView::from))
 }
 
-async fn find_epic_in_project(workspace_id: Uuid, project_id: Uuid, epic_id: Uuid) -> laravel::Result<Epic> {
+pub async fn find_epic_in_project(workspace_id: Uuid, project_id: Uuid, epic_id: Uuid) -> laravel::Result<Epic> {
     Epic::first_where(Epic::workspace_id.eq(workspace_id) & Epic::project_id.eq(project_id) & Epic::id.eq(epic_id))
         .await?
         .ok_or_else(|| laravel::abort(404))
@@ -289,6 +289,11 @@ pub async fn delete_epic(workspace_id: Uuid, project_id: Uuid, epic_id: Uuid) ->
             id: epic.id,
             action: Action::Delete,
         }];
+        changes.push(Change {
+            model: "epic_pages",
+            id: epic.id,
+            action: Action::Delete,
+        });
         changes.extend(issue_ids.into_iter().map(|id| Change {
             model: "issues",
             id,

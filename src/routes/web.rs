@@ -6,10 +6,10 @@ use laravel::rate_limit::Limit;
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
-    activity, agents, comment_reactions, comments, config, connections, epics, favorites, files, invitations,
-    issue_labels, issue_mentions, issue_relations, issue_restores, issues, label_merges, labels, link_targets, live,
-    me, members, memories, oauth, pages, password_resets, projects, references, registrations, runners, sessions, spa,
-    uploads, workspaces,
+    activity, agents, comment_reactions, comments, config, connections, epic_pages, epics, favorites, files,
+    invitations, issue_labels, issue_mentions, issue_relations, issue_restores, issues, label_merges, labels,
+    link_targets, live, me, members, memories, oauth, pages, password_resets, projects, references, registrations,
+    runners, sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -28,6 +28,11 @@ fn epic_routes(route: &mut Router) {
     route.post(epics_path, epics::store);
     route.patch(epic_path, epics::update);
     route.delete(epic_path, epics::destroy);
+    let epic_pages_path = "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}/pages";
+    let epic_page_path = "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}/pages/{page_id}";
+    route.get(epic_pages_path, epic_pages::index);
+    route.put(epic_page_path, epic_pages::update);
+    route.delete(epic_page_path, epic_pages::destroy);
 }
 
 fn memory_routes(route: &mut Router) {

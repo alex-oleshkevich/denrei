@@ -12,7 +12,7 @@ use serde_json::json;
 use crate::actions::activity::record_activity;
 use crate::actions::epics::{epic_changes, epic_write_changes};
 use crate::actions::files::claim_body_files;
-use crate::actions::links::{LinkSource, write_links};
+use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{find_project, find_project_by_key};
 use crate::actions::relations::related_issue_changes;
@@ -540,13 +540,14 @@ pub async fn create_issue(
         let epic_updates = epic_write_changes(project.id, None, input.epic_id, false).await?;
 
         let number = take_issue_number(tx, project.id).await?;
+        let description = link_page_titles(workspace_id, input.description.as_deref().unwrap_or_default()).await?;
         let issue = create!(Issue {
             workspace_id: workspace_id,
             project_id: project.id,
             number,
             r#type: input.r#type,
             title: input.title.as_str(),
-            description: input.description.as_deref().unwrap_or_default(),
+            description: description.as_str(),
             status_id,
             priority: input.priority.unwrap_or_default(),
             assignee_id,
@@ -586,7 +587,9 @@ pub async fn update_issue(
         let mut issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
         let title = change.title.present().unwrap_or(&issue.title).clone();
         let description = match &change.description {
-            Sometimes::Present(description) => description.clone().unwrap_or_default(),
+            Sometimes::Present(description) => {
+                link_page_titles(workspace_id, description.as_deref().unwrap_or_default()).await?
+            }
             Sometimes::Missing => issue.description.clone(),
         };
         let r#type = change.r#type.present().copied().unwrap_or(issue.r#type);

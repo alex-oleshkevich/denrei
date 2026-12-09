@@ -7,8 +7,9 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::actions::epics::find_epic_in_project;
 use crate::actions::files::claim_page_files;
-use crate::actions::links::{LinkSource, write_links};
+use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::actions::relations::SEARCH_QUERY_CHARS;
@@ -315,6 +316,7 @@ pub async fn create_page(
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         ensure_project_exists(workspace_id, input.project_id).await?;
+        let body = link_page_titles(workspace_id, input.body.as_deref().unwrap_or_default()).await?;
 
         let page = create!(Page {
             workspace_id: workspace_id,
@@ -322,7 +324,7 @@ pub async fn create_page(
             is_index: false,
             title: title,
             icon: input.icon.as_deref(),
-            body: input.body.as_deref().unwrap_or_default(),
+            body: body.as_str(),
             version: 1,
             discardable: discardable,
             author_id: user_id,
@@ -361,10 +363,11 @@ pub async fn update_page(
                 if base_version != page.version {
                     return Ok(PageWrite::Conflict(page));
                 }
-                if *body != page.body {
+                let body = link_page_titles(workspace_id, body).await?;
+                if body != page.body {
                     version += 1;
                 }
-                body.clone()
+                body
             }
             None => page.body.clone(),
         };
@@ -642,4 +645,77 @@ pub async fn set_favorite(workspace_id: Uuid, user_id: Uuid, page_id: Uuid, is_f
         Ok(())
     })
     .await
+}
+
+pub async fn epic_pages(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Vec<PageSummary>> {
+    let limit = PAGES_PER_LIST;
+
+    db::query!(
+        "SELECT p.id AS page_id, p.project_id, COALESCE(pr.key, 'wiki') AS home, p.is_index, p.title, p.icon, \
+                p.version, p.author_id, p.created_at, p.updated_at, p.deleted_at \
+         FROM epic_pages ep \
+         JOIN pages p ON p.id = ep.page_id \
+         LEFT JOIN projects pr ON pr.id = p.project_id \
+         WHERE ep.workspace_id = {workspace_id} AND ep.epic_id = {epic_id} AND p.workspace_id = {workspace_id} \
+         ORDER BY ep.created_at, p.id \
+         LIMIT {limit}"
+    )
+    .select_as::<PageSummary>()
+    .await
+}
+
+pub async fn attach_epic_page(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    epic_id: Uuid,
+    page_id: Uuid,
+) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        find_epic_in_project(workspace_id, project_id, epic_id).await?;
+        require_page(workspace_id, page_id).await?;
+        let now = laravel::now().timestamp();
+        db::query!(
+            "INSERT INTO epic_pages (epic_id, page_id, workspace_id, created_at) \
+             VALUES ({epic_id}, {page_id}, {workspace_id}, {now}) ON CONFLICT DO NOTHING"
+        )
+        .statement()
+        .await?;
+        record_epic_pages_change(tx, workspace_id, epic_id, Action::Insert).await
+    })
+    .await
+}
+
+pub async fn detach_epic_page(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    epic_id: Uuid,
+    page_id: Uuid,
+) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        find_epic_in_project(workspace_id, project_id, epic_id).await?;
+        require_page(workspace_id, page_id).await?;
+        db::query!("DELETE FROM epic_pages WHERE epic_id = {epic_id} AND page_id = {page_id}")
+            .statement()
+            .await?;
+        record_epic_pages_change(tx, workspace_id, epic_id, Action::Delete).await
+    })
+    .await
+}
+
+async fn record_epic_pages_change(
+    tx: &mut AnyTransaction<'_>,
+    workspace_id: Uuid,
+    epic_id: Uuid,
+    action: Action,
+) -> laravel::Result<()> {
+    let changes = [Change {
+        model: "epic_pages",
+        id: epic_id,
+        action,
+    }];
+    record_change(tx, workspace_id, &changes).await?;
+
+    Ok(())
 }
