@@ -1,5 +1,5 @@
 import type { RouterHistory } from "@tanstack/react-router"
-import { HttpResponse, http } from "msw"
+import { delay, HttpResponse, http } from "msw"
 import { expect, fn, waitFor, within } from "storybook/test"
 import { Route } from "@/routes/$workspace/pages.$page_ref"
 import { sampleUser } from "@/test/sample-data"
@@ -13,6 +13,7 @@ const blank = samplePageDetail({ title: "Untitled", icon: null, body: "", versio
 const trashed = samplePageDetail({ deleted_at: "2026-12-05T09:00:00Z" })
 const ERROR_WAIT_MS = 15000
 const onPatch = fn()
+const onSaved = fn()
 const onDiscard = fn()
 const onCreate = fn()
 const onFavorite = fn()
@@ -318,6 +319,68 @@ export const AddSubpageOpensIt = meta.story({
         await waitFor(() =>
             expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ parent_id: nested.page_id })),
         )
+    },
+})
+
+const PATCH_DELAY_MS = 400
+const SAVE_WAIT_MS = 3000
+
+const slowTitleSave = http.patch("/api/workspaces/acme/pages/:pageId", async ({ request }) => {
+    const change = (await request.json()) as object
+    onPatch(change)
+    await delay(PATCH_DELAY_MS)
+    onSaved()
+    return HttpResponse.json({ ...blank, ...change, version: 2 })
+})
+const recordDiscard = http.post("/api/workspaces/acme/pages/:pageId/discard", () => {
+    onDiscard()
+    return new HttpResponse(null, { status: 204 })
+})
+
+export const TitleTypedBeforeLeavingIsKept = meta.story({
+    render: pageAt(`untitled-${blank.page_id}`),
+    beforeEach: ({ msw }) => {
+        onPatch.mockClear()
+        onSaved.mockClear()
+        onDiscard.mockClear()
+        msw.use(getPage(blank), slowTitleSave, recordDiscard)
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.type(await context.canvas.findByRole("textbox", { name: "Page title" }), "Launch plan")
+        history.current?.push("/acme/wiki")
+        await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: SAVE_WAIT_MS })
+        await expect(onPatch).toHaveBeenCalledWith({ title: "Launch plan" })
+        await expect(onDiscard).not.toHaveBeenCalled()
+    },
+})
+
+export const TitleTypedWhileTheSubpageOpensIsKept = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) => {
+        onPatch.mockClear()
+        onSaved.mockClear()
+        onDiscard.mockClear()
+        msw.use(
+            http.get("/api/workspaces/acme/pages/:pageId", ({ params }) =>
+                HttpResponse.json(params.pageId === nested.page_id ? nested : blank),
+            ),
+            http.post("/api/workspaces/acme/pages", () => HttpResponse.json(blank)),
+            slowTitleSave,
+            recordDiscard,
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add subpage" }))
+        await context.userEvent.keyboard("Plan")
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ title: "Plan" }))
+        history.current?.back()
+        await waitFor(() =>
+            expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("SSO rollout"),
+        )
+        await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: SAVE_WAIT_MS })
+        await expect(onDiscard).not.toHaveBeenCalled()
     },
 })
 

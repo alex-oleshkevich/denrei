@@ -16,6 +16,7 @@ export type MoveToPickerProps = PickerBaseProps & {
     homes: readonly { project_id: string | null; label: string }[]
     pages?: readonly MoveToPage[]
     value: string | null
+    parent_id?: string | null
     onChange: (project_id: string | null) => void
     onChangeParent?: (page_id: string) => void
 }
@@ -24,6 +25,7 @@ export const MoveToPicker = memo(function MoveToPicker({
     homes,
     pages = [],
     value,
+    parent_id = null,
     onChange,
     onChangeParent,
     children,
@@ -42,11 +44,12 @@ export const MoveToPicker = memo(function MoveToPicker({
                 value: PAGE_PREFIX + page.page_id,
                 label: page.title || "Untitled",
                 group: "Under a page",
-                meta: page.path,
+                description: page.path,
             })),
         ],
         [homes, pages],
     )
+    const current = parent_id ? PAGE_PREFIX + parent_id : (value ?? WIKI_VALUE)
     return (
         <PickerPopover
             trigger={children}
@@ -58,9 +61,10 @@ export const MoveToPicker = memo(function MoveToPicker({
         >
             <PickerList
                 options={options}
-                isSelected={(option) => option === (value ?? WIKI_VALUE)}
+                isSelected={(option) => option === current}
                 onSelect={(option) => {
                     setOpen(false)
+                    if (option === current) return
                     if (option.startsWith(PAGE_PREFIX)) onChangeParent?.(option.slice(PAGE_PREFIX.length))
                     else onChange(option === WIKI_VALUE ? null : option)
                 }}

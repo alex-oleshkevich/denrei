@@ -62,6 +62,17 @@ export const PageDocument = memo(function PageDocument({
         if (field && field !== document.activeElement) field.value = page.title
     }, [page.title])
 
+    const latestTitle = useRef(page.title)
+    latestTitle.current = page.title
+    useEffect(() => {
+        const field = titleField.current
+        return () => {
+            window.clearTimeout(saveTimer.current)
+            const title = field?.value.trim()
+            if (title && title !== latestTitle.current) latestOnChange.current({ title })
+        }
+    }, [])
+
     const saveTitle = (field: HTMLTextAreaElement) => {
         window.clearTimeout(saveTimer.current)
         const title = field.value.trim()

@@ -60,10 +60,30 @@ export const MoveToProject = meta.story({
     },
 })
 
-export const SameHomeMakesTopLevel = meta.story({
+export const CurrentHomeSendsNothing = meta.story({
     play: async ({ canvas, userEvent, args }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Move to…" }))
         await userEvent.click(await screen.findByRole("option", { name: /Mobile app/ }))
+        await expect(args.onChange).not.toHaveBeenCalled()
+    },
+})
+
+export const SubpageMarksItsParent = meta.story({
+    args: { pages: sampleMoveTargets, parent_id: sampleMoveTargets[1]?.page_id, onChangeParent: fn() },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Move to…" }))
+        await expect(await screen.findByRole("option", { name: "Mobile app" })).toBeInTheDocument()
+        await expect(screen.getByRole("option", { name: /SSO runbook.*Selected/ })).toBeInTheDocument()
+        await userEvent.click(screen.getByRole("option", { name: /SSO runbook/ }))
+        await expect(args.onChangeParent).not.toHaveBeenCalled()
+    },
+})
+
+export const SubpageMovesToItsHome = meta.story({
+    args: { pages: sampleMoveTargets, parent_id: sampleMoveTargets[1]?.page_id },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Move to…" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Mobile app" }))
         await expect(args.onChange).toHaveBeenCalledWith("p1")
     },
 })
@@ -75,6 +95,23 @@ export const UnderAPage = meta.story({
         await expect(await screen.findByText("Mobile handbook › SSO rollout")).toBeInTheDocument()
         await userEvent.click(screen.getByRole("option", { name: /SSO runbook/ }))
         await expect(args.onChangeParent).toHaveBeenCalledWith(sampleMoveTargets[1]?.page_id)
+    },
+})
+
+export const LongTitleAndPath = meta.story({
+    args: {
+        pages: [
+            {
+                page_id: "01900000-0000-7000-8000-000000000031",
+                title: "Quarterly mobile release readiness and rollback checklist",
+                path: "Mobile handbook › Engineering practices and on-call policy › Release management",
+            },
+        ],
+    },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Move to…" }))
+        await expect(await screen.findByText(/Quarterly mobile release readiness/)).toBeVisible()
     },
 })
 

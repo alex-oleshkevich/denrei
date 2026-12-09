@@ -155,6 +155,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const unsavedBody = useRef("")
     const latest = useRef(page)
     latest.current = page
+    const hasSentChange = useRef(false)
     const discardTimer = useRef<number>(undefined)
 
     const link = pageLink(workspace, page)
@@ -172,7 +173,8 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
 
     useEffect(() => {
         const discardBlank = (keepalive: boolean) => {
-            if (isBlank(latest.current)) void actions.discardPage(latest.current.page_id, keepalive).catch(() => {})
+            if (!hasSentChange.current && isBlank(latest.current))
+                void actions.discardPage(latest.current.page_id, keepalive).catch(() => {})
         }
         const onPageHide = () => discardBlank(true)
         window.clearTimeout(discardTimer.current)
@@ -186,6 +188,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
 
     const onChange = useCallback(
         (change: PageChange) => {
+            hasSentChange.current = true
             if (change.body !== undefined) unsavedBody.current = change.body
             actions.updatePage(page_id, change).catch((failure) => {
                 const conflicting = pageConflict(failure)
@@ -273,6 +276,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                         <MoveToPicker
                             homes={homes}
                             value={page.project_id}
+                            parent_id={page.parent_id}
                             pages={moveTargets}
                             onChange={(project_id) =>
                                 actions
