@@ -66,7 +66,7 @@ export default definePreview({
                 HttpResponse.json({ issue_id: params.issueId, references: [] }),
             ),
             http.get("/api/workspaces/:slug/pages/:pageId/linked-from", () =>
-                HttpResponse.json({ pages: [], issues: [] }),
+                HttpResponse.json({ pages: [], issues: [], epics: [] }),
             ),
             http.get("/api/workspaces/:slug/favorites", () => HttpResponse.json([])),
             http.get("/api/workspaces/:slug/runners", () => HttpResponse.json([])),

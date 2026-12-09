@@ -11,6 +11,7 @@ import { routeTree } from "@/routeTree.gen"
 import { sampleConfigs } from "./sample-data"
 
 const SETTLE_TIMEOUT_MS = 5000
+const CURRENT_CRUMB_MIN_WIDTH_PX = 16
 
 export const screen = { bare: true, docs: { story: { inline: false, iframeHeight: "600px" } } }
 
@@ -81,6 +82,16 @@ export async function settled({ canvasElement }: { canvasElement: HTMLElement })
         },
         { timeout: SETTLE_TIMEOUT_MS },
     )
+}
+
+export async function expectCurrentCrumbVisible({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> {
+    const nav = canvasElement.ownerDocument.querySelector("nav[aria-label=Breadcrumb]") as HTMLElement
+    await waitFor(() => {
+        const current = nav.querySelector("[aria-current=page]") as HTMLElement
+        const { top, width } = current.getBoundingClientRect()
+        expect(width).toBeGreaterThan(CURRENT_CRUMB_MIN_WIDTH_PX)
+        expect(top).toBeLessThan(nav.getBoundingClientRect().bottom)
+    })
 }
 
 export const clerkSession: AuthAdapter = { getToken: async () => "sample-token", signOut: fn(async () => undefined) }
