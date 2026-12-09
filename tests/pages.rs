@@ -17,6 +17,7 @@ use app::actions::pages::{
     favorite_pages, find_page, page_detail, page_summaries, place_page_after, purge_trashed_pages, restore_page,
     search_pages, set_favorite, trash_page, update_page,
 };
+use app::actions::projects::ProjectScope;
 use app::models::{Epic, File, Hue, Page, Project, Reference, ReferenceKind, User, Workspace};
 use common::{CommittedRow, committing};
 use http::{a_file_row, fake_default_disk};
@@ -66,13 +67,13 @@ impl Site {
             icon: None,
         };
 
-        create_page(self.workspace.id, self.member.id, input, false)
+        create_page(self.workspace.id, self.member.id, input, false, &ProjectScope::All)
             .await
             .expect("a page")
     }
 
     async fn update(&self, page: &Page, change: PageChange) -> laravel::Result<PageWrite> {
-        update_page(self.workspace.id, self.member.id, page.id, change).await
+        update_page(self.workspace.id, self.member.id, page.id, change, &ProjectScope::All).await
     }
 
     async fn trashed_at(&self, page: &Page) -> Option<Timestamp> {
@@ -169,7 +170,7 @@ async fn a_new_page_is_untitled_and_empty(_app: Application) {
         icon: None,
     };
 
-    let page = create_page(site.workspace.id, site.member.id, blank, true)
+    let page = create_page(site.workspace.id, site.member.id, blank, true, &ProjectScope::All)
         .await
         .expect("a page");
 
@@ -254,7 +255,7 @@ async fn a_first_change_clears_discardable(_app: Application) {
         body: None,
         icon: None,
     };
-    let page = create_page(site.workspace.id, site.member.id, blank, true)
+    let page = create_page(site.workspace.id, site.member.id, blank, true, &ProjectScope::All)
         .await
         .expect("a page");
     let change = PageChange {
@@ -432,7 +433,7 @@ async fn a_page_goes_only_to_a_project_of_its_workspace(_app: Application) {
             body: None,
             icon: None,
         };
-        let error = create_page(site.workspace.id, site.member.id, input, false)
+        let error = create_page(site.workspace.id, site.member.id, input, false, &ProjectScope::All)
             .await
             .expect_err("a rejection");
         rejected_on(error, "project_id", "This project does not exist.");
@@ -509,7 +510,7 @@ async fn an_icon_must_be_one_emoji(_app: Application) {
             body: None,
             icon: Some(icon.to_string()),
         };
-        create_page(site.workspace.id, site.member.id, input, false)
+        create_page(site.workspace.id, site.member.id, input, false, &ProjectScope::All)
             .await
             .expect("a page");
     }
@@ -539,7 +540,7 @@ async fn an_icon_must_be_one_emoji(_app: Application) {
             body: None,
             icon: Some(icon.to_string()),
         };
-        let error = create_page(site.workspace.id, site.member.id, input, false)
+        let error = create_page(site.workspace.id, site.member.id, input, false, &ProjectScope::All)
             .await
             .expect_err("a rejection");
         rejected_on(error, "icon", "Pick one emoji.");
@@ -641,7 +642,7 @@ async fn another_workspace_cannot_reach_a_page(_app: Application) {
             .expect("a list")
             .is_empty()
     );
-    let error = update_page(other.id, site.member.id, page.id, change)
+    let error = update_page(other.id, site.member.id, page.id, change, &ProjectScope::All)
         .await
         .err()
         .expect("a rejection");
@@ -668,7 +669,7 @@ async fn a_blank_page(site: &Site) -> Page {
         icon: None,
     };
 
-    create_page(site.workspace.id, site.member.id, input, true)
+    create_page(site.workspace.id, site.member.id, input, true, &ProjectScope::All)
         .await
         .expect("a blank page")
 }
@@ -682,7 +683,7 @@ async fn a_wiki_page(workspace: &Workspace, author: &User, title: &str) -> Page 
         icon: None,
     };
 
-    create_page(workspace.id, author.id, input, false)
+    create_page(workspace.id, author.id, input, false, &ProjectScope::All)
         .await
         .expect("a wiki page")
 }
@@ -768,6 +769,7 @@ async fn a_discard_leaves_every_page_that_is_not_the_callers_blank_page(_app: Ap
             icon: None,
         },
         true,
+        &ProjectScope::All,
     )
     .await
     .expect("a titled page");
@@ -1174,7 +1176,7 @@ impl Site {
             icon: None,
         };
 
-        create_page(self.workspace.id, self.member.id, input, false)
+        create_page(self.workspace.id, self.member.id, input, false, &ProjectScope::All)
             .await
             .expect("a subpage")
     }
@@ -1188,7 +1190,7 @@ impl Site {
             icon: None,
         };
 
-        create_page(self.workspace.id, self.member.id, input, false).await
+        create_page(self.workspace.id, self.member.id, input, false, &ProjectScope::All).await
     }
 
     async fn put_under(&self, page: &Page, parent: Option<&Page>) -> laravel::Result<PageWrite> {
@@ -1599,12 +1601,12 @@ async fn another_workspace_cannot_parent_or_order_a_page(_app: Application) {
         ..no_change()
     };
 
-    let error = update_page(globex.id, bob.id, own.id, under)
+    let error = update_page(globex.id, bob.id, own.id, under, &ProjectScope::All)
         .await
         .err()
         .expect("a rejection");
     rejected_on(error, "parent_id", "Pick a page in this workspace.");
-    let error = update_page(globex.id, bob.id, own.id, after)
+    let error = update_page(globex.id, bob.id, own.id, after, &ProjectScope::All)
         .await
         .err()
         .expect("a rejection");
@@ -1769,7 +1771,7 @@ async fn trashing_a_page_takes_its_subtree(_app: Application) {
     assert_eq!(trashed_titles(&site).await, ["A"]);
     assert!(site.favorite_titles().await.is_empty());
     assert!(
-        search_pages(site.workspace.id, "A1", None)
+        search_pages(site.workspace.id, "A1", None, &ProjectScope::All)
             .await
             .expect("a search")
             .is_empty()

@@ -7,6 +7,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 
 use crate::actions::pages::search_pages;
+use crate::actions::projects::ProjectScope;
 use crate::actions::relations::{LightIssue, contains_pattern};
 
 pub const LINKS_PER_BODY: usize = 200;
@@ -207,16 +208,22 @@ pub async fn link_targets(workspace_id: Uuid, ids: &[Uuid]) -> laravel::Result<V
         .collect())
 }
 
-pub async fn search_link_targets(workspace_id: Uuid, query: &str) -> laravel::Result<Vec<LinkTarget>> {
+pub async fn search_link_targets(
+    workspace_id: Uuid,
+    query: &str,
+    scope: &ProjectScope,
+) -> laravel::Result<Vec<LinkTarget>> {
+    let (is_all, project_ids) = scope.sql_args();
     let pattern = contains_pattern(query);
     let limit = EPIC_SUGGESTIONS;
 
-    let pages = search_pages(workspace_id, query, None).await?;
+    let pages = search_pages(workspace_id, query, None, scope).await?;
     let epics = db::query!(
         "SELECT e.id AS epic_id, e.title, pr.key AS home \
          FROM epics e \
          JOIN projects pr ON pr.id = e.project_id \
          WHERE e.workspace_id = {workspace_id} AND e.title ILIKE {pattern} \
+           AND ({is_all} OR e.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
          ORDER BY e.updated_at DESC, e.id \
          LIMIT {limit}"
     )
@@ -237,26 +244,29 @@ pub async fn search_link_targets(workspace_id: Uuid, query: &str) -> laravel::Re
         .collect())
 }
 
-pub async fn linked_from(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<LinkedFrom> {
-    linked_to(workspace_id, Some(page_id), None).await
+pub async fn linked_from(workspace_id: Uuid, page_id: Uuid, scope: &ProjectScope) -> laravel::Result<LinkedFrom> {
+    linked_to(workspace_id, Some(page_id), None, scope).await
 }
 
-pub async fn mentioned_in(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<LinkedFrom> {
-    linked_to(workspace_id, None, Some(issue_id)).await
+pub async fn mentioned_in(workspace_id: Uuid, issue_id: Uuid, scope: &ProjectScope) -> laravel::Result<LinkedFrom> {
+    linked_to(workspace_id, None, Some(issue_id), scope).await
 }
 
 async fn linked_to(
     workspace_id: Uuid,
     target_page_id: Option<Uuid>,
     target_issue_id: Option<Uuid>,
+    scope: &ProjectScope,
 ) -> laravel::Result<LinkedFrom> {
     let limit = LINKED_FROM_RESULTS;
+    let (is_all, project_ids) = scope.sql_args();
 
     let pages = db::query!(
         "SELECT p.id AS page_id, p.title, p.icon, COALESCE(pr.key, 'wiki') AS home \
          FROM pages p \
          LEFT JOIN projects pr ON pr.id = p.project_id \
          WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL \
+           AND ({is_all} OR p.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
            AND p.id IN (SELECT l.source_page_id FROM links l \
                         WHERE l.workspace_id = {workspace_id} \
                           AND (l.target_page_id = {target_page_id}::uuid OR l.target_issue_id = {target_issue_id}::uuid)) \
@@ -272,6 +282,7 @@ async fn linked_to(
          JOIN projects pr ON pr.id = i.project_id \
          JOIN statuses s ON s.id = i.status_id \
          WHERE i.workspace_id = {workspace_id} AND i.deleted_at IS NULL \
+           AND ({is_all} OR i.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
            AND i.id IS DISTINCT FROM {target_issue_id}::uuid \
            AND i.id IN (SELECT l.source_issue_id FROM links l \
                         WHERE l.workspace_id = {workspace_id} \
@@ -302,7 +313,12 @@ async fn linked_to(
     Ok(LinkedFrom { pages, issues, epics })
 }
 
-pub async fn resolve_page_titles(workspace_id: Uuid, text: &str, field: &str) -> laravel::Result<String> {
+pub async fn resolve_page_titles(
+    workspace_id: Uuid,
+    text: &str,
+    field: &str,
+    scope: &ProjectScope,
+) -> laravel::Result<String> {
     let spans = title_spans(text, ("[[page:", "]]"));
     if spans.is_empty() {
         return Ok(text.to_owned());
@@ -314,13 +330,13 @@ pub async fn resolve_page_titles(workspace_id: Uuid, text: &str, field: &str) ->
     }
 
     let keys: Vec<String> = spans.iter().map(|span| text[span.clone()].to_lowercase()).collect();
-    let found = pages_by_title(workspace_id, &keys).await?;
+    let found = pages_by_title(workspace_id, &keys, scope).await?;
 
     let mut resolved = String::with_capacity(text.len());
     let mut copied = 0;
     for (span, key) in spans.iter().zip(&keys) {
         let Some(page_id) = found.get(key).filter(|row| row.matches == 1).map(|row| row.page_id) else {
-            return Err(no_single_page(workspace_id, field, &text[span.clone()]).await);
+            return Err(no_single_page(workspace_id, field, &text[span.clone()], scope).await);
         };
 
         resolved.push_str(&text[copied..span.start]);
@@ -332,7 +348,7 @@ pub async fn resolve_page_titles(workspace_id: Uuid, text: &str, field: &str) ->
     Ok(resolved)
 }
 
-pub async fn link_page_titles(workspace_id: Uuid, text: &str) -> laravel::Result<String> {
+pub async fn link_page_titles(workspace_id: Uuid, text: &str, scope: &ProjectScope) -> laravel::Result<String> {
     let spans = bare_title_spans(text);
     if spans.is_empty() {
         return Ok(text.to_owned());
@@ -350,7 +366,7 @@ pub async fn link_page_titles(workspace_id: Uuid, text: &str) -> laravel::Result
             .to_lowercase()
         })
         .collect();
-    let found = pages_by_title(workspace_id, &keys).await?;
+    let found = pages_by_title(workspace_id, &keys, scope).await?;
 
     let mut linked = String::with_capacity(text.len());
     let mut copied = 0;
@@ -392,11 +408,17 @@ fn unescape(title: &str) -> String {
     plain
 }
 
-async fn pages_by_title(workspace_id: Uuid, keys: &[String]) -> laravel::Result<HashMap<String, TitleMatch>> {
+async fn pages_by_title(
+    workspace_id: Uuid,
+    keys: &[String],
+    scope: &ProjectScope,
+) -> laravel::Result<HashMap<String, TitleMatch>> {
+    let (is_all, project_ids) = scope.sql_args();
     let rows = db::query!(
         "SELECT lower(p.title) AS title_key, count(*) AS matches, (array_agg(p.id))[1] AS page_id \
          FROM pages p \
          WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL AND lower(p.title) IN ({...keys}) \
+           AND ({is_all} OR p.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
          GROUP BY lower(p.title)"
     )
     .select_as::<TitleMatch>()
@@ -405,8 +427,8 @@ async fn pages_by_title(workspace_id: Uuid, keys: &[String]) -> laravel::Result<
     Ok(rows.into_iter().map(|row| (row.title_key.clone(), row)).collect())
 }
 
-async fn no_single_page(workspace_id: Uuid, field: &str, title: &str) -> laravel::Error {
-    let candidates = match search_pages(workspace_id, title, None).await {
+async fn no_single_page(workspace_id: Uuid, field: &str, title: &str, scope: &ProjectScope) -> laravel::Error {
+    let candidates = match search_pages(workspace_id, title, None, scope).await {
         Ok(pages) => pages,
         Err(error) => return error,
     };

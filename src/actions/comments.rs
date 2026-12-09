@@ -11,6 +11,7 @@ use crate::actions::files::{FileView, claim_comment_files};
 use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
+use crate::actions::projects::ProjectScope;
 use crate::models::{Comment, CommentReaction, File};
 use crate::sync::{Action, Change, record_change};
 
@@ -121,6 +122,7 @@ pub async fn create_comment(
     project_id: Uuid,
     issue_id: Uuid,
     input: NewComment,
+    scope: &ProjectScope,
 ) -> laravel::Result<CommentView> {
     let body = input.body.trim();
     if body.is_empty() || body.chars().count() > MAX_BODY_CHARS {
@@ -144,7 +146,7 @@ pub async fn create_comment(
             }
         }
 
-        let body = link_page_titles(workspace_id, body).await?;
+        let body = link_page_titles(workspace_id, body, scope).await?;
         let comment = create!(Comment {
             workspace_id: workspace_id,
             issue_id: issue.id,

@@ -14,7 +14,7 @@ use crate::actions::epics::{epic_changes, epic_write_changes};
 use crate::actions::files::claim_body_files;
 use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::{find_project, find_project_by_key};
+use crate::actions::projects::{ProjectScope, find_project, find_project_by_key};
 use crate::actions::relations::related_issue_changes;
 use crate::models::{
     Epic, Issue, IssueLabel, IssueType, Label, Project, Status, StatusCategory, User, UserKind, WorkspaceMember,
@@ -500,6 +500,7 @@ pub async fn create_issue(
     user_id: Uuid,
     project_id: Uuid,
     input: NewIssue,
+    scope: &ProjectScope,
 ) -> laravel::Result<IssueView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -540,7 +541,8 @@ pub async fn create_issue(
         let epic_updates = epic_write_changes(project.id, None, input.epic_id, false).await?;
 
         let number = take_issue_number(tx, project.id).await?;
-        let description = link_page_titles(workspace_id, input.description.as_deref().unwrap_or_default()).await?;
+        let description =
+            link_page_titles(workspace_id, input.description.as_deref().unwrap_or_default(), scope).await?;
         let issue = create!(Issue {
             workspace_id: workspace_id,
             project_id: project.id,
@@ -581,6 +583,7 @@ pub async fn update_issue(
     project_id: Uuid,
     issue_id: Uuid,
     change: IssueChange,
+    scope: &ProjectScope,
 ) -> laravel::Result<IssueView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -588,7 +591,7 @@ pub async fn update_issue(
         let title = change.title.present().unwrap_or(&issue.title).clone();
         let description = match &change.description {
             Sometimes::Present(description) => {
-                link_page_titles(workspace_id, description.as_deref().unwrap_or_default()).await?
+                link_page_titles(workspace_id, description.as_deref().unwrap_or_default(), scope).await?
             }
             Sometimes::Missing => issue.description.clone(),
         };

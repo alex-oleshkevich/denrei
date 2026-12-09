@@ -20,7 +20,7 @@ use crate::actions::epics::epic_view;
 use crate::actions::issues::{find_issue, issue_view};
 use crate::actions::labels::{LabelView, find_label};
 use crate::actions::members::{InvitationView, member_view};
-use crate::actions::projects::{ProjectView, find_project};
+use crate::actions::projects::{ProjectScope, ProjectView, find_project};
 use crate::actions::references::references_view;
 use crate::actions::relations::relations_view;
 use crate::actions::runners::runner_view;
@@ -255,7 +255,9 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .map(serde_json::to_value)
             .transpose()?,
         "references" => Some(serde_json::to_value(references_view(workspace_id, id).await?)?),
-        "issue_relations" => Some(serde_json::to_value(relations_view(workspace_id, id).await?)?),
+        "issue_relations" => Some(serde_json::to_value(
+            relations_view(workspace_id, id, &ProjectScope::All).await?,
+        )?),
         _ => None,
     })
 }

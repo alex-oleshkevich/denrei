@@ -13,21 +13,38 @@ use super::{
 use crate::actions::pages::{
     NewPage, PageChange, PageWrite, create_page, find_page, page_children, page_summary, search_pages, update_page,
 };
+use crate::actions::projects::ProjectScope;
 use crate::models::Page;
 
 const WIKI: &str = "wiki";
 
 async fn home_project_id(caller: &Caller, home: &str) -> Result<Option<Uuid>, ToolError> {
     match home {
-        WIKI => Ok(None),
+        WIKI => {
+            caller.check(None).map_err(|_| invalid("Unknown home 'wiki'."))?;
+
+            Ok(None)
+        }
         key => Ok(Some(project_named(caller, key).await?.id)),
     }
 }
 
-async fn page_in_workspace(caller: &Caller, page: &str) -> Result<Page, ToolError> {
-    let page_id = parse_id("page", page)?;
+async fn page_in_scope(caller: &Caller, page_id: Uuid) -> Result<Page, ToolError> {
+    let page = find_page(caller.workspace_id, page_id).await?.ok_or_else(not_found)?;
+    caller.check(page.project_id)?;
 
-    find_page(caller.workspace_id, page_id).await?.ok_or_else(not_found)
+    Ok(page)
+}
+
+async fn ensure_pages_in_scope(caller: &Caller, page_ids: impl IntoIterator<Item = Uuid>) -> Result<(), ToolError> {
+    if caller.projects == ProjectScope::All {
+        return Ok(());
+    }
+    for page_id in page_ids {
+        page_in_scope(caller, page_id).await?;
+    }
+
+    Ok(())
 }
 
 async fn new_page_project_id(
@@ -125,7 +142,7 @@ impl Denrei {
             Some(home) => Some(home_project_id(&caller, home).await?),
             None => None,
         };
-        let pages: Vec<_> = search_pages(caller.workspace_id, &params.query, home)
+        let pages: Vec<_> = search_pages(caller.workspace_id, &params.query, home, &caller.projects)
             .await?
             .into_iter()
             .map(|page| {
@@ -147,7 +164,7 @@ impl Denrei {
         annotations(read_only_hint = true)
     )]
     async fn page_get(&self, Parameters(params): Parameters<PageIdParams>, caller: Caller) -> ToolResult {
-        let page = page_in_workspace(&caller, &params.page).await?;
+        let page = page_in_scope(&caller, parse_id("page", &params.page)?).await?;
 
         page_reply(&caller, &page).await
     }
@@ -155,6 +172,7 @@ impl Denrei {
     #[tool(description = "Create a page in a project or the wiki, or under a parent page.")]
     async fn page_create(&self, Parameters(params): Parameters<PageCreateParams>, caller: Caller) -> ToolResult {
         let parent_id = parse_optional_id("parent", params.parent.as_deref())?;
+        ensure_pages_in_scope(&caller, parent_id).await?;
         let input = NewPage {
             project_id: new_page_project_id(&caller, params.home.as_deref(), parent_id).await?,
             parent_id,
@@ -164,7 +182,7 @@ impl Denrei {
         };
         input.validate().await?;
 
-        let page = create_page(caller.workspace_id, caller.user_id, input, false).await?;
+        let page = create_page(caller.workspace_id, caller.user_id, input, false, &caller.projects).await?;
 
         page_reply(&caller, &page).await
     }
@@ -172,6 +190,7 @@ impl Denrei {
     #[tool(description = "Update a page; omitted fields stay as they are. Changing the body needs base_version.")]
     async fn page_update(&self, Parameters(params): Parameters<PageUpdateParams>, caller: Caller) -> ToolResult {
         let page_id = parse_id("page", &params.page)?;
+        ensure_pages_in_scope(&caller, [page_id]).await?;
         let change = PageChange {
             title: present(params.title),
             icon: present(clearable(params.icon.as_deref(), |icon| Ok(icon.to_owned()))?),
@@ -183,7 +202,7 @@ impl Denrei {
         };
         change.validate().await?;
 
-        match update_page(caller.workspace_id, caller.user_id, page_id, change).await? {
+        match update_page(caller.workspace_id, caller.user_id, page_id, change, &caller.projects).await? {
             PageWrite::Saved(page) => page_reply(&caller, &page).await,
             PageWrite::Conflict(page) => Ok(CallToolResult::structured_error(json!({
                 "message": format!("This page changed since version {}.", params.base_version.unwrap_or_default()),
@@ -199,6 +218,15 @@ impl Denrei {
         if params.home.is_none() && params.parent.is_none() && params.after.is_none() {
             return Err(invalid("Give a home, a parent or after."));
         }
+        let parent_id = clearable(params.parent.as_deref(), |id| parse_id("parent", id))?;
+        let after_page_id = clearable(params.after.as_deref(), |id| parse_id("after", id))?;
+        ensure_pages_in_scope(
+            &caller,
+            [Some(page_id), parent_id.flatten(), after_page_id.flatten()]
+                .into_iter()
+                .flatten(),
+        )
+        .await?;
         let project_id = match params.home.as_deref() {
             Some(home) => Sometimes::Present(home_project_id(&caller, home).await?),
             None => Sometimes::Missing,
@@ -209,11 +237,11 @@ impl Denrei {
             body: Sometimes::Missing,
             base_version: None,
             project_id,
-            parent_id: present(clearable(params.parent.as_deref(), |id| parse_id("parent", id))?),
-            after_page_id: present(clearable(params.after.as_deref(), |id| parse_id("after", id))?),
+            parent_id: present(parent_id),
+            after_page_id: present(after_page_id),
         };
 
-        match update_page(caller.workspace_id, caller.user_id, page_id, change).await? {
+        match update_page(caller.workspace_id, caller.user_id, page_id, change, &caller.projects).await? {
             PageWrite::Saved(page) | PageWrite::Conflict(page) => page_reply(&caller, &page).await,
         }
     }

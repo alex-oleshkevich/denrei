@@ -10,6 +10,7 @@ use crate::actions::activity::record_activity;
 use crate::actions::epics::epic_changes;
 use crate::actions::issues::{find_issue, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
+use crate::actions::projects::ProjectScope;
 use crate::models::{Issue, IssueRelation, RelationKind, Status, StatusCategory};
 use crate::sync::{Action, Change, record_change};
 
@@ -52,9 +53,14 @@ pub struct RelationsView {
     relations: Vec<RelationItem>,
 }
 
-pub async fn relations_view(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<RelationsView> {
+pub async fn relations_view(
+    workspace_id: Uuid,
+    issue_id: Uuid,
+    scope: &ProjectScope,
+) -> laravel::Result<RelationsView> {
+    let (is_all, project_ids) = scope.sql_args();
     let rows = db::query!(
-        "SELECT CASE r.kind WHEN 'blocks' THEN CASE WHEN r.issue_id = {issue_id} THEN 'blocks' ELSE 'blocked_by' END WHEN 'related' THEN 'related' ELSE CASE WHEN r.issue_id = {issue_id} THEN 'duplicate_of' ELSE 'duplicates' END END AS kind, other.id AS issue_id, other.project_id, p.key || '-' || other.number AS key, other.title, other.status_id, s.category, other.deleted_at FROM issue_relations r JOIN issues other ON other.id = CASE WHEN r.issue_id = {issue_id} THEN r.related_issue_id ELSE r.issue_id END JOIN projects p ON p.id = other.project_id JOIN statuses s ON s.id = other.status_id WHERE (r.issue_id = {issue_id} OR r.related_issue_id = {issue_id}) AND other.workspace_id = {workspace_id} ORDER BY r.created_at, other.id LIMIT {RELATIONS_PER_ISSUE}"
+        "SELECT CASE r.kind WHEN 'blocks' THEN CASE WHEN r.issue_id = {issue_id} THEN 'blocks' ELSE 'blocked_by' END WHEN 'related' THEN 'related' ELSE CASE WHEN r.issue_id = {issue_id} THEN 'duplicate_of' ELSE 'duplicates' END END AS kind, other.id AS issue_id, other.project_id, p.key || '-' || other.number AS key, other.title, other.status_id, s.category, other.deleted_at FROM issue_relations r JOIN issues other ON other.id = CASE WHEN r.issue_id = {issue_id} THEN r.related_issue_id ELSE r.issue_id END JOIN projects p ON p.id = other.project_id JOIN statuses s ON s.id = other.status_id WHERE (r.issue_id = {issue_id} OR r.related_issue_id = {issue_id}) AND other.workspace_id = {workspace_id} AND ({is_all} OR other.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) ORDER BY r.created_at, other.id LIMIT {RELATIONS_PER_ISSUE}"
     )
     .select_as::<RelationRow>()
     .await?;
@@ -165,13 +171,14 @@ pub async fn add_relation(
     issue_id: Uuid,
     kind: RequestedKind,
     other_issue_id: Uuid,
+    scope: &ProjectScope,
 ) -> laravel::Result<RelationsView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
         let other = find_issue(workspace_id, other_issue_id)
             .await?
-            .filter(|other| other.id != issue.id && other.deleted_at.is_none())
+            .filter(|other| other.id != issue.id && other.deleted_at.is_none() && scope.allows(other.project_id))
             .ok_or_else(|| {
                 InvalidInput::new().with("other_issue_id", "Choose another issue of this workspace that is not deleted.")
             })?;
@@ -189,7 +196,7 @@ pub async fn add_relation(
         .scalar::<Uuid>()
         .await?;
         if inserted.is_none() {
-            return relations_view(workspace_id, issue.id).await;
+            return relations_view(workspace_id, issue.id, scope).await;
         }
 
         let mut changes = relation_changes(workspace_id, actor_id, "relation.added", kind, &issue, &other).await?;
@@ -214,7 +221,7 @@ pub async fn add_relation(
         }
         record_change(tx, workspace_id, &changes).await?;
 
-        relations_view(workspace_id, issue.id).await
+        relations_view(workspace_id, issue.id, scope).await
     })
     .await
 }
@@ -226,12 +233,14 @@ pub async fn remove_relation(
     issue_id: Uuid,
     kind: RequestedKind,
     other_issue_id: Uuid,
+    scope: &ProjectScope,
 ) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
         let other = find_issue(workspace_id, other_issue_id)
             .await?
+            .filter(|other| scope.allows(other.project_id))
             .ok_or_else(|| laravel::abort(404))?;
         let (from_id, to_id, stored_kind) = kind.stored(issue.id, other.id);
 

@@ -11,7 +11,7 @@ use crate::actions::epics::find_epic_in_project;
 use crate::actions::files::claim_page_files;
 use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::find_project;
+use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::SEARCH_QUERY_CHARS;
 use crate::models::{Hue, Page};
 use crate::sync::{Action, Change, record_change};
@@ -548,6 +548,7 @@ pub async fn create_page(
     user_id: Uuid,
     input: NewPage,
     discardable: bool,
+    scope: &ProjectScope,
 ) -> laravel::Result<Page> {
     let title = input.title.as_deref().unwrap_or("Untitled");
     if title.is_empty() {
@@ -568,7 +569,7 @@ pub async fn create_page(
             None => input.project_id,
         };
         ensure_project_exists(workspace_id, project_id).await?;
-        let body = link_page_titles(workspace_id, input.body.as_deref().unwrap_or_default()).await?;
+        let body = link_page_titles(workspace_id, input.body.as_deref().unwrap_or_default(), scope).await?;
         let sort_order = end_of_siblings(workspace_id, project_id, input.parent_id, None).await?;
 
         let page = create!(Page {
@@ -603,6 +604,7 @@ pub async fn update_page(
     user_id: Uuid,
     page_id: Uuid,
     change: PageChange,
+    scope: &ProjectScope,
 ) -> laravel::Result<PageWrite> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -620,7 +622,7 @@ pub async fn update_page(
                 if base_version != page.version {
                     return Ok(PageWrite::Conflict(page));
                 }
-                let body = link_page_titles(workspace_id, body).await?;
+                let body = link_page_titles(workspace_id, body, scope).await?;
                 if body != page.body {
                     version += 1;
                 }
@@ -866,7 +868,9 @@ pub async fn search_pages(
     workspace_id: Uuid,
     query: &str,
     home: Option<Option<Uuid>>,
+    scope: &ProjectScope,
 ) -> laravel::Result<Vec<PageSummary>> {
+    let (is_all, project_ids) = scope.sql_args();
     let is_home_filtered = home.is_some();
     let project_id = home.flatten();
     let limit = PAGE_SEARCH_RESULTS;
@@ -879,6 +883,7 @@ pub async fn search_pages(
              LEFT JOIN projects pr ON pr.id = p.project_id \
              WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL \
                AND (NOT {is_home_filtered} OR p.project_id IS NOT DISTINCT FROM {project_id}::uuid) \
+               AND ({is_all} OR p.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
              ORDER BY p.updated_at DESC, p.id \
              LIMIT {limit}"
         )
@@ -894,6 +899,7 @@ pub async fn search_pages(
              FROM pages p \
              WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL \
                AND (NOT {is_home_filtered} OR p.project_id IS NOT DISTINCT FROM {project_id}::uuid) \
+               AND ({is_all} OR p.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
                AND (setweight(to_tsvector('simple', p.title), 'A') || setweight(to_tsvector('simple', p.body), 'B')) \
                    @@ to_tsquery('simple', {tsquery}) \
              ORDER BY p.updated_at DESC \
@@ -960,8 +966,9 @@ pub async fn set_favorite(workspace_id: Uuid, user_id: Uuid, page_id: Uuid, is_f
     .await
 }
 
-pub async fn epic_pages(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Vec<PageSummary>> {
+pub async fn epic_pages(workspace_id: Uuid, epic_id: Uuid, scope: &ProjectScope) -> laravel::Result<Vec<PageSummary>> {
     let limit = PAGES_PER_LIST;
+    let (is_all, project_ids) = scope.sql_args();
 
     db::query!(
         "SELECT p.id AS page_id, p.project_id, p.parent_id, p.sort_order, COALESCE(pr.key, 'wiki') AS home, p.title, p.icon, \
@@ -970,6 +977,7 @@ pub async fn epic_pages(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Ve
          JOIN pages p ON p.id = ep.page_id \
          LEFT JOIN projects pr ON pr.id = p.project_id \
          WHERE ep.workspace_id = {workspace_id} AND ep.epic_id = {epic_id} AND p.workspace_id = {workspace_id} \
+           AND ({is_all} OR p.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
          ORDER BY ep.created_at, p.id \
          LIMIT {limit}"
     )
@@ -982,11 +990,12 @@ pub async fn attach_epic_page(
     project_id: Uuid,
     epic_id: Uuid,
     page_id: Uuid,
+    scope: &ProjectScope,
 ) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         find_epic_in_project(workspace_id, project_id, epic_id).await?;
-        require_page(workspace_id, page_id).await?;
+        require_page_in_scope(workspace_id, page_id, scope).await?;
         let now = laravel::now().timestamp();
         db::query!(
             "INSERT INTO epic_pages (epic_id, page_id, workspace_id, created_at) \
@@ -1004,17 +1013,27 @@ pub async fn detach_epic_page(
     project_id: Uuid,
     epic_id: Uuid,
     page_id: Uuid,
+    scope: &ProjectScope,
 ) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         find_epic_in_project(workspace_id, project_id, epic_id).await?;
-        require_page(workspace_id, page_id).await?;
+        require_page_in_scope(workspace_id, page_id, scope).await?;
         db::query!("DELETE FROM epic_pages WHERE epic_id = {epic_id} AND page_id = {page_id}")
             .statement()
             .await?;
         record_epic_pages_change(tx, workspace_id, epic_id, Action::Delete).await
     })
     .await
+}
+
+async fn require_page_in_scope(workspace_id: Uuid, page_id: Uuid, scope: &ProjectScope) -> laravel::Result<Page> {
+    let page = require_page(workspace_id, page_id).await?;
+    if !scope.allows_home(page.project_id) {
+        return Err(laravel::abort(404));
+    }
+
+    Ok(page)
 }
 
 async fn record_epic_pages_change(

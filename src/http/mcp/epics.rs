@@ -29,12 +29,14 @@ fn parse_date(field: &str, text: &str) -> Result<Date, ToolError> {
         .map_err(|_| invalid(format!("{field} must be YYYY-MM-DD.")))
 }
 
-async fn epic_in_workspace(caller: &Caller, epic_id: &str) -> Result<Epic, ToolError> {
+async fn epic_in_scope(caller: &Caller, epic_id: &str) -> Result<Epic, ToolError> {
     let epic_id = parse_id("epic_id", epic_id)?;
-
-    Epic::first_where(Epic::workspace_id.eq(caller.workspace_id) & Epic::id.eq(epic_id))
+    let epic = Epic::first_where(Epic::workspace_id.eq(caller.workspace_id) & Epic::id.eq(epic_id))
         .await?
-        .ok_or_else(not_found)
+        .ok_or_else(not_found)?;
+    caller.check(Some(epic.project_id))?;
+
+    Ok(epic)
 }
 
 async fn epic_reply(caller: &Caller, epic_id: Uuid) -> ToolResult {
@@ -102,7 +104,7 @@ impl Denrei {
         annotations(read_only_hint = true)
     )]
     async fn epic_get(&self, Parameters(params): Parameters<EpicIdParams>, caller: Caller) -> ToolResult {
-        let epic = epic_in_workspace(&caller, &params.epic_id).await?;
+        let epic = epic_in_scope(&caller, &params.epic_id).await?;
         let issues = Issue::query()
             .filter(
                 Issue::workspace_id.eq(caller.workspace_id) & Issue::epic_id.eq(epic.id) & Issue::deleted_at.is_null(),
@@ -149,7 +151,7 @@ impl Denrei {
 
     #[tool(description = "Update an epic; omitted fields stay as they are.")]
     async fn epic_update(&self, Parameters(params): Parameters<EpicUpdateParams>, caller: Caller) -> ToolResult {
-        let epic = epic_in_workspace(&caller, &params.epic_id).await?;
+        let epic = epic_in_scope(&caller, &params.epic_id).await?;
         let change = EpicChange {
             title: params.title.map_or(Sometimes::Missing, Sometimes::Present),
             description: present(resolve_titles(&caller, "description", params.description).await?),

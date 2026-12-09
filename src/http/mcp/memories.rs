@@ -66,6 +66,17 @@ fn parse_kind(text: &str) -> Result<AgentMemoryKind, ToolError> {
     )
 }
 
+async fn memory_in_scope(caller: &Caller, memory_id: &str) -> Result<AgentMemory, ToolError> {
+    let memory_id = parse_id("memory_id", memory_id)?;
+    let memory =
+        AgentMemory::first_where(AgentMemory::workspace_id.eq(caller.workspace_id) & AgentMemory::id.eq(memory_id))
+            .await?
+            .ok_or_else(not_found)?;
+    caller.check(Some(memory.project_id))?;
+
+    Ok(memory)
+}
+
 #[tool_router(router = memory_router, vis = "pub(super)")]
 impl Denrei {
     #[tool(description = "Record an agent memory for a project; supersedes replaces an older one.")]
@@ -110,11 +121,7 @@ impl Denrei {
 
     #[tool(description = "Forget an agent memory; a memory it replaced becomes current again.")]
     async fn memory_forget(&self, Parameters(params): Parameters<MemoryForgetParams>, caller: Caller) -> ToolResult {
-        let memory_id = parse_id("memory_id", &params.memory_id)?;
-        let memory =
-            AgentMemory::first_where(AgentMemory::workspace_id.eq(caller.workspace_id) & AgentMemory::id.eq(memory_id))
-                .await?
-                .ok_or_else(not_found)?;
+        let memory = memory_in_scope(&caller, &params.memory_id).await?;
         delete_memory(caller.workspace_id, memory.project_id, memory.id).await?;
 
         reply(json!({ "forgotten": memory.id }))

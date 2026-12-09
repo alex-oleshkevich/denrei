@@ -5,8 +5,9 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::epics::parse_hue;
-use super::{Caller, Denrei, ToolResult, project_named, reply};
+use super::{Caller, Denrei, ToolResult, invalid, project_named, reply};
 use crate::actions::labels::{NewLabel, create_label};
+use crate::actions::projects::ProjectScope;
 use crate::models::Hue;
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -28,6 +29,11 @@ impl Denrei {
     async fn label_create(&self, Parameters(params): Parameters<LabelCreateParams>, caller: Caller) -> ToolResult {
         let project_id = match params.project.as_deref() {
             Some(key) => Some(project_named(&caller, key).await?.id),
+            None if caller.projects != ProjectScope::All => {
+                return Err(invalid(
+                    "project: This connection works in some projects only. Give a project key.",
+                ));
+            }
             None => None,
         };
         let input = NewLabel {

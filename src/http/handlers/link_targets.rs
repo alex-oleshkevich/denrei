@@ -3,6 +3,7 @@ use laravel::str::Uuid;
 use laravel::validation::InvalidInput;
 
 use crate::actions::links::{LINKS_PER_BODY, LinkTarget, link_targets, search_link_targets};
+use crate::actions::projects::ProjectScope;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
 
@@ -35,12 +36,13 @@ pub async fn search(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
     Query(search): Query<LinkTargetSearch>,
+    scope: ProjectScope,
 ) -> laravel::Result<Json<Vec<LinkTarget>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(search_link_targets(workspace.id, &search.q).await?))
+    Ok(Json(search_link_targets(workspace.id, &search.q, &scope).await?))
 }
 
 fn parse_ids(ids: &str) -> laravel::Result<Vec<Uuid>> {

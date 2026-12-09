@@ -814,3 +814,24 @@ tree). The approved decisions are kept. Changed:
   revoked connections, the search window and the new API cases. Checked with no change: refresh rotation, device
   flow, consent with another workspace's ids or `[]`, deleted projects (empty `is_in` is `0 = 1`), the live
   socket, activity data (ids only), and project-path handlers (they load rows with the path's project).
+
+## Spec corrections found while building
+
+All stay inside decisions 1 to 3.
+
+- **Migration number:** `0001_01_01_000032_add_project_ids_to_connections.rs`; main took `000031` for the epic source
+  on links.
+- **API gate and AC-7:** `is_open_to_limited` also opens `["connections", ..]`. Those routes are session-only, so a
+  limited key still gets `401` from `AppGuard`, as AC-7 says; without the arm the gate answered `404`.
+- **`page_create` and `page_move` for unlimited connections:** the `page_in_scope` checks on `parent`, `after` and
+  the page run for a limited scope only. An unlimited connection keeps its old messages ("parent_id: Pick a page in
+  this workspace."), as AC-16 requires; a limited one gets "Not found." for a missing page and for a page of another
+  home alike.
+- **Candidates in "No single page is titled…":** they name pages inside the scope, so the message for a limited
+  connection can still list a PAY page. The WEB page is never named.
+- **Route walk:** `every_token_route_is_closed_to_a_limited_key_aimed_at_another_project` in
+  `tests/connection_projects.rs` walks every route in `src/routes/web.rs` behind `authenticate_token` with a
+  limited key aimed at WEB. A route added later fails the test until it is scoped on purpose.
+- **Added by main after this plan:** the MCP tools `epic_page_add` and `epic_page_remove` and `pages` in `epic_get`
+  resolve the epic through `epic_in_scope` and the page through `page_in_scope` (a Wiki page is refused for a
+  limited connection); `epic_get`'s `pages` are filtered by scope.

@@ -10,6 +10,7 @@ use app::actions::links::{
     LINKS_PER_BODY, LinkSource, link_targets, linked_from, mentioned_in, search_link_targets, write_links,
 };
 use app::actions::pages::{NewPage, create_page, delete_page_forever, search_pages, trash_page};
+use app::actions::projects::ProjectScope;
 use app::models::{Epic, Hue, Page, User, Workspace};
 use http::{a_comment, a_project, a_workspace_with_member, an_issue, issues_url};
 use laravel::db;
@@ -32,7 +33,7 @@ async fn a_page(workspace: &Workspace, author: &User, project_id: Option<Uuid>, 
         icon: None,
     };
 
-    create_page(workspace.id, author.id, input, false)
+    create_page(workspace.id, author.id, input, false, &ProjectScope::All)
         .await
         .expect("a page")
 }
@@ -282,7 +283,11 @@ async fn linked_from_lists_live_sources_once(app: Application) {
         .await
         .expect("links");
 
-    let from = as_json(linked_from(workspace.id, p.id).await.expect("linked from"));
+    let from = as_json(
+        linked_from(workspace.id, p.id, &ProjectScope::All)
+            .await
+            .expect("linked from"),
+    );
 
     assert_eq!(titles(&from["pages"]), ["A"]);
     assert_eq!(titles(&from["issues"]), ["One"]);
@@ -308,7 +313,11 @@ async fn linked_from_stops_at_fifty(_app: Application) {
         .await;
     }
 
-    let from = as_json(linked_from(workspace.id, p.id).await.expect("linked from"));
+    let from = as_json(
+        linked_from(workspace.id, p.id, &ProjectScope::All)
+            .await
+            .expect("linked from"),
+    );
 
     assert_eq!(from["pages"].as_array().expect("a list").len(), 50);
 }
@@ -326,7 +335,11 @@ async fn linked_from_stays_inside_the_workspace(_app: Application) {
     let p = a_page(&workspace, &member, None, "P", "").await;
     a_page(&globex, &owner, None, "Foreign", &format!("[[page:{}]]", p.id)).await;
 
-    let from = as_json(linked_from(workspace.id, p.id).await.expect("linked from"));
+    let from = as_json(
+        linked_from(workspace.id, p.id, &ProjectScope::All)
+            .await
+            .expect("linked from"),
+    );
 
     assert!(from["pages"].as_array().expect("a list").is_empty());
     assert!(link_rows().await.is_empty());
@@ -350,7 +363,7 @@ async fn mentioned_in_lists_issues_comments_and_pages(app: Application) {
     a_page(&workspace, &member, None, "P", "read MOB-1").await;
 
     let from = as_json(
-        mentioned_in(workspace.id, id_of(&one).parse().expect("a uuid"))
+        mentioned_in(workspace.id, id_of(&one).parse().expect("a uuid"), &ProjectScope::All)
             .await
             .expect("mentioned in"),
     );
@@ -447,13 +460,21 @@ async fn page_search_matches_prefixes_ranks_titles_and_skips_trash_and_foreigner
     trash_page(workspace.id, trashed.id).await.expect("trashed");
     a_page(&globex, &owner, None, "Foreign", "rollback window").await;
 
-    let by_prefix = as_json(search_pages(workspace.id, "rollb", None).await.expect("a search"));
-    let by_phrase = as_json(
-        search_pages(workspace.id, "ROLLBACK window!", None)
+    let by_prefix = as_json(
+        search_pages(workspace.id, "rollb", None, &ProjectScope::All)
             .await
             .expect("a search"),
     );
-    let by_letter = as_json(search_pages(workspace.id, "r", None).await.expect("a search"));
+    let by_phrase = as_json(
+        search_pages(workspace.id, "ROLLBACK window!", None, &ProjectScope::All)
+            .await
+            .expect("a search"),
+    );
+    let by_letter = as_json(
+        search_pages(workspace.id, "r", None, &ProjectScope::All)
+            .await
+            .expect("a search"),
+    );
 
     assert_eq!(titles(&by_prefix), ["Rollback", "Runbook"]);
     assert_eq!(titles(&by_phrase), ["Runbook"]);
@@ -472,14 +493,18 @@ async fn page_search_can_filter_by_home(app: Application) {
     a_page(&workspace, &member, None, "Wiki deploy", "").await;
     a_page(&workspace, &member, Some(project_id), "Mobile deploy", "").await;
 
-    let everywhere = as_json(search_pages(workspace.id, "deploy", None).await.expect("a search"));
+    let everywhere = as_json(
+        search_pages(workspace.id, "deploy", None, &ProjectScope::All)
+            .await
+            .expect("a search"),
+    );
     let wiki = as_json(
-        search_pages(workspace.id, "deploy", Some(None))
+        search_pages(workspace.id, "deploy", Some(None), &ProjectScope::All)
             .await
             .expect("a search"),
     );
     let mobile = as_json(
-        search_pages(workspace.id, "deploy", Some(Some(project_id)))
+        search_pages(workspace.id, "deploy", Some(Some(project_id)), &ProjectScope::All)
             .await
             .expect("a search"),
     );
@@ -506,7 +531,11 @@ async fn link_target_search_offers_pages_then_epics(app: Application) {
     an_epic(&workspace, project_id, "Launch").await;
     an_epic(&globex, project_id_of(&globex_project), "Runway").await;
 
-    let found = as_json(search_link_targets(workspace.id, "run").await.expect("a search"));
+    let found = as_json(
+        search_link_targets(workspace.id, "run", &ProjectScope::All)
+            .await
+            .expect("a search"),
+    );
 
     let kinds: Vec<(&str, &str)> = found
         .as_array()

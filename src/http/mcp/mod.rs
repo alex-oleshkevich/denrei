@@ -124,6 +124,16 @@ struct Caller {
     projects: ProjectScope,
 }
 
+impl Caller {
+    fn check(&self, project_id: Option<Uuid>) -> Result<(), ToolError> {
+        if self.projects.allows_home(project_id) {
+            Ok(())
+        } else {
+            Err(not_found())
+        }
+    }
+}
+
 impl<C: AsRequestContext> FromContextPart<C> for Caller {
     fn from_context_part(context: &mut C) -> Result<Self, ErrorData> {
         let principal = principal(context.as_request_context())?;
@@ -150,7 +160,9 @@ fn present<T>(value: Option<T>) -> Sometimes<T> {
 
 async fn resolve_titles(caller: &Caller, field: &str, text: Option<String>) -> Result<Option<String>, ToolError> {
     match text {
-        Some(text) => Ok(Some(resolve_page_titles(caller.workspace_id, &text, field).await?)),
+        Some(text) => Ok(Some(
+            resolve_page_titles(caller.workspace_id, &text, field, &caller.projects).await?,
+        )),
         None => Ok(None),
     }
 }
@@ -203,14 +215,18 @@ fn pick<'a, T>(items: &'a [T], name: &str, kind: &str, name_of: impl Fn(&T) -> &
 async fn project_named(caller: &Caller, key: &str) -> Result<Project, ToolError> {
     find_project_by_key(caller.workspace_id, key)
         .await?
+        .filter(|project| caller.projects.allows(project.id))
         .ok_or_else(|| invalid(format!("Unknown project '{key}'.")))
 }
 
 async fn issue_keyed(caller: &Caller, key: &str) -> Result<Issue, ToolError> {
-    find_issue_by_key(caller.workspace_id, key)
+    let issue = find_issue_by_key(caller.workspace_id, key)
         .await?
         .filter(|issue| issue.deleted_at.is_none())
-        .ok_or_else(not_found)
+        .ok_or_else(not_found)?;
+    caller.check(Some(issue.project_id))?;
+
+    Ok(issue)
 }
 
 async fn status_id(project_id: Uuid, name: Option<&str>) -> Result<Option<Uuid>, ToolError> {

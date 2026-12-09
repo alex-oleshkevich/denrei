@@ -8,6 +8,7 @@ use crate::actions::pages::{
     NewPage, PageChange, PageConflict, PageDetail, PageSummary, PageWrite, create_page, delete_page_forever,
     discard_page, find_page, page_detail, page_summaries, restore_page, search_pages, trash_page, update_page,
 };
+use crate::actions::projects::ProjectScope;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
 
@@ -53,12 +54,13 @@ pub async fn search(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
     Query(search): Query<PageSearch>,
+    scope: ProjectScope,
 ) -> laravel::Result<Json<Vec<PageSummary>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(search_pages(workspace.id, &search.q, None).await?))
+    Ok(Json(search_pages(workspace.id, &search.q, None, &scope).await?))
 }
 
 pub async fn linked(
@@ -67,6 +69,7 @@ pub async fn linked(
         slug: SlugParam(slug),
         page_id,
     }): Params<PageParams>,
+    scope: ProjectScope,
 ) -> laravel::Result<Json<LinkedFrom>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
@@ -75,19 +78,20 @@ pub async fn linked(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(linked_from(workspace.id, page.id).await?))
+    Ok(Json(linked_from(workspace.id, page.id, &scope).await?))
 }
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
+    scope: ProjectScope,
     Valid(input): Valid<NewPage>,
 ) -> laravel::Result<Created<PageDetail>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
     let is_blank = input.title.is_none() && input.body.is_none() && input.icon.is_none();
-    let page = create_page(workspace.id, user.id, input, is_blank).await?;
+    let page = create_page(workspace.id, user.id, input, is_blank, &scope).await?;
 
     Ok(Created(page_detail(workspace.id, &page, None).await?))
 }
@@ -116,13 +120,14 @@ pub async fn update(
         slug: SlugParam(slug),
         page_id,
     }): Params<PageParams>,
+    scope: ProjectScope,
     Valid(change): Valid<PageChange>,
 ) -> laravel::Result<Response> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    match update_page(workspace.id, user.id, page_id, change).await? {
+    match update_page(workspace.id, user.id, page_id, change, &scope).await? {
         PageWrite::Saved(page) => Ok(Json(page_detail(workspace.id, &page, None).await?).into_response()),
         PageWrite::Conflict(page) => Ok((StatusCode::CONFLICT, Json(PageConflict::from(page))).into_response()),
     }

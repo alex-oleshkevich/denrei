@@ -7,6 +7,7 @@ use serde::Deserialize;
 use crate::actions::comments::{CommentView, NewComment, create_comment, find_comment, issue_comments};
 use crate::actions::issues::{find_issue_in_project, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
+use crate::actions::projects::ProjectScope;
 use crate::http::handlers::issues::IssueParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Comment, MemberPolicy, User};
@@ -43,12 +44,13 @@ pub async fn store(
         project_id,
         issue_id,
     }): Params<IssueParams>,
+    scope: ProjectScope,
     Valid(input): Valid<NewComment>,
 ) -> laravel::Result<Created<CommentView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let comment = create_comment(workspace.id, user.id, project_id, issue_id, input).await?;
+    let comment = create_comment(workspace.id, user.id, project_id, issue_id, input, &scope).await?;
 
     Ok(Created(comment))
 }

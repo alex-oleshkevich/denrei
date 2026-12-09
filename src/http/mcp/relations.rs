@@ -35,6 +35,7 @@ impl Denrei {
             issue.id,
             kind,
             other.id,
+            &caller.projects,
         )
         .await?;
 
@@ -54,9 +55,10 @@ impl Denrei {
             issue.id,
             kind,
             other.id,
+            &caller.projects,
         )
         .await?;
 
-        reply(json!({ "relations": relations_view(caller.workspace_id, issue.id).await? }))
+        reply(json!({ "relations": relations_view(caller.workspace_id, issue.id, &caller.projects).await? }))
     }
 }

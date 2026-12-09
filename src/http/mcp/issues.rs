@@ -19,7 +19,7 @@ use crate::actions::issues::{
 use crate::actions::labels::{set_issue_labels, usable_labels};
 use crate::actions::links::resolve_page_titles;
 use crate::actions::members::member_views;
-use crate::actions::projects::{ProjectView, list_projects};
+use crate::actions::projects::{ProjectScope, ProjectView, list_projects};
 use crate::actions::relations::{contains_pattern, relations_view};
 use crate::models::{Issue, Status};
 
@@ -242,9 +242,7 @@ impl Denrei {
             Some("blocked") => Some(is_open() & open_blocker()),
             Some(_) => return Err(invalid("filter must be open, ready or blocked.")),
         };
-        let project_ids = params
-            .project
-            .is_some()
+        let project_ids = (params.project.is_some() || caller.projects != ProjectScope::All)
             .then(|| projects.iter().map(|project| project.id).collect::<Vec<_>>());
         let limit = params.limit.unwrap_or(DEFAULT_ISSUE_LIMIT).clamp(1, MAX_ISSUE_LIMIT);
 
@@ -297,7 +295,7 @@ impl Denrei {
             "issue": summary,
             "description": issue.description,
             "comments": issue_comments(caller.workspace_id, issue.id).await?,
-            "relations": relations_view(caller.workspace_id, issue.id).await?,
+            "relations": relations_view(caller.workspace_id, issue.id, &caller.projects).await?,
         }))
     }
 
@@ -320,7 +318,7 @@ impl Denrei {
         };
         input.validate().await?;
 
-        let created = create_issue(caller.workspace_id, caller.user_id, project.id, input).await?;
+        let created = create_issue(caller.workspace_id, caller.user_id, project.id, input, &caller.projects).await?;
         if let Some(labels) = labels {
             set_issue_labels(
                 caller.workspace_id,
@@ -358,7 +356,15 @@ impl Denrei {
         };
         change.validate().await?;
 
-        update_issue(caller.workspace_id, caller.user_id, issue.project_id, issue.id, change).await?;
+        update_issue(
+            caller.workspace_id,
+            caller.user_id,
+            issue.project_id,
+            issue.id,
+            change,
+            &caller.projects,
+        )
+        .await?;
         if let Some(labels) = labels {
             set_issue_labels(caller.workspace_id, caller.user_id, issue.project_id, issue.id, labels).await?;
         }
@@ -370,13 +376,21 @@ impl Denrei {
     async fn comment_create(&self, Parameters(params): Parameters<CommentCreateParams>, caller: Caller) -> ToolResult {
         let issue = issue_keyed(&caller, &params.key).await?;
         let input = NewComment {
-            body: resolve_page_titles(caller.workspace_id, &params.body, "body").await?,
+            body: resolve_page_titles(caller.workspace_id, &params.body, "body", &caller.projects).await?,
             parent_id: parse_optional_id("parent_comment_id", params.parent_comment_id.as_deref())?,
             file_ids: None,
         };
         input.validate().await?;
 
-        let comment = create_comment(caller.workspace_id, caller.user_id, issue.project_id, issue.id, input).await?;
+        let comment = create_comment(
+            caller.workspace_id,
+            caller.user_id,
+            issue.project_id,
+            issue.id,
+            input,
+            &caller.projects,
+        )
+        .await?;
 
         reply(json!({ "comment": comment }))
     }

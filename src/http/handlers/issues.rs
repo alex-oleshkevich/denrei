@@ -7,7 +7,7 @@ use crate::actions::issues::{
     IssueChange, IssueView, NewIssue, StatusView, create_issue, find_issue_by_key, issue_view, issue_views,
     project_statuses, set_deleted_at, update_issue,
 };
-use crate::actions::projects::find_project;
+use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::{LightIssue, search_issues};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Issue, User};
@@ -100,12 +100,14 @@ pub async fn show(
         slug: SlugParam(slug),
         key,
     }): Params<KeyParams>,
+    scope: ProjectScope,
 ) -> laravel::Result<Json<IssueView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
     let issue = find_issue_by_key(workspace.id, &key)
         .await?
+        .filter(|issue| scope.allows(issue.project_id))
         .ok_or_else(|| laravel::abort(404))?;
 
     Ok(Json(issue_view(&issue).await?))
@@ -117,13 +119,14 @@ pub async fn store(
         slug: SlugParam(slug),
         project_id,
     }): Params<ProjectParams>,
+    scope: ProjectScope,
     Valid(input): Valid<NewIssue>,
 ) -> laravel::Result<Created<IssueView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let issue = create_issue(workspace.id, user.id, project_id, input).await?;
+    let issue = create_issue(workspace.id, user.id, project_id, input, &scope).await?;
 
     Ok(Created(issue))
 }
@@ -135,13 +138,14 @@ pub async fn update(
         project_id,
         issue_id,
     }): Params<IssueParams>,
+    scope: ProjectScope,
     Valid(change): Valid<IssueChange>,
 ) -> laravel::Result<Json<IssueView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let issue = update_issue(workspace.id, user.id, project_id, issue_id, change).await?;
+    let issue = update_issue(workspace.id, user.id, project_id, issue_id, change, &scope).await?;
 
     Ok(Json(issue))
 }

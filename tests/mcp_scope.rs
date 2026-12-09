@@ -1,0 +1,613 @@
+#[expect(dead_code, reason = "the shared roster has helpers other test files use")]
+#[path = "common/roster.rs"]
+mod roster;
+
+#[expect(dead_code, reason = "the shared http helpers are used by other test files")]
+#[path = "common/http.rs"]
+mod http;
+
+#[expect(dead_code, reason = "the shared MCP helpers are used by other test files")]
+#[path = "common/mcp.rs"]
+mod mcp;
+
+use app::actions::pages::{NewPage, create_page};
+use app::actions::projects::ProjectScope;
+use app::models::{User, Workspace};
+use http::{a_project, an_api_key, an_issue};
+use laravel::testing::prelude::*;
+use mcp::{failure_text, tool};
+use roster::{a_user, a_workspace};
+use serde_json::Value;
+
+const SEARCH_RANK_WINDOW: usize = 200;
+
+struct Site {
+    app: Application,
+    owner: User,
+    workspace: Workspace,
+    pay_id: String,
+    web_id: String,
+    unlimited: String,
+    limited: String,
+}
+
+fn text(value: &Value, field: &str) -> String {
+    value[field].as_str().expect("a string field").to_owned()
+}
+
+fn structured(result: &Value) -> &Value {
+    &result["structuredContent"]
+}
+
+async fn a_site(app: Application) -> Site {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let pay = a_project(&app, "acme", &owner, "PAY").await;
+    let web = a_project(&app, "acme", &owner, "WEB").await;
+    let pay_id = text(&pay, "project_id");
+    let web_id = text(&web, "project_id");
+    let unlimited = an_api_key(&app, &owner, "write").await;
+    let limited = app
+        .post("/api/workspaces/acme/connections")
+        .json(json!({ "name": "PAY only", "scope": "write", "project_ids": [pay_id] }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json()["token"]
+        .as_str()
+        .expect("a token")
+        .to_owned();
+
+    Site {
+        app,
+        owner,
+        workspace,
+        pay_id,
+        web_id,
+        unlimited,
+        limited,
+    }
+}
+
+impl Site {
+    async fn call(&self, name: &str, arguments: Value) -> Value {
+        tool(&self.app, &self.unlimited, name, arguments).await
+    }
+
+    async fn limited_call(&self, name: &str, arguments: Value) -> Value {
+        tool(&self.app, &self.limited, name, arguments).await
+    }
+
+    async fn page(&self, home: &str, title: &str) -> String {
+        let created = self.call("page_create", json!({ "home": home, "title": title })).await;
+
+        text(&structured(&created)["page"], "page_id")
+    }
+
+    async fn epic(&self, project: &str, title: &str) -> String {
+        let created = self
+            .call("epic_create", json!({ "project": project, "title": title }))
+            .await;
+
+        text(&structured(&created)["epic"], "epic_id")
+    }
+
+    async fn issue_titles(&self, project: &str) -> Vec<String> {
+        let listed = self.call("issue_list", json!({ "project": project })).await;
+
+        structured(&listed)["issues"]
+            .as_array()
+            .expect("issues")
+            .iter()
+            .map(|issue| text(issue, "title"))
+            .collect()
+    }
+}
+
+// AC-8
+// GIVEN PAY-1, WEB-1, PAY and WEB pages and memories
+// WHEN a PAY-only token runs project_list, issue_list (no project), page_search (no home), memory_list PAY
+// THEN no WEB item appears
+#[laravel::test]
+async fn mcp_lists_show_only_allowed_projects(app: Application) {
+    let site = a_site(app).await;
+    an_issue(
+        &site.app,
+        "acme",
+        &json!({ "project_id": site.pay_id }),
+        &site.owner,
+        "Pay one",
+    )
+    .await;
+    an_issue(
+        &site.app,
+        "acme",
+        &json!({ "project_id": site.web_id }),
+        &site.owner,
+        "Web one",
+    )
+    .await;
+    site.page("PAY", "Pay runbook").await;
+    site.page("WEB", "Web runbook").await;
+    site.page("wiki", "Wiki runbook").await;
+    for project in ["PAY", "WEB"] {
+        site.call(
+            "memory_record",
+            json!({ "project": project, "kind": "decision", "text": format!("{project} memory") }),
+        )
+        .await;
+    }
+
+    let projects = site.limited_call("project_list", json!({})).await;
+    let issues = site.limited_call("issue_list", json!({})).await;
+    let pages = site.limited_call("page_search", json!({ "query": "runbook" })).await;
+    let recent = site.limited_call("page_search", json!({ "query": "" })).await;
+    let memories = site.limited_call("memory_list", json!({ "project": "PAY" })).await;
+
+    assert_eq!(
+        structured(&projects)["projects"]
+            .as_array()
+            .expect("projects")
+            .iter()
+            .map(|project| text(project, "key"))
+            .collect::<Vec<_>>(),
+        ["PAY"]
+    );
+    assert_eq!(
+        structured(&issues)["issues"]
+            .as_array()
+            .expect("issues")
+            .iter()
+            .map(|issue| text(issue, "title"))
+            .collect::<Vec<_>>(),
+        ["Pay one"]
+    );
+    for found in [&pages, &recent] {
+        assert_eq!(
+            structured(found)["pages"]
+                .as_array()
+                .expect("pages")
+                .iter()
+                .map(|page| text(page, "title"))
+                .collect::<Vec<_>>(),
+            ["Pay runbook"]
+        );
+    }
+    assert_eq!(structured(&memories)["memories"][0]["text"], "PAY memory");
+    assert_eq!(structured(&memories)["memories"].as_array().expect("memories").len(), 1);
+    assert_eq!(
+        failure_text(&site.limited_call("memory_list", json!({ "project": "WEB" })).await),
+        "Unknown project 'WEB'."
+    );
+}
+
+// AC-8
+// GIVEN more WEB pages matching "deploy" than the search rank window, all newer than one PAY page "Deploy notes"
+// WHEN a PAY-only token runs page_search "deploy"
+// THEN "Deploy notes" is found
+#[laravel::test]
+async fn page_search_scopes_before_the_rank_window(app: Application) {
+    let site = a_site(app).await;
+    site.page("PAY", "Deploy notes").await;
+    let web = site.web_id.parse().expect("a uuid");
+    for number in 0..=SEARCH_RANK_WINDOW {
+        let input = NewPage {
+            project_id: Some(web),
+            parent_id: None,
+            title: Some(format!("Deploy web {number}")),
+            body: None,
+            icon: None,
+        };
+        create_page(site.workspace.id, site.owner.id, input, false, &ProjectScope::All)
+            .await
+            .expect("a page");
+    }
+
+    let found = site.limited_call("page_search", json!({ "query": "deploy" })).await;
+
+    let titles: Vec<String> = structured(&found)["pages"]
+        .as_array()
+        .expect("pages")
+        .iter()
+        .map(|page| text(page, "title"))
+        .collect();
+    assert_eq!(titles, ["Deploy notes"]);
+}
+
+fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static str, Value, &'static str)> {
+    vec![
+        ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        ("issue_get", json!({ "key": "WEB-1" }), "Not found."),
+        (
+            "issue_update",
+            json!({ "key": "WEB-1", "title": "Changed" }),
+            "Not found.",
+        ),
+        (
+            "comment_create",
+            json!({ "key": "WEB-1", "body": "Hello" }),
+            "Not found.",
+        ),
+        (
+            "issue_create",
+            json!({ "project": "WEB", "title": "New", "type": "task" }),
+            "Unknown project 'WEB'.",
+        ),
+        ("epic_get", json!({ "epic_id": epic_id }), "Not found."),
+        (
+            "epic_update",
+            json!({ "epic_id": epic_id, "title": "Changed" }),
+            "Not found.",
+        ),
+        ("page_get", json!({ "page": page_id }), "Not found."),
+        (
+            "page_update",
+            json!({ "page": page_id, "title": "Changed" }),
+            "Not found.",
+        ),
+        ("page_move", json!({ "page": page_id, "home": "PAY" }), "Not found."),
+        (
+            "page_create",
+            json!({ "home": "WEB", "title": "New" }),
+            "Unknown project 'WEB'.",
+        ),
+        (
+            "page_create",
+            json!({ "parent": page_id, "title": "New" }),
+            "Not found.",
+        ),
+        (
+            "page_create",
+            json!({ "home": "wiki", "parent": page_id, "title": "New" }),
+            "Not found.",
+        ),
+        (
+            "page_create",
+            json!({ "home": "PAY", "parent": page_id, "title": "New" }),
+            "Not found.",
+        ),
+        ("memory_forget", json!({ "memory_id": memory_id }), "Not found."),
+        (
+            "relation_add",
+            json!({ "key": "PAY-1", "kind": "blocks", "other": "WEB-1" }),
+            "Not found.",
+        ),
+        (
+            "label_create",
+            json!({ "name": "Web label", "project": "WEB" }),
+            "Unknown project 'WEB'.",
+        ),
+    ]
+}
+
+// AC-9
+// GIVEN a PAY-only token
+// WHEN it calls project_get WEB, issue_get WEB-1, issue_update WEB-1, comment_create WEB-1, issue_create project WEB,
+// epic_get and epic_update of a WEB epic, page_get, page_update and page_move of a WEB page, page_create home WEB or
+// parent a WEB page (with and without home wiki), memory_forget of a WEB memory, relation_add PAY-1 blocks WEB-1,
+// label_create project WEB
+// THEN each returns the same tool error as for a missing item and nothing is written
+#[laravel::test]
+async fn mcp_ids_outside_the_scope_are_not_found(app: Application) {
+    let site = a_site(app).await;
+    an_issue(
+        &site.app,
+        "acme",
+        &json!({ "project_id": site.pay_id }),
+        &site.owner,
+        "Pay one",
+    )
+    .await;
+    an_issue(
+        &site.app,
+        "acme",
+        &json!({ "project_id": site.web_id }),
+        &site.owner,
+        "Web one",
+    )
+    .await;
+    let epic_id = site.epic("WEB", "Web epic").await;
+    let page_id = site.page("WEB", "Web page").await;
+    let memory = site
+        .call(
+            "memory_record",
+            json!({ "project": "WEB", "kind": "decision", "text": "Web memory" }),
+        )
+        .await;
+    let memory_id = text(&structured(&memory)["memory"], "memory_id");
+    let missing = "00000000-0000-4000-8000-000000000000";
+
+    let outside = outside_calls(&epic_id, &page_id, &memory_id);
+    for (name, arguments, message) in outside {
+        let result = site.limited_call(name, arguments).await;
+        assert_eq!(failure_text(&result), message, "{name}");
+    }
+    for (name, arguments) in [
+        ("issue_get", json!({ "key": "WEB-9" })),
+        ("epic_get", json!({ "epic_id": missing })),
+        ("page_get", json!({ "page": missing })),
+    ] {
+        assert_eq!(failure_text(&site.limited_call(name, arguments).await), "Not found.");
+    }
+
+    assert_eq!(site.issue_titles("WEB").await, ["Web one"]);
+    let issue = site.call("issue_get", json!({ "key": "WEB-1" })).await;
+    assert!(structured(&issue)["comments"].as_array().expect("comments").is_empty());
+    assert!(
+        structured(&issue)["relations"]["relations"]
+            .as_array()
+            .expect("relations")
+            .is_empty()
+    );
+    let page = site.call("page_get", json!({ "page": page_id })).await;
+    assert_eq!(structured(&page)["page"]["title"], "Web page");
+    assert_eq!(structured(&page)["page"]["home"], "WEB");
+    assert_eq!(
+        site.call("memory_list", json!({ "project": "WEB" })).await["structuredContent"]["memories"]
+            .as_array()
+            .expect("memories")
+            .len(),
+        1
+    );
+}
+
+async fn api_reads_stay_hidden(site: &Site) {
+    let issue_path = |key: &str| format!("/api/workspaces/acme/issues/{key}");
+    let pay_one = site
+        .app
+        .get(issue_path("PAY-1"))
+        .acting_as(&site.owner)
+        .await
+        .assert_ok()
+        .json();
+    let pay_project = format!("/api/workspaces/acme/projects/{}", site.pay_id);
+    let one_path = format!("{pay_project}/issues/{}", text(&pay_one, "issue_id"));
+    site.call(
+        "issue_create",
+        json!({ "project": "WEB", "title": "Mentions", "type": "task", "description": "needs PAY-1" }),
+    )
+    .await;
+    site.call(
+        "issue_create",
+        json!({ "project": "PAY", "title": "Pay mentions", "type": "task", "description": "needs PAY-1" }),
+    )
+    .await;
+    site.call(
+        "page_create",
+        json!({ "home": "wiki", "title": "Wiki note", "body": "needs PAY-1" }),
+    )
+    .await;
+    let epic = site.epic("PAY", "Pay epic").await;
+    let web_page = site.page("WEB", "Deploy").await;
+    let pay_page = site.page("PAY", "Pay deploy").await;
+    for page in [&web_page, &pay_page] {
+        site.app
+            .put(format!("{pay_project}/epics/{epic}/pages/{page}"))
+            .acting_as(&site.owner)
+            .await
+            .assert_no_content();
+    }
+
+    let relations = site
+        .app
+        .get(format!("{one_path}/relations"))
+        .token(&site.limited)
+        .await
+        .assert_ok()
+        .json();
+    let mentioned = site
+        .app
+        .get(format!("{one_path}/mentioned-in"))
+        .token(&site.limited)
+        .await
+        .assert_ok()
+        .json();
+    let epic_pages = site
+        .app
+        .get(format!("{pay_project}/epics/{epic}/pages"))
+        .token(&site.limited)
+        .await
+        .assert_ok()
+        .json();
+
+    let related: Vec<&str> = relations["relations"]
+        .as_array()
+        .expect("relations")
+        .iter()
+        .map(|relation| relation["issue"]["key"].as_str().expect("a key"))
+        .collect();
+    assert_eq!(related, ["PAY-2"]);
+    assert!(mentioned["pages"].as_array().expect("pages").is_empty());
+    let mentioning: Vec<&str> = mentioned["issues"]
+        .as_array()
+        .expect("issues")
+        .iter()
+        .map(|issue| issue["key"].as_str().expect("a key"))
+        .collect();
+    assert_eq!(mentioning, ["PAY-3"]);
+    let attached: Vec<&str> = epic_pages
+        .as_array()
+        .expect("pages")
+        .iter()
+        .map(|page| page["title"].as_str().expect("a title"))
+        .collect();
+    assert_eq!(attached, ["Pay deploy"]);
+}
+
+// AC-10
+// GIVEN PAY-1 blocks WEB-1 and WEB-2, a WEB issue and a Wiki page mention PAY-1, and epic E in PAY has a WEB page
+// WHEN a PAY-only token reads issue_get PAY-1, GET …/PAY-1/relations, …/mentioned-in and …/epics/E/pages
+// THEN WEB-1, WEB-2, the WEB issue, the Wiki page and the WEB page are absent
+// AND adding or removing a relation to WEB-1 is refused
+#[laravel::test]
+async fn cross_project_relations_and_links_stay_hidden(app: Application) {
+    let site = a_site(app).await;
+    let pay = json!({ "project_id": site.pay_id });
+    let web = json!({ "project_id": site.web_id });
+    an_issue(&site.app, "acme", &pay, &site.owner, "Pay one").await;
+    an_issue(&site.app, "acme", &pay, &site.owner, "Pay two").await;
+    an_issue(&site.app, "acme", &web, &site.owner, "Web one").await;
+    an_issue(&site.app, "acme", &web, &site.owner, "Web two").await;
+    for (other, kind) in [("WEB-1", "blocks"), ("WEB-2", "blocks"), ("PAY-2", "related")] {
+        site.call("relation_add", json!({ "key": "PAY-1", "kind": kind, "other": other }))
+            .await;
+    }
+
+    let issue = site.limited_call("issue_get", json!({ "key": "PAY-1" })).await;
+    let refused = site
+        .limited_call(
+            "relation_add",
+            json!({ "key": "PAY-1", "kind": "related", "other": "WEB-1" }),
+        )
+        .await;
+
+    let related: Vec<String> = structured(&issue)["relations"]["relations"]
+        .as_array()
+        .expect("relations")
+        .iter()
+        .map(|relation| text(&relation["issue"], "key"))
+        .collect();
+    assert_eq!(related, ["PAY-2"]);
+    assert_eq!(failure_text(&refused), "Not found.");
+    let removed = site
+        .limited_call(
+            "relation_remove",
+            json!({ "key": "PAY-1", "kind": "blocks", "other": "WEB-1" }),
+        )
+        .await;
+    assert_eq!(failure_text(&removed), "Not found.");
+    let all = site.call("issue_get", json!({ "key": "PAY-1" })).await;
+    assert_eq!(
+        structured(&all)["relations"]["relations"]
+            .as_array()
+            .expect("relations")
+            .len(),
+        3
+    );
+
+    api_reads_stay_hidden(&site).await;
+}
+
+// AC-11
+// GIVEN a PAY-only token
+// WHEN it calls page_search home wiki, page_get of a Wiki page, page_create home wiki and page_move to wiki
+// THEN each answers "Unknown home 'wiki'." or "Not found."
+#[laravel::test]
+async fn a_limited_connection_does_not_reach_the_wiki(app: Application) {
+    let site = a_site(app).await;
+    let wiki_page = site.page("wiki", "Coding standards").await;
+    let pay_page = site.page("PAY", "Pay page").await;
+
+    for (name, arguments, message) in [
+        (
+            "page_search",
+            json!({ "query": "", "home": "wiki" }),
+            "Unknown home 'wiki'.",
+        ),
+        ("page_get", json!({ "page": wiki_page }), "Not found."),
+        (
+            "page_create",
+            json!({ "home": "wiki", "title": "New" }),
+            "Unknown home 'wiki'.",
+        ),
+        (
+            "page_move",
+            json!({ "page": pay_page, "home": "wiki" }),
+            "Unknown home 'wiki'.",
+        ),
+        ("page_move", json!({ "page": wiki_page, "home": "PAY" }), "Not found."),
+        (
+            "page_update",
+            json!({ "page": wiki_page, "title": "Changed" }),
+            "Not found.",
+        ),
+    ] {
+        let result = site.limited_call(name, arguments).await;
+        assert_eq!(failure_text(&result), message, "{name}");
+    }
+
+    let wiki = site.call("page_get", json!({ "page": wiki_page })).await;
+    assert_eq!(structured(&wiki)["page"]["title"], "Coding standards");
+    assert_eq!(structured(&wiki)["page"]["home"], "wiki");
+    let moved = site.call("page_get", json!({ "page": pay_page })).await;
+    assert_eq!(structured(&moved)["page"]["home"], "PAY");
+}
+
+// AC-12
+// GIVEN a PAY-only token
+// WHEN it calls project_get PAY, issue_update with a workspace label, and label_create without a project
+// THEN members and workspace labels are listed, the update works, and the label creation is a tool error
+#[laravel::test]
+async fn workspace_labels_and_members_for_a_limited_connection(app: Application) {
+    let site = a_site(app).await;
+    site.call("label_create", json!({ "name": "Shared" })).await;
+    an_issue(
+        &site.app,
+        "acme",
+        &json!({ "project_id": site.pay_id }),
+        &site.owner,
+        "Pay one",
+    )
+    .await;
+
+    let project = site.limited_call("project_get", json!({ "project": "PAY" })).await;
+    let updated = site
+        .limited_call("issue_update", json!({ "key": "PAY-1", "labels": ["Shared"] }))
+        .await;
+    let created = site.limited_call("label_create", json!({ "name": "Wide" })).await;
+
+    assert_eq!(structured(&project)["labels"], json!(["Shared"]));
+    assert_eq!(structured(&project)["members"][0]["user_id"], site.owner.id.to_string());
+    assert_eq!(structured(&updated)["issue"]["labels"], json!(["Shared"]));
+    assert_eq!(
+        failure_text(&created),
+        "project: This connection works in some projects only. Give a project key."
+    );
+}
+
+// AC-10
+// GIVEN a WEB page titled "Deploy" and a PAY page titled "Deploy notes"
+// WHEN a PAY-only token writes "[[page:Deploy]]" and then a bare "[[Deploy]]" into an issue description
+// THEN the first is "No single page is titled 'Deploy'." and its candidates name PAY pages only
+// AND the second is saved as typed, not linked
+// AND a bare "[[Deploy notes]]" is linked to the PAY page
+#[laravel::test]
+async fn titles_resolve_among_allowed_pages_only(app: Application) {
+    let site = a_site(app).await;
+    an_issue(
+        &site.app,
+        "acme",
+        &json!({ "project_id": site.pay_id }),
+        &site.owner,
+        "Pay one",
+    )
+    .await;
+    site.page("WEB", "Deploy").await;
+    let notes = site.page("PAY", "Deploy notes").await;
+
+    let strict = site
+        .limited_call(
+            "issue_update",
+            json!({ "key": "PAY-1", "description": "See [[page:Deploy]]" }),
+        )
+        .await;
+    site.limited_call(
+        "issue_update",
+        json!({ "key": "PAY-1", "description": "See [[Deploy]]" }),
+    )
+    .await;
+
+    assert_eq!(
+        failure_text(&strict),
+        "description: No single page is titled 'Deploy'. Candidates: Deploy notes (PAY)."
+    );
+    let typed = site.call("issue_get", json!({ "key": "PAY-1" })).await;
+    assert_eq!(structured(&typed)["description"], "See [[Deploy]]");
+    site.limited_call(
+        "issue_update",
+        json!({ "key": "PAY-1", "description": "See [[Deploy notes]]" }),
+    )
+    .await;
+    let linked = site.call("issue_get", json!({ "key": "PAY-1" })).await;
+    assert_eq!(structured(&linked)["description"], format!("See [[page:{notes}]]"));
+}
