@@ -332,3 +332,155 @@ async fn another_workspaces_page_is_not_found(app: Application) {
     assert_eq!(kept["structuredContent"]["page"]["title"], "Ours");
     app.assert_database_count("pages", 1).await;
 }
+
+fn child_titles(reply: &Value) -> Vec<&str> {
+    reply["structuredContent"]["children"]
+        .as_array()
+        .expect("children")
+        .iter()
+        .map(|child| child["title"].as_str().expect("a title"))
+        .collect()
+}
+
+// N-AC-8
+// GIVEN a write key and a page "Handbook" in the wiki
+// WHEN I call page_create {parent: Handbook, title: "On-call"}, then page_create {parent: On-call, title: "Pager"}
+// THEN each page is in the wiki under its parent, and page_get on "On-call" names its parent and lists "Pager"
+// AND page_move {page: On-call, parent: "none"} makes it top-level again
+#[laravel::test]
+async fn an_agent_builds_a_hierarchy_and_flattens_it(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let handbook = a_page(&app, &token, json!({ "home": "wiki", "title": "Handbook" })).await;
+    let on_call = tool(
+        &app,
+        &token,
+        "page_create",
+        json!({ "parent": handbook, "title": "On-call" }),
+    )
+    .await;
+    let on_call_id = on_call["structuredContent"]["page"]["page_id"].as_str().expect("an id");
+    a_page(&app, &token, json!({ "parent": on_call_id, "title": "Pager" })).await;
+
+    let fetched = tool(&app, &token, "page_get", json!({ "page": on_call_id })).await;
+    assert_eq!(on_call["structuredContent"]["page"]["home"], "wiki");
+    assert_eq!(fetched["structuredContent"]["page"]["parent_id"], handbook.as_str());
+    assert_eq!(child_titles(&fetched), ["Pager"]);
+
+    let flat = tool(
+        &app,
+        &token,
+        "page_move",
+        json!({ "page": on_call_id, "parent": "none" }),
+    )
+    .await;
+    assert_eq!(flat["structuredContent"]["page"]["parent_id"], json!(null));
+    assert_eq!(child_titles(&flat), ["Pager"]);
+}
+
+// N-AC-12
+// GIVEN a page "Handbook" with subpages "X", "Y" and "Z" in that order
+// WHEN I call page_move {page: Z, after: "none"}, then {page: Y, after: Z}
+// THEN page_get on "Handbook" lists Z, Y, X
+// AND page_search shows each subpage's parent_id
+#[laravel::test]
+async fn an_agent_orders_siblings_with_after(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let handbook = a_page(&app, &token, json!({ "home": "wiki", "title": "Handbook" })).await;
+    let x = a_page(&app, &token, json!({ "parent": handbook, "title": "X" })).await;
+    let y = a_page(&app, &token, json!({ "parent": handbook, "title": "Y" })).await;
+    let z = a_page(&app, &token, json!({ "parent": handbook, "title": "Z" })).await;
+    let before = tool(&app, &token, "page_get", json!({ "page": handbook })).await;
+
+    tool(&app, &token, "page_move", json!({ "page": z, "after": "none" })).await;
+    let moved = tool(&app, &token, "page_move", json!({ "page": y, "after": z })).await;
+
+    let after = tool(&app, &token, "page_get", json!({ "page": handbook })).await;
+    assert_eq!(child_titles(&before), ["X", "Y", "Z"]);
+    assert_eq!(child_titles(&after), ["Z", "Y", "X"]);
+    assert_eq!(moved["structuredContent"]["page"]["parent_id"], handbook.as_str());
+    let found = tool(&app, &token, "page_search", json!({ "query": "" })).await;
+    let listed = found["structuredContent"]["pages"].as_array().expect("pages");
+    let child = listed
+        .iter()
+        .find(|page| page["page_id"] == x.as_str())
+        .expect("a result");
+    assert_eq!(child["parent_id"], handbook.as_str());
+}
+
+// N-AC-8, N-AC-12
+// GIVEN a page "Ours" and a page "Mine" in "acme", and a write key of "other"
+// WHEN that key calls page_create {parent: Ours}, and page_move {page: Theirs, parent: Ours} and {page: Theirs, after: Ours} on its own page
+// THEN each is an error with the API message, and nothing is written in "acme"
+#[laravel::test]
+async fn a_parent_or_neighbor_from_another_workspace_is_refused(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let acme_token = an_api_key(&app, &owner, "write").await;
+    let ours = a_page(&app, &acme_token, json!({ "home": "wiki", "title": "Ours" })).await;
+    let other_token = a_stranger_key(&app).await;
+    let theirs = a_page(&app, &other_token, json!({ "home": "wiki", "title": "Theirs" })).await;
+
+    let created = tool(
+        &app,
+        &other_token,
+        "page_create",
+        json!({ "parent": ours, "title": "Intruder" }),
+    )
+    .await;
+    let parented = tool(
+        &app,
+        &other_token,
+        "page_move",
+        json!({ "page": theirs, "parent": ours }),
+    )
+    .await;
+    let ordered = tool(
+        &app,
+        &other_token,
+        "page_move",
+        json!({ "page": theirs, "after": ours }),
+    )
+    .await;
+
+    assert_eq!(failure_text(&created), "parent_id: Pick a page in this workspace.");
+    assert_eq!(failure_text(&parented), "parent_id: Pick a page in this workspace.");
+    assert_eq!(failure_text(&ordered), "after_page_id: Pick a page beside this one.");
+    let kept = tool(&app, &acme_token, "page_get", json!({ "page": ours })).await;
+    assert_eq!(child_titles(&kept), Vec::<&str>::new());
+    app.assert_database_count("pages", 2).await;
+}
+
+// N-AC-8
+// GIVEN a page "Handbook" in project MOB
+// WHEN I call page_create with parent Handbook and home "wiki", page_create with neither home nor parent, and page_move with nothing to change
+// THEN each is an error and no page is written
+#[laravel::test]
+async fn a_new_page_needs_a_home_or_a_parent_in_that_home(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "MOB").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let handbook = a_page(&app, &token, json!({ "home": "MOB", "title": "Handbook" })).await;
+
+    let mismatched = tool(
+        &app,
+        &token,
+        "page_create",
+        json!({ "home": "wiki", "parent": handbook, "title": "Stray" }),
+    )
+    .await;
+    let homeless = tool(&app, &token, "page_create", json!({ "title": "Stray" })).await;
+    let idle = tool(&app, &token, "page_move", json!({ "page": handbook })).await;
+
+    assert_eq!(
+        failure_text(&mismatched),
+        "parent_id: A subpage stays in its parent's home."
+    );
+    assert_eq!(failure_text(&homeless), "Give a home or a parent.");
+    assert_eq!(failure_text(&idle), "Give a home, a parent or after.");
+    app.assert_database_count("pages", 1).await;
+}

@@ -30,7 +30,7 @@ const COMBINING_KEYCAP: char = '\u{20E3}';
 pub struct PageSummary {
     pub page_id: Uuid,
     project_id: Option<Uuid>,
-    parent_id: Option<Uuid>,
+    pub parent_id: Option<Uuid>,
     sort_order: f64,
     pub home: String,
     pub title: String,
@@ -272,15 +272,6 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
     )
     .select_as::<PageCrumb>()
     .await?;
-    let limit = PAGES_PER_LIST;
-    let children = db::query!(
-        "SELECT id AS page_id, title, icon FROM pages \
-         WHERE workspace_id = {workspace_id} AND parent_id = {page_id} AND deleted_at IS NULL \
-         ORDER BY sort_order, created_at, id \
-         LIMIT {limit}"
-    )
-    .select_as::<PageCrumb>()
-    .await?;
     let is_known = known_version == Some(page.version);
 
     Ok(PageDetail {
@@ -289,8 +280,21 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
         discardable: page.discardable,
         epics,
         ancestors,
-        children,
+        children: page_children(workspace_id, page_id).await?,
     })
+}
+
+pub async fn page_children(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<Vec<PageCrumb>> {
+    let limit = PAGES_PER_LIST;
+
+    db::query!(
+        "SELECT id AS page_id, title, icon FROM pages \
+         WHERE workspace_id = {workspace_id} AND parent_id = {page_id} AND deleted_at IS NULL \
+         ORDER BY sort_order, created_at, id \
+         LIMIT {limit}"
+    )
+    .select_as::<PageCrumb>()
+    .await
 }
 
 async fn live_parent(workspace_id: Uuid, parent_id: Uuid) -> laravel::Result<Page> {

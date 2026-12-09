@@ -7,11 +7,11 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    Caller, Denrei, ToolError, ToolResult, clearable, not_found, parse_id, present, project_named, reply,
-    resolve_titles,
+    Caller, Denrei, ToolError, ToolResult, clearable, invalid, not_found, parse_id, parse_optional_id, present,
+    project_named, reply, resolve_titles,
 };
 use crate::actions::pages::{
-    NewPage, PageChange, PageWrite, create_page, find_page, page_summary, search_pages, update_page,
+    NewPage, PageChange, PageWrite, create_page, find_page, page_children, page_summary, search_pages, update_page,
 };
 use crate::models::Page;
 
@@ -30,8 +30,36 @@ async fn page_in_workspace(caller: &Caller, page: &str) -> Result<Page, ToolErro
     find_page(caller.workspace_id, page_id).await?.ok_or_else(not_found)
 }
 
+async fn new_page_project_id(
+    caller: &Caller,
+    home: Option<&str>,
+    parent_id: Option<Uuid>,
+) -> Result<Option<Uuid>, ToolError> {
+    let Some(home) = home else {
+        return match parent_id {
+            Some(_) => Ok(None),
+            None => Err(invalid("Give a home or a parent.")),
+        };
+    };
+    if let (WIKI, Some(parent_id)) = (home, parent_id)
+        && find_page(caller.workspace_id, parent_id)
+            .await?
+            .is_some_and(|parent| parent.project_id.is_some())
+    {
+        return Err(invalid("parent_id: A subpage stays in its parent's home."));
+    }
+
+    home_project_id(caller, home).await
+}
+
 async fn page_reply(caller: &Caller, page: &Page) -> ToolResult {
-    reply(json!({ "page": page_summary(caller.workspace_id, page).await?, "body": page.body }))
+    let children = page_children(caller.workspace_id, page.id).await?;
+
+    reply(json!({
+        "page": page_summary(caller.workspace_id, page).await?,
+        "body": page.body,
+        "children": children,
+    }))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -50,8 +78,10 @@ struct PageIdParams {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct PageCreateParams {
-    /// A project key or `wiki`.
-    home: String,
+    /// A project key or `wiki`; omit it when `parent` is given.
+    home: Option<String>,
+    /// The page id of the parent; the page goes last under it, in its home.
+    parent: Option<String>,
     title: String,
     /// Markdown.
     body: Option<String>,
@@ -76,8 +106,12 @@ struct PageUpdateParams {
 struct PageMoveParams {
     /// The page id: the last 36 characters of a page URL.
     page: String,
-    /// A project key or `wiki`.
-    home: String,
+    /// A project key or `wiki`. Without `parent`, the page becomes top-level there.
+    home: Option<String>,
+    /// The page id of the new parent in the target home, or `none` for the top level.
+    parent: Option<String>,
+    /// The page id of the sibling to go after, or `none` to go first. Omit it to go last after a move.
+    after: Option<String>,
 }
 
 #[tool_router(router = page_router, vis = "pub(super)")]
@@ -94,24 +128,36 @@ impl Denrei {
         let pages: Vec<_> = search_pages(caller.workspace_id, &params.query, home)
             .await?
             .into_iter()
-            .map(|page| json!({ "page_id": page.page_id, "title": page.title, "home": page.home, "version": page.version }))
+            .map(|page| {
+                json!({
+                    "page_id": page.page_id,
+                    "parent_id": page.parent_id,
+                    "title": page.title,
+                    "home": page.home,
+                    "version": page.version,
+                })
+            })
             .collect();
 
         reply(json!({ "pages": pages }))
     }
 
-    #[tool(description = "One page with its markdown body.", annotations(read_only_hint = true))]
+    #[tool(
+        description = "One page with its markdown body, its parent_id and its subpages in order.",
+        annotations(read_only_hint = true)
+    )]
     async fn page_get(&self, Parameters(params): Parameters<PageIdParams>, caller: Caller) -> ToolResult {
         let page = page_in_workspace(&caller, &params.page).await?;
 
         page_reply(&caller, &page).await
     }
 
-    #[tool(description = "Create a page in a project or the wiki.")]
+    #[tool(description = "Create a page in a project or the wiki, or under a parent page.")]
     async fn page_create(&self, Parameters(params): Parameters<PageCreateParams>, caller: Caller) -> ToolResult {
+        let parent_id = parse_optional_id("parent", params.parent.as_deref())?;
         let input = NewPage {
-            project_id: home_project_id(&caller, &params.home).await?,
-            parent_id: None,
+            project_id: new_page_project_id(&caller, params.home.as_deref(), parent_id).await?,
+            parent_id,
             title: Some(params.title),
             body: resolve_titles(&caller, "body", params.body).await?,
             icon: params.icon,
@@ -147,17 +193,24 @@ impl Denrei {
         }
     }
 
-    #[tool(description = "Move a page to a project or the wiki.")]
+    #[tool(description = "Move a page to a project or the wiki, under a parent page, or after a sibling.")]
     async fn page_move(&self, Parameters(params): Parameters<PageMoveParams>, caller: Caller) -> ToolResult {
         let page_id = parse_id("page", &params.page)?;
+        if params.home.is_none() && params.parent.is_none() && params.after.is_none() {
+            return Err(invalid("Give a home, a parent or after."));
+        }
+        let project_id = match params.home.as_deref() {
+            Some(home) => Sometimes::Present(home_project_id(&caller, home).await?),
+            None => Sometimes::Missing,
+        };
         let change = PageChange {
             title: Sometimes::Missing,
             icon: Sometimes::Missing,
             body: Sometimes::Missing,
             base_version: None,
-            project_id: Sometimes::Present(home_project_id(&caller, &params.home).await?),
-            parent_id: Sometimes::Missing,
-            after_page_id: Sometimes::Missing,
+            project_id,
+            parent_id: present(clearable(params.parent.as_deref(), |id| parse_id("parent", id))?),
+            after_page_id: present(clearable(params.after.as_deref(), |id| parse_id("after", id))?),
         };
 
         match update_page(caller.workspace_id, caller.user_id, page_id, change).await? {

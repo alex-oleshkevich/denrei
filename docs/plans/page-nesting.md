@@ -153,7 +153,7 @@ The prototype model (measured in `proto:mock/pages.ts`):
 ## 5. Schema and migration: APPROVED 2026-12-09
 
 ```text
-migration 0001_01_01_000029_nest_pages.rs                  (alter pages; data step; drop the index page)
+migration 0001_01_01_000030_nest_pages.rs                  (alter pages; data step; drop the index page)
 
 pages (alter)
   parent_id  uuid null                          -- null = top level of its home
@@ -269,8 +269,10 @@ pub struct PageChange {                  // + two fields
 | `DELETE pages/{id}` (trash) | Trashes the live subtree with one `deleted_at`. Records an Update change per page. |
 | `POST pages/{id}/restore` | Restores the page, its subtree with the same `deleted_at`, and each trashed ancestor. Records an Update change per page. |
 | `DELETE pages/{id}/forever` | Collects the subtree ids, deletes the page (the cascade deletes the rest), and records a Delete change per id. |
-| MCP `page_create` | Optional `parent` (page id). The home comes from it when given. |
-| MCP `page_move` | `home` becomes optional, and an optional `parent` is added (page id, or `"none"` for the top level). The same messages apply. |
+| MCP `page_create` | Optional `parent` (page id), and `home` becomes optional. The home comes from the parent when given, and a `home` sent with it must be that home. |
+| MCP `page_move` | `home` becomes optional, and an optional `parent` is added (page id, or `"none"` for the top level). An optional `after` is added (sibling page id, or `"none"` to go first); omitted, a moved page goes last, as the API does. A call with none of the three is refused. The same messages apply. |
+| MCP `page_get` | The reply adds `children` (live subpages in order, `page_id`, `title`, `icon`). `parent_id` is in `page`. |
+| MCP `page_search` | Each result adds `parent_id`. |
 
 ## 8. UI
 
@@ -428,6 +430,11 @@ N-AC-11 Read API: GIVEN A › B › C and B's trashed subpage D WHEN GET pages/C
         WHEN GET pages/B THEN children are [C] in sort_order, without D; WHEN GET pages?trashed=true THEN D shows,
         and a trashed subtree shows only its top page.
         Verify by: tests/pages_api.rs.
+N-AC-12 As an agent, I want to read the tree back and order siblings over MCP.
+        GIVEN page P with subpages X, Y and Z WHEN page_get {P} THEN children are X, Y, Z in order; WHEN
+        page_move {Z, after: "none"} and {Y, after: Z} THEN page_get {P} lists Z, Y, X; page_search results carry
+        parent_id; a parent or after page of another workspace is an error with the API message.
+        Verify by: MCP tool tests.
 ```
 
 ## 11. Struck
@@ -478,7 +485,7 @@ and N.4: N.2 removes `GET pages/index`, which the UI calls until N.4.
   - Source: sections 2 and 6.
   - Depends on: OQ-1 approved.
 - **N.2 Migration and read API.**
-  - `database/migrations/0001_01_01_000029_nest_pages.rs` per section 5, and `src/models/page.rs`.
+  - `database/migrations/0001_01_01_000030_nest_pages.rs` per section 5, and `src/models/page.rs`.
   - `src/actions/pages.rs`: `PageSummary`, `PageCrumb`, `PageDetail` `ancestors`/`children`, the trashed-list
     filter, every `SELECT` without `is_index`, and `index_page`/`find_index_page` and the index refusals deleted.
   - `src/http/handlers/pages.rs` (`home` and `HomeVersion` deleted) and `src/routes/web.rs:59`.
@@ -502,9 +509,10 @@ and N.4: N.2 removes `GET pages/index`, which the UI calls until N.4.
   - Source: sections 4, 5 (cascade) and 7, flows 5-6.
   - Depends on: N.3a (same file).
 - **N.3c MCP.**
-  - `src/http/mcp/pages.rs`: `parent` on `page_create` and `page_move`, `home` optional on `page_move`.
+  - `src/http/mcp/pages.rs`: `parent` on `page_create` and `page_move`, `home` optional on both, `after` on
+    `page_move`, `children` on the page reply (`page_get`) and `parent_id` on each `page_search` result.
   - Tests: the MCP tool tests.
-  - ACs: N-AC-8.
+  - ACs: N-AC-8, N-AC-12.
   - Source: section 7.
   - Depends on: N.3a.
 - **N.4 Index page removal in the UI, and the new landing.**
@@ -580,4 +588,11 @@ and N.4: N.2 removes `GET pages/index`, which the UI calls until N.4.
 - `keep_parent` is the only writer of `discardable = false` for a parent, called from create and update.
 - Every file named in sections 7 and 8 is in a task. Every task names its ACs, and every AC has a task: N-AC-1 N.2
   and N.3a; N-AC-2 N.3a and N.6; N-AC-3 N.5; N-AC-4 N.3a and N.5; N-AC-5 N.3a and N.6; N-AC-6 N.3b; N-AC-7 N.2, N.4
-  and N.7; N-AC-8 N.3c; N-AC-9 N.3a; N-AC-10 N.5 and N.6; N-AC-11 N.2.
+  and N.7; N-AC-8 and N-AC-12 N.3c; N-AC-9 N.3a; N-AC-10 N.5 and N.6; N-AC-11 N.2.
+
+## 16. Corrections
+
+- 2026-12-09: the migration is numbered 000030, because 000029 is `add_epic_activity_and_comments`.
+- 2026-12-09: N.3c also lets an agent read the tree and order siblings: `children` on the page reply, `parent_id` on
+  search results, and `after` on `page_move` (N-AC-12). `after` takes a page id, or `"none"` to go first, as `parent`
+  takes `"none"`; omitted, a moved page goes last, so a plain home move keeps its section 4 behavior.
