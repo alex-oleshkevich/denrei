@@ -44,7 +44,7 @@ async function untilGone(selector: string): Promise<void> {
 
 export async function closeWithEscape(selector: string): Promise<void> {
     if (!document.querySelector(selector)) return
-    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    document.querySelector(selector)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     await untilGone(selector)
 }
 
