@@ -1,24 +1,26 @@
-import type { ReferenceSource } from "@denrei/editor"
+import type { Reference, ReferenceSource } from "@denrei/editor"
 import { Breadcrumb, ViewHeader } from "@denrei/kit/components/app/chrome"
-import { SplitView } from "@denrei/kit/components/app/responsive"
+import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router"
-import { Trash2 } from "lucide-react"
+import { Link, linkOptions, useLocation, useNavigate, useRouter } from "@tanstack/react-router"
+import { Plus, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import { useWorkspacePeople } from "@/features/issues"
+import { ProjectHeader } from "@/features/projects"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { pageIdFromRef, pageLink } from "@/lib/page-path"
 import { useFileTransfer } from "@/lib/uploads"
-import { HomeHeader } from "./HomeHeader"
 import { MoveToPicker } from "./MoveToPicker"
 import { PageAside } from "./PageAside"
 import { PageDocument } from "./PageDocument"
 import { PageMenu } from "./PageMenu"
+import { PageReferenceChip } from "./PageReferenceChip"
 import { PagesLoading, PagesNotFound } from "./PageStates"
 import {
     type PageChange,
@@ -36,7 +38,6 @@ import { useNewPage } from "./use-new-page"
 const NEW_PAGE_TITLE = "Untitled"
 const WIKI_HOME = "wiki"
 const NO_REFERENCES: readonly ReferenceSource[] = []
-const renderReference = () => undefined
 
 const failureTitle = (failure: unknown, fallback: string) => (failure instanceof Error ? failure.message : fallback)
 const reportFailure = (fallback: string) => (failure: unknown) =>
@@ -44,6 +45,12 @@ const reportFailure = (fallback: string) => (failure: unknown) =>
 
 const isBlank = (page: PageDetailData) =>
     page.discardable && page.title === NEW_PAGE_TITLE && page.body === "" && page.icon === null
+
+const renameTitle = () => {
+    const title = document.querySelector<HTMLTextAreaElement>("[data-page-title]")
+    title?.focus()
+    title?.select()
+}
 
 export type PageScreenProps = { workspace: string; pageRef: string }
 
@@ -113,8 +120,18 @@ function PageView({ workspace, page }: PageViewProps) {
     latest.current = page
     const discardTimer = useRef<number>(undefined)
 
+    const renderReference = useCallback(
+        ({ kind, id }: Reference) =>
+            kind === "page" ? <PageReferenceChip workspace={workspace} page_id={id} linked /> : undefined,
+        [workspace],
+    )
+
     const link = pageLink(workspace, page)
     const homeLink = pageLink(workspace, { ...page, is_index: true })
+    const allPagesLink =
+        page.home === WIKI_HOME
+            ? linkOptions({ to: "/$workspace/wiki/all", params: { workspace } })
+            : linkOptions({ to: "/$workspace/projects/$key/pages/all", params: { workspace, key: page.home } })
     const href = router.buildLocation(link).pathname
     const isTrashed = page.deleted_at !== null
     const page_id = page.page_id
@@ -174,14 +191,28 @@ function PageView({ workspace, page }: PageViewProps) {
 
     const homeLabel = homes.find((home) => home.project_id === page.project_id)?.label ?? page.home
     const url = new URL(router.buildLocation(link).href, location.origin).href
+    usePageCommandContext({
+        pages: { create: newPage },
+        page: { rename: renameTitle, copyLink: () => void copyToClipboard(url, "link") },
+    })
     const author = useMemo(() => people.find((person) => person.id === page.author_id), [people, page.author_id])
 
     const header = page.is_index ? (
-        <HomeHeader
-            home={homeLabel}
+        <ProjectHeader
             workspace={workspace}
             projectKey={page.home === WIKI_HOME ? undefined : page.home}
-            onNewPage={newPage}
+            crumbs={[{ label: "Pages" }]}
+            actions={
+                <>
+                    <Button variant="ghost" render={<Link {...allPagesLink} />}>
+                        All pages
+                    </Button>
+                    <Button variant="ghost" onClick={newPage}>
+                        <Plus />
+                        <CollapsibleLabel>New page</CollapsibleLabel>
+                    </Button>
+                </>
+            }
         />
     ) : (
         <ViewHeader
@@ -199,11 +230,7 @@ function PageView({ workspace, page }: PageViewProps) {
                         <PageMenu
                             url={url}
                             isIndex={false}
-                            onRename={() => {
-                                const title = document.querySelector<HTMLTextAreaElement>("[data-page-title]")
-                                title?.focus()
-                                title?.select()
-                            }}
+                            onRename={renameTitle}
                             onMoveTo={() => setMoving(true)}
                             onTrash={trash}
                         />

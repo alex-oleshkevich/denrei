@@ -18,7 +18,7 @@ const INDEX_PLACEHOLDER = "Link pages here with [[ …"
 export type PageDocumentProps = {
     page: PageDetailData
     references: readonly ReferenceSource[]
-    renderReference: RenderReference
+    renderReference?: RenderReference
     upload: UploadFile
     resolveFile: ResolveFile
     conflict?: PageConflict
@@ -50,7 +50,7 @@ export const PageDocument = memo(function PageDocument({
     }
 
     return (
-        <article className="mx-auto flex w-full max-w-3xl flex-col @2xl/main:px-10 px-4 pt-8 pb-12">
+        <article className="mx-auto flex min-h-full w-full max-w-3xl flex-col @2xl/main:px-10 px-4 pt-8 pb-12">
             {conflict && (
                 <div
                     role="alert"
@@ -97,7 +97,7 @@ export const PageDocument = memo(function PageDocument({
                 }}
                 className="field-sizing-content mt-2 resize-none bg-transparent font-semibold text-fg-primary text-title outline-none placeholder:text-fg-quaternary"
             />
-            <div className="mt-3">
+            <div className="mt-3 flex flex-1 flex-col">
                 <DocumentEditor
                     key={page.page_id}
                     value={page.body}

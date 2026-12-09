@@ -1,3 +1,6 @@
+export { FavoritePages } from "./FavoritePages"
 export { HomePages } from "./HomePages"
+export { PageReferenceChip } from "./PageReferenceChip"
 export { HomeIndex, PageScreen } from "./PageScreen"
+export { useFavoritePages } from "./pages-data"
 export { type PagesSearch, parsePagesSearch } from "./pages-search"

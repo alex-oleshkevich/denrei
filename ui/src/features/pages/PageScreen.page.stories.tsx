@@ -1,6 +1,6 @@
 import type { RouterHistory } from "@tanstack/react-router"
 import { HttpResponse, http } from "msw"
-import { expect, fn, waitFor } from "storybook/test"
+import { expect, fn, waitFor, within } from "storybook/test"
 import { Route } from "@/routes/$workspace/pages.$page_ref"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
@@ -14,6 +14,7 @@ const trashed = samplePageDetail({ deleted_at: "2026-12-05T09:00:00Z" })
 const ERROR_WAIT_MS = 15000
 const onPatch = fn()
 const onDiscard = fn()
+const onCreate = fn()
 const onNavigateCheck = fn()
 const history: { current?: RouterHistory } = {}
 
@@ -55,6 +56,43 @@ export const NotFoundWithoutRequest = meta.story({
         await settled(context)
         await expect((await context.canvas.findAllByText("Page not found"))[0]).toBeVisible()
         await expect(onNavigateCheck).not.toHaveBeenCalled()
+    },
+})
+
+const LINKED_ID = "01900000-0000-7000-8000-000000000099"
+const linked = samplePageDetail({ page_id: LINKED_ID, title: "Runbook", body: "" })
+const linksToRunbook = samplePageDetail({ body: `see [[page:${LINKED_ID}]] here` })
+
+export const LinkedPageChip = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            http.get("/api/workspaces/acme/pages/:pageId", ({ params }) =>
+                HttpResponse.json(params.pageId === LINKED_ID ? linked : linksToRunbook),
+            ),
+        ),
+    play: async (context) => {
+        await settled(context)
+        const chip = await context.canvas.findByRole("link", { name: "Runbook" })
+        await expect(chip).toHaveAttribute("href", `/acme/pages/runbook-${LINKED_ID}`)
+    },
+})
+
+export const MissingLinkedPageChip = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            http.get("/api/workspaces/acme/pages/:pageId", ({ params }) =>
+                params.pageId === LINKED_ID
+                    ? HttpResponse.json({ message: "Not found" }, { status: 404 })
+                    : HttpResponse.json(linksToRunbook),
+            ),
+        ),
+    play: async (context) => {
+        await settled(context)
+        await expect(
+            await context.canvas.findByText("Unknown page", undefined, { timeout: ERROR_WAIT_MS }),
+        ).toBeVisible()
     },
 })
 
@@ -149,12 +187,59 @@ export const BlankPageIsDiscardedOnLeave = meta.story({
         await settled(context)
         await expect(await context.canvas.findByRole("textbox", { name: "Page title" })).toHaveValue("Untitled")
         await expect(onDiscard).not.toHaveBeenCalled()
-        console.log(
-            "DBG",
-            context.canvas.getAllByRole("link", { name: "Wiki" }).map((l) => l.outerHTML.slice(0, 200)),
-        )
-        await context.userEvent.click(context.canvas.getByRole("link", { name: "Wiki" }))
+        const breadcrumb = within(context.canvas.getByRole("navigation", { name: "Breadcrumb" }))
+        await context.userEvent.click(breadcrumb.getByRole("link", { name: "Wiki" }))
         await waitFor(() => expect(history.current?.location.href).toBe("/acme/wiki"))
         await waitFor(() => expect(onDiscard).toHaveBeenCalledTimes(1), { timeout: 5000 })
+    },
+})
+
+export const F2FocusesTheTitle = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    play: async (context) => {
+        await settled(context)
+        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
+        await context.userEvent.keyboard("{F2}")
+        await waitFor(() => expect(title).toHaveFocus())
+        await expect((title as HTMLTextAreaElement).selectionEnd - (title as HTMLTextAreaElement).selectionStart).toBe(
+            "Release checklist".length,
+        )
+    },
+})
+
+export const NCreatesAPage = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        onCreate.mockClear()
+        msw.use(
+            getPage(),
+            http.post("/api/workspaces/acme/pages", () => {
+                onCreate()
+                return HttpResponse.json(blank)
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+        await context.userEvent.keyboard("n")
+        await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1))
+    },
+})
+
+export const CopyLinkFromTheCommandMenu = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    play: async (context) => {
+        const writeText = fn(() => Promise.resolve())
+        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await within(document.body).findByText("Copy page link"))
+        await waitFor(() =>
+            expect(writeText).toHaveBeenCalledWith(`${location.origin}/acme/pages/release-checklist-${page.page_id}`),
+        )
     },
 })

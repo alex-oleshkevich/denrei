@@ -219,6 +219,38 @@ export const RichDescription = meta.story({
     },
 })
 
+const PAGE_ID = "01900000-0000-7000-8000-000000000099"
+
+export const PageLinkInDescription = meta.story({
+    render: issueAt("issue-page-link", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/projects/:projectId/issues", () =>
+                HttpResponse.json([
+                    { ...issue, description: `see [[page:${PAGE_ID}]] here` },
+                    ...sampleIssues.slice(1),
+                ]),
+            ),
+            http.get("/api/workspaces/:slug/pages/:pageId", () =>
+                HttpResponse.json({
+                    page_id: PAGE_ID,
+                    title: "Runbook",
+                    body: "",
+                    home: "wiki",
+                    is_index: false,
+                    deleted_at: null,
+                }),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const description = await context.canvas.findByRole("textbox", { name: "Description" })
+        await expect(await within(description).findByText("Runbook")).toBeVisible()
+        await expect(description).not.toHaveTextContent("Unknown")
+    },
+})
+
 const formerMember = {
     user_id: "01900000-0000-7000-8000-0000000000a4",
     name: "Ada Lovelace",

@@ -1,7 +1,6 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
-import { List } from "@denrei/kit/components/app/list"
-import { SearchField } from "@denrei/kit/components/app/search-field"
+import { List, ListHeader } from "@denrei/kit/components/app/list"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
@@ -9,10 +8,8 @@ import { useVirtualizer } from "@tanstack/react-virtual"
 import { FileText, Trash2, TriangleAlert } from "lucide-react"
 import { type CSSProperties, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { pageLink } from "@/lib/page-path"
-import { PageFilters } from "./PageFilters"
-import { PageRow, TrashedPageRow } from "./PageRow"
+import { PAGE_UPDATED_COLUMN, PageRow, TrashedPageRow } from "./PageRow"
 import type { PageSummaryData } from "./pages-data"
-import type { PagesSearch } from "./pages-search"
 
 const ROW_ESTIMATE_PX = 40
 const OVERSCAN_ROWS = 12
@@ -41,8 +38,9 @@ export type PageListProps = {
     isLoading: boolean
     error?: Error
     onRetry: () => void
-    search: PagesSearch
-    onSearchChange: (next: PagesSearch) => void
+    query: string
+    isTrash: boolean
+    onClearFilters: () => void
     workspace: string
     onRestore: (page_id: string) => void
     onDeleteForever: (page_id: string) => void
@@ -53,16 +51,15 @@ export function PageList({
     isLoading,
     error,
     onRetry,
-    search,
-    onSearchChange,
+    query,
+    isTrash,
+    onClearFilters,
     workspace,
     onRestore,
     onDeleteForever,
 }: PageListProps) {
-    const [query, setQuery] = useState("")
     const [deleting, setDeleting] = useState<PageSummaryData>()
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
-    const isTrash = search.trashed === true
 
     const shown = useMemo(
         () => (deferredQuery ? pages.filter((page) => page.title.toLowerCase().includes(deferredQuery)) : pages),
@@ -89,28 +86,14 @@ export function PageList({
         overscan: OVERSCAN_ROWS,
     })
 
-    const clearFilters = () => {
-        setQuery("")
-        onSearchChange({})
-    }
     const clearAction = (
-        <Button variant="outline" onClick={clearFilters}>
+        <Button variant="outline" onClick={onClearFilters}>
             Clear filters
         </Button>
     )
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="flex items-center gap-2 px-4">
-                <SearchField
-                    label="Search pages"
-                    placeholder="Search pages"
-                    value={query}
-                    onValueChange={setQuery}
-                    className="max-w-xs"
-                />
-                <PageFilters search={search} onSearchChange={onSearchChange} />
-            </div>
+        <div className="flex min-h-0 flex-1 flex-col">
             {error ? (
                 <div role="alert" className="flex flex-1">
                     <EmptyState
@@ -149,31 +132,43 @@ export function PageList({
                     action={clearAction}
                 />
             ) : (
-                <List
-                    ref={listRef}
-                    aria-label={isTrash ? "Trashed pages" : "Pages"}
-                    className="relative"
-                    style={{ height: virtualizer.getTotalSize() }}
-                >
-                    {virtualizer.getVirtualItems().map((virtualItem) => {
-                        const page = shown[virtualItem.index]
-                        if (!page) return null
-                        return (
-                            <div
-                                key={virtualItem.key}
-                                ref={virtualizer.measureElement}
-                                data-index={virtualItem.index}
-                                style={positionStyle(virtualItem.start - scrollMargin)}
-                            >
-                                {isTrash ? (
-                                    <TrashedPageRow page={page} onRestore={onRestore} onDeleteForever={setDeleting} />
-                                ) : (
-                                    <PageRow page={page} link={<Link {...pageLink(workspace, page)} />} />
-                                )}
-                            </div>
-                        )
-                    })}
-                </List>
+                <>
+                    {!isTrash && (
+                        <ListHeader className="sticky top-0 z-10 shrink-0 border-line-primary border-b bg-background">
+                            <span className="mr-auto pl-8">Name</span>
+                            <span className={PAGE_UPDATED_COLUMN}>Updated</span>
+                        </ListHeader>
+                    )}
+                    <List
+                        ref={listRef}
+                        aria-label={isTrash ? "Trashed pages" : "Pages"}
+                        className="relative"
+                        style={{ height: virtualizer.getTotalSize() }}
+                    >
+                        {virtualizer.getVirtualItems().map((virtualItem) => {
+                            const page = shown[virtualItem.index]
+                            if (!page) return null
+                            return (
+                                <div
+                                    key={virtualItem.key}
+                                    ref={virtualizer.measureElement}
+                                    data-index={virtualItem.index}
+                                    style={positionStyle(virtualItem.start - scrollMargin)}
+                                >
+                                    {isTrash ? (
+                                        <TrashedPageRow
+                                            page={page}
+                                            onRestore={onRestore}
+                                            onDeleteForever={setDeleting}
+                                        />
+                                    ) : (
+                                        <PageRow page={page} link={<Link {...pageLink(workspace, page)} />} />
+                                    )}
+                                </div>
+                            )
+                        })}
+                    </List>
+                </>
             )}
             <ConfirmDialog
                 open={deleting !== undefined}

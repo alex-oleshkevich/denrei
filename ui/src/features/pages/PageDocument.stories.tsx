@@ -29,7 +29,7 @@ const meta = preview.meta({
     parameters: { layout: "fullscreen" },
     decorators: [
         (Story) => (
-            <div className="@container/main">
+            <div className="@container/main h-svh overflow-auto">
                 <Story />
             </div>
         ),
@@ -37,6 +37,12 @@ const meta = preview.meta({
 })
 
 const body = (canvas: ReturnType<typeof within>) => canvas.findByRole("textbox", { name: "Page body" })
+
+const clickBelow = async (editor: HTMLElement, click: (element: Element) => Promise<void>) => {
+    const { left, bottom } = editor.getBoundingClientRect()
+    const target = document.elementFromPoint(left + 20, bottom + 40)
+    if (target) await click(target)
+}
 
 export const Default = meta.story({
     play: async ({ canvas }) => {
@@ -184,6 +190,36 @@ export const PerfTitleKeystroke = meta.story({
             },
         })
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const EmptyPageFocusesOnClickBelow = meta.story({
+    args: { page: samplePageDetail({ body: "" }) },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await body(canvas)
+        await expect(editor).not.toHaveFocus()
+        await clickBelow(editor, userEvent.click)
+        await waitFor(() => expect(editor).toHaveFocus())
+    },
+})
+
+export const ContentPageFocusesAtEndOnClickBelow = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        const editor = await body(canvas)
+        await clickBelow(editor, userEvent.click)
+        await waitFor(() => expect(editor).toHaveFocus())
+        const { anchorNode, anchorOffset } = window.getSelection() ?? {}
+        await expect(editor.lastElementChild?.contains(anchorNode ?? null)).toBe(true)
+        await expect(anchorOffset).toBe(anchorNode?.textContent?.length)
+    },
+})
+
+export const TrashedPageIgnoresClickBelow = meta.story({
+    args: { page: samplePageDetail({ body: "", deleted_at: "2026-12-05T09:00:00Z" }) },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await body(canvas)
+        await clickBelow(editor, userEvent.click)
+        await expect(editor).not.toHaveFocus()
     },
 })
 

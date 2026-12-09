@@ -10,5 +10,13 @@ function WikiAllRoute() {
     const { workspace } = Route.useParams()
     const search = Route.useSearch()
     const navigate = Route.useNavigate()
-    return <HomePages workspace={workspace} search={search} onSearchChange={(next) => navigate({ search: next })} />
+    const { user } = Route.useRouteContext()
+    return (
+        <HomePages
+            workspace={workspace}
+            viewerId={user.user_id}
+            search={search}
+            onSearchChange={(next) => navigate({ to: ".", search: next, replace: true })}
+        />
+    )
 }

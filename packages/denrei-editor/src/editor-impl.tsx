@@ -145,12 +145,18 @@ export default function EditorImpl({
     const showsHandle = handles && variant === "doc"
 
     return (
+        // biome-ignore lint/a11y/noStaticElementInteractions: the blank area below the text focuses the editor for pointer users; the editor itself is the keyboard target
         <div
             ref={wrapper}
             data-slot="rich-editor"
             data-variant={variant}
-            className={`group/editor relative min-w-0 ${showsHandle ? "pointer-coarse:pl-6" : ""}`}
+            className={`group/editor relative min-w-0 flex-1 ${showsHandle ? "pointer-coarse:pl-6" : ""}`}
             style={{ minHeight }}
+            onMouseDown={(event) => {
+                if (event.target !== event.currentTarget || !editor.isEditable) return
+                event.preventDefault()
+                editor.commands.focus("end")
+            }}
         >
             <ReferenceContext value={renderReference}>
                 <MediaContext value={resolveFile}>

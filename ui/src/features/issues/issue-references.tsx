@@ -3,6 +3,7 @@ import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Link } from "@tanstack/react-router"
 import { useMemo } from "react"
+import { PageReferenceChip } from "@/features/pages"
 import type { ProjectData } from "@/features/projects"
 import { issueKey } from "./issue-format"
 import { StatusIcon } from "./issue-icons"
@@ -86,6 +87,8 @@ export function useReferenceChips(
         const personById = new Map(people.map((person) => [person.id, person]))
 
         function chip({ kind, id }: Reference, isLinked: boolean) {
+            if (kind === "page") return <PageReferenceChip workspace={workspace} page_id={id} linked={isLinked} />
+
             const person = kind === "user" ? personById.get(id) : undefined
             if (person)
                 return <ReferenceChip label={person.name} person icon={<Person person={person} size={AVATAR_SIZE} />} />

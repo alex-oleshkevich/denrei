@@ -46,6 +46,23 @@ export const Applied = meta.story({
     },
 })
 
+export const CreatedByMe = meta.story({
+    args: { search: { author: "me" } },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
+        await expect(await screen.findByRole("button", { name: /^Created by:/ })).toHaveTextContent("Created by me")
+    },
+})
+
+export const ChooseCreatedByMe = meta.story({
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
+        await userEvent.click(await screen.findByRole("button", { name: /^Created by:/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "Created by me" }))
+        await expect(args.onSearchChange).toHaveBeenCalledWith({ author: "me" })
+    },
+})
+
 export const Toggled = meta.story({
     play: async ({ canvas, userEvent, args }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))

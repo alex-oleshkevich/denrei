@@ -4,6 +4,7 @@ import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
 import { openOverlay, usePageCommandContext } from "@/commands"
 import { CreateIssueHost } from "@/features/issues"
+import { FavoritePages, useFavoritePages } from "@/features/pages"
 import { CreateProjectDialog, ProjectNavLink, SidebarProjects, useWorkspaceProjects } from "@/features/projects"
 import { AppShell } from "@/layouts/AppShell"
 import { SettingsNav } from "@/layouts/SettingsLayout"
@@ -24,6 +25,7 @@ function WorkspaceShell() {
     const router = useRouter()
     const signOut = useSignOut()
     const { projects, createProject } = useWorkspaceProjects(workspace.slug)
+    const favoritePages = useFavoritePages(workspace.slug)
     const [isCreatingProject, setIsCreatingProject] = useState(false)
     const [revealedProjectId, setRevealedProjectId] = useState<string>()
     const isSettings = useMatch({ from: "/$workspace/settings", shouldThrow: false }) !== undefined
@@ -67,6 +69,7 @@ function WorkspaceShell() {
                     />
                 ) : (
                     <WorkspaceNav workspace={workspace.slug}>
+                        <FavoritePages workspace={workspace.slug} pages={favoritePages} />
                         <SidebarProjects
                             workspace={workspace.slug}
                             projects={projects}

@@ -73,6 +73,18 @@ test("a token parses into a reference and serializes back", () => {
     expect(markdown.serialize(doc)).toBe(body)
 })
 
+test("a typed [[Title]] serializes with escaped brackets and the view shows it as text", () => {
+    const typed = {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "see [[zzA-1]] here" }] }],
+    }
+    const body = markdown.serialize(typed)
+
+    expect(body).toBe(String.raw`see \[\[zzA-1\]\] here`)
+    expect(markdown.serialize(markdown.parse(body))).toBe(body)
+    expect(renderToStaticMarkup(createElement(RichTextView, { markdown: body }))).toContain("<p>see [[zzA-1]] here</p>")
+})
+
 test("a code fence keeps its language through a round trip", () => {
     const body = "```rust\nfn main() {}\n```"
     expect(markdown.serialize(markdown.parse(body))).toBe(body)
@@ -258,4 +270,12 @@ test.each([5_000, 20_000])("a paragraph of %i brackets is too nested and the vie
     expect(isTooNested(body)).toBe(true)
     expect(performance.now() - started).toBeLessThan(PARSE_BUDGET_MS)
     expect(html).toContain(`<p>${body}</p>`)
+})
+
+test("a reference the host cannot resolve renders a fallback label", () => {
+    const html = renderToStaticMarkup(
+        createElement(RichTextView, { markdown: "see [[page:abc]] here", renderReference: () => undefined }),
+    )
+
+    expect(html).toContain("abc")
 })

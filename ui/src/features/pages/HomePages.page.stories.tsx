@@ -1,3 +1,4 @@
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/test/perf"
 import type { RouterHistory } from "@tanstack/react-router"
 import { HttpResponse, http } from "msw"
 import { expect, fn, waitFor } from "storybook/test"
@@ -7,10 +8,11 @@ import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { HomePages } from "./HomePages"
-import { samplePageDetail, samplePages, sampleTrashedPages } from "./pages-sample"
+import { manyPages, samplePage, samplePageDetail, samplePages, sampleTrashedPages } from "./pages-sample"
 
 const ERROR_WAIT_MS = 15000
 const onRestore = fn()
+const OTHER_AUTHOR_ID = "01900000-0000-7000-8000-0000000000a9"
 const history: { current?: RouterHistory } = {}
 
 const listFor = (pages = samplePages, trashedPages = sampleTrashedPages) =>
@@ -35,6 +37,23 @@ export const Default = meta.story({
         await settled(context)
         await expect(await context.canvas.findByRole("link", { name: /Release checklist/ })).toBeVisible()
         await expect(context.canvas.getByRole("button", { name: "New page" })).toBeVisible()
+        await expect(context.canvas.getByRole("link", { name: "Pages" })).toHaveAttribute("href", "/acme/wiki")
+        await expect(context.canvas.getByText("Updated")).toBeVisible()
+        await expect(context.canvas.getByRole("tab", { name: "All", selected: true })).toBeVisible()
+    },
+})
+
+export const CreatedByMe = meta.story({
+    render: allAt(),
+    beforeEach: ({ msw }) =>
+        msw.use(listFor([...samplePages, samplePage(9, { title: "Not mine", author_id: OTHER_AUTHOR_ID })])),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByText("Not mine")).toBeVisible()
+        await context.userEvent.click(context.canvas.getByRole("tab", { name: "Created by me" }))
+        await waitFor(() => expect(context.canvas.queryByText("Not mine")).toBeNull())
+        await expect(context.canvas.getByRole("link", { name: /Release checklist/ })).toBeVisible()
+        await expect(history.current?.location.search).toContain("author=me")
     },
 })
 
@@ -74,6 +93,18 @@ export const NoMatchClearsFilters = meta.story({
         await expect(await context.canvas.findByText("No pages match")).toBeVisible()
         await context.userEvent.click(context.canvas.getByRole("button", { name: "Clear filters" }))
         await expect(await context.canvas.findByRole("link", { name: /Release checklist/ })).toBeVisible()
+    },
+})
+
+export const PerfSearchThousandPages = meta.story({
+    tags: ["perf", "!dev"],
+    render: allAt(),
+    beforeEach: ({ msw }) => msw.use(listFor(manyPages)),
+    play: async (context) => {
+        await settled(context)
+        const input = (await context.canvas.findByRole("textbox", { name: "Search pages" })) as HTMLInputElement
+        const p95 = await p95ToFrameReady({ run: () => typeInto(input, "a") })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
     },
 })
 

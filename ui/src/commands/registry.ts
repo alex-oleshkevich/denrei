@@ -1,16 +1,31 @@
 import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
-import { Copy, Keyboard, LogOut, type LucideIcon, Moon, Plus, Search, Settings, UserPlus, Users } from "lucide-react"
+import {
+    Copy,
+    Keyboard,
+    Link,
+    LogOut,
+    type LucideIcon,
+    Moon,
+    Pencil,
+    Plus,
+    Search,
+    Settings,
+    UserPlus,
+    Users,
+} from "lucide-react"
 import { openOverlay, toggleOverlay } from "./overlay-store"
 
 export type CommandSection = "Navigation" | "General" | "Members"
-export type CommandScope = "global" | "members" | "projects" | "issues" | "issue"
+export type CommandScope = "global" | "members" | "projects" | "issues" | "issue" | "pages" | "page"
 
 export type CommandContext = {
     members?: { invite(): void }
     projects?: { create(): void }
     issues?: { create(): void }
     issue?: { markDuplicate(): void }
+    pages?: { create(): void }
+    page?: { rename(): void; copyLink(): void }
 }
 
 export type CommandEnv = {
@@ -125,6 +140,32 @@ export const commands: readonly Command[] = [
         icon: Copy,
         scope: "issue",
         run: ({ issue }) => issue.markDuplicate(),
+    },
+    {
+        id: "new-page",
+        title: "New page",
+        section: "General",
+        icon: Plus,
+        hotkey: "N",
+        scope: "pages",
+        run: ({ pages }) => pages.create(),
+    },
+    {
+        id: "rename-page",
+        title: "Rename page",
+        section: "General",
+        icon: Pencil,
+        hotkey: "F2",
+        scope: "page",
+        run: ({ page }) => page.rename(),
+    },
+    {
+        id: "copy-page-link",
+        title: "Copy page link",
+        section: "General",
+        icon: Link,
+        scope: "page",
+        run: ({ page }) => page.copyLink(),
     },
     {
         id: "new-project",

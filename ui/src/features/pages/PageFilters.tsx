@@ -1,9 +1,9 @@
-import { Button } from "@denrei/kit/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@denrei/kit/components/ui/popover"
+import { OptionRow, OptionsPopover } from "@denrei/kit/components/app/options-popover"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { ListFilter } from "lucide-react"
 import { memo } from "react"
-import type { PagesSearch } from "./pages-search"
+import { PAGE_TAB_ITEMS, type PagesSearch } from "./pages-search"
 
 export type PageFiltersProps = {
     search: PagesSearch
@@ -12,27 +12,23 @@ export type PageFiltersProps = {
 
 export const PageFilters = memo(function PageFilters({ search, onSearchChange }: PageFiltersProps) {
     return (
-        <Popover>
-            <PopoverTrigger
-                render={
-                    <Button variant="ghost" size="icon" aria-label="Filters">
-                        <ListFilter />
-                    </Button>
-                }
-            />
-            <PopoverContent align="end" aria-label="Filters" className="w-[300px] gap-3 p-3">
-                <div className="flex h-prop items-center gap-2.5 text-fg-secondary text-ui">
-                    Trashed
-                    <span className="ml-auto flex items-center">
-                        <Switch
-                            size="sm"
-                            aria-label="Trashed"
-                            checked={search.trashed === true}
-                            onCheckedChange={(checked) => onSearchChange({ ...search, trashed: checked || undefined })}
-                        />
-                    </span>
-                </div>
-            </PopoverContent>
-        </Popover>
+        <OptionsPopover label="Filters" icon={<ListFilter />}>
+            <OptionRow label="Created by">
+                <OptionSelect
+                    label="Created by"
+                    value={search.author ?? "all"}
+                    options={PAGE_TAB_ITEMS}
+                    onChange={(value) => onSearchChange({ ...search, author: value === "me" ? "me" : undefined })}
+                />
+            </OptionRow>
+            <OptionRow label="Trashed">
+                <Switch
+                    size="sm"
+                    aria-label="Trashed"
+                    checked={search.trashed === true}
+                    onCheckedChange={(checked) => onSearchChange({ ...search, trashed: checked || undefined })}
+                />
+            </OptionRow>
+        </OptionsPopover>
     )
 })

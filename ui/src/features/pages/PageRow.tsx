@@ -1,11 +1,14 @@
 import { ListRow } from "@denrei/kit/components/app/list"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { Button } from "@denrei/kit/components/ui/button"
+import { cn } from "@denrei/kit/lib/utils"
 import { FileText } from "lucide-react"
 import { memo, type ReactElement } from "react"
 import { RowTitleLink } from "@/features/issues"
 import { ago, formatDate } from "@/lib/dates"
 import type { PageSummaryData } from "./pages-data"
+
+export const PAGE_UPDATED_COLUMN = "w-20 shrink-0 text-right"
 
 function PageIcon({ icon }: { icon: string | null }) {
     return (
@@ -25,7 +28,9 @@ export const PageRow = memo(function PageRow({ page, link }: PageRowProps) {
             <RowTitleLink link={link} className="flex-1 truncate text-fg-primary">
                 <span title={title}>{title}</span>
             </RowTitleLink>
-            <span className="tabular shrink-0 text-fg-tertiary text-meta">{ago(page.updated_at)}</span>
+            <span className={cn("tabular text-fg-tertiary text-meta", PAGE_UPDATED_COLUMN)}>
+                {ago(page.updated_at)}
+            </span>
         </ListRow>
     )
 })

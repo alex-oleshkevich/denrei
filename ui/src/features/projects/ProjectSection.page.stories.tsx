@@ -36,7 +36,7 @@ export const Default = meta.story({
     beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/pages/index", () => HttpResponse.json(overview))),
     play: async (context) => {
         await settled(context)
-        await expect(await context.canvas.findByText("Mobile app / Pages")).toBeVisible()
+        await expect(await context.canvas.findByRole("link", { name: "All pages" })).toBeVisible()
         await expect(await context.canvas.findByRole("textbox", { name: "Page title" })).toBeVisible()
         await expect(context.canvas.getByRole("button", { name: "Mobile app" })).toHaveAttribute(
             "aria-expanded",

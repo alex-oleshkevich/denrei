@@ -10,12 +10,14 @@ function ProjectPagesAllRoute() {
     const { workspace, key } = Route.useParams()
     const search = Route.useSearch()
     const navigate = Route.useNavigate()
+    const { user } = Route.useRouteContext()
     return (
         <HomePages
             workspace={workspace}
             projectKey={key}
+            viewerId={user.user_id}
             search={search}
-            onSearchChange={(next) => navigate({ search: next })}
+            onSearchChange={(next) => navigate({ to: ".", search: next, replace: true })}
         />
     )
 }

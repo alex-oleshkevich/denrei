@@ -39,5 +39,5 @@ export function ReferenceChip({ label, icon, person, missing, struck }: Referenc
 }
 
 export function referenceElement(reference: Reference, renderReference: RenderReference | undefined) {
-    return renderReference ? renderReference(reference) : <ReferenceChip label={reference.id} />
+    return renderReference?.(reference) ?? <ReferenceChip label={reference.id} />
 }
