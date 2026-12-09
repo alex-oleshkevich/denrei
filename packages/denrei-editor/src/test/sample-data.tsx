@@ -1,5 +1,5 @@
 import { Person } from "@denrei/kit/components/app/people"
-import { CircleDot } from "lucide-react"
+import { CircleDot, FileText } from "lucide-react"
 import { ReferenceChip } from "../ReferenceChip"
 import type { ReferenceSource, RenderReference } from "../types"
 
@@ -67,10 +67,36 @@ export const REFERENCES: readonly ReferenceSource[] = [
     },
 ]
 
+const PAGES = [
+    { id: "p1", title: "Run the release checklist" },
+    { id: "p2", title: "Runbook for payment incidents" },
+    { id: "p3", title: "Onboarding guide" },
+]
+
+const PAGE_SEARCH_DELAY_MS = 150
+
+export const PAGE_REFERENCE: ReferenceSource = {
+    trigger: "[[",
+    allowSpaces: true,
+    label: "Link a page",
+    empty: "No matching pages",
+    search: async (query) => {
+        await new Promise((resolve) => setTimeout(resolve, PAGE_SEARCH_DELAY_MS))
+        return PAGES.filter((page) => matches(page.title, query)).map((page) => ({
+            kind: "page",
+            id: page.id,
+            label: page.title,
+            icon: <FileText />,
+        }))
+    },
+}
+
 export function chipFor(label: (person: (typeof PEOPLE)[number]) => string): RenderReference {
     return ({ kind, id }) => {
         const person = kind === "user" ? PEOPLE.find((candidate) => candidate.id === id) : undefined
         const issue = kind === "issue" ? ISSUES.find((candidate) => candidate.id === id) : undefined
+        const page = kind === "page" ? PAGES.find((candidate) => candidate.id === id) : undefined
+        if (page) return <ReferenceChip label={page.title} icon={<FileText />} />
         if (person) return <ReferenceChip label={label(person)} person icon={avatar(person.name)} />
         if (issue) return <ReferenceChip label={issue.title} icon={<CircleDot />} />
         return <ReferenceChip label={id} missing />

@@ -14,7 +14,7 @@ type SuggestionConfig = {
     allowSpaces?: boolean
     label: string
     empty: string
-    items: (query: string) => SuggestionItem[]
+    items: (query: string) => SuggestionItem[] | Promise<SuggestionItem[]>
 }
 
 const pickerKeys = new WeakSet<PluginKey>()

@@ -8,15 +8,17 @@ export type ReferenceChipProps = {
     icon?: ReactNode
     person?: boolean
     missing?: boolean
+    struck?: boolean
 }
 
-export function ReferenceChip({ label, icon, person, missing }: ReferenceChipProps) {
+export function ReferenceChip({ label, icon, person, missing, struck }: ReferenceChipProps) {
     return (
         <span
             data-slot="reference-chip"
             className={cn(
                 "mx-px inline-flex max-w-[320px] items-baseline gap-1.5 rounded-md bg-band px-1.5 align-baseline text-fg-secondary text-ui [&_svg]:size-3.5 [&_svg]:shrink-0",
                 person && "text-primary",
+                struck && "text-fg-tertiary",
             )}
         >
             {missing ? (
@@ -28,7 +30,7 @@ export function ReferenceChip({ label, icon, person, missing }: ReferenceChipPro
                     </span>
                 )
             )}
-            <span className={cn("truncate", missing && "line-through")}>
+            <span className={cn("truncate", (missing || struck) && "line-through")}>
                 {person && "@"}
                 {label}
             </span>

@@ -8,7 +8,8 @@ export type ReferenceSource = {
     trigger: string
     label: string
     empty: string
-    search: (query: string) => readonly ReferenceItem[]
+    allowSpaces?: boolean
+    search: (query: string) => readonly ReferenceItem[] | Promise<readonly ReferenceItem[]>
     autolink?: { pattern: RegExp; accept: (text: string) => Reference | undefined }
 }
 

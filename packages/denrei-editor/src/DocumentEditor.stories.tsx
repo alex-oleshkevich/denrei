@@ -8,7 +8,7 @@ import preview from "../.storybook/preview"
 import BlockHandle from "./block-handle"
 import { DocumentEditor } from "./DocumentEditor"
 import { expectHostileBodiesOpenReadOnly } from "./test/hostile-bodies"
-import { chipFor, HOSTILE_BODIES, REFERENCES, renderByName } from "./test/sample-data"
+import { chipFor, HOSTILE_BODIES, PAGE_REFERENCE, REFERENCES, renderByName } from "./test/sample-data"
 import { IMAGE_ID, MEDIA_MARKDOWN, resolveSampleFile, uploadSampleFile } from "./test/sample-files"
 import type { ReferenceSource } from "./types"
 
@@ -315,6 +315,51 @@ export const ReferenceMention = meta.story({
 
         await userEvent.tab()
         await expect(args.onCommit).toHaveBeenCalledWith("[[user:u1]] hi")
+    },
+})
+
+export const PageLinkTrigger = meta.story({
+    name: "Page link trigger",
+    args: { value: "", references: [PAGE_REFERENCE], renderReference: renderByName },
+    play: async ({ args, canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const page = within(document.body)
+        await userEvent.type(editor, "[[[[run")
+        const menu = await page.findByRole("listbox", { name: "Link a page" })
+        await waitFor(() => expect(within(menu).getAllByRole("option")).toHaveLength(2))
+
+        await userEvent.type(editor, " the")
+        await waitFor(() => expect(within(menu).getAllByRole("option")).toHaveLength(1))
+        await expect(within(menu).getByRole("option")).toHaveTextContent("Run the release checklist")
+
+        await userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(canvas.getByText("Run the release checklist")).toBeVisible())
+        await waitFor(() => expect(page.queryByRole("listbox")).toBeNull())
+
+        await userEvent.tab()
+        await expect(args.onCommit).toHaveBeenCalledWith("[[page:p1]] ")
+    },
+})
+
+export const PageLinkTriggerDark = meta.story({
+    ...PageLinkTrigger.input,
+    name: "Page link trigger dark",
+    globals: { theme: "dark" },
+})
+
+export const PageLinkTriggerMobile = meta.story({
+    ...PageLinkTrigger.input,
+    name: "Page link trigger mobile",
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+export const PageLinkNoMatch = meta.story({
+    name: "Page link no match",
+    args: { value: "", references: [PAGE_REFERENCE], renderReference: renderByName },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.type(editor, "[[[[zzz")
+        await expect(await within(document.body).findByText("No matching pages")).toBeVisible()
     },
 })
 

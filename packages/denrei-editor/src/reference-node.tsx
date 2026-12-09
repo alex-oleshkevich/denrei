@@ -84,12 +84,13 @@ export function referenceNode(sources: RefObject<readonly ReferenceSource[]>) {
         renderMarkdown: (node) => `[[${node.attrs?.kind}:${node.attrs?.id}]]`,
 
         addProseMirrorPlugins() {
-            return sources.current.map(({ trigger, label, empty }) =>
+            return sources.current.map(({ trigger, allowSpaces, label, empty }) =>
                 suggestion(this.editor, `reference-${trigger}`, {
                     char: trigger,
+                    allowSpaces,
                     label,
                     empty,
-                    items: (query) => (source(trigger)?.search(query) ?? []).map(suggestionItem),
+                    items: async (query) => ((await source(trigger)?.search(query)) ?? []).map(suggestionItem),
                 }),
             )
         },

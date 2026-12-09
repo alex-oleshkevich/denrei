@@ -33,6 +33,16 @@ export const Missing = meta.story({
     },
 })
 
+export const Struck = meta.story({
+    args: { label: "Trashed page", struck: true },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Trashed page")).toHaveClass("line-through")
+        await expect(canvas.queryByRole("img", { name: "Missing" })).toBeNull()
+    },
+})
+
+export const StruckDark = meta.story({ ...Struck.input, name: "Struck dark", globals: { theme: "dark" } })
+
 export const LongLabel = meta.story({
     args: {
         label: "Refund emails are missing the amount when the payment was split across two cards and one of them expired",
