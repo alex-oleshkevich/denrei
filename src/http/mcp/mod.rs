@@ -1,5 +1,6 @@
 mod epics;
 mod issues;
+mod labels;
 mod memories;
 mod pages;
 mod relations;
@@ -250,6 +251,7 @@ impl Denrei {
         Ok(Self {
             tool_router: Self::issue_router()
                 + Self::epic_router()
+                + Self::label_router()
                 + Self::page_router()
                 + Self::relation_router()
                 + Self::memory_router(),

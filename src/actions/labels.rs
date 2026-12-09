@@ -1,5 +1,5 @@
 use laravel::db::{self, AnyTransaction};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
@@ -9,9 +9,11 @@ use serde_json::json;
 use crate::actions::activity::record_activity;
 use crate::actions::issues::{IssueView, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
+use crate::actions::projects::find_project;
 use crate::models::{Hue, IssueLabel, Label};
 use crate::sync::{Action, Change, record_change};
 
+pub const LABELS_PER_WORKSPACE: u64 = 1000;
 const LABELS_PER_ISSUE: usize = 20;
 
 #[derive(Serialize)]
@@ -43,6 +45,19 @@ impl From<&Label> for LabelView {
     }
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewLabel {
+    #[validate(required, max_length(64))]
+    pub name: String,
+    pub hue: Hue,
+    #[validate(max_length(64))]
+    pub group_name: Option<String>,
+    #[validate(max_length(1000))]
+    pub description: Option<String>,
+    pub project_id: Option<Uuid>,
+}
+
 pub async fn find_label(workspace_id: Uuid, label_id: Uuid) -> laravel::Result<Option<Label>> {
     Label::first_where(Label::workspace_id.eq(workspace_id) & Label::id.eq(label_id)).await
 }
@@ -71,6 +86,49 @@ pub async fn ensure_name_is_free(
     }
 
     Ok(())
+}
+
+pub async fn create_label(workspace_id: Uuid, input: NewLabel) -> laravel::Result<LabelView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        if let Some(project_id) = input.project_id
+            && find_project(workspace_id, project_id).await?.is_none()
+        {
+            return Err(InvalidInput::new()
+                .with("project_id", "This project is not in the workspace.")
+                .into());
+        }
+        ensure_name_is_free(tx, workspace_id, input.project_id, &input.name, None).await?;
+        if Label::query()
+            .filter(Label::workspace_id.eq(workspace_id))
+            .count()
+            .await?
+            >= LABELS_PER_WORKSPACE
+        {
+            return Err(InvalidInput::new()
+                .with("name", "This workspace has reached its label limit.")
+                .into());
+        }
+
+        let label = create!(Label {
+            workspace_id: workspace_id,
+            project_id: input.project_id,
+            name: input.name.as_str(),
+            hue: input.hue,
+            group_name: input.group_name.as_deref(),
+            description: input.description.as_deref().unwrap_or_default(),
+        })
+        .await?;
+        let changes = [Change {
+            model: "labels",
+            id: label.id,
+            action: Action::Insert,
+        }];
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(LabelView::from(&label))
+    })
+    .await
 }
 
 pub async fn usable_labels(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<Vec<Label>> {

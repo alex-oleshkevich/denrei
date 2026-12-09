@@ -23,6 +23,7 @@ Workflow statuses (categories, default workflow) and labels (scope, groups, arch
 - **State is derived from its issues**, never set by hand. Canceled and duplicate issues do not count. `planned`: no counted issue has started or completed (also an epic with no issues). `in_progress`: a counted issue has started or completed, and a counted issue is still open. `done`: the epic has issues and none is open (every issue is completed, canceled or duplicate).
 - Progress: completed issues of the counted issues (canceled and duplicate excluded). The epic page shows a bar; an epics list row shows a ring, the percent and the counted issue count as plain text.
 - Epic page shows issues (list/board), linked pages, planned releases, activity.
+- Epics take comments, flat: no replies, reactions, files, mentions or links. Any member comments; the author or a manager deletes.
 - Can be delegated to an agent for **breakdown** ("split this epic into issues") — agent session on the epic, output = created issues.
 - **Break down into issues** (P1) on epics and pages (spec → issues): opens the Assistant issue breakdown card (issues with acceptance criteria and `blockedBy`), created only on Apply (`assistant.md` §4.17).
 - The epic page shows its **critical path** (longest blocking chain by issue count) and **earliest release** (see `releases.md` §4.8).

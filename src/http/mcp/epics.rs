@@ -16,7 +16,7 @@ use crate::models::{Epic, Hue, Issue};
 
 const EPIC_ISSUE_LIMIT: u64 = 100;
 
-fn parse_hue(text: &str) -> Result<Hue, ToolError> {
+pub(super) fn parse_hue(text: &str) -> Result<Hue, ToolError> {
     parse_enum(
         &text.to_lowercase(),
         "hue must be one of red, orange, amber, green, teal, blue, indigo, purple, pink.",

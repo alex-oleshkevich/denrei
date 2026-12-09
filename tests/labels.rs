@@ -747,3 +747,75 @@ async fn a_merge_of_fifteen_hundred_issues_is_one_commit(app: Application) {
     assert_eq!(activity_count("label.added", b_id).await, 1000);
     assert_eq!(last_sync_id(&workspace).await, before + 1);
 }
+
+fn counts_url(slug: &str) -> String {
+    format!("/api/workspaces/{slug}/label-counts")
+}
+
+// AC-10
+// GIVEN label Backend on two live issues and one trashed issue, an unused label, and a label of workspace globex on an issue
+// WHEN a member of "acme" reads the label counts
+// THEN Backend counts 2, the unused label is absent and the globex label is excluded
+#[laravel::test]
+async fn label_counts_cover_live_issues_of_the_workspace(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let outsider = a_user("outsider@example.com").await;
+    a_workspace(&outsider, "globex").await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let backend = a_label(&app, &member, json!({ "name": "Backend", "hue": "red" })).await;
+    a_label(&app, &member, json!({ "name": "Unused", "hue": "blue" })).await;
+    let mut issues = Vec::new();
+    for title in ["One", "Two", "Three"] {
+        let issue = an_issue(&app, "acme", &project, &member, title).await;
+        put_labels(
+            &app,
+            &issue_url("acme", &project, &issue),
+            &member,
+            vec![&backend["label_id"]],
+        )
+        .await
+        .assert_ok();
+        issues.push(issue);
+    }
+    app.delete(issue_url("acme", &project, &issues[2]))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    let globex_project = a_project(&app, "globex", &outsider, "API").await;
+    let globex_label = app
+        .post(labels_url("globex"))
+        .json(json!({ "name": "Theirs", "hue": "red" }))
+        .acting_as(&outsider)
+        .await
+        .assert_created()
+        .json();
+    let globex_issue = an_issue(&app, "globex", &globex_project, &outsider, "Theirs").await;
+    put_labels(
+        &app,
+        &issue_url("globex", &globex_project, &globex_issue),
+        &outsider,
+        vec![&globex_label["label_id"]],
+    )
+    .await
+    .assert_ok();
+
+    let counts = app.get(counts_url("acme")).acting_as(&member).await.assert_ok().json();
+
+    assert_eq!(counts, json!([{ "label_id": backend["label_id"], "issue_count": 2 }]));
+}
+
+// AC-10
+// GIVEN a workspace "acme"
+// WHEN a stranger or a disabled member reads its label counts
+// THEN the reply is 404
+#[laravel::test]
+async fn strangers_and_disabled_members_cannot_read_label_counts(app: Application) {
+    let (workspace, _) = a_workspace_with_member().await;
+    let stranger = a_user("stranger@example.com").await;
+    let disabled = a_user("disabled@example.com").await;
+    join_disabled(&workspace, &disabled).await;
+
+    for user in [&stranger, &disabled] {
+        app.get(counts_url("acme")).acting_as(user).await.assert_not_found();
+    }
+}

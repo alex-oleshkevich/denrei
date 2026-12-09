@@ -3,6 +3,7 @@ pub mod agent_memories;
 pub mod agents;
 pub mod comments;
 pub mod connections;
+pub mod epic_comments;
 pub mod epics;
 pub mod files;
 pub mod issues;

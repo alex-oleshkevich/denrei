@@ -1,32 +1,18 @@
 use laravel::db;
 use laravel::http::Created;
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::{InvalidInput, Sometimes};
-use serde::Deserialize;
+use laravel::validation::Sometimes;
+use serde::{Deserialize, Serialize};
 
-use crate::actions::labels::{LabelView, ensure_name_is_free, find_label};
+use crate::actions::labels::{
+    LABELS_PER_WORKSPACE, LabelView, NewLabel, create_label, ensure_name_is_free, find_label,
+};
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::find_project;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Hue, Label, User};
 use crate::sync::{Action, Change, record_change};
-
-const LABELS_PER_WORKSPACE: u64 = 1000;
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct NewLabel {
-    #[validate(required, max_length(64))]
-    name: String,
-    hue: Hue,
-    #[validate(max_length(64))]
-    group_name: Option<String>,
-    #[validate(max_length(1000))]
-    description: Option<String>,
-    project_id: Option<Uuid>,
-}
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -45,6 +31,12 @@ pub struct LabelChange {
 pub struct LabelParams {
     slug: SlugParam,
     label_id: Uuid,
+}
+
+#[derive(Serialize, db::FromRow)]
+pub struct LabelCount {
+    label_id: Uuid,
+    issue_count: i64,
 }
 
 pub async fn index(
@@ -66,6 +58,28 @@ pub async fn index(
     Ok(Json(labels.iter().map(LabelView::from).collect()))
 }
 
+pub async fn counts(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+) -> laravel::Result<Json<Vec<LabelCount>>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let workspace_id = workspace.id;
+
+    let counts = db::query!(
+        "SELECT il.label_id, count(*) AS issue_count \
+         FROM issue_labels il \
+         JOIN issues i ON i.id = il.issue_id \
+         WHERE i.workspace_id = {workspace_id} AND i.deleted_at IS NULL \
+         GROUP BY il.label_id"
+    )
+    .select_as::<LabelCount>()
+    .await?;
+
+    Ok(Json(counts))
+}
+
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
@@ -75,48 +89,7 @@ pub async fn store(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let label = db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        if let Some(project_id) = input.project_id
-            && find_project(workspace.id, project_id).await?.is_none()
-        {
-            return Err(InvalidInput::new()
-                .with("project_id", "This project is not in the workspace.")
-                .into());
-        }
-        ensure_name_is_free(tx, workspace.id, input.project_id, &input.name, None).await?;
-        if Label::query()
-            .filter(Label::workspace_id.eq(workspace.id))
-            .count()
-            .await?
-            >= LABELS_PER_WORKSPACE
-        {
-            return Err(InvalidInput::new()
-                .with("name", "This workspace has reached its label limit.")
-                .into());
-        }
-
-        let label = create!(Label {
-            workspace_id: workspace.id,
-            project_id: input.project_id,
-            name: input.name.as_str(),
-            hue: input.hue,
-            group_name: input.group_name.as_deref(),
-            description: input.description.as_deref().unwrap_or_default(),
-        })
-        .await?;
-        let changes = [Change {
-            model: "labels",
-            id: label.id,
-            action: Action::Insert,
-        }];
-        record_change(tx, workspace.id, &changes).await?;
-
-        Ok(LabelView::from(&label))
-    })
-    .await?;
-
-    Ok(Created(label))
+    Ok(Created(create_label(workspace.id, input).await?))
 }
 
 pub async fn update(

@@ -15,6 +15,7 @@ use tokio::sync::broadcast::{self, Receiver, Sender};
 use crate::actions::activity::ActivityView;
 use crate::actions::agent_memories::memory_view;
 use crate::actions::comments::comment_view;
+use crate::actions::epic_comments::EpicCommentView;
 use crate::actions::epics::epic_view;
 use crate::actions::issues::{find_issue, issue_view};
 use crate::actions::labels::{LabelView, find_label};
@@ -23,7 +24,7 @@ use crate::actions::projects::{ProjectView, find_project};
 use crate::actions::references::references_view;
 use crate::actions::relations::relations_view;
 use crate::actions::runners::runner_view;
-use crate::models::{Activity, Comment, Workspace, WorkspaceInvitation};
+use crate::models::{Activity, Comment, EpicComment, Workspace, WorkspaceInvitation};
 
 const WORKSPACE_BUFFER: usize = 256;
 const LISTENER_RETRY: Duration = Duration::from_secs(1);
@@ -234,6 +235,13 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             Some(comment) => Some(serde_json::to_value(comment_view(comment).await?)?),
             None => None,
         },
+        "epic_comments" => {
+            EpicComment::first_where(EpicComment::workspace_id.eq(workspace_id) & EpicComment::id.eq(id))
+                .await?
+                .map(EpicCommentView::from)
+                .map(serde_json::to_value)
+                .transpose()?
+        }
         "runners" => runner_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)
