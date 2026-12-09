@@ -15,7 +15,7 @@ use app::actions::files::{delete_orphan_reference, sweep_files};
 use app::actions::pages::{
     NewPage, PageChange, PageWrite, create_page, delete_page_forever, discard_blank_pages, discard_page,
     favorite_pages, find_page, page_detail, page_summaries, place_page_after, purge_trashed_pages, restore_page,
-    set_favorite, trash_page, update_page,
+    search_pages, set_favorite, trash_page, update_page,
 };
 use app::models::{Epic, File, Hue, Page, Project, Reference, ReferenceKind, User, Workspace};
 use common::{CommittedRow, committing};
@@ -1711,4 +1711,162 @@ async fn two_drops_into_one_gap_wait_for_each_other(_app: Application) {
     .expect("a count");
     assert_eq!(positions, Some(4));
     assert_eq!((titles[0].as_str(), titles[3].as_str()), ("A", "B"));
+}
+
+async fn trashed_titles(site: &Site) -> Vec<String> {
+    let mut titles = site.home_titles(true).await;
+    titles.sort();
+
+    titles
+}
+
+// N-AC-6
+// GIVEN pages A > A1 > A1a and B, with A1 starred
+// WHEN A is moved to the trash, and then again
+// THEN A, A1 and A1a leave the list, the search and the favorites, and only A shows in the trash
+// AND B stays, and clients are told once
+#[laravel::test]
+async fn trashing_a_page_takes_its_subtree(_app: Application) {
+    let site = Site::new().await;
+    let a = site.page("A").await;
+    let a1 = site.subpage(&a, "A1").await;
+    site.subpage(&a1, "A1a").await;
+    site.page("B").await;
+    set_favorite(site.workspace.id, site.member.id, a1.id, true)
+        .await
+        .expect("a star");
+    let before = last_sync_id(&site.workspace).await;
+
+    trash_page(site.workspace.id, a.id).await.expect("a trash");
+    trash_page(site.workspace.id, a.id).await.expect("a second trash");
+
+    assert_eq!(site.home_titles(false).await, ["B"]);
+    assert_eq!(trashed_titles(&site).await, ["A"]);
+    assert!(site.favorite_titles().await.is_empty());
+    assert!(
+        search_pages(site.workspace.id, "A1", None)
+            .await
+            .expect("a search")
+            .is_empty()
+    );
+    assert_eq!(last_sync_id(&site.workspace).await, before + 1);
+}
+
+// N-AC-6
+// GIVEN a trashed page A with subpages A1 and A2, and a subpage A3 trashed a day earlier
+// WHEN A is restored
+// THEN A, A1 and A2 are back, and A3 stays in the trash
+#[laravel::test]
+async fn restoring_a_page_brings_back_the_subpages_trashed_with_it(_app: Application) {
+    let site = Site::new().await;
+    let a = site.page("A").await;
+    site.subpage(&a, "A1").await;
+    site.subpage(&a, "A2").await;
+    let a3 = site.subpage(&a, "A3").await;
+    trash_page(site.workspace.id, a3.id).await.expect("a trash");
+    trashed_days_ago(&a3, 1).await;
+    trash_page(site.workspace.id, a.id).await.expect("a trash");
+
+    let restored = restore_page(site.workspace.id, a.id).await.expect("a restore");
+
+    assert!(restored.deleted_at.is_none());
+    let mut live = site.home_titles(false).await;
+    live.sort();
+    assert_eq!(live, ["A", "A1", "A2"]);
+    assert_eq!(trashed_titles(&site).await, ["A3"]);
+}
+
+// N-AC-6
+// GIVEN a page A with subpages A1 and A2, all trashed together
+// WHEN A1 is restored
+// THEN A and A1 are back, A2 stays in the trash, and the trash shows A2 alone
+#[laravel::test]
+async fn restoring_a_subpage_restores_its_trashed_ancestors_only(_app: Application) {
+    let site = Site::new().await;
+    let a = site.page("A").await;
+    let a1 = site.subpage(&a, "A1").await;
+    site.subpage(&a, "A2").await;
+    trash_page(site.workspace.id, a.id).await.expect("a trash");
+    let before = last_sync_id(&site.workspace).await;
+
+    restore_page(site.workspace.id, a1.id).await.expect("a restore");
+
+    let mut live = site.home_titles(false).await;
+    live.sort();
+    assert_eq!(live, ["A", "A1"]);
+    assert_eq!(trashed_titles(&site).await, ["A2"]);
+    assert_eq!(last_sync_id(&site.workspace).await, before + 1);
+}
+
+// N-AC-6
+// GIVEN a trashed page A with a trashed subpage A1
+// WHEN A is deleted forever
+// THEN both rows are gone and clients are told once
+#[laravel::test]
+async fn deleting_a_page_forever_deletes_its_subtree(_app: Application) {
+    let site = Site::new().await;
+    let a = site.page("A").await;
+    let a1 = site.subpage(&a, "A1").await;
+    trash_page(site.workspace.id, a.id).await.expect("a trash");
+    let before = last_sync_id(&site.workspace).await;
+
+    delete_page_forever(site.workspace.id, a.id).await.expect("a delete");
+
+    assert_eq!((page_row_count(&a).await, page_row_count(&a1).await), (0, 0));
+    assert_eq!(last_sync_id(&site.workspace).await, before + 1);
+}
+
+// N-AC-6
+// GIVEN a page A trashed 31 days ago with a subpage A1 trashed 40 days ago, and a page B trashed 29 days ago
+// WHEN the daily job runs
+// THEN A and A1 are deleted, B stays, and clients are told once
+#[laravel::test]
+async fn the_daily_job_deletes_a_whole_expired_subtree(_app: Application) {
+    let site = Site::new().await;
+    let a = site.page("A").await;
+    let a1 = site.subpage(&a, "A1").await;
+    let b = site.page("B").await;
+    trash_page(site.workspace.id, a.id).await.expect("a trash");
+    trash_page(site.workspace.id, b.id).await.expect("a trash");
+    trashed_days_ago(&a, 31).await;
+    trashed_days_ago(&a1, 40).await;
+    trashed_days_ago(&b, 29).await;
+    let before = last_sync_id(&site.workspace).await;
+
+    purge_trashed_pages().await.expect("a job");
+
+    assert_eq!(
+        (
+            page_row_count(&a).await,
+            page_row_count(&a1).await,
+            page_row_count(&b).await
+        ),
+        (0, 0, 1)
+    );
+    assert_eq!(last_sync_id(&site.workspace).await, before + 1);
+}
+
+// N-AC-6, N-AC-9
+// GIVEN a trashed page A with a trashed subpage in workspace "acme"
+// WHEN a member of workspace "globex" restores it, deletes it forever, and trashes a live page of "acme"
+// THEN each is 404 and the pages are as they were
+#[laravel::test]
+async fn another_workspace_cannot_restore_delete_or_trash_a_subtree(_app: Application) {
+    let site = Site::new().await;
+    let other = a_workspace(&a_user("bob@example.com").await, "globex").await;
+    let a = site.page("A").await;
+    let a1 = site.subpage(&a, "A1").await;
+    let live = site.page("Live").await;
+    trash_page(site.workspace.id, a.id).await.expect("a trash");
+
+    let restored = restore_page(other.id, a.id).await.expect_err("a rejection");
+    let deleted = delete_page_forever(other.id, a.id).await.expect_err("a rejection");
+    let trashed = trash_page(other.id, live.id).await.expect_err("a rejection");
+
+    for error in [restored, deleted, trashed] {
+        assert_eq!(error.status(), 404);
+    }
+    assert_eq!(trashed_titles(&site).await, ["A"]);
+    assert_eq!(site.home_titles(false).await, ["Live"]);
+    assert_eq!(page_row_count(&a1).await, 1);
 }

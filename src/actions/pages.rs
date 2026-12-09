@@ -689,14 +689,25 @@ pub async fn update_page(
 pub async fn trash_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let mut page = require_page(workspace_id, page_id).await?;
+        let page = require_page(workspace_id, page_id).await?;
         if page.deleted_at.is_some() {
             return Ok(());
         }
 
-        let deleted_at = Some(laravel::now().timestamp());
-        update!(page { deleted_at }).await?;
-        record_page_changes(tx, workspace_id, &[page.id], Action::Update).await
+        let deleted_at = laravel::now().timestamp();
+        let page_ids = db::query!(
+            "WITH RECURSIVE subtree AS ( \
+                 SELECT id FROM pages WHERE workspace_id = {workspace_id} AND id = {page_id} \
+                 UNION ALL \
+                 SELECT c.id FROM pages c JOIN subtree s ON c.parent_id = s.id WHERE c.workspace_id = {workspace_id}) \
+             UPDATE pages SET deleted_at = {deleted_at} \
+             WHERE workspace_id = {workspace_id} AND deleted_at IS NULL AND id IN (SELECT id FROM subtree) \
+             RETURNING id"
+        )
+        .select_as::<Uuid>()
+        .await?;
+
+        record_page_changes(tx, workspace_id, &page_ids, Action::Update).await
     })
     .await
 }
@@ -704,16 +715,31 @@ pub async fn trash_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<()
 pub async fn restore_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<Page> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let mut page = require_page(workspace_id, page_id).await?;
-        if page.deleted_at.is_none() {
+        let page = require_page(workspace_id, page_id).await?;
+        let Some(deleted_at) = page.deleted_at else {
             return Ok(page);
-        }
+        };
 
-        let deleted_at: Option<Timestamp> = None;
-        update!(page { deleted_at }).await?;
-        record_page_changes(tx, workspace_id, &[page.id], Action::Update).await?;
+        let page_ids = db::query!(
+            "WITH RECURSIVE subtree AS ( \
+                 SELECT id FROM pages WHERE workspace_id = {workspace_id} AND id = {page_id} \
+                 UNION ALL \
+                 SELECT c.id FROM pages c JOIN subtree s ON c.parent_id = s.id \
+                 WHERE c.workspace_id = {workspace_id} AND c.deleted_at = {deleted_at}), \
+             ancestors AS ( \
+                 SELECT parent_id AS id FROM pages WHERE workspace_id = {workspace_id} AND id = {page_id} \
+                 UNION ALL \
+                 SELECT p.parent_id FROM pages p JOIN ancestors a ON p.id = a.id WHERE p.workspace_id = {workspace_id}) \
+             UPDATE pages SET deleted_at = NULL \
+             WHERE workspace_id = {workspace_id} AND deleted_at IS NOT NULL \
+               AND (id IN (SELECT id FROM subtree) OR id IN (SELECT id FROM ancestors)) \
+             RETURNING id"
+        )
+        .select_as::<Uuid>()
+        .await?;
+        record_page_changes(tx, workspace_id, &page_ids, Action::Update).await?;
 
-        Ok(page)
+        require_page(workspace_id, page_id).await
     })
     .await
 }
@@ -728,8 +754,18 @@ pub async fn delete_page_forever(workspace_id: Uuid, page_id: Uuid) -> laravel::
                 .into());
         }
 
+        let page_ids = db::query!(
+            "WITH RECURSIVE subtree AS ( \
+                 SELECT id FROM pages WHERE workspace_id = {workspace_id} AND id = {page_id} \
+                 UNION ALL \
+                 SELECT c.id FROM pages c JOIN subtree s ON c.parent_id = s.id WHERE c.workspace_id = {workspace_id}) \
+             SELECT id FROM subtree"
+        )
+        .select_as::<Uuid>()
+        .await?;
         Page::query().filter(Page::id.eq(page.id)).delete().await?;
-        record_page_changes(tx, workspace_id, &[page.id], Action::Delete).await
+
+        record_page_changes(tx, workspace_id, &page_ids, Action::Delete).await
     })
     .await
 }

@@ -698,3 +698,35 @@ async fn bad_parents_and_neighbors_are_unprocessable_and_change_nothing(app: App
     assert_eq!(last_sync_id(&workspace).await, before);
     app.assert_database_count("pages", 4).await;
 }
+
+// N-AC-6
+// GIVEN pages A > A1
+// WHEN a member trashes A, restores A1, trashes A again, and deletes A forever
+// THEN the trash lists A alone, restoring A1 brings back A too, and deleting A forever removes A1 as well
+#[laravel::test]
+async fn a_trashed_subtree_restores_and_deletes_as_one(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let a = a_page(&app, &member, json!({ "title": "A" })).await;
+    let a1 = a_page(&app, &member, json!({ "title": "A1", "parent_id": a["page_id"] })).await;
+
+    app.delete(page_url("acme", &a))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+    assert_eq!(trashed_pages(&app, &member).await, ["A"]);
+    app.post(format!("{}/restore", page_url("acme", &a1)))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    assert_eq!(titles(&the_list(&app, &member, "").await), ["A1", "A"]);
+    app.delete(page_url("acme", &a))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+    app.delete(format!("{}/forever", page_url("acme", &a)))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+
+    app.assert_database_count("pages", 0).await;
+}
