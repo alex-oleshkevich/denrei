@@ -6,8 +6,7 @@ use serde::Deserialize;
 use crate::actions::links::{LinkedFrom, linked_from};
 use crate::actions::pages::{
     NewPage, PageChange, PageConflict, PageDetail, PageSummary, PageWrite, create_page, delete_page_forever,
-    discard_page, find_page, index_page, page_detail, page_summaries, restore_page, search_pages, trash_page,
-    update_page,
+    discard_page, find_page, page_detail, page_summaries, restore_page, search_pages, trash_page, update_page,
 };
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
@@ -27,12 +26,6 @@ pub struct PageListFilters {
 
 #[laravel::query]
 pub struct PageVersion {
-    known_version: Option<i32>,
-}
-
-#[laravel::query]
-pub struct HomeVersion {
-    project_id: Option<Uuid>,
     known_version: Option<i32>,
 }
 
@@ -83,19 +76,6 @@ pub async fn linked(
         .ok_or_else(|| laravel::abort(404))?;
 
     Ok(Json(linked_from(workspace.id, page.id).await?))
-}
-
-pub async fn home(
-    Authenticated(user): Authenticated<User>,
-    Params(SlugParam(slug)): Params<SlugParam>,
-    Query(home): Query<HomeVersion>,
-) -> laravel::Result<Json<PageDetail>> {
-    let (workspace, _) = active_membership(&slug, user.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    let page = index_page(workspace.id, user.id, home.project_id).await?;
-
-    Ok(Json(page_detail(workspace.id, &page, home.known_version).await?))
 }
 
 pub async fn store(

@@ -30,8 +30,9 @@ const COMBINING_KEYCAP: char = '\u{20E3}';
 pub struct PageSummary {
     pub page_id: Uuid,
     project_id: Option<Uuid>,
+    parent_id: Option<Uuid>,
+    sort_order: f64,
     pub home: String,
-    is_index: bool,
     pub title: String,
     icon: Option<String>,
     pub version: i32,
@@ -50,6 +51,13 @@ pub struct PageEpic {
     hue: Hue,
 }
 
+#[derive(db::FromRow, Serialize)]
+pub struct PageCrumb {
+    page_id: Uuid,
+    title: String,
+    icon: Option<String>,
+}
+
 #[derive(Serialize)]
 pub struct PageDetail {
     #[serde(flatten)]
@@ -57,6 +65,8 @@ pub struct PageDetail {
     body: Option<String>,
     discardable: bool,
     epics: Vec<PageEpic>,
+    ancestors: Vec<PageCrumb>,
+    children: Vec<PageCrumb>,
 }
 
 #[derive(Serialize)]
@@ -140,7 +150,7 @@ pub async fn page_summaries(
     match (project_id, trashed) {
         (Some(project_id), false) => {
             db::query!(
-                "SELECT p.id AS page_id, p.project_id, COALESCE(pr.key, 'wiki') AS home, p.is_index, p.title, p.icon, \
+                "SELECT p.id AS page_id, p.project_id, p.parent_id, p.sort_order, COALESCE(pr.key, 'wiki') AS home, p.title, p.icon, \
                         p.version, p.author_id, p.created_at, p.updated_at, p.deleted_at \
                  FROM pages p \
                  LEFT JOIN projects pr ON pr.id = p.project_id \
@@ -153,7 +163,7 @@ pub async fn page_summaries(
         }
         (None, false) => {
             db::query!(
-                "SELECT p.id AS page_id, p.project_id, COALESCE(pr.key, 'wiki') AS home, p.is_index, p.title, p.icon, \
+                "SELECT p.id AS page_id, p.project_id, p.parent_id, p.sort_order, COALESCE(pr.key, 'wiki') AS home, p.title, p.icon, \
                         p.version, p.author_id, p.created_at, p.updated_at, p.deleted_at \
                  FROM pages p \
                  LEFT JOIN projects pr ON pr.id = p.project_id \
@@ -166,12 +176,16 @@ pub async fn page_summaries(
         }
         (_, true) => {
             db::query!(
-                "SELECT p.id AS page_id, p.project_id, COALESCE(pr.key, 'wiki') AS home, p.is_index, p.title, p.icon, \
+                "SELECT p.id AS page_id, p.project_id, p.parent_id, p.sort_order, COALESCE(pr.key, 'wiki') AS home, p.title, p.icon, \
                         p.version, p.author_id, p.created_at, p.updated_at, p.deleted_at \
                  FROM pages p \
                  LEFT JOIN projects pr ON pr.id = p.project_id \
                  WHERE p.workspace_id = {workspace_id} AND p.project_id IS NOT DISTINCT FROM {project_id}::uuid \
                    AND p.deleted_at IS NOT NULL \
+                   AND (p.parent_id IS NULL OR EXISTS ( \
+                       SELECT 1 FROM pages parent \
+                       WHERE parent.id = p.parent_id AND parent.workspace_id = {workspace_id} \
+                         AND parent.deleted_at IS NULL)) \
                  ORDER BY p.deleted_at DESC, p.id \
                  LIMIT {limit}"
             )
@@ -195,8 +209,9 @@ pub async fn page_summary(workspace_id: Uuid, page: &Page) -> laravel::Result<Pa
     Ok(PageSummary {
         page_id: page.id,
         project_id: page.project_id,
+        parent_id: page.parent_id,
+        sort_order: page.sort_order,
         home,
-        is_index: page.is_index,
         title: page.title.clone(),
         icon: page.icon.clone(),
         version: page.version,
@@ -219,6 +234,27 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
     )
     .select_as::<PageEpic>()
     .await?;
+    let ancestors = db::query!(
+        "WITH RECURSIVE chain AS ( \
+             SELECT id, parent_id, title, icon, 0 AS depth FROM pages \
+             WHERE workspace_id = {workspace_id} AND id = {page_id} \
+             UNION ALL \
+             SELECT p.id, p.parent_id, p.title, p.icon, c.depth + 1 FROM pages p \
+             JOIN chain c ON p.id = c.parent_id \
+             WHERE p.workspace_id = {workspace_id}) \
+         SELECT id AS page_id, title, icon FROM chain WHERE depth > 0 ORDER BY depth DESC"
+    )
+    .select_as::<PageCrumb>()
+    .await?;
+    let limit = PAGES_PER_LIST;
+    let children = db::query!(
+        "SELECT id AS page_id, title, icon FROM pages \
+         WHERE workspace_id = {workspace_id} AND parent_id = {page_id} AND deleted_at IS NULL \
+         ORDER BY sort_order, created_at, id \
+         LIMIT {limit}"
+    )
+    .select_as::<PageCrumb>()
+    .await?;
     let is_known = known_version == Some(page.version);
 
     Ok(PageDetail {
@@ -226,12 +262,9 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
         body: (!is_known).then(|| page.body.clone()),
         discardable: page.discardable,
         epics,
+        ancestors,
+        children,
     })
-}
-
-async fn find_index_page(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Option<Page>> {
-    Page::first_where(Page::workspace_id.eq(workspace_id) & Page::project_id.eq(project_id) & Page::is_index.eq(true))
-        .await
 }
 
 fn is_one_emoji(icon: &str) -> bool {
@@ -268,39 +301,6 @@ async fn ensure_project_exists(workspace_id: Uuid, project_id: Option<Uuid>) -> 
     Ok(())
 }
 
-pub async fn index_page(workspace_id: Uuid, user_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Page> {
-    if let Some(page) = find_index_page(workspace_id, project_id).await? {
-        return Ok(page);
-    }
-
-    db::transaction(async |tx| {
-        lock_workspace(workspace_id).await?;
-        if let Some(project_id) = project_id {
-            find_project(workspace_id, project_id)
-                .await?
-                .ok_or_else(|| laravel::abort(404))?;
-        }
-        let now = laravel::now().timestamp();
-        let inserted = db::query!(
-            "INSERT INTO pages (id, workspace_id, project_id, is_index, title, author_id, created_at, updated_at) \
-             VALUES (gen_random_uuid(), {workspace_id}, {project_id}, true, 'Overview', {user_id}, {now}, {now}) \
-             ON CONFLICT (workspace_id, project_id) WHERE is_index DO NOTHING \
-             RETURNING id"
-        )
-        .scalar::<Uuid>()
-        .await?;
-        let page = find_index_page(workspace_id, project_id)
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        if inserted.is_some() {
-            record_page_change(tx, workspace_id, page.id, Action::Insert).await?;
-        }
-
-        Ok(page)
-    })
-    .await
-}
-
 pub async fn create_page(
     workspace_id: Uuid,
     user_id: Uuid,
@@ -321,7 +321,7 @@ pub async fn create_page(
         let page = create!(Page {
             workspace_id: workspace_id,
             project_id: input.project_id,
-            is_index: false,
+            parent_id: None::<Uuid>,
             title: title,
             icon: input.icon.as_deref(),
             body: body.as_str(),
@@ -378,11 +378,6 @@ pub async fn update_page(
         }
         let project_id = change.project_id.present().copied().unwrap_or(page.project_id);
         if project_id != page.project_id {
-            if page.is_index {
-                return Err(InvalidInput::new()
-                    .with("project_id", "The index page cannot be moved or trashed.")
-                    .into());
-            }
             ensure_project_exists(workspace_id, project_id).await?;
         }
 
@@ -412,11 +407,6 @@ pub async fn trash_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<()
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut page = require_page(workspace_id, page_id).await?;
-        if page.is_index {
-            return Err(InvalidInput::new()
-                .with("page", "The index page cannot be moved or trashed.")
-                .into());
-        }
         if page.deleted_at.is_some() {
             return Ok(());
         }
@@ -560,7 +550,7 @@ pub async fn search_pages(
 
     let Some(tsquery) = search_tsquery(query) else {
         return db::query!(
-            "SELECT p.id AS page_id, p.project_id, COALESCE(pr.key, 'wiki') AS home, p.is_index, p.title, p.icon, \
+            "SELECT p.id AS page_id, p.project_id, p.parent_id, p.sort_order, COALESCE(pr.key, 'wiki') AS home, p.title, p.icon, \
                     p.version, p.author_id, p.created_at, p.updated_at, p.deleted_at \
              FROM pages p \
              LEFT JOIN projects pr ON pr.id = p.project_id \
@@ -576,7 +566,7 @@ pub async fn search_pages(
 
     db::query!(
         "WITH hits AS ( \
-             SELECT p.id, p.project_id, p.is_index, p.title, p.body, p.icon, p.version, p.author_id, p.created_at, \
+             SELECT p.id, p.project_id, p.parent_id, p.sort_order, p.title, p.body, p.icon, p.version, p.author_id, p.created_at, \
                     p.updated_at, p.deleted_at \
              FROM pages p \
              WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL \
@@ -585,7 +575,7 @@ pub async fn search_pages(
                    @@ to_tsquery('simple', {tsquery}) \
              ORDER BY p.updated_at DESC \
              LIMIT {window}) \
-         SELECT h.id AS page_id, h.project_id, COALESCE(pr.key, 'wiki') AS home, h.is_index, h.title, h.icon, \
+         SELECT h.id AS page_id, h.project_id, h.parent_id, h.sort_order, COALESCE(pr.key, 'wiki') AS home, h.title, h.icon, \
                 h.version, h.author_id, h.created_at, h.updated_at, h.deleted_at \
          FROM hits h \
          LEFT JOIN projects pr ON pr.id = h.project_id \
@@ -601,7 +591,7 @@ pub async fn favorite_pages(workspace_id: Uuid, user_id: Uuid) -> laravel::Resul
     let limit = PAGES_PER_LIST;
 
     db::query!(
-        "SELECT p.id AS page_id, p.project_id, COALESCE(pr.key, 'wiki') AS home, p.is_index, p.title, p.icon, \
+        "SELECT p.id AS page_id, p.project_id, p.parent_id, p.sort_order, COALESCE(pr.key, 'wiki') AS home, p.title, p.icon, \
                 p.version, p.author_id, p.created_at, p.updated_at, p.deleted_at \
          FROM page_favorites f \
          JOIN pages p ON p.id = f.page_id \
@@ -651,7 +641,7 @@ pub async fn epic_pages(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Ve
     let limit = PAGES_PER_LIST;
 
     db::query!(
-        "SELECT p.id AS page_id, p.project_id, COALESCE(pr.key, 'wiki') AS home, p.is_index, p.title, p.icon, \
+        "SELECT p.id AS page_id, p.project_id, p.parent_id, p.sort_order, COALESCE(pr.key, 'wiki') AS home, p.title, p.icon, \
                 p.version, p.author_id, p.created_at, p.updated_at, p.deleted_at \
          FROM epic_pages ep \
          JOIN pages p ON p.id = ep.page_id \

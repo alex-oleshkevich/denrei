@@ -73,7 +73,6 @@ fn page_routes(route: &mut Router) {
     let favorite_path = "/workspaces/{slug}/pages/{page_id}/favorite";
     route.get(pages_path, pages::index);
     route.post(pages_path, pages::store);
-    route.get("/workspaces/{slug}/pages/index", pages::home);
     route.get("/workspaces/{slug}/pages/search", pages::search);
     route.get("/workspaces/{slug}/pages/{page_id}/linked-from", pages::linked);
     route.get("/workspaces/{slug}/link-targets", link_targets::index);

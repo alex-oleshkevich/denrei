@@ -9,8 +9,8 @@ mod http;
 use app::actions::files::{delete_orphan_reference, sweep_files};
 use app::actions::pages::{
     NewPage, PageChange, PageWrite, create_page, delete_page_forever, discard_blank_pages, discard_page,
-    favorite_pages, find_page, index_page, page_detail, page_summaries, purge_trashed_pages, restore_page,
-    set_favorite, trash_page, update_page,
+    favorite_pages, find_page, page_detail, page_summaries, purge_trashed_pages, restore_page, set_favorite,
+    trash_page, update_page,
 };
 use app::models::{Epic, File, Hue, Page, Project, Reference, ReferenceKind, User, Workspace};
 use http::{a_file_row, fake_default_disk};
@@ -138,95 +138,6 @@ fn rejected_on(error: laravel::Error, field: &str, message: &str) {
     let invalid = format!("{:?}", error.downcast_ref::<InvalidInput>().expect("an invalid input"));
 
     assert!(invalid.contains(field) && invalid.contains(message), "{invalid}");
-}
-
-// AC-1
-// GIVEN a project MOB and a workspace with no pages
-// WHEN the index page of MOB and of the Wiki are read
-// THEN each is an empty page titled "Overview" by the reader, that cannot be discarded
-// AND the home reads "MOB" and "wiki"
-// AND each creation moves the workspace sync id by one
-#[laravel::test]
-async fn a_home_opens_with_an_empty_index_page(_app: Application) {
-    let site = Site::new().await;
-    let before = last_sync_id(&site.workspace).await;
-
-    let project_index = index_page(site.workspace.id, site.member.id, Some(site.project.id))
-        .await
-        .expect("a project index");
-    let wiki_index = index_page(site.workspace.id, site.member.id, None)
-        .await
-        .expect("a wiki index");
-
-    for (page, home) in [(&project_index, "MOB"), (&wiki_index, "wiki")] {
-        let detail = site.detail(page, None).await;
-        assert_eq!(detail["title"], "Overview");
-        assert_eq!(detail["body"], "");
-        assert_eq!(detail["is_index"], true);
-        assert_eq!(detail["discardable"], false);
-        assert_eq!(detail["version"], 1);
-        assert_eq!(detail["author_id"], site.member.id.to_string());
-        assert_eq!(detail["home"], home);
-        assert_eq!(detail["epics"], json!([]));
-    }
-    assert_eq!(last_sync_id(&site.workspace).await, before + 2);
-}
-
-// AC-1
-// GIVEN two tabs that open the same home first
-// WHEN both read its index page at once
-// THEN one index page exists and both get it
-#[laravel::test]
-async fn two_first_reads_make_one_index_page(app: Application) {
-    let site = Site::new().await;
-
-    let (first, second) = tokio::join!(
-        index_page(site.workspace.id, site.member.id, Some(site.project.id)),
-        index_page(site.workspace.id, site.member.id, Some(site.project.id)),
-    );
-
-    assert_eq!(first.expect("a page").id, second.expect("a page").id);
-    app.assert_database_count("pages", 1).await;
-}
-
-// AC-1
-// GIVEN a home whose index page exists
-// WHEN it is read again
-// THEN it is the same page and nothing is written
-#[laravel::test]
-async fn reading_an_existing_index_page_writes_nothing(_app: Application) {
-    let site = Site::new().await;
-    let first = index_page(site.workspace.id, site.member.id, None)
-        .await
-        .expect("a page");
-    let before = last_sync_id(&site.workspace).await;
-
-    let second = index_page(site.workspace.id, site.member.id, None)
-        .await
-        .expect("a page");
-
-    assert_eq!(first.id, second.id);
-    assert_eq!(first.updated_at, second.updated_at);
-    assert_eq!(last_sync_id(&site.workspace).await, before);
-}
-
-// AC-1, AC-20
-// GIVEN a project of workspace "acme"
-// WHEN its index page is read as workspace "globex", and the index page of an unknown project is read
-// THEN both answer 404 and no page is stored
-#[laravel::test]
-async fn an_index_page_needs_a_project_of_the_workspace(app: Application) {
-    let site = Site::new().await;
-    let other = a_workspace(&a_user("bob@example.com").await, "globex").await;
-
-    for (workspace_id, project_id) in [(other.id, site.project.id), (site.workspace.id, Uuid::new_v4())] {
-        let error = index_page(workspace_id, site.member.id, Some(project_id))
-            .await
-            .expect_err("no such project");
-        assert_eq!(error.status(), 404);
-    }
-
-    app.assert_database_empty("pages").await;
 }
 
 // AC-1
@@ -513,26 +424,6 @@ async fn a_page_goes_only_to_a_project_of_its_workspace(_app: Application) {
     }
 
     assert_eq!(site.detail(&page, None).await["home"], "wiki");
-}
-
-// AC-5, AC-7
-// GIVEN the index page of a project
-// WHEN it is moved to the Wiki
-// THEN the move is rejected with "The index page cannot be moved or trashed."
-#[laravel::test]
-async fn the_index_page_cannot_be_moved(_app: Application) {
-    let site = Site::new().await;
-    let index = index_page(site.workspace.id, site.member.id, Some(site.project.id))
-        .await
-        .expect("an index");
-    let to_wiki = PageChange {
-        project_id: Sometimes::Present(None),
-        ..no_change()
-    };
-
-    let error = site.update(&index, to_wiki).await.err().expect("a rejection");
-
-    rejected_on(error, "project_id", "The index page cannot be moved or trashed.");
 }
 
 // AC-9
@@ -953,32 +844,6 @@ async fn a_restored_page_returns_to_the_list_and_the_favorites(_app: Application
     assert_eq!(site.home_titles(false).await, ["Notes"]);
     assert_eq!(site.favorite_titles().await, ["Notes"]);
     assert_eq!(last_sync_id(&site.workspace).await, before + 1);
-}
-
-// AC-5
-// GIVEN the index pages of a project and of the Wiki
-// WHEN each is moved to the trash
-// THEN each is rejected with "The index page cannot be moved or trashed." and stays live
-#[laravel::test]
-async fn an_index_page_cannot_be_trashed(_app: Application) {
-    let site = Site::new().await;
-    for project_id in [Some(site.project.id), None] {
-        let index = index_page(site.workspace.id, site.member.id, project_id)
-            .await
-            .expect("an index page");
-
-        let error = trash_page(site.workspace.id, index.id).await.expect_err("a rejection");
-
-        rejected_on(error, "page", "The index page cannot be moved or trashed.");
-        assert!(
-            find_page(site.workspace.id, index.id)
-                .await
-                .expect("a query")
-                .expect("the page")
-                .deleted_at
-                .is_none()
-        );
-    }
 }
 
 // AC-5

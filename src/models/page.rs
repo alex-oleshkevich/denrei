@@ -7,7 +7,9 @@ pub struct Page {
     pub id: Uuid,
     pub workspace_id: Uuid,
     pub project_id: Option<Uuid>,
-    pub is_index: bool,
+    pub parent_id: Option<Uuid>,
+    #[default]
+    pub sort_order: f64,
     pub title: String,
     pub icon: Option<String>,
     #[default]

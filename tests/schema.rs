@@ -912,7 +912,6 @@ async fn a_page(
     create!(Page {
         workspace_id: workspace.id,
         project_id,
-        is_index: false,
         title,
         body,
         version: 1,
@@ -924,69 +923,66 @@ async fn a_page(
     .await
 }
 
-async fn an_index_page(
-    workspace: &Workspace,
-    project_id: Option<Uuid>,
-    author: &User,
-    is_discardable: bool,
-    is_trashed: bool,
-) -> laravel::Result<Page> {
+async fn a_page_under(workspace: &Workspace, parent_id: Option<Uuid>, author: &User) -> laravel::Result<Page> {
     create!(Page {
         workspace_id: workspace.id,
-        project_id,
-        is_index: true,
-        title: "Index",
+        project_id: None::<Uuid>,
+        parent_id,
+        title: "Subpage",
         version: 1,
-        discardable: is_discardable,
+        discardable: false,
         author_id: author.id,
-        deleted_at: is_trashed.then(laravel::time::Timestamp::now),
         created_at: laravel::time::Timestamp::now(),
         updated_at: laravel::time::Timestamp::now()
     })
     .await
 }
 
-// A home has one index page, and the Wiki is a home.
-// GIVEN a project and a workspace, each with an index page
-// WHEN a second index page is inserted in the project, and a second in the Wiki
-// THEN both inserts fail
-// AND an index page in another project and a plain page in the Wiki are saved
+// N-AC-1
+// A page sits under a page of its own workspace, and never under itself.
+// GIVEN a page in workspace "acme" and a page in workspace "globex"
+// WHEN a page of "acme" is inserted under each, and a page is made its own parent
+// THEN only the insert under the "acme" page is saved
+// AND the self-parent update fails
 #[laravel::test]
-async fn a_home_has_one_index_page_and_the_wiki_is_a_home(_app: Application) {
-    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-    let project = a_project(&workspace, "PAY").await;
-    let other = a_project(&workspace, "OPS").await;
-    an_index_page(&workspace, Some(project.id), &user, false, false)
-        .await
-        .expect("a project index page");
-    an_index_page(&workspace, None, &user, false, false)
-        .await
-        .expect("a Wiki index page");
+async fn a_parent_is_a_page_of_the_same_workspace_and_not_the_page_itself(_app: Application) {
+    let (user, other_user) = (a_user("ada@example.com").await, a_user("bob@example.com").await);
+    let (workspace, other) = (a_workspace("acme").await, a_workspace("globex").await);
+    let parent = a_page_under(&workspace, None, &user).await.expect("a parent");
+    let foreign = a_page_under(&other, None, &other_user).await.expect("a foreign page");
 
-    assert!(
-        an_index_page(&workspace, Some(project.id), &user, false, false)
-            .await
-            .is_err()
-    );
-    assert!(an_index_page(&workspace, None, &user, false, false).await.is_err());
-    assert!(
-        an_index_page(&workspace, Some(other.id), &user, false, false)
-            .await
-            .is_ok()
-    );
-    assert!(a_page(&workspace, None, &user, "Notes", "").await.is_ok());
+    let child = a_page_under(&workspace, Some(parent.id), &user).await;
+    let abroad = a_page_under(&workspace, Some(foreign.id), &user).await;
+    let child_id = child.as_ref().expect("a child").id;
+    let own_parent = db::query!("UPDATE pages SET parent_id = id WHERE id = {child_id}")
+        .statement()
+        .await;
+
+    assert!(abroad.is_err());
+    assert!(own_parent.is_err());
 }
 
-// An index page cannot be trashed or discardable.
-// GIVEN a workspace
-// WHEN an index page is inserted already trashed, and another as discardable
-// THEN both inserts fail
+// N-AC-1
+// A page deletes with its subpages.
+// GIVEN a page with a subpage and a sub-subpage
+// WHEN the page is deleted
+// THEN all three rows are gone
 #[laravel::test]
-async fn an_index_page_is_never_trashed_or_discardable(_app: Application) {
+async fn deleting_a_page_deletes_its_subtree(app: Application) {
     let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let parent = a_page_under(&workspace, None, &user).await.expect("a parent");
+    let child = a_page_under(&workspace, Some(parent.id), &user).await.expect("a child");
+    a_page_under(&workspace, Some(child.id), &user)
+        .await
+        .expect("a grandchild");
 
-    assert!(an_index_page(&workspace, None, &user, false, true).await.is_err());
-    assert!(an_index_page(&workspace, None, &user, true, false).await.is_err());
+    Page::query()
+        .filter(Page::id.eq(parent.id))
+        .delete()
+        .await
+        .expect("a delete");
+
+    app.assert_database_empty("pages").await;
 }
 
 // A page has a title of 1 to 255 characters and a body of at most 100 000.

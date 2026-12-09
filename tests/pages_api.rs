@@ -71,51 +71,6 @@ fn titles(pages: &[Value]) -> Vec<&str> {
         .collect()
 }
 
-// AC-1
-// GIVEN a project MOB with no pages
-// WHEN a member opens its index page twice, then the Wiki's
-// THEN the first read makes one empty "Overview" page of home MOB and the second returns the same page
-// AND the second read changes nothing and the Wiki gets its own index page
-// AND an unknown project is 404
-#[laravel::test]
-async fn a_home_opens_with_one_empty_index_page(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "MOB").await;
-    let index_url = format!("{}/index", pages_url("acme"));
-    let project_id = project["project_id"].as_str().expect("a project id");
-
-    let first: Value = app
-        .get(format!("{index_url}?project_id={project_id}"))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-    let before = last_sync_id(&workspace).await;
-    let second: Value = app
-        .get(format!("{index_url}?project_id={project_id}"))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-    let wiki: Value = app.get(&index_url).acting_as(&member).await.assert_ok().json();
-
-    assert_eq!(first["title"], "Overview");
-    assert_eq!(first["body"], "");
-    assert_eq!(first["home"], "MOB");
-    assert_eq!(first["is_index"], true);
-    assert_eq!(first["version"], 1);
-    assert_eq!(second, first);
-    assert_eq!(last_sync_id(&workspace).await, before + 1);
-    assert_eq!(wiki["home"], "wiki");
-    assert_eq!(wiki["project_id"], Value::Null);
-    assert_ne!(wiki["page_id"], first["page_id"]);
-    app.assert_database_count("pages", 2).await;
-    app.get(format!("{index_url}?project_id={}", uuid()))
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-}
-
 // AC-2
 // GIVEN a member who made a blank page, a page made with a title, and a colleague
 // WHEN the colleague discards the blank page, then the member discards both
@@ -280,39 +235,6 @@ async fn a_trashed_page_can_be_restored_or_deleted_forever(app: Application) {
         .assert_no_content();
 
     app.assert_database_count("pages", 0).await;
-}
-
-// AC-5
-// GIVEN the index page of the Wiki
-// WHEN a member trashes it or moves it to a project
-// THEN each reply is 422 and the page stays live in the Wiki
-#[laravel::test]
-async fn the_index_page_cannot_be_trashed_or_moved(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "MOB").await;
-    let index: Value = app
-        .get(format!("{}/index", pages_url("acme")))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-
-    app.delete(page_url("acme", &index))
-        .header("Accept", "application/json")
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["page"]);
-    app.patch(page_url("acme", &index))
-        .json(json!({ "project_id": project["project_id"] }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["project_id"]);
-
-    let kept = the_page(&app, &member, &index).await;
-    assert_eq!(kept["home"], "wiki");
-    assert_eq!(kept["deleted_at"], Value::Null);
 }
 
 // AC-7
@@ -583,4 +505,79 @@ async fn a_read_only_token_cannot_write_pages(app: Application) {
         .assert_forbidden();
 
     assert_eq!(titles(&the_list(&app, &member, "").await), ["Runbook"]);
+}
+
+async fn under(page: &Value, parent: &Value, sort_order: f64) {
+    let (page_id, parent_id) = (
+        page["page_id"].as_str().expect("an id"),
+        parent["page_id"].as_str().expect("an id"),
+    );
+    db::query!("UPDATE pages SET parent_id = {parent_id}::uuid, sort_order = {sort_order} WHERE id = {page_id}::uuid")
+        .statement()
+        .await
+        .expect("a parent");
+}
+
+async fn trashed_pages(app: &Application, member: &User) -> Vec<String> {
+    titles(&the_list(app, member, "trashed=true").await)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+// N-AC-11
+// GIVEN pages A > B > C, and under B a second subpage E ordered before C and a trashed subpage D
+// WHEN a member reads C, then B
+// THEN C's ancestors are A then B, root first, and it has no subpages
+// AND B's subpages are E then C, without D
+#[laravel::test]
+async fn a_page_reads_its_ancestors_and_live_subpages_in_order(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let a = a_page(&app, &member, json!({ "title": "A" })).await;
+    let b = a_page(&app, &member, json!({ "title": "B" })).await;
+    let c = a_page(&app, &member, json!({ "title": "C" })).await;
+    let d = a_page(&app, &member, json!({ "title": "D" })).await;
+    let e = a_page(&app, &member, json!({ "title": "E" })).await;
+    under(&b, &a, 1.0).await;
+    under(&c, &b, 2.0).await;
+    under(&d, &b, 3.0).await;
+    under(&e, &b, 1.0).await;
+    app.delete(page_url("acme", &d))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+
+    let leaf = the_page(&app, &member, &c).await;
+    let branch = the_page(&app, &member, &b).await;
+
+    assert_eq!(titles(leaf["ancestors"].as_array().expect("ancestors")), ["A", "B"]);
+    assert_eq!(leaf["children"], json!([]));
+    assert_eq!(titles(branch["children"].as_array().expect("children")), ["E", "C"]);
+    assert_eq!(branch["parent_id"], a["page_id"]);
+}
+
+// N-AC-11
+// GIVEN a trashed subpage D under a live page B, and a trashed page A with a trashed subpage B2
+// WHEN a member lists the trash
+// THEN D and A show, and B2 does not
+#[laravel::test]
+async fn the_trash_lists_only_the_top_of_a_trashed_subtree(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let live = a_page(&app, &member, json!({ "title": "B" })).await;
+    let under_live = a_page(&app, &member, json!({ "title": "D" })).await;
+    let top = a_page(&app, &member, json!({ "title": "A" })).await;
+    let under_top = a_page(&app, &member, json!({ "title": "B2" })).await;
+    under(&under_live, &live, 1.0).await;
+    under(&under_top, &top, 1.0).await;
+    for page in [&under_live, &top, &under_top] {
+        app.delete(page_url("acme", page))
+            .acting_as(&member)
+            .await
+            .assert_no_content();
+    }
+
+    let mut trashed = trashed_pages(&app, &member).await;
+
+    trashed.sort();
+    assert_eq!(trashed, ["A", "D"]);
 }
