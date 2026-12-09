@@ -111,6 +111,7 @@ impl Denrei {
     async fn page_create(&self, Parameters(params): Parameters<PageCreateParams>, caller: Caller) -> ToolResult {
         let input = NewPage {
             project_id: home_project_id(&caller, &params.home).await?,
+            parent_id: None,
             title: Some(params.title),
             body: resolve_titles(&caller, "body", params.body).await?,
             icon: params.icon,
@@ -131,6 +132,8 @@ impl Denrei {
             body: present(resolve_titles(&caller, "body", params.body).await?),
             base_version: params.base_version,
             project_id: Sometimes::Missing,
+            parent_id: Sometimes::Missing,
+            after_page_id: Sometimes::Missing,
         };
         change.validate().await?;
 
@@ -153,6 +156,8 @@ impl Denrei {
             body: Sometimes::Missing,
             base_version: None,
             project_id: Sometimes::Present(home_project_id(&caller, &params.home).await?),
+            parent_id: Sometimes::Missing,
+            after_page_id: Sometimes::Missing,
         };
 
         match update_page(caller.workspace_id, caller.user_id, page_id, change).await? {

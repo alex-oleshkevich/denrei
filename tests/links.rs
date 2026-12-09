@@ -24,6 +24,7 @@ const BACKFILL_SQL: &str = include_str!("../database/backfills/links.sql");
 
 async fn a_page(workspace: &Workspace, author: &User, project_id: Option<Uuid>, title: &str, body: &str) -> Page {
     let input = NewPage {
+        parent_id: None,
         project_id,
         title: Some(title.to_string()),
         body: Some(body.to_string()),

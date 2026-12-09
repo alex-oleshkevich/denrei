@@ -69,6 +69,26 @@ pub struct PageDetail {
     children: Vec<PageCrumb>,
 }
 
+#[derive(db::FromRow)]
+struct SiblingGap {
+    before: f64,
+    after: Option<f64>,
+    tied: i64,
+}
+
+impl SiblingGap {
+    fn midpoint(&self) -> f64 {
+        self.after
+            .map_or(self.before + 1.0, |after| (self.before + after) / 2.0)
+    }
+
+    fn is_used_up(&self) -> bool {
+        let midpoint = self.midpoint();
+
+        self.tied > 1 || midpoint <= self.before || self.after.is_some_and(|after| midpoint >= after)
+    }
+}
+
 #[derive(Serialize)]
 pub struct PageConflict {
     message: &'static str,
@@ -90,6 +110,7 @@ impl From<Page> for PageConflict {
 #[validate(authenticated)]
 pub struct NewPage {
     pub project_id: Option<Uuid>,
+    pub parent_id: Option<Uuid>,
     #[validate(max_length(255))]
     pub title: Option<String>,
     #[validate(max_length(100000))]
@@ -107,6 +128,8 @@ pub struct PageChange {
     pub body: Sometimes<String>,
     pub base_version: Option<i32>,
     pub project_id: Sometimes<Option<Uuid>>,
+    pub parent_id: Sometimes<Option<Uuid>>,
+    pub after_page_id: Sometimes<Option<Uuid>>,
 }
 
 pub enum PageWrite {
@@ -124,17 +147,20 @@ async fn require_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<Page
         .ok_or_else(|| laravel::abort(404))
 }
 
-async fn record_page_change(
+async fn record_page_changes(
     tx: &mut AnyTransaction<'_>,
     workspace_id: Uuid,
-    page_id: Uuid,
+    page_ids: &[Uuid],
     action: Action,
 ) -> laravel::Result<()> {
-    let changes = [Change {
-        model: "pages",
-        id: page_id,
-        action,
-    }];
+    let changes: Vec<Change> = page_ids
+        .iter()
+        .map(|&id| Change {
+            model: "pages",
+            id,
+            action,
+        })
+        .collect();
     record_change(tx, workspace_id, &changes).await?;
 
     Ok(())
@@ -267,6 +293,218 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
     })
 }
 
+async fn live_parent(workspace_id: Uuid, parent_id: Uuid) -> laravel::Result<Page> {
+    match find_page(workspace_id, parent_id).await? {
+        Some(parent) if parent.deleted_at.is_none() => Ok(parent),
+        _ => Err(InvalidInput::new()
+            .with("parent_id", "Pick a page in this workspace.")
+            .into()),
+    }
+}
+
+fn ensure_same_home(parent: &Page, project_id: Option<Uuid>) -> laravel::Result<()> {
+    if parent.project_id != project_id {
+        return Err(InvalidInput::new()
+            .with("parent_id", "A subpage stays in its parent's home.")
+            .into());
+    }
+
+    Ok(())
+}
+
+async fn is_under_page(workspace_id: Uuid, page_id: Uuid, candidate_id: Uuid) -> laravel::Result<bool> {
+    let is_under = db::query!(
+        "WITH RECURSIVE chain AS ( \
+             SELECT id, parent_id FROM pages WHERE workspace_id = {workspace_id} AND id = {candidate_id} \
+             UNION ALL \
+             SELECT p.id, p.parent_id FROM pages p JOIN chain c ON p.id = c.parent_id \
+             WHERE p.workspace_id = {workspace_id}) \
+         SELECT EXISTS (SELECT 1 FROM chain WHERE id = {page_id})"
+    )
+    .scalar::<bool>()
+    .await?;
+
+    Ok(is_under.unwrap_or(false))
+}
+
+async fn resolve_parent(
+    workspace_id: Uuid,
+    page: &Page,
+    project_id: Option<Uuid>,
+    requested: Option<Option<Uuid>>,
+) -> laravel::Result<Option<Uuid>> {
+    let Some(requested) = requested else {
+        return Ok(if project_id == page.project_id {
+            page.parent_id
+        } else {
+            None
+        });
+    };
+    if let Some(parent_id) = requested {
+        let parent = live_parent(workspace_id, parent_id).await?;
+        if is_under_page(workspace_id, page.id, parent_id).await? {
+            return Err(InvalidInput::new()
+                .with("parent_id", "A page cannot move under itself or its subpages.")
+                .into());
+        }
+        ensure_same_home(&parent, project_id)?;
+    }
+
+    Ok(requested)
+}
+
+async fn keep_parent(tx: &mut AnyTransaction<'_>, workspace_id: Uuid, parent_id: Uuid) -> laravel::Result<()> {
+    let kept = db::query!(
+        "UPDATE pages SET discardable = false \
+         WHERE workspace_id = {workspace_id} AND id = {parent_id} AND discardable \
+         RETURNING id"
+    )
+    .scalar::<Uuid>()
+    .await?;
+    if let Some(parent_id) = kept {
+        record_page_changes(tx, workspace_id, &[parent_id], Action::Update).await?;
+    }
+
+    Ok(())
+}
+
+async fn end_of_siblings(
+    workspace_id: Uuid,
+    project_id: Option<Uuid>,
+    parent_id: Option<Uuid>,
+    page_id: Option<Uuid>,
+) -> laravel::Result<f64> {
+    let last = db::query!(
+        "SELECT COALESCE(max(p.sort_order), 0) + 1 FROM pages p \
+         WHERE p.workspace_id = {workspace_id} AND p.project_id IS NOT DISTINCT FROM {project_id}::uuid \
+           AND p.parent_id IS NOT DISTINCT FROM {parent_id}::uuid AND p.id IS DISTINCT FROM {page_id}::uuid"
+    )
+    .scalar::<f64>()
+    .await?;
+
+    Ok(last.unwrap_or(1.0))
+}
+
+async fn sibling_gap(
+    tx: &mut AnyTransaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+    project_id: Option<Uuid>,
+    parent_id: Option<Uuid>,
+    after_page_id: Uuid,
+) -> laravel::Result<SiblingGap> {
+    let gap = db::query!(
+        tx,
+        "SELECT a.sort_order AS before, \
+                (SELECT min(s.sort_order) FROM pages s \
+                 WHERE s.workspace_id = {workspace_id} AND s.project_id IS NOT DISTINCT FROM {project_id}::uuid \
+                   AND s.parent_id IS NOT DISTINCT FROM {parent_id}::uuid AND s.id <> {page_id} \
+                   AND s.sort_order > a.sort_order) AS after, \
+                (SELECT count(*) FROM pages s \
+                 WHERE s.workspace_id = {workspace_id} AND s.project_id IS NOT DISTINCT FROM {project_id}::uuid \
+                   AND s.parent_id IS NOT DISTINCT FROM {parent_id}::uuid AND s.id <> {page_id} \
+                   AND s.sort_order = a.sort_order) AS tied \
+         FROM pages a \
+         WHERE a.workspace_id = {workspace_id} AND a.id = {after_page_id} AND a.id <> {page_id} \
+           AND a.deleted_at IS NULL AND a.project_id IS NOT DISTINCT FROM {project_id}::uuid \
+           AND a.parent_id IS NOT DISTINCT FROM {parent_id}::uuid"
+    )
+    .select_one_as::<SiblingGap>()
+    .await?;
+
+    gap.ok_or_else(|| {
+        InvalidInput::new()
+            .with("after_page_id", "Pick a page beside this one.")
+            .into()
+    })
+}
+
+async fn renumber_siblings(
+    tx: &mut AnyTransaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+    project_id: Option<Uuid>,
+    parent_id: Option<Uuid>,
+) -> laravel::Result<()> {
+    let page_ids = db::query!(
+        tx,
+        "UPDATE pages SET sort_order = ordered.position \
+         FROM (SELECT p.id, (row_number() OVER (ORDER BY p.sort_order, p.created_at, p.id))::double precision \
+                      AS position \
+               FROM pages p \
+               WHERE p.workspace_id = {workspace_id} AND p.project_id IS NOT DISTINCT FROM {project_id}::uuid \
+                 AND p.parent_id IS NOT DISTINCT FROM {parent_id}::uuid AND p.id <> {page_id}) ordered \
+         WHERE pages.id = ordered.id \
+         RETURNING pages.id"
+    )
+    .select_as::<Uuid>()
+    .await?;
+
+    record_page_changes(tx, workspace_id, &page_ids, Action::Update).await
+}
+
+pub async fn place_page_after(
+    tx: &mut AnyTransaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+    project_id: Option<Uuid>,
+    parent_id: Option<Uuid>,
+    after_page_id: Option<Uuid>,
+) -> laravel::Result<f64> {
+    db::query!(tx, "SELECT id FROM workspaces WHERE id = {workspace_id} FOR UPDATE")
+        .statement()
+        .await?;
+    let sort_order = match after_page_id {
+        None => {
+            let first = db::query!(
+                tx,
+                "SELECT COALESCE(min(p.sort_order) - 1, 1) FROM pages p \
+                 WHERE p.workspace_id = {workspace_id} AND p.project_id IS NOT DISTINCT FROM {project_id}::uuid \
+                   AND p.parent_id IS NOT DISTINCT FROM {parent_id}::uuid AND p.id <> {page_id}"
+            )
+            .scalar::<f64>()
+            .await?;
+
+            first.unwrap_or(1.0)
+        }
+        Some(after_page_id) => {
+            let mut gap = sibling_gap(tx, workspace_id, page_id, project_id, parent_id, after_page_id).await?;
+            if gap.is_used_up() {
+                renumber_siblings(tx, workspace_id, page_id, project_id, parent_id).await?;
+                gap = sibling_gap(tx, workspace_id, page_id, project_id, parent_id, after_page_id).await?;
+            }
+
+            gap.midpoint()
+        }
+    };
+    db::query!(tx, "UPDATE pages SET sort_order = {sort_order} WHERE id = {page_id}")
+        .statement()
+        .await?;
+
+    Ok(sort_order)
+}
+
+async fn move_subtree_home(
+    tx: &mut AnyTransaction<'_>,
+    workspace_id: Uuid,
+    page_id: Uuid,
+    project_id: Option<Uuid>,
+) -> laravel::Result<()> {
+    let page_ids = db::query!(
+        "WITH RECURSIVE subtree AS ( \
+             SELECT id FROM pages WHERE workspace_id = {workspace_id} AND id = {page_id} \
+             UNION ALL \
+             SELECT c.id FROM pages c JOIN subtree s ON c.parent_id = s.id WHERE c.workspace_id = {workspace_id}) \
+         UPDATE pages SET project_id = {project_id}::uuid \
+         WHERE workspace_id = {workspace_id} AND id IN (SELECT id FROM subtree) AND id <> {page_id} \
+         RETURNING id"
+    )
+    .select_as::<Uuid>()
+    .await?;
+
+    record_page_changes(tx, workspace_id, &page_ids, Action::Update).await
+}
+
 fn is_one_emoji(icon: &str) -> bool {
     let Some(first) = icon.chars().next() else {
         return false;
@@ -315,13 +553,25 @@ pub async fn create_page(
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        ensure_project_exists(workspace_id, input.project_id).await?;
+        let project_id = match input.parent_id {
+            Some(parent_id) => {
+                let parent = live_parent(workspace_id, parent_id).await?;
+                if input.project_id.is_some() {
+                    ensure_same_home(&parent, input.project_id)?;
+                }
+                parent.project_id
+            }
+            None => input.project_id,
+        };
+        ensure_project_exists(workspace_id, project_id).await?;
         let body = link_page_titles(workspace_id, input.body.as_deref().unwrap_or_default()).await?;
+        let sort_order = end_of_siblings(workspace_id, project_id, input.parent_id, None).await?;
 
         let page = create!(Page {
             workspace_id: workspace_id,
-            project_id: input.project_id,
-            parent_id: None::<Uuid>,
+            project_id: project_id,
+            parent_id: input.parent_id,
+            sort_order: sort_order,
             title: title,
             icon: input.icon.as_deref(),
             body: body.as_str(),
@@ -334,7 +584,10 @@ pub async fn create_page(
             claim_page_files(workspace_id, user_id, &page).await?;
             write_links(workspace_id, LinkSource::Page(page.id), &page.body).await?;
         }
-        record_page_change(tx, workspace_id, page.id, Action::Insert).await?;
+        if let Some(parent_id) = input.parent_id {
+            keep_parent(tx, workspace_id, parent_id).await?;
+        }
+        record_page_changes(tx, workspace_id, &[page.id], Action::Insert).await?;
 
         Ok(page)
     })
@@ -377,26 +630,56 @@ pub async fn update_page(
             ensure_icon(icon.as_deref())?;
         }
         let project_id = change.project_id.present().copied().unwrap_or(page.project_id);
-        if project_id != page.project_id {
+        let is_home_changed = project_id != page.project_id;
+        if is_home_changed {
             ensure_project_exists(workspace_id, project_id).await?;
         }
+        let parent_id = resolve_parent(workspace_id, &page, project_id, change.parent_id.present().copied()).await?;
+        let is_parent_changed = parent_id != page.parent_id;
+        let after_page_id = change.after_page_id.present().copied();
+        let is_reorder_only = after_page_id.is_some()
+            && change.title.is_missing()
+            && change.icon.is_missing()
+            && change.body.is_missing()
+            && change.project_id.is_missing()
+            && change.parent_id.is_missing();
 
-        let is_body_changed = version != page.version;
-
-        update!(page {
-            title,
-            icon,
-            body,
-            version,
-            project_id,
-            discardable: false
-        })
-        .await?;
-        if is_body_changed {
-            claim_page_files(workspace_id, user_id, &page).await?;
-            write_links(workspace_id, LinkSource::Page(page.id), &page.body).await?;
+        let mut sort_order = page.sort_order;
+        if is_home_changed || is_parent_changed {
+            sort_order = end_of_siblings(workspace_id, project_id, parent_id, Some(page.id)).await?;
         }
-        record_page_change(tx, workspace_id, page.id, Action::Update).await?;
+        if let Some(after_page_id) = after_page_id {
+            sort_order = place_page_after(tx, workspace_id, page.id, project_id, parent_id, after_page_id).await?;
+        }
+        if is_parent_changed && let Some(parent_id) = parent_id {
+            keep_parent(tx, workspace_id, parent_id).await?;
+        }
+        if is_home_changed {
+            move_subtree_home(tx, workspace_id, page.id, project_id).await?;
+        }
+
+        if is_reorder_only {
+            page.sort_order = sort_order;
+        } else {
+            let is_body_changed = version != page.version;
+
+            update!(page {
+                title,
+                icon,
+                body,
+                version,
+                project_id,
+                parent_id,
+                sort_order,
+                discardable: false
+            })
+            .await?;
+            if is_body_changed {
+                claim_page_files(workspace_id, user_id, &page).await?;
+                write_links(workspace_id, LinkSource::Page(page.id), &page.body).await?;
+            }
+        }
+        record_page_changes(tx, workspace_id, &[page.id], Action::Update).await?;
 
         Ok(PageWrite::Saved(page))
     })
@@ -413,7 +696,7 @@ pub async fn trash_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<()
 
         let deleted_at = Some(laravel::now().timestamp());
         update!(page { deleted_at }).await?;
-        record_page_change(tx, workspace_id, page.id, Action::Update).await
+        record_page_changes(tx, workspace_id, &[page.id], Action::Update).await
     })
     .await
 }
@@ -428,7 +711,7 @@ pub async fn restore_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<
 
         let deleted_at: Option<Timestamp> = None;
         update!(page { deleted_at }).await?;
-        record_page_change(tx, workspace_id, page.id, Action::Update).await?;
+        record_page_changes(tx, workspace_id, &[page.id], Action::Update).await?;
 
         Ok(page)
     })
@@ -446,7 +729,7 @@ pub async fn delete_page_forever(workspace_id: Uuid, page_id: Uuid) -> laravel::
         }
 
         Page::query().filter(Page::id.eq(page.id)).delete().await?;
-        record_page_change(tx, workspace_id, page.id, Action::Delete).await
+        record_page_changes(tx, workspace_id, &[page.id], Action::Delete).await
     })
     .await
 }
@@ -465,7 +748,7 @@ pub async fn discard_page(workspace_id: Uuid, user_id: Uuid, page_id: Uuid) -> l
         }
 
         Page::query().filter(Page::id.eq(page.id)).delete().await?;
-        record_page_change(tx, workspace_id, page.id, Action::Delete).await
+        record_page_changes(tx, workspace_id, &[page.id], Action::Delete).await
     })
     .await
 }

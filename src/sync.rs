@@ -6,7 +6,7 @@ use serde_json::json;
 // A change is at most about 100 bytes, so 64 of them stay under the 8000-byte NOTIFY limit.
 const CHANGES_PER_NOTIFICATION: usize = 64;
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 pub enum Action {
     #[serde(rename = "I")]
     Insert,

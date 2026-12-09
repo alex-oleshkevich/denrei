@@ -581,3 +581,120 @@ async fn the_trash_lists_only_the_top_of_a_trashed_subtree(app: Application) {
     trashed.sort();
     assert_eq!(trashed, ["A", "D"]);
 }
+
+// N-AC-2, N-AC-4
+// GIVEN a page "Handbook" and a member
+// WHEN the member creates "SSO" and "On-call" under it by parent_id, then drops "On-call" first
+// THEN each create is 201 with the parent, the ancestors and the home of "Handbook"
+// AND the drop answers 200 with the same version and updated time
+// AND the list carries parent_id and a sort_order that puts "On-call" before "SSO"
+#[laravel::test]
+async fn a_member_adds_subpages_and_drops_one_first(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let handbook = a_page(&app, &member, json!({ "title": "Handbook" })).await;
+    let sso = a_page(
+        &app,
+        &member,
+        json!({ "title": "SSO", "parent_id": handbook["page_id"] }),
+    )
+    .await;
+    let on_call = a_page(
+        &app,
+        &member,
+        json!({ "title": "On-call", "parent_id": handbook["page_id"] }),
+    )
+    .await;
+
+    let dropped: Value = app
+        .patch(page_url("acme", &on_call))
+        .json(json!({ "after_page_id": null }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(sso["parent_id"], handbook["page_id"]);
+    assert_eq!(on_call["ancestors"][0]["page_id"], handbook["page_id"]);
+    assert_eq!(on_call["home"], "wiki");
+    assert_eq!(
+        (&dropped["version"], &dropped["updated_at"]),
+        (&on_call["version"], &on_call["updated_at"])
+    );
+    let list = the_list(&app, &member, "").await;
+    let position = |title: &str| {
+        list.iter()
+            .find(|page| page["title"] == title)
+            .and_then(|page| page["sort_order"].as_f64())
+            .expect("a sort order")
+    };
+    assert!(position("On-call") < position("SSO"));
+    assert_eq!(
+        the_page(&app, &member, &handbook).await["children"][0]["title"],
+        "On-call"
+    );
+}
+
+// N-AC-1, N-AC-5, N-AC-9
+// GIVEN pages A > A1, a page B, and a page of workspace "globex"
+// WHEN a member of "acme" creates under the "globex" page, moves A under A1, and places B after A1 and after the "globex" page
+// THEN each reply is 422 with its message on its field
+// AND nothing changes
+#[laravel::test]
+async fn bad_parents_and_neighbors_are_unprocessable_and_change_nothing(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let bob = a_user("bob@example.com").await;
+    a_workspace(&bob, "globex").await;
+    let foreign: Value = app
+        .post(pages_url("globex"))
+        .json(json!({ "title": "Foreign" }))
+        .acting_as(&bob)
+        .await
+        .assert_created()
+        .json();
+    let a = a_page(&app, &member, json!({ "title": "A" })).await;
+    let a1 = a_page(&app, &member, json!({ "title": "A1", "parent_id": a["page_id"] })).await;
+    let b = a_page(&app, &member, json!({ "title": "B" })).await;
+    let before = last_sync_id(&workspace).await;
+
+    let attempts = [
+        (
+            app.post(pages_url("acme"))
+                .json(json!({ "title": "X", "parent_id": foreign["page_id"] }))
+                .acting_as(&member)
+                .await,
+            "parent_id",
+            "Pick a page in this workspace.",
+        ),
+        (
+            app.patch(page_url("acme", &a))
+                .json(json!({ "parent_id": a1["page_id"] }))
+                .acting_as(&member)
+                .await,
+            "parent_id",
+            "A page cannot move under itself or its subpages.",
+        ),
+        (
+            app.patch(page_url("acme", &b))
+                .json(json!({ "after_page_id": a1["page_id"] }))
+                .acting_as(&member)
+                .await,
+            "after_page_id",
+            "Pick a page beside this one.",
+        ),
+        (
+            app.patch(page_url("acme", &b))
+                .json(json!({ "after_page_id": foreign["page_id"] }))
+                .acting_as(&member)
+                .await,
+            "after_page_id",
+            "Pick a page beside this one.",
+        ),
+    ];
+
+    for (response, field, message) in attempts {
+        let body: Value = response.assert_unprocessable().assert_invalid(&[field]).json();
+        assert!(body.to_string().contains(message), "{body}");
+    }
+    assert_eq!(last_sync_id(&workspace).await, before);
+    app.assert_database_count("pages", 4).await;
+}

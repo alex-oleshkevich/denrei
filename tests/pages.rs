@@ -6,23 +6,32 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
+#[expect(dead_code, reason = "the shared committing helpers are used by other test files")]
+mod common;
+
+use std::time::Duration;
+
 use app::actions::files::{delete_orphan_reference, sweep_files};
 use app::actions::pages::{
     NewPage, PageChange, PageWrite, create_page, delete_page_forever, discard_blank_pages, discard_page,
-    favorite_pages, find_page, page_detail, page_summaries, purge_trashed_pages, restore_page, set_favorite,
-    trash_page, update_page,
+    favorite_pages, find_page, page_detail, page_summaries, place_page_after, purge_trashed_pages, restore_page,
+    set_favorite, trash_page, update_page,
 };
 use app::models::{Epic, File, Hue, Page, Project, Reference, ReferenceKind, User, Workspace};
+use common::{CommittedRow, committing};
 use http::{a_file_row, fake_default_disk};
-use laravel::db;
+use laravel::db::{self, AnyConnection};
 use laravel::model::create;
-use laravel::str::Uuid;
+use laravel::str::{Uuid, uuid};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
 use roster::{a_user, a_workspace, join, last_sync_id};
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 
+const POLL: Duration = Duration::from_millis(10);
+const MAX_POLLS: u32 = 1000;
 const PAGES_PER_LIST: usize = 1000;
 
 struct Site {
@@ -50,6 +59,7 @@ impl Site {
 
     async fn page_in(&self, project_id: Option<Uuid>, title: &str) -> Page {
         let input = NewPage {
+            parent_id: None,
             project_id,
             title: Some(title.to_string()),
             body: None,
@@ -116,6 +126,8 @@ fn no_change() -> PageChange {
         body: Sometimes::Missing,
         base_version: None,
         project_id: Sometimes::Missing,
+        parent_id: Sometimes::Missing,
+        after_page_id: Sometimes::Missing,
     }
 }
 
@@ -150,6 +162,7 @@ async fn a_new_page_is_untitled_and_empty(_app: Application) {
     let site = Site::new().await;
     let before = last_sync_id(&site.workspace).await;
     let blank = NewPage {
+        parent_id: None,
         project_id: None,
         title: None,
         body: None,
@@ -235,6 +248,7 @@ async fn a_title_or_icon_change_needs_no_version(_app: Application) {
 async fn a_first_change_clears_discardable(_app: Application) {
     let site = Site::new().await;
     let blank = NewPage {
+        parent_id: None,
         project_id: None,
         title: None,
         body: None,
@@ -412,6 +426,7 @@ async fn a_page_goes_only_to_a_project_of_its_workspace(_app: Application) {
         rejected_on(error, "project_id", "This project does not exist.");
 
         let input = NewPage {
+            parent_id: None,
             project_id: Some(project_id),
             title: None,
             body: None,
@@ -488,6 +503,7 @@ async fn an_icon_must_be_one_emoji(_app: Application) {
         assert_eq!(site.detail(&page, None).await["icon"], icon);
 
         let input = NewPage {
+            parent_id: None,
             project_id: None,
             title: None,
             body: None,
@@ -517,6 +533,7 @@ async fn an_icon_must_be_one_emoji(_app: Application) {
         rejected_on(error, "icon", "Pick one emoji.");
 
         let input = NewPage {
+            parent_id: None,
             project_id: None,
             title: None,
             body: None,
@@ -644,6 +661,7 @@ fn titles(list: Vec<impl serde::Serialize>) -> Vec<String> {
 
 async fn a_blank_page(site: &Site) -> Page {
     let input = NewPage {
+        parent_id: None,
         project_id: Some(site.project.id),
         title: None,
         body: None,
@@ -657,6 +675,7 @@ async fn a_blank_page(site: &Site) -> Page {
 
 async fn a_wiki_page(workspace: &Workspace, author: &User, title: &str) -> Page {
     let input = NewPage {
+        parent_id: None,
         project_id: None,
         title: Some(title.to_string()),
         body: None,
@@ -742,6 +761,7 @@ async fn a_discard_leaves_every_page_that_is_not_the_callers_blank_page(_app: Ap
         site.workspace.id,
         site.member.id,
         NewPage {
+            parent_id: None,
             project_id: Some(site.project.id),
             title: Some("Meeting".to_string()),
             body: None,
@@ -1142,4 +1162,553 @@ async fn the_sweep_checks_page_bodies_for_unclaimed_files_at_scale(app: Applicat
     for file in &files[1..] {
         assert!(reloaded(file).await.deleted_at.is_some());
     }
+}
+
+impl Site {
+    async fn subpage(&self, parent: &Page, title: &str) -> Page {
+        let input = NewPage {
+            parent_id: Some(parent.id),
+            project_id: None,
+            title: Some(title.to_string()),
+            body: None,
+            icon: None,
+        };
+
+        create_page(self.workspace.id, self.member.id, input, false)
+            .await
+            .expect("a subpage")
+    }
+
+    async fn subpage_of(&self, parent_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Page> {
+        let input = NewPage {
+            parent_id: Some(parent_id),
+            project_id,
+            title: None,
+            body: None,
+            icon: None,
+        };
+
+        create_page(self.workspace.id, self.member.id, input, false).await
+    }
+
+    async fn put_under(&self, page: &Page, parent: Option<&Page>) -> laravel::Result<PageWrite> {
+        let change = PageChange {
+            parent_id: Sometimes::Present(parent.map(|parent| parent.id)),
+            ..no_change()
+        };
+
+        self.update(page, change).await
+    }
+
+    async fn put_after(&self, page: &Page, after: Option<&Page>) -> laravel::Result<PageWrite> {
+        let change = PageChange {
+            after_page_id: Sometimes::Present(after.map(|after| after.id)),
+            ..no_change()
+        };
+
+        self.update(page, change).await
+    }
+
+    async fn order_under(&self, parent: Option<&Page>, project_id: Option<Uuid>) -> Vec<String> {
+        Page::query()
+            .filter(
+                Page::workspace_id.eq(self.workspace.id)
+                    & Page::project_id.eq(project_id)
+                    & Page::parent_id.eq(parent.map(|parent| parent.id)),
+            )
+            .order_by(Page::sort_order.asc())
+            .order_by(Page::created_at.asc())
+            .order_by(Page::id.asc())
+            .pluck(Page::title)
+            .await
+            .expect("titles")
+    }
+
+    async fn order_in_project(&self, parent: Option<&Page>) -> Vec<String> {
+        self.order_under(parent, Some(self.project.id)).await
+    }
+}
+
+async fn trashed_now(page: &Page) {
+    let page_id = page.id;
+    db::query!("UPDATE pages SET deleted_at = now() WHERE id = {page_id}")
+        .statement()
+        .await
+        .expect("a trashed page");
+}
+
+// N-AC-2
+// GIVEN a page "Handbook" in MOB
+// WHEN subpages "On-call" and "SSO" are created under it without naming a home
+// THEN both are in MOB under "Handbook", in the order they were made
+// AND "Handbook" is not discardable
+#[laravel::test]
+async fn a_subpage_joins_its_parents_home_after_its_siblings(_app: Application) {
+    let site = Site::new().await;
+    let handbook = a_blank_page(&site).await;
+
+    let on_call = site.subpage(&handbook, "On-call").await;
+    site.subpage(&handbook, "SSO").await;
+
+    assert_eq!(site.order_in_project(Some(&handbook)).await, ["On-call", "SSO"]);
+    let detail = site.detail(&on_call, None).await;
+    assert_eq!(detail["home"], "MOB");
+    assert_eq!(detail["parent_id"], handbook.id.to_string());
+    assert_eq!(site.detail(&handbook, None).await["discardable"], false);
+}
+
+// N-AC-2
+// GIVEN a blank new page that is a day old
+// WHEN a subpage is created under it, and the hourly job runs
+// THEN the page and its subpage both survive
+#[laravel::test]
+async fn a_page_with_a_new_subpage_is_never_discarded_as_blank(_app: Application) {
+    let site = Site::new().await;
+    let parent = a_blank_page(&site).await;
+    let child = site.subpage(&parent, "Notes").await;
+    a_page_with_age(&parent, "1 day").await;
+
+    discard_blank_pages().await.expect("a job");
+    discard_page(site.workspace.id, site.member.id, parent.id)
+        .await
+        .expect("a discard");
+
+    assert_eq!(page_row_count(&parent).await, 1);
+    assert_eq!(page_row_count(&child).await, 1);
+}
+
+// N-AC-2
+// GIVEN a blank new page P that is a day old, and a page Q
+// WHEN Q moves under P, and the hourly job runs
+// THEN P and Q both survive
+#[laravel::test]
+async fn a_page_that_gets_a_subpage_by_a_move_is_never_discarded_as_blank(_app: Application) {
+    let site = Site::new().await;
+    let parent = a_blank_page(&site).await;
+    let moved = site.page("Notes").await;
+    a_page_with_age(&parent, "1 day").await;
+
+    saved(site.put_under(&moved, Some(&parent)).await);
+    discard_blank_pages().await.expect("a job");
+
+    assert_eq!(page_row_count(&parent).await, 1);
+    assert_eq!(page_row_count(&moved).await, 1);
+    assert_eq!(site.detail(&parent, None).await["discardable"], false);
+}
+
+// N-AC-1, N-AC-9
+// GIVEN a trashed page, a live page of workspace "globex", and a page "Notes"
+// WHEN a page is created or "Notes" is moved under the trashed page, the "globex" page or an unknown id
+// THEN each is rejected on parent_id with "Pick a page in this workspace."
+// AND no page is written or changed
+#[laravel::test]
+async fn a_parent_must_be_a_live_page_of_the_workspace(_app: Application) {
+    let site = Site::new().await;
+    let other = a_workspace(&a_user("bob@example.com").await, "globex").await;
+    let foreign = a_wiki_page(&other, &a_user("cy@example.com").await, "Foreign").await;
+    let trashed = site.page("Old").await;
+    trashed_now(&trashed).await;
+    let page = site.page("Notes").await;
+    let before = last_sync_id(&site.workspace).await;
+
+    for parent_id in [trashed.id, foreign.id, Uuid::new_v4()] {
+        let error = site.subpage_of(parent_id, None).await.expect_err("a rejection");
+        rejected_on(error, "parent_id", "Pick a page in this workspace.");
+        let change = PageChange {
+            parent_id: Sometimes::Present(Some(parent_id)),
+            ..no_change()
+        };
+        let error = site.update(&page, change).await.err().expect("a rejection");
+        rejected_on(error, "parent_id", "Pick a page in this workspace.");
+    }
+
+    assert_eq!(site.detail(&page, None).await["parent_id"], Value::Null);
+    assert_eq!(last_sync_id(&site.workspace).await, before);
+}
+
+// N-AC-1
+// GIVEN a page "Handbook" in MOB, a project OPS, and a Wiki page
+// WHEN a subpage is created under "Handbook" in OPS, and the Wiki page is moved under "Handbook"
+// THEN each is rejected on parent_id with "A subpage stays in its parent's home."
+// AND no page is written or changed
+#[laravel::test]
+async fn a_subpage_stays_in_its_parents_home(_app: Application) {
+    let site = Site::new().await;
+    let parent = site.page("Handbook").await;
+    let wiki_page = a_wiki_page(&site.workspace, &site.member, "Wiki").await;
+    let ops = a_project(&site.workspace, "OPS").await;
+    let before = last_sync_id(&site.workspace).await;
+
+    let error = site.subpage_of(parent.id, Some(ops.id)).await.expect_err("a rejection");
+    rejected_on(error, "parent_id", "A subpage stays in its parent's home.");
+    let error = site
+        .put_under(&wiki_page, Some(&parent))
+        .await
+        .err()
+        .expect("a rejection");
+    rejected_on(error, "parent_id", "A subpage stays in its parent's home.");
+
+    assert_eq!(site.detail(&wiki_page, None).await["parent_id"], Value::Null);
+    assert_eq!(site.order_in_project(Some(&parent)).await, Vec::<String>::new());
+    assert_eq!(last_sync_id(&site.workspace).await, before);
+}
+
+// N-AC-1
+// GIVEN pages A > A1 > A2
+// WHEN A is moved under A, A1 or A2, and A1 under A2
+// THEN each move is rejected on parent_id with "A page cannot move under itself or its subpages."
+// AND the tree stays as it was
+#[laravel::test]
+async fn a_page_cannot_move_under_itself_or_its_subpages(_app: Application) {
+    let site = Site::new().await;
+    let a = site.page("A").await;
+    let a1 = site.subpage(&a, "A1").await;
+    let a2 = site.subpage(&a1, "A2").await;
+
+    for (page, parent) in [(&a, &a), (&a, &a1), (&a, &a2), (&a1, &a2)] {
+        let error = site.put_under(page, Some(parent)).await.err().expect("a rejection");
+        rejected_on(error, "parent_id", "A page cannot move under itself or its subpages.");
+    }
+
+    assert_eq!(site.order_in_project(None).await, ["A"]);
+    assert_eq!(site.order_in_project(Some(&a)).await, ["A1"]);
+    assert_eq!(site.order_in_project(Some(&a1)).await, ["A2"]);
+}
+
+// N-AC-5
+// GIVEN top-level pages X, Y and Z, and a subpage Z1 under Z
+// WHEN X is moved under Z, and then to the top level
+// THEN X is last under Z, and then last at the top level
+#[laravel::test]
+async fn a_move_under_a_page_goes_last_among_its_new_siblings(_app: Application) {
+    let site = Site::new().await;
+    let x = site.page("X").await;
+    site.page("Y").await;
+    let z = site.page("Z").await;
+    site.subpage(&z, "Z1").await;
+
+    saved(site.put_under(&x, Some(&z)).await);
+    assert_eq!(site.order_in_project(Some(&z)).await, ["Z1", "X"]);
+    assert_eq!(site.order_in_project(None).await, ["Y", "Z"]);
+
+    saved(site.put_under(&x, None).await);
+    assert_eq!(site.order_in_project(None).await, ["Y", "Z", "X"]);
+    assert_eq!(site.order_in_project(Some(&z)).await, ["Z1"]);
+}
+
+// N-AC-4
+// GIVEN siblings A, B, C and D
+// WHEN D goes first, C goes after D, and A goes after B
+// THEN the order is D, C, B, A
+// AND no page changes its version or its updated time, and each move tells clients once
+#[laravel::test]
+async fn a_page_goes_first_in_the_middle_and_last_without_an_edit(_app: Application) {
+    let site = Site::new().await;
+    let a = site.page("A").await;
+    let b = site.page("B").await;
+    let c = site.page("C").await;
+    let d = site.page("D").await;
+    let before = last_sync_id(&site.workspace).await;
+
+    saved(site.put_after(&d, None).await);
+    assert_eq!(site.order_in_project(None).await, ["D", "A", "B", "C"]);
+    saved(site.put_after(&c, Some(&d)).await);
+    assert_eq!(site.order_in_project(None).await, ["D", "C", "A", "B"]);
+    let moved = saved(site.put_after(&a, Some(&b)).await);
+
+    assert_eq!(site.order_in_project(None).await, ["D", "C", "B", "A"]);
+    assert_eq!((moved.version, moved.updated_at), (a.version, a.updated_at));
+    assert_eq!(last_sync_id(&site.workspace).await, before + 3);
+}
+
+// N-AC-4
+// GIVEN siblings A and B, a subpage A1, a trashed sibling T, and a page of workspace "globex"
+// WHEN B is placed after A1, after T, after itself, after the "globex" page and after an unknown id
+// THEN each is rejected on after_page_id with "Pick a page beside this one." and the order is A, B
+#[laravel::test]
+async fn a_page_goes_only_after_a_live_sibling(_app: Application) {
+    let site = Site::new().await;
+    let other = a_workspace(&a_user("bob@example.com").await, "globex").await;
+    let foreign = a_wiki_page(&other, &a_user("cy@example.com").await, "Foreign").await;
+    let a = site.page("A").await;
+    let b = site.page("B").await;
+    let a1 = site.subpage(&a, "A1").await;
+    let trashed = site.page("T").await;
+    trashed_now(&trashed).await;
+    let before = last_sync_id(&site.workspace).await;
+
+    for after in [&a1, &trashed, &b, &foreign] {
+        let error = site.put_after(&b, Some(after)).await.err().expect("a rejection");
+        rejected_on(error, "after_page_id", "Pick a page beside this one.");
+    }
+    let unknown = PageChange {
+        after_page_id: Sometimes::Present(Some(Uuid::new_v4())),
+        ..no_change()
+    };
+    let error = site.update(&b, unknown).await.err().expect("a rejection");
+    rejected_on(error, "after_page_id", "Pick a page beside this one.");
+
+    assert_eq!(site.order_in_project(None).await, ["A", "B", "T"]);
+    assert_eq!(last_sync_id(&site.workspace).await, before);
+}
+
+// N-AC-4
+// GIVEN siblings A and B, and sixty more pages
+// WHEN each of the sixty is dropped right after A, which halves the gap each time
+// THEN the siblings still read A, the sixty newest first, and B
+// AND once the gap is used up the siblings are renumbered, so no two share a position
+#[laravel::test]
+async fn a_used_up_gap_renumbers_the_siblings(_app: Application) {
+    const DROPS: usize = 60;
+    let site = Site::new().await;
+    let a = site.page("A").await;
+    let b = site.page("B").await;
+    let mut dropped = Vec::new();
+    for index in 0..DROPS {
+        dropped.push(site.page(&format!("P{index:02}")).await);
+    }
+
+    for page in &dropped {
+        saved(site.put_after(page, Some(&a)).await);
+    }
+
+    let mut expected = vec!["A".to_string()];
+    expected.extend((0..DROPS).rev().map(|index| format!("P{index:02}")));
+    expected.push("B".to_string());
+    assert_eq!(site.order_in_project(None).await, expected);
+    let positions = Page::query()
+        .filter(Page::workspace_id.eq(site.workspace.id))
+        .pluck(Page::sort_order)
+        .await
+        .expect("positions");
+    let mut distinct = positions.clone();
+    distinct.sort_by(f64::total_cmp);
+    distinct.dedup();
+    assert_eq!(distinct.len(), positions.len());
+    assert_eq!(page_row_count(&b).await, 1);
+}
+
+// N-AC-5
+// GIVEN a Wiki page W, a MOB page P, and under P a page A with a subpage A1 and a trashed subpage A2
+// WHEN A is moved to the Wiki without a parent
+// THEN A, A1 and A2 are in the Wiki, A1 and A2 stay under A, and A is last at the top level of the Wiki
+// AND clients are told about all three
+#[laravel::test]
+async fn moving_a_page_home_takes_its_whole_subtree_and_clears_its_parent(_app: Application) {
+    let site = Site::new().await;
+    a_wiki_page(&site.workspace, &site.member, "W").await;
+    let p = site.page("P").await;
+    let a = site.subpage(&p, "A").await;
+    let a1 = site.subpage(&a, "A1").await;
+    let a2 = site.subpage(&a, "A2").await;
+    trashed_now(&a2).await;
+    let before = last_sync_id(&site.workspace).await;
+    let to_wiki = PageChange {
+        project_id: Sometimes::Present(None),
+        ..no_change()
+    };
+
+    saved(site.update(&a, to_wiki).await);
+
+    for page in [&a, &a1, &a2] {
+        assert_eq!(site.detail(page, None).await["home"], "wiki");
+    }
+    assert_eq!(site.detail(&a, None).await["parent_id"], Value::Null);
+    assert_eq!(site.detail(&a1, None).await["parent_id"], a.id.to_string());
+    assert_eq!(site.detail(&a2, None).await["parent_id"], a.id.to_string());
+    assert_eq!(site.order_under(None, None).await, ["W", "A"]);
+    assert_eq!(site.order_in_project(Some(&p)).await, Vec::<String>::new());
+    assert_eq!(last_sync_id(&site.workspace).await, before + 2);
+}
+
+// N-AC-5
+// GIVEN a MOB page A with a subpage A1, and a Wiki page W
+// WHEN A is moved to the Wiki under W
+// THEN A and A1 are in the Wiki, with A under W
+// AND moving A to the Wiki under a MOB page is rejected with "A subpage stays in its parent's home."
+#[laravel::test]
+async fn a_page_moves_home_under_a_page_of_the_new_home(_app: Application) {
+    let site = Site::new().await;
+    let w = a_wiki_page(&site.workspace, &site.member, "W").await;
+    let a = site.page("A").await;
+    let a1 = site.subpage(&a, "A1").await;
+    let other = site.page("Other").await;
+    let mismatched = PageChange {
+        project_id: Sometimes::Present(None),
+        parent_id: Sometimes::Present(Some(other.id)),
+        ..no_change()
+    };
+    let to_wiki_under_w = PageChange {
+        project_id: Sometimes::Present(None),
+        parent_id: Sometimes::Present(Some(w.id)),
+        ..no_change()
+    };
+
+    let error = site.update(&a, mismatched).await.err().expect("a rejection");
+    rejected_on(error, "parent_id", "A subpage stays in its parent's home.");
+    saved(site.update(&a, to_wiki_under_w).await);
+
+    assert_eq!(site.order_under(Some(&w), None).await, ["A"]);
+    assert_eq!(site.detail(&a1, None).await["home"], "wiki");
+    assert_eq!(site.detail(&a, None).await["parent_id"], w.id.to_string());
+}
+
+// N-AC-1, N-AC-9
+// GIVEN pages in workspaces "acme" and "globex"
+// WHEN a "globex" member moves a "globex" page under an "acme" page, and places it after an "acme" page
+// THEN both are rejected as unknown pages
+#[laravel::test]
+async fn another_workspace_cannot_parent_or_order_a_page(_app: Application) {
+    let site = Site::new().await;
+    let acme = site.page("Acme").await;
+    let bob = a_user("bob@example.com").await;
+    let globex = a_workspace(&bob, "globex").await;
+    let own = a_wiki_page(&globex, &bob, "Own").await;
+
+    let under = PageChange {
+        parent_id: Sometimes::Present(Some(acme.id)),
+        ..no_change()
+    };
+    let after = PageChange {
+        after_page_id: Sometimes::Present(Some(acme.id)),
+        ..no_change()
+    };
+
+    let error = update_page(globex.id, bob.id, own.id, under)
+        .await
+        .err()
+        .expect("a rejection");
+    rejected_on(error, "parent_id", "Pick a page in this workspace.");
+    let error = update_page(globex.id, bob.id, own.id, after)
+        .await
+        .err()
+        .expect("a rejection");
+    rejected_on(error, "after_page_id", "Pick a page beside this one.");
+    assert_eq!(site.detail(&acme, None).await["parent_id"], Value::Null);
+}
+
+async fn committed_siblings(
+    connection: &AnyConnection,
+    url: &str,
+    titles: &[&str],
+) -> (Vec<CommittedRow>, Uuid, Vec<Uuid>) {
+    let (user_id, workspace_id) = (uuid(), uuid());
+    let (email, slug) = (
+        format!("{user_id}@localhost"),
+        format!("race-{}", &user_id.simple().to_string()[..12]),
+    );
+    db::query!(
+        connection,
+        "INSERT INTO users (id, name, email, created_at, updated_at) VALUES ({user_id}, 'Racer', {email}, now(), now())"
+    )
+    .statement()
+    .await
+    .expect("an inserted user");
+    let user_row = CommittedRow::new(user_id, "users", url);
+    db::query!(
+        connection,
+        "INSERT INTO workspaces (id, name, slug, created_at, updated_at) VALUES ({workspace_id}, 'Race', {slug}, now(), now())"
+    )
+    .statement()
+    .await
+    .expect("an inserted workspace");
+    let workspace_row = CommittedRow::new(workspace_id, "workspaces", url);
+    let mut page_ids = Vec::new();
+    for (index, &title) in titles.iter().enumerate() {
+        let (page_id, position) = (uuid(), index as f64 + 1.0);
+        db::query!(
+            connection,
+            "INSERT INTO pages (id, workspace_id, title, author_id, sort_order, created_at, updated_at) \
+             VALUES ({page_id}, {workspace_id}, {title}, {user_id}, {position}, now(), now())"
+        )
+        .statement()
+        .await
+        .expect("an inserted page");
+        page_ids.push(page_id);
+    }
+
+    (vec![workspace_row, user_row], workspace_id, page_ids)
+}
+
+async fn wait_for_blocked_drops(connection: &AnyConnection) -> bool {
+    for _ in 0..MAX_POLLS {
+        let blocked = db::query!(
+            connection,
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database() \
+             AND query LIKE 'SELECT id FROM workspaces%FOR UPDATE'"
+        )
+        .scalar::<i64>()
+        .await
+        .expect("a count")
+        .unwrap_or(0);
+
+        if blocked >= 2 {
+            return true;
+        }
+
+        tokio::time::sleep(POLL).await;
+    }
+
+    false
+}
+
+// N-AC-4
+// GIVEN siblings A, B, C and D, and a transaction that holds the workspace lock
+// WHEN two members each drop a page after A, and the lock is released once both are waiting for it
+// THEN both drops finish, and the four pages keep four different positions
+// AND A comes first and B last
+#[laravel::test]
+async fn two_drops_into_one_gap_wait_for_each_other(_app: Application) {
+    let (connection, url) = committing().await;
+    let (_rows, workspace_id, page_ids) = committed_siblings(&connection, &url, &["A", "B", "C", "D"]).await;
+    let (held, held_signal) = oneshot::channel();
+    let (release, release_signal) = oneshot::channel();
+
+    let holder = connection.transaction(async |tx| {
+        db::query!(tx, "SELECT id FROM workspaces WHERE id = {workspace_id} FOR UPDATE")
+            .statement()
+            .await?;
+        held.send(()).expect("the test is waiting");
+        release_signal.await.expect("the test releases the lock");
+
+        Ok(())
+    });
+    let a = page_ids[0];
+    let drop_after_a = |page_id: Uuid| {
+        connection.transaction(async move |tx| place_page_after(tx, workspace_id, page_id, None, None, Some(a)).await)
+    };
+    let drops = async {
+        held_signal.await.expect("the lock is held");
+
+        tokio::join!(drop_after_a(page_ids[2]), drop_after_a(page_ids[3]))
+    };
+    let releaser = async {
+        let waited = wait_for_blocked_drops(&connection).await;
+        release.send(()).expect("the holder is waiting");
+
+        waited
+    };
+
+    let (held_result, (first, second), waited) = tokio::join!(holder, drops, releaser);
+
+    assert!(waited, "the two drops never waited on the workspace lock");
+    held_result.expect("the lock holder commits");
+    first.expect("the first drop");
+    second.expect("the second drop");
+    let titles = db::query!(
+        connection,
+        "SELECT title FROM pages WHERE workspace_id = {workspace_id} ORDER BY sort_order"
+    )
+    .select_as::<String>()
+    .await
+    .expect("titles");
+    let positions = db::query!(
+        connection,
+        "SELECT count(DISTINCT sort_order) FROM pages WHERE workspace_id = {workspace_id}"
+    )
+    .scalar::<i64>()
+    .await
+    .expect("a count");
+    assert_eq!(positions, Some(4));
+    assert_eq!((titles[0].as_str(), titles[3].as_str()), ("A", "B"));
 }
