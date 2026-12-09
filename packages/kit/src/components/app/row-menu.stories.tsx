@@ -1,9 +1,11 @@
 import { Copy, Shield, UserX } from "lucide-react"
-import { useState } from "react"
+import { type ComponentProps, useState } from "react"
 import { expect, fn, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { RowMenu, type RowMenuAction } from "./row-menu"
+
+const Anchor = (props: ComponentProps<"a">) => <a {...props} />
 
 const onSelect = fn()
 
@@ -62,6 +64,18 @@ export const TextOnly = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Member actions" }))
         const item = await within(document.body).findByRole("menuitem", { name: "Copy ID" })
         await waitFor(() => expect(item).toBeVisible())
+        await expect(item.querySelector("span.grid")).toBeNull()
+    },
+})
+
+export const LinkItem = meta.story({
+    args: {
+        getActions: () => [{ type: "link", id: "next", label: "Next", render: <Anchor href="/issues/MOB-3" /> }],
+    },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Member actions" }))
+        const item = await within(document.body).findByRole("menuitem", { name: "Next" })
+        await expect(item).toHaveAttribute("href", "/issues/MOB-3")
         await expect(item.querySelector("span.grid")).toBeNull()
     },
 })

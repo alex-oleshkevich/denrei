@@ -1,5 +1,5 @@
 import { Check, MoreHorizontal } from "lucide-react"
-import { memo, type ReactNode, useRef, useState } from "react"
+import { memo, type ReactElement, type ReactNode, useRef, useState } from "react"
 import { Button } from "../ui/button"
 import {
     DropdownMenu,
@@ -14,6 +14,7 @@ import {
 
 export type RowMenuAction =
     | { type: "separator"; id: string }
+    | { type: "link"; id: string; label: string; render: ReactElement }
     | { type: "submenu"; id: string; label: string; icon?: ReactNode; items: readonly RowMenuAction[] }
     | {
           type?: "item"
@@ -45,6 +46,13 @@ function ActionItems({ actions, onChoose }: ActionItemsProps) {
                         <ActionItems actions={action.items} onChoose={onChoose} />
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
+            )
+        }
+        if (action.type === "link") {
+            return (
+                <DropdownMenuItem key={action.id} render={action.render}>
+                    <span className="truncate">{action.label}</span>
+                </DropdownMenuItem>
             )
         }
         return (

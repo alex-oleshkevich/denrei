@@ -10,7 +10,7 @@ import {
 } from "@denrei/kit/components/ui/context-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
 import { Check } from "lucide-react"
-import { type ComponentType, memo, type ReactNode, useState } from "react"
+import { type ComponentType, memo, type ReactElement, type ReactNode, useState } from "react"
 
 /** One entry of a context menu. `checked` shows a check (the current choice). */
 export type ContextMenuAction =
@@ -28,6 +28,7 @@ export type ContextMenuAction =
       }
     | { type: "submenu"; id: string; label: string; icon?: ReactNode; items: readonly ContextMenuAction[] }
     | { type: "separator"; id: string }
+    | { type: "link"; id: string; label: string; render: ReactElement }
 
 type ActionListProps = { actions: readonly ContextMenuAction[] }
 
@@ -45,6 +46,13 @@ function ActionList({ actions }: ActionListProps) {
                         <ActionList actions={a.items} />
                     </ContextMenuSubContent>
                 </ContextMenuSub>
+            )
+        }
+        if (a.type === "link") {
+            return (
+                <ContextMenuItem key={a.id} render={a.render}>
+                    <span className="min-w-0 truncate">{a.label}</span>
+                </ContextMenuItem>
             )
         }
         const item = (

@@ -2,9 +2,11 @@
 // one place. They query the `@container/panel` that PanelLayout sets; outside a panel container no query matches and
 // the wide layout shows.
 import { ChevronDown } from "lucide-react"
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react"
+import { type KeyboardEvent, type ReactElement, type ReactNode, useRef, useState } from "react"
 import { cn } from "../../lib/utils"
+import { Button } from "../ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
+import { RowMenu, type RowMenuAction } from "./row-menu"
 
 export type RowColumnPriority = 1 | 2 | 3 | 4 | 5
 
@@ -216,5 +218,52 @@ export function ResponsiveTabs<T extends string>({
                 </DropdownMenuContent>
             </DropdownMenu>
         </>
+    )
+}
+
+export type HeaderAction = { id: string; label: string; icon: ReactNode; render: ReactElement }
+
+export type HeaderActionsProps = {
+    primary?: ReactNode
+    secondary?: readonly HeaderAction[]
+    menu?: readonly RowMenuAction[]
+}
+
+export function HeaderActions({ primary, secondary = [], menu = [] }: HeaderActionsProps) {
+    const folded: RowMenuAction[] = [
+        ...secondary.map(({ id, label, render }) => ({ type: "link" as const, id, label, render })),
+        ...(secondary.length > 0 && menu.length > 0 ? [{ type: "separator" as const, id: "folded-separator" }] : []),
+        ...menu,
+    ]
+
+    return (
+        <div className="flex items-center gap-1">
+            {folded.length > 0 && (
+                <>
+                    <div className="@xl/panel:flex hidden items-center gap-1">
+                        {secondary.map((action) => (
+                            <Button
+                                key={action.id}
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={action.label}
+                                title={action.label}
+                                nativeButton={false}
+                                role="link"
+                                render={action.render}
+                                className="text-fg-tertiary hover:text-fg-primary"
+                            >
+                                {action.icon}
+                            </Button>
+                        ))}
+                        {menu.length > 0 && <RowMenu getActions={() => menu} />}
+                    </div>
+                    <div className="@xl/panel:hidden flex">
+                        <RowMenu getActions={() => folded} />
+                    </div>
+                </>
+            )}
+            {primary}
+        </div>
     )
 }

@@ -1,10 +1,19 @@
-import { CircleCheck, CircleSlash, Plus } from "lucide-react"
-import { useState } from "react"
-import { expect, screen } from "storybook/test"
+import { ChevronLeft, ChevronRight, CircleCheck, CircleSlash, Plus } from "lucide-react"
+import { type ComponentProps, useState } from "react"
+import { expect, screen, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
+import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "../ui/button"
 import { PropGroup, PropRow } from "./properties"
-import { CollapsibleLabel, ResponsiveTabs, RowColumn, SplitView, type TabItem } from "./responsive"
+import {
+    CollapsibleLabel,
+    type HeaderAction,
+    HeaderActions,
+    ResponsiveTabs,
+    RowColumn,
+    SplitView,
+    type TabItem,
+} from "./responsive"
 
 type MemberSample = { name: string; email: string; role: string; status: "Active" | "Disabled"; joined: string }
 
@@ -233,5 +242,120 @@ export const CollapsibleLabelNarrow = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("button", { name: "New issue" })).toBeVisible()
         await expect(canvas.getByText("New issue").getBoundingClientRect().width).toBeLessThanOrEqual(1)
+    },
+})
+
+const Anchor = (props: ComponentProps<"a">) => <a {...props} />
+
+const neighbors: HeaderAction[] = [
+    { id: "previous", label: "Previous", icon: <ChevronLeft />, render: <Anchor href="/issues/MOB-1" /> },
+    { id: "next", label: "Next", icon: <ChevronRight />, render: <Anchor href="/issues/MOB-3" /> },
+]
+
+function Actions({ width, withMenu }: { width: number; withMenu?: boolean }) {
+    return (
+        <Panel width={width}>
+            <div className="flex h-toolbar items-center justify-end px-4">
+                <HeaderActions
+                    secondary={neighbors}
+                    menu={withMenu ? [{ id: "delete", label: "Delete", destructive: true, onSelect: () => {} }] : []}
+                    primary={
+                        <Button variant="ghost">
+                            <Plus />
+                            <CollapsibleLabel>New issue</CollapsibleLabel>
+                        </Button>
+                    }
+                />
+            </div>
+        </Panel>
+    )
+}
+
+const inlineLinks = async (canvas: ReturnType<typeof within>) => {
+    await expect(canvas.getByRole("link", { name: "Previous" })).toHaveAttribute("href", "/issues/MOB-1")
+    await expect(canvas.getByRole("link", { name: "Next" })).toHaveAttribute("href", "/issues/MOB-3")
+}
+
+const openFolded = async (canvas: ReturnType<typeof within>, userEvent: { click: (e: Element) => Promise<void> }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "More actions", hidden: false }))
+    const next = await within(document.body).findByRole("menuitem", { name: "Next" })
+    await waitFor(() => expect(next).toBeVisible())
+    return next
+}
+
+export const HeaderActionsDesktop = meta.story({
+    render: () => <Actions width={1100} />,
+    play: async ({ canvas }) => {
+        await inlineLinks(canvas)
+        await expect(canvas.queryByRole("button", { name: "More actions" })).toBeNull()
+    },
+})
+
+export const HeaderActionsTablet = meta.story({
+    render: () => <Actions width={700} />,
+    play: async ({ canvas }) => inlineLinks(canvas),
+})
+
+export const HeaderActionsMobile = meta.story({
+    render: () => <Actions width={360} />,
+    play: async ({ canvas, userEvent }) => {
+        await expect(canvas.queryByRole("link", { name: "Previous" })).toBeNull()
+        const next = await openFolded(canvas, userEvent)
+        await expect(next).toHaveAttribute("href", "/issues/MOB-3")
+        await expect(within(document.body).getByRole("menuitem", { name: "Previous" })).toHaveAttribute(
+            "href",
+            "/issues/MOB-1",
+        )
+        await expect(next.querySelector("svg")).toBeNull()
+    },
+})
+
+export const HeaderActionsWithMenuDesktop = meta.story({
+    render: () => <Actions width={1100} withMenu />,
+    play: async ({ canvas, userEvent }) => {
+        await inlineLinks(canvas)
+        await userEvent.click(canvas.getByRole("button", { name: "More actions" }))
+        const item = await within(document.body).findByRole("menuitem", { name: "Delete" })
+        await waitFor(() => expect(item).toBeVisible())
+        await expect(within(document.body).queryByRole("menuitem", { name: "Next" })).toBeNull()
+    },
+})
+
+export const HeaderActionsWithMenuMobile = meta.story({
+    render: () => <Actions width={360} withMenu />,
+    play: async ({ canvas, userEvent }) => {
+        await openFolded(canvas, userEvent)
+        const body = within(document.body)
+        await expect(body.getByRole("menuitem", { name: "Previous" })).toHaveAttribute("href", "/issues/MOB-1")
+        await expect(body.getByRole("separator")).toBeVisible()
+        await expect(body.getByRole("menuitem", { name: "Delete" })).toBeVisible()
+    },
+})
+
+export const HeaderActionsDark = meta.story({
+    ...HeaderActionsWithMenuDesktop.input,
+    play: undefined,
+    globals: { theme: "dark" },
+})
+
+export const HeaderActionsMobileDark = meta.story({
+    ...HeaderActionsWithMenuMobile.input,
+    play: undefined,
+    globals: { theme: "dark" },
+})
+
+/** Opening the folded menu shows within one 60 Hz frame. */
+export const HeaderActionsPerf = meta.story({
+    tags: ["perf", "!dev"],
+    render: () => <Actions width={360} withMenu />,
+    play: async ({ canvas }) => {
+        const trigger = await canvas.findByRole("button", { name: "More actions" })
+        const p95 = await p95ToFrameReady({
+            prepare: () => {
+                if (trigger.getAttribute("aria-expanded") === "true") press(trigger)
+            },
+            run: () => press(trigger),
+        })
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
