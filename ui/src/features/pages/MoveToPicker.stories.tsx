@@ -70,7 +70,7 @@ export const NoMatch = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Move to…" }))
         await userEvent.type(await screen.findByPlaceholderText("Move to…"), "zzz")
-        await expect(await screen.findByText("No homes found")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("No homes found")).toBeVisible())
     },
 })
 
