@@ -263,7 +263,7 @@ const PickerItem = memo(function PickerItem({ option, selected, onSelect }: Pick
             {option.icon && <span className="grid size-4 shrink-0 place-items-center">{option.icon}</span>}
             {option.description ? (
                 <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-fg-primary">{option.label}</span>
+                    <span className="line-clamp-2 text-fg-primary">{option.label}</span>
                     <span className="text-fg-tertiary text-meta">{option.description}</span>
                 </span>
             ) : (

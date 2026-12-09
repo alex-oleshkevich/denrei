@@ -111,7 +111,10 @@ export const LongTitleAndPath = meta.story({
     globals: { viewport: { value: "mobile1", isRotated: false } },
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Move to…" }))
-        await expect(await screen.findByText(/Quarterly mobile release readiness/)).toBeVisible()
+        const title = await screen.findByText(/Quarterly mobile release readiness/)
+        await expect(title).toBeVisible()
+        await expect(title).toHaveClass("line-clamp-2")
+        await expect(title).not.toHaveClass("truncate")
     },
 })
 
