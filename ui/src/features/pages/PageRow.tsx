@@ -3,10 +3,12 @@ import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { cn } from "@denrei/kit/lib/utils"
+import { Link } from "@tanstack/react-router"
 import { ChevronRight, Plus } from "lucide-react"
-import { type ComponentProps, memo, type ReactElement } from "react"
+import { type ComponentProps, memo } from "react"
 import { RowTitleLink } from "@/features/issues"
 import { ago, formatDate } from "@/lib/dates"
+import { pageLink } from "@/lib/page-path"
 import { PageIcon } from "./PageIcon"
 import type { PageSummaryData } from "./pages-data"
 
@@ -17,7 +19,7 @@ export const PAGE_ACTIONS_COLUMN = "w-16 shrink-0"
 
 export type PageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     page: PageSummaryData
-    link: ReactElement
+    workspace: string
     depth?: number
     hasChildren?: boolean
     expanded?: boolean
@@ -33,7 +35,7 @@ export type PageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
 
 export const PageRow = memo(function PageRow({
     page,
-    link,
+    workspace,
     depth = 0,
     hasChildren = false,
     expanded = false,
@@ -84,7 +86,7 @@ export const PageRow = memo(function PageRow({
                 ) : (
                     <PageIcon icon={page.icon} />
                 )}
-                <RowTitleLink link={link} className="truncate text-fg-primary">
+                <RowTitleLink link={<Link {...pageLink(workspace, page)} />} className="truncate text-fg-primary">
                     <span title={title}>{title}</span>
                 </RowTitleLink>
                 {parentPath && <span className="min-w-0 truncate text-fg-tertiary">in {parentPath}</span>}

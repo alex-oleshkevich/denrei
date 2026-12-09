@@ -1,6 +1,4 @@
-import { Link } from "@tanstack/react-router"
 import { expect, fn } from "storybook/test"
-import { pageLink } from "@/lib/page-path"
 import preview from "../../../.storybook/preview"
 import { PageRow, TrashedPageRow } from "./PageRow"
 import { LONG_PAGE_TITLE, samplePage, sampleTrashedPages } from "./pages-sample"
@@ -11,7 +9,7 @@ const page = samplePage(1, { title: "Release checklist", icon: "📦" })
 const meta = preview.meta({
     title: "Blocks/Pages/PageRow",
     component: PageRow,
-    args: { page, link: <Link {...pageLink("acme", page)} /> },
+    args: { page, workspace: "acme" },
     decorators: [
         (Story) => (
             <div className="@container/panel max-w-4xl">

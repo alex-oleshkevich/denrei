@@ -13,12 +13,11 @@ import {
     useSensors,
 } from "@dnd-kit/core"
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
-import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { FileText, Trash2, TriangleAlert } from "lucide-react"
 import {
-    type ComponentProps,
     type CSSProperties,
+    memo,
     type ReactNode,
     useCallback,
     useDeferredValue,
@@ -27,8 +26,7 @@ import {
     useRef,
     useState,
 } from "react"
-import { pageLink } from "@/lib/page-path"
-import { PAGE_ACTIONS_COLUMN, PAGE_UPDATED_COLUMN, PageRow, TrashedPageRow } from "./PageRow"
+import { PAGE_ACTIONS_COLUMN, PAGE_UPDATED_COLUMN, PageRow, type PageRowProps, TrashedPageRow } from "./PageRow"
 import { afterPageIdAt, flatRows, groupByParent, type PageTreeRow, parentPath, visibleRows } from "./page-tree"
 import type { PageSummaryData } from "./pages-data"
 
@@ -36,6 +34,7 @@ const ROW_ESTIMATE_PX = 40
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 6
 const DRAG_DISTANCE_PX = 5
+const NO_LAYOUT_ANIMATION = () => false
 const DROPPABLE_MEASURING = { droppable: { strategy: MeasuringStrategy.WhileDragging } }
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
 const SCROLLABLE_OVERFLOW = /auto|scroll/
@@ -72,19 +71,18 @@ export type PageListProps = {
     onReorder?: (page_id: string, after_page_id: string | null) => void
 }
 
-type RowFrameProps = {
-    rowId: string
+type RowFrameProps = PageRowProps & {
     top: number
     index: number
     disabled: boolean
     measure: (node: HTMLElement | null) => void
-    children: (dragHandle: ComponentProps<"button"> | undefined, dragging: boolean) => ReactNode
 }
 
-function RowFrame({ rowId, top, index, disabled, measure, children }: RowFrameProps) {
+const RowFrame = memo(function RowFrame({ top, index, disabled, measure, ...rowProps }: RowFrameProps) {
     const { setNodeRef, setActivatorNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({
-        id: rowId,
+        id: rowProps.page.page_id,
         disabled,
+        animateLayoutChanges: NO_LAYOUT_ANIMATION,
     })
     const ref = useCallback(
         (node: HTMLElement | null) => {
@@ -93,12 +91,16 @@ function RowFrame({ rowId, top, index, disabled, measure, children }: RowFramePr
         },
         [setNodeRef, measure],
     )
+    const dragHandle = useMemo(
+        () => (disabled ? undefined : { ref: setActivatorNodeRef, ...attributes, ...listeners }),
+        [disabled, setActivatorNodeRef, attributes, listeners],
+    )
     return (
         <div ref={ref} data-index={index} style={{ ...positionStyle(top, transform?.y ?? 0), transition }}>
-            {children(disabled ? undefined : { ref: setActivatorNodeRef, ...attributes, ...listeners }, isDragging)}
+            <PageRow {...rowProps} dragging={isDragging} dragHandle={dragHandle} />
         </div>
     )
-}
+})
 
 export function PageList({
     pages,
@@ -143,6 +145,15 @@ export function PageList({
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: DRAG_DISTANCE_PX } }))
 
     const move = (row: PageTreeRow, toIndex: number) => onReorder?.(row.page.page_id, afterPageIdAt(row, toIndex))
+    const rowsRef = useRef(rows)
+    rowsRef.current = rows
+    const onMove = useCallback(
+        (page_id: string, delta: -1 | 1) => {
+            const row = rowsRef.current.find((candidate) => candidate.page.page_id === page_id)
+            if (row) onReorder?.(page_id, afterPageIdAt(row, row.index + delta))
+        },
+        [onReorder],
+    )
     const onDragEnd = ({ active, over }: DragEndEvent) => {
         const from = rows.find((row) => row.page.page_id === active.id)
         const to = rows.find((row) => row.page.page_id === over?.id)
@@ -152,6 +163,8 @@ export function PageList({
     const listRef = useRef<HTMLDivElement>(null)
     const [scroller, setScroller] = useState<HTMLElement>()
     const [scrollMargin, setScrollMargin] = useState(0)
+    const hasList = !error && !isLoading && shown.length > 0
+    // biome-ignore lint/correctness/useExhaustiveDependencies: measure once when the list mounts, not on every render
     useLayoutEffect(() => {
         const list = listRef.current
         if (!list) return
@@ -159,7 +172,7 @@ export function PageList({
         const parentTop = parent === document.documentElement ? 0 : parent.getBoundingClientRect().top
         setScroller(parent)
         setScrollMargin(list.getBoundingClientRect().top - parentTop + parent.scrollTop)
-    })
+    }, [hasList])
     const virtualizer = useVirtualizer({
         count: rows.length,
         getScrollElement: () => scroller ?? null,
@@ -250,41 +263,42 @@ export function PageList({
                                 const row = rows[virtualItem.index]
                                 if (!row) return null
                                 const { page } = row
+                                const top = virtualItem.start - scrollMargin
+                                if (isTrash) {
+                                    return (
+                                        <div
+                                            key={virtualItem.key}
+                                            ref={virtualizer.measureElement}
+                                            data-index={virtualItem.index}
+                                            style={positionStyle(top, 0)}
+                                        >
+                                            <TrashedPageRow
+                                                page={page}
+                                                onRestore={onRestore}
+                                                onDeleteForever={setDeleting}
+                                            />
+                                        </div>
+                                    )
+                                }
                                 return (
                                     <RowFrame
                                         key={virtualItem.key}
-                                        rowId={page.page_id}
                                         index={virtualItem.index}
-                                        top={virtualItem.start - scrollMargin}
+                                        top={top}
                                         disabled={!isTree}
                                         measure={virtualizer.measureElement}
-                                    >
-                                        {(dragHandle, dragging) =>
-                                            isTrash ? (
-                                                <TrashedPageRow
-                                                    page={page}
-                                                    onRestore={onRestore}
-                                                    onDeleteForever={setDeleting}
-                                                />
-                                            ) : (
-                                                <PageRow
-                                                    page={page}
-                                                    link={<Link {...pageLink(workspace, page)} />}
-                                                    depth={row.depth}
-                                                    hasChildren={row.hasChildren}
-                                                    expanded={expanded.has(page.page_id)}
-                                                    parentPath={isTree ? undefined : parentPath(page, byId)}
-                                                    dragging={dragging}
-                                                    dragHandle={dragHandle}
-                                                    canMoveUp={row.index > 0}
-                                                    canMoveDown={row.index < row.siblings.length - 1}
-                                                    onToggleExpand={toggle}
-                                                    onAddSubpage={onAddSubpage}
-                                                    onMove={(_, delta) => move(row, row.index + delta)}
-                                                />
-                                            )
-                                        }
-                                    </RowFrame>
+                                        page={page}
+                                        workspace={workspace}
+                                        depth={row.depth}
+                                        hasChildren={row.hasChildren}
+                                        expanded={expanded.has(page.page_id)}
+                                        parentPath={isTree ? undefined : parentPath(page, byId)}
+                                        canMoveUp={row.index > 0}
+                                        canMoveDown={row.index < row.siblings.length - 1}
+                                        onToggleExpand={toggle}
+                                        onAddSubpage={onAddSubpage}
+                                        onMove={onMove}
+                                    />
                                 )
                             })}
                         </List>,
