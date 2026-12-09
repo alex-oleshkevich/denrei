@@ -3,6 +3,7 @@ import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
+import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../../.storybook/preview"
 import { NewKeyDialog, type NewKeyDialogProps } from "./ConnectionsSection"
 
@@ -16,6 +17,7 @@ function NewKeyDialogDemo({ open = false, ...props }: Partial<NewKeyDialogProps>
             <NewKeyDialog
                 open={isOpen}
                 onOpenChange={setIsOpen}
+                projects={sampleProjects}
                 onCreate={fn(async () => "dr_key_sample")}
                 {...props}
             />
@@ -35,6 +37,23 @@ export const Open = meta.story({
         await expect(await screen.findByRole("button", { name: "Create key" })).toBeDisabled()
         await userEvent.type(screen.getByLabelText("Key name"), "Laptop CLI")
         await expect(screen.getByRole("button", { name: "Create key" })).toBeEnabled()
+    },
+})
+
+export const ChosenProjects = meta.story({
+    args: { open: true, onCreate: fn(async () => "dr_key_sample") },
+    play: async ({ args, userEvent }) => {
+        await userEvent.type(await screen.findByLabelText("Key name"), "Laptop CLI")
+        await userEvent.click(screen.getByRole("button", { name: "Projects: All projects" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Chosen projects" }))
+        await expect(screen.getByRole("button", { name: "Create key" })).toBeDisabled()
+        await userEvent.click(screen.getByRole("button", { name: /^Chosen projects: / }))
+        await userEvent.click(await screen.findByRole("option", { name: "Payments" }))
+        await userEvent.keyboard("{Escape}")
+        await userEvent.click(screen.getByRole("button", { name: "Create key" }))
+        await expect(args.onCreate).toHaveBeenCalledWith(
+            expect.objectContaining({ project_ids: [sampleProjects[2]?.project_id] }),
+        )
     },
 })
 

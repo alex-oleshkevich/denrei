@@ -1,6 +1,7 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuthAdapter } from "@/auth/adapter"
+import type { ProjectAccess } from "@/features/projects"
 import { api } from "@/lib/api"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import type { ConnectionData, NewKeyInput } from "./ConnectionsSection"
@@ -21,6 +22,10 @@ export function useConnections(slug: string) {
             const created = await api<{ token: string }>("POST", base, input, getToken)
             await refresh()
             return created.token
+        },
+        onEditProjects: async (connection_id: string, project_ids: ProjectAccess) => {
+            await api("PATCH", `${base}/${connection_id}`, { project_ids }, getToken)
+            await refresh()
         },
         onRevoke: (connection_id: string) =>
             api("DELETE", `${base}/${connection_id}`, undefined, getToken).then(refresh, (error) =>

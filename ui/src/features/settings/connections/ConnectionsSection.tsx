@@ -10,7 +10,9 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { KeyRound, Plug, Plus } from "lucide-react"
 import { useState } from "react"
+import { type ProjectAccess, ProjectAccessField, type ProjectData } from "@/features/projects"
 import { apiErrorMessage } from "@/lib/api"
+import { EditProjectsDialog } from "./EditProjectsDialog"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NAME_MAX_LENGTH = 100
@@ -32,15 +34,22 @@ export type ConnectionData = {
     name: string | null
     client_name: string | null
     scope: "read" | "write"
+    project_ids: string[] | null
     expires_at: string | null
     created_at: string
 }
 
-export type NewKeyInput = { name: string; scope: "read" | "write"; expires_in_days?: number }
+export type NewKeyInput = {
+    name: string
+    scope: "read" | "write"
+    project_ids: ProjectAccess
+    expires_in_days?: number
+}
 
 export type NewKeyDialogProps = {
     open: boolean
     onOpenChange: (open: boolean) => void
+    projects: readonly ProjectData[]
     onCreate: (input: NewKeyInput) => Promise<string>
 }
 
@@ -51,13 +60,26 @@ function expiryText(expires_at: string | null) {
     return `Expires in ${days} ${days === 1 ? "day" : "days"}`
 }
 
-export function NewKeyDialog({ open, onOpenChange, onCreate }: NewKeyDialogProps) {
-    return open ? <NewKeyForm onClose={() => onOpenChange(false)} onCreate={onCreate} /> : null
+function projectsText(project_ids: string[] | null, projects: readonly ProjectData[]) {
+    if (project_ids === null) return "All projects"
+    const names = projects.filter((project) => project_ids.includes(project.project_id)).map((project) => project.name)
+    return names.length > 0 ? names.join(", ") : "No projects"
 }
 
-function NewKeyForm({ onClose, onCreate }: { onClose: () => void; onCreate: NewKeyDialogProps["onCreate"] }) {
+export function NewKeyDialog({ open, onOpenChange, projects, onCreate }: NewKeyDialogProps) {
+    return open ? <NewKeyForm projects={projects} onClose={() => onOpenChange(false)} onCreate={onCreate} /> : null
+}
+
+type NewKeyFormProps = {
+    projects: readonly ProjectData[]
+    onClose: () => void
+    onCreate: NewKeyDialogProps["onCreate"]
+}
+
+function NewKeyForm({ projects, onClose, onCreate }: NewKeyFormProps) {
     const [name, setName] = useState("")
     const [scope, setScope] = useState<NewKeyInput["scope"]>("read")
+    const [projectAccess, setProjectAccess] = useState<ProjectAccess>(null)
     const [expiry, setExpiry] = useState(DEFAULT_EXPIRY_DAYS)
     const [token, setToken] = useState<string>()
     const [error, setError] = useState<string>()
@@ -67,7 +89,14 @@ function NewKeyForm({ onClose, onCreate }: { onClose: () => void; onCreate: NewK
         setSaving(true)
         setError(undefined)
         try {
-            setToken(await onCreate({ name: name.trim(), scope, expires_in_days: expiry ? Number(expiry) : undefined }))
+            setToken(
+                await onCreate({
+                    name: name.trim(),
+                    scope,
+                    project_ids: projectAccess,
+                    expires_in_days: expiry ? Number(expiry) : undefined,
+                }),
+            )
         } catch (failure) {
             setError(apiErrorMessage(failure, "name"))
             setSaving(false)
@@ -100,7 +129,10 @@ function NewKeyForm({ onClose, onCreate }: { onClose: () => void; onCreate: NewK
             title="New API key"
             width={480}
             onSubmit={create}
-            primary={{ label: saving ? "Creating…" : "Create key", disabled: !name.trim() || saving }}
+            primary={{
+                label: saving ? "Creating…" : "Create key",
+                disabled: !name.trim() || saving || projectAccess?.length === 0,
+            }}
         >
             <Field label="Name" hint={error && <span className="text-error">{error}</span>}>
                 <input
@@ -122,6 +154,9 @@ function NewKeyForm({ onClose, onCreate }: { onClose: () => void; onCreate: NewK
                     className="w-full"
                 />
             </Field>
+            <Field group label="Projects">
+                <ProjectAccessField projects={projects} value={projectAccess} onChange={setProjectAccess} />
+            </Field>
             <Field group label="Expiration">
                 <OptionSelect
                     label="Expiration"
@@ -139,7 +174,9 @@ export type ConnectionsSectionProps = {
     connections: readonly ConnectionData[]
     isLoading?: boolean
     error?: string
+    projects: readonly ProjectData[]
     onCreate: (input: NewKeyInput) => Promise<string>
+    onEditProjects: (connection_id: string, project_ids: ProjectAccess) => Promise<void>
     onRevoke: (connection_id: string) => void
 }
 
@@ -147,10 +184,13 @@ export function ConnectionsSection({
     connections,
     isLoading = false,
     error,
+    projects,
     onCreate,
+    onEditProjects,
     onRevoke,
 }: ConnectionsSectionProps) {
     const [createOpen, setCreateOpen] = useState(false)
+    const [editing, setEditing] = useState<ConnectionData>()
     const [revoking, setRevoking] = useState<ConnectionData>()
     const shown = connections
 
@@ -198,11 +238,16 @@ export function ConnectionsSection({
                                 key={connection.connection_id}
                                 icon={connection.client_name ? <Plug /> : <KeyRound />}
                                 title={<span className="block truncate">{name}</span>}
-                                description={`${connection.scope === "write" ? "Read and write" : "Read"} · ${expiryText(connection.expires_at)}`}
+                                description={`${connection.scope === "write" ? "Read and write" : "Read"} · ${projectsText(connection.project_ids, projects)} · ${expiryText(connection.expires_at)}`}
                                 control={
                                     <RowMenu
                                         label={`Actions for ${name}`}
                                         getActions={() => [
+                                            {
+                                                id: "edit-projects",
+                                                label: "Edit projects",
+                                                onSelect: () => setEditing(connection),
+                                            },
                                             {
                                                 id: "revoke",
                                                 label: "Revoke",
@@ -217,7 +262,13 @@ export function ConnectionsSection({
                     })}
                 </SettingsBox>
             )}
-            <NewKeyDialog open={createOpen} onOpenChange={setCreateOpen} onCreate={onCreate} />
+            <NewKeyDialog open={createOpen} onOpenChange={setCreateOpen} projects={projects} onCreate={onCreate} />
+            <EditProjectsDialog
+                connection={editing}
+                projects={projects}
+                onClose={() => setEditing(undefined)}
+                onSave={onEditProjects}
+            />
             <ConfirmDialog
                 open={Boolean(revoking)}
                 onOpenChange={(next) => !next && setRevoking(undefined)}

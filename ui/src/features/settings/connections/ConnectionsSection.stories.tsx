@@ -1,4 +1,5 @@
 import { expect, fn, within } from "storybook/test"
+import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../../.storybook/preview"
 import { type ConnectionData, ConnectionsSection } from "./ConnectionsSection"
 
@@ -8,9 +9,15 @@ const longName = "Nightly deploy pipeline key for the staging cluster in the eu-
 
 const longClientName = "Acme internal automation assistant with an unusually long registered client name"
 
+const API = sampleProjects[0]?.project_id ?? ""
+const MOB = sampleProjects[1]?.project_id ?? ""
+const PAY = sampleProjects[2]?.project_id ?? ""
+const GONE = "01900000-0000-7000-8000-0000000000ff"
+
 const sampleConnections: ConnectionData[] = [
     {
         connection_id: "c-cli",
+        project_ids: [PAY],
         name: "Laptop CLI",
         client_name: null,
         scope: "write",
@@ -19,6 +26,7 @@ const sampleConnections: ConnectionData[] = [
     },
     {
         connection_id: "c-ci",
+        project_ids: null,
         name: longName,
         client_name: null,
         scope: "read",
@@ -27,6 +35,7 @@ const sampleConnections: ConnectionData[] = [
     },
     {
         connection_id: "c-old",
+        project_ids: [GONE],
         name: null,
         client_name: null,
         scope: "read",
@@ -35,6 +44,7 @@ const sampleConnections: ConnectionData[] = [
     },
     {
         connection_id: "c-oauth",
+        project_ids: [API, MOB],
         name: null,
         client_name: longClientName,
         scope: "write",
@@ -43,6 +53,7 @@ const sampleConnections: ConnectionData[] = [
     },
     {
         connection_id: "c-oauth-short",
+        project_ids: null,
         name: null,
         client_name: "LT client",
         scope: "read",
@@ -53,13 +64,14 @@ const sampleConnections: ConnectionData[] = [
 
 const onCreate = fn(async () => "dr_key_sample_secret")
 const onRevoke = fn()
+const onEditProjects = fn(async () => undefined)
 
 /** API keys and connections: expiry in plain words, revoke asks first. */
 const meta = preview.meta({
     title: "Blocks/Settings/Connections",
     component: ConnectionsSection,
     parameters: { layout: "padded" },
-    args: { connections: sampleConnections, onCreate, onRevoke },
+    args: { connections: sampleConnections, projects: sampleProjects, onCreate, onEditProjects, onRevoke },
     decorators: [
         (Story) => (
             <div className="max-w-4xl">
@@ -73,6 +85,9 @@ export const Default = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Laptop CLI")).toBeVisible()
         await expect(canvas.getByText(/Expires in 29 days/)).toBeVisible()
+        await expect(canvas.getByText(/Read and write · Payments · Expires/)).toBeVisible()
+        await expect(canvas.getByText(/Read · No projects · Expired/)).toBeVisible()
+        await expect(canvas.getAllByText(/All projects/)[0]).toBeVisible()
         await expect(canvas.getAllByText(/Never expires/)[0]).toBeVisible()
         await expect(canvas.getByText(/Expired/)).toBeVisible()
         await expect(canvas.getByText("LT client")).toBeVisible()
@@ -103,5 +118,17 @@ export const RevokeAsks = meta.story({
         await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Revoke" }))
         await userEvent.click(await within(document.body).findByRole("button", { name: "Revoke" }))
         await expect(onRevoke).toHaveBeenCalledWith("c-cli")
+    },
+})
+
+export const EditsProjects = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Actions for Laptop CLI" }))
+        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Edit projects" }))
+        const dialog = await within(document.body).findByRole("dialog", { name: "Projects for Laptop CLI" })
+        await userEvent.click(within(dialog).getByRole("button", { name: "Projects: Chosen projects" }))
+        await userEvent.click(await within(document.body).findByRole("option", { name: /^All projects/ }))
+        await userEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+        await expect(onEditProjects).toHaveBeenCalledWith("c-cli", null)
     },
 })
