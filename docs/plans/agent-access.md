@@ -275,7 +275,7 @@ token requests; otherwise `invalid_target`. A token works on `/api`, `/mcp` and 
    - The server checks `client_id` and `redirect_uri` first. A bad one shows an error page, never a redirect.
      Other errors (PKCE, `resource`, scope) redirect with `error`, `state`, `iss` (RFC 6749 §4.1.2.1).
    - Not signed in → sign-in, then back; the return path must be a same-origin relative path.
-   - Consent page: client name marked "Unverified app", the redirect host, workspace picker, scope. Allow or Deny → `POST /api/oauth/consent` re-validates every parameter and
+   - Consent page: client name, workspace picker, scope. Allow or Deny → `POST /api/oauth/consent` re-validates every parameter and
      returns `redirect_url`: Allow → `code`, `state`, `iss`; Deny → `error=access_denied`, `state`, `iss`.
    - `POST /oauth/token` (`authorization_code`, `code`, `code_verifier` 43–128 chars, `client_id`,
      `redirect_uri`, `resource`) → both must match the code → creates the Connection → access + refresh
@@ -342,7 +342,7 @@ Explicit routes ahead of the SPA fallback (`src/routes/web.rs:169`) serve the SP
 
 | Surface | Port from | Notes |
 |---|---|---|
-| Consent `/oauth/authorize` | `src/features/auth/consent.tsx`, `ConsentView.tsx`, `routes/oauth/authorize.tsx` | add Unverified app, redirect host; drop the project picker; no Act as |
+| Consent `/oauth/authorize` | `src/features/auth/consent.tsx`, `ConsentView.tsx`, `routes/oauth/authorize.tsx` | drop the project picker; no Act as |
 | Device `/device` | new, composed from the consent form | code input, warning, then the same consent (no Act as) |
 | Settings → Agents | `src/features/agents/AgentsDirectory.tsx` | list with labels and Remove only; no create, edit, profile or access page (no `AgentProfile`, `AgentAccess`, `InstallAgentDialog`) |
 | Settings → API keys, Connections | `src/features/settings/ApiSection.tsx` | replaces `ui/src/routes/$workspace/settings/api-tokens.tsx`; key shown once |

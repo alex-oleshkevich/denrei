@@ -5,7 +5,7 @@ import { homeRedirect, requireUser } from "@/auth/guards"
 import { type ConsentDecision, ConsentScreen, DeviceCodeScreen, DeviceDoneScreen } from "@/features/auth"
 import { api } from "@/lib/api"
 
-type DeviceRequest = { name: string; first_party: boolean; created_at: string }
+type DeviceRequest = { name: string; created_at: string }
 
 type Step =
     | { name: "code" }
@@ -46,7 +46,6 @@ function DeviceRoute() {
         return (
             <ConsentScreen
                 clientName={client.name}
-                unverified={!client.first_party}
                 notice={
                     <>
                         Only allow this if you just ran <code>denrei login</code> yourself.{" "}

@@ -62,7 +62,6 @@ function AuthorizeRoute() {
     return (
         <ConsentScreen
             clientName={client.data.name}
-            redirectHost={new URL(search.redirect_uri ?? "").host}
             canWrite={search.scope === undefined || search.scope.includes("write")}
             workspaces={user.workspaces}
             workspace={workspace}

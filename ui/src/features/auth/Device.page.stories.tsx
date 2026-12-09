@@ -14,7 +14,6 @@ const meta = preview.meta({
             http.post("/api/oauth/device/lookup", () =>
                 HttpResponse.json({
                     name: "Denrei CLI",
-                    first_party: true,
                     created_at: new Date(Date.now() - 90_000).toISOString(),
                 }),
             ),
@@ -69,7 +68,6 @@ export const Consent = meta.story({
         await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Denrei CLI" })).toBeVisible())
         await expect(canvas.getByText(/Only allow this if you just ran/)).toBeVisible()
         await expect(canvas.getByText(/Requested 1 minute ago/)).toBeVisible()
-        await expect(canvas.queryByText("Unverified app")).toBeNull()
     },
 })
 

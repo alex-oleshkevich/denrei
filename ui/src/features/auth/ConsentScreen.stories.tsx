@@ -8,7 +8,6 @@ const meta = preview.meta({
     title: "Blocks/Auth/Consent",
     args: {
         clientName: "Claude Code",
-        redirectHost: "127.0.0.1:8080",
         canWrite: true,
         workspaces: [
             { slug: "acme", name: "Acme Studio" },
@@ -65,14 +64,11 @@ export const InvalidRequest = meta.story({
     render: () => <ConsentInvalidScreen />,
 })
 
-export const FirstPartyWithNotice = meta.story({
+export const WithNotice = meta.story({
     args: {
-        redirectHost: undefined,
-        unverified: false,
         notice: "Only allow this if you just ran denrei login yourself.",
     },
     play: async ({ canvas }) => {
-        await expect(canvas.queryByText("Unverified app")).toBeNull()
         await expect(canvas.getByText(/Only allow this if you just ran/)).toBeVisible()
     },
 })
