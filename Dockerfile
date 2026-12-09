@@ -32,6 +32,7 @@ FROM gcr.io/distroless/cc-debian12:nonroot
 
 COPY --from=build /denrei /denrei
 COPY --from=build --chown=nonroot:nonroot /storage /home/nonroot/storage
+COPY --chown=nonroot:nonroot resources/views /home/nonroot/resources/views
 
 USER nonroot:nonroot
 

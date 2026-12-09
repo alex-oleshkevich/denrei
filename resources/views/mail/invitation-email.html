@@ -1,0 +1,20 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block head %}
+<style>.content a, .fine-print a { color: #236fea; }</style>
+{% endblock %}
+
+{% block content %}
+<h1>{{ invited_by_name }} invited you to {{ workspace_name }}</h1>
+<p>Denrei is an issue tracker where AI agents work beside your team. Join {{ workspace_name }} as {{ "an" if role in ["admin", "owner"] else "a" }} {{ role }} to see and work on its projects.</p>
+{{ mail.button("Accept invitation", url) }}
+{% endblock %}
+
+{% block subcopy %}
+{% call mail.subcopy() %}The link expires in {{ invitation_days }} days. If the button does not work, open this link: <a href="{{ url }}">{{ url }}</a>{% endcall %}
+{% endblock %}
+
+{% block footer %}
+{% call mail.footer() %}Starfront Ventures LLC &middot; You got this email because {{ invited_by_name }} invited you to {{ workspace_name }} on Denrei.{% endcall %}
+{% endblock %}

@@ -24,6 +24,7 @@ x-app-environment: &app-environment
   RESEND_API_KEY: ${RESEND_API_KEY:?set RESEND_API_KEY}
   MAIL_FROM_ADDRESS: hello@denrei.dev
   MAIL_FROM_NAME: Denrei
+  MAIL_LOGO_URL: https://denrei.dev/site/mail-logo.png
   LOG_CHANNEL: stderr
   LOG_FORMAT: json
   DB_CONNECTION: postgres

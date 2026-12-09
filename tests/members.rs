@@ -168,7 +168,14 @@ async fn adding_an_email_with_an_account_still_invites_it(app: Application) {
     app.assert_database_missing("workspace_members", json!({ "user_id": bob.id }))
         .await;
     app.assert_database_count("workspace_invitations", 1).await;
-    mail.assert_queued_times::<InvitationEmail>(1);
+    mail.assert_queued_where::<InvitationEmail>(|queued| {
+        let url = &queued.mailable().url;
+        queued.subject() == "Join Acme on Denrei"
+            && queued
+                .html()
+                .is_some_and(|html| html.contains(url.as_str()) && html.contains("Accept invitation"))
+            && queued.text().is_some_and(|text| text.contains(url.as_str()))
+    });
     assert_eq!(reply["sync_id"], last_sync_id(&workspace).await);
     assert_eq!(last_sync_id(&workspace).await, sync_before + 1);
 }

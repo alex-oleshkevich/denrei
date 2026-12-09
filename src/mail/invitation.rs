@@ -1,4 +1,5 @@
 use laravel::mail::{Mailable, Message};
+use laravel::view::{data, view};
 
 use crate::models::INVITATION_DAYS;
 
@@ -11,13 +12,17 @@ pub struct InvitationEmail {
 
 impl Mailable for InvitationEmail {
     fn build(&self) -> laravel::Result<Message> {
-        let body = format!(
-            "{} invited you to join {} on Denrei as {}.\n\nAccept the invitation: {}\n\nThe link works for {} days.",
-            self.invited_by_name, self.workspace_name, self.role, self.url, INVITATION_DAYS
-        );
-
         Ok(Message::new()
             .subject(format!("Join {} on Denrei", self.workspace_name))
-            .text(body))
+            .view(view(
+                "mail.invitation-email",
+                data! {
+                    workspace_name => self.workspace_name,
+                    invited_by_name => self.invited_by_name,
+                    role => self.role,
+                    url => self.url,
+                    invitation_days => INVITATION_DAYS,
+                },
+            )))
     }
 }
