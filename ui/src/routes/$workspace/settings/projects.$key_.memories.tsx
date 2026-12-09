@@ -3,16 +3,16 @@ import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
-import { type FactSearch, FactsPanel, parseFactSearch, useProjectFacts } from "@/features/settings"
+import { MemoriesPanel, type MemorySearch, parseMemorySearch, useProjectMemories } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 
-export const Route = createFileRoute("/$workspace/settings/projects/$key_/facts")({
-    validateSearch: parseFactSearch,
-    component: ProjectFactsRoute,
+export const Route = createFileRoute("/$workspace/settings/projects/$key_/memories")({
+    validateSearch: parseMemorySearch,
+    component: ProjectMemoriesRoute,
 })
 
-function ProjectFactsRoute() {
+function ProjectMemoriesRoute() {
     const { workspace, key } = Route.useParams()
     const search = Route.useSearch()
     const navigate = Route.useNavigate()
@@ -41,7 +41,7 @@ function ProjectFactsRoute() {
     if (!project) return <NotFoundState home={home} />
 
     return (
-        <ProjectFacts
+        <ProjectMemories
             workspace={workspace}
             project={project}
             search={search}
@@ -50,34 +50,29 @@ function ProjectFactsRoute() {
     )
 }
 
-type ProjectFactsProps = {
+type ProjectMemoriesProps = {
     workspace: string
     project: ProjectData
-    search: FactSearch
-    onSearchChange: (next: FactSearch) => void
+    search: MemorySearch
+    onSearchChange: (next: MemorySearch) => void
 }
 
-function ProjectFacts({ workspace, project, search, onSearchChange }: ProjectFactsProps) {
-    const { facts, isLoading, error, retry, createFact, updateFact, deleteFact } = useProjectFacts(
-        workspace,
-        project.project_id,
-    )
+function ProjectMemories({ workspace, project, search, onSearchChange }: ProjectMemoriesProps) {
+    const { memories, isLoading, error, retry, deleteMemory } = useProjectMemories(workspace, project.project_id)
 
-    if (error) return <ErrorState line="Could not load facts." onReload={retry} home={<Link to="/" />} />
+    if (error) return <ErrorState line="Could not load memories." onReload={retry} home={<Link to="/" />} />
 
     return (
         <SettingsPage>
-            <SettingsTitle title="Facts" description="Agents read pinned facts and decisions." />
+            <SettingsTitle title="Agent memories" description="Agents read pinned memories and decisions." />
             {isLoading ? (
                 <Skeleton className="h-48 w-full" />
             ) : (
-                <FactsPanel
-                    facts={facts}
+                <MemoriesPanel
+                    memories={memories}
                     search={search}
                     onSearchChange={onSearchChange}
-                    onCreate={createFact}
-                    onUpdate={updateFact}
-                    onDelete={deleteFact}
+                    onDelete={deleteMemory}
                 />
             )}
         </SettingsPage>

@@ -10,7 +10,7 @@ Filters on a list page are one icon button that opens a popover, plus a search f
 ## Pieces
 
 - Search: `SearchField` (`packages/kit/src/components/app/search-field.tsx`), text kept in local `useState` and read through `useDeferredValue(query.trim().toLowerCase())`, as in `ui/src/features/settings/members/MembersSection.tsx`. Typing never navigates.
-- Filters button: `Popover` + `Button variant="ghost" size="icon"` with a lucide icon and `aria-label="Filters"`, as in `ui/src/features/issues/DisplayOptions.tsx`. Reference: `ui/src/features/settings/facts/FactFilters.tsx`.
+- Filters button: `Popover` + `Button variant="ghost" size="icon"` with a lucide icon and `aria-label="Filters"`, as in `ui/src/features/issues/DisplayOptions.tsx`. Reference: `ui/src/features/settings/memories/MemoryFilters.tsx`.
 - Rows inside the popover: a `h-prop` row, label left, control right. One choice among many is a native `<select className={cn(inputClass, "w-auto")}>` (`inputClass` from `components/app/settings/controls`), whose first option is "All". An on/off filter is `Switch size="sm"` with an `aria-label`.
 - Multi-select chips (labels): `Chip` with `aria-pressed`, as in `ui/src/features/settings/runners/LabelFilter.tsx`.
 - Empty result: `EmptyState` with a "Clear filters" `Button variant="outline"` as `action`; "No <things> yet" is a separate state for an empty list.

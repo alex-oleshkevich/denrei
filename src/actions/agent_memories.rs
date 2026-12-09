@@ -9,13 +9,13 @@ use crate::actions::issues::Person;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::actions::relations::contains_pattern;
-use crate::models::{Fact, FactKind};
+use crate::models::{AgentMemory, AgentMemoryKind};
 use crate::sync::{Action, Change, record_change};
 
-pub const FACTS_PER_PROJECT: i64 = 1000;
+pub const MEMORIES_PER_PROJECT: i64 = 1000;
 
-pub struct FactFilter {
-    pub kind: Option<FactKind>,
+pub struct MemoryFilter {
+    pub kind: Option<AgentMemoryKind>,
     pub is_pinned_only: bool,
     pub query: Option<String>,
     pub include_superseded: bool,
@@ -24,7 +24,7 @@ pub struct FactFilter {
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum FactSource {
+pub enum MemorySource {
     Issue {
         issue_id: Uuid,
         key: String,
@@ -42,10 +42,10 @@ pub enum FactSource {
 }
 
 #[derive(db::FromRow)]
-struct FactRow {
-    fact_id: Uuid,
+struct MemoryRow {
+    memory_id: Uuid,
     project_id: Uuid,
-    kind: FactKind,
+    kind: AgentMemoryKind,
     text: String,
     is_pinned: bool,
     author_id: Uuid,
@@ -64,43 +64,43 @@ struct FactRow {
 }
 
 #[derive(Serialize)]
-pub struct FactView {
-    pub fact_id: Uuid,
+pub struct MemoryView {
+    pub memory_id: Uuid,
     project_id: Uuid,
-    kind: FactKind,
+    kind: AgentMemoryKind,
     text: String,
     is_pinned: bool,
     author: Person,
-    source: Option<FactSource>,
+    source: Option<MemorySource>,
     superseded_by: Option<Uuid>,
     created_at: Timestamp,
     updated_at: Timestamp,
 }
 
-impl From<FactRow> for FactView {
-    fn from(row: FactRow) -> Self {
+impl From<MemoryRow> for MemoryView {
+    fn from(row: MemoryRow) -> Self {
         let source = match row {
-            FactRow {
+            MemoryRow {
                 issue_id: Some(issue_id),
                 issue_key: Some(key),
                 issue_title: Some(title),
                 ..
-            } => Some(FactSource::Issue { issue_id, key, title }),
-            FactRow {
+            } => Some(MemorySource::Issue { issue_id, key, title }),
+            MemoryRow {
                 comment_id: Some(comment_id),
                 comment_issue_id: Some(issue_id),
                 comment_issue_key: Some(ref key),
                 ..
-            } => Some(FactSource::Comment {
+            } => Some(MemorySource::Comment {
                 comment_id,
                 issue_id,
                 key: key.clone(),
             }),
-            FactRow {
+            MemoryRow {
                 epic_id: Some(epic_id),
                 epic_title: Some(ref title),
                 ..
-            } => Some(FactSource::Epic {
+            } => Some(MemorySource::Epic {
                 epic_id,
                 title: title.clone(),
             }),
@@ -108,7 +108,7 @@ impl From<FactRow> for FactView {
         };
 
         Self {
-            fact_id: row.fact_id,
+            memory_id: row.memory_id,
             project_id: row.project_id,
             kind: row.kind,
             text: row.text,
@@ -127,12 +127,12 @@ impl From<FactRow> for FactView {
 
 #[laravel::input]
 #[validate(authenticated)]
-pub struct NewFact {
+pub struct NewMemory {
     #[validate(required, max_length(2000))]
     pub text: String,
-    pub kind: FactKind,
+    pub kind: AgentMemoryKind,
     pub is_pinned: Option<bool>,
-    pub supersedes_fact_id: Option<Uuid>,
+    pub supersedes_memory_id: Option<Uuid>,
     pub source_issue_id: Option<Uuid>,
     pub source_comment_id: Option<Uuid>,
     pub source_epic_id: Option<Uuid>,
@@ -140,32 +140,32 @@ pub struct NewFact {
 
 #[laravel::input]
 #[validate(authenticated)]
-pub struct FactChange {
+pub struct MemoryChange {
     #[validate(required, max_length(2000))]
     pub text: Sometimes<String>,
-    pub kind: Sometimes<FactKind>,
+    pub kind: Sometimes<AgentMemoryKind>,
     pub is_pinned: Sometimes<bool>,
 }
 
-async fn fact_rows(
+async fn memory_rows(
     workspace_id: Uuid,
     project_id: Option<Uuid>,
-    fact_id: Option<Uuid>,
-    filter: &FactFilter,
-) -> laravel::Result<Vec<FactRow>> {
+    memory_id: Option<Uuid>,
+    filter: &MemoryFilter,
+) -> laravel::Result<Vec<MemoryRow>> {
     let kind = filter.kind;
     let is_pinned_only = filter.is_pinned_only;
     let include_superseded = filter.include_superseded;
     let pattern = filter.query.as_deref().map(contains_pattern);
-    let limit = filter.limit.clamp(1, FACTS_PER_PROJECT);
+    let limit = filter.limit.clamp(1, MEMORIES_PER_PROJECT);
 
     db::query!(
-        "SELECT f.id AS fact_id, f.project_id, f.kind, f.text, f.is_pinned, f.author_id, u.name AS author_name, \
+        "SELECT f.id AS memory_id, f.project_id, f.kind, f.text, f.is_pinned, f.author_id, u.name AS author_name, \
                 f.superseded_by, f.created_at, f.updated_at, \
                 si.id AS issue_id, sp.key || '-' || si.number AS issue_key, si.title AS issue_title, \
                 sc.id AS comment_id, sci.id AS comment_issue_id, scp.key || '-' || sci.number AS comment_issue_key, \
                 se.id AS epic_id, se.title AS epic_title \
-         FROM facts f \
+         FROM agent_memories f \
          JOIN users u ON u.id = f.author_id \
          LEFT JOIN issues si ON si.id = f.source_issue_id \
          LEFT JOIN projects sp ON sp.id = si.project_id \
@@ -175,7 +175,7 @@ async fn fact_rows(
          LEFT JOIN epics se ON se.id = f.source_epic_id \
          WHERE f.workspace_id = {workspace_id} \
            AND ({project_id}::uuid IS NULL OR f.project_id = {project_id}) \
-           AND ({fact_id}::uuid IS NULL OR f.id = {fact_id}) \
+           AND ({memory_id}::uuid IS NULL OR f.id = {memory_id}) \
            AND ({kind}::text IS NULL OR f.kind = {kind}) \
            AND (NOT {is_pinned_only} OR f.is_pinned) \
            AND ({pattern}::text IS NULL OR f.text ILIKE {pattern}) \
@@ -183,36 +183,44 @@ async fn fact_rows(
          ORDER BY f.is_pinned DESC, f.created_at DESC, f.id \
          LIMIT {limit}"
     )
-    .select_as::<FactRow>()
+    .select_as::<MemoryRow>()
     .await
 }
 
-pub async fn list_facts(workspace_id: Uuid, project_id: Uuid, filter: &FactFilter) -> laravel::Result<Vec<FactView>> {
-    let rows = fact_rows(workspace_id, Some(project_id), None, filter).await?;
+pub async fn list_memories(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    filter: &MemoryFilter,
+) -> laravel::Result<Vec<MemoryView>> {
+    let rows = memory_rows(workspace_id, Some(project_id), None, filter).await?;
 
-    Ok(rows.into_iter().map(FactView::from).collect())
+    Ok(rows.into_iter().map(MemoryView::from).collect())
 }
 
-pub async fn fact_view(workspace_id: Uuid, fact_id: Uuid) -> laravel::Result<Option<FactView>> {
-    let filter = FactFilter {
+pub async fn memory_view(workspace_id: Uuid, memory_id: Uuid) -> laravel::Result<Option<MemoryView>> {
+    let filter = MemoryFilter {
         kind: None,
         is_pinned_only: false,
         query: None,
         include_superseded: true,
         limit: 1,
     };
-    let rows = fact_rows(workspace_id, None, Some(fact_id), &filter).await?;
+    let rows = memory_rows(workspace_id, None, Some(memory_id), &filter).await?;
 
-    Ok(rows.into_iter().next().map(FactView::from))
+    Ok(rows.into_iter().next().map(MemoryView::from))
 }
 
-async fn find_fact_in_project(workspace_id: Uuid, project_id: Uuid, fact_id: Uuid) -> laravel::Result<Fact> {
-    Fact::first_where(Fact::workspace_id.eq(workspace_id) & Fact::project_id.eq(project_id) & Fact::id.eq(fact_id))
-        .await?
-        .ok_or_else(|| laravel::abort(404))
+async fn find_memory_in_project(workspace_id: Uuid, project_id: Uuid, memory_id: Uuid) -> laravel::Result<AgentMemory> {
+    AgentMemory::first_where(
+        AgentMemory::workspace_id.eq(workspace_id)
+            & AgentMemory::project_id.eq(project_id)
+            & AgentMemory::id.eq(memory_id),
+    )
+    .await?
+    .ok_or_else(|| laravel::abort(404))
 }
 
-async fn ensure_source_in_project(project_id: Uuid, input: &NewFact) -> laravel::Result<()> {
+async fn ensure_source_in_project(project_id: Uuid, input: &NewMemory) -> laravel::Result<()> {
     let source_count = [input.source_issue_id, input.source_comment_id, input.source_epic_id]
         .iter()
         .flatten()
@@ -252,48 +260,53 @@ async fn ensure_source_in_project(project_id: Uuid, input: &NewFact) -> laravel:
     Ok(())
 }
 
-async fn ensure_fact_cap(project_id: Uuid) -> laravel::Result<()> {
-    let count = Fact::query().filter(Fact::project_id.eq(project_id)).count().await?;
-    if count >= FACTS_PER_PROJECT.cast_unsigned() {
+async fn ensure_memory_cap(project_id: Uuid) -> laravel::Result<()> {
+    let count = AgentMemory::query()
+        .filter(AgentMemory::project_id.eq(project_id))
+        .count()
+        .await?;
+    if count >= MEMORIES_PER_PROJECT.cast_unsigned() {
         return Err(InvalidInput::new()
-            .with("text", "This project has too many facts.")
+            .with("text", "This project has too many memories.")
             .into());
     }
 
     Ok(())
 }
 
-pub async fn create_fact(
+pub async fn create_memory(
     workspace_id: Uuid,
     author_id: Uuid,
     project_id: Uuid,
-    input: NewFact,
-) -> laravel::Result<FactView> {
+    input: NewMemory,
+) -> laravel::Result<MemoryView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let project = find_project(workspace_id, project_id)
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        ensure_fact_cap(project.id).await?;
+        ensure_memory_cap(project.id).await?;
         ensure_source_in_project(project.id, &input).await?;
-        let replaced = match input.supersedes_fact_id {
-            Some(fact_id) => {
-                let fact = Fact::first_where(Fact::project_id.eq(project.id) & Fact::id.eq(fact_id))
-                    .await?
-                    .ok_or_else(|| {
-                        InvalidInput::new().with("supersedes_fact_id", "This fact does not belong to the project.")
-                    })?;
-                if fact.superseded_by.is_some() {
+        let replaced = match input.supersedes_memory_id {
+            Some(memory_id) => {
+                let memory =
+                    AgentMemory::first_where(AgentMemory::project_id.eq(project.id) & AgentMemory::id.eq(memory_id))
+                        .await?
+                        .ok_or_else(|| {
+                            InvalidInput::new()
+                                .with("supersedes_memory_id", "This memory does not belong to the project.")
+                        })?;
+                if memory.superseded_by.is_some() {
                     return Err(InvalidInput::new()
-                        .with("supersedes_fact_id", "This fact was already replaced.")
+                        .with("supersedes_memory_id", "This memory was already replaced.")
                         .into());
                 }
-                Some(fact)
+                Some(memory)
             }
             None => None,
         };
 
-        let fact = create!(Fact {
+        let memory = create!(AgentMemory {
             workspace_id: workspace_id,
             project_id: project.id,
             kind: input.kind,
@@ -306,75 +319,78 @@ pub async fn create_fact(
         })
         .await?;
         let mut changes = vec![Change {
-            model: "facts",
-            id: fact.id,
+            model: "agent_memories",
+            id: memory.id,
             action: Action::Insert,
         }];
         if let Some(mut replaced) = replaced {
             changes.push(Change {
-                model: "facts",
+                model: "agent_memories",
                 id: replaced.id,
                 action: Action::Update,
             });
             update!(replaced {
-                superseded_by: Some(fact.id)
+                superseded_by: Some(memory.id)
             })
             .await?;
         }
         record_change(tx, workspace_id, &changes).await?;
 
-        fact_view(workspace_id, fact.id)
+        memory_view(workspace_id, memory.id)
             .await?
             .ok_or_else(|| laravel::abort(404))
     })
     .await
 }
 
-pub async fn update_fact(
+pub async fn update_memory(
     workspace_id: Uuid,
     project_id: Uuid,
-    fact_id: Uuid,
-    change: FactChange,
-) -> laravel::Result<FactView> {
+    memory_id: Uuid,
+    change: MemoryChange,
+) -> laravel::Result<MemoryView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let mut fact = find_fact_in_project(workspace_id, project_id, fact_id).await?;
-        let text = change.text.present().unwrap_or(&fact.text).clone();
-        let kind = change.kind.present().copied().unwrap_or(fact.kind);
-        let is_pinned = change.is_pinned.present().copied().unwrap_or(fact.is_pinned);
+        let mut memory = find_memory_in_project(workspace_id, project_id, memory_id).await?;
+        let text = change.text.present().unwrap_or(&memory.text).clone();
+        let kind = change.kind.present().copied().unwrap_or(memory.kind);
+        let is_pinned = change.is_pinned.present().copied().unwrap_or(memory.is_pinned);
 
-        update!(fact { text, kind, is_pinned }).await?;
+        update!(memory { text, kind, is_pinned }).await?;
         let changes = [Change {
-            model: "facts",
-            id: fact.id,
+            model: "agent_memories",
+            id: memory.id,
             action: Action::Update,
         }];
         record_change(tx, workspace_id, &changes).await?;
 
-        fact_view(workspace_id, fact.id)
+        memory_view(workspace_id, memory.id)
             .await?
             .ok_or_else(|| laravel::abort(404))
     })
     .await
 }
 
-pub async fn delete_fact(workspace_id: Uuid, project_id: Uuid, fact_id: Uuid) -> laravel::Result<()> {
+pub async fn delete_memory(workspace_id: Uuid, project_id: Uuid, memory_id: Uuid) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let fact = find_fact_in_project(workspace_id, project_id, fact_id).await?;
-        let reinstated_ids: Vec<Uuid> = Fact::query()
-            .filter(Fact::superseded_by.eq(fact.id))
-            .pluck(Fact::id)
+        let memory = find_memory_in_project(workspace_id, project_id, memory_id).await?;
+        let reinstated_ids: Vec<Uuid> = AgentMemory::query()
+            .filter(AgentMemory::superseded_by.eq(memory.id))
+            .pluck(AgentMemory::id)
             .await?;
-        Fact::query().filter(Fact::id.eq(fact.id)).delete().await?;
+        AgentMemory::query()
+            .filter(AgentMemory::id.eq(memory.id))
+            .delete()
+            .await?;
 
         let mut changes = vec![Change {
-            model: "facts",
-            id: fact.id,
+            model: "agent_memories",
+            id: memory.id,
             action: Action::Delete,
         }];
         changes.extend(reinstated_ids.into_iter().map(|id| Change {
-            model: "facts",
+            model: "agent_memories",
             id,
             action: Action::Update,
         }));

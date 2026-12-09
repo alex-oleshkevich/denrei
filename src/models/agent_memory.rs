@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
-pub enum FactKind {
+pub enum AgentMemoryKind {
     Decision,
     Constraint,
     User,
@@ -16,11 +16,11 @@ pub enum FactKind {
 }
 
 #[model]
-pub struct Fact {
+pub struct AgentMemory {
     pub id: Uuid,
     pub workspace_id: Uuid,
     pub project_id: Uuid,
-    pub kind: FactKind,
+    pub kind: AgentMemoryKind,
     pub text: String,
     #[default]
     pub is_pinned: bool,

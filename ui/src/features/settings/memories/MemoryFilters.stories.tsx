@@ -1,13 +1,13 @@
 import { useState } from "react"
 import { expect, fn, screen } from "storybook/test"
 import preview from "../../../../.storybook/preview"
-import { FactFilters, type FactFiltersProps } from "./FactFilters"
-import type { FactSearch } from "./fact-search"
+import { MemoryFilters, type MemoryFiltersProps } from "./MemoryFilters"
+import type { MemorySearch } from "./memory-search"
 
-function Stateful({ search: initial, onChange }: FactFiltersProps) {
-    const [search, setSearch] = useState<FactSearch>(initial)
+function Stateful({ search: initial, onChange }: MemoryFiltersProps) {
+    const [search, setSearch] = useState<MemorySearch>(initial)
     return (
-        <FactFilters
+        <MemoryFilters
             search={search}
             onChange={(next) => {
                 setSearch(next)
@@ -18,8 +18,8 @@ function Stateful({ search: initial, onChange }: FactFiltersProps) {
 }
 
 const meta = preview.meta({
-    title: "Blocks/Settings/FactFilters",
-    component: FactFilters,
+    title: "Blocks/Settings/MemoryFilters",
+    component: MemoryFilters,
     render: (args) => <Stateful {...args} />,
     args: { search: {}, onChange: fn() },
 })

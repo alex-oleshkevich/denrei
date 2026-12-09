@@ -72,11 +72,11 @@ function ProjectSettingsRoute() {
                     />
                     <SettingsRow
                         icon={<Lightbulb />}
-                        title="Facts"
-                        description="Decisions and constraints agents read"
+                        title="Agent memories"
+                        description="Agents read pinned memories and decisions."
                         render={
                             <Link
-                                to="/$workspace/settings/projects/$key/facts"
+                                to="/$workspace/settings/projects/$key/memories"
                                 params={{ workspace, key: project.key }}
                             />
                         }

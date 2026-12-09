@@ -27,19 +27,19 @@ A Linear-"Agent"-style workspace chat. **The assistant proposes, humans apply.**
 **Planning mode**
 For when you just want to discuss, visualize and get the big picture of a feature. When the plan is done, epics and issues are created.
 - A **plan** is a saved, shareable draft for **one feature**, with a chat and a canvas. Plans are listed on the Assistant page and can be shared by link with project members.
-- The canvas has five tabs (`?view=board|design|outline|facts|notes`; a select on phones):
+- The canvas has five tabs (`?view=board|design|outline|memories|notes`; a select on phones):
   - **Board**: freeform stickies and clusters, plus diagrams the assistant draws (user flow, sequence, boxes-and-arrows).
   - **Design**: the plan's mockups (see `design-and-references.md`).
   - **Outline**: a draft epic with draft issues and their acceptance criteria, editable inline.
-  - **Facts**: one-sentence facts grouped by kind (decision, constraint, user, metric, risk, question), pinned first, each with a source chip.
-    - Project facts share these kinds.
-    - After every plan-chat reply the assistant adds 1-3 facts it found in the user's message and in research. They go in directly; the reply's "Added to the plan" card lists "N facts" and Undo removes them.
+  - **Memories**: one-sentence memories grouped by kind (decision, constraint, user, metric, risk, question), pinned first, each with a source chip.
+    - Project memories share these kinds.
+    - After every plan-chat reply the assistant adds 1-3 memories it found in the user's message and in research. They go in directly; the reply's "Added to the plan" card lists "N memories" and Undo removes them.
     - Source: a chat message (the chip jumps to it in the chat and highlights it), research (title and URL, opens the link) or you (the label only).
-    - Search, a kind filter, and "Add fact" (one line plus a kind). Row menu: Edit (inline), Change kind, Pin/Unpin, Delete (toast with Undo).
-    - The assistant knows the facts and can cite them ("What do we know so far?"). They are part of the plan's context.
+    - Search, a kind filter, and "Add memory" (one line plus a kind). Row menu: Edit (inline), Change kind, Pin/Unpin, Delete (toast with Undo).
+    - The assistant knows the memories and can cite them ("What do we know so far?"). They are part of the plan's context.
   - **Scratchpad**: one document editor per plan for free text and images (paste or drop), saved as you type. Only you and the assistant see it; the assistant reads it as context. Finish does not copy it.
-- The assistant adds to the Board, the Outline or the Facts as the chat goes. Each addition shows **Undo**; nothing is created in the project yet.
-- **Finish**: "Create epic and N issues" (optional project and release) creates the real epic and issues (the epic description gets a **Key facts** section grouped by kind; with more than 12 facts only pinned facts, decisions and constraints go in), marks the plan **Done** and links to what was created. It has **Undo** and is logged like any other applied card (`via = assistant`).
+- The assistant adds to the Board, the Outline or the Memories as the chat goes. Each addition shows **Undo**; nothing is created in the project yet.
+- **Finish**: "Create epic and N issues" (optional project and release) creates the real epic and issues (the epic description gets a **Key memories** section grouped by kind; with more than 12 memories only pinned memories, decisions and constraints go in), marks the plan **Done** and links to what was created. It has **Undo** and is logged like any other applied card (`via = assistant`).
 - Out of scope: re-planning existing releases (that stays on the releases and readiness pages), timelines, scoring matrices, what-if scenarios.
 
 **Runtime**

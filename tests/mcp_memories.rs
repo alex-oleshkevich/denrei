@@ -18,32 +18,32 @@ use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
 use roster::{a_user, a_workspace, join};
 use serde_json::Value;
 
-const WRITE_TOOLS: [&str; 1] = ["fact_record"];
-const FACT_TEXT_LIMIT: usize = 2000;
+const WRITE_TOOLS: [&str; 2] = ["memory_record", "memory_forget"];
+const MEMORY_TEXT_LIMIT: usize = 2000;
 
 async fn record(app: &Application, token: &str, arguments: Value) -> Value {
-    tool(app, token, "fact_record", arguments).await
+    tool(app, token, "memory_record", arguments).await
 }
 
 async fn texts(app: &Application, token: &str, arguments: Value) -> Vec<String> {
-    let listed = tool(app, token, "fact_list", arguments).await;
+    let listed = tool(app, token, "memory_list", arguments).await;
 
-    listed["structuredContent"]["facts"]
+    listed["structuredContent"]["memories"]
         .as_array()
         .expect("a list")
         .iter()
-        .map(|fact| fact["text"].as_str().expect("a text").to_owned())
+        .map(|memory| memory["text"].as_str().expect("a text").to_owned())
         .collect()
 }
 
 // AC-9
 // GIVEN project DEN
-// WHEN I call fact_record {kind: "decision", text: "Use Postgres.", source_issue: "DEN-1"}, then fact_record {…, text: "Use Postgres 18.", supersedes: <first>}, then the same supersedes again
-// THEN fact_list lists only "Use Postgres 18."; fact_list {include_superseded: true} lists both, the first with superseded_by
-// AND the third call is "supersedes_fact_id: This fact was already replaced."
+// WHEN I call memory_record {kind: "decision", text: "Use Postgres.", source_issue: "DEN-1"}, then memory_record {…, text: "Use Postgres 18.", supersedes: <first>}, then the same supersedes again
+// THEN memory_list lists only "Use Postgres 18."; memory_list {include_superseded: true} lists both, the first with superseded_by
+// AND the third call is "supersedes_memory_id: This memory was already replaced."
 // AND kind "idea" is "kind must be decision, constraint, user, metric, risk or question."; text of 2,001 chars names text; two sources is "Give one source at most."
 #[laravel::test]
-async fn facts_are_recorded_and_superseded(app: Application) {
+async fn memories_are_recorded_and_superseded(app: Application) {
     let owner = a_user("owner@example.com").await;
     a_workspace(&owner, "acme").await;
     let project = a_project(&app, "acme", &owner, "DEN").await;
@@ -56,10 +56,10 @@ async fn facts_are_recorded_and_superseded(app: Application) {
         json!({ "project": "DEN", "kind": "decision", "text": "Use Postgres.", "source_issue": "DEN-1" }),
     )
     .await;
-    let first = &first["structuredContent"]["fact"];
+    let first = &first["structuredContent"]["memory"];
     assert_eq!(first["source"]["key"], "DEN-1");
     assert_eq!(first["author"]["user_id"], owner.id.to_string());
-    let first_id = first["fact_id"].as_str().expect("an id").to_owned();
+    let first_id = first["memory_id"].as_str().expect("an id").to_owned();
 
     let second = record(
         &app,
@@ -67,7 +67,7 @@ async fn facts_are_recorded_and_superseded(app: Application) {
         json!({ "project": "DEN", "kind": "decision", "text": "Use Postgres 18.", "supersedes": first_id }),
     )
     .await;
-    assert_eq!(second["structuredContent"]["fact"]["text"], "Use Postgres 18.");
+    assert_eq!(second["structuredContent"]["memory"]["text"], "Use Postgres 18.");
 
     let again = record(
         &app,
@@ -77,7 +77,7 @@ async fn facts_are_recorded_and_superseded(app: Application) {
     .await;
     assert_eq!(
         failure_text(&again),
-        "supersedes_fact_id: This fact was already replaced."
+        "supersedes_memory_id: This memory was already replaced."
     );
 
     assert_eq!(
@@ -87,19 +87,19 @@ async fn facts_are_recorded_and_superseded(app: Application) {
     let all = tool(
         &app,
         &token,
-        "fact_list",
+        "memory_list",
         json!({ "project": "DEN", "include_superseded": true }),
     )
     .await;
-    let all = all["structuredContent"]["facts"].as_array().expect("a list");
+    let all = all["structuredContent"]["memories"].as_array().expect("a list");
     assert_eq!(all.len(), 2);
     let replaced = all
         .iter()
-        .find(|fact| fact["text"] == "Use Postgres.")
+        .find(|memory| memory["text"] == "Use Postgres.")
         .expect("the first");
     assert_eq!(
         replaced["superseded_by"],
-        second["structuredContent"]["fact"]["fact_id"]
+        second["structuredContent"]["memory"]["memory_id"]
     );
 
     let idea = record(&app, &token, json!({ "project": "DEN", "kind": "idea", "text": "x" })).await;
@@ -110,7 +110,7 @@ async fn facts_are_recorded_and_superseded(app: Application) {
     let long = record(
         &app,
         &token,
-        json!({ "project": "DEN", "kind": "risk", "text": "x".repeat(FACT_TEXT_LIMIT + 1) }),
+        json!({ "project": "DEN", "kind": "risk", "text": "x".repeat(MEMORY_TEXT_LIMIT + 1) }),
     )
     .await;
     assert!(failure_text(&long).starts_with("text:"), "{long}");
@@ -134,10 +134,10 @@ async fn facts_are_recorded_and_superseded(app: Application) {
 
 // AC-10
 // GIVEN pinned decision A, constraint B, question C
-// WHEN I call fact_list {pinned_only: true}, {kind: "constraint"}, {query: "post"}
-// THEN I get A; B; the facts whose text contains "post", case-insensitive
+// WHEN I call memory_list {pinned_only: true}, {kind: "constraint"}, {query: "post"}
+// THEN I get A; B; the memories whose text contains "post", case-insensitive
 #[laravel::test]
-async fn facts_filter_by_kind_pin_and_text(app: Application) {
+async fn memories_filter_by_kind_pin_and_text(app: Application) {
     let owner = a_user("owner@example.com").await;
     a_workspace(&owner, "acme").await;
     a_project(&app, "acme", &owner, "DEN").await;
@@ -165,7 +165,7 @@ async fn facts_filter_by_kind_pin_and_text(app: Application) {
     );
     let by_text = texts(&app, &token, json!({ "project": "DEN", "query": "post" })).await;
     assert_eq!(by_text, ["Use Postgres", "Do we need a POST hook?"]);
-    let unknown = tool(&app, &token, "fact_list", json!({ "project": "DEN", "kind": "idea" })).await;
+    let unknown = tool(&app, &token, "memory_list", json!({ "project": "DEN", "kind": "idea" })).await;
     assert_eq!(
         failure_text(&unknown),
         "kind must be decision, constraint, user, metric, risk or question."
@@ -173,23 +173,23 @@ async fn facts_filter_by_kind_pin_and_text(app: Application) {
 }
 
 // AC-6
-// GIVEN a fact in "acme", and a write key of "other"
-// WHEN that key calls fact_record {project: "PAY"}, fact_list {project: "PAY"}, and fact_record in its own project superseding the acme fact or citing an acme issue
+// GIVEN a memory in "acme", and a write key of "other"
+// WHEN that key calls memory_record {project: "PAY"}, memory_list {project: "PAY"}, and memory_record in its own project superseding the acme memory or citing an acme issue
 // THEN each is a tool error and nothing in "acme" changed
 #[laravel::test]
-async fn another_workspaces_fact_is_not_found(app: Application) {
+async fn another_workspaces_memory_is_not_found(app: Application) {
     let owner = a_user("owner@example.com").await;
     a_workspace(&owner, "acme").await;
     let acme = a_project(&app, "acme", &owner, "PAY").await;
     an_issue(&app, "acme", &acme, &owner, "First").await;
     let acme_token = an_api_key(&app, &owner, "write").await;
-    let fact = record(
+    let memory = record(
         &app,
         &acme_token,
         json!({ "project": "PAY", "kind": "decision", "text": "Ours" }),
     )
     .await;
-    let fact_id = fact["structuredContent"]["fact"]["fact_id"]
+    let memory_id = memory["structuredContent"]["memory"]["memory_id"]
         .as_str()
         .expect("an id")
         .to_owned();
@@ -213,17 +213,17 @@ async fn another_workspaces_fact_is_not_found(app: Application) {
     )
     .await;
     assert_eq!(failure_text(&recorded), "Unknown project 'PAY'.");
-    let listed = tool(&app, other_token, "fact_list", json!({ "project": "PAY" })).await;
+    let listed = tool(&app, other_token, "memory_list", json!({ "project": "PAY" })).await;
     assert_eq!(failure_text(&listed), "Unknown project 'PAY'.");
     let superseding = record(
         &app,
         other_token,
-        json!({ "project": "WEB", "kind": "risk", "text": "Theirs", "supersedes": fact_id }),
+        json!({ "project": "WEB", "kind": "risk", "text": "Theirs", "supersedes": memory_id }),
     )
     .await;
     assert_eq!(
         failure_text(&superseding),
-        "supersedes_fact_id: This fact does not belong to the project."
+        "supersedes_memory_id: This memory does not belong to the project."
     );
     let sourced = record(
         &app,
@@ -233,16 +233,16 @@ async fn another_workspaces_fact_is_not_found(app: Application) {
     .await;
     assert_eq!(failure_text(&sourced), "Not found.");
 
-    app.assert_database_count("facts", 1).await;
+    app.assert_database_count("agent_memories", 1).await;
     assert_eq!(texts(&app, &acme_token, json!({ "project": "PAY" })).await, ["Ours"]);
 }
 
 // AC-7
 // GIVEN a read key
-// WHEN it lists tools and calls fact_record
-// THEN fact_list is listed, fact_record is not, and the call is "This key is read-only."
+// WHEN it lists tools and calls memory_record
+// THEN memory_list is listed, memory_record is not, and the call is "This key is read-only."
 #[laravel::test]
-async fn a_read_key_gets_no_fact_writes(app: Application) {
+async fn a_read_key_gets_no_memory_writes(app: Application) {
     let owner = a_user("owner@example.com").await;
     a_workspace(&owner, "acme").await;
     a_project(&app, "acme", &owner, "DEN").await;
@@ -252,17 +252,17 @@ async fn a_read_key_gets_no_fact_writes(app: Application) {
     let refused = record(&app, &token, json!({ "project": "DEN", "kind": "risk", "text": "x" })).await;
 
     let names = tool_names(&listed);
-    assert!(names.contains(&"fact_list"));
+    assert!(names.contains(&"memory_list"));
     assert!(names.iter().all(|name| !WRITE_TOOLS.contains(name)));
     assert_eq!(failure_text(&refused), "This key is read-only.");
     assert!(texts(&app, &token, json!({ "project": "DEN" })).await.is_empty());
-    app.assert_database_count("facts", 0).await;
+    app.assert_database_count("agent_memories", 0).await;
 }
 
 // AC-8
 // GIVEN agent Builder, a member of "acme", with a write key made by create_api_key for Builder
-// WHEN it calls fact_record
-// THEN the fact's author is Builder
+// WHEN it calls memory_record
+// THEN the memory's author is Builder
 // AND issue_create {epic} and relation_add make Builder the reporter and the activity actor, and assignee "me" is "assignee_id: Choose a person."
 #[laravel::test]
 async fn an_agent_works_as_itself(app: Application) {
@@ -291,14 +291,14 @@ async fn an_agent_works_as_itself(app: Application) {
         .await
         .expect("a key");
 
-    let fact = record(
+    let memory = record(
         &app,
         &token,
         json!({ "project": "DEN", "kind": "risk", "text": "Flaky" }),
     )
     .await;
 
-    let author = &fact["structuredContent"]["fact"]["author"];
+    let author = &memory["structuredContent"]["memory"]["author"];
     assert_eq!(author["user_id"], agent.id.to_string());
     assert_eq!(author["name"], "Builder");
 
@@ -349,4 +349,58 @@ async fn an_agent_works_as_itself(app: Application) {
     assert!(!actors.is_empty());
     assert!(actors.iter().all(|actor| *actor == agent.id.to_string()), "{actors:?}");
     assert_eq!(failure_text(&rejected), "assignee_id: Choose a person.");
+}
+
+// AC-10
+// GIVEN a memory in "acme" and a write key of "other"
+// WHEN the acme key calls memory_forget, and the other key calls memory_forget with that id or an unknown id
+// THEN the acme call removes the memory; the other calls are "Not found." and change nothing
+// AND a read key calling memory_forget gets "This key is read-only."
+#[laravel::test]
+async fn a_memory_is_forgotten_only_by_its_workspace(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "PAY").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let read_token = an_api_key(&app, &owner, "read").await;
+    let memory = record(
+        &app,
+        &token,
+        json!({ "project": "PAY", "kind": "decision", "text": "Ours" }),
+    )
+    .await;
+    let memory_id = memory["structuredContent"]["memory"]["memory_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    let stranger = a_user("stranger@example.com").await;
+    a_workspace(&stranger, "other").await;
+    let created: Value = app
+        .post("/api/workspaces/other/connections")
+        .json(json!({ "name": "CI", "scope": "write" }))
+        .acting_as(&stranger)
+        .await
+        .assert_created()
+        .json();
+    let other_token = created["token"].as_str().expect("a token");
+
+    let foreign = tool(&app, other_token, "memory_forget", json!({ "memory_id": memory_id })).await;
+    let unknown = tool(
+        &app,
+        other_token,
+        "memory_forget",
+        json!({ "memory_id": "00000000-0000-0000-0000-000000000000" }),
+    )
+    .await;
+    let refused = tool(&app, &read_token, "memory_forget", json!({ "memory_id": memory_id })).await;
+
+    assert_eq!(failure_text(&foreign), "Not found.");
+    assert_eq!(failure_text(&unknown), "Not found.");
+    assert_eq!(failure_text(&refused), "This key is read-only.");
+    app.assert_database_count("agent_memories", 1).await;
+
+    tool(&app, &token, "memory_forget", json!({ "memory_id": memory_id })).await;
+
+    app.assert_database_count("agent_memories", 0).await;
 }

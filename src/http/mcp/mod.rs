@@ -1,6 +1,6 @@
 mod epics;
-mod facts;
 mod issues;
+mod memories;
 mod relations;
 
 use std::sync::{Arc, OnceLock};
@@ -239,7 +239,7 @@ struct Denrei {
 impl Denrei {
     fn new() -> std::io::Result<Self> {
         Ok(Self {
-            tool_router: Self::issue_router() + Self::epic_router() + Self::relation_router() + Self::fact_router(),
+            tool_router: Self::issue_router() + Self::epic_router() + Self::relation_router() + Self::memory_router(),
             context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,
         })
     }

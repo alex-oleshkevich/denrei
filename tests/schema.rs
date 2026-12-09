@@ -1,6 +1,6 @@
 use app::models::{
-    Activity, Connection, Epic, Fact, FactKind, Hue, Issue, IssueRelation, IssueType, Label, OauthClient, Project,
-    RelationKind, Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
+    Activity, AgentMemory, AgentMemoryKind, Connection, Epic, Hue, Issue, IssueRelation, IssueType, Label, OauthClient,
+    Project, RelationKind, Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -754,11 +754,11 @@ async fn deleting_a_project_cascades_its_epics(app: Application) {
     app.assert_database_empty("epics").await;
 }
 
-async fn a_fact(project: &Project, author: &User, text: &str, epic: Option<&Epic>) -> laravel::Result<Fact> {
-    create!(Fact {
+async fn a_memory(project: &Project, author: &User, text: &str, epic: Option<&Epic>) -> laravel::Result<AgentMemory> {
+    create!(AgentMemory {
         workspace_id: project.workspace_id,
         project_id: project.id,
-        kind: FactKind::Decision,
+        kind: AgentMemoryKind::Decision,
         text,
         author_id: author.id,
         source_epic_id: epic.map(|epic| epic.id)
@@ -766,27 +766,29 @@ async fn a_fact(project: &Project, author: &User, text: &str, epic: Option<&Epic
     .await
 }
 
-// A fact has 1 to 2000 characters and a replacement from its own project.
-// GIVEN two projects, a fact in one and an epic
-// WHEN facts are inserted with an empty text and a 2001-character text, and the fact is marked replaced by a fact of the other project
+// A memory has 1 to 2000 characters and a replacement from its own project.
+// GIVEN two projects, a memory in one and an epic
+// WHEN memories are inserted with an empty text and a 2001-character text, and the memory is marked replaced by a memory of the other project
 // THEN each fails, while a 2000-character text and a replacement from its own project are saved
 #[laravel::test]
-async fn a_fact_needs_text_and_a_replacement_from_its_own_project(_app: Application) {
+async fn a_memory_needs_text_and_a_replacement_from_its_own_project(_app: Application) {
     let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
     let project = a_project(&workspace, "PAY").await;
     let other = a_project(&workspace, "OPS").await;
 
-    assert!(a_fact(&project, &user, "", None).await.is_err());
-    assert!(a_fact(&project, &user, &"a".repeat(2001), None).await.is_err());
-    let old = a_fact(&project, &user, &"a".repeat(2000), None).await.expect("a fact");
-    let own = a_fact(&project, &user, "New", None).await.expect("a fact");
-    let foreign = a_fact(&other, &user, "Foreign", None).await.expect("a fact");
+    assert!(a_memory(&project, &user, "", None).await.is_err());
+    assert!(a_memory(&project, &user, &"a".repeat(2001), None).await.is_err());
+    let old = a_memory(&project, &user, &"a".repeat(2000), None)
+        .await
+        .expect("a memory");
+    let own = a_memory(&project, &user, "New", None).await.expect("a memory");
+    let foreign = a_memory(&other, &user, "Foreign", None).await.expect("a memory");
     let (old_id, own_id, foreign_id) = (old.id, own.id, foreign.id);
 
-    let across = db::query!("UPDATE facts SET superseded_by = {foreign_id} WHERE id = {old_id}")
+    let across = db::query!("UPDATE agent_memories SET superseded_by = {foreign_id} WHERE id = {old_id}")
         .statement()
         .await;
-    let within = db::query!("UPDATE facts SET superseded_by = {own_id} WHERE id = {old_id}")
+    let within = db::query!("UPDATE agent_memories SET superseded_by = {own_id} WHERE id = {old_id}")
         .statement()
         .await;
 
@@ -794,24 +796,26 @@ async fn a_fact_needs_text_and_a_replacement_from_its_own_project(_app: Applicat
     assert!(within.is_ok());
 }
 
-// A fact has at most one source, and a deleted source leaves the fact.
-// GIVEN a fact from an epic
+// A memory has at most one source, and a deleted source leaves the memory.
+// GIVEN a memory from an epic
 // WHEN it also gets a source issue, and then the epic is deleted
-// THEN the double source fails, and the fact stays with no source
+// THEN the double source fails, and the memory stays with no source
 #[laravel::test]
-async fn a_fact_has_one_source_that_may_vanish(_app: Application) {
+async fn a_memory_has_one_source_that_may_vanish(_app: Application) {
     let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
     let project = a_project(&workspace, "PAY").await;
     let epic = an_epic(&project, "Launch", None, None).await.expect("an epic");
-    let fact = a_fact(&project, &user, "Ship it", Some(&epic)).await.expect("a fact");
-    let (fact_id, epic_id) = (fact.id, epic.id);
+    let memory = a_memory(&project, &user, "Ship it", Some(&epic))
+        .await
+        .expect("a memory");
+    let (memory_id, epic_id) = (memory.id, epic.id);
 
     let status = a_status(&project, "Todo", StatusCategory::Unstarted)
         .await
         .expect("a status");
     let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
     let issue_id = issue.id;
-    let both = db::query!("UPDATE facts SET source_issue_id = {issue_id} WHERE id = {fact_id}")
+    let both = db::query!("UPDATE agent_memories SET source_issue_id = {issue_id} WHERE id = {memory_id}")
         .statement()
         .await;
     db::query!("DELETE FROM epics WHERE id = {epic_id}")
@@ -820,6 +824,27 @@ async fn a_fact_has_one_source_that_may_vanish(_app: Application) {
         .expect("the epic is deleted");
 
     assert!(both.is_err());
-    let kept = Fact::find(fact_id).await.expect("a query").expect("the fact stays");
+    let kept = AgentMemory::find(memory_id)
+        .await
+        .expect("a query")
+        .expect("the memory stays");
     assert_eq!(kept.source_epic_id, None);
+}
+
+// Renaming the table renames its constraints and indexes.
+// GIVEN the agent_memories table renamed from facts
+// WHEN its relations and constraints are listed
+// THEN none keeps the old facts name
+#[laravel::test]
+async fn agent_memories_keeps_no_facts_names(_app: Application) {
+    let relations = db::query!("SELECT count(*) FROM pg_class WHERE relname LIKE 'facts%'")
+        .scalar::<i64>()
+        .await
+        .expect("a count");
+    let constraints = db::query!("SELECT count(*) FROM pg_constraint WHERE conname LIKE 'facts%'")
+        .scalar::<i64>()
+        .await
+        .expect("a count");
+
+    assert_eq!((relations, constraints), (Some(0), Some(0)));
 }

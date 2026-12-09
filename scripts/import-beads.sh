@@ -91,8 +91,8 @@ if [[ $apply == true ]]; then
 
   probe_args=$(jq -cn --arg project "$project" '{project: $project, limit: 1}')
   issue_page=$(mcp issue_list "$probe_args")
-  fact_page=$(mcp fact_list "$probe_args")
-  if [[ $(jq '.issues | length' <<<"$issue_page") != 0 || $(jq '.facts | length' <<<"$fact_page") != 0 ]]; then
+  memory_page=$(mcp memory_list "$probe_args")
+  if [[ $(jq '.issues | length' <<<"$issue_page") != 0 || $(jq '.memories | length' <<<"$memory_page") != 0 ]]; then
     printf 'Project %s is not empty.\n' "$project" >&2
     exit 1
   fi
@@ -111,7 +111,7 @@ epics=0
 issues=0
 relations=0
 comments=0
-facts=0
+agent_memories=0
 
 while IFS= read -r bead; do
   id=$(jq -r '.id' <<<"$bead")
@@ -163,14 +163,14 @@ while IFS= read -r id; do
 done < <(jq -r '.[] | select(.issue_type != "epic") | .id' <<<"$imported")
 
 memories=$("$bd" memories --json)
-while IFS= read -r fact; do
-  run fact_record "$fact"
-  facts=$((facts + 1))
+while IFS= read -r memory; do
+  run memory_record "$memory"
+  agent_memories=$((agent_memories + 1))
 done < <(jq -c --arg project "$project" \
   'to_entries[] | select(.key != "schema_version") | {project: $project, kind: "decision", text: "\(.key): \(.value)"}' \
   <<<"$memories")
 
-summary="$epics epics, $issues issues, $relations relations, $comments comments, $facts facts; $dropped links to closed beads dropped"
+summary="$epics epics, $issues issues, $relations relations, $comments comments, $agent_memories agent memories; $dropped links to closed beads dropped"
 if [[ $apply == true ]]; then
   printf 'Imported into %s: %s.\n' "$project" "$summary"
 else

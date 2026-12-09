@@ -75,7 +75,7 @@ to facts. MCP add-ons and Facts are the top priority.
   `../tasktracker/ui/src/components/app/settings/select.tsx:67`).
 
 This plan adds: 7 tools (`epic_get`, `epic_create`, `epic_update`, `relation_add`, `relation_remove`,
-`fact_record`, `fact_list`), new parameters on `project_get`, `issue_list`, `issue_create`,
+`memory_record`, `memory_list`), new parameters on `project_get`, `issue_list`, `issue_create`,
 `issue_update`, `issue_get`; the `facts` table with its API, live sync and settings page; a beads
 import script. 14 tools in all.
 
@@ -102,10 +102,10 @@ import script. 14 tools in all.
 | `bd dep add <a> <b>` (blocks) | `relation_add {key: a, kind: "blocked_by", other: b}` | new |
 | `bd dep add --type related`, `bd duplicate` | `relation_add {kind: "related" / "duplicate_of"}` | new |
 | `bd dep remove` | `relation_remove` | new |
-| `bd remember "…"`, `bd remember --key k` (update) | `fact_record {kind, text}`; an update is `fact_record {supersedes: <fact_id>}` | new |
-| `bd memories <kw>`, `bd recall` | `fact_list {query}` | new |
+| `bd remember "…"`, `bd remember --key k` (update) | `memory_record {kind, text}`; an update is `memory_record {supersedes: <fact_id>}` | new |
+| `bd memories <kw>`, `bd recall` | `memory_list {query}` | new |
 | `bd forget` | Delete on the Facts page (UI); agents supersede instead | out of MCP: an agent should not erase history |
-| `bd prime` | `fact_list {pinned_only: true}` and `issue_list {filter: "ready"}` at session start; for runner sessions the facts go into the first prompt (runner-protocol) | covered |
+| `bd prime` | `memory_list {pinned_only: true}` and `issue_list {filter: "ready"}` at session start; for runner sessions the facts go into the first prompt (runner-protocol) | covered |
 | `bd defer` | `issue_update {status: "Backlog"}` | existing |
 | `bd supersede` (issues) | `relation_add {kind: "duplicate_of"}` | new |
 | `bd stats`/`status`, `stale`, `lint`, `preflight`, `orphans`, `doctor` | none | out of scope: beads database health, Denrei has the UI lists |
@@ -473,7 +473,7 @@ const FACT_TEXT_CHARS: u64 = 2000;
 const FACTS_PER_PROJECT: i64 = 1000;
 const DEFAULT_FACT_LIMIT: i64 = 100;
 const MAX_FACT_LIMIT: i64 = 200;
-const PROMPT_FACTS: i64 = 50;
+const PROMPT_MEMORIES: i64 = 50;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -532,7 +532,7 @@ pub async fn fact_view(workspace_id: Uuid, fact_id: Uuid) -> laravel::Result<Opt
 pub async fn create_fact(workspace_id: Uuid, author_id: Uuid, project_id: Uuid, input: NewFact) -> laravel::Result<FactView>;
 pub async fn update_fact(workspace_id: Uuid, project_id: Uuid, fact_id: Uuid, change: FactChange) -> laravel::Result<FactView>;
 pub async fn delete_fact(workspace_id: Uuid, project_id: Uuid, fact_id: Uuid) -> laravel::Result<()>;
-pub async fn facts_prompt(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<String>; // ships with runner-protocol, see Flows 6
+pub async fn memories_prompt(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<String>; // ships with runner-protocol, see Flows 6
 ```
 
 `create_fact` rules, in its transaction under `lock_workspace`: the project is the workspace's; at
@@ -668,7 +668,7 @@ workspace, or no such relation on remove).
              "status_id": "…", "category": "unstarted", "deleted_at": null } }] } }
 ```
 
-### `fact_record` (new)
+### `memory_record` (new)
 
 Reply `{ "fact": FactView }`. Errors: `kind must be decision, constraint, user, metric, risk or
 question.`, `text: …` (empty or over 2,000), `Give one source at most.`, `supersedes_fact_id: This
@@ -682,7 +682,7 @@ fact was already replaced.`, `source_issue_id: …`, `Unknown project 'X'.`, "No
   "superseded_by": null, "created_at": "…", "updated_at": "…" } }
 ```
 
-### `fact_list` (new, read-only)
+### `memory_list` (new, read-only)
 
 Reply `{ "facts": [FactView] }`; current facts only unless `include_superseded`. Errors: unknown
 kind, unknown project.
@@ -701,27 +701,27 @@ kind, unknown project.
    `create_issue` → `epic_write_changes` checks the epic is in the project; `relation_add {key:
    "DEN-15", kind: "blocked_by", other: "DEN-14"}` → `add_relation` (lock, conflict check, insert,
    activity on both issues, changes) → reply.
-4. **Record a decision.** `fact_record {project, kind: "decision", text, source_issue: "DEN-12"}` →
+4. **Record a decision.** `memory_record {project, kind: "decision", text, source_issue: "DEN-12"}` →
    `issue_keyed` → `NewFact` → `create_fact` → `record_change("facts")` → hub → the Facts page shows
-   the row. Changing it: `fact_record {…, supersedes: <old fact_id>}` → the old row gets
-   `superseded_by`, drops out of `fact_list` and shows "Replaced" on the page when "Show replaced" is on.
+   the row. Changing it: `memory_record {…, supersedes: <old fact_id>}` → the old row gets
+   `superseded_by`, drops out of `memory_list` and shows "Replaced" on the page when "Show replaced" is on.
 5. **Facts page.** Project settings → Facts → `GET …/facts` into the collection → client-side filter
    by kind (`TabPills`), "Pinned only" and "Show replaced" (`Checkbox`), search (`SearchField`);
    grouped by kind (`GroupBand`), pinned first. Row menu: Edit, Change kind, Pin or Unpin, Replace,
    Delete (`ConfirmDialog`). Writes go through `PATCH`/`POST`/`DELETE` and come back by live sync.
 6. **Facts in the agent prompt (runner-protocol).** Sessions do not exist yet (M12). When
    runner-protocol flow 5 (`docs/plans/runner-protocol.md:1039`) builds the first prompt
-   `DEN-12: <title>\n\n<description>\n\n<link>`, it appends `facts_prompt(workspace_id,
+   `DEN-12: <title>\n\n<description>\n\n<link>`, it appends `memories_prompt(workspace_id,
    project_id)`: current facts that are pinned or decisions, pinned first, newest first, at most
-   `PROMPT_FACTS`, as `Project facts:\n- (decision) <text>` lines; empty when there are none.
-   `facts_prompt` ships in that runner-protocol task (no caller before it). Task C3 adds this to
-   runner-protocol.md. Until then an agent calls `fact_list {pinned_only: true}`.
+   `PROMPT_MEMORIES`, as `Project facts:\n- (decision) <text>` lines; empty when there are none.
+   `memories_prompt` ships in that runner-protocol task (no caller before it). Task C3 adds this to
+   runner-protocol.md. Until then an agent calls `memory_list {pinned_only: true}`.
 7. **Import (U2).** See task C1.
 
 ## UI
 
 Library first: `TabPills` and `OptionSelect` port into the kit (task B4); the page composes kit
-pieces in `ui/src/features/settings/facts/`. Menu items are text only, no icons. No counters on
+pieces in `ui/src/features/settings/memories/`. Menu items are text only, no icons. No counters on
 groups or filters. The kind icon sits beside the group name and the kind name, never alone.
 
 ### Mockup: project settings, 1280 px
@@ -825,34 +825,34 @@ AC-5  As an agent, I want to add and remove relations, so that dependencies live
 
 AC-6  As a member, I want another workspace's data unreachable, so that tenants stay apart.
       GIVEN an issue, an epic, a relation and a fact in "acme", and a write key of "other"
-      WHEN that key calls epic_get, epic_update, issue_create {epic: acme epic}, relation_add with an acme key, relation_remove, fact_record {project: "PAY"}, fact_list {project: "PAY"}, issue_list {parent: "PAY-1"}
+      WHEN that key calls epic_get, epic_update, issue_create {epic: acme epic}, relation_add with an acme key, relation_remove, memory_record {project: "PAY"}, memory_list {project: "PAY"}, issue_list {parent: "PAY-1"}
       THEN each is a tool error ("Not found." or "Unknown project 'PAY'.") and nothing in "acme" changed
       Verify by: one test per file: another_workspaces_epic_is_not_found, …_relation_…, …_fact_…; the mutation check drops the workspace filter in epic lookup and a test fails.
 
 AC-7  As a read-only key holder, I want only read tools, so that a read key never writes.
       GIVEN a read key
-      WHEN it lists tools and calls epic_create, relation_add, fact_record
-      THEN epic_get and fact_list are listed, the three writes are not, and each call is "This key is read-only."
+      WHEN it lists tools and calls epic_create, relation_add, memory_record
+      THEN epic_get and memory_list are listed, the three writes are not, and each call is "This key is read-only."
       Verify by: tests/mcp_epics.rs, tests/mcp_relations.rs, tests/mcp_facts.rs a_read_key_gets_no_…_writes.
 
 AC-8  As an agent (runner Connection), I want to work as myself, so that my writes are attributable.
       GIVEN agent Builder, a member of "acme", with a write key made by create_api_key for Builder
-      WHEN it calls issue_create {epic}, relation_add, fact_record
+      WHEN it calls issue_create {epic}, relation_add, memory_record
       THEN the issue's reporter, the relation activity actor and the fact's author are Builder
       AND issue_update {assignee: "me"} is "assignee_id: Choose a person."
       Verify by: tests/mcp_facts.rs an_agent_works_as_itself; live check L2 once runner-protocol ships agent Connections.
 
 AC-9  As an agent, I want to record and supersede decisions, so that the team keeps one current answer.
       GIVEN project DEN
-      WHEN I call fact_record {kind: "decision", text: "Use Postgres.", source_issue: "DEN-1"}, then fact_record {…, text: "Use Postgres 18.", supersedes: <first>}, then the same supersedes again
-      THEN fact_list lists only "Use Postgres 18."; fact_list {include_superseded: true} lists both, the first with superseded_by
+      WHEN I call memory_record {kind: "decision", text: "Use Postgres.", source_issue: "DEN-1"}, then memory_record {…, text: "Use Postgres 18.", supersedes: <first>}, then the same supersedes again
+      THEN memory_list lists only "Use Postgres 18."; memory_list {include_superseded: true} lists both, the first with superseded_by
       AND the third call is "supersedes_fact_id: This fact was already replaced."
       AND kind "idea" is "kind must be decision, constraint, user, metric, risk or question."; text of 2,001 chars names text; two sources is "Give one source at most."
       Verify by: tests/mcp_facts.rs facts_are_recorded_and_superseded; live check L1.
 
 AC-10 As an agent, I want to filter facts, so that I read only what matters.
       GIVEN pinned decision A, constraint B, question C
-      WHEN I call fact_list {pinned_only: true}, {kind: "constraint"}, {query: "post"}
+      WHEN I call memory_list {pinned_only: true}, {kind: "constraint"}, {query: "post"}
       THEN I get A; B; the facts whose text contains "post", case-insensitive
       Verify by: tests/mcp_facts.rs facts_filter_by_kind_pin_and_text.
 
@@ -877,7 +877,7 @@ https://dev.denrei.dev/mcp`, OAuth as the person):
 
 - **L1** In a scratch project: each new and extended tool once on its happy path and once with a bad
   value; the issue page, epic page and Facts page show the changes live.
-- **L2** After runner-protocol 4.6: an agent session calls `fact_record` and `relation_add`; the
+- **L2** After runner-protocol 4.6: an agent session calls `memory_record` and `relation_add`; the
   author and the activity show the agent.
 - **L3** Facts page at 375 and 1280, light and dark: add, edit, pin, replace, delete, filters.
 
@@ -922,8 +922,8 @@ at the same time.
   constraint, user need, metric, risk or open question about a project, with its source. A newer
   fact can replace it; the replaced one stays in the history. Pinned facts and decisions go into
   agent prompts. _Avoid_: memory, note"). `docs/spec/mcp-server.md:14-15`: `epic_get` (no
-  `epic_list`: `project_get` lists epics), `relation_add`, `relation_remove`, `fact_record`,
-  `fact_list`; `docs/spec/assistant.md:34`: one line that plan facts and project facts share the
+  `epic_list`: `project_get` lists epics), `relation_add`, `relation_remove`, `memory_record`,
+  `memory_list`; `docs/spec/assistant.md:34`: one line that plan facts and project facts share the
   kinds. Verify: `rg -n "epic_list" docs/spec` empty. Depends on: none.
 - **A6 FEATURES.md** (haiku). Add under Agents: "🚧 MCP add-ons: epics, relations, ready filter,
   issue epic and parent (dn-<bead>)" and "📋 Facts: project decisions for people and agents
@@ -937,13 +937,13 @@ at the same time.
   `components/app/settings/select.tsx:67`) into `packages/kit/src/components/app/settings/select.tsx`,
   typed props, tokens only, stories per state, autodocs; drop prototype counters. Depends on: none.
 - **B2 Facts data and API** (sonnet). Migration `0001_01_01_000025_create_facts_table.rs`,
-  `src/models/fact.rs`, `src/actions/facts.rs` (all functions above except `facts_prompt`), REST
+  `src/models/fact.rs`, `src/actions/facts.rs` (all functions above except `memories_prompt`), REST
   handlers `src/http/handlers/facts.rs` and routes, `"facts"` in `src/hub.rs`. Tests `tests/facts.rs`
   (CRUD, supersede, tenancy, 422, live change recorded). Depends on: U1, A1 (`contains_pattern`).
   ACs: AC-11 (server half).
-- **B3 Fact tools** ∥ B5 (sonnet). `src/http/mcp/facts.rs`: `fact_record`, `fact_list`. Tests
+- **B3 Fact tools** ∥ B5 (sonnet). `src/http/mcp/facts.rs`: `memory_record`, `memory_list`. Tests
   `tests/mcp_facts.rs` incl. the agent principal test. Depends on: B2. ACs: AC-6, AC-7, AC-8, AC-9, AC-10.
-- **B5 Facts page** ∥ B3 (sonnet). `ui/src/features/settings/facts/` (`FactsPanel.tsx`,
+- **B5 Facts page** ∥ B3 (sonnet). `ui/src/features/settings/memories/` (`FactsPanel.tsx`,
   `FactRow.tsx`, `AddFactLine.tsx`, `facts-data.ts` with `useProjectFacts` after
   `ui/src/features/issues/epics-data.ts`, stories), route
   `ui/src/routes/$workspace/settings/projects.$key_.facts.tsx` (after `projects.$key_.labels.tsx`),
@@ -961,7 +961,7 @@ at the same time.
   blocked, deferred), `bd comments <id> --json`, `bd memories --json`, gets a token from `denrei
   token --headers`, and calls the MCP tools, so every write goes through the same validation and
   scoping. Dry run by default; `--apply` writes. Refuses when `issue_list {project, limit: 1}` or
-  `fact_list {project, limit: 1}` is not empty. Mapping:
+  `memory_list {project, limit: 1}` is not empty. Mapping:
   - epic beads → `epic_create` (title, description + `Imported from beads dn-x.`);
   - other beads → `issue_create`: `bug` stays bug, task/feature/chore → task (the beads type goes in
     the description line); priority P0 urgent, P1 high, P2 medium, P3 low, P4 none; status
@@ -972,18 +972,18 @@ at the same time.
   - `blocks` between two imported beads → `relation_add {kind: "blocked_by"}`; `related` → `related`;
     a `blocks` or `related` link to an epic → a `Related epic: <title>` line in the description;
     links to closed beads are dropped (a closed blocker blocks nothing) and counted in the summary;
-  - memories → `fact_record {kind: "decision", text: "<key>: <value>"}`; `schema_version` is skipped.
+  - memories → `memory_record {kind: "decision", text: "<key>: <value>"}`; `schema_version` is skipped.
     The key stays as a prefix of the text, not a column: plans cite memories by key
-    (`docs/plans/epics.md:3`), `fact_list {query: "<key>"}` finds them, and a column used only by a
+    (`docs/plans/epics.md:3`), `memory_list {query: "<key>"}` finds them, and a column used only by a
     one-off import is schema the product does not need. Decision is the kind for all: 93 of 98 read
     as decisions (M13); the rest are fixed on the Facts page with Change kind.
   Verify: a dry run and an apply against a local project; counts match `bd status`. Depends on:
   A2-A4, B3. AC: AC-12. Running it on dev is U2.
 - **C2 Rules switch-over** (haiku, after U3). Rewrite `AGENTS.md` §Beads and the `bd` mentions in
   §Finishing to the Denrei tools (the map above); remove the `bd prime` hook from the Claude Code
-  settings; `bd remember` → `fact_record`. Depends on: U3.
+  settings; `bd remember` → `memory_record`. Depends on: U3.
 - **C3 Runner-protocol hook** (haiku, any time). In `docs/plans/runner-protocol.md` flow 5 (`:1039`)
-  add the facts block of Flows 6 to the first prompt and name `facts_prompt` in the task that builds
+  add the facts block of Flows 6 to the first prompt and name `memories_prompt` in the task that builds
   it. Depends on: none (the runner-protocol plan is a draft; its review sees the line).
 
 ### Parallel lanes
@@ -997,15 +997,15 @@ after U1:              B2 ──► B3 ∥ B5 ──► B6 ──► C1 ──(U
 ## Struck
 
 - ~~`epic_list`~~: `project_get` lists epics; one tool less.
-- ~~`epic_delete`, issue delete, `fact_delete` over MCP~~: destructive; the UI keeps them behind a
+- ~~`epic_delete`, issue delete, `memory_delete` over MCP~~: destructive; the UI keeps them behind a
   confirm. Agents supersede facts instead of deleting them.
-- ~~`fact_update` / pin over MCP~~: curating pins is a person's job on the Facts page; `fact_record
+- ~~`memory_update` / pin over MCP~~: curating pins is a person's job on the Facts page; `memory_record
   {pinned}` covers an agent that must pin at creation.
 - ~~A `reason` param on `issue_update`~~: `comment_create` after the status change does it.
 - ~~`type` and `priority` filters on `issue_list`~~: the ready list orders by priority; agents filter
   the rest. Add when asked.
 - ~~Description search~~: title and key, as the SPA search; the spec's `search` tool covers bodies later.
-- ~~A cursor on `issue_list` and `fact_list`~~: 100 and 200 rows cover today's 87 open beads and 98
+- ~~A cursor on `issue_list` and `memory_list`~~: 100 and 200 rows cover today's 87 open beads and 98
   memories (as `docs/plans/agent-access.md` ponytail note).
 - ~~A `key` column on facts~~: the key stays in the imported text (C1).
 - ~~Activity rows for facts~~: author, time and the superseded chain are the history.
@@ -1032,7 +1032,7 @@ after U1:              B2 ──► B3 ∥ B5 ──► B6 ──► C1 ──(U
 - ~~Priority mapping for the import?~~ P0-P3 → urgent-low, P4 → none (beads P4 is backlog, Denrei has no backlog priority).
 - ~~Fact text cap?~~ 2,000 characters, for the imported memories; the UI asks for one sentence.
 - ~~Import tool language?~~ Bash with jq and curl through the MCP tools, as `scripts/*.sh`; no new dependency.
-- ~~Facts in prompts now?~~ No session exists yet; `facts_prompt` ships with runner-protocol (C3).
+- ~~Facts in prompts now?~~ No session exists yet; `memories_prompt` ships with runner-protocol (C3).
 - Open for the user: U1, U2, U3 at the top.
 
 ## Self-consistency check (2026-12-08)
@@ -1040,7 +1040,7 @@ after U1:              B2 ──► B3 ∥ B5 ──► B6 ──► C1 ──(U
 - Every tool named in prose is in the param structs: `issue_list` (`filter`, `epic`, `parent`,
   `query`), `issue_create`/`issue_update` (`priority`, `epic`, `parent`, `type`), `epic_get`
   (`EpicIdParams`), `epic_create`, `epic_update`, `relation_add`/`relation_remove` (`RelationParams`),
-  `fact_record` (`supersedes`, sources, `pinned`), `fact_list` (`kind`, `pinned_only`, `query`,
+  `memory_record` (`supersedes`, sources, `pinned`), `memory_list` (`kind`, `pinned_only`, `query`,
   `include_superseded`, `limit`). 7 + 7 = 14 tools.
 - Every `Fact` column is in the SQL and every SQL column in `Fact`; `FactView` exposes `author`
   (from `author_id`) and `source` (from the three source columns).
@@ -1048,5 +1048,5 @@ after U1:              B2 ──► B3 ∥ B5 ──► B6 ──► C1 ──(U
   `pinned_only`; `FactChange.is_pinned` ← the page's Pin and Unpin.
 - `PRIORITY_NAMES` serves `parse_priority` and `IssueSummary.priority`; `contains_pattern` serves
   `search_issues`, `issue_list.query` and `list_facts`.
-- `FACT_TEXT_CHARS` equals the 2,000 in `NewFact`, `FactChange` and the SQL check; `PROMPT_FACTS` is
-  used only by `facts_prompt`, which ships with runner-protocol.
+- `FACT_TEXT_CHARS` equals the 2,000 in `NewFact`, `FactChange` and the SQL check; `PROMPT_MEMORIES` is
+  used only by `memories_prompt`, which ships with runner-protocol.

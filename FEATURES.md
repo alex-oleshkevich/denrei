@@ -22,6 +22,7 @@
 - ✅ Project sections: Issues, Epics, Pages, Settings (Pages is a placeholder)
 - ✅ Project settings
 - ✅ Project epics: Epic group on the issue, Epics section, adding existing issues and creating new ones from the epic page (on `issues/10-epics`, dn-0rv)
+- 📋 Pages and Wiki: flat linked pages with an index page per project and a workspace Wiki, links and Linked from, epic pages, MCP page tools (plan `docs/plans/pages.md`, dn-bpa, dn-8vf, dn-nr0, dn-uh4)
 - 📋 Releases: Release group on the issue, release detail (branch `issues/11-releases`, dn-xne)
 
 ## Issues
@@ -63,7 +64,7 @@
 - ✅ Device login and `denrei token` for CLI agents (on `issues/02-editor`, dn-vn7.9)
 - 🚧 Runner: spawn an ACP agent, live agent state on Settings -> Runners (dn-dmp)
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent (dn-1ib)
-- ✅ Facts: project decisions for people and agents, MCP tools and a settings page (dn-1ib)
+- ✅ Agent memories: project decisions agents record through MCP tools; people read, filter and delete them on a settings page (dn-1ib)
 
 ## Navigation and commands
 

@@ -5,16 +5,16 @@ import { Switch } from "@denrei/kit/components/ui/switch"
 import { cn } from "@denrei/kit/lib/utils"
 import { ListFilter } from "lucide-react"
 import { memo, type ReactNode } from "react"
-import { FACT_KIND_LABEL } from "./fact-kinds"
-import type { FactSearch } from "./fact-search"
-import { FACT_KINDS, type FactKind } from "./facts-data"
+import { MEMORY_KINDS, type MemoryKind } from "./memories-data"
+import { MEMORY_KIND_LABEL } from "./memory-kinds"
+import type { MemorySearch } from "./memory-search"
 
-export type FactFiltersProps = {
-    search: FactSearch
-    onChange: (next: FactSearch) => void
+export type MemoryFiltersProps = {
+    search: MemorySearch
+    onChange: (next: MemorySearch) => void
 }
 
-export const FactFilters = memo(function FactFilters({ search, onChange }: FactFiltersProps) {
+export const MemoryFilters = memo(function MemoryFilters({ search, onChange }: MemoryFiltersProps) {
     return (
         <Popover>
             <PopoverTrigger
@@ -31,13 +31,13 @@ export const FactFilters = memo(function FactFilters({ search, onChange }: FactF
                         className={cn(inputClass, "w-auto")}
                         value={search.kind ?? ""}
                         onChange={(event) =>
-                            onChange({ ...search, kind: (event.target.value || undefined) as FactKind | undefined })
+                            onChange({ ...search, kind: (event.target.value || undefined) as MemoryKind | undefined })
                         }
                     >
                         <option value="">All</option>
-                        {FACT_KINDS.map((kind) => (
+                        {MEMORY_KINDS.map((kind) => (
                             <option key={kind} value={kind}>
-                                {FACT_KIND_LABEL[kind]}
+                                {MEMORY_KIND_LABEL[kind]}
                             </option>
                         ))}
                     </select>

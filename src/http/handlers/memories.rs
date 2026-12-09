@@ -3,8 +3,9 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Deserialize;
 
-use crate::actions::facts::{
-    FACTS_PER_PROJECT, FactChange, FactFilter, FactView, NewFact, create_fact, delete_fact, list_facts, update_fact,
+use crate::actions::agent_memories::{
+    MEMORIES_PER_PROJECT, MemoryChange, MemoryFilter, MemoryView, NewMemory, create_memory, delete_memory,
+    list_memories, update_memory,
 };
 use crate::actions::projects::find_project;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
@@ -17,10 +18,10 @@ pub struct ProjectParams {
 }
 
 #[derive(Deserialize)]
-pub struct FactParams {
+pub struct MemoryParams {
     slug: SlugParam,
     project_id: Uuid,
-    fact_id: Uuid,
+    memory_id: Uuid,
 }
 
 pub async fn index(
@@ -29,22 +30,22 @@ pub async fn index(
         slug: SlugParam(slug),
         project_id,
     }): Params<ProjectParams>,
-) -> laravel::Result<Json<Vec<FactView>>> {
+) -> laravel::Result<Json<Vec<MemoryView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
     let project = find_project(workspace.id, project_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let filter = FactFilter {
+    let filter = MemoryFilter {
         kind: None,
         is_pinned_only: false,
         query: None,
         include_superseded: true,
-        limit: FACTS_PER_PROJECT,
+        limit: MEMORIES_PER_PROJECT,
     };
 
-    Ok(Json(list_facts(workspace.id, project.id, &filter).await?))
+    Ok(Json(list_memories(workspace.id, project.id, &filter).await?))
 }
 
 pub async fn store(
@@ -53,43 +54,43 @@ pub async fn store(
         slug: SlugParam(slug),
         project_id,
     }): Params<ProjectParams>,
-    Valid(input): Valid<NewFact>,
-) -> laravel::Result<Created<FactView>> {
+    Valid(input): Valid<NewMemory>,
+) -> laravel::Result<Created<MemoryView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Created(create_fact(workspace.id, user.id, project_id, input).await?))
+    Ok(Created(create_memory(workspace.id, user.id, project_id, input).await?))
 }
 
 pub async fn update(
     Authenticated(user): Authenticated<User>,
-    Params(FactParams {
+    Params(MemoryParams {
         slug: SlugParam(slug),
         project_id,
-        fact_id,
-    }): Params<FactParams>,
-    Valid(change): Valid<FactChange>,
-) -> laravel::Result<Json<FactView>> {
+        memory_id,
+    }): Params<MemoryParams>,
+    Valid(change): Valid<MemoryChange>,
+) -> laravel::Result<Json<MemoryView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(update_fact(workspace.id, project_id, fact_id, change).await?))
+    Ok(Json(update_memory(workspace.id, project_id, memory_id, change).await?))
 }
 
 pub async fn destroy(
     Authenticated(user): Authenticated<User>,
-    Params(FactParams {
+    Params(MemoryParams {
         slug: SlugParam(slug),
         project_id,
-        fact_id,
-    }): Params<FactParams>,
+        memory_id,
+    }): Params<MemoryParams>,
 ) -> laravel::Result<NoContent> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    delete_fact(workspace.id, project_id, fact_id).await?;
+    delete_memory(workspace.id, project_id, memory_id).await?;
 
     Ok(NoContent)
 }

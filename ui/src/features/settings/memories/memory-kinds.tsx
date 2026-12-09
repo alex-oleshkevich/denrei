@@ -1,8 +1,8 @@
 import { ChartNoAxesColumn, CircleHelp, Gavel, Lock, TriangleAlert, User } from "lucide-react"
 import type { ReactNode } from "react"
-import type { FactKind } from "./facts-data"
+import type { MemoryKind } from "./memories-data"
 
-export const FACT_KIND_ICON: Record<FactKind, ReactNode> = {
+export const MEMORY_KIND_ICON: Record<MemoryKind, ReactNode> = {
     decision: <Gavel />,
     constraint: <Lock />,
     user: <User />,
@@ -11,7 +11,7 @@ export const FACT_KIND_ICON: Record<FactKind, ReactNode> = {
     question: <CircleHelp />,
 }
 
-export const FACT_KIND_NAME: Record<FactKind, string> = {
+export const MEMORY_KIND_NAME: Record<MemoryKind, string> = {
     decision: "Decision",
     constraint: "Constraint",
     user: "User",
@@ -20,7 +20,7 @@ export const FACT_KIND_NAME: Record<FactKind, string> = {
     question: "Open question",
 }
 
-export const FACT_KIND_LABEL: Record<FactKind, string> = {
+export const MEMORY_KIND_LABEL: Record<MemoryKind, string> = {
     decision: "Decisions",
     constraint: "Constraints",
     user: "Users",
