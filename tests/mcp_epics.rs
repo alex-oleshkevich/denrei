@@ -9,6 +9,7 @@ mod http;
 #[path = "common/mcp.rs"]
 mod mcp;
 
+use app::models::Activity;
 use http::{a_project, an_api_key};
 use laravel::testing::prelude::*;
 use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
@@ -160,4 +161,45 @@ async fn a_read_key_gets_no_epic_writes(app: Application) {
     assert!(names.iter().all(|name| !WRITE_TOOLS.contains(name)));
     assert_eq!(failure_text(&refused), "This key is read-only.");
     app.assert_database_count("epics", 0).await;
+}
+
+// AC-2
+// GIVEN an epic created over MCP with a write key
+// WHEN the key calls epic_update with a new target date
+// THEN the feed row is epic.changed by the key's user
+#[laravel::test]
+async fn an_mcp_epic_update_is_logged_with_the_callers_user(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let created = tool(
+        &app,
+        &token,
+        "epic_create",
+        json!({ "project": "DEN", "title": "Sync" }),
+    )
+    .await;
+    let epic_id = created["structuredContent"]["epic"]["epic_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    tool(
+        &app,
+        &token,
+        "epic_update",
+        json!({ "epic_id": epic_id, "target_date": "2027-01-15" }),
+    )
+    .await;
+
+    let rows = Activity::query()
+        .order_by(Activity::created_at.asc())
+        .order_by(Activity::id.asc())
+        .get()
+        .await
+        .expect("activity rows");
+    let kinds: Vec<&str> = rows.iter().map(|row| row.kind.as_str()).collect();
+    assert_eq!(kinds, ["epic.created", "epic.changed"]);
+    assert!(rows.iter().all(|row| row.actor_id == owner.id));
 }

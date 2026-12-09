@@ -80,9 +80,14 @@ impl Board {
     }
 
     async fn epic(&mut self, title: &str, target: Option<&str>, categories: &[StatusCategory]) -> Uuid {
-        let epic = create_epic(self.workspace.id, self.project.id, new_epic(title, target))
-            .await
-            .expect("an epic");
+        let epic = create_epic(
+            self.workspace.id,
+            self.member.id,
+            self.project.id,
+            new_epic(title, target),
+        )
+        .await
+        .expect("an epic");
         let epic_id = value(&epic)["epic_id"]
             .as_str()
             .expect("an id")
@@ -333,7 +338,7 @@ async fn the_lead_is_an_active_person_of_the_workspace(app: Application) {
             lead_id: Some(lead.id),
             ..new_epic("Other", None)
         };
-        let error = create_epic(workspace_id, project_id, input)
+        let error = create_epic(workspace_id, board.member.id, project_id, input)
             .await
             .err()
             .expect("a bad lead");
@@ -343,7 +348,7 @@ async fn the_lead_is_an_active_person_of_the_workspace(app: Application) {
             lead_id: Sometimes::Present(Some(lead.id)),
             ..no_change()
         };
-        let error = update_epic(workspace_id, project_id, existing, change)
+        let error = update_epic(workspace_id, board.member.id, project_id, existing, change)
             .await
             .err()
             .expect("a bad lead");
@@ -355,7 +360,7 @@ async fn the_lead_is_an_active_person_of_the_workspace(app: Application) {
         lead_id: Some(board.member.id),
         ..new_epic("Other", None)
     };
-    create_epic(workspace_id, project_id, input)
+    create_epic(workspace_id, board.member.id, project_id, input)
         .await
         .expect("a member lead");
     app.assert_database_count("epics", 2).await;
@@ -373,25 +378,35 @@ async fn the_target_date_may_not_precede_the_start_date(app: Application) {
         start_date: Some(date(start)),
         ..new_epic("Launch", Some(target))
     };
-    let epic = create_epic(workspace_id, project_id, dated("2026-02-01", "2026-02-01"))
-        .await
-        .expect("equal dates");
+    let epic = create_epic(
+        workspace_id,
+        board.member.id,
+        project_id,
+        dated("2026-02-01", "2026-02-01"),
+    )
+    .await
+    .expect("equal dates");
     let epic_id = value(&epic)["epic_id"]
         .as_str()
         .expect("an id")
         .parse()
         .expect("a uuid");
 
-    let error = create_epic(workspace_id, project_id, dated("2026-02-01", "2026-01-31"))
-        .await
-        .err()
-        .expect("a target before the start");
+    let error = create_epic(
+        workspace_id,
+        board.member.id,
+        project_id,
+        dated("2026-02-01", "2026-01-31"),
+    )
+    .await
+    .err()
+    .expect("a target before the start");
     assert_invalid_on(&error, "target_date");
     let change = EpicChange {
         target_date: Sometimes::Present(Some(date("2026-01-31"))),
         ..no_change()
     };
-    let error = update_epic(workspace_id, project_id, epic_id, change)
+    let error = update_epic(workspace_id, board.member.id, project_id, epic_id, change)
         .await
         .err()
         .expect("a target before the start");
@@ -485,9 +500,14 @@ async fn an_epic_of_another_project_is_refused(_app: Application) {
     })
     .await
     .expect("a project");
-    let foreign = create_epic(board.workspace.id, foreign_project.id, new_epic("Foreign", None))
-        .await
-        .expect("an epic");
+    let foreign = create_epic(
+        board.workspace.id,
+        board.member.id,
+        foreign_project.id,
+        new_epic("Foreign", None),
+    )
+    .await
+    .expect("an epic");
     let foreign_id: Uuid = value(&foreign)["epic_id"]
         .as_str()
         .expect("an id")

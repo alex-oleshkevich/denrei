@@ -4,6 +4,7 @@ pub mod comment_reactions;
 pub mod comments;
 pub mod config;
 pub mod connections;
+pub mod epic_activity;
 pub mod epic_pages;
 pub mod epics;
 pub mod favorites;

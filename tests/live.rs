@@ -617,6 +617,51 @@ async fn activity_deltas_carry_the_full_row(app: Application) {
     assert_eq!(row["data"], json!({ "field": "priority", "from": 0, "to": 3 }));
 }
 
+// AC-2
+// GIVEN an open socket on a workspace with an epic
+// WHEN an epic activity row is committed with its change
+// THEN the delta names model "activity" and carries the row with epic_id and no issue_id
+#[laravel::test(app = app_in_none_mode)]
+async fn epic_activity_deltas_carry_the_epic_id(app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let project = a_project(&connection, &url, &workspace, "PAY").await;
+    let (epic_id, activity_id, workspace_id, project_id, actor_id) =
+        (uuid(), uuid(), workspace.id, project.id, owner.id);
+    db::query!(
+        &connection,
+        "INSERT INTO epics (id, workspace_id, project_id, title, hue, created_at, updated_at) VALUES ({epic_id}, {workspace_id}, {project_id}, 'Offline sync', 'teal', now(), now())"
+    )
+    .statement()
+    .await
+    .expect("an inserted epic");
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+    let _activity = CommittedRow::new(activity_id, "activity", &url);
+
+    connection
+        .transaction(async |tx| {
+            db::query!(
+                tx,
+                "INSERT INTO activity (id, workspace_id, epic_id, actor_id, kind, data, created_at) VALUES ({activity_id}, {workspace_id}, {epic_id}, {actor_id}, 'epic.created', jsonb_build_object(), now())"
+            )
+            .statement()
+            .await?;
+            record_change(tx, workspace_id, &[a_change("activity", activity_id, Action::Insert)]).await
+        })
+        .await
+        .expect("a commit");
+
+    let frame = next_json(&mut socket).await;
+    assert_eq!(frame["changes"][0]["model"], "activity");
+    let row = &frame["changes"][0]["data"];
+    assert_eq!(row["epic_id"], epic_id.to_string());
+    assert!(row["issue_id"].is_null());
+    assert_eq!(row["kind"], "epic.created");
+}
+
 // GIVEN an open socket on a workspace with an issue and a committed comment holding a thumbs up
 // WHEN the comment's change is committed
 // THEN the delta names model "comments" and carries the full row with its reactions

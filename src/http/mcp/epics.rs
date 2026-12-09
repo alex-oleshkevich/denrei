@@ -125,7 +125,7 @@ impl Denrei {
         };
         input.validate().await?;
 
-        let epic = create_epic(caller.workspace_id, project.id, input).await?;
+        let epic = create_epic(caller.workspace_id, caller.user_id, project.id, input).await?;
 
         reply(json!({ "epic": epic }))
     }
@@ -152,7 +152,7 @@ impl Denrei {
         };
         change.validate().await?;
 
-        update_epic(caller.workspace_id, epic.project_id, epic.id, change).await?;
+        update_epic(caller.workspace_id, caller.user_id, epic.project_id, epic.id, change).await?;
 
         epic_reply(&caller, epic.id).await
     }

@@ -284,9 +284,12 @@ async fn an_issue_cannot_relate_to_itself(_app: Application) {
 #[laravel::test]
 async fn activity_cannot_be_on_behalf_of_its_own_actor(_app: Application) {
     let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let epic = an_epic(&project, "Sync", None, None).await.expect("an epic");
 
     let result = create!(Activity {
         workspace_id: workspace.id,
+        epic_id: epic.id,
         actor_id: user.id,
         on_behalf_of: user.id,
         kind: "issue.created"
@@ -294,6 +297,55 @@ async fn activity_cannot_be_on_behalf_of_its_own_actor(_app: Application) {
     .await;
 
     assert!(result.is_err());
+}
+
+// An activity row is about an issue or an epic, never both and never neither.
+// GIVEN an issue and an epic of one workspace
+// WHEN activity is recorded with both ids, with neither, and with only one of them
+// THEN the first two inserts fail and the last two succeed
+#[laravel::test]
+async fn activity_has_exactly_one_subject(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
+    let epic = an_epic(&project, "Sync", None, None).await.expect("an epic");
+
+    let both = create!(Activity {
+        workspace_id: workspace.id,
+        issue_id: issue.id,
+        epic_id: epic.id,
+        actor_id: user.id,
+        kind: "x"
+    })
+    .await;
+    let neither = create!(Activity {
+        workspace_id: workspace.id,
+        actor_id: user.id,
+        kind: "x"
+    })
+    .await;
+    let issue_only = create!(Activity {
+        workspace_id: workspace.id,
+        issue_id: issue.id,
+        actor_id: user.id,
+        kind: "x"
+    })
+    .await;
+    let epic_only = create!(Activity {
+        workspace_id: workspace.id,
+        epic_id: epic.id,
+        actor_id: user.id,
+        kind: "x"
+    })
+    .await;
+
+    assert!(both.is_err());
+    assert!(neither.is_err());
+    assert!(issue_only.is_ok());
+    assert!(epic_only.is_ok());
 }
 
 // Deleting a project removes what it owns.

@@ -50,7 +50,7 @@ pub async fn store(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Created(create_epic(workspace.id, project_id, input).await?))
+    Ok(Created(create_epic(workspace.id, user.id, project_id, input).await?))
 }
 
 pub async fn update(
@@ -66,7 +66,9 @@ pub async fn update(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(update_epic(workspace.id, project_id, epic_id, change).await?))
+    Ok(Json(
+        update_epic(workspace.id, user.id, project_id, epic_id, change).await?,
+    ))
 }
 
 pub async fn destroy(

@@ -5,7 +5,9 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
+use serde_json::json;
 
+use crate::actions::activity::record_epic_activity;
 use crate::actions::issues::{ensure_active_member, ensure_user_kind};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
@@ -191,7 +193,12 @@ fn ensure_dates_are_in_order(start_date: Option<Date>, target_date: Option<Date>
     Ok(())
 }
 
-pub async fn create_epic(workspace_id: Uuid, project_id: Uuid, input: NewEpic) -> laravel::Result<EpicView> {
+pub async fn create_epic(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    project_id: Uuid,
+    input: NewEpic,
+) -> laravel::Result<EpicView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let project = find_project(workspace_id, project_id)
@@ -213,11 +220,12 @@ pub async fn create_epic(workspace_id: Uuid, project_id: Uuid, input: NewEpic) -
             hue: input.hue,
         })
         .await?;
-        let changes = [Change {
+        let mut changes = vec![Change {
             model: "epics",
             id: epic.id,
             action: Action::Insert,
         }];
+        changes.push(record_epic_activity(workspace_id, epic.id, user_id, "epic.created", json!({})).await?);
         record_change(tx, workspace_id, &changes).await?;
 
         epic_view(workspace_id, epic.id)
@@ -229,6 +237,7 @@ pub async fn create_epic(workspace_id: Uuid, project_id: Uuid, input: NewEpic) -
 
 pub async fn update_epic(
     workspace_id: Uuid,
+    user_id: Uuid,
     project_id: Uuid,
     epic_id: Uuid,
     change: EpicChange,
@@ -251,6 +260,13 @@ pub async fn update_epic(
             ensure_dates_are_in_order(start_date, target_date)?;
         }
 
+        let fields = [
+            ("title", json!(epic.title), json!(title)),
+            ("lead_id", json!(epic.lead_id), json!(lead_id)),
+            ("start_date", json!(epic.start_date), json!(start_date)),
+            ("target_date", json!(epic.target_date), json!(target_date)),
+            ("hue", json!(epic.hue), json!(hue)),
+        ];
         update!(epic {
             title,
             description,
@@ -260,11 +276,15 @@ pub async fn update_epic(
             hue
         })
         .await?;
-        let changes = [Change {
+        let mut changes = vec![Change {
             model: "epics",
             id: epic.id,
             action: Action::Update,
         }];
+        for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
+            let data = json!({ "field": field, "from": from, "to": to });
+            changes.push(record_epic_activity(workspace_id, epic.id, user_id, "epic.changed", data).await?);
+        }
         record_change(tx, workspace_id, &changes).await?;
 
         epic_view(workspace_id, epic.id)
