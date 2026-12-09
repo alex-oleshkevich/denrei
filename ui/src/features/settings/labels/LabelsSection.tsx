@@ -4,6 +4,7 @@ import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { inputClass } from "@denrei/kit/components/app/settings/controls"
 import { SettingsBox, SettingsGroup } from "@denrei/kit/components/app/settings/layout"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { cn } from "@denrei/kit/lib/utils"
 import { ChevronRight, FolderPlus, Plus } from "lucide-react"
@@ -25,6 +26,11 @@ import { apiErrorMessage } from "@/lib/api"
 const MAX_NAME_LENGTH = 64
 
 type Sort = "asc" | "desc"
+
+const SORT_OPTIONS: { value: Sort; label: string }[] = [
+    { value: "asc", label: "Name A–Z" },
+    { value: "desc", label: "Name Z–A" },
+]
 
 export type LabelsSectionProps = {
     labels: readonly WorkspaceLabel[]
@@ -97,9 +103,6 @@ export function LabelsSection({
     }, [labels, deferredQuery, sort])
 
     const handle = {
-        sortChange(event: ChangeEvent<HTMLSelectElement>) {
-            setSort(event.target.value as Sort)
-        },
         archivedToggle() {
             setArchivedOpen((open) => !open)
         },
@@ -126,15 +129,7 @@ export function LabelsSection({
                     placeholder="Filter by name"
                     className="w-[28ch] @max-md/panel:w-full"
                 />
-                <select
-                    aria-label="Sort labels"
-                    value={sort}
-                    onChange={handle.sortChange}
-                    className={cn(inputClass, "w-fit")}
-                >
-                    <option value="asc">Name A–Z</option>
-                    <option value="desc">Name Z–A</option>
-                </select>
+                <OptionSelect label="Sort labels" value={sort} options={SORT_OPTIONS} onChange={setSort} />
                 <span className="ml-auto flex gap-2">
                     <Button variant="ghost" onClick={onNewGroup}>
                         <FolderPlus />

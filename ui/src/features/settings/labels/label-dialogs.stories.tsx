@@ -33,7 +33,8 @@ export const NewLabel = meta.story({
         await userEvent.keyboard("Docs")
         await userEvent.tab()
         await userEvent.keyboard("{ArrowRight}")
-        await userEvent.selectOptions(screen.getByRole("combobox", { name: "Group" }), "Area")
+        await userEvent.click(await screen.findByRole("button", { name: /^Group:/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "Area" }))
         await userEvent.type(screen.getByLabelText("Description"), "Guides and references{Enter}")
         await waitFor(() =>
             expect(args.onSubmit).toHaveBeenCalledWith({
@@ -52,8 +53,9 @@ export const EditLabel = meta.story({
     play: async ({ args, userEvent }) => {
         await screen.findByRole("dialog", { name: "Edit label" })
         await expect(screen.getByLabelText("Name")).toHaveValue("Frontend")
-        await expect(screen.getByRole("combobox", { name: "Group" })).toHaveValue("Area")
-        await userEvent.selectOptions(screen.getByRole("combobox", { name: "Group" }), "No group")
+        await expect(await screen.findByRole("button", { name: "Group: Area" })).toBeInTheDocument()
+        await userEvent.click(await screen.findByRole("button", { name: /^Group:/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "No group" }))
         await userEvent.click(screen.getByRole("button", { name: "Save" }))
         await waitFor(() => expect(args.onSubmit).toHaveBeenCalledWith(expect.objectContaining({ group_name: null })))
     },
@@ -63,7 +65,7 @@ export const EditLabel = meta.story({
 export const InNewGroup = meta.story({
     args: { group_name: "Platform", groups: ["Area", "Platform"] },
     play: async () => {
-        await expect(await screen.findByRole("combobox", { name: "Group" })).toHaveValue("Platform")
+        await expect(await screen.findByRole("button", { name: "Group: Platform" })).toBeInTheDocument()
     },
 })
 

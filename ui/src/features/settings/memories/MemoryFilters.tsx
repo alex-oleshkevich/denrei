@@ -1,13 +1,17 @@
-import { inputClass } from "@denrei/kit/components/app/settings/controls"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@denrei/kit/components/ui/popover"
 import { Switch } from "@denrei/kit/components/ui/switch"
-import { cn } from "@denrei/kit/lib/utils"
 import { ListFilter } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { MEMORY_KINDS, type MemoryKind } from "./memories-data"
 import { MEMORY_KIND_LABEL } from "./memory-kinds"
 import type { MemorySearch } from "./memory-search"
+
+const KIND_OPTIONS = [
+    { value: "all", label: "All" },
+    ...MEMORY_KINDS.map((kind) => ({ value: kind, label: MEMORY_KIND_LABEL[kind] })),
+]
 
 export type MemoryFiltersProps = {
     search: MemorySearch
@@ -26,21 +30,14 @@ export const MemoryFilters = memo(function MemoryFilters({ search, onChange }: M
             />
             <PopoverContent align="end" aria-label="Filters" className="w-[300px] gap-3 p-3">
                 <FilterRow label="Kind">
-                    <select
-                        aria-label="Kind"
-                        className={cn(inputClass, "w-auto")}
-                        value={search.kind ?? ""}
-                        onChange={(event) =>
-                            onChange({ ...search, kind: (event.target.value || undefined) as MemoryKind | undefined })
+                    <OptionSelect
+                        label="Kind"
+                        value={search.kind ?? "all"}
+                        options={KIND_OPTIONS}
+                        onChange={(kind) =>
+                            onChange({ ...search, kind: kind === "all" ? undefined : (kind as MemoryKind) })
                         }
-                    >
-                        <option value="">All</option>
-                        {MEMORY_KINDS.map((kind) => (
-                            <option key={kind} value={kind}>
-                                {MEMORY_KIND_LABEL[kind]}
-                            </option>
-                        ))}
-                    </select>
+                    />
                 </FilterRow>
                 <FilterRow label="Pinned only">
                     <Switch

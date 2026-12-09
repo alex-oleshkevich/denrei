@@ -33,7 +33,7 @@ function MembersRoute() {
     if (error instanceof ApiError && error.status === HTTP_NOT_FOUND) return <NotFoundState home={home} />
 
     return (
-        <SettingsPage>
+        <SettingsPage wide>
             <SettingsTitle title="Members" description="Who belongs to this workspace, and their roles." />
             <MembersSection
                 members={members}

@@ -23,10 +23,17 @@ const settingsGroups = [
 
 type ProjectLinks = (query: string) => ReactNode[]
 
-export function SettingsPage({ children }: { children: ReactNode }) {
+export function SettingsPage({ wide, children }: { wide?: boolean; children: ReactNode }) {
     return (
         <div className="@container/panel relative min-h-0 flex-1 overflow-auto">
-            <div className="mx-auto w-full max-w-[688px] @xl/panel:px-6 px-4 pt-14 pb-20">{children}</div>
+            <div
+                className={cn(
+                    "mx-auto w-full @xl/panel:px-6 px-4 pt-14 pb-20",
+                    wide ? "max-w-[1040px] @3xl/panel:px-12" : "max-w-[688px]",
+                )}
+            >
+                {children}
+            </div>
         </div>
     )
 }

@@ -94,7 +94,7 @@ export const UnreadableDate = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Start date" }))
         await userEvent.type(await screen.findByPlaceholderText(/next friday/), "blorp")
-        await expect(await screen.findByText("Can’t read “blorp” as a date")).toBeVisible()
+        await waitFor(() => expect(screen.getByText("Can’t read “blorp” as a date")).toBeVisible())
         await expect(args.onChange).not.toHaveBeenCalled()
     },
 })

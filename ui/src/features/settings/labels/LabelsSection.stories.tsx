@@ -129,7 +129,8 @@ export const NoMatch = meta.story({
 
 export const SortedZtoA = meta.story({
     play: async ({ canvas, userEvent }) => {
-        await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Sort labels" }), "Name Z–A")
+        await userEvent.click(await screen.findByRole("button", { name: /^Sort labels:/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "Name Z–A" }))
         const names = canvas.getAllByText(/^(Tech debt|Bug)$/).map((element) => element.textContent)
         await expect(names).toEqual(["Tech debt", "Bug"])
     },

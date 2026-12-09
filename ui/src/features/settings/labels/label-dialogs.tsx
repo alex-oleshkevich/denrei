@@ -6,8 +6,8 @@ import { HuePicker } from "@denrei/kit/components/app/hue-picker"
 import type { Hue } from "@denrei/kit/components/app/initial-mark"
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { FieldError } from "@denrei/kit/components/ui/field"
-import { cn } from "@denrei/kit/lib/utils"
 import { useStore } from "@tanstack/react-form"
 import { useRef, useState } from "react"
 import type { LabelInput, WorkspaceLabel } from "@/features/issues"
@@ -16,6 +16,7 @@ import { apiErrorMessage } from "@/lib/api"
 const DIALOG_WIDTH_PX = 480
 const MAX_NAME_LENGTH = 64
 const MAX_DESCRIPTION_LENGTH = 1000
+const NO_GROUP = "__none__"
 
 type LabelFormValues = { name: string; hue: Hue; group_name: string; description: string }
 
@@ -50,12 +51,6 @@ export function LabelDialog({ label, group_name, groups, onSubmit, onClose }: La
     const [idleLabel, busyLabel] = label ? ["Save", "Saving…"] : ["Create label", "Creating…"]
     const nameRef = useRef<HTMLInputElement>(null)
 
-    const groupOptions = groups.map((group) => (
-        <option key={group} value={group}>
-            {group}
-        </option>
-    ))
-
     return (
         <DialogShell
             open
@@ -78,15 +73,16 @@ export function LabelDialog({ label, group_name, groups, onSubmit, onClose }: La
             </form.AppField>
             <form.AppField name="group_name">
                 {(field) => (
-                    <Field label="Group">
-                        <select
-                            value={field.state.value}
-                            onChange={(event) => field.handleChange(event.target.value)}
-                            className={cn(inputClass, "w-fit")}
-                        >
-                            <option value="">No group</option>
-                            {groupOptions}
-                        </select>
+                    <Field group label="Group">
+                        <OptionSelect
+                            label="Group"
+                            value={field.state.value || NO_GROUP}
+                            options={[
+                                { value: NO_GROUP, label: "No group" },
+                                ...groups.map((group) => ({ value: group, label: group })),
+                            ]}
+                            onChange={(group) => field.handleChange(group === NO_GROUP ? "" : group)}
+                        />
                     </Field>
                 )}
             </form.AppField>

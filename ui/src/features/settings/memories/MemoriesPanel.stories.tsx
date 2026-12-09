@@ -63,7 +63,8 @@ export const NoMatch = meta.story({
 export const FilterByKind = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(openFilters(canvas))
-        await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Kind" }), "risk")
+        await userEvent.click(await screen.findByRole("button", { name: /^Kind:/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "Risks" }))
         await expect(canvas.queryByText("Decisions")).toBeNull()
         await expect(canvas.getByText("Risks")).toBeVisible()
     },

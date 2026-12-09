@@ -1,4 +1,5 @@
 import { Pill } from "@denrei/kit/components/app/pills"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import { FieldError } from "@denrei/kit/components/ui/field"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
@@ -9,10 +10,12 @@ import { AuthLayout } from "@/layouts/AuthLayout"
 import { ApiError } from "@/lib/api"
 
 const NETWORK_ERROR_MESSAGE = "Could not reach the server. Try again."
-const SELECT_CLASS =
-    "h-8 w-full rounded-lg border border-line-secondary bg-panel px-2 text-fg-primary text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus"
-
 export type ConsentScope = "read" | "write"
+
+const SCOPE_OPTIONS: { value: ConsentScope; label: string }[] = [
+    { value: "read", label: "Read only" },
+    { value: "write", label: "Read and write" },
+]
 
 export type ConsentDecision = { workspace: string; scope: ConsentScope; allow: boolean }
 
@@ -65,31 +68,26 @@ export function ConsentScreen({
                 </div>
             )}
             {notice && <p className="text-fg-secondary text-ui">{notice}</p>}
-            <label className="flex flex-col gap-1.5 text-fg-secondary text-meta">
+            <div className="flex flex-col gap-1.5 text-fg-secondary text-meta">
                 Workspace
-                <select
-                    className={SELECT_CLASS}
+                <OptionSelect
+                    label="Workspace"
                     value={workspace}
-                    onChange={(event) => onWorkspaceChange(event.target.value)}
-                >
-                    {workspaces.map((option) => (
-                        <option key={option.slug} value={option.slug}>
-                            {option.name}
-                        </option>
-                    ))}
-                </select>
-            </label>
-            <label className="flex flex-col gap-1.5 text-fg-secondary text-meta">
+                    options={workspaces.map((option) => ({ value: option.slug, label: option.name }))}
+                    onChange={onWorkspaceChange}
+                    className="w-full"
+                />
+            </div>
+            <div className="flex flex-col gap-1.5 text-fg-secondary text-meta">
                 Access
-                <select
-                    className={SELECT_CLASS}
+                <OptionSelect
+                    label="Access"
                     value={scope}
-                    onChange={(event) => setScope(event.target.value as ConsentScope)}
-                >
-                    <option value="read">Read only</option>
-                    {canWrite && <option value="write">Read and write</option>}
-                </select>
-            </label>
+                    options={canWrite ? SCOPE_OPTIONS : SCOPE_OPTIONS.slice(0, 1)}
+                    onChange={setScope}
+                    className="w-full"
+                />
+            </div>
             {error && <FieldError>{error}</FieldError>}
             <div className="flex gap-2">
                 <Button size="lg" variant="outline" className="flex-1" disabled={pending} onClick={() => decide(false)}>

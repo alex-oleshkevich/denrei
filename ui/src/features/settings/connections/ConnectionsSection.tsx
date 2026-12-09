@@ -4,6 +4,7 @@ import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
 import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { KeyRound, Plug, Plus } from "lucide-react"
@@ -14,6 +15,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const NAME_MAX_LENGTH = 100
 const DEFAULT_EXPIRY_DAYS = "90"
 const SKELETON_ROW_IDS = ["first", "second"]
+const SCOPE_OPTIONS: { value: NewKeyInput["scope"]; label: string }[] = [
+    { value: "read", label: "Read" },
+    { value: "write", label: "Read and write" },
+]
 const EXPIRY_OPTIONS = [
     { value: "30", label: "30 days" },
     { value: "90", label: "90 days" },
@@ -107,24 +112,23 @@ function NewKeyForm({ onClose, onCreate }: { onClose: () => void; onCreate: NewK
                     className={inputClass}
                 />
             </Field>
-            <Field label="Access">
-                <select
+            <Field group label="Access">
+                <OptionSelect
+                    label="Access"
                     value={scope}
-                    onChange={(event) => setScope(event.target.value as NewKeyInput["scope"])}
-                    className={inputClass}
-                >
-                    <option value="read">Read</option>
-                    <option value="write">Read and write</option>
-                </select>
+                    options={SCOPE_OPTIONS}
+                    onChange={setScope}
+                    className="w-full"
+                />
             </Field>
-            <Field label="Expiration">
-                <select value={expiry} onChange={(event) => setExpiry(event.target.value)} className={inputClass}>
-                    {EXPIRY_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label}
-                        </option>
-                    ))}
-                </select>
+            <Field group label="Expiration">
+                <OptionSelect
+                    label="Expiration"
+                    value={expiry}
+                    options={EXPIRY_OPTIONS}
+                    onChange={setExpiry}
+                    className="w-full"
+                />
             </Field>
         </DialogShell>
     )

@@ -299,7 +299,8 @@ export const DisplayOptionsUpdateTheUrl = meta.story({
     play: async (context) => {
         const list = await listOf(context)
         await context.userEvent.click(context.canvas.getByRole("button", { name: "Display options" }))
-        await context.userEvent.selectOptions(await screen.findByRole("combobox", { name: "Grouping" }), "priority")
+        await context.userEvent.click(await screen.findByRole("button", { name: /^Grouping:/ }))
+        await context.userEvent.click(await screen.findByRole("option", { name: "Priority" }))
         await waitFor(() => expect(bandNames(list)).toEqual(["Urgent", "High", "Medium", "Low", "No priority"]))
         await expect(displayOptionsHistory.current?.location.search).toContain("groupBy")
     },
@@ -408,7 +409,7 @@ export const ActiveTab = meta.story({
         await expect(tabHistory.current?.location.search).toContain("tab=active")
 
         await context.userEvent.click(context.canvas.getByRole("button", { name: "Filters" }))
-        await expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("active")
+        await expect(await screen.findByRole("button", { name: "Status: Active" })).toBeInTheDocument()
     },
 })
 
@@ -420,7 +421,9 @@ export const PopoverMovesTheTab = meta.story({
         const list = await listOf(context)
         await expect(bandNames(list)).toEqual(["Backlog"])
         await context.userEvent.click(context.canvas.getByRole("button", { name: "Filters" }))
-        await context.userEvent.selectOptions(await screen.findByRole("combobox", { name: "Status" }), "all")
+        const filters = within(await screen.findByRole("dialog", { name: "Filters" }))
+        await context.userEvent.click(await filters.findByRole("button", { name: "Status: Backlog" }))
+        await context.userEvent.click(await screen.findByRole("option", { name: "All issues" }))
         await waitFor(() =>
             expect(context.canvas.getByRole("tab", { name: "All issues", selected: true })).toBeVisible(),
         )

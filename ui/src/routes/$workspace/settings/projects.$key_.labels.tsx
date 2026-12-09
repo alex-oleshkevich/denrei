@@ -53,7 +53,7 @@ function ProjectLabels({ workspace, project }: ProjectLabelsProps) {
         return <ErrorState line="Could not load labels." onReload={() => location.reload()} home={<Link to="/" />} />
 
     return (
-        <SettingsPage>
+        <SettingsPage wide>
             <SettingsTitle title="Labels" description={`Labels only ${project.name} issues can use.`} />
             {isLoading ? (
                 <Skeleton className="h-48 w-full" />

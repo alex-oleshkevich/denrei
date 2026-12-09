@@ -1,7 +1,6 @@
 import { OptionRow, OptionsPopover } from "@denrei/kit/components/app/options-popover"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
-import { inputClass } from "@denrei/kit/components/app/settings/controls"
-import { cn } from "@denrei/kit/lib/utils"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { ListFilter } from "lucide-react"
 import { memo } from "react"
 import { UNASSIGNED } from "./issue-groups"
@@ -26,18 +25,12 @@ type FilterSelectProps = {
 function FilterSelect({ label, value, onChange, options }: FilterSelectProps) {
     return (
         <OptionRow label={label}>
-            <select
-                aria-label={label}
-                className={cn(inputClass, "w-auto")}
+            <OptionSelect
+                label={label}
                 value={value ?? "all"}
-                onChange={(event) => onChange(event.target.value === "all" ? undefined : event.target.value)}
-            >
-                {options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </select>
+                options={options}
+                onChange={(next) => onChange(next === "all" ? undefined : next)}
+            />
         </OptionRow>
     )
 }

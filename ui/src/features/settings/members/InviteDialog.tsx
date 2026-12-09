@@ -1,10 +1,16 @@
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { cn } from "@denrei/kit/lib/utils"
 import { type RefObject, useMemo, useRef, useState } from "react"
 import { ApiError } from "@/lib/api"
 import { type InviteRole, ROLES } from "./roles"
 
+const ROLE_OPTIONS = ROLES.map(({ value, label, description }) => ({
+    value,
+    label,
+    meta: <span className="max-w-48 truncate">{description}</span>,
+}))
 const NETWORK_ERROR_MESSAGE = "Could not reach the server. Try again."
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -112,19 +118,14 @@ function InviteForm({ onClose, onInvite }: InviteFormProps) {
                 error={error}
                 onEmailsChange={(next) => setEmails((prev) => (prev.join() === next.join() ? prev : next))}
             />
-            <Field label="Role">
-                <select
-                    aria-label="Invite role"
+            <Field group label="Role">
+                <OptionSelect
+                    label="Invite role"
                     value={role}
-                    onChange={(event) => setRole(event.target.value as InviteRole)}
-                    className={inputClass}
-                >
-                    {ROLES.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label} – {option.description}
-                        </option>
-                    ))}
-                </select>
+                    options={ROLE_OPTIONS}
+                    onChange={setRole}
+                    className="w-full"
+                />
             </Field>
         </DialogShell>
     )

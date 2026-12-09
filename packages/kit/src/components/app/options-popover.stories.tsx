@@ -5,7 +5,13 @@ import preview from "../../../.storybook/preview"
 import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Switch } from "../ui/switch"
 import { OptionRow, OptionsPopover } from "./options-popover"
-import { inputClass } from "./settings/controls"
+import { OptionSelect } from "./settings/select"
+
+const STATUS_OPTIONS = [
+    { value: "all", label: "All" },
+    { value: "active", label: "Active" },
+    { value: "backlog", label: "Backlog" },
+]
 
 function Options() {
     const [status, setStatus] = useState("all")
@@ -13,16 +19,7 @@ function Options() {
     return (
         <OptionsPopover label="Filters" icon={<ListFilter />}>
             <OptionRow label="Status">
-                <select
-                    aria-label="Status"
-                    className={`${inputClass} w-auto`}
-                    value={status}
-                    onChange={(event) => setStatus(event.target.value)}
-                >
-                    <option value="all">All</option>
-                    <option value="active">Active</option>
-                    <option value="backlog">Backlog</option>
-                </select>
+                <OptionSelect label="Status" value={status} options={STATUS_OPTIONS} onChange={setStatus} />
             </OptionRow>
             <OptionRow label="Trashed">
                 <Switch size="sm" aria-label="Trashed" checked={trashed} onCheckedChange={setTrashed} />
@@ -49,8 +46,9 @@ export const Open = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
         await waitFor(() => expect(screen.getByRole("dialog", { name: "Filters" })).toBeVisible())
-        await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "active")
-        await expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("active")
+        await userEvent.click(screen.getByRole("button", { name: "Status: All" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Active" }))
+        await expect(screen.getByRole("button", { name: "Status: Active" })).toBeVisible()
         await userEvent.click(screen.getByRole("switch", { name: "Trashed" }))
         await expect(screen.getByRole("switch", { name: "Trashed" })).toBeChecked()
     },

@@ -36,8 +36,8 @@ export const Closed = meta.story({
 export const Open = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
-        await expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("all")
-        await expect(screen.getByRole("combobox", { name: "Lead" })).toHaveValue("all")
+        await expect(await screen.findByRole("button", { name: "Status: All epics" })).toBeInTheDocument()
+        await expect(await screen.findByRole("button", { name: "Lead: All" })).toBeInTheDocument()
     },
 })
 
@@ -45,17 +45,19 @@ export const Applied = meta.story({
     args: { search: { state: "done", lead: "none" } },
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
-        await expect(await screen.findByRole("combobox", { name: "Status" })).toHaveValue("done")
-        await expect(screen.getByRole("combobox", { name: "Lead" })).toHaveValue("none")
+        await expect(await screen.findByRole("button", { name: "Status: Done" })).toBeInTheDocument()
+        await expect(await screen.findByRole("button", { name: "Lead: No lead" })).toBeInTheDocument()
     },
 })
 
 export const PickState = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
-        await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Status" }), "planned")
+        await userEvent.click(await screen.findByRole("button", { name: /^Status:/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "Planned" }))
         await expect(args.onSearchChange).toHaveBeenCalledWith({ state: "planned" })
-        await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "all")
+        await userEvent.click(await screen.findByRole("button", { name: /^Status:/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "All epics" }))
         await expect(args.onSearchChange).toHaveBeenLastCalledWith({ state: undefined })
     },
 })
@@ -63,7 +65,8 @@ export const PickState = meta.story({
 export const PickLead = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
-        await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Lead" }), "u2")
+        await userEvent.click(await screen.findByRole("button", { name: /^Lead:/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "Ana Kim" }))
         await expect(args.onSearchChange).toHaveBeenCalledWith({ lead: "u2" })
     },
 })

@@ -114,7 +114,8 @@ export const LongContent = meta.story({
 
 export const FilterDisabled = meta.story({
     play: async ({ canvas, userEvent }) => {
-        await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Filter members" }), "disabled")
+        await userEvent.click(await screen.findByRole("button", { name: /^Filter members:/ }))
+        await userEvent.click(await screen.findByRole("option", { name: "Disabled" }))
         await expect(canvas.queryByText("Mira Kowal")).toBeNull()
         await expect(canvas.getByText("Lena Brandt")).toBeVisible()
     },

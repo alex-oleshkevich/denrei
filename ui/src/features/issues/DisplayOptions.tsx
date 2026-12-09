@@ -1,5 +1,5 @@
 import { OptionRow, OptionsPopover } from "@denrei/kit/components/app/options-popover"
-import { inputClass } from "@denrei/kit/components/app/settings/controls"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { cn } from "@denrei/kit/lib/utils"
 import { SlidersHorizontal } from "lucide-react"
@@ -23,6 +23,8 @@ const groupByLabel: Record<GroupBy, string> = {
     none: "No grouping",
 }
 const orderByLabel: Record<OrderBy, string> = { priority: "Priority", updated: "Last updated", created: "Created" }
+const GROUP_BY_OPTIONS = GROUP_BY.map((value) => ({ value, label: groupByLabel[value] }))
+const ORDER_BY_OPTIONS = ORDER_BY.map((value) => ({ value, label: orderByLabel[value] }))
 const propertyLabel: Record<DisplayProperty, string> = { labels: "Labels", updated: "Updated" }
 
 export type DisplayOptionsProps = {
@@ -39,32 +41,20 @@ export const DisplayOptions = memo(function DisplayOptions({ search, onChange }:
     return (
         <OptionsPopover label="Display options" icon={<SlidersHorizontal />}>
             <OptionRow label="Grouping">
-                <select
-                    aria-label="Grouping"
-                    className={cn(inputClass, "w-auto")}
+                <OptionSelect
+                    label="Grouping"
                     value={groupBy}
-                    onChange={(event) => onChange({ ...search, groupBy: event.target.value as GroupBy })}
-                >
-                    {GROUP_BY.map((value) => (
-                        <option key={value} value={value}>
-                            {groupByLabel[value]}
-                        </option>
-                    ))}
-                </select>
+                    options={GROUP_BY_OPTIONS}
+                    onChange={(next) => onChange({ ...search, groupBy: next })}
+                />
             </OptionRow>
             <OptionRow label="Ordering">
-                <select
-                    aria-label="Ordering"
-                    className={cn(inputClass, "w-auto")}
+                <OptionSelect
+                    label="Ordering"
                     value={orderBy}
-                    onChange={(event) => onChange({ ...search, orderBy: event.target.value as OrderBy })}
-                >
-                    {ORDER_BY.map((value) => (
-                        <option key={value} value={value}>
-                            {orderByLabel[value]}
-                        </option>
-                    ))}
-                </select>
+                    options={ORDER_BY_OPTIONS}
+                    onChange={(next) => onChange({ ...search, orderBy: next })}
+                />
             </OptionRow>
             <OptionRow label="Show completed issues">
                 <Switch

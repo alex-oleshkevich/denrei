@@ -107,7 +107,7 @@ export const NewGroupThenLabel = meta.story({
         await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus())
         await userEvent.keyboard("Platform{Enter}")
         await screen.findByRole("dialog", { name: "New label" })
-        await expect(screen.getByRole("combobox", { name: "Group" })).toHaveValue("Platform")
+        await expect(await screen.findByRole("button", { name: "Group: Platform" })).toBeInTheDocument()
         await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus())
         await userEvent.keyboard("iOS{Enter}")
         await waitFor(() =>

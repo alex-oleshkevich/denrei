@@ -1,10 +1,9 @@
 import type { AvatarHue, PersonData } from "@denrei/kit/components/app/people"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
-import { inputClass } from "@denrei/kit/components/app/settings/controls"
+import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
-import { cn } from "@denrei/kit/lib/utils"
 import { Copy, Mail, Plus, RotateCcw, UserCheck, UserX } from "lucide-react"
 import { memo, useCallback, useDeferredValue, useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
@@ -108,18 +107,7 @@ export function MembersSection({
     return (
         <div className="@container/panel flex flex-col [&>section:first-of-type]:mt-0 [&>section]:mt-6">
             <MembersToolbar query={query} onQueryChange={setQuery}>
-                <select
-                    aria-label="Filter members"
-                    value={filter}
-                    onChange={(event) => setFilter(event.target.value as Filter)}
-                    className={cn(inputClass, "w-fit")}
-                >
-                    {FILTERS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label}
-                        </option>
-                    ))}
-                </select>
+                <OptionSelect label="Filter members" value={filter} options={FILTERS} onChange={setFilter} />
                 {canManage && (
                     <Button className="ml-auto" onClick={() => setInviteOpen(true)}>
                         <Plus />
