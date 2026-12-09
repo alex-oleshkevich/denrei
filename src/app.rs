@@ -9,7 +9,7 @@ use crate::config::clerk;
 use crate::config::proxies::Proxies;
 use crate::console::Serve;
 use crate::http::handlers::spa;
-use crate::http::middleware::{app_url_host_only, immutable_hashed_assets};
+use crate::http::middleware::{api_requests_are_ajax, app_url_host_only, immutable_hashed_assets};
 use crate::mail::{self, Smtp, SmtpTransport};
 use crate::models::User;
 use crate::routes;
@@ -45,6 +45,7 @@ pub fn configure() -> ApplicationBuilder {
 
             middleware.prepend(LimitUploads::bytes(VIDEO_LIMIT_BYTES as usize));
             middleware.append(app_url_host_only);
+            middleware.append(api_requests_are_ajax);
             middleware.append(immutable_hashed_assets);
         })
         .with_commands(|commands, _| {

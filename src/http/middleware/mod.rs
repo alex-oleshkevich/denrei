@@ -1,6 +1,7 @@
-use laravel::http::{Next, Request, Response, middleware};
+use laravel::http::{Next, Request, Response, header, middleware};
 use serde_json::Value;
 
+const API_PREFIX: &str = "/api/";
 const HASHED_ASSET_PREFIX: &str = "/vendor/app/assets/";
 
 /// Reset links are built from the Host, and in none mode DNS rebinding could reach us; the framework's own host check skips local and testing.
@@ -27,6 +28,18 @@ pub async fn immutable_hashed_assets(request: Request, next: Next) -> Response {
     } else {
         response
     }
+}
+
+/// Global, so it runs before the session starts: an ajax request is not remembered as the previous URL, which would put a long query string in the session cookie, and a rejected request answers JSON instead of redirecting with its input flashed.
+#[middleware]
+pub async fn api_requests_are_ajax(mut request: Request, next: Next) -> Response {
+    if request.path().starts_with(API_PREFIX) {
+        let headers = request.headers_mut();
+        headers.insert(header::ACCEPT, header::HeaderValue::from_static("application/json"));
+        headers.insert("x-requested-with", header::HeaderValue::from_static("XMLHttpRequest"));
+    }
+
+    next.run(request).await
 }
 
 /// Postgres rejects 0x00 in text, which would surface as a 500.
