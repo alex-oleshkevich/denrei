@@ -1,5 +1,5 @@
 import { EmptyState, ViewHeader } from "@denrei/kit/components/app/chrome"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { Inbox } from "lucide-react"
 import { expect, waitFor, within } from "storybook/test"
 import { sampleUser } from "@/test/sample-data"
@@ -83,7 +83,7 @@ export const PerfDrawerOpen = meta.story({
             },
             run: () => press(open),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 

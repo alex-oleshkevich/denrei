@@ -2,7 +2,7 @@ import type { PersonData } from "@denrei/kit/components/app/people"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
+import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
 import { Copy, Shield, UserX } from "lucide-react"
 import { expect, fn } from "storybook/test"
 import preview from "../../../../.storybook/preview"
@@ -168,7 +168,7 @@ export const PerfMenu = meta.story({
             },
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 

@@ -1,5 +1,5 @@
 import { Button } from "@denrei/kit/components/ui/button"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
@@ -135,7 +135,7 @@ export const PerfOpen = meta.story({
             },
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 

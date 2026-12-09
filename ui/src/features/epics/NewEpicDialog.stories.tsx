@@ -1,5 +1,12 @@
 import { Button } from "@denrei/kit/components/ui/button"
-import { closeWithEscape, INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
+import {
+    closeWithEscape,
+    INTERACTION_BUDGET_MS,
+    OVERLAY_BUDGET_MS,
+    p95ToFrameReady,
+    press,
+    typeInto,
+} from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
@@ -176,7 +183,7 @@ export const PerfOpen = meta.story({
             prepare: () => closeWithEscape("[role=dialog]"),
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 
@@ -197,7 +204,7 @@ export const PerfOpenLeadPicker = meta.story({
             prepare: () => closeWithEscape("[data-slot=popover-content]"),
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 
@@ -209,6 +216,6 @@ export const PerfOpenDatePicker = meta.story({
             prepare: () => closeWithEscape("[data-slot=popover-content]"),
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })

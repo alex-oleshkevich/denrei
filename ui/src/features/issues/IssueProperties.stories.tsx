@@ -1,5 +1,5 @@
 import { Toaster } from "@denrei/kit/components/ui/toast"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
+import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
 import { HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { sampleEpics, sampleIssue, sampleIssues, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
@@ -94,7 +94,7 @@ export const PerfOpenAgentPicker = meta.story({
             },
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 

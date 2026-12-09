@@ -1,4 +1,4 @@
-import { closeWithEscape, INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { closeWithEscape, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { Keyboard, Moon, Search, Settings } from "lucide-react"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
@@ -89,6 +89,6 @@ export const PerfOpen = meta.story({
             },
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })

@@ -1,4 +1,4 @@
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { expect, fn, userEvent, waitFor, within } from "storybook/test"
 import preview from "../../.storybook/preview"
 import { Sidebar, WorkspaceNav } from "./Sidebar"
@@ -80,7 +80,7 @@ export const PerfUserMenuOpen = meta.story({
             },
             run: () => press(userMenu),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 

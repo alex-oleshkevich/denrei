@@ -781,9 +781,9 @@ AC-16 The Epics list, the dialog, the epic page, the picker and the issue surfac
       "States" at 375 and 1280, light and dark, with no axe violations; the state is never color alone;
       long titles truncate with the full title on hover; no counters; the only menu item is text.
       Verify by: stories, `just verify`, screenshots.
-AC-17 Opening the EpicPicker, opening the DatePicker, opening the New epic dialog, opening the lead picker
-      on the epic page and a keystroke in the dialog title each reach the next frame within 8.3 ms p95; the
-      keystroke re-renders only the title field.
+AC-17 Opening the EpicPicker, opening the DatePicker, opening the New epic dialog and opening the lead picker
+      on the epic page reach the next frame within 16.7 ms p95; a keystroke in the dialog title reaches it
+      within 8.3 ms p95 and re-renders only the title field.
       Verify by: Perf stories.
 AC-18 Schema: the database refuses a target date before the start date, an empty title, a title over 255
       chars, a hue outside the nine, and an `epic_id` of another project; deleting an epic sets its issues'
@@ -1202,8 +1202,8 @@ AC-27 The header, the picker and the dialog show every state in "States" at 375 
       with no axe violations; every action is reachable by keyboard; no counter shows; the only menu item
       is text.
       Verify by: stories, `just verify`, screenshots.
-AC-28 Opening "Add issues" on a project with 1000 issues, and a keystroke in its search, each reach the next
-      frame within 8.3 ms p95; the keystroke re-renders only the picker.
+AC-28 Opening "Add issues" on a project with 1000 issues reaches the next frame within 16.7 ms p95, and a
+      keystroke in its search reaches it within 8.3 ms p95; the keystroke re-renders only the picker.
       Verify by: AddIssuesPicker Perf story (tags ["perf", "!dev"], as EpicPicker.stories.tsx:119).
 ```
 

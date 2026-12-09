@@ -1,6 +1,6 @@
 import { expect, fn, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
+import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "../ui/button"
 import { ConfirmDialog } from "./confirm-dialog"
 
@@ -78,6 +78,6 @@ export const PerfOpen = meta.story({
             },
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })

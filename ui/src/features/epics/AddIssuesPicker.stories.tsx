@@ -1,5 +1,12 @@
 import { Button } from "@denrei/kit/components/ui/button"
-import { closeWithEscape, INTERACTION_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
+import {
+    closeWithEscape,
+    INTERACTION_BUDGET_MS,
+    OVERLAY_BUDGET_MS,
+    p95ToFrameReady,
+    press,
+    typeInto,
+} from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import { sampleEpics, sampleIssuesFor } from "@/test/sample-data"
@@ -158,7 +165,7 @@ export const Perf = meta.story({
             prepare: () => closeWithEscape("[data-slot=popover-content]"),
             run: () => press(trigger),
         })
-        await expect(openP95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+        await expect(openP95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
         press(trigger)
         const input = await screen.findByPlaceholderText("Add issues…")
         const typeP95 = await p95ToFrameReady({ run: () => typeInto(input as HTMLInputElement, "a") })

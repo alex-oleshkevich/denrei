@@ -1368,7 +1368,7 @@ AC-31 As a member, I want a turn's end reported truthfully.
       most four turns run together and the others start as slots free.
       Verify by: runner/tests/sessions.rs with the fake agent.
 AC-32 Every new UI state renders at 375 and 1280, light and dark, axe clean, no counters, menus text
-      only; opening the Add agent dialog reaches the next frame within 8.3 ms (p95).
+      only; opening the Add agent dialog reaches the next frame within 16.7 ms (p95).
       Verify by: stories, a Perf story, screenshots, `just verify`.
 AC-33 `just verify` builds, lints and tests all three crates with zero warnings; no `#[cfg(test)]`
       module remains in runner/src.

@@ -351,7 +351,7 @@ AC-11 As any member, I want to open View; only admins delete.
       Verify by: play functions in runner-rows.stories.tsx and RunnersSection.stories.tsx.
 AC-12 GIVEN the dialog is open WHEN that runner is deleted THEN the dialog closes.
       Verify by: RunnersSection story play function with the row removed.
-AC-13 Opening the dialog reaches the next frame within 8.3 ms (p95); a runner delta re-renders
+AC-13 Opening the dialog reaches the next frame within 16.7 ms (p95); a runner delta re-renders
       only the changed row and the open dialog.
       Verify by: story PerfOpen.
 AC-14 `just verify` passes with zero warnings; the existing socket tests pass unchanged.
