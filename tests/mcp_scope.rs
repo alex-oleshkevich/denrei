@@ -6,7 +6,6 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
-#[expect(dead_code, reason = "the shared MCP helpers are used by other test files")]
 #[path = "common/mcp.rs"]
 mod mcp;
 
@@ -15,7 +14,7 @@ use app::actions::projects::ProjectScope;
 use app::models::{User, Workspace};
 use http::{a_project, an_api_key, an_issue};
 use laravel::testing::prelude::*;
-use mcp::{failure_text, tool};
+use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
 use roster::{a_user, a_workspace};
 use serde_json::Value;
 
@@ -277,7 +276,48 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
             json!({ "name": "Web label", "project": "WEB" }),
             "Unknown project 'WEB'.",
         ),
+        (
+            "epic_create",
+            json!({ "project": "WEB", "title": "New epic" }),
+            "Unknown project 'WEB'.",
+        ),
+        (
+            "memory_record",
+            json!({ "project": "WEB", "kind": "decision", "text": "New memory" }),
+            "Unknown project 'WEB'.",
+        ),
+        ("memory_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        (
+            "relation_remove",
+            json!({ "key": "PAY-1", "kind": "blocks", "other": "WEB-1" }),
+            "Not found.",
+        ),
+        ("issue_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        (
+            "page_search",
+            json!({ "query": "", "home": "WEB" }),
+            "Unknown project 'WEB'.",
+        ),
     ]
+}
+
+// AC-9
+// GIVEN the tools the server lists
+// WHEN a PAY-only token is aimed at another project with each of them
+// THEN every tool but project_list, which takes no project, has a row in the table above that expects not found
+#[laravel::test]
+async fn every_mcp_tool_has_a_row_aimed_at_another_project(app: Application) {
+    let site = a_site(app).await;
+
+    let listed = rpc(&site.app, &site.limited, LEGACY_VERSION, "tools/list", json!({})).await;
+
+    let mut listed_names = tool_names(&listed);
+    let mut row_names: Vec<&str> = outside_calls("", "", "").iter().map(|(name, ..)| *name).collect();
+    listed_names.retain(|name| *name != "project_list");
+    listed_names.sort_unstable();
+    row_names.sort_unstable();
+    row_names.dedup();
+    assert_eq!(listed_names, row_names);
 }
 
 // AC-9
