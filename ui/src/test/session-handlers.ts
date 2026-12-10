@@ -27,19 +27,19 @@ export const mockSession = (session: SessionDetail, record?: RecordRequest) => [
     ),
     http.post(`${SESSION_PATH}/messages`, async ({ request }) => {
         record?.("messages", await request.json())
-        return new HttpResponse(null, { status: ACCEPTED })
+        return HttpResponse.json({}, { status: ACCEPTED })
     }),
     http.patch(SESSION_PATH, async ({ request }) => {
         record?.("options", await request.json())
-        return new HttpResponse(null)
+        return HttpResponse.json({})
     }),
     http.post(`${SESSION_PATH}/approvals/:entry_id`, async ({ params, request }) => {
         record?.(`approval:${params.entry_id}`, await request.json())
-        return new HttpResponse(null)
+        return HttpResponse.json({})
     }),
     http.post(`${SESSION_PATH}/stop`, () => {
         record?.("stop", null)
-        return new HttpResponse(null, { status: ACCEPTED })
+        return HttpResponse.json({}, { status: ACCEPTED })
     }),
 ]
 

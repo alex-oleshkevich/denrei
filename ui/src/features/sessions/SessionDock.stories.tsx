@@ -1,24 +1,25 @@
-import { createRef } from "react"
-import { expect, fn } from "storybook/test"
+import { expect, fn, screen } from "storybook/test"
 import { sampleAgentChoices, sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionDock } from "./SessionDock"
-import type { SessionDetail } from "./sessions-data"
-import { resetTime } from "./usage-format"
+import type { RunnerChoice, SessionDetail } from "./sessions-data"
 
 const sessionNamed = (id: string) => sampleSessionDetails.find((session) => session.session_id === id) as SessionDetail
-const [claude, codex] = sampleAgentChoices as [(typeof sampleAgentChoices)[number], (typeof sampleAgentChoices)[number]]
-const codexOffline = [claude, { ...codex, state: "disconnected" as const }]
+const runnerChoiceOf = (session: SessionDetail): RunnerChoice | undefined =>
+    sampleAgentChoices
+        .find((agent) => agent.user_id === session.agent.user_id)
+        ?.runners.find((runner) => runner.runner_id === session.runner.runner_id)
 
 const meta = preview.meta({
     title: "Blocks/Sessions/SessionDock",
     component: SessionDock,
     tags: ["autodocs"],
     args: {
-        session: sessionNamed("session-2"),
-        agents: sampleAgentChoices,
-        onSend: fn(),
-        inputRef: createRef<HTMLTextAreaElement>(),
+        session: sessionNamed("session-6"),
+        workspace: "acme",
+        runnerChoice: runnerChoiceOf(sessionNamed("session-6")),
+        onSend: fn(async () => undefined),
+        onSetOptions: fn(),
     },
     decorators: [
         (Story) => (
@@ -29,60 +30,50 @@ const meta = preview.meta({
     ],
 })
 
-export const Default = meta.story({
+export const Idle = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Go ahead{Enter}")
-        await expect(args.onSend).toHaveBeenCalledWith({
-            text: "Go ahead",
-            agent_id: claude.user_id,
-            model: "opus-4.5",
-            effort: "high",
-        })
+        await expect(args.onSend).toHaveBeenCalledWith({ text: "Go ahead", file_ids: [] })
     },
 })
 
-export const Working = meta.story({
-    args: { session: sessionNamed("session-1") },
+export const Running = meta.story({
+    args: { session: sessionNamed("session-1"), runnerChoice: runnerChoiceOf(sessionNamed("session-1")) },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Codex is working. Your message waits for the current step.")).toBeVisible()
+        await expect(canvas.getByText("Claude Code is working. Your message waits until it finishes.")).toBeVisible()
     },
 })
 
-export const Waiting = meta.story({
-    args: { session: sessionNamed("session-5"), agents: codexOffline },
+export const Asking = meta.story({
+    args: { session: sessionNamed("session-2"), runnerChoice: runnerChoiceOf(sessionNamed("session-2")) },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Codex is offline. The session starts when it comes online.")).toBeVisible()
-        await expect(canvas.getByRole("button", { name: "Default model" })).toBeDisabled()
-        await expect(canvas.getByRole("button", { name: "Default effort" })).toBeDisabled()
+        await expect(canvas.getByText("Claude Code is waiting for approval above.")).toBeVisible()
     },
 })
 
-export const Stopping = meta.story({
-    args: { session: { ...sessionNamed("session-1"), stop_requested_at: new Date().toISOString() } },
+export const RunnerOffline = meta.story({
+    args: { session: sessionNamed("session-3"), runnerChoice: runnerChoiceOf(sessionNamed("session-3")) },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Stopping…")).toBeVisible()
+        await expect(canvas.getByText("ci-box-3 is offline. Your message waits until it is back.")).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "gpt-5" })).toBeDisabled()
+        await expect(canvas.getByRole("button", { name: "medium" })).toBeDisabled()
+    },
+})
+
+export const ChangeModel = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "sonnet-4.5" }))
+        await userEvent.click(await screen.findByRole("option", { name: "opus-4.5" }))
+        await expect(args.onSetOptions).toHaveBeenCalledWith({ model: "opus-4.5", effort: "medium" })
     },
 })
 
 export const Closed = meta.story({
-    args: { session: sessionNamed("session-10") },
+    args: { session: sessionNamed("session-7"), runnerChoice: undefined },
     play: async ({ canvas }) => {
-        const field = canvas.getByRole("textbox", { name: "Message" })
-        await expect(field).toBeDisabled()
-        await expect(field).toHaveAttribute("placeholder", "This session is closed.")
-    },
-})
-
-const limitWindow = sessionNamed("session-6").usage.quotas?.windows[0]
-
-export const LimitHit = meta.story({
-    args: { session: sessionNamed("session-6") },
-    play: async ({ canvas }) => {
-        await expect(
-            canvas.getByText(
-                `The 5-hour limit resets at ${resetTime(limitWindow?.resets_at as string)}. You can switch the agent or the model now.`,
-            ),
-        ).toBeVisible()
+        await expect(canvas.getByText("This session is closed.")).toBeVisible()
+        await expect(canvas.getByRole("link", { name: "New session" })).toHaveAttribute("href", "/acme/sessions/new")
+        await expect(canvas.queryByRole("textbox", { name: "Message" })).toBeNull()
     },
 })
 

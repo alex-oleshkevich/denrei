@@ -1,47 +1,64 @@
 import { Composer } from "@denrei/kit/components/app/composer"
-import { type Ref, useState } from "react"
-import { SessionChips, type SessionChipsValue } from "./SessionChips"
-import type { AgentChoice, SendInput, SessionDetail } from "./sessions-data"
-import { resetTime } from "./usage-format"
+import { Button } from "@denrei/kit/components/ui/button"
+import { ChoiceChip } from "./SessionChips"
+import { newSessionPath } from "./session-paths"
+import type { RunnerChoice, SendInput, SessionDetail, SessionOptions } from "./sessions-data"
 
 export type SessionDockProps = {
     session: SessionDetail
-    agents: readonly AgentChoice[]
-    onSend: (input: SendInput) => void
-    inputRef: Ref<HTMLTextAreaElement>
+    workspace: string
+    runnerChoice: RunnerChoice | undefined
+    onSend: (input: SendInput) => Promise<void>
+    onSetOptions: (options: SessionOptions) => void
 }
 
-function hintFor(session: SessionDetail, agentOffline: boolean, agentName: string) {
-    const hitQuota = session.usage.quotas?.windows.find((window) => window.state === "hit")
-    if (session.stop_requested_at) return "Stopping…"
-    if (hitQuota?.resets_at)
-        return `The ${hitQuota.name} limit resets at ${resetTime(hitQuota.resets_at)}. You can switch the agent or the model now.`
-    if (session.status === "waiting")
-        return `${session.agent.name} is offline. The session starts when it comes online.`
-    if (session.status === "working")
-        return `${session.agent.name} is working. Your message waits for the current step.`
-    if (agentOffline) return `${agentName} is offline, so it uses its own model and effort.`
+function hintFor({ status, agent, runner }: SessionDetail) {
+    if (!runner.is_online) return `${runner.name} is offline. Your message waits until it is back.`
+    if (status === "running") return `${agent.name} is working. Your message waits until it finishes.`
+    if (status === "asking") return `${agent.name} is waiting for approval above.`
     return undefined
 }
 
-export function SessionDock({ session, agents, onSend, inputRef }: SessionDockProps) {
-    const [chips, setChips] = useState<SessionChipsValue>({
-        agent_id: session.agent.user_id,
-        model: session.model,
-        effort: session.effort,
-    })
-    const agent = agents.find((candidate) => candidate.user_id === chips.agent_id)
-    const closed = session.status === "closed"
+export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOptions }: SessionDockProps) {
+    if (session.status === "closed") {
+        return (
+            <div className="flex items-center justify-between gap-3 rounded-card border border-line-secondary bg-panel p-card text-fg-secondary text-ui">
+                <p>This session is closed.</p>
+                <Button variant="outline" size="sm" render={<a href={newSessionPath(workspace)} />}>
+                    New session
+                </Button>
+            </div>
+        )
+    }
+
+    const { model, effort, runner } = session
 
     return (
         <Composer
             aria-label="Message"
-            placeholder={closed ? "This session is closed." : `Reply to ${session.agent.name}…`}
-            disabled={closed}
-            onSubmit={(text) => onSend({ text, ...chips })}
-            inputRef={inputRef}
-            chips={<SessionChips agents={agents} value={chips} onChange={setChips} />}
-            hint={closed ? undefined : hintFor(session, agent?.state === "disconnected", agent?.name ?? "")}
+            placeholder={`Reply to ${session.agent.name}…`}
+            onSubmit={(text) => void onSend({ text, file_ids: [] })}
+            chips={
+                <>
+                    <ChoiceChip
+                        title="Model"
+                        defaultLabel="Default model"
+                        choices={runnerChoice?.models ?? []}
+                        value={model}
+                        disabled={!runner.is_online}
+                        onChange={(next) => onSetOptions({ model: next, effort })}
+                    />
+                    <ChoiceChip
+                        title="Effort"
+                        defaultLabel="Default effort"
+                        choices={runnerChoice?.efforts ?? []}
+                        value={effort}
+                        disabled={!runner.is_online}
+                        onChange={(next) => onSetOptions({ model, effort: next })}
+                    />
+                </>
+            }
+            hint={hintFor(session)}
         />
     )
 }

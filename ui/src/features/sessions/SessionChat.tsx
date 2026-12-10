@@ -1,7 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
-import type { SessionDetail, TimelineItem } from "./sessions-data"
-import { OfflineNotice, TimelineItemView, WorkingRow } from "./timeline-items"
+import type { SessionDetail, SessionEntry } from "./sessions-data"
+import { EntryView, WorkingRow } from "./timeline-items"
 
 const ROW_ESTIMATE_PX = 48
 const OVERSCAN_ROWS = 8
@@ -9,39 +9,37 @@ const AT_BOTTOM_PX = 80
 const CLOCK_TICK_MS = 1000
 
 type ChatRow =
-    | { key: string; type: "offline" }
-    | { key: string; type: "item"; item: TimelineItem }
-    | { key: string; type: "working"; startedAt: string; hasSteps: boolean }
+    | { key: string; type: "earlier" }
+    | { key: string; type: "entry"; entry: SessionEntry }
+    | { key: string; type: "working"; startedAt: string; hasActivity: boolean }
 
 function chatRows(session: SessionDetail): ChatRow[] {
     const rows: ChatRow[] = []
-    if (!session.runner_online) rows.push({ key: "offline", type: "offline" })
-    for (const item of session.items) rows.push({ key: item.item_id, type: "item", item })
+    if (session.has_earlier) rows.push({ key: "earlier", type: "earlier" })
+    for (const entry of session.entries) rows.push({ key: entry.entry_id, type: "entry", entry })
 
-    if (session.status === "working") {
-        const last = session.items.at(-1)
-        const openTurn = last?.kind === "turn" && last.ended_at === null ? last : null
-        const lastAt = last?.kind === "turn" ? (last.ended_at ?? last.started_at) : last?.at
-        const startedAt = openTurn?.started_at ?? lastAt ?? session.started_at
-        rows.push({ key: "working", type: "working", startedAt, hasSteps: (openTurn?.steps.length ?? 0) > 0 })
+    if (session.status === "running") {
+        const lastPrompt = session.entries.map((entry) => entry.kind).lastIndexOf("prompt")
+        const prompt = session.entries[lastPrompt]
+        rows.push({
+            key: "working",
+            type: "working",
+            startedAt: prompt && "at" in prompt ? prompt.at : session.last_activity_at,
+            hasActivity: lastPrompt < session.entries.length - 1,
+        })
     }
     return rows
 }
 
-export type SessionChatProps = {
-    session: SessionDetail
-    onAnswer: (itemId: string, answer: string) => void
-    onOtherAnswer: () => void
-    onRetry: (itemId: string) => void
-}
+export type SessionChatProps = { session: SessionDetail; onAnswer: (entryId: string, optionId: string) => void }
 
-export const SessionChat = memo(function SessionChat({ session, onAnswer, onOtherAnswer, onRetry }: SessionChatProps) {
+export const SessionChat = memo(function SessionChat({ session, onAnswer }: SessionChatProps) {
     const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
     const [now, setNow] = useState(Date.now)
     const rows = chatRows(session)
     const agentName = session.agent.name
 
-    const isWorking = session.status === "working"
+    const isWorking = session.status === "running"
     useEffect(() => {
         if (!isWorking) return
         const timer = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS)
@@ -78,11 +76,11 @@ export const SessionChat = memo(function SessionChat({ session, onAnswer, onOthe
     }
 
     const onOpenChange = useCallback(
-        (itemId: string, open: boolean) =>
+        (entryId: string, open: boolean) =>
             setOpenIds((previous) => {
                 const next = new Set(previous)
-                if (open) next.add(itemId)
-                else next.delete(itemId)
+                if (open) next.add(entryId)
+                else next.delete(entryId)
                 return next
             }),
         [],
@@ -99,21 +97,25 @@ export const SessionChat = memo(function SessionChat({ session, onAnswer, onOthe
                 className="absolute top-0 right-0 left-0 py-1"
                 style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
-                {row.type === "offline" && <OfflineNotice />}
-                {row.type === "working" && (
-                    <WorkingRow agentName={agentName} startedAt={row.startedAt} hasSteps={row.hasSteps} now={now} />
+                {row.type === "earlier" && (
+                    <p className="text-center text-fg-tertiary text-ui">Earlier entries are not shown.</p>
                 )}
-                {row.type === "item" && (
-                    <TimelineItemView
-                        item={row.item}
+                {row.type === "working" && (
+                    <WorkingRow
                         agentName={agentName}
-                        runnerOnline={session.runner_online}
-                        open={openIds.has(row.item.item_id)}
+                        startedAt={row.startedAt}
+                        hasActivity={row.hasActivity}
+                        now={now}
+                    />
+                )}
+                {row.type === "entry" && (
+                    <EntryView
+                        entry={row.entry}
+                        agentName={agentName}
+                        runner={session.runner}
+                        open={openIds.has(row.entry.entry_id)}
                         onOpenChange={onOpenChange}
                         onAnswer={onAnswer}
-                        onOtherAnswer={onOtherAnswer}
-                        onRetry={onRetry}
-                        now={row.item.kind === "error" ? now : 0}
                     />
                 )}
             </div>

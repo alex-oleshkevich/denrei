@@ -28,7 +28,7 @@ import {
     Trash2,
     Wrench,
 } from "lucide-react"
-import { type ComponentType, memo, useState } from "react"
+import { type ComponentType, memo } from "react"
 import { ago, duration } from "@/lib/dates"
 import { NO_ANSWER_AFTER_MS, type RunnerRef, type SessionEntry, type ToolCall, type ToolKind } from "./sessions-data"
 import { resetTime } from "./usage-format"
@@ -56,7 +56,10 @@ const ToolLine = memo(function ToolLine({ tool, open, onOpenChange }: ToolLinePr
     const isRunning = tool.status === "in_progress"
     const Icon = tool.status === "failed" ? CircleX : isRunning ? LoaderCircle : TOOL_ICON[tool.kind]
     const line = (
-        <TraceLine status={isRunning ? "running" : tool.status === "failed" ? "error" : undefined} className={lineClass}>
+        <TraceLine
+            status={isRunning ? "running" : tool.status === "failed" ? "error" : undefined}
+            className={lineClass}
+        >
             <TraceIcon>
                 <Icon className={cn("size-3.5", isRunning && "motion-safe:animate-spin")} />
             </TraceIcon>
@@ -74,7 +77,9 @@ const ToolLine = memo(function ToolLine({ tool, open, onOpenChange }: ToolLinePr
                         key={block.type === "text" ? block.text : `${block.path}:${block.new_text}`}
                         className="max-h-80 overflow-auto whitespace-pre-wrap font-mono"
                     >
-                        {block.type === "text" ? block.text : `${block.path}\n- ${block.old_text ?? ""}\n+ ${block.new_text}`}
+                        {block.type === "text"
+                            ? block.text
+                            : `${block.path}\n- ${block.old_text ?? ""}\n+ ${block.new_text}`}
                     </pre>
                 ))}
                 {tool.is_truncated && <p>{TRUNCATED_NOTE}</p>}
@@ -83,7 +88,11 @@ const ToolLine = memo(function ToolLine({ tool, open, onOpenChange }: ToolLinePr
     )
 })
 
-type ThoughtRowProps = { entry: Extract<SessionEntry, { kind: "thought" }>; open: boolean; onOpenChange: (open: boolean) => void }
+type ThoughtRowProps = {
+    entry: Extract<SessionEntry, { kind: "thought" }>
+    open: boolean
+    onOpenChange: (open: boolean) => void
+}
 
 function ThoughtRow({ entry, open, onOpenChange }: ThoughtRowProps) {
     const title = entry.ended_at
@@ -112,7 +121,7 @@ function PromptRow({ entry, runner }: PromptRowProps) {
                     {entry.author.name}
                     <span className="font-normal">{ago(entry.at)}</span>
                 </MessageHeader>
-                <Bubble align="end" variant="tinted">
+                <Bubble align="end" variant="muted">
                     <BubbleContent className="whitespace-pre-wrap break-words">{entry.text}</BubbleContent>
                 </Bubble>
                 {entry.images.length > 0 && (
@@ -155,7 +164,9 @@ function errorText({ entry, agentName }: ErrorRowProps): string {
         return entry.resets_at
             ? `Usage limit reached. It resets at ${resetTime(entry.resets_at)}.`
             : "Usage limit reached."
-    return entry.reason === "agent_crashed" ? `${agentName} stopped unexpectedly.` : `${agentName} could not finish the prompt.`
+    return entry.reason === "agent_crashed"
+        ? `${agentName} stopped unexpectedly.`
+        : `${agentName} could not finish the prompt.`
 }
 
 function ErrorRow(props: ErrorRowProps) {
@@ -215,11 +226,7 @@ export const EntryView = memo(function EntryView({
         case "tool":
             return <ToolLine tool={entry.tool} open={open} onOpenChange={setOpen} />
         case "options":
-            return (
-                <Divider className="text-meta">
-                    {`${entry.before} → ${entry.after} · ${entry.by.name}`}
-                </Divider>
-            )
+            return <Divider className="text-meta">{`${entry.before} → ${entry.after} · ${entry.by.name}`}</Divider>
         case "approval": {
             if (entry.answer) {
                 const { option_id, by } = entry.answer
@@ -233,7 +240,11 @@ export const EntryView = memo(function EntryView({
                     title={entry.title}
                     choices={entry.options.map(({ option_id, name }) => ({ id: option_id, label: name }))}
                     onChoose={(optionId) => onAnswer(entry.entry_id, optionId)}
-                    note={runner.is_online ? undefined : `${runner.name} is offline. Stop the session or wait for it to come back.`}
+                    note={
+                        runner.is_online
+                            ? undefined
+                            : `${runner.name} is offline. Stop the session or wait for it to come back.`
+                    }
                     disabled={!runner.is_online}
                 />
             )

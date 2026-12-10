@@ -1,68 +1,82 @@
+import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { SessionChat } from "./SessionChat"
 import { SessionDock } from "./SessionDock"
 import { SessionHeader } from "./SessionHeader"
+import { SessionStatusLabel } from "./session-status"
 import { useAgentChoices, useSession } from "./sessions-data"
-
-const CLOCK_TICK_MS = 1000
+import { UsagePanel } from "./UsagePanel"
 
 export type SessionPageProps = { workspace: string; sessionId: string }
 
-const attempt = (action: Promise<unknown>) =>
-    action.catch(() => toast.add({ title: "That did not go through. Try again." }))
+async function attempt(action: Promise<unknown>) {
+    try {
+        await action
+    } catch {
+        toast.add({ title: "That did not go through. Try again." })
+    }
+}
 
 export function SessionPage({ workspace, sessionId }: SessionPageProps) {
-    const { session, isLoading, notFound, error, retry, onSend, onAnswer, onStop, onForceStop, onRetry } = useSession(
+    const { session, isLoading, notFound, error, retry, onSend, onAnswer, onStop, onSetOptions } = useSession(
         workspace,
         sessionId,
     )
-    const agents = useAgentChoices(workspace)
-    const composerRef = useRef<HTMLTextAreaElement>(null)
-    const [now, setNow] = useState(Date.now)
-
-    const isStopping = Boolean(session?.stop_requested_at)
-    useEffect(() => {
-        if (!isStopping) return
-        const timer = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS)
-        return () => window.clearInterval(timer)
-    }, [isStopping])
+    const { agents } = useAgentChoices(workspace)
+    const [now] = useState(Date.now)
 
     const home = <Link to="/$workspace/inbox" params={{ workspace }} />
 
-    if (session)
+    if (session) {
+        const runnerChoice = agents
+            .find((agent) => agent.user_id === session.agent.user_id)
+            ?.runners.find((runner) => runner.runner_id === session.runner.runner_id)
+
         return (
             <div className="flex min-h-0 flex-1 flex-col">
-                <SessionHeader
-                    workspace={workspace}
-                    session={session}
-                    now={now}
-                    onStop={() => void attempt(onStop())}
-                    onForceStop={() => void attempt(onForceStop())}
+                <SessionHeader workspace={workspace} session={session} onStop={onStop} />
+                <SplitView
+                    asideLabel="Details"
+                    storageKey="session-aside"
+                    asideFirstWhenStacked
+                    aside={
+                        <>
+                            <SessionStatusLabel
+                                status={session.status}
+                                offlineRunner={session.runner.is_online ? undefined : session.runner.name}
+                            />
+                            <UsagePanel session={session} now={now} />
+                        </>
+                    }
+                    main={
+                        <>
+                            <SessionChat
+                                session={session}
+                                onAnswer={(entryId, optionId) => void attempt(onAnswer(entryId, optionId))}
+                            />
+                            <div className="@container shrink-0 px-4 pb-4 @md:px-8">
+                                <div className="mx-auto w-full max-w-doc">
+                                    <SessionDock
+                                        key={session.session_id}
+                                        session={session}
+                                        workspace={workspace}
+                                        runnerChoice={runnerChoice}
+                                        onSend={(input) => attempt(onSend(input))}
+                                        onSetOptions={(options) => void attempt(onSetOptions(options))}
+                                    />
+                                </div>
+                            </div>
+                        </>
+                    }
                 />
-                <SessionChat
-                    session={session}
-                    onAnswer={(itemId, answer) => void attempt(onAnswer(itemId, answer))}
-                    onOtherAnswer={() => composerRef.current?.focus()}
-                    onRetry={(itemId) => void attempt(onRetry(itemId))}
-                />
-                <div className="@container shrink-0 px-4 pb-4 @md:px-8">
-                    <div className="mx-auto w-full max-w-doc">
-                        <SessionDock
-                            key={session.session_id}
-                            session={session}
-                            agents={agents}
-                            inputRef={composerRef}
-                            onSend={(input) => void attempt(onSend(input))}
-                        />
-                    </div>
-                </div>
             </div>
         )
+    }
 
     if (isLoading)
         return (
