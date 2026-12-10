@@ -1,7 +1,7 @@
 # Sessions: list, new session, session chat with sidebar (epic dn-381, task dn-381.4)
 
 Status: approved for Phase A on 2026-12-09. The user made the decisions D1-D19 on that day and
-D20-D21 on 2026-12-10 (see Decisions). This plan does not open them again.
+D20-D22 on 2026-12-10 (see Decisions). This plan does not open them again.
 
 A session is a chat between the members of a workspace and one agent, such as Claude Code or
 Codex. The agent works on a runner: a machine where `denrei-runner` runs and starts the agent.
@@ -37,13 +37,14 @@ Sweep commit: `301ba88`. The working tree also has the uncommitted session mocku
   - the **Sessions list**, with the tabs Open, Asking and Closed, and filters for project, agent
     and the member who started the session;
   - the **empty state**: a prompt composer that starts a session and opens its page. Chips set
-    the project, agent, model, effort and runner;
+    the agent, model, effort and project (D22: the agent's one runner runs the session);
   - the **session page**: a chat and a composer. The chat shows prompts from any member with
     their names, agent replies, thoughts, one view for each ACP tool kind, approvals and errors.
     The composer has model and effort chips, slash commands, dictation and file attachments
     (images and text files, D20);
-  - the **sidebar**, which reuses the Pages sidebar (`SplitView`). It shows the status, linked
-    issue, agent, model, effort, context window, quotas, this session's usage and cost, and Steps.
+  - the **sidebar**, which reuses the Pages sidebar (`SplitView`). It shows the status, runner,
+    linked issue, agent, model, effort, context window, quotas, this session's usage and cost, and
+    Steps.
     A member can hide it and show it again at every width (D21).
   - Five statuses: Idle, Running, Asking (yellow), Error and Closed.
 - **Architecture:** library first. The kit (`packages/kit`, our reusable component library)
@@ -143,7 +144,7 @@ The built files are uncommitted and in the tree at `301ba88`. Each one has a ver
 | `ui/src/features/sessions/session-status.tsx` + `SessionStatus.stories.tsx` | change | 5 statuses drawn as round SVG glyphs, ported from `issue-icons.tsx:25-76`; `runnerOffline` marker; the lucide status icons go |
 | `ui/src/features/sessions/timeline-items.tsx` + `TimelineItems.stories.tsx` | change | entry views (prompt bubble, reply message, thought, approval, error, options, stop, working row); delete turn folding, handoff, compaction, question, waiting, Retry and `OfflineNotice` |
 | `ui/src/features/sessions/SessionChat.tsx` + `SessionChat.stories.tsx` | change | keep the virtualizer and stick-to-bottom; rows come from entries; `has_earlier` note |
-| `ui/src/features/sessions/SessionChips.tsx` + `SessionChips.stories.tsx` | change | export `ChoiceChip`, `ProjectChip`, `AgentChip`, `RunnerChip`; the old three-chip `SessionChips` goes |
+| `ui/src/features/sessions/SessionChips.tsx` + `SessionChips.stories.tsx` | change | export `ChoiceChip`, `ProjectChip`, `AgentChip`; the old three-chip `SessionChips` and `RunnerChip` go (D22) |
 | `ui/src/features/sessions/SessionDock.tsx` + `SessionDock.stories.tsx` | change | model and effort chips only; commands; file attachments; new hints; closed → "This session is closed." + New session |
 | `ui/src/features/sessions/SessionHeader.tsx` + `SessionHeader.stories.tsx` | change | shell header only: crumbs ("Sessions" links to the list through `session-paths.ts`) and Stop → "Stopping…"; delete the session header block, Force stop and the meter |
 | `ui/src/features/sessions/UsagePanel.tsx` + `UsagePanel.stories.tsx` | delete | its context, quota, usage and cost sections move into `SessionAside.tsx` (`git mv`, then rework) |
@@ -219,8 +220,8 @@ export type IssueRef = { issue_id: string; key: string; title: string }
 import type { ProjectData } from "@/features/projects"   // projects-data.ts:12, as IssuePage.tsx:13
 export type RunnerRef = { runner_id: string; name: string; is_online: boolean }
 export type Choice = { id: string; name: string }
-export type RunnerChoice = RunnerRef & { models: Choice[]; efforts: Choice[] }
-export type AgentChoice = MemberRef & { runners: RunnerChoice[] }   // runners least busy first, online before offline
+export type RunnerChoice = RunnerRef & { models: Choice[]; efforts: Choice[] }   // empty while offline (Phase B)
+export type AgentChoice = MemberRef & { runner: RunnerChoice | null }   // the agent's one runner (D22); null = none
 
 export type ContextUsage = { used_tokens: number; window_tokens: number }
 export type TokenUsage = { input: number; output: number; cached_input: number }
@@ -234,7 +235,7 @@ export type SessionSummary = {
     title: string
     status: SessionStatus
     agent: MemberRef
-    runner: RunnerRef
+    runner: RunnerRef | null       // the agent's runner; null only on a closed session whose runner was deleted (D22)
     project: ProjectData | null
     issue: IssueRef | null
     started_by: MemberRef
@@ -274,15 +275,15 @@ export type SessionEntry =
 export type SessionDetail = SessionSummary & {
     working_ms: number
     quotas: Quotas | null          // the runner's account
-    steps: SessionStep[]
-    commands: SlashCommand[]
+    steps: SessionStep[]           // live from the runner; [] while it is offline (D22)
+    commands: SlashCommand[]       // live from the runner; [] while it is offline (D22)
     has_earlier: boolean           // entries were capped to the newest ones
     entries: SessionEntry[]
 }
 
 export type SendInput = { text: string; file_ids: string[] }
 export type SessionOptions = { model: string | null; effort: string | null }
-export type NewSessionInput = SendInput & SessionOptions & { project_id: string | null; agent_id: string; runner_id: string }
+export type NewSessionInput = SendInput & SessionOptions & { project_id: string | null; agent_id: string }   // no runner_id (D22)
 
 export function useSessions(slug: string): { sessions: SessionSummary[]; isLoading: boolean; error?: string; retry: () => void }
 export function useSession(slug: string, sessionId: string): {
@@ -427,7 +428,7 @@ export type ToolRowProps = { tool: ToolCall; open: boolean; onOpenChange: (open:
 export const ToolRow
 
 // timeline-items.tsx  (port: thread.tsx:111-327; shadcn Message, Bubble, Reasoning)
-export type EntryViewProps = { entry: SessionEntry; agentName: string; runner: RunnerRef; open: boolean; onOpenChange: (entryId: string, open: boolean) => void; onAnswer: (entryId: string, optionId: string) => void; now: number }
+export type EntryViewProps = { entry: SessionEntry; agentName: string; runner: RunnerRef | null; open: boolean; onOpenChange: (entryId: string, open: boolean) => void; onAnswer: (entryId: string, optionId: string) => void; now: number }
 export const EntryView
 export type WorkingRowProps = { agentName: string; startedAt: string; hasActivity: boolean; now: number }
 export const WorkingRow
@@ -444,7 +445,7 @@ export const SessionAsideSummary          // stacked band: status + context ring
 
 // SessionChips.tsx  (port: assistant/ModelChooser.tsx:37-136)
 export type ChoiceChipProps = { title: string; defaultLabel: string | null; choices: readonly Choice[]; value: string | null; disabled?: boolean; onChange: (next: string | null) => void }
-export const ChoiceChip                   // model, effort, runner
+export const ChoiceChip                   // model, effort
 export type ProjectChipProps = { projects: readonly ProjectData[]; value: string | null; onChange: (projectId: string | null) => void }
 export const ProjectChip
 export type AgentChipProps = { agents: readonly AgentChoice[]; value: string; onChange: (agentId: string) => void }
@@ -589,10 +590,10 @@ also the empty state of the list):
 
 | State | Shows | Story |
 |---|---|---|
-| default | chips "No project", agent (the first with a runner), "Default model", "Default effort", runner (least busy online); hint "Runs in a temporary folder that is deleted when the session closes." | Default |
+| default | chips in this order: agent (the first with a runner), "Default model", "Default effort", "No project"; no runner chip (D22); hint "Runs in a temporary folder that is deleted when the session closes." | Default |
 | project chosen | project chip with its mark; no temporary-folder hint | WithProject |
-| pickers open | project, agent and runner options, text only; an offline runner reads "ci-box-3 · Offline" | ProjectPickerOpen, AgentPickerOpen, RunnerPickerOpen (SessionChips) |
-| offline runner chosen | hint "<runner> is offline. Your message waits until it is back."; model and effort chips disabled | RunnerOffline |
+| pickers open | project and agent options, text only (agent names) | ProjectPickerOpen, AgentPickerOpen (SessionChips) |
+| agent whose runner is offline | hint "<runner> is offline. The session starts when it is back."; model and effort chips disabled (the runner's options are known only while it is connected) | RunnerOffline |
 | agent without runners | send disabled; hint "Codex has no runner. Start one with denrei-runner run." | NoRunner |
 | no agents | composer disabled; hint "No agents yet. Add one in Settings → Agents." | NoAgents |
 | attachments | image thumbnails and text file chips (name and size), each uploading, ready or failed (`Attachment`) | WithAttachments, AttachmentProblems |
@@ -609,7 +610,7 @@ and a band summary of the status + context ring and percent.
 | running (Claude, full sidebar) | Default |
 | asking | Asking |
 | Codex (unknown tokens, cost and quotas) | Codex |
-| runner offline (marker, queued prompt, approval disabled) | RunnerOffline |
+| inactive: the agent's runner is offline (D22; status kept, "Offline" marker on the Runner row, queued prompt, approval disabled, no Steps, no slash commands) | RunnerOffline |
 | closed (no composer, "This session is closed.", New session) | Closed |
 | dark, 375 (stacked band with summary) | Dark, Mobile |
 | Stop, then "Stopping…" | Stop |
@@ -644,12 +645,13 @@ and a band summary of the status + context ring and percent.
 
 | State | Shows | Story |
 |---|---|---|
-| Claude, all reported | Properties (status, issue, agent, model, effort), Context window, Quotas, This session, Cost, Steps | Claude |
+| Claude, all reported | Properties (status, runner, issue, agent, model, effort), Context window, Quotas, This session, Cost, Steps | Claude |
 | Codex | quotas "Codex has not reported its quotas."; tokens "–"; cost "–" | Codex |
 | nothing reported yet | "Claude Code has not reported its context window yet."; quota sentence; tokens "–"; cost "–" | NothingReported |
 | context ≥ 80 % / ≥ 95 % | orange bar / red bar + "Send /compact or start a new session." | ContextNearFull, ContextFull |
 | quota near / status only / hit | orange "92% used" / "Near the limit" / red "Limit reached" + "Resets at 14:00" | QuotaNearLimit, QuotaStatusOnly, QuotaHit |
-| runner offline | status marker; "As of 12m ago" under Quotas | RunnerOffline |
+| runner offline (inactive, D22) | Runner row "ci-box-3" with the "Offline" marker; "As of 12m ago" under Quotas; no Steps group | RunnerOffline |
+| closed, runner deleted (session-8, `runner: null`, D22) | no Runner row | ClosedRunnerDeleted |
 | linked issue / none | issue row link "MOB-12 Login button…" / no row | WithIssue, Claude |
 | Steps in progress / all done / none | entries with pending, in-progress and done glyphs / all done / no Steps group | StepsInProgress, StepsDone, Claude (no steps) |
 | closed | status Closed, final values | Closed |
@@ -666,7 +668,7 @@ and a band summary of the status + context ring and percent.
 | no commands | "/" types a slash, no menu | Composer Default |
 | attachments | attach button, paste, image thumbnails and file chips | Composer WithAttachments |
 | dictation listening / unsupported | mic pressed "Stop dictation" / no mic | Composer Dictating, NoDictation |
-| dock idle / running / asking / runner offline | hints per AC 30-32 | SessionDock Idle, Running, Asking, RunnerOffline |
+| dock idle / running / asking / inactive (runner offline, D22) | hints per AC 30-32; inactive has no Switch control and no slash menu | SessionDock Idle, Running, Asking, RunnerOffline |
 | dock attachments too many, too large, type not allowed, upload failed | problems per AC 34 | SessionDock AttachmentProblems |
 | dock closed | "This session is closed." + "New session" | SessionDock Closed |
 | dark, 375, keystroke and slash menu budgets | | Composer Dark, Mobile, PerfKeystroke, PerfOpenSlashMenu; SessionDock Dark, Mobile |
@@ -674,20 +676,21 @@ and a band summary of the status + context ring and percent.
 ### Sample data (`ui/src/test/session-samples.ts`)
 
 It reuses `sampleProjects` and `sampleMembers` (`ui/src/test/sample-data.ts:26,52`). The agents
-are **Claude Code** (runners `laptop` online and `studio` online; models `opus-4.5` and
-`sonnet-4.5`; efforts low, medium and high) and **Codex** (runner `ci-box-3` offline; models
-`gpt-5` and `gpt-5-codex`). `sampleAgentChoices` also has an agent **Builder** with no runner.
+are **Claude Code** (its one runner `laptop`, online; models `opus-4.5` and `sonnet-4.5`; efforts
+low, medium and high) and **Codex** (its one runner `ci-box-3`, offline, so its `RunnerChoice` has
+empty `models` and `efforts`; its sessions use `gpt-5`). `sampleAgentChoices` also has an agent
+**Builder** with no runner (`runner: null`).
 
 | Id | Title | Agent · runner · model · effort | Status | Sample |
 |---|---|---|---|---|
 | session-1 | Login button does nothing on Safari | Claude Code · laptop · opus-4.5 · high | running | MOB-12 linked; long thread (prompts by two members, replies, thoughts, every tool kind, an approval allowed, a model change); context 84k of 272k; quotas 5-hour 61 %, Weekly 34 %; tokens 412k in, 38k out, 1.2M cached; $1.84; Steps 2 done, 1 in progress, 2 pending; prompt `s1-e19` has the attachments `{file_id: "file-1", name: "safari-15.png", mime: "image/png", size_bytes: 248_000}` and `{file_id: "file-2", name: "console.log", mime: "text/plain", size_bytes: 3_400}` |
-| session-2 | Fix the token refresh race in the API client | Claude Code · studio · opus-4.5 · high | asking | approval open "Run `just test` in the project folder?"; context 172k of 200k; 5-hour status only (warning) |
-| session-3 | Summarize this week's payment failures | Codex · ci-box-3 · gpt-5 · medium | idle | no project; runner offline; a queued prompt; context only |
+| session-2 | Fix the token refresh race in the API client | Claude Code · laptop · opus-4.5 · high | asking | approval open "Run `just test` in the project folder?"; context 172k of 200k; 5-hour status only (warning) |
+| session-3 | Summarize this week's payment failures | Codex · ci-box-3 · gpt-5 · medium | idle | no project; runner offline (inactive); a queued prompt; context only; `steps: []`, `commands: []` |
 | session-4 | Plan the offline sync epic | Claude Code · laptop · opus-4.5 · high | error | usage-limit error, 5-hour hit, resets in 2 h |
 | session-5 | Refactor the invoice PDF renderer | Codex · ci-box-3 · gpt-5 · high | error | context-full error, 272k of 272k |
-| session-6 | Rename the onboarding checklist | Claude Code · studio · sonnet-4.5 · medium | idle | started by the second member; $0.66 |
+| session-6 | Rename the onboarding checklist | Claude Code · laptop · sonnet-4.5 · medium | idle | started by the second member; $0.66 |
 | session-7 | Webhook retries should back off exponentially | Codex · ci-box-3 · gpt-5 · high | closed | final values |
-| session-8 | Try a faster image resizer for the avatar upload pipeline in the API service | Claude Code · laptop · sonnet-4.5 · low | closed | long title; nothing reported |
+| session-8 | Try a faster image resizer for the avatar upload pipeline in the API service | Claude Code · no runner · sonnet-4.5 · low | closed | long title; nothing reported; `runner: null` (its runner was deleted) |
 
 Exports: `sampleSessionSummaries`, `sampleSessionDetails`, `sampleAgentChoices`,
 `longThread(count)` (2000 entries made from session-1's entries with suffixed ids), and
@@ -708,17 +711,17 @@ Exports: `sampleSessionSummaries`, `sampleSessionDetails`, `sampleAgentChoices`,
 | 9 | session-8 row | no ring, no usage text |
 | 10 | the list GET answers `[]` | heading "Start a session" and the composer with the placeholder "Describe a task for Claude Code…" |
 | 11 | the list GET answers 500 | "Could not load sessions. Try again." and "Reload" |
-| 12 | new-session composer default | chips "No project", "Claude Code", "Default model", "Default effort", "laptop"; hint "Runs in a temporary folder that is deleted when the session closes." |
-| 13 | open the runner chip | options "laptop" and "studio" for Claude Code; for Codex "ci-box-3 · Offline"; no icon in any option |
-| 14 | choose Codex | runner chip "ci-box-3"; hint "ci-box-3 is offline. Your message waits until it is back."; the Model and Effort chips are disabled |
+| 12 | new-session composer default | chips in this order: "Agent: Claude Code", "Model: Default model", "Effort: Default effort", "Project: No project"; no button whose name starts with "Runner"; hint "Runs in a temporary folder that is deleted when the session closes." |
+| 13 | open the agent chip | options "Claude Code", "Codex" and "Builder", text only; no icon in any option |
+| 14 | choose Codex | hint "ci-box-3 is offline. The session starts when it is back."; the Model and Effort chips are disabled |
 | 15 | choose Builder | send disabled; hint "Builder has no runner. Start one with denrei-runner run." |
-| 16 | type "Fix the Safari login" and press Enter | `POST /api/workspaces/acme/sessions` with `{text: "Fix the Safari login", file_ids: [], project_id: null, agent_id, runner_id, model: null, effort: null}`; then `historyRef.current.location.pathname` of `ScreenAt` is `/acme/sessions/<session_id>` |
+| 16 | type "Fix the Safari login" and press Enter | `POST /api/workspaces/acme/sessions` with `{text: "Fix the Safari login", file_ids: [], project_id: null, agent_id, model: null, effort: null}` and no `runner_id`; then `historyRef.current.location.pathname` of `ScreenAt` is `/acme/sessions/<session_id>` |
 | 17 | that POST answers 500 | toast "Could not start the session. Try again."; the text stays; the location does not change |
-| 18 | `Pages/Sessions/Session` Default (session-1) | crumbs "Sessions" (link `href` `/acme/sessions`) › "Login button does nothing on Safari"; button "Stop"; aside "Details" with "Running", "MOB-12", "Claude Code", "opus-4.5", "high" |
+| 18 | `Pages/Sessions/Session` Default (session-1) | crumbs "Sessions" (link `href` `/acme/sessions`) › "Login button does nothing on Safari"; button "Stop"; aside "Details" with "Running", "laptop", "MOB-12", "Claude Code", "opus-4.5", "high" |
 | 19 | session-1 sidebar | "Context window", "84k of 272k tokens"; "Quotas", "5-hour", "61% used", "Weekly", "34% used", a "Resets" line per window; "This session": "Tokens in" "412k", "Tokens out" "38k", "Cached in" "1.2M", "Working time" "14m 20s"; "Cost" "$1.84", "At API list prices."; "Steps" with 5 entries |
 | 20 | session-2 | status "Asking" with the yellow glyph; the chat ends with "Waiting for approval", "Run `just test` in the project folder?", buttons "Allow once", "Always allow", "Reject"; key 1 while the card has focus → `POST …/approvals/<entry_id>` `{option_id: "allow_once"}` |
 | 21 | session-2 sidebar | quota row "Near the limit", no percent; context bar orange, "172k of 200k tokens" |
-| 22 | session-3 | status "Idle" and "ci-box-3 offline"; prompt note "Not sent yet. ci-box-3 is offline."; sidebar "Codex has not reported its quotas.", tokens "–", cost "–"; never "$0.00" |
+| 22 | session-3 (inactive, D22) | status "Idle"; Runner row "ci-box-3" with "Offline"; prompt note "Not sent yet. ci-box-3 is offline."; no Steps group; typing "/" opens no menu; no "Switch agent" control anywhere; sidebar "Codex has not reported its quotas.", tokens "–", cost "–"; never "$0.00" |
 | 23 | session-4 chat | "Usage limit reached. It resets at <resetTime>."; sidebar 5-hour "Limit reached", red |
 | 24 | session-5 chat | "The context window is full. Send /compact or start a new session."; sidebar bar red |
 | 25 | session-7 | no composer; "This session is closed." and a "New session" link with `href` `/acme/sessions/new`; no Stop |
@@ -728,7 +731,7 @@ Exports: `sampleSessionSummaries`, `sampleSessionDetails`, `sampleAgentChoices`,
 | 29 | a running chat with no event 10 s after its prompt | "No answer from Claude Code yet" |
 | 30 | dock, session running | hint "Claude Code is working. Your message waits until it finishes." |
 | 31 | dock, session asking | hint "Claude Code is waiting for approval above." |
-| 32 | dock, runner offline | hint "ci-box-3 is offline. Your message waits until it is back."; model and effort chips disabled |
+| 32 | dock, session inactive (runner offline, D22) | hint "ci-box-3 is offline. Your message waits until it is back."; model and effort chips disabled; send stays enabled and `POST …/messages` is sent (the server queues the prompt) |
 | 33 | dock: change the model chip to "sonnet-4.5" | `PATCH …/sessions/session-1` `{model: "sonnet-4.5", effort: "high"}` |
 | 34 | attach a 6 MiB PNG; a 2 MiB `server.log`; a PDF; an 11th file; a file whose upload answers 500 | chip errors "Images up to 5 MiB." / "Text files up to 1 MiB." / "Only PNG, JPEG, GIF, WebP and text files." / "Up to 10 files per message." / "Could not upload this file. Remove it and try again."; send stays enabled for the text; failed chips are not sent |
 | 35 | paste an image and attach `notes.md`, wait for the uploads, send | for each file `POST …/uploads`, the signed `PUT` and `POST …/files` (the image as `image/png`, `notes.md` as `text/plain`); then `POST …/messages` `{text, file_ids: [<image id>, <notes id>]}`; the chips show "notes.md" with its size |
@@ -740,12 +743,13 @@ Exports: `sampleSessionSummaries`, `sampleSessionDetails`, `sampleAgentChoices`,
 | 41 | unit `usage-format.test.ts` | `tokens(840)` "840", `tokens(84_000)` "84k", `tokens(1_234_567)` "1.2M"; `costText(null)` "–", `costText(1.84)` "$1.84"; `rowUsageText` cost → "$1.84", tokens only → "412k tokens" (input + output), neither → ""; `contextLevel` 79/80/95 % → normal/warning/full; `quotaLevel({state: "hit"})` full |
 | 42 | unit `sessions-search.test.ts` | `parseSessionsSearch({status: "bogus", project: 1})` → `{}`; `{status: "asking"}` kept; `filterSessions` Open keeps idle, running, asking, error; Asking keeps asking; Closed keeps closed; `project: "none"` keeps sessions without a project; the query matches titles without regard to case |
 | 43 | unit `attachments.test.ts` | `attachmentProblem` for a 6 MiB PNG, a 2 MiB `server.log`, `application/pdf`, and count 10 → the first four strings of AC 34; a 1 MiB JPEG at count 3 → null; a 900 KiB `main.rs` with type `""` → null; `attachmentKind` of `main.ts` with type `video/mp2t` → `"text"`, of `a.pdf` → `null` |
-| 44 | Perf stories | composer keystroke p95 ≤ `INTERACTION_BUDGET_MS`; slash menu and runner picker open p95 ≤ `OVERLAY_BUDGET_MS`; opening a tool row in LongThread ≤ `INTERACTION_BUDGET_MS` (`packages/kit/src/test/perf.ts:3-4`) |
+| 44 | Perf stories | composer keystroke p95 ≤ `INTERACTION_BUDGET_MS`; slash menu and model picker open p95 ≤ `OVERLAY_BUDGET_MS`; opening a tool row in LongThread ≤ `INTERACTION_BUDGET_MS` (`packages/kit/src/test/perf.ts:3-4`) |
 | 45 | every new or changed story | axe clean; play functions pass |
 | 46 | whole suite | `just fmt`, `just verify` with zero warnings; `stories-coverage.test.ts` and `feature-boundaries.test.ts` pass |
 | 47 | every screenshot (375, 1280, light, dark) | no number beside a heading, tab, filter, group or button, except the context, quota, token, time and cost figures above; menus text only |
 | 48 | 1280 px session page, click "Hide Details" (D21) | the aside goes and the chat takes the width; the button reads "Show Details"; clicking it brings the aside back; the choice is stored under `storageKey` `session-aside` |
 | 49 | session-1 chat, prompt `s1-e19` | an image thumbnail "safari-15.png" and a file chip "console.log" with "3.3 KB" beside it; the chip is not a link to the file contents |
+| 50 | session-8 sidebar (closed, `runner: null`, D22) | no Runner row; status "Closed"; no "Offline" marker |
 
 ## Traps
 
@@ -843,7 +847,7 @@ These are mistakes that are easy to make in this plan.
 | `features/agents/thread.tsx:449-503`, `assistant/Composer.tsx:94-153` | kit `Composer` | port (done; rework) |
 | `features/assistant/ModelChooser.tsx:37-136` | `SessionChips.tsx` | port as single chips |
 
-New code with no prototype source: the runner chip, the file attachment flow, the slash menu,
+New code with no prototype source: the file attachment flow, the slash menu,
 dictation, the tool views for each kind, the context and quota groups of the sidebar (shadcn
 patterns built from kit pieces), `session-paths.ts` and `ScreenAt`.
 
@@ -916,7 +920,7 @@ this plan.
 | 3 | DEN-2 | sonnet | `ui/src/test/session-samples.ts`, `ui/src/test/session-handlers.ts` (MSW handlers for every endpoint under New: `mockSessions(list)`, `mockSession(detail)`, `mockAgentChoices()`, `mockUploads()`), `ScreenAt` in `ui/src/test/screen-story.tsx` | data for all; Assumption 6 | 2 | ~470, data exempt from the cap (D-size) |
 | 4a | DEN-5 | sonnet | `tool-views.tsx` + `ToolViews.stories.tsx` | 28 | 2, 3 | ~300 |
 | 5 | DEN-7 | sonnet | `SessionAside.tsx` (`git mv UsagePanel.tsx`) + `SessionAside.stories.tsx`; delete `UsagePanel.stories.tsx`, `UsageMeter.tsx`, `UsageMeter.stories.tsx` | 19, 21 | 2, 3 | ~330 |
-| 6a | DEN-3 | sonnet | `SessionChips.tsx` + stories (incl. PerfOpenRunnerPicker), `NewSessionComposer.tsx` + stories | 12-15, 17 | 1, 2b | ~300 |
+| 6a | DEN-3 | sonnet | `SessionChips.tsx` + stories (incl. PerfOpenModelPicker), `NewSessionComposer.tsx` + stories | 12-15, 17 | 1, 2b | ~300 |
 | 8a | DEN-2, DEN-10 | sonnet | `SessionRow.tsx` + stories, `SessionFilters.tsx` + stories, `SessionList.tsx` + stories | 3-9, 11 | 2, 3 | ~380 |
 | 4b | DEN-4, DEN-6 | sonnet | `timeline-items.tsx` + `TimelineItems.stories.tsx` | 20, 27, 49 | 2b, 4a | ~340 |
 | 6b | DEN-9, DEN-10 | sonnet | `SessionDock.tsx` + stories | 25, 30-35 | 1, 6a | ~200 |
@@ -930,6 +934,12 @@ The DEN issues the other way round: DEN-1 status glyph (slices 0, 2; built in `0
 tool calls (4a); DEN-6 approvals and errors (1, 4b); DEN-7 sidebar, with the hide and show button of D21 (2, 5); DEN-8 session page and
 Stop (1, 7); DEN-9 composer with slash commands, dictation and file attachments (1, 2b, 6b); DEN-10 closed
 sessions (6b, 7, 8a); DEN-11 user review (gates, Manual list 1).
+
+D22 rework (one runner per agent, inactive sessions): DEN-3 takes AC 12-14 and 16 (chips, no
+runner chip, `NewSessionInput` without `runner_id`); DEN-2 takes the sample changes (no `studio`,
+session-8 `runner: null`, session-3 `steps` and `commands` empty); DEN-7 takes the Runner row and
+AC 22 and 50; DEN-9 takes AC 32. No new issue: each state belongs to a screen that already has
+one. The slice files and owners do not change.
 
 Waves: {0} → {1, 2} → {3} → {2b, 4a, 5, 8a} → {4b, 6a} → {4c, 6b} → {7} → {8b} → gates. The slices in
 a wave own different files. The gates run after the last wave: from slice 2 to slice 7, the old
@@ -971,8 +981,8 @@ props.
 ## Not in this step
 
 Phase A ends at the gate. D14 puts these out of scope: MCP tools for the agent other than
-`rename_session` (D19, Phase B), git, worktrees, commits, Diff/Plan/Preview tabs, agent switching,
-and deleting sessions. D17 keeps these out of Phase A: the app routes, the "Sessions" sidebar
+`rename_session` (D19, Phase B), git, worktrees, commits, Diff/Plan/Preview tabs, agent switching
+and handoff (D22 keeps both out), and deleting sessions. D17 keeps these out of Phase A: the app routes, the "Sessions" sidebar
 link and a dev deploy of session pages (all in DEN-18).
 
 This rewrite struck what D-struck and D-meter list, handoff dividers, and three things nobody
@@ -985,14 +995,13 @@ Issues: DEN-12 tables, DEN-13 runner forwarding, DEN-14 storage and the close sw
 live updates and `rename_session`, DEN-16 file attachments, DEN-17 delegation, DEN-18 routes, the
 sidebar link and the live test with real agents.
 
-#### Tables to propose (DEN-12; none approved; this replaces the approved `agent_sessions` of `runner-protocol.md`)
+#### Tables (DEN-12; approved 2026-12-10 with the D22 rows; this replaces the approved `agent_sessions` of `runner-protocol.md`)
 
 ```text
 agent_sessions                                    -- replaces runner-protocol.md's approved shape
   id uuid pk                                      -- v7; the session_id on the wire
   workspace_id uuid not null → workspaces on delete cascade
-  agent_id uuid not null → users on delete cascade
-  runner_id uuid null → runners on delete set null          -- fixed at creation (D2)
+  agent_id uuid not null → users on delete cascade           -- its one runner runs the session (D22)
   project_id uuid null → projects on delete cascade          -- null = temporary folder (D7)
   issue_id uuid null → issues on delete set null             -- delegation only (D3)
   started_by_id uuid not null → users                        -- "Started by" filter (D1)
@@ -1005,16 +1014,15 @@ agent_sessions                                    -- replaces runner-protocol.md
   input_tokens bigint null, output_tokens bigint null, cache_read_tokens bigint null   -- null = not reported
   active_ms bigint not null default 0
   cost_micro_usd bigint null
-  steps jsonb not null default '[]' check (pg_column_size(steps) <= 65536)   -- session steps from ACP plan (D15)
-  commands jsonb not null default '[]' check (pg_column_size(commands) <= 65536)
   last_activity_at timestamptz not null
   started_at timestamptz not null
   closed_at timestamptz null
   check ((status = 'closed') = (closed_at is not null))
   index (workspace_id, last_activity_at desc)               -- the list
   index (last_activity_at) where closed_at is null          -- the close sweep
-  index (runner_id) where closed_at is null                 -- least busy, dispatch
+  index (agent_id) where closed_at is null                  -- D22: hello reply, queued prompts, delete_runner
   index (issue_id) where issue_id is not null
+  -- D22: no runner_id (the runner is the agent's one runner); no steps, no commands (live from the runner)
 
 session_entries                                   -- new; the chat, stored in full (D11)
   id uuid pk                                      -- v7; orders the chat
@@ -1036,19 +1044,32 @@ files
   + index (session_entry_id) where session_entry_id is not null
 
 runners
-  + quotas jsonb null check (pg_column_size(quotas) <= 8192)   -- the runner's account (D3)
+  + quotas jsonb null check (pg_column_size(quotas) <= 8192)   -- the agent's account on that runner (D3)
   + quotas_reported_at timestamptz null
+  - unique (workspace_id, user_id, name)                       -- D22: runner-protocol N2, applied
+  + unique (workspace_id, user_id)                             -- D22: one runner per agent; the name may repeat across agents
 
 workspaces
   + session_close_days smallint not null default 3 check (session_close_days in (1, 3, 7, 14, 30))   -- D5, D16
 ```
 
 Not stored: transcripts on the runner (the database holds the chat), diffs, worktrees, branches,
-`asking_comment_id` (approvals live in the chat), and a cost source (only Claude reports cost,
-always at list prices). The `runners` unique key stays `(workspace_id, user_id, name)` (today's
-migration 000023). We do not apply runner-protocol's N2 swap (contradiction 1).
+`asking_comment_id` (approvals live in the chat), a cost source (only Claude reports cost,
+always at list prices), the session's runner (D22: it is the agent's one runner), and the steps
+and slash commands (D22: the server keeps the latest in memory, see P-3). The `runners` key swap
+is runner-protocol's N2 as approved on 2026-12-08, with its migration (keep each agent's newest
+row, then swap the key; migration 000023 has the old key at line 15).
 
-#### Runner forwarding (DEN-13; protocol changes; each needs the user's approval)
+#### Runner forwarding (DEN-13; P-1 to P-8, the resend after hello and the D22 parts approved 2026-12-10)
+
+- **Runner and agent, 1:1 (D22).** No message changes. The runner stays as runner-protocol
+  approved it: one process, one OAuth token of client `denrei-runner` bound to one agent, one
+  socket, one supervisor. A runner serves only its agent, and each agent has exactly one runner;
+  a second agent needs a second runner process. The approved one-runner-per-agent rules hold: the
+  consent and device screens refuse an agent that already has a runner, `issue_connection` checks
+  again, `RunnerKey` has no `name`, N2 holds the key in the database. A `session/*` message on a
+  socket is accepted only for a session whose `agent_id` is that socket's agent. GLOSSARY
+  "Runner" takes the text of runner-protocol's task 1.1 as it is.
 
 - **P-1 `session/open`** `{session_id, project_key?, text, files: [{url, mime, name}], model?, effort?}`:
   `issue_key` and `repo_url` go. Without `project_key`, the runner uses
@@ -1066,11 +1087,25 @@ migration 000023). We do not apply runner-protocol's N2 swap (contradiction 1).
   `plan`, `available_commands_update`, `session_info_update` (title only). The runner still drops
   `_meta`. It advertises no `terminal_output`, so command output arrives as text (see the Phase 1
   table). For each tool call, the runner keeps at most 1 MiB of content and then appends "Output
-  cut at 1 MiB.". `MAX_UPDATE_BYTES` becomes 1.1 MiB and `MAX_MESSAGE_BYTES` 2 MiB.
+  cut at 1 MiB.". `MAX_UPDATE_BYTES` becomes 1.1 MiB and `MAX_MESSAGE_BYTES` 2 MiB. The server
+  does not store `plan` and `available_commands_update` (decision of 2026-12-10). It keeps the
+  latest of each per open session in memory, on the connection's `RunnerRegistry` handle, at most
+  64 KiB each (a larger one is dropped and logged). The memory goes when the connection
+  unregisters, so a session of an offline runner shows no Steps and no slash commands.
 - **P-4 delivery after a dropped connection:** the runner journals the updates of each session on
   disk until the server acknowledges them. The reply to `runner/hello` becomes
-  `{sessions: [{session_id, last_seq}]}`, and the runner sends again everything after `last_seq`.
-  The server ignores a repeated `(session_id, seq)`.
+  `{sessions: [{session_id, last_seq}]}` (the open sessions of the socket's agent), and the runner
+  sends again everything after `last_seq`. The server ignores a repeated `(session_id, seq)`.
+  - **Resend after hello (approved 2026-12-10):** after the journal, for each listed session the
+    runner sends two new `session/progress` updates with the next `seq`: the current `plan` and the
+    current `available_commands_update` (an empty list when it has none).
+  - **D22, native session gone:** the session closes when the agent's own session cannot come
+    back. This covers a listed session that the runner does not hold (a new machine or a lost
+    journal), and a resume where ACP `session/resume` and `session/load` both fail or the agent
+    advertises neither. The runner then sends `session/state closed` (P-7), and the server closes
+    the session as the sweep does (status `closed`, `closed_at`, queued prompts stay unsent). The
+    transcript is not sent to the agent again. This is runner-protocol flow 17 ("ended runner
+    restarted") with the new state names; it applies after a hello and after an idle stop (flow 6).
 - **P-5 `runner/quota`** `{limits: [{name, used_percent: number | null, state: ok|warning|hit, resets_at}]}`:
   no longer postponed. The runner reads Claude's `_claude/rateLimit` meta. It sends one snapshot
   for each change and one after hello.
@@ -1109,7 +1144,10 @@ session.
 Every write records hub changes, as today (`src/hub.rs:195` `load` returns the view for each
 model). The models are `agent_sessions` (a `SessionSummary` view, for the list and the sidebar)
 and `session_entries` (one `SessionEntry`). The browser registers both in `ui/src/lib/live`. Entry
-deltas patch the detail query, and summary deltas patch the list. A running session writes at
+deltas patch the detail query, and summary deltas patch the list. Steps and slash commands are
+not rows (D22): a `plan` or `available_commands_update` records a change of the model
+`session_live` with the session id, and `load` in `src/hub.rs` answers it from the registry
+memory as `{steps, commands}`, which patches the detail query. A running session writes at
 most 4 entry updates per second (the runner merges updates for 250 ms). Limit: a delta carries
 the whole entry, so a long reply goes out again on each chunk. If measurements show this, the
 watch frames under "Later" in runner-protocol are the upgrade.
@@ -1119,13 +1157,13 @@ watch frames under "Later" in runner-protocol are the upgrade.
 | Method and path | Who | Result |
 |---|---|---|
 | `GET /api/workspaces/{slug}/sessions` | active member | `SessionSummary[]`, newest activity first, at most `MAX_LISTED_SESSIONS` (500) |
-| `POST /api/workspaces/{slug}/sessions` | active member, write | `NewSessionInput` → `201 {session_id}`; `422` unknown agent, runner not the agent's, bad model or effort, bad attachments |
+| `POST /api/workspaces/{slug}/sessions` | active member, write | `NewSessionInput` → `201 {session_id}`; `422` unknown agent, agent without a runner, bad model or effort, bad attachments |
 | `GET …/sessions/{session_id}` | active member | `SessionDetail` with the newest `MAX_LOADED_ENTRIES` (2000) entries and `has_earlier`; `404` other workspace |
 | `POST …/sessions/{session_id}/messages` | active member, write | `SendInput` → `202`; queued when the runner is offline; `409` closed |
 | `PATCH …/sessions/{session_id}` | active member, write | `SessionOptions` → `200`, writes an options entry; `409` closed |
 | `POST …/sessions/{session_id}/approvals/{entry_id}` | active member, write | `{option_id}` → `200`; `409` answered or runner offline; `422` unknown option |
 | `POST …/sessions/{session_id}/stop` | active member, write | `202`; `409` not running or asking |
-| `GET /api/workspaces/{slug}/agent-choices` | active member | `AgentChoice[]`, runners least busy first (fewest running or asking sessions), online before offline |
+| `GET /api/workspaces/{slug}/agent-choices` | active member | `AgentChoice[]`: each agent with its one runner or `null` (D22); `models` and `efforts` from that runner's hello `options` while it is connected, else empty |
 | `PATCH /api/workspaces/{slug}` | active member, write (D16) | `session_close_days` (Settings → Workspace: "Close inactive sessions after" 1, 3, 7, 14 or 30 days; default 3) |
 
 Handlers go in `src/http/handlers/agent_sessions.rs`. `src/http/handlers/sessions.rs` is for login
@@ -1143,14 +1181,18 @@ flowchart LR
 
 1. **Start (DEN-14):** the composer posts. The server inserts the session (`title` = the first
    line of the prompt, cut at 256) and the prompt entry, and records the changes. After the
-   commit, it sends `session/open`. The browser goes to the session page (D2).
-2. **Prompt (DEN-14):** the server inserts an entry. If the runner is online, it sends
-   `session/send`. If not, the entry is `is_queued`. After hello, the first healthy
-   `runner/state` of the runner sends every queued prompt in order.
+   commit, it sends `session/open` to the agent's runner. If that runner is offline, the prompt
+   entry is `is_queued` and `session/open` goes with the first dispatch after hello. The browser
+   goes to the session page (D2).
+2. **Prompt (DEN-14):** the server inserts an entry. If the agent's runner is online, it sends
+   `session/send`. If not, the session is inactive (D22) and the entry is `is_queued`: the prompt
+   is queued, not refused. After hello, the first healthy `runner/state` of the runner sends every
+   queued prompt of the agent's open sessions in order.
 3. **Updates (DEN-13, DEN-14):** `session/progress` becomes entries. Reply and thought chunks
-   append to the open entry. `tool_call_update` finds its row by `acp_id`. `plan` (stored as
-   `steps`), `available_commands_update`, `session_info_update` (title) and the usage in
-   `session/state` update the session row. Every update moves `last_activity_at`.
+   append to the open entry. `tool_call_update` finds its row by `acp_id`. `plan` and
+   `available_commands_update` update the registry memory (P-3, D22). `session_info_update`
+   (title) and the usage in `session/state` update the session row. Every update moves
+   `last_activity_at`.
 4. **Approval (DEN-13, DEN-15):** `session/ask` becomes an approval entry with status `asking`.
    The first member's answer wins (the send-then-commit rule of runner-protocol). The server stores
    the answer with its author.
@@ -1159,10 +1201,10 @@ flowchart LR
    workspace. Then it sends `session/stop` and `session/end`.
 6. **Idle agent process (DEN-13):** the runner keeps `AGENT_IDLE_STOP`. It resumes the agent
    without a visible change: with ACP `session/resume` where the agent advertises it, else with
-   `session/load` (D5).
+   `session/load` (D5). If both fail, or the agent has neither, the session closes (P-4, D22).
 7. **Delegation (DEN-17; D14):** delegating an issue opens a session with `issue_id`, the issue's
-   project, the issue prompt of runner-protocol and `title` = "DEN-12: <issue title>". If no runner
-   is online, the server creates the session idle with the prompt queued. A mention continues the
+   project, the issue prompt of runner-protocol and `title` = "DEN-12: <issue title>". If the
+   agent's runner is offline, the server creates the session idle with the prompt queued. A mention continues the
    latest open session of the agent on the issue (runner-protocol flow 8; nothing else changes).
 8. **Screens (DEN-18):** add `ui/src/routes/$workspace/sessions.index.tsx` (`validateSearch:
    parseSessionsSearch`), `sessions.new.tsx` and `sessions.$session_id.tsx`; the "Sessions" link
@@ -1170,12 +1212,29 @@ flowchart LR
    links in place of `session-paths.ts`; page stories on `AppAt` with `Route.to`. Check in
    `routeTree.gen.ts` that the static `/sessions/new` wins over `$session_id`. Then run
    `just deploy-dev` and test with real agents.
+9. **Inactive (DEN-13, DEN-14; D22):** a session is inactive while its agent's runner does not
+   accept work (`RunnerRegistry::accepts_work` false: disconnected or failed). The status does not
+   change; the view sets `runner.is_online` false. Prompts queue (flow 2), approvals answer `409`,
+   model and effort cannot change. When the runner says hello again, P-4 resends, flow 2 sends
+   the queued prompts, and the session is active. There is no switch to another agent.
+   `delete_runner` closes the open sessions of its agent in the same transaction (the runner
+   never comes back, so they would stay inactive until the sweep); their `runner` is `null` after
+   that.
+
+Phase B criteria from D22 (DEN-13 and DEN-14 own them; their sliced plan copies them):
+
+| # | Given / when | Then |
+|---|---|---|
+| B1 | an open session; the runner says hello and does not hold it, or ACP `session/resume` and `session/load` both fail for it | the runner sends `session/state closed`; the session is `closed` with `closed_at` set; no `session/send` goes out; no transcript is sent; queued prompts stay unsent. Verify by: `runner/tests` with a fake ACP agent that fails both calls, and `tests/agent_sessions.rs` for the server side |
+| B2 | a member deletes the agent's runner while the agent has open sessions | in the same transaction those sessions become `closed`; their views have `runner: null`. Verify by: `tests/runner_api.rs` |
+| B3 | a socket of agent A sends `session/progress` for a session of agent B | the server drops it and changes nothing. Verify by: `tests/runner_socket.rs` |
+| B4 | the agent's runner is offline; a member sends a prompt | `202`; the entry is `is_queued`; after the runner's hello and first healthy `runner/state`, it goes out as `session/send`. Verify by: `tests/agent_sessions.rs` |
 
 #### Contradictions with `docs/plans/runner-protocol.md` (the user's 2026-12-09 decisions win)
 
 | # | runner-protocol.md says | Decision that wins | What changes there |
 |---|---|---|---|
-| 1 | one runner per agent (`runner-one-per-agent`, N2, `RunnerKey` without name, consent refusal, AC-4) | D2 | N2 dropped; `RunnerKey` keeps the runner; the consent and device screens stop refusing a second runner; the server checks inbound session ids against the session's `runner_id`; AC-4 and flow 4 rewritten |
+| 1 | one runner per agent (`runner-one-per-agent`, N2, `RunnerKey` without name, consent refusal, AC-4) | D22 (replaces this row's D2 answer) | nothing: one runner per agent and one agent per runner stand as written, N2 included; the server checks inbound session ids against the session's `agent_id`; the hello reply lists the agent's open sessions, and the runner closes the ones whose native session is gone (P-4) |
 | 2 | a git worktree and branch per session, clone from `repo_url`, `session/diff` (Decided "Project folders and worktrees", N3, flows 7 and 11, AC-11, AC-19) | D7, D14 | `Workspace` keeps folders only; clone, worktrees, branches and `session/diff` struck; the temporary folder is removed on `session/end` |
 | 3 | sessions belong to issues only (`issue_id not null`, `session/open.issue_key` required) | D2, D3 | `issue_id` nullable; `project_key` optional |
 | 4 | states `waiting, working, asking, idle, ended` + reason | D4 | `waiting` folds into `idle` with queued prompts; `working` → `running`; failures → `error` with a fixed reason; `ended` → `closed` |
@@ -1199,8 +1258,8 @@ User decisions, 2026-12-09 (binding; this plan does not open them again):
   name, agent avatar and name, model and effort, context ring and percent, the cost when reported
   else the tokens, nothing when unknown. No quotas on rows. No counters.
 - **D2** The empty state is a prompt composer. Chips: project (optional; none = temporary folder),
-  agent, model, effort, runner (least busy, changeable, fixed once started). Sending opens the page
-  of the new session.
+  agent, model, effort, ~~runner (least busy, changeable, fixed once started)~~ (runner picking
+  replaced by D22). Sending opens the page of the new session.
 - **D3** Session page: the chat + the Pages sidebar component with status, linked issue
   (delegation only), agent, model, effort, context window, quotas (the runner's account), this
   session's usage and cost ("At API list prices." for Claude Code), and Steps (ACP plan,
@@ -1253,6 +1312,19 @@ User decisions, 2026-12-10:
   button once, in a separate kit task: "Hide Details" and "Show Details" (from `asideLabel`),
   remembered per screen through `storageKey`. The session page passes `asideLabel` "Details" and
   `storageKey` `session-aside` and adds no code of its own.
+- **D22** (2026-12-10) One agent has exactly one runner, and one runner serves exactly one agent:
+  each agent gets its own runner process, which no other agent can use. A session runs on its
+  agent's runner; nobody picks a runner. The new-session chips are Agent, Model, Effort and
+  Project. The model and effort options come from the agent's runner (its hello `agent_info` and
+  `options`), and the two chips are disabled while that runner is offline. When the runner is
+  offline, the session is inactive: the status stays, the dock reads "<runner> is offline. Your
+  message waits until it is back.", and a prompt is queued until the runner comes back. There is
+  no agent switching and no handoff. Deleting a runner closes its agent's open sessions at once.
+  When the agent's own session cannot come back (resume and load fail, or the runner does not
+  hold it), the session closes; the transcript is not sent again. `agent_sessions` has no `plan`
+  (steps), no `commands` and no `runner_id`; the runner sends steps and commands live and again
+  after each hello. `runners` is unique per agent (N2). P-1 to P-8 and the resend after hello are
+  approved.
 
 The planner decided these while planning (2026-12-09):
 
@@ -1308,6 +1380,14 @@ Review passes (2026-12-09, against `301ba88` and the working tree):
 - **D-size** Slice 3 holds sample data and handlers over the ~400-line cap (data, not logic). The
   gates run once, after the last wave, because slice 2 rewrites the contract that the old session
   files compile against. The orchestrator reviews the report and screenshots of each wave instead.
+
+D22 pass (2026-12-10, against `46ad617` and the working tree): read migration 000023 (old key at
+line 15), `src/runner.rs` (`RunnerKey` with `name`, `RunnerHello` with `agent`), `connect` in
+`src/actions/runners.rs` (today a member's API key names the agent and creates it),
+`src/hub.rs` `load`, and runner-protocol's approved auth, N2 and flow 17. The user rejected one
+runner process for several agents (2026-12-10). The working tree already drops the runner
+chip (uncommitted edits in `ui/src/features/sessions`); it enables the model and effort chips for
+an offline runner, which AC 14 does not allow.
 
 ## Open questions
 
