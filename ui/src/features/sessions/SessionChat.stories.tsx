@@ -138,6 +138,7 @@ export const Closed = meta.story({
     args: { session: sessionNamed("session-7") },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText(/Retries now wait/)).toBeVisible()
+        await expect(canvas.queryByText(/^Working for|^No answer from/)).toBeNull()
     },
 })
 

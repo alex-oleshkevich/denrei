@@ -69,7 +69,10 @@ export const AskingTab = meta.story({
 export const ClosedTab = meta.story({
     args: { search: { status: "closed" } },
     play: async ({ canvas }) => {
-        await expect(await titlesIn(canvas)).toHaveLength(2)
+        await expect(await titlesIn(canvas)).toEqual([
+            "Webhook retries should back off exponentially",
+            "Try a faster image resizer for the avatar upload pipeline in the API service",
+        ])
     },
 })
 
