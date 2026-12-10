@@ -141,7 +141,12 @@ export const NotFound = meta.story({
     },
     play: async (context) => {
         await settled(context)
-        await expect(await context.canvas.findByText("Session not found", { selector: "p" }, WAIT)).toBeVisible()
+        await expect(await context.canvas.findByText("Session not found", undefined, WAIT)).toBeVisible()
+        await expect(context.canvas.getAllByText("Session not found")).toHaveLength(1)
+        await expect(context.canvas.getByRole("link", { name: "Back to sessions" })).toHaveAttribute(
+            "href",
+            "/acme/sessions",
+        )
     },
 })
 
@@ -162,9 +167,17 @@ export const LoadError = meta.story({
     play: async (context) => {
         await settled(context)
         await expect(await context.canvas.findByRole("button", { name: "Reload" }, WAIT)).toBeVisible()
+        await expect(context.canvas.getByRole("link", { name: "Back to sessions" })).toBeVisible()
     },
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
-export const Mobile = meta.story({ globals: MOBILE })
+export const Mobile = meta.story({
+    globals: MOBILE,
+    play: async (context) => {
+        await settled(context)
+        const field = await context.canvas.findByRole("textbox", { name: "Message" }, WAIT)
+        await waitFor(() => expect(field.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight))
+    },
+})

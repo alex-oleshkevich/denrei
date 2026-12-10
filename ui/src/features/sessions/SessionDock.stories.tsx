@@ -101,6 +101,20 @@ export const LongText = meta.story({
 })
 
 export const SlashMenu = meta.story({
+    decorators: [
+        (Story) => (
+            <div className="pt-24">
+                <Story />
+            </div>
+        ),
+    ],
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "/rev")
+        await expect(canvas.getAllByRole("option")).toHaveLength(1)
+    },
+})
+
+export const SlashSelect = meta.story({
     play: async ({ canvas, userEvent }) => {
         const field = canvas.getByRole("textbox", { name: "Message" })
         await userEvent.type(field, "/rev")

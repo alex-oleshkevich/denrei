@@ -1,6 +1,9 @@
 import { type KeyboardEvent, memo, type ReactNode, type Ref } from "react"
+import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Kbd } from "../ui/kbd"
+
+const focusRing = "focus-visible:ring-2 focus-visible:ring-focus"
 
 export type AnswerChoice = { id: string; label: string }
 
@@ -42,13 +45,24 @@ export const AnswerCard = memo(function AnswerCard({
             <p className="text-body text-fg-primary">{title}</p>
             <div className="flex flex-wrap items-center gap-1.5">
                 {choices.map((choice, index) => (
-                    <Button key={choice.id} variant="outline" disabled={disabled} onClick={() => onChoose(choice.id)}>
+                    <Button
+                        key={choice.id}
+                        variant="outline"
+                        disabled={disabled}
+                        onClick={() => onChoose(choice.id)}
+                        className={focusRing}
+                    >
                         <Kbd>{index + 1}</Kbd>
                         {choice.label}
                     </Button>
                 ))}
                 {other && (
-                    <Button variant="ghost" disabled={disabled} onClick={other.onSelect} className="text-fg-tertiary">
+                    <Button
+                        variant="ghost"
+                        disabled={disabled}
+                        onClick={other.onSelect}
+                        className={cn("text-fg-tertiary", focusRing)}
+                    >
                         {other.label}
                     </Button>
                 )}

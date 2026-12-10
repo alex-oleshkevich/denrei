@@ -46,9 +46,35 @@ const TOOL_ICON: Record<ToolKind, ComponentType> = {
     other: Wrench,
 }
 
-const lineClass = "h-prop text-fg-tertiary text-ui data-[status=pending]:opacity-100"
-const detailClass = "border-line-secondary text-fg-tertiary text-ui"
+const lineClass = "h-prop text-fg-secondary text-ui data-[status=pending]:opacity-100"
+const detailClass = "border-line-secondary text-fg-primary text-ui"
 const TRUNCATED_NOTE = "Output cut at 1 MiB."
+
+type DiffLinesProps = { text: string; sign: "−" | "+"; className: string }
+
+function DiffLines({ text, sign, className }: DiffLinesProps) {
+    return text.split("\n").map((line, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: lines of one diff never reorder
+        <div key={index} className={cn("flex gap-2 px-2", className)}>
+            <span className="select-none">{sign}</span>
+            <span className="min-w-0 whitespace-pre-wrap break-all">{line}</span>
+        </div>
+    ))
+}
+
+type DiffViewProps = { path: string; oldText: string | null; newText: string }
+
+function DiffView({ path, oldText, newText }: DiffViewProps) {
+    return (
+        <div>
+            <p className="mb-1 font-medium">{path}</p>
+            <div className="max-h-80 overflow-auto font-mono">
+                {oldText !== null && <DiffLines text={oldText} sign="−" className="bg-error/10" />}
+                <DiffLines text={newText} sign="+" className="bg-hue-green-solid/10" />
+            </div>
+        </div>
+    )
+}
 
 type ToolLineProps = { tool: ToolCall; open: boolean; onOpenChange: (open: boolean) => void }
 
@@ -72,16 +98,20 @@ const ToolLine = memo(function ToolLine({ tool, open, onOpenChange }: ToolLinePr
         <TraceCollapsible open={open} onOpenChange={onOpenChange}>
             <TraceCollapsibleTrigger className={lineClass}>{line}</TraceCollapsibleTrigger>
             <TraceCollapsibleContent className={detailClass}>
-                {tool.content.map((block) => (
-                    <pre
-                        key={block.type === "text" ? block.text : `${block.path}:${block.new_text}`}
-                        className="max-h-80 overflow-auto whitespace-pre-wrap font-mono"
-                    >
-                        {block.type === "text"
-                            ? block.text
-                            : `${block.path}\n- ${block.old_text ?? ""}\n+ ${block.new_text}`}
-                    </pre>
-                ))}
+                {tool.content.map((block) =>
+                    block.type === "text" ? (
+                        <pre key={block.text} className="max-h-80 overflow-auto whitespace-pre-wrap font-mono">
+                            {block.text}
+                        </pre>
+                    ) : (
+                        <DiffView
+                            key={`${block.path}:${block.new_text}`}
+                            path={block.path}
+                            oldText={block.old_text}
+                            newText={block.new_text}
+                        />
+                    ),
+                )}
                 {tool.is_truncated && <p>{TRUNCATED_NOTE}</p>}
             </TraceCollapsibleContent>
         </TraceCollapsible>
@@ -149,7 +179,7 @@ function Divider({ children, className }: DividerProps) {
     return (
         <Marker
             variant="separator"
-            className={cn("py-2 text-fg-tertiary text-ui before:bg-line-secondary after:bg-line-secondary", className)}
+            className={cn("py-2 text-fg-secondary text-ui before:bg-line-secondary after:bg-line-secondary", className)}
         >
             <MarkerContent className="group-data-[variant=separator]/marker:shrink">{children}</MarkerContent>
         </Marker>
@@ -166,7 +196,7 @@ function errorText({ entry, agentName }: ErrorRowProps): string {
             : "Usage limit reached."
     return entry.reason === "agent_crashed"
         ? `${agentName} stopped unexpectedly.`
-        : `${agentName} could not finish the prompt.`
+        : `${agentName} could not finish the prompt. Send the prompt again.`
 }
 
 function ErrorRow(props: ErrorRowProps) {

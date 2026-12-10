@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react"
 import { expect, fn, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ErrorState, NotFoundState } from "./route-states"
@@ -15,6 +16,16 @@ export const NotFound = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Page not found")).toBeVisible()
         await expect(canvas.getByRole("link", { name: "Go to inbox" })).toHaveAttribute("href", "#inbox")
+    },
+})
+
+// biome-ignore lint/a11y/useAnchorContent: the state renders the label inside the link
+const reportsHome = <a href="#reports" />
+
+export const NotFoundCustomLink = meta.story({
+    args: { line: "Report not found", home: reportsHome, homeLabel: "Back to reports", homeIcon: <ArrowLeft /> },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("link", { name: "Back to reports" })).toBeVisible()
     },
 })
 

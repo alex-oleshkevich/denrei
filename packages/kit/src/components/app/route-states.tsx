@@ -31,40 +31,42 @@ function RouteStateFrame({ fullScreen, glyph, line, actions, children }: RouteSt
     )
 }
 
-type HomeLinkProps = { home: ReactElement; variant?: "default" | "ghost" }
+type HomeActionProps = { homeLabel?: string; homeIcon?: ReactNode }
 
-function HomeLink({ home, variant }: HomeLinkProps) {
+type HomeLinkProps = HomeActionProps & { home: ReactElement; variant?: "default" | "ghost" }
+
+function HomeLink({ home, homeLabel = "Go to inbox", homeIcon = <Inbox />, variant }: HomeLinkProps) {
     return useRender({
         render: home,
         props: {
             className: buttonVariants({ variant }),
             children: (
                 <>
-                    <Inbox /> Go to inbox
+                    {homeIcon} {homeLabel}
                 </>
             ),
         },
     })
 }
 
-type NotFoundStateProps = {
+type NotFoundStateProps = HomeActionProps & {
     fullScreen?: boolean
     line?: string
     home: ReactElement
 }
 
-export function NotFoundState({ fullScreen, line = "Page not found", home }: NotFoundStateProps) {
+export function NotFoundState({ fullScreen, line = "Page not found", home, homeLabel, homeIcon }: NotFoundStateProps) {
     return (
         <RouteStateFrame
             fullScreen={fullScreen}
             glyph={<FileQuestionMark strokeWidth={1} />}
             line={line}
-            actions={<HomeLink home={home} />}
+            actions={<HomeLink home={home} homeLabel={homeLabel} homeIcon={homeIcon} />}
         />
     )
 }
 
-type ErrorStateProps = {
+type ErrorStateProps = HomeActionProps & {
     fullScreen?: boolean
     line?: string
     message?: string
@@ -72,7 +74,15 @@ type ErrorStateProps = {
     home: ReactElement
 }
 
-export function ErrorState({ fullScreen, line = "Something went wrong", message, onReload, home }: ErrorStateProps) {
+export function ErrorState({
+    fullScreen,
+    line = "Something went wrong",
+    message,
+    onReload,
+    home,
+    homeLabel,
+    homeIcon,
+}: ErrorStateProps) {
     return (
         <RouteStateFrame
             fullScreen={fullScreen}
@@ -83,7 +93,7 @@ export function ErrorState({ fullScreen, line = "Something went wrong", message,
                     <Button onClick={onReload}>
                         <RotateCw /> Reload
                     </Button>
-                    <HomeLink home={home} variant="ghost" />
+                    <HomeLink home={home} homeLabel={homeLabel} homeIcon={homeIcon} variant="ghost" />
                 </>
             }
         >

@@ -2,12 +2,13 @@ import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
-import { Link } from "@tanstack/react-router"
+import { ArrowLeft } from "lucide-react"
 import { useState } from "react"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { SessionChat } from "./SessionChat"
 import { SessionDock } from "./SessionDock"
 import { SessionHeader } from "./SessionHeader"
+import { sessionsPath } from "./session-paths"
 import { SessionStatusLabel } from "./session-status"
 import { useAgentChoices, useSession } from "./sessions-data"
 import { UsagePanel } from "./UsagePanel"
@@ -30,7 +31,8 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
     const { agents } = useAgentChoices(workspace)
     const [now] = useState(Date.now)
 
-    const home = <Link to="/$workspace/inbox" params={{ workspace }} />
+    // biome-ignore lint/a11y/useAnchorContent: the route state renders the label inside the link
+    const home = <a href={sessionsPath(workspace)} />
 
     if (session) {
         const runnerChoice = agents
@@ -43,6 +45,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                 <SplitView
                     asideLabel="Details"
                     storageKey="session-aside"
+                    fillHeight
                     asideFirstWhenStacked
                     aside={
                         <>
@@ -93,15 +96,26 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
     if (notFound)
         return (
             <>
-                <ShellHeader crumbs={[{ label: "Session not found" }]} />
-                <NotFoundState line="Session not found" home={home} />
+                <ShellHeader crumbs={[{ label: "Sessions" }]} />
+                <NotFoundState
+                    line="Session not found"
+                    home={home}
+                    homeLabel="Back to sessions"
+                    homeIcon={<ArrowLeft />}
+                />
             </>
         )
 
     return (
         <>
             <ShellHeader crumbs={[{ label: "Sessions" }]} />
-            <ErrorState message={error} onReload={retry} home={home} />
+            <ErrorState
+                message={error}
+                onReload={retry}
+                home={home}
+                homeLabel="Back to sessions"
+                homeIcon={<ArrowLeft />}
+            />
         </>
     )
 }

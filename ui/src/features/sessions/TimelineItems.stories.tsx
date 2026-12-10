@@ -94,6 +94,15 @@ export const ToolRead = meta.story({
     },
 })
 
+export const ToolEdit = meta.story({
+    args: { entry: entryOf("s1-e7"), open: true },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("src/auth/LoginForm.tsx")).toBeVisible()
+        await expect(canvas.getByText("−")).toBeVisible()
+        await expect(canvas.getByText("+")).toBeVisible()
+    },
+})
+
 export const ToolFailed = meta.story({ args: { entry: entryOf("s1-e8"), open: true } })
 
 export const ToolTruncated = meta.story({
@@ -161,7 +170,7 @@ export const TurnFailed = meta.story({
         entry: { kind: "error", entry_id: "e-failed", reason: "turn_failed", resets_at: null, at: resetsAt },
     },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Claude Code could not finish the prompt.")).toBeVisible()
+        await expect(canvas.getByText("Claude Code could not finish the prompt. Send the prompt again.")).toBeVisible()
     },
 })
 

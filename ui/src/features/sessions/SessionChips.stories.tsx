@@ -71,6 +71,13 @@ export const NoDefault = meta.story({
 })
 
 export const PickerOpen = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "opus-4.5" }))
+        await expect(await screen.findByRole("option", { name: "sonnet-4.5" })).toBeVisible()
+    },
+})
+
+export const PickerSelect = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "opus-4.5" }))
         await userEvent.click(await screen.findByRole("option", { name: "sonnet-4.5" }))
@@ -80,7 +87,7 @@ export const PickerOpen = meta.story({
 
 export const ProjectPickerOpen = meta.story({
     render: (args) => <ProjectChip projects={sampleProjects} value={null} onChange={args.onChange} />,
-    play: async ({ canvas, args, userEvent }) => {
+    play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "No project" }))
         const options = await screen.findAllByRole("option")
         await expect(options.map((option) => option.textContent)).toEqual([
@@ -89,7 +96,14 @@ export const ProjectPickerOpen = meta.story({
             "Mobile app",
             "Payments",
         ])
-        await userEvent.click(screen.getByRole("option", { name: "Mobile app" }))
+    },
+})
+
+export const ProjectPickerSelect = meta.story({
+    render: (args) => <ProjectChip projects={sampleProjects} value={null} onChange={args.onChange} />,
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "No project" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Mobile app" }))
         await expect(args.onChange).toHaveBeenCalledWith(MOBILE_PROJECT)
     },
 })
@@ -103,22 +117,36 @@ export const ProjectChosen = meta.story({
 
 export const AgentPickerOpen = meta.story({
     render: (args) => <AgentChip agents={sampleAgentChoices} value={claudeId} onChange={args.onChange} />,
-    play: async ({ canvas, args, userEvent }) => {
+    play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Claude Code" }))
         const options = await screen.findAllByRole("option")
         await expect(options.map((option) => option.textContent)).toEqual(["Claude Code", "Codex", "Builder"])
-        await userEvent.click(screen.getByRole("option", { name: "Codex" }))
+    },
+})
+
+export const AgentPickerSelect = meta.story({
+    render: (args) => <AgentChip agents={sampleAgentChoices} value={claudeId} onChange={args.onChange} />,
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Claude Code" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Codex" }))
         await expect(args.onChange).toHaveBeenCalledWith(sampleAgentChoices[1]?.user_id)
     },
 })
 
 export const RunnerPickerOpen = meta.story({
     render: (args) => <RunnerChip runners={claudeRunners} value={laptopId} onChange={args.onChange} />,
-    play: async ({ canvas, args, userEvent }) => {
+    play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "laptop" }))
         const options = await screen.findAllByRole("option")
         await expect(options.map((option) => option.textContent)).toEqual(["laptop", "studio"])
-        await userEvent.click(screen.getByRole("option", { name: "studio" }))
+    },
+})
+
+export const RunnerPickerSelect = meta.story({
+    render: (args) => <RunnerChip runners={claudeRunners} value={laptopId} onChange={args.onChange} />,
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "laptop" }))
+        await userEvent.click(await screen.findByRole("option", { name: "studio" }))
         await expect(args.onChange).toHaveBeenCalledWith(claudeRunners[1]?.runner_id)
     },
 })

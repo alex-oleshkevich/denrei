@@ -42,6 +42,7 @@ export type SplitViewProps = {
     asideSummary?: ReactNode
     storageKey: string
     asideForcedOpen?: boolean
+    fillHeight?: boolean
 }
 
 function readStored(key: string, fallback: boolean): boolean {
@@ -75,14 +76,25 @@ export function SplitView({
     asideSummary,
     storageKey,
     asideForcedOpen,
+    fillHeight,
 }: SplitViewProps) {
     const [storedStackedOpen, toggleStacked] = useStoredFlag(storageKey, false)
     const [storedWideOpen, toggleWide] = useStoredFlag(`${storageKey}.wide`, true)
     const stackedOpen = storedStackedOpen || Boolean(asideForcedOpen)
     const wideOpen = storedWideOpen || Boolean(asideForcedOpen)
     return (
-        <div className="flex min-h-0 min-w-0 flex-1 @5xl/panel:flex-row flex-col overflow-auto @5xl/panel:overflow-hidden">
-            <div className="@container/main flex min-w-0 @5xl/panel:flex-1 flex-col @5xl/panel:overflow-auto">
+        <div
+            className={cn(
+                "flex min-h-0 min-w-0 flex-1 @5xl/panel:flex-row flex-col @5xl/panel:overflow-hidden",
+                fillHeight ? "overflow-hidden" : "overflow-auto",
+            )}
+        >
+            <div
+                className={cn(
+                    "@container/main flex min-w-0 @5xl/panel:flex-1 flex-col @5xl/panel:overflow-auto",
+                    fillHeight && "min-h-0 flex-1 pt-2 @5xl/panel:pt-0",
+                )}
+            >
                 {main}
             </div>
             <aside
@@ -123,7 +135,8 @@ export function SplitView({
                 )}
                 <div
                     className={cn(
-                        "px-4 pb-4 @5xl/panel:pt-1",
+                        "px-4 pt-2 pb-4 @5xl/panel:pt-1",
+                        fillHeight && "max-h-[50dvh] overflow-auto @5xl/panel:max-h-none",
                         !stackedOpen && "hidden",
                         wideOpen ? !stackedOpen && "@5xl/panel:block" : "@5xl/panel:hidden",
                     )}

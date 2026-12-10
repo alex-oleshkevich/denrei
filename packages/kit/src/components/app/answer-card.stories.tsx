@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test"
+import { expect, fn, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { AnswerCard } from "./answer-card"
 
@@ -29,6 +29,15 @@ export const Approval = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: /Reject/ }))
         await expect(args.onChoose).toHaveBeenCalledWith("reject")
+    },
+})
+
+export const FocusRing = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.tab()
+        const button = canvas.getByRole("button", { name: /Allow once/ })
+        await expect(button).toHaveFocus()
+        await waitFor(() => expect(getComputedStyle(button).boxShadow).toContain("0px 0px 0px 2px"))
     },
 })
 
