@@ -92,7 +92,7 @@ export function SplitView({
             <div
                 className={cn(
                     "@container/main flex min-w-0 @5xl/panel:flex-1 flex-col @5xl/panel:overflow-auto",
-                    fillHeight && "min-h-0 flex-1 pt-2 @5xl/panel:pt-0",
+                    fillHeight ? "min-h-0 flex-1 pt-2 @5xl/panel:pt-0" : "@5xl/panel:[scrollbar-gutter:stable]",
                 )}
             >
                 {main}
