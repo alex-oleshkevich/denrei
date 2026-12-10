@@ -38,3 +38,29 @@ async fn a_missing_hashed_asset_is_not_cached_as_immutable(app: Application) {
 async fn head_on_a_page_answers_like_get(app: Application) {
     app.request(Method::HEAD, "/").await.assert_ok();
 }
+
+// GIVEN the API has no route for a path, or for a method on a known path
+// WHEN an unknown API path is read and /api/version is posted to
+// THEN the unknown path is a JSON 404 that starts no session, and the post is a JSON 405
+#[laravel::test]
+async fn unknown_api_requests_get_json_errors_and_no_session(app: Application) {
+    let unknown = app.get("/api/nope").await;
+    unknown
+        .assert_status(404)
+        .assert_json(json!({ "message": "Not Found" }));
+    unknown.assert_header_missing("set-cookie");
+
+    app.post("/api/version")
+        .await
+        .assert_status(405)
+        .assert_json(json!({ "message": "Method Not Allowed" }));
+}
+
+// GIVEN the SPA is served by the fallback
+// WHEN an unknown page is read and then posted to
+// THEN the read is 200 with the SPA index, and the post is 404
+#[laravel::test]
+async fn an_unknown_page_serves_the_index_and_refuses_writes(app: Application) {
+    app.get("/some/page").await.assert_ok().assert_see("<html");
+    app.post("/some/page").await.assert_status(404);
+}

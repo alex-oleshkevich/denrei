@@ -14,7 +14,7 @@ use crate::actions::files::{
 use crate::actions::members::lock_workspace;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{File, MemberPolicy, Reference, User};
-use crate::rules::{MimeType, NoHiddenCharacters};
+use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 const DOWNLOAD_URL_LIFETIME_MINUTES: i64 = 60;
@@ -26,7 +26,7 @@ pub struct NewFile {
     path: String,
     #[validate(required, max_length(255), NoHiddenCharacters)]
     name: String,
-    #[validate(required, max_length(255), MimeType)]
+    #[validate(required, max_length(255), regex(r"\A[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*\z").message("The :attribute must be a lowercase MIME type like image/png."))]
     mime: String,
 }
 

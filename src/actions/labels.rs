@@ -1,4 +1,4 @@
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -63,7 +63,7 @@ pub async fn find_label(workspace_id: Uuid, label_id: Uuid) -> laravel::Result<O
 }
 
 pub async fn ensure_name_is_free(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     project_id: Option<Uuid>,
     name: &str,

@@ -21,7 +21,7 @@ use app::actions::projects::ProjectScope;
 use app::models::{Epic, File, Hue, Page, Project, Reference, ReferenceKind, User, Workspace};
 use common::{CommittedRow, committing};
 use http::{a_file_row, fake_default_disk};
-use laravel::db::{self, AnyConnection};
+use laravel::db::{self, Connection};
 use laravel::model::create;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::prelude::*;
@@ -1706,7 +1706,7 @@ async fn another_workspace_cannot_parent_or_order_a_page(_app: Application) {
 }
 
 async fn committed_siblings(
-    connection: &AnyConnection,
+    connection: &Connection,
     url: &str,
     titles: &[&str],
 ) -> (Vec<CommittedRow>, Uuid, Vec<Uuid>) {
@@ -1748,7 +1748,7 @@ async fn committed_siblings(
     (vec![workspace_row, user_row], workspace_id, page_ids)
 }
 
-async fn wait_for_blocked_drops(connection: &AnyConnection) -> bool {
+async fn wait_for_blocked_drops(connection: &Connection) -> bool {
     for _ in 0..MAX_POLLS {
         let blocked = db::query!(
             connection,

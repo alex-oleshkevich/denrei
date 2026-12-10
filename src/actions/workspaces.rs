@@ -33,8 +33,8 @@ pub async fn create_with_owner(
 }
 
 pub fn is_taken_slug(error: &laravel::Error) -> bool {
-    match error.downcast_ref::<db::sqlx::Error>() {
-        Some(db::sqlx::Error::Database(error)) => error.constraint() == Some(SLUG_UNIQUE_INDEX),
-        _ => false,
-    }
+    error
+        .downcast_ref::<db::DatabaseError>()
+        .and_then(db::DatabaseError::as_server_error)
+        .is_some_and(|server| server.constraint.as_deref() == Some(SLUG_UNIQUE_INDEX))
 }

@@ -1,6 +1,6 @@
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, Transaction};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.query("UPDATE workspace_members SET role = 'member', removed_at = coalesce(removed_at, now()) WHERE role = 'guest'")
         .statement()
         .await?;

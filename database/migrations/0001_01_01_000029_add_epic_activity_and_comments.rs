@@ -1,4 +1,4 @@
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, Transaction};
 
 const ACTIVITY_STATEMENTS: [&str; 4] = [
     "ALTER TABLE activity ADD COLUMN epic_id uuid NULL REFERENCES epics (id) ON DELETE CASCADE",
@@ -7,7 +7,7 @@ const ACTIVITY_STATEMENTS: [&str; 4] = [
     "CREATE INDEX activity_epic_feed_index ON activity (epic_id, created_at, id) WHERE epic_id IS NOT NULL",
 ];
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     for statement in ACTIVITY_STATEMENTS {
         tx.query(statement).statement().await?;
     }

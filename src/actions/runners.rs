@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::str::{self, Uuid};
 use serde::{Deserialize, Serialize};
@@ -157,7 +157,7 @@ pub async fn sweep_runners() -> laravel::Result<()> {
 }
 
 pub async fn delete_agent_runners(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     agent_id: Uuid,
 ) -> laravel::Result<Vec<Change>> {

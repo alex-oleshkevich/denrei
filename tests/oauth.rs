@@ -479,7 +479,7 @@ async fn metadata_advertises_s256_and_iss(app: Application) {
 
 // GIVEN a cross-site consent write without the CSRF token
 // WHEN it reaches /api/oauth/consent
-// THEN it is 419
+// THEN it is 403
 #[laravel::test(app = app_in_password_mode)]
 async fn consent_without_a_csrf_token_is_refused(app: Application) {
     let (owner, client_id) = signed_up(&app).await;
@@ -489,7 +489,8 @@ async fn consent_without_a_csrf_token_is_refused(app: Application) {
         .json(json!({ "request": authorize_params(&client_id), "workspace": "acme", "scope": "write", "allow": true }))
         .acting_as(&owner)
         .await
-        .assert_status(419);
+        .assert_status(403)
+        .assert_header("x-csrf-error", "token-mismatch");
 }
 
 // GIVEN a workspace the person does not belong to

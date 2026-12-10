@@ -1,5 +1,4 @@
 use laravel::embed::Embedded;
-use laravel::http::Method;
 use laravel::prelude::*;
 use laravel::view::Html;
 
@@ -12,10 +11,8 @@ pub fn files() -> Embedded {
 
 /// Never cached: it names the hashed assets of one build.
 pub async fn show(request: Request) -> laravel::Result<Response> {
-    let is_read = matches!(*request.method(), Method::GET | Method::HEAD);
-
     // A missing asset must stay a 404: answering it with HTML would hide a broken build.
-    if !is_read || request.path().starts_with(ASSET_PATH_PREFIX) {
+    if request.path().starts_with(ASSET_PATH_PREFIX) {
         return Err(laravel::abort(404));
     }
 

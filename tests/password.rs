@@ -382,14 +382,15 @@ async fn closed_sign_up_answers_403_before_validation(app: Application) {
 
 // GIVEN a write without the CSRF token, sent as a cross-site request would be
 // WHEN it reaches a web route
-// THEN it is 419
+// THEN it is 403
 #[laravel::test(app = app_in_password_mode)]
-async fn a_post_without_the_csrf_token_is_419(app: Application) {
+async fn a_post_without_the_csrf_token_is_403(app: Application) {
     app.post("/api/login")
         .header("sec-fetch-site", "cross-site")
         .json(json!({ "email": "ada@example.com", "password": PASSWORD }))
         .await
-        .assert_status(419);
+        .assert_status(403)
+        .assert_header("x-csrf-error", "token-mismatch");
 }
 
 // L1 and L2: a name fits the users table and holds no control or invisible characters.

@@ -1,4 +1,4 @@
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, Transaction};
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -266,7 +266,7 @@ pub async fn remove_relation(
 }
 
 async fn has_conflict(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     from_id: Uuid,
     to_id: Uuid,
     stored_kind: RelationKind,

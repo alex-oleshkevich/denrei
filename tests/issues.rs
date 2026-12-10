@@ -12,7 +12,7 @@ use app::actions::issues::{purge_deleted_issues, take_issue_number};
 use app::models::{User, UserKind};
 use common::{CommittedRow, a_committed_workspace, committing};
 use http::{a_project, a_workspace_with_member, an_issue, issue_url, issues_url, statuses_url};
-use laravel::db::{self, AnyConnection};
+use laravel::db::{self, Connection};
 use laravel::model::create;
 use laravel::str::uuid;
 use laravel::stream::{StreamExt, iter};
@@ -22,7 +22,7 @@ use serde_json::Value;
 
 const CONCURRENT_CREATES: usize = 12;
 
-async fn a_committed_owner(connection: &AnyConnection, url: &str) -> CommittedRow {
+async fn a_committed_owner(connection: &Connection, url: &str) -> CommittedRow {
     let user_id = uuid();
     db::query!(
         connection,

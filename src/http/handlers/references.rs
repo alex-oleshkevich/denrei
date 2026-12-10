@@ -1,4 +1,4 @@
-use laravel::db::{self, AnyTransaction, col};
+use laravel::db::{self, Transaction, col};
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -196,7 +196,7 @@ pub async fn destroy(
     Ok(NoContent)
 }
 
-async fn target_count(tx: &mut AnyTransaction<'_>, issue_id: Uuid) -> laravel::Result<i64> {
+async fn target_count(tx: &mut Transaction<'_>, issue_id: Uuid) -> laravel::Result<i64> {
     Ok(
         db::query!(tx, "SELECT count(*) FROM reference_targets WHERE issue_id = {issue_id}")
             .scalar::<i64>()

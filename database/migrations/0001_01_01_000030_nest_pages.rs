@@ -1,4 +1,4 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 const STATEMENTS: [&str; 11] = [
     "ALTER TABLE pages ADD COLUMN parent_id uuid NULL",
@@ -21,7 +21,7 @@ const STATEMENTS: [&str; 11] = [
     "CREATE INDEX pages_parent_id_index ON pages (parent_id) WHERE parent_id IS NOT NULL",
 ];
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     for statement in STATEMENTS {
         tx.query(statement).statement().await?;
     }

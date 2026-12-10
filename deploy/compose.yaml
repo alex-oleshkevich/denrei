@@ -40,7 +40,9 @@ services:
     cpus: 1.0
     tmpfs:
       - /tmp:size=16m,noexec,nosuid,nodev
-    environment: *app-environment
+    environment:
+      <<: *app-environment
+      SERVER_IDLE_TIMEOUT: "150"
     volumes:
       - denrei-storage:/home/nonroot/storage/app/private
     depends_on:

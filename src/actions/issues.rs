@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -372,7 +372,7 @@ pub async fn ensure_user_kind(user_id: Uuid, kind: UserKind, field: &str) -> lar
 }
 
 pub async fn ensure_parent_is_valid(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     project_id: Uuid,
     issue_id: Option<Uuid>,
@@ -410,7 +410,7 @@ pub async fn ensure_parent_is_valid(
     Ok(())
 }
 
-pub async fn take_issue_number(tx: &mut AnyTransaction<'_>, project_id: Uuid) -> laravel::Result<i32> {
+pub async fn take_issue_number(tx: &mut Transaction<'_>, project_id: Uuid) -> laravel::Result<i32> {
     db::query!(
         tx,
         "UPDATE projects SET next_issue_number = next_issue_number + 1 WHERE id = {project_id} RETURNING next_issue_number - 1"

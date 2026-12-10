@@ -1,4 +1,4 @@
-use laravel::db::{self, AnyTransaction, Condition};
+use laravel::db::{self, Condition, Transaction};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -152,7 +152,7 @@ async fn require_page(workspace_id: Uuid, page_id: Uuid) -> laravel::Result<Page
 }
 
 async fn record_page_changes(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     page_ids: &[Uuid],
     action: Action,
@@ -362,7 +362,7 @@ async fn resolve_parent(
     Ok(requested)
 }
 
-async fn keep_parent(tx: &mut AnyTransaction<'_>, workspace_id: Uuid, parent_id: Uuid) -> laravel::Result<()> {
+async fn keep_parent(tx: &mut Transaction<'_>, workspace_id: Uuid, parent_id: Uuid) -> laravel::Result<()> {
     let kept = db::query!(
         "UPDATE pages SET discardable = false \
          WHERE workspace_id = {workspace_id} AND id = {parent_id} AND discardable \
@@ -395,7 +395,7 @@ async fn end_of_siblings(
 }
 
 async fn sibling_gap(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     page_id: Uuid,
     project_id: Option<Uuid>,
@@ -429,7 +429,7 @@ async fn sibling_gap(
 }
 
 async fn renumber_siblings(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     page_id: Uuid,
     project_id: Option<Uuid>,
@@ -453,7 +453,7 @@ async fn renumber_siblings(
 }
 
 pub async fn place_page_after(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     page_id: Uuid,
     project_id: Option<Uuid>,
@@ -494,7 +494,7 @@ pub async fn place_page_after(
 }
 
 async fn move_subtree_home(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     page_id: Uuid,
     project_id: Option<Uuid>,
@@ -1085,7 +1085,7 @@ async fn require_page_in_scope(workspace_id: Uuid, page_id: Uuid, scope: &Projec
 }
 
 async fn record_epic_pages_change(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     workspace_id: Uuid,
     epic_id: Uuid,
     action: Action,

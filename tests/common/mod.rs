@@ -1,10 +1,9 @@
 use laravel::config::database::{ConnectionConfig, Source};
-use laravel::db::sqlx::postgres::PgConnection;
-use laravel::db::sqlx::{self, Connection};
-use laravel::db::{self, AnyConnection};
+use laravel::db::{self, Connection};
 use laravel::str::{Uuid, uuid};
+use tokio_postgres::NoTls;
 
-pub async fn committing() -> (AnyConnection, String) {
+pub async fn committing() -> (Connection, String) {
     let database = db::query!("SELECT current_database()")
         .scalar::<String>()
         .await
@@ -46,16 +45,16 @@ impl CommittedRow {
 // Test database copies persist between runs, so a panicking test must still delete its committed rows.
 impl Drop for CommittedRow {
     fn drop(&mut self) {
-        let (id, url, table) = (self.id.to_string(), self.url.clone(), self.table);
+        let (id, url, table) = (self.id, self.url.clone(), self.table);
         let cleanup = std::thread::spawn(move || {
             let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
                 return;
             };
             runtime.block_on(async {
-                if let Ok(mut connection) = PgConnection::connect(&url).await {
-                    let _ = sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE id = $1::uuid")))
-                        .bind(id)
-                        .execute(&mut connection)
+                if let Ok((client, connection)) = tokio_postgres::connect(&url, NoTls).await {
+                    tokio::spawn(connection);
+                    let _ = client
+                        .batch_execute(&format!("DELETE FROM {table} WHERE id = '{id}'"))
                         .await;
                 }
             });
@@ -68,7 +67,7 @@ pub fn slug_for(workspace_id: Uuid) -> String {
     format!("sync-{}", &workspace_id.simple().to_string()[..12])
 }
 
-pub async fn a_committed_workspace(connection: &AnyConnection, url: &str) -> CommittedRow {
+pub async fn a_committed_workspace(connection: &Connection, url: &str) -> CommittedRow {
     let workspace_id = uuid();
     let slug = slug_for(workspace_id);
 

@@ -1,4 +1,4 @@
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, Transaction};
 use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::json;
@@ -24,11 +24,7 @@ pub struct Change {
 }
 
 /// Call it as the last statement of the transaction. Its UPDATE locks the workspace row until commit, as `lock_workspace` does from the start.
-pub async fn record_change(
-    tx: &mut AnyTransaction<'_>,
-    workspace_id: Uuid,
-    changes: &[Change],
-) -> laravel::Result<i64> {
+pub async fn record_change(tx: &mut Transaction<'_>, workspace_id: Uuid, changes: &[Change]) -> laravel::Result<i64> {
     let sync_id = db::query!(
         tx,
         "UPDATE workspaces SET last_sync_id = last_sync_id + 1 WHERE id = {workspace_id} RETURNING last_sync_id"

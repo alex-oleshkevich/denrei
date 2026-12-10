@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -209,7 +209,7 @@ pub struct InvitationAccepted {
 }
 
 pub async fn accept_invitation(
-    tx: &mut AnyTransaction<'_>,
+    tx: &mut Transaction<'_>,
     user: &User,
     workspace_id: Uuid,
     token: &str,

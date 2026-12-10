@@ -1,4 +1,4 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 const STATEMENTS: [&str; 5] = [
     "ALTER TABLE links ADD COLUMN source_epic_id uuid NULL REFERENCES epics (id) ON DELETE CASCADE",
@@ -9,7 +9,7 @@ const STATEMENTS: [&str; 5] = [
     include_str!("../backfills/epic_links.sql"),
 ];
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     for statement in STATEMENTS {
         tx.query(statement).statement().await?;
     }

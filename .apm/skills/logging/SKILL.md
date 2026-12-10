@@ -68,7 +68,7 @@ A retry loop logs the failure once at `warn`, each attempt at `debug`, the recov
 
 `LOG_FORMAT=json` in production and in the self-hosted image (one object per line; fields,
 spans and context as keys; `trace_id`/`span_id` when OpenTelemetry is on). `text` locally.
-Tune noise with targets, not by deleting events: `LOG_LEVEL=info,app=debug,sqlx=warn`.
+Tune noise with targets, not by deleting events: `LOG_LEVEL=info,app=debug,hyper=warn`.
 
 ## Never logged
 

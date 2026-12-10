@@ -1,13 +1,12 @@
 use std::time::Duration;
 
 use app::sync::{Action, Change, record_change};
-use laravel::db::sqlx::Postgres;
-use laravel::db::sqlx::postgres::PgListener;
-use laravel::db::{self, AnyConnection};
+use laravel::db::{self, Connection};
 use laravel::str::uuid;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
+use tokio_postgres::{AsyncMessage, Client, NoTls};
 
 mod common;
 
@@ -19,29 +18,29 @@ const MAX_POLLS: u32 = 1000;
 const LARGE_CHANGE_COUNT: usize = 500;
 const NOTIFY_PAYLOAD_LIMIT: usize = 8000;
 
-async fn listening(connection: &AnyConnection) -> PgListener {
-    let pool = connection
-        .typed::<Postgres>()
-        .expect("a Postgres connection")
-        .native_pool()
-        .await
-        .expect("a pool");
-    let mut listener = PgListener::connect_with(&pool).await.expect("a listener");
-    listener.listen("sync").await.expect("listening");
+async fn listening(url: &str) -> (Client, mpsc::UnboundedReceiver<String>) {
+    let (client, mut connection) = tokio_postgres::connect(url, NoTls).await.expect("a listener");
+    let (payloads, listener) = mpsc::unbounded_channel();
+    laravel::task::spawn(async move {
+        while let Some(Ok(message)) = std::future::poll_fn(|cx| connection.poll_message(cx)).await {
+            if let AsyncMessage::Notification(notification) = message {
+                let _ = payloads.send(notification.payload().to_owned());
+            }
+        }
+    });
+    client.batch_execute("LISTEN sync").await.expect("listening");
 
-    listener
+    (client, listener)
 }
 
-async fn next_raw_payload(listener: &mut PgListener) -> String {
-    let notification = tokio::time::timeout(WAIT, listener.recv())
+async fn next_raw_payload(listener: &mut mpsc::UnboundedReceiver<String>) -> String {
+    tokio::time::timeout(WAIT, listener.recv())
         .await
         .expect("a notification in time")
-        .expect("a notification");
-
-    notification.payload().to_owned()
+        .expect("a notification")
 }
 
-async fn next_payload(listener: &mut PgListener) -> Value {
+async fn next_payload(listener: &mut mpsc::UnboundedReceiver<String>) -> Value {
     serde_json::from_str(&next_raw_payload(listener).await).expect("a JSON payload")
 }
 
@@ -53,7 +52,7 @@ fn a_change() -> Change {
     }
 }
 
-async fn wait_for_blocked_writer(connection: &AnyConnection) {
+async fn wait_for_blocked_writer(connection: &Connection) {
     for _ in 0..MAX_POLLS {
         let blocked = db::query!(
             connection,
@@ -82,7 +81,7 @@ async fn concurrent_transactions_get_gapless_ids_in_commit_order(_app: Applicati
     let (connection, url) = committing().await;
     let workspace = a_committed_workspace(&connection, &url).await;
     let workspace_id = workspace.id;
-    let mut listener = listening(&connection).await;
+    let (_client, mut listener) = listening(&url).await;
     let (first_recorded, first_recorded_signal) = oneshot::channel();
     let (commit_first, commit_first_signal) = oneshot::channel();
 
@@ -124,7 +123,7 @@ async fn a_rolled_back_transaction_sends_nothing_and_keeps_its_id(_app: Applicat
     let (connection, url) = committing().await;
     let workspace = a_committed_workspace(&connection, &url).await;
     let workspace_id = workspace.id;
-    let mut listener = listening(&connection).await;
+    let (_client, mut listener) = listening(&url).await;
 
     let rolled_back = connection
         .transaction(async |tx| {
@@ -157,7 +156,7 @@ async fn a_large_change_list_arrives_complete_in_small_notifications(_app: Appli
     let (connection, url) = committing().await;
     let workspace = a_committed_workspace(&connection, &url).await;
     let workspace_id = workspace.id;
-    let mut listener = listening(&connection).await;
+    let (_client, mut listener) = listening(&url).await;
     let changes: Vec<Change> = (0..LARGE_CHANGE_COUNT).map(|_| a_change()).collect();
 
     let sync_id = connection

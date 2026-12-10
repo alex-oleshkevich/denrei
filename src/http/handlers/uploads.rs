@@ -7,12 +7,11 @@ use serde::Serialize;
 use crate::actions::files::{UPLOAD_URL_LIFETIME_MINUTES, ensure_within_limit, new_upload_path, stored_extension};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
-use crate::rules::MimeType;
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewUpload {
-    #[validate(required, max_length(255), MimeType)]
+    #[validate(required, max_length(255), regex(r"\A[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*\z").message("The :attribute must be a lowercase MIME type like image/png."))]
     mime: String,
     #[validate(min_value(0))]
     size: i64,

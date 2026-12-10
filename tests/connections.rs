@@ -228,7 +228,7 @@ async fn an_oauth_connection_lists_its_client_name(app: Application) {
 
 // GIVEN a token and a session cookie on a cross-site write
 // WHEN the request arrives
-// THEN the CSRF check still runs and the reply is 419
+// THEN the CSRF check still runs and the reply is 403
 #[laravel::test(app = app_in_password_mode)]
 async fn a_bearer_request_with_a_session_cookie_keeps_the_csrf_check(app: Application) {
     let owner = create!(User {
@@ -253,7 +253,8 @@ async fn a_bearer_request_with_a_session_cookie_keeps_the_csrf_check(app: Applic
         .token(&token)
         .json(json!({ "name": "Payments", "key": "PAY", "hue": "blue" }))
         .await
-        .assert_status(419);
+        .assert_status(403)
+        .assert_header("x-csrf-error", "token-mismatch");
 }
 
 // GIVEN a cross-origin preflight

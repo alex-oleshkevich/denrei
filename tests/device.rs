@@ -242,7 +242,7 @@ async fn a_code_is_found_however_it_is_typed(app: Application) {
 
 // GIVEN a signed-out visitor, a cross-site write and a person outside the workspace
 // WHEN they approve a code
-// THEN they get 401, 419 and 404, and the code stays pending
+// THEN they get 401, 403 and 404, and the code stays pending
 #[laravel::test(app = app_in_password_mode)]
 async fn approval_needs_a_session_csrf_and_membership(app: Application) {
     let owner = a_user("owner@example.com").await;
@@ -260,7 +260,8 @@ async fn approval_needs_a_session_csrf_and_membership(app: Application) {
         .json(body)
         .acting_as(&owner)
         .await
-        .assert_status(419);
+        .assert_status(403)
+        .assert_header("x-csrf-error", "token-mismatch");
     decide(&app, &stranger, &user_code, true).await.assert_status(404);
 
     let row = OauthCode::first_where(OauthCode::kind.eq("device"))

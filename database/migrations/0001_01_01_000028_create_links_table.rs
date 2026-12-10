@@ -1,4 +1,4 @@
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, Transaction};
 
 const LINK_INDEXES: [&str; 5] = [
     "CREATE INDEX links_source_page_id_index ON links (source_page_id) WHERE source_page_id IS NOT NULL",
@@ -8,7 +8,7 @@ const LINK_INDEXES: [&str; 5] = [
     "CREATE INDEX links_target_issue_id_index ON links (target_issue_id) WHERE target_issue_id IS NOT NULL",
 ];
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("links", |table| {
             table.foreign_uuid("workspace_id").constrained().cascade_on_delete();

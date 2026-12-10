@@ -7,7 +7,7 @@ use app::actions::connections::{TokenKind, format_token, hash_secret};
 use app::sync::{Action, Change, record_change};
 use common::{CommittedRow, a_committed_workspace, committing, slug_for};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
-use laravel::db::{self, AnyConnection};
+use laravel::db::{self, Connection};
 use laravel::http::client;
 use laravel::str::{Uuid, uuid};
 use laravel::stream::StreamExt;
@@ -146,12 +146,7 @@ async fn send_text(socket: &mut Socket, text: &str) {
     socket.get_mut().write_all(&frame).await.expect("a written frame");
 }
 
-async fn a_committed_user(
-    connection: &AnyConnection,
-    url: &str,
-    email: &str,
-    external_id: Option<&str>,
-) -> CommittedRow {
+async fn a_committed_user(connection: &Connection, url: &str, email: &str, external_id: Option<&str>) -> CommittedRow {
     let user_id = uuid();
     db::query!(
         connection,
@@ -164,7 +159,7 @@ async fn a_committed_user(
     CommittedRow::new(user_id, "users", url)
 }
 
-async fn make_member(connection: &AnyConnection, workspace: &CommittedRow, user_id: Uuid) {
+async fn make_member(connection: &Connection, workspace: &CommittedRow, user_id: Uuid) {
     let workspace_id = workspace.id;
     db::query!(
         connection,
@@ -175,7 +170,7 @@ async fn make_member(connection: &AnyConnection, workspace: &CommittedRow, user_
     .expect("an inserted member");
 }
 
-async fn owner_in_workspaces(connection: &AnyConnection, url: &str, workspaces: &[&CommittedRow]) -> CommittedRow {
+async fn owner_in_workspaces(connection: &Connection, url: &str, workspaces: &[&CommittedRow]) -> CommittedRow {
     let owner = a_committed_user(connection, url, "owner@localhost", None).await;
     for workspace in workspaces {
         make_member(connection, workspace, owner.id).await;
@@ -184,7 +179,7 @@ async fn owner_in_workspaces(connection: &AnyConnection, url: &str, workspaces: 
     owner
 }
 
-async fn a_project(connection: &AnyConnection, url: &str, workspace: &CommittedRow, key: &str) -> CommittedRow {
+async fn a_project(connection: &Connection, url: &str, workspace: &CommittedRow, key: &str) -> CommittedRow {
     let project_id = uuid();
     let workspace_id = workspace.id;
     db::query!(
@@ -198,7 +193,7 @@ async fn a_project(connection: &AnyConnection, url: &str, workspace: &CommittedR
     CommittedRow::new(project_id, "projects", url)
 }
 
-async fn a_status(connection: &AnyConnection, project: &CommittedRow) -> Uuid {
+async fn a_status(connection: &Connection, project: &CommittedRow) -> Uuid {
     let status_id = uuid();
     let project_id = project.id;
     db::query!(
@@ -213,7 +208,7 @@ async fn a_status(connection: &AnyConnection, project: &CommittedRow) -> Uuid {
 }
 
 async fn an_issue(
-    connection: &AnyConnection,
+    connection: &Connection,
     url: &str,
     workspace: &CommittedRow,
     project: &CommittedRow,
@@ -234,7 +229,7 @@ async fn an_issue(
 }
 
 async fn an_invitation(
-    connection: &AnyConnection,
+    connection: &Connection,
     url: &str,
     workspace: &CommittedRow,
     invited_by: Uuid,
@@ -258,7 +253,7 @@ fn a_change(model: &'static str, id: Uuid, action: Action) -> Change {
     Change { model, id, action }
 }
 
-async fn record(connection: &AnyConnection, workspace_id: Uuid, changes: Vec<Change>) -> i64 {
+async fn record(connection: &Connection, workspace_id: Uuid, changes: Vec<Change>) -> i64 {
     connection
         .transaction(async |tx| record_change(tx, workspace_id, &changes).await)
         .await
@@ -938,7 +933,7 @@ async fn an_oversized_client_frame_closes_the_socket(app: Application) {
     assert_ne!(closed.map(|(code, _)| code), Some(u16::from(CloseCode::Normal)));
 }
 
-async fn clerk_member(connection: &AnyConnection, url: &str, workspace: &CommittedRow) -> CommittedRow {
+async fn clerk_member(connection: &Connection, url: &str, workspace: &CommittedRow) -> CommittedRow {
     let user = a_committed_user(connection, url, "ada@example.com", Some(SUBJECT)).await;
     make_member(connection, workspace, user.id).await;
 

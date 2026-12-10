@@ -5,12 +5,13 @@ use std::time::Duration;
 use laravel::config::database::Source;
 use laravel::container::singleton;
 use laravel::db;
-use laravel::db::sqlx::postgres::{PgConnectOptions, PgListener, PgPoolOptions};
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 use tokio::sync::broadcast::{self, Receiver, Sender};
+use tokio_postgres::tls::NoTlsStream;
+use tokio_postgres::{AsyncMessage, Client, Config, Connection, NoTls, Socket};
 
 use crate::actions::activity::ActivityView;
 use crate::actions::agent_memories::memory_view;
@@ -74,17 +75,37 @@ async fn hub() -> laravel::Result<Hub> {
     Ok(Hub(Arc::default()))
 }
 
-async fn listen(hub: Hub, mut listener: PgListener) {
+struct Listener {
+    _client: Client,
+    connection: Connection<Socket, NoTlsStream>,
+}
+
+async fn listen(hub: Hub, mut listener: Listener) {
     loop {
-        match listener.try_recv().await {
-            Ok(Some(notification)) => {
+        match std::future::poll_fn(|cx| listener.connection.poll_message(cx)).await {
+            Some(Ok(AsyncMessage::Notification(notification))) => {
                 if let Err(error) = hub.publish(notification.payload()).await {
                     tracing::error!(%error, "could not publish a sync notification");
                 }
             }
-            Ok(None) => hub.resync_everyone("reconnected"),
+            Some(Ok(_)) => {}
+            ended => {
+                if let Some(Err(error)) = ended {
+                    tracing::error!(%error, "the sync listener failed");
+                }
+                listener = reconnect().await;
+                hub.resync_everyone("reconnected");
+            }
+        }
+    }
+}
+
+async fn reconnect() -> Listener {
+    loop {
+        match connect().await {
+            Ok(listener) => return listener,
             Err(error) => {
-                tracing::error!(%error, "the sync listener failed");
+                tracing::error!(%error, "the sync listener could not reconnect");
                 tokio::time::sleep(LISTENER_RETRY).await;
             }
         }
@@ -96,9 +117,7 @@ impl Hub {
         self.0
             .listening
             .get_or_try_init(|| async {
-                let mut listener = PgListener::connect_with(&direct_pool().await?).await?;
-                listener.listen("sync").await?;
-                laravel::task::spawn(listen(self.clone(), listener));
+                laravel::task::spawn(listen(self.clone(), connect().await?));
 
                 Ok(())
             })
@@ -179,7 +198,7 @@ impl Drop for Subscription {
 }
 
 /// LISTEN needs a connection of its own, not one from the app's pool. Naming the current database keeps a test's database copy.
-async fn direct_pool() -> laravel::Result<laravel::db::sqlx::PgPool> {
+async fn connect() -> laravel::Result<Listener> {
     let Source::Url(url) = db::default_connection()?.configuration().source.clone() else {
         return Err(laravel::Error::msg("live sync needs a database URL"));
     };
@@ -187,9 +206,31 @@ async fn direct_pool() -> laravel::Result<laravel::db::sqlx::PgPool> {
         .scalar::<String>()
         .await?
         .ok_or_else(|| laravel::Error::msg("the database has no name"))?;
-    let options = url.parse::<PgConnectOptions>()?.database(&database);
+    let mut config = url.parse::<Config>()?;
+    config.dbname(&database);
 
-    Ok(PgPoolOptions::new().max_connections(1).connect_with(options).await?)
+    let (client, mut connection) = config.connect(NoTls).await?;
+    {
+        let mut listening = std::pin::pin!(client.batch_execute("LISTEN sync"));
+        loop {
+            tokio::select! {
+                result = &mut listening => {
+                    result?;
+                    break;
+                }
+                message = std::future::poll_fn(|cx| connection.poll_message(cx)) => {
+                    if !matches!(message, Some(Ok(_))) {
+                        return Err(laravel::Error::msg("the sync listener closed while subscribing"));
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(Listener {
+        _client: client,
+        connection,
+    })
 }
 
 async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Option<Value>> {

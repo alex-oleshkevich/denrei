@@ -257,8 +257,6 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     comment_routes(route);
                     route.post("/invitations/{token}/accept", invitations::accept);
                 });
-
-            route.fallback(async || laravel::abort(404));
         });
 
     // The link in the reset email; the framework needs the route in every mode.
@@ -266,6 +264,5 @@ pub fn routes(route: &mut Router, auth: &Auth) {
 
     route.get("/invite/{token}", invitations::page);
 
-    // A fallback only handles paths under its group's prefix, so the route above keeps unknown `/api` paths a 404.
-    route.fallback(spa::show).without_middleware::<PreventRequestForgery>();
+    route.fallback(spa::show);
 }
