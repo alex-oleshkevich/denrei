@@ -110,7 +110,15 @@ export const RunnerOffline = meta.story({
     },
 })
 
-export const UsageLimit = meta.story({
+export const RunnerOfflineApproval = meta.story({
+    args: { session: { ...sessionNamed("session-2"), runner: sessionNamed("session-3").runner } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("ci-box-3 is offline. Answer when it is back.")).toBeVisible()
+        await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
+    },
+})
+
+export const Errored = meta.story({
     args: { session: sessionNamed("session-4") },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText(/^Usage limit reached\. It resets at/)).toBeVisible()

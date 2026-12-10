@@ -41,22 +41,6 @@ export const FocusRing = meta.story({
     },
 })
 
-export const Question = meta.story({
-    args: {
-        label: "Waiting for your answer",
-        title: "Which period should the report cover?",
-        choices: [
-            { id: "week", label: "This week" },
-            { id: "seven_days", label: "Last 7 days" },
-        ],
-        other: { label: "Other answer…", onSelect: fn() },
-    },
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Other answer…" }))
-        await expect(args.other?.onSelect).toHaveBeenCalled()
-    },
-})
-
 export const WithNote = meta.story({
     args: { note: "The runner is offline. Stop the session or wait for it to come back." },
 })
@@ -64,7 +48,6 @@ export const WithNote = meta.story({
 export const Disabled = meta.story({
     args: {
         disabled: true,
-        other: { label: "Other answer…", onSelect: fn() },
         note: "The runner is offline. Stop the session or wait for it to come back.",
     },
     play: async ({ canvas, args, userEvent }) => {
@@ -85,4 +68,4 @@ export const AnswerByKey = meta.story({
     },
 })
 
-export const Dark = meta.story({ ...Question.input, globals: { theme: "dark" } })
+export const Dark = meta.story({ ...Approval.input, globals: { theme: "dark" } })

@@ -1,5 +1,4 @@
 import { type KeyboardEvent, memo, type ReactNode, type Ref } from "react"
-import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Kbd } from "../ui/kbd"
 
@@ -12,7 +11,6 @@ export type AnswerCardProps = {
     title: ReactNode
     choices: readonly AnswerChoice[]
     onChoose: (choiceId: string) => void
-    other?: { label: string; onSelect: () => void }
     note?: ReactNode
     disabled?: boolean
     ref?: Ref<HTMLElement>
@@ -23,7 +21,6 @@ export const AnswerCard = memo(function AnswerCard({
     title,
     choices,
     onChoose,
-    other,
     note,
     disabled,
     ref,
@@ -41,7 +38,7 @@ export const AnswerCard = memo(function AnswerCard({
             onKeyDown={onKeyDown}
             className="flex flex-col gap-2 rounded-card border border-line-secondary bg-panel p-card shadow-card"
         >
-            <span className="text-fg-tertiary text-meta">{label}</span>
+            <span className="text-fg-secondary text-meta">{label}</span>
             <p className="text-body text-fg-primary">{title}</p>
             <div className="flex flex-wrap items-center gap-1.5">
                 {choices.map((choice, index) => (
@@ -56,18 +53,8 @@ export const AnswerCard = memo(function AnswerCard({
                         {choice.label}
                     </Button>
                 ))}
-                {other && (
-                    <Button
-                        variant="ghost"
-                        disabled={disabled}
-                        onClick={other.onSelect}
-                        className={cn("text-fg-tertiary", focusRing)}
-                    >
-                        {other.label}
-                    </Button>
-                )}
             </div>
-            {note && <p className="text-fg-tertiary text-meta">{note}</p>}
+            {note && <p className="text-fg-secondary text-meta">{note}</p>}
         </section>
     )
 })

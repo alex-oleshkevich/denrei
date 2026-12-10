@@ -220,11 +220,7 @@ export const EntryView = memo(function EntryView({
                     title={entry.title}
                     choices={entry.options.map(({ option_id, name }) => ({ id: option_id, label: name }))}
                     onChoose={(optionId) => onAnswer(entry.entry_id, optionId)}
-                    note={
-                        runner.is_online
-                            ? undefined
-                            : `${runner.name} is offline. Stop the session or wait for it to come back.`
-                    }
+                    note={runner.is_online ? undefined : `${runner.name} is offline. Answer when it is back.`}
                     disabled={!runner.is_online}
                 />
             )

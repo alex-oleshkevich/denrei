@@ -53,7 +53,12 @@ export const Asking = meta.story({
     },
     play: async (context) => {
         await settled(context)
-        await expect(await context.canvas.findByText("Waiting for approval", undefined, WAIT)).toBeVisible()
+        const { canvas, userEvent } = context
+        await expect(await canvas.findByText("Waiting for approval", undefined, WAIT)).toBeVisible()
+        await expect(canvas.getByText("Run `just test` in the project folder?")).toBeVisible()
+        canvas.getByRole("button", { name: /Allow once/ }).focus()
+        await userEvent.keyboard("1")
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("approval:s2-e3", { option_id: "allow_once" }))
     },
 })
 

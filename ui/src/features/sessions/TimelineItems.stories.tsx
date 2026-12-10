@@ -114,47 +114,70 @@ export const Approval = meta.story({
     args: { entry: entryOf("s2-e3") },
     play: async ({ canvas, args, userEvent }) => {
         await expect(canvas.getByText("Waiting for approval")).toBeVisible()
+        await expect(canvas.getByText("Run `just test` in the project folder?")).toBeVisible()
         await userEvent.click(canvas.getByRole("button", { name: /Allow once/ }))
         await expect(args.onAnswer).toHaveBeenCalledWith("s2-e3", "allow_once")
     },
 })
 
-export const ApprovalRunnerOffline = meta.story({
+export const ApprovalOffline = meta.story({
     args: { entry: entryOf("s2-e3"), runner: offline },
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
+        await expect(canvas.getByText("ci-box-3 is offline. Answer when it is back.")).toBeVisible()
     },
 })
 
-export const ApprovalAnswered = meta.story({
+export const ApprovalAllowed = meta.story({
     args: { entry: entryOf("s1-e13") },
     play: async ({ canvas }) => {
         await expect(canvas.getByText(/Approved: Allow once · /)).toBeVisible()
     },
 })
 
-export const UsageLimit = meta.story({
+export const ApprovalRejected = meta.story({
+    args: {
+        entry: {
+            ...(entryOf("s2-e3") as Extract<SessionEntry, { kind: "approval" }>),
+            answer: { option_id: "reject_once", by: { user_id: "user-1", name: "Sample User" } },
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Rejected: Reject · Sample User")).toBeVisible()
+    },
+})
+
+export const ErrorTurnFailed = meta.story({
+    args: {
+        entry: { kind: "error", entry_id: "e-failed", reason: "turn_failed", resets_at: null, at: resetsAt },
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Claude Code could not finish the prompt. Send the prompt again.")).toBeVisible()
+    },
+})
+
+export const ErrorAgentCrashed = meta.story({
+    args: {
+        entry: { kind: "error", entry_id: "e-crashed", reason: "agent_crashed", resets_at: null, at: resetsAt },
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Claude Code stopped unexpectedly.")).toBeVisible()
+    },
+})
+
+export const ErrorUsageLimit = meta.story({
     args: { entry: usageLimit },
     play: async ({ canvas }) => {
         await expect(canvas.getByText(`Usage limit reached. It resets at ${resetTime(resetsAt)}.`)).toBeVisible()
     },
 })
 
-export const ContextFull = meta.story({
+export const ErrorContextFull = meta.story({
     args: { entry: entryOf("s5-e3") },
     play: async ({ canvas }) => {
         await expect(
             canvas.getByText("The context window is full. Send /compact or start a new session."),
         ).toBeVisible()
-    },
-})
-
-export const TurnFailed = meta.story({
-    args: {
-        entry: { kind: "error", entry_id: "e-failed", reason: "turn_failed", resets_at: null, at: resetsAt },
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Claude Code could not finish the prompt. Send the prompt again.")).toBeVisible()
     },
 })
 
