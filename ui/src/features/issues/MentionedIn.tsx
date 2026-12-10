@@ -12,7 +12,7 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
         `mentioned-in:${issueId}`,
     )
 
-    if (!mentions?.issues.length && !mentions?.pages.length) return null
+    if (!mentions || !(mentions.issues.length || mentions.pages.length || mentions.epics.length)) return null
     return (
         <section aria-label="Mentioned in" className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui">
             <h3 className="text-fg-tertiary">Mentioned in</h3>
@@ -33,6 +33,16 @@ export function MentionedIn({ workspace, projectId, issueId }: MentionedInProps)
                     className="min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                     <ReferenceChip label={page.title} />
+                </Link>
+            ))}
+            {mentions.epics.map((epic) => (
+                <Link
+                    key={epic.epic_id}
+                    to="/$workspace/projects/$key/epics/$epic_id"
+                    params={{ workspace, key: epic.home, epic_id: epic.epic_id }}
+                    className="min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                    <ReferenceChip label={epic.title} />
                 </Link>
             ))}
         </section>

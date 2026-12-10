@@ -29,7 +29,7 @@ const meta = preview.meta({
     ],
     beforeEach({ msw }) {
         queryClient.clear()
-        msw.use(http.get(MENTIONED_IN_URL, () => HttpResponse.json({ pages: [], issues: mentions })))
+        msw.use(http.get(MENTIONED_IN_URL, () => HttpResponse.json({ pages: [], issues: mentions, epics: [] })))
     },
 })
 
@@ -51,6 +51,7 @@ export const WithPages = meta.story({
                         { page_id: "11111111-1111-4111-8111-111111111111", title: "Roadmap", icon: null, home: "wiki" },
                     ],
                     issues: mentions,
+                    epics: [],
                 }),
             ),
         )
@@ -63,6 +64,26 @@ export const WithPages = meta.story({
     },
 })
 
+export const WithEpic = meta.story({
+    beforeEach({ msw }) {
+        msw.use(
+            http.get(MENTIONED_IN_URL, () =>
+                HttpResponse.json({
+                    pages: [],
+                    issues: [],
+                    epics: [{ epic_id: "22222222-2222-4222-8222-222222222222", title: "Launch", home: "MOB" }],
+                }),
+            ),
+        )
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("link", { name: "Launch" })).toHaveAttribute(
+            "href",
+            "/acme/projects/MOB/epics/22222222-2222-4222-8222-222222222222",
+        )
+    },
+})
+
 // GIVEN no issue mentions this one
 // THEN nothing renders
 export const Empty = meta.story({
@@ -70,7 +91,7 @@ export const Empty = meta.story({
         msw.use(
             http.get(MENTIONED_IN_URL, async () => {
                 await delay(LOAD_MS)
-                return HttpResponse.json({ pages: [], issues: [] })
+                return HttpResponse.json({ pages: [], issues: [], epics: [] })
             }),
         )
     },
@@ -87,6 +108,7 @@ export const LongTitles = meta.story({
             http.get(MENTIONED_IN_URL, () =>
                 HttpResponse.json({
                     pages: [],
+                    epics: [],
                     issues: mentions.map((mention) => ({
                         ...mention,
                         title: `${mention.title} and a very long continuation that keeps going past the edge of the column`,
