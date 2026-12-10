@@ -31,6 +31,7 @@ function RunnersRoute() {
         <SettingsPage>
             <SettingsTitle title="Runners" description="Coding agents running on your machines." />
             <RunnersSection
+                workspace={workspace}
                 runners={runners}
                 canManage={MANAGER_ROLES.includes(role)}
                 appUrl={location.origin}

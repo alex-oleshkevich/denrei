@@ -34,3 +34,17 @@ export function compactAgo(iso: string): string {
     if (days < COMPACT_DAYS_BEFORE_DATE) return `${days}d`
     return formatDate(iso)
 }
+
+const SECONDS_PER_MINUTE = 60
+const MS_PER_SECOND = 1000
+
+/** "45s", "1m 3s", "2h 5m". */
+export function duration(ms: number): string {
+    const totalSeconds = Math.max(0, Math.floor(ms / MS_PER_SECOND))
+    const hours = Math.floor(totalSeconds / (SECONDS_PER_MINUTE * MINUTES_PER_HOUR))
+    const minutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE) % MINUTES_PER_HOUR
+    const seconds = totalSeconds % SECONDS_PER_MINUTE
+    if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
+    if (minutes > 0) return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`
+    return `${seconds}s`
+}

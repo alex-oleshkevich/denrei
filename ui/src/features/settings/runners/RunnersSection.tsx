@@ -4,6 +4,7 @@ import { CopyButton } from "@denrei/kit/components/app/copy-button"
 import { SettingsBox } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { Link } from "@tanstack/react-router"
 import { ListFilter, Server } from "lucide-react"
 import { useMemo, useState } from "react"
 import { LabelFilter } from "./LabelFilter"
@@ -15,6 +16,7 @@ const SKELETON_ROW_IDS = ["first", "second", "third"]
 const labelTexts = ({ labels }: RunnerData) => Object.entries(labels).map(([key, value]) => `${key}=${value}`)
 
 export type RunnersSectionProps = {
+    workspace: string
     runners: readonly RunnerData[]
     canManage: boolean
     appUrl: string
@@ -25,6 +27,7 @@ export type RunnersSectionProps = {
 }
 
 export function RunnersSection({
+    workspace,
     runners,
     canManage,
     appUrl,
@@ -79,10 +82,21 @@ export function RunnersSection({
                 <EmptyState
                     icon={<Server />}
                     title="No runners yet"
-                    description="Create an API key in Settings, then start a runner on your machine."
+                    description={
+                        <>
+                            <Link
+                                to="/$workspace/settings/api-keys"
+                                params={{ workspace }}
+                                className="text-fg-secondary underline underline-offset-2 hover:text-fg-primary"
+                            >
+                                Create an API key
+                            </Link>{" "}
+                            in Settings, then start a runner on your machine.
+                        </>
+                    }
                     action={
                         <div className="flex w-full max-w-xl items-start gap-1.5 rounded-lg bg-band p-3 text-left">
-                            <code className="min-w-0 flex-1 break-all font-mono text-fg-secondary text-meta">
+                            <code className="min-w-0 flex-1 wrap-anywhere font-mono text-fg-secondary text-meta">
                                 {command}
                             </code>
                             <CopyButton text={command} what="command" label="Copy command" />

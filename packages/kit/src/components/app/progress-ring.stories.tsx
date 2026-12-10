@@ -32,4 +32,18 @@ export const NoItems = meta.story({
     },
 })
 
+export const Warning = meta.story({
+    args: { value: 86, max: 100, label: "Context 86%", tone: "warning" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("img", { name: "Context 86%" })).toBeVisible()
+    },
+})
+
+export const Danger = meta.story({
+    args: { value: 100, max: 100, label: "Context full", tone: "danger" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("img", { name: "Context full" })).toBeVisible()
+    },
+})
+
 export const Dark = meta.story({ ...Partial.input, globals: { theme: "dark" } })

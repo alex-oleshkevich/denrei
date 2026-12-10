@@ -81,6 +81,6 @@ Status colors depend only on the status **category**; projects can recolor indiv
 | canceled / duplicate | filled circle + × | text-quaternary |
 
 - Priority uses bar icons (urgent = filled square with `!`, orange-red). Only *urgent* gets color.
-- Agent session state: active = accent pulse, awaiting input = orange, error = red, complete = green check, stale = tertiary.
+- Session status: running = accent pulse, asking = yellow, error = red, idle = secondary, closed = quaternary; an offline runner = orange marker.
 - Labels use the project/workspace color as a **6 px dot**, never a filled pill. That keeps lists calm.
 - Red/green appear only for errors and success states, never as decoration.

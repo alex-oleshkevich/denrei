@@ -1,6 +1,7 @@
+import { Toaster } from "@denrei/kit/components/ui/toast"
 import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
 import { useState } from "react"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import {
     type InvitationData,
@@ -89,9 +90,11 @@ const meta = preview.meta({
     },
     decorators: [
         (Story) => (
-            <div className="max-w-4xl">
-                <Story />
-            </div>
+            <Toaster>
+                <div className="max-w-4xl">
+                    <Story />
+                </div>
+            </Toaster>
         ),
     ],
 })
@@ -169,6 +172,16 @@ export const InviteOpen = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Invite members" }))
         await screen.findByRole("dialog", { name: "Invite members" })
+    },
+})
+
+export const InviteAgain = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Invite members" }))
+        const dialog = await screen.findByRole("dialog", { name: "Invite members" })
+        await userEvent.type(within(dialog).getByLabelText("Email addresses"), "omar@acme.dev")
+        await userEvent.click(within(dialog).getByRole("button", { name: "Send invites" }))
+        await expect(await screen.findByText("Invite sent again to omar@acme.dev")).toBeVisible()
     },
 })
 

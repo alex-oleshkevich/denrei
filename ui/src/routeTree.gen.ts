@@ -25,6 +25,7 @@ import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
 import { Route as WorkspaceIssueKeyRouteImport } from './routes/$workspace/issue.$key'
 import { Route as WorkspacePagesPage_refRouteImport } from './routes/$workspace/pages.$page_ref'
+import { Route as WorkspaceSessionsSession_idRouteImport } from './routes/$workspace/sessions.$session_id'
 import { Route as WorkspaceSettingsIndexRouteImport } from './routes/$workspace/settings/index'
 import { Route as WorkspaceSettingsAgentsRouteImport } from './routes/$workspace/settings/agents'
 import { Route as WorkspaceSettingsApiKeysRouteImport } from './routes/$workspace/settings/api-keys'
@@ -122,6 +123,12 @@ const WorkspacePagesPage_refRoute = WorkspacePagesPage_refRouteImport.update({
   path: '/pages/$page_ref',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
+const WorkspaceSessionsSession_idRoute =
+  WorkspaceSessionsSession_idRouteImport.update({
+    id: '/sessions/$session_id',
+    path: '/sessions/$session_id',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
 const WorkspaceSettingsIndexRoute = WorkspaceSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -232,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
+  '/$workspace/sessions/$session_id': typeof WorkspaceSessionsSession_idRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
@@ -264,6 +272,7 @@ export interface FileRoutesByTo {
   '/$workspace': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
+  '/$workspace/sessions/$session_id': typeof WorkspaceSessionsSession_idRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
@@ -299,6 +308,7 @@ export interface FileRoutesById {
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
+  '/$workspace/sessions/$session_id': typeof WorkspaceSessionsSession_idRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
@@ -335,6 +345,7 @@ export interface FileRouteTypes {
     | '/$workspace/'
     | '/$workspace/issue/$key'
     | '/$workspace/pages/$page_ref'
+    | '/$workspace/sessions/$session_id'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
@@ -367,6 +378,7 @@ export interface FileRouteTypes {
     | '/$workspace'
     | '/$workspace/issue/$key'
     | '/$workspace/pages/$page_ref'
+    | '/$workspace/sessions/$session_id'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
@@ -401,6 +413,7 @@ export interface FileRouteTypes {
     | '/$workspace/'
     | '/$workspace/issue/$key'
     | '/$workspace/pages/$page_ref'
+    | '/$workspace/sessions/$session_id'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
@@ -544,6 +557,13 @@ declare module '@tanstack/react-router' {
       path: '/pages/$page_ref'
       fullPath: '/$workspace/pages/$page_ref'
       preLoaderRoute: typeof WorkspacePagesPage_refRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/sessions/$session_id': {
+      id: '/$workspace/sessions/$session_id'
+      path: '/sessions/$session_id'
+      fullPath: '/$workspace/sessions/$session_id'
+      preLoaderRoute: typeof WorkspaceSessionsSession_idRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
     '/$workspace/settings/': {
@@ -704,6 +724,7 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceIndexRoute: typeof WorkspaceIndexRoute
   WorkspaceIssueKeyRoute: typeof WorkspaceIssueKeyRoute
   WorkspacePagesPage_refRoute: typeof WorkspacePagesPage_refRoute
+  WorkspaceSessionsSession_idRoute: typeof WorkspaceSessionsSession_idRoute
   WorkspaceWikiIndexRoute: typeof WorkspaceWikiIndexRoute
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
   WorkspaceProjectsKeyEpicsEpic_idRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRoute
@@ -718,6 +739,7 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceIndexRoute: WorkspaceIndexRoute,
   WorkspaceIssueKeyRoute: WorkspaceIssueKeyRoute,
   WorkspacePagesPage_refRoute: WorkspacePagesPage_refRoute,
+  WorkspaceSessionsSession_idRoute: WorkspaceSessionsSession_idRoute,
   WorkspaceWikiIndexRoute: WorkspaceWikiIndexRoute,
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,
   WorkspaceProjectsKeyEpicsEpic_idRoute: WorkspaceProjectsKeyEpicsEpic_idRoute,

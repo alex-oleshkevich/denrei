@@ -47,3 +47,17 @@ export const AllCompleted = meta.story({
         await expect(canvas.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "8 of 8 issues completed")
     },
 })
+
+export const Warning = meta.story({
+    args: { value: 172, max: 200, valueText: "172k of 200k tokens", tone: "warning" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "172k of 200k tokens")
+    },
+})
+
+export const Danger = meta.story({
+    args: { value: 200, max: 200, valueText: "200k of 200k tokens", tone: "danger" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "200k of 200k tokens")
+    },
+})

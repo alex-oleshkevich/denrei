@@ -6,6 +6,8 @@ import { ConfirmDialog } from "./confirm-dialog"
 
 const onConfirm = fn()
 
+const LONG_NAME = "k".repeat(300)
+
 const disableMemberArgs = {
     title: "Disable Avery Chen?",
     description:
@@ -45,6 +47,24 @@ export const LongContent = meta.story({
         title: "Disable Alexandria Montgomery-Featherstonehaugh-Wellington of the Platform Reliability Team?",
         description:
             "Alexandria loses access to every project in this workspace, including the 214 issues assigned to her. Her open issues stay assigned until someone reassigns them, and her name shows '(deleted)' everywhere it appears.",
+    },
+})
+
+export const LongName = meta.story({
+    args: {
+        open: true,
+        children: undefined,
+        title: `Revoke ${LONG_NAME}?`,
+        description: `${LONG_NAME} stops working at once. This can't be undone.`,
+        confirmLabel: "Revoke",
+    },
+    play: async () => {
+        const dialog = await within(document.body).findByRole("alertdialog")
+        for (const name of ["Cancel", "Revoke"]) {
+            const { left, right } = within(dialog).getByRole("button", { name }).getBoundingClientRect()
+            await expect(left).toBeGreaterThanOrEqual(0)
+            await expect(right).toBeLessThanOrEqual(window.innerWidth)
+        }
     },
 })
 

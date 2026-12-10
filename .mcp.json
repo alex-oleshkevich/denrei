@@ -20,7 +20,7 @@
     },
     "denrei": {
       "type": "http",
-      "url": "https://dev.denrei.dev/mcp"
+      "url": "https://denrei.dev/mcp"
     }
   }
 }

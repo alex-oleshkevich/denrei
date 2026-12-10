@@ -256,6 +256,31 @@ async fn a_page_is_attached_to_and_detached_from_an_epic(app: Application) {
     app.assert_database_count("pages", 1).await;
 }
 
+// GIVEN an epic of project DEN and a page of project PAY
+// WHEN a write key calls epic_page_add with the PAY page
+// THEN the page is attached: an epic links pages of any home in its workspace
+#[laravel::test]
+async fn an_epic_links_a_page_of_another_project(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    a_project(&app, "acme", &owner, "PAY").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let (epic_id, _) = an_epic_and_a_page(&app, &token).await;
+    let page = tool(&app, &token, "page_create", json!({ "home": "PAY", "title": "Ledger" })).await;
+    let page_id = page["structuredContent"]["page"]["page_id"].as_str().expect("an id");
+
+    let reply = tool(
+        &app,
+        &token,
+        "epic_page_add",
+        json!({ "epic_id": epic_id, "page": page_id }),
+    )
+    .await;
+
+    assert_eq!(titles(&reply), ["Ledger"]);
+}
+
 // GIVEN an epic in acme with a page, and a write key of workspace other
 // WHEN the acme key attaches an unknown epic and an unknown page, and the other key attaches acme's page and detaches from acme's epic
 // THEN every call is "Not found." and nothing is attached

@@ -1,7 +1,7 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
-import { SplitView } from "@denrei/kit/components/app/responsive"
+import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -137,12 +137,14 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                             align="end"
                             onChange={(issue_id, next) => updateIssue(issue_id, { epic_id: next }).catch(reportFailure)}
                         >
-                            <Button variant="outline">
-                                <ListPlus /> <span className="@max-sm/panel:sr-only">Add issues</span>
+                            <Button variant="ghost">
+                                <ListPlus />
+                                <CollapsibleLabel>Add issues</CollapsibleLabel>
                             </Button>
                         </AddIssuesPicker>
-                        <Button onClick={newIssue}>
-                            <Plus /> <span className="@max-sm/panel:sr-only">New issue</span>
+                        <Button variant="ghost" onClick={newIssue}>
+                            <Plus />
+                            <CollapsibleLabel>New issue</CollapsibleLabel>
                         </Button>
                         <RowMenu
                             label="Epic actions"

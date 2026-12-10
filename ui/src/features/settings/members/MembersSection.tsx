@@ -3,6 +3,7 @@ import type { AvatarHue, PersonData } from "@denrei/kit/components/app/people"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { toast } from "@denrei/kit/components/ui/toast"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { ListFilter, Plus, Users } from "lucide-react"
 import { memo, useCallback, useDeferredValue, useMemo, useState } from "react"
@@ -85,6 +86,16 @@ export function MembersSection({
     const [inviteOpen, setInviteOpen] = useState(false)
     usePageCommandContext({ members: canManage ? { invite: () => setInviteOpen(true) } : undefined })
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
+
+    const sendInvites = useCallback<InviteDialogProps["onInvite"]>(
+        async (emails, role) => {
+            const pending = new Set(invitations.map((invitation) => invitation.email.toLowerCase()))
+            await onInvite(emails, role)
+            for (const email of emails.filter((email) => pending.has(email.toLowerCase())))
+                toast.add({ title: `Invite sent again to ${email}` })
+        },
+        [invitations, onInvite],
+    )
 
     const isEmpty = invitations.length === 0 && members.every((member) => member.kind === "agent")
 
@@ -196,7 +207,7 @@ export function MembersSection({
                 <InviteDialog
                     open={inviteOpen}
                     onOpenChange={setInviteOpen}
-                    onInvite={onInvite}
+                    onInvite={sendInvites}
                     onCreateLink={onCreateLink}
                 />
             )}

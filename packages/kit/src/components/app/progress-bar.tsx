@@ -1,8 +1,23 @@
 import { cn } from "../../lib/utils"
 
-export type ProgressBarProps = { value: number; max: number; label: string; valueText: string; className?: string }
+export type ProgressTone = "normal" | "warning" | "danger"
 
-export function ProgressBar({ value, max, label, valueText, className }: ProgressBarProps) {
+const fillClass: Record<ProgressTone, string> = {
+    normal: "bg-status-completed",
+    warning: "bg-hue-orange-solid",
+    danger: "bg-error",
+}
+
+export type ProgressBarProps = {
+    value: number
+    max: number
+    label: string
+    valueText: string
+    tone?: ProgressTone
+    className?: string
+}
+
+export function ProgressBar({ value, max, label, valueText, tone = "normal", className }: ProgressBarProps) {
     const fraction = max > 0 ? Math.min(value / max, 1) : 0
     return (
         <div
@@ -14,7 +29,7 @@ export function ProgressBar({ value, max, label, valueText, className }: Progres
             aria-valuetext={valueText}
             className={cn("h-1.5 w-full overflow-hidden rounded-full bg-band", className)}
         >
-            <div className="h-full bg-status-completed" style={{ width: `${fraction * 100}%` }} />
+            <div className={cn("h-full", fillClass[tone])} style={{ width: `${fraction * 100}%` }} />
         </div>
     )
 }

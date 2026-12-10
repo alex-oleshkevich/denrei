@@ -98,6 +98,13 @@ export const PropertyChip = meta.story({
     },
 })
 
+export const DisabledChip = meta.story({
+    render: () => <Chip icon={<Rocket />} label="Release" disabled />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Release" })).toBeDisabled()
+    },
+})
+
 export const LabelPerHue = meta.story({
     render: () => (
         <div className="flex flex-wrap gap-1">

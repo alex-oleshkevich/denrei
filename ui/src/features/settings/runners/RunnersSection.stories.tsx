@@ -11,7 +11,14 @@ const meta = preview.meta({
     title: "Blocks/Runners/Runners",
     component: RunnersSection,
     parameters: { layout: "padded" },
-    args: { runners: sampleRunners, canManage: true, appUrl: "https://denrei.dev", onRetry, onDelete },
+    args: {
+        workspace: "acme",
+        runners: sampleRunners,
+        canManage: true,
+        appUrl: "https://denrei.dev",
+        onRetry,
+        onDelete,
+    },
     decorators: [
         (Story) => (
             <div className="max-w-2xl">
@@ -52,7 +59,10 @@ export const Empty = meta.story({
     args: { runners: [] },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("No runners yet")).toBeVisible()
-        await expect(canvas.getByText(/Create an API key/)).toBeVisible()
+        await expect(canvas.getByRole("link", { name: "Create an API key" })).toHaveAttribute(
+            "href",
+            "/acme/settings/api-keys",
+        )
         await expect(canvas.getByText(/--agent Builder/)).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Copy command" })).toBeVisible()
     },

@@ -99,7 +99,9 @@ export const DialogShell = memo(function DialogShell({
                 className="flex min-h-0 flex-col gap-4 overflow-y-auto p-5 pt-2 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
             >
                 {description && (
-                    <DialogDescription className="text-fg-tertiary text-ui">{description}</DialogDescription>
+                    <DialogDescription className="wrap-anywhere text-fg-tertiary text-ui">
+                        {description}
+                    </DialogDescription>
                 )}
                 {children}
             </div>

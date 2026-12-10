@@ -29,8 +29,14 @@ only. A new term goes here before a schema or code uses it.
   workspace. A workspace always has at least one owner.
 
 **Project**
-: A classic project inside a workspace. It owns its statuses, labels, issue key prefix (`DEN`),
-  releases and pages. Linear's "team" maps to a project.
+: One product inside a workspace, never one part of a product. It owns its statuses, labels,
+  issue key prefix (`DEN`), epics, apps, releases and pages. Every issue is in exactly one project.
+  Linear's "team" maps to a project.
+
+**App**
+: One part of a product, such as `server`, `ios` or `cli`, inside one project. An issue affects
+  any number of apps. An app need not report builds.
+  _Avoid_: component, module
 
 **Epic**
 : A set of issues toward one goal, inside a project. An issue is in at most one epic.
@@ -164,3 +170,44 @@ only. A new term goes here before a schema or code uses it.
   with its source. Agents record and replace them through MCP; people read and delete them. A
   newer memory can replace one; the replaced one stays in the history. Pinned memories and
   decisions go into agent prompts. _Avoid_: fact, note
+
+**Context window**
+: How much of an agent's working memory a session has used, as tokens used of the model's
+  maximum.
+
+**Session**
+: A chat between the workspace's members and one agent, run on one of the agent's runners. It
+  works in its project's folder, or in a temporary folder when it has no project. Its agent and
+  runner are fixed; its model and effort can change. Every member can read it, prompt, answer and
+  stop it. It closes after the workspace's inactivity limit (3 days by default); a closed
+  session is read-only.
+  _Avoid_: run, job, thread, conversation
+
+**Session status**
+: Where a session stands: `idle` (no prompt in flight), `running` (a prompt in flight), `asking`
+  (an approval is open), `error` (the last prompt failed) or `closed`. A runner that is offline
+  is shown beside the status, not as one.
+  _Avoid_: state
+
+**Session entry**
+: One item of a session's chat: a prompt, a reply, a thought, a tool call, an approval, an error,
+  a model or effort change, or a stop.
+
+**Session step**
+: One item of the list that the agent keeps of its own work in a session, with its state:
+  pending, in progress or done. The agent writes the list; members read it under "Steps" in the
+  session sidebar. It is not an issue's Todo.
+  _Avoid_: todo, plan
+
+**Tool call**
+: One action the agent took in a session, such as reading a file, editing, searching or running a
+  command, with its output. Denrei keeps up to 1 MiB of output per tool call.
+
+**Approval**
+: A question the agent asks before it runs a tool, with the choices it offers. Any member answers
+  it in the session.
+  _Avoid_: permission request
+
+**Quota**
+: A usage limit of the agent account a runner signs in with, over a time window such as 5 hours
+  or a week. It resets at a set time. It belongs to the runner's account, not to a session.

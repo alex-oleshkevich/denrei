@@ -1,0 +1,210 @@
+import { useState } from "react"
+import { expect, fn } from "storybook/test"
+import { sampleSessionDetails } from "@/test/session-samples"
+import preview from "../../../.storybook/preview"
+import type { RunnerRef, SessionEntry } from "./sessions-data"
+import { EntryView, type EntryViewProps, WorkingRow } from "./timeline-items"
+import { resetTime } from "./usage-format"
+
+const entryOf = (entryId: string): SessionEntry => {
+    for (const session of sampleSessionDetails) {
+        const entry = session.entries.find((candidate) => candidate.entry_id === entryId)
+        if (entry) return entry
+    }
+    throw new Error(`No sample entry ${entryId}`)
+}
+
+const online: RunnerRef = { runner_id: "runner-1", name: "laptop", is_online: true }
+const offline: RunnerRef = { runner_id: "runner-3", name: "ci-box-3", is_online: false }
+const usageLimit = entryOf("s4-e3")
+const resetsAt = usageLimit.kind === "error" ? (usageLimit.resets_at as string) : ""
+
+function StatefulRow(args: EntryViewProps) {
+    const [open, setOpen] = useState(args.open)
+    return (
+        <EntryView
+            {...args}
+            open={open}
+            onOpenChange={(entryId, next) => {
+                args.onOpenChange(entryId, next)
+                setOpen(next)
+            }}
+        />
+    )
+}
+
+const meta = preview.meta({
+    title: "Blocks/Sessions/TimelineItems",
+    component: EntryView,
+    tags: ["autodocs"],
+    args: {
+        entry: entryOf("s1-e1"),
+        agentName: "Claude Code",
+        runner: online,
+        open: false,
+        onOpenChange: fn(),
+        onAnswer: fn(),
+    },
+    render: (args) => <StatefulRow {...args} />,
+    decorators: [
+        (Story) => (
+            <div className="@container max-w-xl p-4">
+                <Story />
+            </div>
+        ),
+    ],
+})
+
+export const Prompt = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText(/Login button does nothing on Safari 15/)).toBeVisible()
+        await expect(canvas.getByText("Sample User")).toBeVisible()
+    },
+})
+
+export const PromptWithImage = meta.story({
+    args: { entry: entryOf("s1-e19") },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("safari-15.png")).toBeVisible()
+    },
+})
+
+export const PromptQueued = meta.story({
+    args: { entry: entryOf("s3-e3"), runner: offline },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Not sent yet. ci-box-3 is offline.")).toBeVisible()
+    },
+})
+
+export const Reply = meta.story({ args: { entry: entryOf("s1-e6") } })
+
+export const Thought = meta.story({
+    args: { entry: entryOf("s1-e2") },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByText("Thought for 5s"))
+        await expect(await canvas.findByText(/I will read the form first/)).toBeVisible()
+    },
+})
+
+export const ToolRead = meta.story({
+    args: { entry: entryOf("s1-e3") },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByText("Read src/auth/LoginForm.tsx"))
+        await expect(await canvas.findByText(/export function LoginForm/)).toBeVisible()
+    },
+})
+
+export const ToolFailed = meta.story({ args: { entry: entryOf("s1-e8"), open: true } })
+
+export const ToolTruncated = meta.story({
+    args: { entry: entryOf("s1-e14"), open: true },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Output cut at 1 MiB.")).toBeVisible()
+    },
+})
+
+export const ToolRunning = meta.story({
+    args: { entry: entryOf("s1-e30") },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Run pnpm vitest run src/auth")).toBeVisible()
+    },
+})
+
+export const OptionsChange = meta.story({
+    args: { entry: entryOf("s1-e18") },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText(/opus-4.5 high → sonnet-4.5 medium · /)).toBeVisible()
+    },
+})
+
+export const Approval = meta.story({
+    args: { entry: entryOf("s2-e3") },
+    play: async ({ canvas, args, userEvent }) => {
+        await expect(canvas.getByText("Waiting for approval")).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: /Allow once/ }))
+        await expect(args.onAnswer).toHaveBeenCalledWith("s2-e3", "allow_once")
+    },
+})
+
+export const ApprovalRunnerOffline = meta.story({
+    args: { entry: entryOf("s2-e3"), runner: offline },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
+    },
+})
+
+export const ApprovalAnswered = meta.story({
+    args: { entry: entryOf("s1-e13") },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText(/Approved: Allow once · /)).toBeVisible()
+    },
+})
+
+export const UsageLimit = meta.story({
+    args: { entry: usageLimit },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText(`Usage limit reached. It resets at ${resetTime(resetsAt)}.`)).toBeVisible()
+    },
+})
+
+export const ContextFull = meta.story({
+    args: { entry: entryOf("s5-e3") },
+    play: async ({ canvas }) => {
+        await expect(
+            canvas.getByText("The context window is full. Send /compact or start a new session."),
+        ).toBeVisible()
+    },
+})
+
+export const TurnFailed = meta.story({
+    args: {
+        entry: { kind: "error", entry_id: "e-failed", reason: "turn_failed", resets_at: null, at: resetsAt },
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Claude Code could not finish the prompt.")).toBeVisible()
+    },
+})
+
+export const Stop = meta.story({
+    args: {
+        entry: {
+            kind: "stop",
+            entry_id: "e-stop",
+            by: { user_id: "user-1", name: "Sample User" },
+            at: resetsAt,
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Sample User stopped the session")).toBeVisible()
+    },
+})
+
+export const WorkingElapsed = meta.story({
+    render: () => (
+        <WorkingRow
+            agentName="Claude Code"
+            startedAt={new Date(Date.now() - 72_000).toISOString()}
+            hasActivity
+            now={Date.now()}
+        />
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Working for 1m 12s")).toBeVisible()
+    },
+})
+
+export const NoAnswerYet = meta.story({
+    render: () => (
+        <WorkingRow
+            agentName="Claude Code"
+            startedAt={new Date(Date.now() - 20_000).toISOString()}
+            hasActivity={false}
+            now={Date.now()}
+        />
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("No answer from Claude Code yet")).toBeVisible()
+    },
+})
+
+export const Dark = meta.story({ args: { entry: entryOf("s2-e3") }, globals: { theme: "dark" } })

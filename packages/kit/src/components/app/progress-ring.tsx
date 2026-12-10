@@ -4,9 +4,23 @@ import { cn } from "../../lib/utils"
 const RING_RADIUS = 5
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
-export type ProgressRingProps = { value: number; max: number; label: string; className?: string }
+const toneStroke = { warning: "stroke-hue-orange-solid", danger: "stroke-error" }
 
-export const ProgressRing = memo(function ProgressRing({ value, max, label, className }: ProgressRingProps) {
+export type ProgressRingProps = {
+    value: number
+    max: number
+    label: string
+    tone?: "normal" | "warning" | "danger"
+    className?: string
+}
+
+export const ProgressRing = memo(function ProgressRing({
+    value,
+    max,
+    label,
+    tone = "normal",
+    className,
+}: ProgressRingProps) {
     const fraction = max > 0 ? Math.min(Math.max(value / max, 0), 1) : 0
     return (
         <svg viewBox="0 0 14 14" role="img" aria-label={label} className={cn("size-3 shrink-0 -rotate-90", className)}>
@@ -20,7 +34,13 @@ export const ProgressRing = memo(function ProgressRing({ value, max, label, clas
                     strokeWidth="2"
                     strokeDasharray={`${RING_CIRCUMFERENCE * fraction} ${RING_CIRCUMFERENCE}`}
                     strokeLinecap="round"
-                    className={fraction === 1 ? "stroke-status-completed" : "stroke-brand"}
+                    className={
+                        tone === "normal"
+                            ? fraction === 1
+                                ? "stroke-status-completed"
+                                : "stroke-brand"
+                            : toneStroke[tone]
+                    }
                 />
             )}
         </svg>

@@ -43,7 +43,7 @@ export function ConfirmDialog({
         <AlertDialog open={open} onOpenChange={setOpen}>
             {children && <AlertDialogTrigger render={children} />}
             <AlertDialogContent className="bg-popover p-5 text-fg-primary shadow-medium ring-line-primary">
-                <AlertDialogHeader>
+                <AlertDialogHeader className="wrap-anywhere">
                     <AlertDialogTitle className="text-fg-primary text-heading">{title}</AlertDialogTitle>
                     <AlertDialogDescription className="text-fg-tertiary text-ui">{description}</AlertDialogDescription>
                 </AlertDialogHeader>

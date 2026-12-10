@@ -54,7 +54,7 @@ export const Chip = memo(function Chip({ icon, label, className, ...props }: Chi
         <button
             type="button"
             className={cn(
-                "flex h-control max-w-[220px] items-center gap-1.5 rounded-lg border border-line-secondary bg-panel px-2 text-fg-secondary text-ui hover:bg-band hover:text-fg-primary aria-expanded:bg-band [&_svg]:size-3.5 [&_svg]:shrink-0",
+                "flex h-control max-w-[220px] items-center gap-1.5 rounded-lg border border-line-secondary bg-panel px-2 text-fg-secondary text-ui hover:bg-band hover:text-fg-primary aria-expanded:bg-band disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0",
                 className,
             )}
             {...props}

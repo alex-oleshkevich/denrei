@@ -70,6 +70,7 @@
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent (dn-1ib)
 - ✅ Connection project limits: a key, OAuth or device login can be limited to chosen projects, set on the consent screens and the New API key dialog and edited in Settings (plan `docs/plans/connection-projects.md`)
 - ✅ Agent memories: project decisions agents record through MCP tools; people read, filter and delete them on a settings page (dn-1ib)
+- 🚧 Sessions: a Sessions list, a composer that starts a session, and a session page with the chat and a sidebar for status, context, quotas, usage and the agent's steps; Storybook mockup first, backend after approval (plan docs/plans/session-mockups.md, dn-381)
 
 ## Navigation and commands
 
@@ -91,6 +92,9 @@
 - ✅ Light and dark themes from one token set (dn-ylo)
 - ✅ SMTP mail, local MailHog (dn-ylo)
 - ✅ Dev deploy to dev.denrei.dev
+- ✅ Prod deploy to denrei.dev, DNS in Terraform
+- ✅ Public site at denrei.dev with the landing page, privacy policy and terms
+- ✅ Google sign-in published and brand-verified
 - ✅ Daily scheduler (purge of deleted issues) (on `issues/01-core`, dn-h4b)
 - 📋 Theme tokens on first paint (dn-ylo.15)
 - 📋 Content-Security-Policy for SPA and API (dn-ylo.27)
