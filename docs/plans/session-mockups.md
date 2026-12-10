@@ -1,7 +1,7 @@
 # Sessions: list, new session, session chat with sidebar (epic dn-381, task dn-381.4)
 
-Status: approved for Phase A on 2026-12-09. The user made the decisions D1-D19 on that day
-(see Decisions). This plan does not open them again.
+Status: approved for Phase A on 2026-12-09. The user made the decisions D1-D19 on that day and
+D20-D21 on 2026-12-10 (see Decisions). This plan does not open them again.
 
 A session is a chat between the members of a workspace and one agent, such as Claude Code or
 Codex. The agent works on a runner: a machine where `denrei-runner` runs and starts the agent.
@@ -40,9 +40,11 @@ Sweep commit: `301ba88`. The working tree also has the uncommitted session mocku
     the project, agent, model, effort and runner;
   - the **session page**: a chat and a composer. The chat shows prompts from any member with
     their names, agent replies, thoughts, one view for each ACP tool kind, approvals and errors.
-    The composer has model and effort chips, slash commands, dictation and image attachments;
+    The composer has model and effort chips, slash commands, dictation and file attachments
+    (images and text files, D20);
   - the **sidebar**, which reuses the Pages sidebar (`SplitView`). It shows the status, linked
     issue, agent, model, effort, context window, quotas, this session's usage and cost, and Steps.
+    A member can hide it and show it again at every width (D21).
   - Five statuses: Idle, Running, Asking (yellow), Error and Closed.
 - **Architecture:** library first. The kit (`packages/kit`, our reusable component library)
   gets four shadcn base-nova AI pieces: `message`, `bubble`, `attachment` and `code-block`. It
@@ -98,6 +100,7 @@ are.
 | Plan (Steps) | ACP `plan` | `SessionUpdate::Plan` (`thread.rs:2709`) | sidebar Steps, read-only |
 | Slash commands | `available_commands_update` (`acp-agent.js:3775`, `:7541`) | `AvailableCommandsUpdate` (`thread.rs:2830`) | "/" menu in a session's composer |
 | Images in prompts | `promptCapabilities.image: true` (`acp-agent.js:607-610`) | `.image(true)` (`codex_agent.rs:453`) | image attachments |
+| Text files in prompts | `promptCapabilities.embeddedContext: true` (`acp-agent.js:609`, read 2026-12-10) | not checked (Assumption 7) | text file attachments, sent as ACP `resource` blocks (Phase B) |
 | Audio in prompts | not advertised | not advertised | dictation in the browser, text only |
 | Tool kinds | read, edit, search, execute, fetch, think, switch_mode, other | Read, Edit, Search, Execute, Fetch, Think, Other (`thread.rs:1404-3624`) | one view per kind; delete, move, switch_mode → Other |
 | Command output | without the `terminal_output` meta flag, a text content block (`tool-calls/renderer.js:266-300`) | without the flag, collected as content (`thread.rs:2050`) | the Execute view shows text content as a terminal block; no `_meta` needed |
@@ -124,13 +127,14 @@ text); a cost split by source (the agent is fixed, so the cost of a session come
 | Modify | `packages/kit/src/components/app/composer.tsx` + `composer.stories.tsx` | rework (New) |
 | Create | `packages/kit/src/lib/use-dictation.ts` | Web Speech API hook |
 | Modify | `packages/kit/src/components/app/answer-card.tsx` + `answer-card.stories.tsx` | remove `other` (questions struck) |
-| Modify | `packages/kit/src/components/app/responsive.tsx` + `responsive.stories.tsx` | `SplitView` `fillHeight` |
+| Modify | `packages/kit/src/components/app/responsive.tsx` + `responsive.stories.tsx` | `SplitView` `fillHeight`; the hide and show button of D21 comes from a separate kit task, not from this plan |
 | Modify | `ui/src/test/screen-story.tsx` | add `ScreenAt` (New), which mounts a page without an app route |
 | Delete | `ui/src/routes/$workspace/sessions.$session_id.tsx` | no route in Phase A (D17); DEN-18 adds it back |
 | Modify | `ui/src/routeTree.gen.ts` | the router plugin removes the session lines when the orchestrator runs `just ui-dev` |
 | Modify | `ui/src/docs/{Primitives,Components,Blocks,Pages}Overview.mdx` | new pieces and the Sessions area |
 
-The built files are uncommitted and in the tree at `301ba88`. Each one has a verdict:
+The built files are uncommitted and in the tree at `301ba88`. Each one has a verdict (the kit
+`composer.tsx`, `answer-card.tsx` and the route are in the table above):
 
 | File | Verdict | How |
 |---|---|---|
@@ -140,16 +144,13 @@ The built files are uncommitted and in the tree at `301ba88`. Each one has a ver
 | `ui/src/features/sessions/timeline-items.tsx` + `TimelineItems.stories.tsx` | change | entry views (prompt bubble, reply message, thought, approval, error, options, stop, working row); delete turn folding, handoff, compaction, question, waiting, Retry and `OfflineNotice` |
 | `ui/src/features/sessions/SessionChat.tsx` + `SessionChat.stories.tsx` | change | keep the virtualizer and stick-to-bottom; rows come from entries; `has_earlier` note |
 | `ui/src/features/sessions/SessionChips.tsx` + `SessionChips.stories.tsx` | change | export `ChoiceChip`, `ProjectChip`, `AgentChip`, `RunnerChip`; the old three-chip `SessionChips` goes |
-| `ui/src/features/sessions/SessionDock.tsx` + `SessionDock.stories.tsx` | change | model and effort chips only; commands; images; new hints; closed → "This session is closed." + New session |
+| `ui/src/features/sessions/SessionDock.tsx` + `SessionDock.stories.tsx` | change | model and effort chips only; commands; file attachments; new hints; closed → "This session is closed." + New session |
 | `ui/src/features/sessions/SessionHeader.tsx` + `SessionHeader.stories.tsx` | change | shell header only: crumbs ("Sessions" links to the list through `session-paths.ts`) and Stop → "Stopping…"; delete the session header block, Force stop and the meter |
 | `ui/src/features/sessions/UsagePanel.tsx` + `UsagePanel.stories.tsx` | delete | its context, quota, usage and cost sections move into `SessionAside.tsx` (`git mv`, then rework) |
 | `ui/src/features/sessions/UsageMeter.tsx` + `UsageMeter.stories.tsx` | delete | header meter struck (D-meter) |
-| `ui/src/features/sessions/SessionPage.tsx` + `Session.page.stories.tsx` | change | `SplitView` with the chat and `SessionAside`; remove the clock tick and the Force stop wiring; the story mounts with `ScreenAt`, not with the route |
+| `ui/src/features/sessions/SessionPage.tsx` + `Session.page.stories.tsx` | change | `SplitView` with the chat and `SessionAside` (`storageKey` `session-aside`, which also keeps the hidden or shown choice of D21); remove the clock tick and the Force stop wiring; the story mounts with `ScreenAt`, not with the route |
 | `ui/src/features/sessions/index.ts` | change | exports below |
 | `ui/src/test/session-samples.ts` | change | rewrite to the new contract (sample table below) |
-| `ui/src/routes/$workspace/sessions.$session_id.tsx` | delete | no route in Phase A (D17); DEN-18 adds it back |
-| `packages/kit/src/components/app/composer.tsx` + stories | change | New |
-| `packages/kit/src/components/app/answer-card.tsx` + stories | change | remove `other` |
 | `packages/kit/src/components/app/progress-bar.tsx`, `progress-ring.tsx` + stories (`tone`) | keep | sidebar bars, list ring |
 | `packages/kit/src/components/app/pills.tsx` (`Chip` disabled) | keep | chips while the runner is offline |
 | `packages/kit/src/components/ui/trace.tsx`, `marker.tsx` + stories | keep | Tool, Reasoning and Plan patterns; dividers |
@@ -157,7 +158,7 @@ The built files are uncommitted and in the tree at `301ba88`. Each one has a ver
 | `ui/.storybook/preview.tsx`, `ui/vite.config.ts` (reduced motion) | keep | |
 
 New feature files: `sessions-search.ts` + `sessions-search.test.ts`, `session-paths.ts`,
-`use-image-attachments.ts` + `image-attachments.test.ts`, `tool-views.tsx` +
+`use-attachments.ts` + `attachments.test.ts`, `tool-views.tsx` +
 `ToolViews.stories.tsx`, `SessionAside.tsx` + `SessionAside.stories.tsx`,
 `NewSessionComposer.tsx` + stories, `SessionRow.tsx` + stories, `SessionFilters.tsx` + stories,
 `SessionList.tsx` + stories, `SessionsPage.tsx` + `Sessions.page.stories.tsx`,
@@ -173,47 +174,18 @@ asked for a command).
 
 ### Glossary changes (slice 0)
 
+DEN-1 applied these in `GLOSSARY.md`: Session (line 178), Session status (186), Session entry
+(192), Session step (196), Tool call (202), Approval (206) and Quota (211). The old term "Step" is
+deleted, and Tool call no longer lists "step" under _Avoid_. "Context window" (174) stays.
+
+DEN-9 adds this term (D20):
+
 ```text
-**Session**
-: A chat between the workspace's members and one agent, run on one of the agent's runners. It
-  works in its project's folder, or in a temporary folder when it has no project. Its agent and
-  runner are fixed; its model and effort can change. Every member can read it, prompt, answer and
-  stop it. It closes after the workspace's inactivity limit (3 days by default); a closed
-  session is read-only.
-  _Avoid_: run, job, thread, conversation
-
-**Session status**
-: Where a session stands: `idle` (no prompt in flight), `running` (a prompt in flight), `asking`
-  (an approval is open), `error` (the last prompt failed) or `closed`. A runner that is offline
-  is shown beside the status, not as one.
-  _Avoid_: state
-
-**Session entry**
-: One item of a session's chat: a prompt, a reply, a thought, a tool call, an approval, an error,
-  a model or effort change, or a stop.
-
-**Session step**
-: One item of the list that the agent keeps of its own work in a session, with its state:
-  pending, in progress or done. The agent writes the list; members read it under "Steps" in the
-  session sidebar. It is not an issue's Todo.
-  _Avoid_: todo, plan
-
-**Tool call**
-: One action the agent took in a session, such as reading a file, editing, searching or running a
-  command, with its output. Denrei keeps up to 1 MiB of output per tool call.
-
-**Approval**
-: A question the agent asks before it runs a tool, with the choices it offers. Any member answers
-  it in the session.
-  _Avoid_: permission request
-
-**Quota**
-: A usage limit of the agent account a runner signs in with, over a time window such as 5 hours
-  or a week. It resets at a set time. It belongs to the runner's account, not to a session.
+**Attachment**
+: A file that a member adds to a prompt: an image (PNG, JPEG, GIF or WebP, up to 5 MiB) or a
+  text file (up to 1 MiB). A prompt has at most 10. The agent gets each one with the prompt.
+  _Avoid_: upload, image (for both kinds)
 ```
-
-Delete the old term "Step": Tool call replaces it. "Session step" is a new term with a different
-meaning, so Tool call no longer lists "step" under _Avoid_. "Context window" stays.
 
 ### FEATURES.md (slice 0)
 
@@ -233,9 +205,14 @@ export const NO_ANSWER_AFTER_MS = 10_000
 export const CONTEXT_WARNING_PERCENT = 80
 export const CONTEXT_FULL_PERCENT = 95
 export const QUOTA_WARNING_PERCENT = 80
-export const MAX_IMAGES_PER_MESSAGE = 10
+export const MAX_ATTACHMENTS_PER_MESSAGE = 10
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+export const MAX_TEXT_FILE_BYTES = 1024 * 1024
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
+export const TEXT_FILE_EXTENSIONS = [
+    "md", "txt", "json", "csv", "log", "yaml", "yml", "toml", "xml", "html", "css", "sql", "sh",
+    "ts", "tsx", "js", "jsx", "py", "rs", "go", "java", "kt", "rb", "php", "c", "h", "cpp", "hpp", "cs", "swift",
+] as const
 
 export type MemberRef = { user_id: string; name: string }
 export type IssueRef = { issue_id: string; key: string; title: string }
@@ -269,7 +246,7 @@ export type SessionSummary = {
     last_activity_at: string
 }
 
-export type ImageRef = { file_id: string; name: string }
+export type AttachmentRef = { file_id: string; name: string; mime: string; size_bytes: number }
 export type ToolKind = "read" | "edit" | "delete" | "move" | "search" | "execute" | "think" | "fetch" | "switch_mode" | "other"
 export type ToolStatus = "pending" | "in_progress" | "completed" | "failed"
 export type ToolContent = { type: "text"; text: string } | { type: "diff"; path: string; old_text: string | null; new_text: string }
@@ -285,7 +262,7 @@ export type PermissionOption = { option_id: string; name: string; kind: "allow_o
 export type ErrorReason = "turn_failed" | "agent_crashed" | "usage_limit" | "context_full"
 
 export type SessionEntry =
-    | { kind: "prompt"; entry_id: string; author: MemberRef; text: string; images: ImageRef[]; is_queued: boolean; at: string }
+    | { kind: "prompt"; entry_id: string; author: MemberRef; text: string; attachments: AttachmentRef[]; is_queued: boolean; at: string }
     | { kind: "reply"; entry_id: string; text: string; at: string }
     | { kind: "thought"; entry_id: string; text: string; started_at: string; ended_at: string | null }
     | { kind: "tool"; entry_id: string; tool: ToolCall; at: string }
@@ -318,6 +295,22 @@ export function useSession(slug: string, sessionId: string): {
 export function useStartSession(slug: string): (input: NewSessionInput) => Promise<{ session_id: string }>
 export function useAgentChoices(slug: string): { agents: AgentChoice[]; isLoading: boolean }
 ```
+
+**Change to the built contract (DEN-9, D20).** DEN-1 built `sessions-data.ts` in `045bacc` with
+image-only attachments. DEN-9 makes exactly these changes there, and nothing else:
+
+1. Rename `MAX_IMAGES_PER_MESSAGE` to `MAX_ATTACHMENTS_PER_MESSAGE`. The value stays 10.
+2. Add `MAX_TEXT_FILE_BYTES` and `TEXT_FILE_EXTENSIONS` as above. `MAX_IMAGE_BYTES` and
+   `IMAGE_TYPES` stay as they are.
+3. Replace `ImageRef = { file_id, name }` with `AttachmentRef = { file_id, name, mime, size_bytes }`.
+4. In the `prompt` entry, rename `images: ImageRef[]` to `attachments: AttachmentRef[]`.
+
+`SendInput.file_ids` does not change. Two other files compile against the old names, so DEN-9
+also changes them: `ui/src/test/session-samples.ts` (the `prompt()` helper default at line 78,
+`attachments: []`, and the `s1-e19` prompt at line 228, which gets the two attachments of the
+sample table) and `ui/src/features/sessions/timeline-items.tsx` (`entry.images` →
+`entry.attachments` in `PromptRow`, lines 127-129, with no change to the markup; DEN-4 changes
+the markup).
 
 Mockup endpoints (MSW only; the API table of Phase B names the real ones):
 `GET /api/workspaces/:slug/sessions` → `SessionSummary[]`; `POST /api/workspaces/:slug/sessions`
@@ -362,11 +355,14 @@ export function rowUsageText(session: SessionSummary): string   // "$1.84", "412
 ```
 
 ```ts
-// ui/src/features/sessions/use-image-attachments.ts
-export type ImageAttachment = { key: string; file: File; status: "uploading" | "ready" | "failed"; file_id: string | null; problem: string | null }
-export function imageProblem(file: File, count: number): string | null   // copy in AC 34
-export function useImageAttachments(workspace: string): {
-    attachments: ImageAttachment[]
+// ui/src/features/sessions/use-attachments.ts
+export type AttachmentKind = "image" | "text"
+export const ATTACHMENT_ACCEPT: string   // IMAGE_TYPES, "text/*" and ".<ext>" for each TEXT_FILE_EXTENSIONS entry, comma-joined
+export function attachmentKind(file: { name: string; type: string }): AttachmentKind | null
+export type PromptAttachment = { key: string; file: File; kind: AttachmentKind; status: "uploading" | "ready" | "failed"; file_id: string | null; problem: string | null }
+export function attachmentProblem(file: File, count: number): string | null   // copy in AC 34
+export function useAttachments(workspace: string): {
+    attachments: PromptAttachment[]
     add: (files: File[]) => void
     remove: (key: string) => void
     clear: () => void
@@ -374,6 +370,16 @@ export function useImageAttachments(workspace: string): {
     isUploading: boolean
 }
 ```
+
+`attachmentKind` returns `"image"` when `file.type` is in `IMAGE_TYPES`. It returns `"text"` when
+`file.type` starts with `text/`, or when the lower-case extension of `file.name` is in
+`TEXT_FILE_EXTENSIONS`. Else it returns `null`. The extension check is necessary because
+browsers report many source files with an empty or wrong type (Trap 17). `attachmentProblem`
+checks, in this order: the count (`count >= MAX_ATTACHMENTS_PER_MESSAGE`), the kind, then the size
+(`MAX_IMAGE_BYTES` for an image, `MAX_TEXT_FILE_BYTES` for a text file). `useAttachments` uploads
+an image with its own type and a text file as `text/plain`. It keeps the file name. A failed
+upload sets `status: "failed"` and the problem "Could not upload this file. Remove it and try
+again." The kit `Composer` gets `accept={ATTACHMENT_ACCEPT}`.
 
 ```tsx
 // packages/kit/src/components/app/composer.tsx  (shadcn Prompt Input pattern on kit InputGroup;
@@ -384,7 +390,7 @@ export type ComposerProps = {
     placeholder: string
     onSubmit: (text: string) => void
     disabled?: boolean
-    canSubmit?: boolean                    // false while images upload
+    canSubmit?: boolean                    // false while files upload
     hint?: ReactNode
     chips?: ReactNode
     attachments?: ReactNode                // rendered above the field
@@ -589,7 +595,7 @@ also the empty state of the list):
 | offline runner chosen | hint "<runner> is offline. Your message waits until it is back."; model and effort chips disabled | RunnerOffline |
 | agent without runners | send disabled; hint "Codex has no runner. Start one with denrei-runner run." | NoRunner |
 | no agents | composer disabled; hint "No agents yet. Add one in Settings → Agents." | NoAgents |
-| images | uploading, ready and failed chips (`Attachment`) | WithImages, ImageProblems |
+| attachments | image thumbnails and text file chips (name and size), each uploading, ready or failed (`Attachment`) | WithAttachments, AttachmentProblems |
 | sending, failed | send disabled while sending; failure toast "Could not start the session. Try again."; the text stays | Sending, SendFailed |
 | dark, 375 | | Dark, Mobile |
 
@@ -607,6 +613,7 @@ and a band summary of the status + context ring and percent.
 | closed (no composer, "This session is closed.", New session) | Closed |
 | dark, 375 (stacked band with summary) | Dark, Mobile |
 | Stop, then "Stopping…" | Stop |
+| 1280 with the details hidden (D21) | DetailsHidden |
 
 **Chat** (`Blocks/Sessions/SessionChat`, `Blocks/Sessions/TimelineItems`, `Blocks/Sessions/ToolViews`):
 
@@ -623,7 +630,7 @@ and a band summary of the status + context ring and percent.
 | prompts by several members | each bubble with its author | SessionChat ManyPeople |
 | history capped | first row "Earlier activity is not shown." | SessionChat EarlierNotShown |
 | 2000 entries | virtualized, stays at the bottom | SessionChat LongThread, PerfOpenTool |
-| prompt / with images / queued | | TimelineItems Prompt, PromptWithImages, PromptQueued |
+| prompt / with attachments / queued | the bubble; image thumbnails beside text file chips with name and size ("console.log · 3.3 KB"); the note "Not sent yet. <runner> is offline." | TimelineItems Prompt, PromptWithAttachments, PromptQueued |
 | reply (markdown, code) | | TimelineItems Reply |
 | thinking (streaming) / thought | "Thinking…" / "Thought for 5s", opens to the text | TimelineItems Thinking, Thought |
 | approval open / allowed / rejected / offline | | TimelineItems Approval, ApprovalAllowed, ApprovalRejected, ApprovalOffline |
@@ -657,10 +664,10 @@ and a band summary of the status + context ring and percent.
 | "/" with commands | text-only menu of `/name` + description; Enter or Tab inserts `/name ` | Composer SlashMenu |
 | "/" with no match | "No matching command" | Composer SlashNoMatch |
 | no commands | "/" types a slash, no menu | Composer Default |
-| images | attach button, paste, attachment chips | Composer WithAttachments |
+| attachments | attach button, paste, image thumbnails and file chips | Composer WithAttachments |
 | dictation listening / unsupported | mic pressed "Stop dictation" / no mic | Composer Dictating, NoDictation |
 | dock idle / running / asking / runner offline | hints per AC 30-32 | SessionDock Idle, Running, Asking, RunnerOffline |
-| dock images too big, wrong type, too many | problems per AC 34 | SessionDock ImageProblems |
+| dock attachments too many, too large, type not allowed, upload failed | problems per AC 34 | SessionDock AttachmentProblems |
 | dock closed | "This session is closed." + "New session" | SessionDock Closed |
 | dark, 375, keystroke and slash menu budgets | | Composer Dark, Mobile, PerfKeystroke, PerfOpenSlashMenu; SessionDock Dark, Mobile |
 
@@ -673,7 +680,7 @@ are **Claude Code** (runners `laptop` online and `studio` online; models `opus-4
 
 | Id | Title | Agent · runner · model · effort | Status | Sample |
 |---|---|---|---|---|
-| session-1 | Login button does nothing on Safari | Claude Code · laptop · opus-4.5 · high | running | MOB-12 linked; long thread (prompts by two members, replies, thoughts, every tool kind, an approval allowed, a model change); context 84k of 272k; quotas 5-hour 61 %, Weekly 34 %; tokens 412k in, 38k out, 1.2M cached; $1.84; Steps 2 done, 1 in progress, 2 pending |
+| session-1 | Login button does nothing on Safari | Claude Code · laptop · opus-4.5 · high | running | MOB-12 linked; long thread (prompts by two members, replies, thoughts, every tool kind, an approval allowed, a model change); context 84k of 272k; quotas 5-hour 61 %, Weekly 34 %; tokens 412k in, 38k out, 1.2M cached; $1.84; Steps 2 done, 1 in progress, 2 pending; prompt `s1-e19` has the attachments `{file_id: "file-1", name: "safari-15.png", mime: "image/png", size_bytes: 248_000}` and `{file_id: "file-2", name: "console.log", mime: "text/plain", size_bytes: 3_400}` |
 | session-2 | Fix the token refresh race in the API client | Claude Code · studio · opus-4.5 · high | asking | approval open "Run `just test` in the project folder?"; context 172k of 200k; 5-hour status only (warning) |
 | session-3 | Summarize this week's payment failures | Codex · ci-box-3 · gpt-5 · medium | idle | no project; runner offline; a queued prompt; context only |
 | session-4 | Plan the offline sync epic | Claude Code · laptop · opus-4.5 · high | error | usage-limit error, 5-hour hit, resets in 2 h |
@@ -723,8 +730,8 @@ Exports: `sampleSessionSummaries`, `sampleSessionDetails`, `sampleAgentChoices`,
 | 31 | dock, session asking | hint "Claude Code is waiting for approval above." |
 | 32 | dock, runner offline | hint "ci-box-3 is offline. Your message waits until it is back."; model and effort chips disabled |
 | 33 | dock: change the model chip to "sonnet-4.5" | `PATCH …/sessions/session-1` `{model: "sonnet-4.5", effort: "high"}` |
-| 34 | attach a 6 MiB PNG; a PDF; an 11th image | chip errors "Images up to 5 MiB." / "Only PNG, JPEG, GIF and WebP images." / "Up to 10 images per message."; send stays enabled for the text; failed chips are not sent |
-| 35 | paste an image, wait for the upload, send | `POST …/uploads`, the signed `PUT`, `POST …/files`, then `POST …/messages` `{text, file_ids: [<id>]}` |
+| 34 | attach a 6 MiB PNG; a 2 MiB `server.log`; a PDF; an 11th file; a file whose upload answers 500 | chip errors "Images up to 5 MiB." / "Text files up to 1 MiB." / "Only PNG, JPEG, GIF, WebP and text files." / "Up to 10 files per message." / "Could not upload this file. Remove it and try again."; send stays enabled for the text; failed chips are not sent |
+| 35 | paste an image and attach `notes.md`, wait for the uploads, send | for each file `POST …/uploads`, the signed `PUT` and `POST …/files` (the image as `image/png`, `notes.md` as `text/plain`); then `POST …/messages` `{text, file_ids: [<image id>, <notes id>]}`; the chips show "notes.md" with its size |
 | 36 | composer with commands, type "/" | the menu lists `/review` and the others, text only; "/rev" filters; Enter inserts "/review " and closes the menu; Escape closes it and keeps "/rev" |
 | 37 | composer, dictation supported (stubbed) | button "Dictate" with the title "Dictate. Your browser may send the audio to its speech service."; when pressed, it reads "Stop dictation" and the recognized text is appended |
 | 38 | dictation unsupported | no mic button |
@@ -732,11 +739,13 @@ Exports: `sampleSessionSummaries`, `sampleSessionDetails`, `sampleAgentChoices`,
 | 40 | 375 px session page | the aside collapses to the band "Details" with "Running" and "31%"; opening it shows the groups above the chat; the chat keeps its own scroller and the composer stays at the bottom |
 | 41 | unit `usage-format.test.ts` | `tokens(840)` "840", `tokens(84_000)` "84k", `tokens(1_234_567)` "1.2M"; `costText(null)` "–", `costText(1.84)` "$1.84"; `rowUsageText` cost → "$1.84", tokens only → "412k tokens" (input + output), neither → ""; `contextLevel` 79/80/95 % → normal/warning/full; `quotaLevel({state: "hit"})` full |
 | 42 | unit `sessions-search.test.ts` | `parseSessionsSearch({status: "bogus", project: 1})` → `{}`; `{status: "asking"}` kept; `filterSessions` Open keeps idle, running, asking, error; Asking keeps asking; Closed keeps closed; `project: "none"` keeps sessions without a project; the query matches titles without regard to case |
-| 43 | unit `image-attachments.test.ts` | `imageProblem` for a 6 MiB PNG, `application/pdf`, count 10 → the three strings of AC 34; a 1 MiB JPEG at count 3 → null |
+| 43 | unit `attachments.test.ts` | `attachmentProblem` for a 6 MiB PNG, a 2 MiB `server.log`, `application/pdf`, and count 10 → the first four strings of AC 34; a 1 MiB JPEG at count 3 → null; a 900 KiB `main.rs` with type `""` → null; `attachmentKind` of `main.ts` with type `video/mp2t` → `"text"`, of `a.pdf` → `null` |
 | 44 | Perf stories | composer keystroke p95 ≤ `INTERACTION_BUDGET_MS`; slash menu and runner picker open p95 ≤ `OVERLAY_BUDGET_MS`; opening a tool row in LongThread ≤ `INTERACTION_BUDGET_MS` (`packages/kit/src/test/perf.ts:3-4`) |
 | 45 | every new or changed story | axe clean; play functions pass |
 | 46 | whole suite | `just fmt`, `just verify` with zero warnings; `stories-coverage.test.ts` and `feature-boundaries.test.ts` pass |
 | 47 | every screenshot (375, 1280, light, dark) | no number beside a heading, tab, filter, group or button, except the context, quota, token, time and cost figures above; menus text only |
+| 48 | 1280 px session page, click "Hide Details" (D21) | the aside goes and the chat takes the width; the button reads "Show Details"; clicking it brings the aside back; the choice is stored under `storageKey` `session-aside` |
+| 49 | session-1 chat, prompt `s1-e19` | an image thumbnail "safari-15.png" and a file chip "console.log" with "3.3 KB" beside it; the chip is not a link to the file contents |
 
 ## Traps
 
@@ -780,11 +789,16 @@ These are mistakes that are easy to make in this plan.
     that exist, such as `/$workspace/issue/$key`, stay typed.
 13. **`webkitSpeechRecognition` has a prefix in Chrome and does not exist in Firefox.**
     `useDictation` checks for it once. Stories stub the constructor on `window` in `beforeEach`.
-14. **Paste takes only `clipboardData.files`** of an image type. A text paste keeps the default
-    behavior.
+14. **Paste takes only `clipboardData.files`.** Each pasted file goes through `attachmentKind` like
+    an attached one. A text paste keeps the default behavior.
 15. **"Stopping…" is local state** in `SessionHeader`. It clears when `session.status` changes.
     There is no timer and no Force stop.
 16. **Kit `Pill` has three tones** (`pills.tsx:5`). The glyph carries the status color.
+17. **The browser type of a source file is not reliable.** Chrome reports `.ts` as `video/mp2t`,
+    and `.rs` or `.toml` as an empty type. `attachmentKind` checks the extension too. Never trust
+    `file.type` alone.
+18. **Text file contents are hostile.** Phase A never reads them: the chat shows only the name and
+    size. Phase B passes them to the agent as text and never renders them as HTML.
 
 ## Assumptions
 
@@ -795,6 +809,7 @@ These are mistakes that are easy to make in this plan.
 | 3 | `RichTextView` renders markdown without the editor loaded | already used by `timeline-items.tsx:118`; slice 4b screenshot | stop and report |
 | 4 | the issue `StatusIcon` shapes are easy to read at 14 px for five session statuses | slice 2 screenshots | stop and report with screenshots |
 | 5 | Claude's `utilization` is a 0-1 fraction; codex-acp sends no title | Phase B task DEN-13 live run | Phase B converts; D19 covers titles |
+| 7 | codex-acp advertises `promptCapabilities.embeddedContext`, so it takes ACP `resource` blocks for text files (Claude Code: `acp-agent.js:609`, read) | DEN-13: read `codex_agent.rs` near `.image(true)` (`:453`), then a live run | stop and report; the user decides how Codex gets text files |
 | 6 | router `Link href` and `navigate({ href })` move inside the memory router of `ScreenAt` without a full page load | slice 3: a `ScreenAt` smoke story clicks a `Link href` and reads `historyRef.current.location` | stop and report |
 
 ## Reusability
@@ -813,6 +828,7 @@ These are mistakes that are easy to make in this plan.
 | messages | `Message`, `Bubble`, `Attachment` (registry), `RichTextView` (`@denrei/editor`) |
 | composer field | kit `InputGroup`, `InputGroupTextarea`, `InputGroupAddon`, `InputGroupButton` (`packages/kit/src/components/ui/input-group.tsx`), `Command` (`command.tsx`) for the slash menu |
 | uploads and thumbnails | `useFileTransfer` → `upload`, `resolveFile` (`ui/src/lib/uploads.ts:15-50`); image types from `UPLOAD_TYPES` (`src/actions/files.rs:27-31`) |
+| file sizes on chips | `formatBytes` (`packages/kit/src/lib/format.ts:4`) |
 | query hooks | `useQuery`, `api`, `workspaceQueryKey` (as in `sessions-data.ts` today) |
 | times | `ago`, `duration` (`ui/src/lib/dates.ts`) |
 | page mount, settle, perf | `PanelFrame`, `settled`, `screen` (`ui/src/test/screen-story.tsx:15-86`) and the new `ScreenAt`; `StoryRouter` (`ui/.storybook/preview.tsx:25-35`) as its pattern; `p95ToFrameReady`, budgets (`packages/kit/src/test/perf.ts`) |
@@ -827,7 +843,7 @@ These are mistakes that are easy to make in this plan.
 | `features/agents/thread.tsx:449-503`, `assistant/Composer.tsx:94-153` | kit `Composer` | port (done; rework) |
 | `features/assistant/ModelChooser.tsx:37-136` | `SessionChips.tsx` | port as single chips |
 
-New code with no prototype source: the runner chip, the image attachment flow, the slash menu,
+New code with no prototype source: the runner chip, the file attachment flow, the slash menu,
 dictation, the tool views for each kind, the context and quota groups of the sidebar (shadcn
 patterns built from kit pieces), `session-paths.ts` and `ScreenAt`.
 
@@ -838,9 +854,10 @@ patterns built from kit pieces), `session-paths.ts` and `ScreenAt`.
   titles, outputs, diffs and paths, approval titles and option names, session steps, command
   names and descriptions, and session titles are plain text only (Trap 7). Numbers are
   formatted. They are never put into markup.
-- **Images:** only `IMAGE_TYPES` up to `MAX_IMAGE_BYTES`. The browser checks them (AC 34), and the
-  server checks them again in Phase B. Thumbnails are `<img>` elements from signed file links,
-  never inline HTML.
+- **Attachments:** images only of `IMAGE_TYPES` up to `MAX_IMAGE_BYTES`; text files only by
+  `attachmentKind` up to `MAX_TEXT_FILE_BYTES`; at most `MAX_ATTACHMENTS_PER_MESSAGE`. The browser
+  checks them (AC 34), and the server checks them again in Phase B. Thumbnails are `<img>`
+  elements from signed file links, never inline HTML. File names show as plain text (Trap 18).
 - **Dictation:** Chrome sends the audio to its vendor's speech service. The tooltip of the mic
   says so (AC 37). The hook never runs without a click.
 - **No new network surface in Phase A:** MSW answers every endpoint, and no route or link reaches
@@ -867,7 +884,7 @@ patterns built from kit pieces), `session-paths.ts` and `ScreenAt`.
 |---|---|---|---|---|
 | 1 | gating | `just fmt` then `just verify` | console | zero warnings; AC 41-43 and 46 are in the run |
 | 2 | gating | `just ui-test` | console | play functions and axe pass (AC 45) |
-| 3 | gating | `sessions-search.test.ts` and `image-attachments.test.ts` on `301ba88` | console | they fail because the modules are missing (the right reason) |
+| 3 | gating | `sessions-search.test.ts` on `301ba88`, and `attachments.test.ts` on `045bacc` | console | they fail because the modules are missing (the right reason) |
 | 4 | gating | `brr` screenshots per `port-component` §4: every story in the state tables at 375 and 1280, light and dark | scratchpad PNGs, described in the report | nothing is clipped; the stacked band fits 375; the Pages screen stories look as on `301ba88`; AC 40, 47 |
 | 5 | gating (hidden from workers) | the orchestrator uses only the keyboard on `Pages/Sessions/Sessions` and `Pages/Sessions/Session`: tabs with arrows, the Filters popover, a row by Enter; in the chat, Enter opens a tool row, digit 1 answers the approval, "/" + Enter inserts a command, Enter sends | bead notes | every step works without a mouse |
 | 6 | gating | fidelity read of each ported file against its prototype lines, and of the four shadcn patterns against their docs | review notes | no prop, branch or helper that nothing calls |
@@ -894,26 +911,27 @@ this plan.
 |---|---|---|---|---|---|---|
 | 0 | DEN-1 | lead (haiku) | `GLOSSARY.md`, `FEATURES.md`, `docs/spec/agents-and-delegation.md`, `docs/ui/design/color-and-theming.md`; `just ui-add message bubble attachment code-block` and their four stories; `packages/kit/package.json`, `pnpm-lock.yaml`; `PrimitivesOverview.mdx` | Assumption 1 | plan approved | ~120 + registry files |
 | 1 | DEN-9, DEN-6, DEN-8 | sonnet | kit `composer.tsx` + stories (incl. PerfKeystroke, PerfOpenSlashMenu), `lib/use-dictation.ts`, `answer-card.tsx` + stories, `responsive.tsx` + `responsive.stories.tsx` (a `FillHeight` story at 375 and 1280), `ComponentsOverview.mdx` | 36-39 | 0 | ~380 |
-| 2 | DEN-1, DEN-2, DEN-7, DEN-9 | sonnet | `sessions-data.ts`, `sessions-search.ts` + test, `session-paths.ts`, `usage-format.ts` + test, `use-image-attachments.ts` + `image-attachments.test.ts`, `session-status.tsx` + `SessionStatus.stories.tsx` | 41-43 | 0 | ~390 |
+| 2 | DEN-1, DEN-2, DEN-7 | sonnet | `sessions-data.ts`, `sessions-search.ts` + test, `session-paths.ts`, `usage-format.ts` + test, `session-status.tsx` + `SessionStatus.stories.tsx` | 41, 42 | 0 | ~330 |
+| 2b | DEN-9 | sonnet | the contract change in `sessions-data.ts` (New, "Change to the built contract"), its follow-ups in `ui/src/test/session-samples.ts` and `timeline-items.tsx`, `use-attachments.ts` + `attachments.test.ts` | 34 (problem strings), 43 | 2, 3 | ~220 |
 | 3 | DEN-2 | sonnet | `ui/src/test/session-samples.ts`, `ui/src/test/session-handlers.ts` (MSW handlers for every endpoint under New: `mockSessions(list)`, `mockSession(detail)`, `mockAgentChoices()`, `mockUploads()`), `ScreenAt` in `ui/src/test/screen-story.tsx` | data for all; Assumption 6 | 2 | ~470, data exempt from the cap (D-size) |
 | 4a | DEN-5 | sonnet | `tool-views.tsx` + `ToolViews.stories.tsx` | 28 | 2, 3 | ~300 |
 | 5 | DEN-7 | sonnet | `SessionAside.tsx` (`git mv UsagePanel.tsx`) + `SessionAside.stories.tsx`; delete `UsagePanel.stories.tsx`, `UsageMeter.tsx`, `UsageMeter.stories.tsx` | 19, 21 | 2, 3 | ~330 |
-| 6a | DEN-3 | sonnet | `SessionChips.tsx` + stories (incl. PerfOpenRunnerPicker), `NewSessionComposer.tsx` + stories | 12-15, 17 | 1, 2, 3 | ~300 |
+| 6a | DEN-3 | sonnet | `SessionChips.tsx` + stories (incl. PerfOpenRunnerPicker), `NewSessionComposer.tsx` + stories | 12-15, 17 | 1, 2b | ~300 |
 | 8a | DEN-2, DEN-10 | sonnet | `SessionRow.tsx` + stories, `SessionFilters.tsx` + stories, `SessionList.tsx` + stories | 3-9, 11 | 2, 3 | ~380 |
-| 4b | DEN-4, DEN-6 | sonnet | `timeline-items.tsx` + `TimelineItems.stories.tsx` | 20, 27 | 4a | ~320 |
+| 4b | DEN-4, DEN-6 | sonnet | `timeline-items.tsx` + `TimelineItems.stories.tsx` | 20, 27, 49 | 2b, 4a | ~340 |
 | 6b | DEN-9, DEN-10 | sonnet | `SessionDock.tsx` + stories | 25, 30-35 | 1, 6a | ~200 |
 | 4c | DEN-4 | sonnet | `SessionChat.tsx` + stories (incl. PerfOpenTool) | 29 | 4b | ~200 |
-| 7 | DEN-8, DEN-10 | sonnet | `SessionHeader.tsx` + stories, `SessionPage.tsx`, `Session.page.stories.tsx` (on `ScreenAt`); `git rm ui/src/routes/$workspace/sessions.$session_id.tsx` | 18, 22-24, 26, 40 | 4c, 5, 6b | ~300 |
+| 7 | DEN-8, DEN-7, DEN-10 | sonnet | `SessionHeader.tsx` + stories, `SessionPage.tsx`, `Session.page.stories.tsx` (on `ScreenAt`); `git rm ui/src/routes/$workspace/sessions.$session_id.tsx` | 18, 22-24, 26, 40, 48 | 4c, 5, 6b | ~300 |
 | 8b | DEN-2, DEN-3 | sonnet | `SessionsPage.tsx`, `Sessions.page.stories.tsx`, `NewSessionPage.tsx`, `NewSession.page.stories.tsx` (both on `ScreenAt`), `index.ts`, `BlocksOverview.mdx`, `PagesOverview.mdx` | 2, 10, 16 | 6a, 7, 8a | ~300 |
 | gates | DEN-11 | orchestrator | `routeTree.gen.ts` (regenerated by `just ui-dev` after slice 7 deletes the route) | 1, 44-47 | 8b | n/a |
 
-The DEN issues the other way round: DEN-1 status glyph (slices 0, 2); DEN-2 Sessions list (2, 3,
-8a, 8b); DEN-3 new-session composer (6a, 8b); DEN-4 prompts, replies and thoughts (4b, 4c); DEN-5
-tool calls (4a); DEN-6 approvals and errors (1, 4b); DEN-7 sidebar (2, 5); DEN-8 session page and
-Stop (1, 7); DEN-9 composer with slash commands, dictation and images (1, 2, 6b); DEN-10 closed
+The DEN issues the other way round: DEN-1 status glyph (slices 0, 2; built in `045bacc`); DEN-2 Sessions list (2, 3,
+8a, 8b); DEN-3 new-session composer (6a, 8b); DEN-4 prompts with their attachments, replies and thoughts (4b, 4c); DEN-5
+tool calls (4a); DEN-6 approvals and errors (1, 4b); DEN-7 sidebar, with the hide and show button of D21 (2, 5); DEN-8 session page and
+Stop (1, 7); DEN-9 composer with slash commands, dictation and file attachments (1, 2b, 6b); DEN-10 closed
 sessions (6b, 7, 8a); DEN-11 user review (gates, Manual list 1).
 
-Waves: {0} → {1, 2} → {3} → {4a, 5, 6a, 8a} → {4b, 6b} → {4c} → {7} → {8b} → gates. The slices in
+Waves: {0} → {1, 2} → {3} → {2b, 4a, 5, 8a} → {4b, 6a} → {4c, 6b} → {7} → {8b} → gates. The slices in
 a wave own different files. The gates run after the last wave: from slice 2 to slice 7, the old
 session files do not compile against the new contract (accepted, D-size). Between waves, the
 orchestrator reads each report and its screenshots.
@@ -938,7 +956,7 @@ of tests and stories after each report; the `ui-review` link (Verification 9). H
 Verification 5.
 
 **Contract between workers:** the types, constants and hooks of `sessions-data.ts`,
-`sessions-search.ts`, `session-paths.ts`, `usage-format.ts` and `use-image-attachments.ts` (New);
+`sessions-search.ts`, `session-paths.ts`, `usage-format.ts` and `use-attachments.ts` (New);
 the sample ids and exports of the sample table; every copy string in the state tables and the AC
 table; the MSW endpoint paths under New; `ScreenAt`; `SplitView.fillHeight` and the `Composer`
 props.
@@ -957,15 +975,14 @@ Phase A ends at the gate. D14 puts these out of scope: MCP tools for the agent o
 and deleting sessions. D17 keeps these out of Phase A: the app routes, the "Sessions" sidebar
 link and a dev deploy of session pages (all in DEN-18).
 
-This rewrite struck: Force stop, Retry, turn folding, the header Usage meter, handoff and
-compaction dividers, agent questions with free answers, a "New session" prefilled from a closed
-session (add it when someone asks), the "Go to sessions" command (nobody asked), and the sessions
-block on the issue page (nobody asked).
+This rewrite struck what D-struck and D-meter list, handoff dividers, and three things nobody
+asked for: a "New session" prefilled from a closed session, the "Go to sessions" command, and the
+sessions block on the issue page.
 
 ### Phase B outline (after the gate; its own sliced plan)
 
 Issues: DEN-12 tables, DEN-13 runner forwarding, DEN-14 storage and the close sweep, DEN-15 API,
-live updates and `rename_session`, DEN-16 image attachments, DEN-17 delegation, DEN-18 routes, the
+live updates and `rename_session`, DEN-16 file attachments, DEN-17 delegation, DEN-18 routes, the
 sidebar link and the live test with real agents.
 
 #### Tables to propose (DEN-12; none approved; this replaces the approved `agent_sessions` of `runner-protocol.md`)
@@ -1015,7 +1032,7 @@ session_entries                                   -- new; the chat, stored in fu
   index (session_id) where is_queued
 
 files
-  + session_entry_id uuid null → session_entries on delete set null   -- prompt images, as files.page_id
+  + session_entry_id uuid null → session_entries on delete set null   -- prompt attachments, as files.page_id
   + index (session_entry_id) where session_entry_id is not null
 
 runners
@@ -1033,13 +1050,17 @@ migration 000023). We do not apply runner-protocol's N2 swap (contradiction 1).
 
 #### Runner forwarding (DEN-13; protocol changes; each needs the user's approval)
 
-- **P-1 `session/open`** `{session_id, project_key?, prompt: [text and image blocks], model?, effort?}`:
+- **P-1 `session/open`** `{session_id, project_key?, text, files: [{url, mime, name}], model?, effort?}`:
   `issue_key` and `repo_url` go. Without `project_key`, the runner uses
   `<workspace>/.denrei/tmp/<session_id>/`. With it, the runner uses `<workspace>/<PROJECT_KEY>/` as
   it is. It creates the folder empty when it is missing. No clone, no worktree.
-- **P-2 `session/send`** `{session_id, text, images: [{url, mime}]}`: the server sends signed file
-  URLs that are valid for 10 minutes. The runner downloads each one (≤ `MAX_IMAGE_BYTES`, an
-  `IMAGE_TYPES` mime, else `-32602`) and passes ACP image blocks.
+- **P-2 `session/send`** `{session_id, text, files: [{url, mime, name}]}` (D20): the server sends
+  signed file URLs that are valid for 10 minutes, at most `MAX_ATTACHMENTS_PER_MESSAGE`. The runner
+  downloads each one. An `IMAGE_TYPES` mime up to `MAX_IMAGE_BYTES` becomes an ACP image block.
+  `text/plain` up to `MAX_TEXT_FILE_BYTES` and valid UTF-8 becomes an ACP `resource` block
+  `{uri: "file:///<name>", mimeType: "text/plain", text}`. Anything else gets `-32602`. The runner
+  sends a `resource` block only to an agent that advertises `promptCapabilities.embeddedContext`
+  (Assumption 7).
 - **P-3 `session/progress`** `{session_id, seq, update}`: the runner always sends it (there is no
   subscribe). Kinds: `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`,
   `plan`, `available_commands_update`, `session_info_update` (title only). The runner still drops
@@ -1060,6 +1081,20 @@ migration 000023). We do not apply runner-protocol's N2 swap (contradiction 1).
 - **P-8 struck methods:** `session/subscribe`, `session/unsubscribe`, `session/diff`.
 - Kept: `runner/hello`, `runner/state`, `session/ask` (members now answer it in the chat),
   `session/stop`, `session/end` (the close sweep sends it; the runner deletes a temporary folder).
+
+#### Attachments (DEN-16; D20)
+
+- `UPLOAD_TYPES` (`src/actions/files.rs:27-33`) allows only images and video today. DEN-16 adds
+  one row, `("text/plain", "txt", TEXT_LIMIT_BYTES)` with `TEXT_LIMIT_BYTES` = 1 MiB. The
+  browser uploads every text file as `text/plain` (`useAttachments`), and `files` keeps the
+  original name.
+- `POST …/sessions` and `POST …/sessions/{session_id}/messages` check the rules again: at most
+  `MAX_ATTACHMENTS_PER_MESSAGE` file ids, each a file of this workspace, an image up to
+  `MAX_IMAGE_BYTES` or `text/plain` up to `MAX_TEXT_FILE_BYTES`. Else `422`.
+- `files.session_entry_id` links each file to its prompt entry. The detail view returns each one
+  as an `AttachmentRef`.
+- The runner gets the files through P-1 and P-2 (DEN-13). The protocol change needs the user's
+  approval first.
 
 #### Session naming (DEN-15; D19)
 
@@ -1084,7 +1119,7 @@ watch frames under "Later" in runner-protocol are the upgrade.
 | Method and path | Who | Result |
 |---|---|---|
 | `GET /api/workspaces/{slug}/sessions` | active member | `SessionSummary[]`, newest activity first, at most `MAX_LISTED_SESSIONS` (500) |
-| `POST /api/workspaces/{slug}/sessions` | active member, write | `NewSessionInput` → `201 {session_id}`; `422` unknown agent, runner not the agent's, bad model or effort, bad images |
+| `POST /api/workspaces/{slug}/sessions` | active member, write | `NewSessionInput` → `201 {session_id}`; `422` unknown agent, runner not the agent's, bad model or effort, bad attachments |
 | `GET …/sessions/{session_id}` | active member | `SessionDetail` with the newest `MAX_LOADED_ENTRIES` (2000) entries and `has_earlier`; `404` other workspace |
 | `POST …/sessions/{session_id}/messages` | active member, write | `SendInput` → `202`; queued when the runner is offline; `409` closed |
 | `PATCH …/sessions/{session_id}` | active member, write | `SessionOptions` → `200`, writes an options entry; `409` closed |
@@ -1140,20 +1175,20 @@ flowchart LR
 
 | # | runner-protocol.md says | Decision that wins | What changes there |
 |---|---|---|---|
-| 1 | one runner per agent (`runner-one-per-agent`, N2, `RunnerKey` without name, consent refusal, AC-4) | D2: a runner chip picks among the agent's runners, least busy first, fixed for the session | N2 dropped; `RunnerKey` keeps the runner; the consent and device screens stop refusing a second runner; the server checks inbound session ids against the session's `runner_id`; AC-4 and flow 4 rewritten |
-| 2 | a git worktree and branch per session, clone from `repo_url`, `session/diff` (Decided "Project folders and worktrees", N3, flows 7 and 11, AC-11, AC-19) | D7 and D14: the project folder as it is, a temporary folder without a project; no git | `Workspace` keeps folders only; clone, worktrees, branches and `session/diff` struck; the temporary folder is removed on `session/end` |
-| 3 | sessions belong to issues only (`issue_id not null`, `session/open.issue_key` required) | D2, D3: sessions start from the composer with an optional project; the issue only for delegation | `issue_id` nullable; `project_key` optional |
-| 4 | states `waiting, working, asking, idle, ended` + reason | D4: `idle, running, asking, error, closed` | `waiting` folds into `idle` with queued prompts; `working` → `running`; failures → `error` with a fixed reason; `ended` → `closed` |
-| 5 | close on issue done, canceled, duplicate, delete, un-delegation, a member's Close, 30 days inactive (flows 12, 13, 19; AC-20, AC-21, AC-26) | D5, D16: one rule, N days without activity (workspace setting, 1, 3, 7, 14 or 30, default 3) | the close endpoint, issue hooks and the runner's 30-day GC struck; a server sweep closes and sends `session/end` |
-| 6 | transcript on the runner only; subscribe returns its tail; 10 MiB trim; 30-day retention | D11: full tool output in the database | P-3, P-4; subscribe and unsubscribe struck; the transcript file becomes a send journal, cut on acknowledgement |
-| 7 | five forwarded kinds, 256 KiB update cap, over-cap updates dropped | D10, D11, D12: commands, titles, steps, context; 1 MiB per tool call with a marker | P-3 kinds and caps; `usage_update` folded into `session/state` (P-7) |
-| 8 | approvals are issue comments by the agent (`asking_comment_id`, 30 per hour, "Chose …" comments) | D9: the approval shows in the chat | approval entries; `asking_comment_id` and the comment cap struck |
-| 9 | `runner/quota` postponed, types `{name, used_percent, resets_at}` | D3: quotas in the sidebar, a property of the runner's account | P-5 with `state` added and `used_percent` nullable (Claude may send only a status) |
-| 10 | ACP `session/resume` struck as unstable; `session/load` only | D5: both agents support resume and load | the runner prefers `session/resume`, else `session/load` |
-| 11 | no model or effort picker; only `session/open` carries them | D2, D6: chosen at the start, changeable during the session | P-6 `session/set_options` |
-| 12 | `session/send {session_id, text}`, prompts ≤ 256 KiB of text | D10: image attachments | P-2 |
-| 13 | its Glossary changes (Session, Transcript) and the spec line 12 edit | the glossary and spec edits of this plan | those items struck from its task 1.1 |
-| 14 | no MCP tool for the agent in the session layer | D19: `rename_session` | add the tool and its prompt line |
+| 1 | one runner per agent (`runner-one-per-agent`, N2, `RunnerKey` without name, consent refusal, AC-4) | D2 | N2 dropped; `RunnerKey` keeps the runner; the consent and device screens stop refusing a second runner; the server checks inbound session ids against the session's `runner_id`; AC-4 and flow 4 rewritten |
+| 2 | a git worktree and branch per session, clone from `repo_url`, `session/diff` (Decided "Project folders and worktrees", N3, flows 7 and 11, AC-11, AC-19) | D7, D14 | `Workspace` keeps folders only; clone, worktrees, branches and `session/diff` struck; the temporary folder is removed on `session/end` |
+| 3 | sessions belong to issues only (`issue_id not null`, `session/open.issue_key` required) | D2, D3 | `issue_id` nullable; `project_key` optional |
+| 4 | states `waiting, working, asking, idle, ended` + reason | D4 | `waiting` folds into `idle` with queued prompts; `working` → `running`; failures → `error` with a fixed reason; `ended` → `closed` |
+| 5 | close on issue done, canceled, duplicate, delete, un-delegation, a member's Close, 30 days inactive (flows 12, 13, 19; AC-20, AC-21, AC-26) | D5, D16 | the close endpoint, issue hooks and the runner's 30-day GC struck; a server sweep closes and sends `session/end` |
+| 6 | transcript on the runner only; subscribe returns its tail; 10 MiB trim; 30-day retention | D11 | P-3, P-4; subscribe and unsubscribe struck; the transcript file becomes a send journal, cut on acknowledgement |
+| 7 | five forwarded kinds, 256 KiB update cap, over-cap updates dropped | D10, D11, D12 | P-3 kinds and caps; `usage_update` folded into `session/state` (P-7) |
+| 8 | approvals are issue comments by the agent (`asking_comment_id`, 30 per hour, "Chose …" comments) | D9 | approval entries; `asking_comment_id` and the comment cap struck |
+| 9 | `runner/quota` postponed, types `{name, used_percent, resets_at}` | D3 | P-5 with `state` added and `used_percent` nullable (Claude may send only a status) |
+| 10 | ACP `session/resume` struck as unstable; `session/load` only | D5 | the runner prefers `session/resume`, else `session/load` |
+| 11 | no model or effort picker; only `session/open` carries them | D2, D6 | P-6 `session/set_options` |
+| 12 | `session/send {session_id, text}`, prompts ≤ 256 KiB of text | D10, D20 | P-1, P-2 |
+| 13 | its Glossary changes (Session, Transcript) and the spec line 12 edit | this plan | those items struck from its task 1.1 |
+| 14 | no MCP tool for the agent in the session layer | D19 | add the tool and its prompt line |
 
 ## Decisions
 
@@ -1198,15 +1233,31 @@ User decisions, 2026-12-09 (binding; this plan does not open them again):
   with `ScreenAt` (`ui/src/test/screen-story.tsx`). The uncommitted route
   `ui/src/routes/$workspace/sessions.$session_id.tsx` and its `routeTree.gen.ts` lines go until
   DEN-18.
-- **D18** The session sidebar works like the Pages side panel: always shown at desktop width,
-  collapsible when stacked. No collapse button at wide widths.
+- **D18** The session sidebar works like the Pages side panel: it stacks as a collapsible band on
+  narrow widths. D21 adds the hide and show button at wide widths.
 - **D19** The agent names the session through the `rename_session` MCP tool. The agent is told to
   call it at the start and when the topic changes. It is the one MCP tool in scope (Phase B). The
   first line of the first prompt is the name until then.
 
+User decisions, 2026-12-10:
+
+- **D20** The composer takes file attachments, not only images (`sessions-file-attachments`).
+  Images (PNG, JPEG, GIF, WebP) up to 5 MiB show as thumbnails. Text and code files (`text/*`, md,
+  txt, json, csv, log, yaml, toml and common source extensions) up to 1 MiB show as chips with
+  the name and size. A message has at most 10 attachments. The prompt entry shows the file chips
+  beside the thumbnails. The errors are: too many files, too large, type not allowed, upload
+  failed. Phase B adds text types on the server and forwards text files as ACP text resources,
+  which is a protocol change that needs approval.
+- **D21** Every right sidebar (Page, Issue, Epic and the session details) can be hidden on wide
+  screens too, like the left app sidebar (`right-sidebars-collapsible`). Kit `SplitView` gets the
+  button once, in a separate kit task: "Hide Details" and "Show Details" (from `asideLabel`),
+  remembered per screen through `storageKey`. The session page passes `asideLabel` "Details" and
+  `storageKey` `session-aside` and adds no code of its own.
+
 The planner decided these while planning (2026-12-09):
 
-- **D-meter** No header meter. At a panel width of 64 rem or more, the sidebar is always visible.
+- **D-meter** No header meter. At a panel width of 64 rem or more, the sidebar shows unless the
+  member hides it (D21).
   When it stacks, the band summary of `SplitView` shows the status and context ("Running · 31%").
   That is the compact meter that the header would have repeated.
 - **D-shadcn** Install `message`, `bubble`, `attachment` and `code-block`. Do not install
@@ -1233,48 +1284,26 @@ The planner decided these while planning (2026-12-09):
   current step.", because "step" now means a session step (D15).
 - **D-perf** Perf stories are evidence on this machine. Overlay Perf stories of existing kit pieces
   fail here too.
-- **D-spec** `docs/spec/agents-and-delegation.md` line 12 becomes "- Session statuses: `idle` (no
-  prompt in flight), `running`, `asking` (an approval is open), `error` (the last prompt failed)
-  and `closed`; an offline runner shows beside the status."; line 15 "- Responsiveness: no
-  activity within 10 s of a prompt shows \"No answer from <agent> yet\"; a session closes after
-  the workspace's inactivity limit (3 days by default), whatever its status, and stays
-  read-only."; line 16 "- **Stop** cancels the running prompt; the session becomes `idle`."
-  `color-and-theming.md:84` becomes "- Session status: running = accent pulse, asking = yellow,
-  error = red, idle = secondary, closed = quaternary; an offline runner = orange marker."
+- **D-spec** The new status text is in `docs/spec/agents-and-delegation.md` lines 12, 15 and 16
+  and in `color-and-theming.md:84` (applied with DEN-1).
 
 Review passes (2026-12-09, against `301ba88` and the working tree):
 
-1. **Bloat and architecture:** struck the header meter (D-meter), Force stop, Retry, turn
-   folding, questions, compaction, partial cost, prefill and a hover-card Context. Reused
-   `SplitView` (extended, not copied), `useFileTransfer` and the issue glyph shapes. No
-   dependency.
-2. **Integration:** opened `responsive.tsx:55-105` (stacked mode scrolls the column → Trap 5,
-   `fillHeight`), `PageScreen.tsx:311-356`, `issue-icons.tsx:25-76`, `uploads.ts`,
-   `files.rs:23-31`, `sidebar-nav.tsx`, `stories-coverage.test.ts:67-102`, the registry JSONs
-   (`@shadcn/react` in `questionnaire` and `message-scroller`; `shiki` in `use-highlighted-code`),
-   and the claude-agent-acp and codex-acp sources for every Phase 1 row. After approval:
-   `screen-story.tsx` (`AppAt` needs a route), `ui/.storybook/preview.tsx` (`StoryRouter`) and
-   `router-core` `link.d.ts` (`href?: string`).
-3. **Pre-mortem** (a sonnet reviewer with fresh context: "this shipped and failed; list why").
-   Ten findings: (1) typed links to routes made last, and (4) the tree broken between waves →
-   gates after the last wave, accepted (D-size); D-paths now removes (1). (2) Nobody regenerates
-   `routeTree.gen.ts` → an orchestrator row. (3) No owner for the MSW handlers →
-   `session-handlers.ts` in slice 3. (5) Slices 3, 4b and 6 at or over the cap → 4b split into 4b
-   and 4c, 6 into 6a and 6b, the data file exempt (D-size). (6) "laptop is offline" in two state
-   tables against "ci-box-3" in the ACs → a `<runner>` placeholder. (7) `fillHeight`
-   under-specified → class changes under Changed and a Pages regression check. (8) AnswerCard
-   digit keys → checked, already handled (`answer-card.tsx:30`), no change. (9) Shared ACs 34-39
-   → 36-39 to slice 1, 34-35 to slice 6b, 44 to the orchestrator. (10) `Hue` undefined in
-   `ProjectRef` → `ProjectRef` dropped for the existing `ProjectData` (`projects-data.ts:12`).
+1. **Bloat and architecture:** struck the header meter, Force stop, Retry, turn folding,
+   questions, compaction, partial cost, prefill and a hover-card Context. Reused `SplitView`
+   (extended), `useFileTransfer` and the issue glyph shapes. No dependency.
+2. **Integration:** opened every cited file, the registry JSONs, and the claude-agent-acp and
+   codex-acp sources for every Phase 1 row. After approval: `screen-story.tsx`,
+   `ui/.storybook/preview.tsx` (`StoryRouter`) and `router-core` `link.d.ts` (`href?: string`).
+3. **Pre-mortem** (a sonnet reviewer with fresh context). Ten findings, all closed: typed links
+   (D-paths), `routeTree.gen.ts` (orchestrator row), MSW owner (slice 3), slice sizes (4b/4c,
+   6a/6b, D-size), the `<runner>` placeholder, `fillHeight` (Changed), AnswerCard digit keys
+   (already handled, `answer-card.tsx:30`), shared ACs (one owner each), `ProjectRef` (dropped
+   for `ProjectData`).
 4. **Self-consistency:** every type in New is used by a component, a story or an AC. Each AC has
-   one owner in the Workers table (1 and 44-47 belong to the orchestrator). Slices in a wave own
-   different files. Offline copy uses `<runner>` in the tables and the sample runner's name in the
-   ACs.
-5. **Tree sweep** against `301ba88` plus the working tree, with `sed -n` and `grep -n` on every
-   cited file. Fixed: `PageScreen.tsx:311-356` (was 308-357), `rows.tsx:217-263` (was 195-262),
-   `list.tsx:80-155`, `input-group.tsx` lives in `components/ui`, `session-titles.js:252-255`,
-   `src/hub.rs:195` (`load`), `ui/src/lib/live` (no `sync` folder), and the FEATURES Sessions line
-   is line 73. All other citations matched.
+   one owner in the Workers table. Slices in a wave own different files.
+5. **Tree sweep:** every citation checked with `sed -n` and `grep -n` against `301ba88`; the line
+   numbers in this plan are the corrected ones.
 
 - **D-size** Slice 3 holds sample data and handlers over the ~400-line cap (data, not logic). The
   gates run once, after the last wave, because slice 2 rewrites the contract that the old session
