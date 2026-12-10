@@ -1,7 +1,7 @@
 // Responsive primitives: every container-query class of the app lives here, so behavior is consistent and fixable in
 // one place. They query the `@container/panel` that PanelLayout sets; outside a panel container no query matches and
 // the wide layout shows.
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, PanelRightClose, PanelRightOpen } from "lucide-react"
 import { type KeyboardEvent, type ReactElement, type ReactNode, useRef, useState } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
@@ -44,12 +44,27 @@ export type SplitViewProps = {
     asideForcedOpen?: boolean
 }
 
-function readStored(key: string): boolean {
+function readStored(key: string, fallback: boolean): boolean {
     try {
-        return localStorage.getItem(key) === "1"
+        const stored = localStorage.getItem(key)
+        return stored === null ? fallback : stored === "1"
     } catch {
-        return false
+        return fallback
     }
+}
+
+function useStoredFlag(key: string, fallback: boolean) {
+    const [value, setValue] = useState(() => readStored(key, fallback))
+    const toggle = () => {
+        const next = !value
+        setValue(next)
+        try {
+            localStorage.setItem(key, next ? "1" : "0")
+        } catch {
+            // storage unavailable (private mode): the choice lasts for this view only
+        }
+    }
+    return [value, toggle] as const
 }
 
 export function SplitView({
@@ -61,17 +76,10 @@ export function SplitView({
     storageKey,
     asideForcedOpen,
 }: SplitViewProps) {
-    const [storedOpen, setStackedOpen] = useState(() => readStored(storageKey))
-    const stackedOpen = storedOpen || Boolean(asideForcedOpen)
-    const toggleStacked = () => {
-        const next = !storedOpen
-        setStackedOpen(next)
-        try {
-            localStorage.setItem(storageKey, next ? "1" : "0")
-        } catch {
-            // storage unavailable (private mode): the choice lasts for this view only
-        }
-    }
+    const [storedStackedOpen, toggleStacked] = useStoredFlag(storageKey, false)
+    const [storedWideOpen, toggleWide] = useStoredFlag(`${storageKey}.wide`, true)
+    const stackedOpen = storedStackedOpen || Boolean(asideForcedOpen)
+    const wideOpen = storedWideOpen || Boolean(asideForcedOpen)
     return (
         <div className="flex min-h-0 min-w-0 flex-1 @5xl/panel:flex-row flex-col overflow-auto @5xl/panel:overflow-hidden">
             <div className="@container/main flex min-w-0 @5xl/panel:flex-1 flex-col @5xl/panel:overflow-auto">
@@ -80,7 +88,8 @@ export function SplitView({
             <aside
                 aria-label={asideLabel}
                 className={cn(
-                    "@container/aside flex @5xl/panel:w-70 shrink-0 flex-col @5xl/panel:overflow-auto @5xl/panel:border-line-secondary @5xl/panel:border-l",
+                    "@container/aside flex shrink-0 flex-col @5xl/panel:overflow-auto @5xl/panel:border-line-secondary @5xl/panel:border-l",
+                    wideOpen ? "@5xl/panel:w-70" : "@5xl/panel:w-10",
                     asideFirstWhenStacked && "@5xl/panel:order-none order-first",
                 )}
             >
@@ -96,7 +105,29 @@ export function SplitView({
                         <span className="ml-auto flex items-center gap-2 text-fg-tertiary">{asideSummary}</span>
                     )}
                 </button>
-                <div className={cn("px-4 pb-4 @5xl/panel:pt-3", !stackedOpen && "@5xl/panel:block hidden")}>
+                {!asideForcedOpen && (
+                    <div
+                        className={cn("hidden @5xl/panel:flex px-2 pt-2", wideOpen ? "justify-end" : "justify-center")}
+                    >
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
+                            title={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
+                            onClick={toggleWide}
+                            className="text-fg-tertiary hover:text-fg-primary"
+                        >
+                            {wideOpen ? <PanelRightClose /> : <PanelRightOpen />}
+                        </Button>
+                    </div>
+                )}
+                <div
+                    className={cn(
+                        "px-4 pb-4 @5xl/panel:pt-1",
+                        !stackedOpen && "hidden",
+                        wideOpen ? !stackedOpen && "@5xl/panel:block" : "@5xl/panel:hidden",
+                    )}
+                >
                     {aside}
                 </div>
             </aside>

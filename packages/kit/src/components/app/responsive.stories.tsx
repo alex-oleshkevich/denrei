@@ -125,13 +125,43 @@ const splitArgs = {
     storageKey: "story.split-view",
 }
 
-const Split = ({ summary }: { summary?: string }) => (
-    <div className="@container/panel flex h-[480px]">
-        <SplitView {...splitArgs} asideSummary={summary && <span>{summary}</span>} />
+const Split = ({ summary, storageKey }: { summary?: string; storageKey?: string }) => (
+    <div className="@container/panel flex h-[480px] w-[1100px] max-w-full">
+        <SplitView
+            {...splitArgs}
+            storageKey={storageKey ?? splitArgs.storageKey}
+            asideSummary={summary && <span>{summary}</span>}
+        />
     </div>
 )
 
 export const SplitDefault = meta.story({ render: () => <Split /> })
+
+export const SplitCollapsible = meta.story({
+    render: () => <Split storageKey="story.split-view.collapsible" />,
+    beforeEach: () => localStorage.removeItem("story.split-view.collapsible.wide"),
+    play: async ({ canvas, userEvent }) => {
+        const aside = canvas.getByRole("complementary", { name: "Properties" })
+        await expect(canvas.getByText("Backlog")).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "Hide Properties" }))
+        await expect(canvas.queryByText("Backlog")).not.toBeVisible()
+        await expect(aside.getBoundingClientRect().width).toBeLessThan(60)
+        await userEvent.click(canvas.getByRole("button", { name: "Show Properties" }))
+        await expect(canvas.getByText("Backlog")).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Hide Properties" })).toBeVisible()
+    },
+})
+
+export const SplitCollapsed = meta.story({
+    render: () => <Split storageKey="story.split-view.collapsed" />,
+    beforeEach: () => localStorage.setItem("story.split-view.collapsed.wide", "0"),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Show Properties" })).toBeVisible()
+        await expect(canvas.queryByText("Backlog")).not.toBeVisible()
+    },
+})
+
+export const SplitCollapsedDark = meta.story({ ...SplitCollapsed.input, play: undefined, globals: { theme: "dark" } })
 
 export const SplitStacked = meta.story({
     decorators: [
