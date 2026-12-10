@@ -225,9 +225,3 @@ export function useAgentChoices(slug: string) {
 
     return { agents: query.data ?? [], isLoading: query.isLoading }
 }
-
-export type SessionPageSearch = Record<string, never>
-
-export function parseSessionPageSearch(_search: Record<string, unknown>): SessionPageSearch {
-    return {}
-}

@@ -1,5 +1,5 @@
 import { delay, HttpResponse, http } from "msw"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
 import { fileOf, PIXEL_PNG, pasteFiles, pixelPng } from "@/test/attachment-files"
 import { ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
 import { mockAgentChoices, mockSession, mockUploads } from "@/test/session-handlers"
@@ -45,6 +45,9 @@ export const Default = meta.story({
         await expect(await canvas.findByText("Login button does nothing on Safari", undefined, WAIT)).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Stop" })).toBeVisible()
         await expect(canvas.getByRole("link", { name: "Sessions" })).toHaveAttribute("href", "/acme/sessions")
+        const aside = within(canvas.getByRole("complementary", { name: "Details" }))
+        for (const text of ["Running", "MOB-12 Login button does nothing on Safari", "Claude Code", "opus-4.5", "high"])
+            await expect(aside.getAllByText(text).length).toBeGreaterThan(0)
     },
 })
 
@@ -73,7 +76,7 @@ export const Codex = meta.story({
         await settled(context)
         const { canvas } = context
         await expect(await canvas.findByText("Codex has not reported its quotas.", undefined, WAIT)).toBeVisible()
-        await expect(canvas.getByText("Idle")).toBeVisible()
+        await expect(canvas.getAllByText("Idle").length).toBeGreaterThan(0)
         await expect(canvas.getByText("ci-box-3 offline")).toBeVisible()
         await expect(canvas.getByText("Not sent yet. ci-box-3 is offline.")).toBeVisible()
         await expect(canvas.queryByText("$0.00")).toBeNull()
@@ -117,6 +120,15 @@ export const Closed = meta.story({
         await settled(context)
         await expect(await context.canvas.findByText("This session is closed.", undefined, WAIT)).toBeVisible()
         await expect(context.canvas.queryByRole("button", { name: "Stop" })).toBeNull()
+        await expect(context.canvas.queryByRole("textbox", { name: "Message" })).toBeNull()
+        await expect(context.canvas.getByRole("link", { name: "New session" })).toHaveAttribute(
+            "href",
+            "/acme/sessions/new",
+        )
+        await expect(context.canvas.queryByText(/^Working for/)).toBeNull()
+        const aside = within(context.canvas.getByRole("complementary", { name: "Details" }))
+        await expect(aside.getAllByText("Closed").length).toBeGreaterThan(0)
+        await expect(aside.getByText("143k of 272k tokens")).toBeVisible()
     },
 })
 
@@ -231,9 +243,16 @@ export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({
     globals: MOBILE,
+    beforeEach: () => localStorage.removeItem("session-aside"),
     play: async (context) => {
         await settled(context)
-        const field = await context.canvas.findByRole("textbox", { name: "Message" }, WAIT)
+        const { canvas, userEvent } = context
+        const field = await canvas.findByRole("textbox", { name: "Message" }, WAIT)
+        const band = canvas.getByRole("button", { name: /Details/ })
+        await expect(band).toHaveTextContent("Running")
+        await expect(band).toHaveTextContent("31%")
+        await userEvent.click(band)
+        await expect(canvas.getByText("Context window")).toBeVisible()
         await waitFor(() => expect(field.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight))
     },
 })

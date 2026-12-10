@@ -4,7 +4,7 @@ import { ProgressRing } from "@denrei/kit/components/app/progress-ring"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@denrei/kit/components/ui/trace"
 import { Link } from "@tanstack/react-router"
-import { Circle, CircleCheck, Cpu, Gauge, LoaderCircle } from "lucide-react"
+import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { duration } from "@/lib/dates"
 import { RunnerOfflineMarker, SessionStatusIcon, SessionStatusLabel, STATUS_LABEL } from "./session-status"
@@ -199,7 +199,7 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
             </PropRow>
             {issue && (
                 <PropRow
-                    icon={null}
+                    icon={<CircleDot />}
                     render={<Link to="/$workspace/issue/$key" params={{ workspace, key: issue.key }} />}
                 >
                     {issue.key} {issue.title}

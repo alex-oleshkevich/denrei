@@ -16,5 +16,4 @@ export type {
     SlashCommand,
     ToolCall,
 } from "./sessions-data"
-export { parseSessionPageSearch } from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"

@@ -182,6 +182,87 @@ export const SplitStacked = meta.story({
 
 export const SplitStackedDark = meta.story({ ...SplitStacked.input, play: undefined, globals: { theme: "dark" } })
 
+const FILL_ROWS = 40
+const FILL_ASIDE_ROWS = 30
+const rows = (count: number) => Array.from({ length: count }, (_, index) => index + 1)
+
+const FillHeight = ({ storageKey }: { storageKey: string }) => (
+    <div className="@container/panel flex h-[600px] w-full max-w-[1100px] flex-col" data-testid="fill">
+        <SplitView
+            fillHeight
+            asideFirstWhenStacked
+            asideLabel="Details"
+            storageKey={storageKey}
+            asideSummary={<span>Running</span>}
+            aside={
+                <PropGroup title="Properties">
+                    {rows(FILL_ASIDE_ROWS).map((row) => (
+                        <PropRow key={row} icon={<span className="size-3.5 rounded-full bg-fg-quaternary" />}>
+                            Property {row}
+                        </PropRow>
+                    ))}
+                </PropGroup>
+            }
+            main={
+                <>
+                    <div role="log" aria-label="Chat" className="min-h-0 flex-1 overflow-auto p-4 text-ui">
+                        <Button variant="ghost">Open tool call</Button>
+                        {rows(FILL_ROWS).map((row) => (
+                            <p key={row} className="py-1 text-fg-secondary">
+                                Message {row}
+                            </p>
+                        ))}
+                    </div>
+                    <div className="shrink-0 border-line-secondary border-t p-4 text-fg-primary text-ui">Composer</div>
+                </>
+            }
+        />
+    </div>
+)
+
+const expectChatScrollsAboveComposer = async (canvas: ReturnType<typeof within>) => {
+    const chat = canvas.getByRole("log")
+    await expect(chat.scrollHeight).toBeGreaterThan(chat.clientHeight)
+    const frame = canvas.getByTestId("fill").getBoundingClientRect()
+    await expect(canvas.getByText("Composer").getBoundingClientRect().bottom).toBeLessThanOrEqual(frame.bottom)
+}
+
+export const FillHeightWide = meta.story({
+    render: () => <FillHeight storageKey="story.fill-height.wide" />,
+    beforeEach: () => localStorage.removeItem("story.fill-height.wide.wide"),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Property 1")).toBeVisible()
+        await expectChatScrollsAboveComposer(canvas)
+    },
+})
+
+export const FillHeightStacked = meta.story({
+    decorators: [
+        (Story) => (
+            <div className="w-[375px] max-w-full">
+                <Story />
+            </div>
+        ),
+    ],
+    render: () => <FillHeight storageKey="story.fill-height.stacked" />,
+    beforeEach: () => localStorage.removeItem("story.fill-height.stacked"),
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: /Details/ }))
+        const asideBody = canvas.getByText("Property 1").closest(".overflow-auto") as HTMLElement
+        await expect(asideBody.getBoundingClientRect().height).toBeLessThanOrEqual(window.innerHeight / 2)
+        await expect(asideBody.scrollHeight).toBeGreaterThan(asideBody.clientHeight)
+        await expectChatScrollsAboveComposer(canvas)
+    },
+})
+
+export const FillHeightStackedDark = meta.story({
+    ...FillHeightStacked.input,
+    play: undefined,
+    globals: { theme: "dark" },
+})
+
+export const FillHeightWideDark = meta.story({ ...FillHeightWide.input, play: undefined, globals: { theme: "dark" } })
+
 const tabItems: readonly TabItem<string>[] = [
     { value: "all", label: "All issues" },
     { value: "active", label: "Active" },
