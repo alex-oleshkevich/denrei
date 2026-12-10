@@ -125,7 +125,8 @@ async fn a_dead_or_forged_token_gets_401(app: Application) {
     .await
     .expect("an expired key");
     remove_member(&member).await;
-    let forged = format!("{}x", &forged[..forged.len() - 1]);
+    let swapped = if forged.ends_with('x') { 'y' } else { 'x' };
+    let forged = format!("{}{swapped}", &forged[..forged.len() - 1]);
 
     for token in [revoked, expired, forged, orphaned, "dr_key_nonsense".to_owned()] {
         app.get(PROJECTS_URL)
