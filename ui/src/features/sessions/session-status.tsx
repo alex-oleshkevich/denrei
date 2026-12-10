@@ -78,6 +78,17 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({ status, class
     )
 })
 
+export type RunnerOfflineMarkerProps = { runnerName: string }
+
+export const RunnerOfflineMarker = memo(function RunnerOfflineMarker({ runnerName }: RunnerOfflineMarkerProps) {
+    return (
+        <span className="flex min-w-0 items-center gap-1">
+            <Unplug aria-hidden className="size-3.5 shrink-0 text-hue-orange-solid" />
+            <span className="truncate">{runnerName} offline</span>
+        </span>
+    )
+})
+
 export type SessionStatusLabelProps = { status: SessionStatus; offlineRunner?: string }
 
 export const SessionStatusLabel = memo(function SessionStatusLabel({ status, offlineRunner }: SessionStatusLabelProps) {
@@ -85,12 +96,7 @@ export const SessionStatusLabel = memo(function SessionStatusLabel({ status, off
         <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary text-ui">
             <SessionStatusIcon status={status} />
             <span className="truncate">{STATUS_LABEL[status]}</span>
-            {offlineRunner && (
-                <span className="flex min-w-0 items-center gap-1">
-                    <Unplug aria-hidden className="size-3.5 shrink-0 text-hue-orange-solid" />
-                    <span className="truncate">{offlineRunner} offline</span>
-                </span>
-            )}
+            {offlineRunner && <RunnerOfflineMarker runnerName={offlineRunner} />}
         </span>
     )
 })

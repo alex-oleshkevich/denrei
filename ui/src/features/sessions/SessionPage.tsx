@@ -5,13 +5,12 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { ArrowLeft } from "lucide-react"
 import { useState } from "react"
 import { ShellHeader } from "@/layouts/PanelLayout"
+import { SessionAside, SessionAsideSummary } from "./SessionAside"
 import { SessionChat } from "./SessionChat"
 import { SessionDock } from "./SessionDock"
 import { SessionHeader } from "./SessionHeader"
 import { sessionsPath } from "./session-paths"
-import { SessionStatusLabel } from "./session-status"
 import { useAgentChoices, useSession } from "./sessions-data"
-import { UsagePanel } from "./UsagePanel"
 
 export type SessionPageProps = { workspace: string; sessionId: string }
 
@@ -47,15 +46,8 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                     storageKey="session-aside"
                     fillHeight
                     asideFirstWhenStacked
-                    aside={
-                        <>
-                            <SessionStatusLabel
-                                status={session.status}
-                                offlineRunner={session.runner.is_online ? undefined : session.runner.name}
-                            />
-                            <UsagePanel session={session} now={now} />
-                        </>
-                    }
+                    asideSummary={<SessionAsideSummary session={session} />}
+                    aside={<SessionAside session={session} workspace={workspace} now={now} />}
                     main={
                         <>
                             <SessionChat

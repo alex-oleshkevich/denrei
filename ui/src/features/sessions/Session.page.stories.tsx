@@ -1,9 +1,7 @@
 import { delay, HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { Route } from "@/routes/$workspace/sessions.$session_id"
 import { fileOf, PIXEL_PNG, pasteFiles, pixelPng } from "@/test/attachment-files"
-import { sampleUser } from "@/test/sample-data"
-import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
 import { mockAgentChoices, mockSession, mockUploads } from "@/test/session-handlers"
 import { sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
@@ -20,7 +18,11 @@ const posted = fn()
 
 const sessionPage =
     (sessionId = "session-1") =>
-    () => <AppAt to={Route.to} params={{ workspace: "acme", session_id: sessionId }} user={sampleUser} />
+    () => (
+        <ScreenAt path={`/acme/sessions/${sessionId}`}>
+            <SessionPage workspace="acme" sessionId={sessionId} />
+        </ScreenAt>
+    )
 
 const handlersFor = (session: SessionDetail) => [...mockSession(session, posted), ...mockAgentChoices()]
 
@@ -62,6 +64,39 @@ export const Asking = meta.story({
     },
 })
 
+export const Codex = meta.story({
+    render: sessionPage("session-3"),
+    beforeEach({ msw }) {
+        msw.use(...handlersFor(sessionNamed("session-3")))
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas } = context
+        await expect(await canvas.findByText("Codex has not reported its quotas.", undefined, WAIT)).toBeVisible()
+        await expect(canvas.getByText("Idle")).toBeVisible()
+        await expect(canvas.getByText("ci-box-3 offline")).toBeVisible()
+        await expect(canvas.getByText("Not sent yet. ci-box-3 is offline.")).toBeVisible()
+        await expect(canvas.queryByText("$0.00")).toBeNull()
+    },
+})
+
+const offlineAsking: SessionDetail = { ...sessionNamed("session-2"), runner: sessionNamed("session-3").runner }
+
+export const RunnerOffline = meta.story({
+    render: sessionPage("session-2"),
+    beforeEach({ msw }) {
+        msw.use(...handlersFor(offlineAsking))
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas } = context
+        await expect(await canvas.findByText("ci-box-3 offline", undefined, WAIT)).toBeVisible()
+        await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
+        await expect(canvas.getByText("ci-box-3 is offline. Answer when it is back.")).toBeVisible()
+        await expect(canvas.getByText("ci-box-3 is offline. Your message waits until it is back.")).toBeVisible()
+    },
+})
+
 export const UsageLimit = meta.story({
     render: sessionPage("session-4"),
     beforeEach({ msw }) {
@@ -82,6 +117,22 @@ export const Closed = meta.story({
         await settled(context)
         await expect(await context.canvas.findByText("This session is closed.", undefined, WAIT)).toBeVisible()
         await expect(context.canvas.queryByRole("button", { name: "Stop" })).toBeNull()
+    },
+})
+
+export const DetailsHidden = meta.story({
+    render: () => <div className="@container/panel w-[1280px]">{sessionPage()()}</div>,
+    beforeEach: () => localStorage.removeItem("session-aside.wide"),
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await expect(await canvas.findByText("Context window", undefined, WAIT)).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "Hide Details" }))
+        await expect(canvas.queryByText("Context window")).not.toBeVisible()
+        await expect(localStorage.getItem("session-aside.wide")).toBe("0")
+        await userEvent.click(canvas.getByRole("button", { name: "Show Details" }))
+        await expect(canvas.getByText("Context window")).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Hide Details" })).toBeVisible()
     },
 })
 

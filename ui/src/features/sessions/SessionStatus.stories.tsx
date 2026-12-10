@@ -1,6 +1,6 @@
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { SessionStatusIcon, SessionStatusLabel } from "./session-status"
+import { RunnerOfflineMarker, SessionStatusIcon, SessionStatusLabel } from "./session-status"
 import { SESSION_STATUSES } from "./sessions-data"
 
 const meta = preview.meta({
@@ -31,6 +31,13 @@ export const RunnerOffline = meta.story({
     args: { status: "idle", offlineRunner: "laptop" },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("laptop offline")).toBeVisible()
+    },
+})
+
+export const OfflineMarker = meta.story({
+    render: () => <RunnerOfflineMarker runnerName="ci-box-3" />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("ci-box-3 offline")).toBeVisible()
     },
 })
 
