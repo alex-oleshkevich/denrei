@@ -1,13 +1,8 @@
 import { expect, fn } from "storybook/test"
-import { fileOf, KIB, MIB } from "@/test/attachment-files"
+import { fileOf, KIB, MIB, PIXEL_PNG } from "@/test/attachment-files"
 import preview from "../../../.storybook/preview"
 import { PromptAttachments } from "./PromptAttachments"
 import type { PromptAttachment } from "./use-attachments"
-
-const PIXEL_PNG = Uint8Array.from(
-    atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="),
-    (char) => char.charCodeAt(0),
-)
 
 const attachment = (
     overrides: Partial<PromptAttachment> & Pick<PromptAttachment, "key" | "file">,

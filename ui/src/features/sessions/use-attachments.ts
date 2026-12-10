@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useFileTransfer } from "@/lib/uploads"
 import {
     IMAGE_TYPES,
@@ -42,6 +42,7 @@ export function attachmentProblem(file: File, count: number): string | null {
 export function useAttachments(workspace: string) {
     const { upload } = useFileTransfer(workspace)
     const [attachments, setAttachments] = useState<PromptAttachment[]>([])
+    const lastKey = useRef(0)
 
     const update = (key: string, changes: Partial<PromptAttachment>) =>
         setAttachments((current) =>
@@ -64,7 +65,7 @@ export function useAttachments(workspace: string) {
             const problem = attachmentProblem(file, count)
             if (problem === null) count += 1
             return {
-                key: crypto.randomUUID(),
+                key: String(++lastKey.current),
                 file,
                 kind: attachmentKind(file) ?? "text",
                 status: problem === null ? "uploading" : "failed",

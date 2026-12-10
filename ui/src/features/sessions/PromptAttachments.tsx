@@ -37,7 +37,7 @@ export type PromptAttachmentsProps = {
 
 export const PromptAttachments = memo(function PromptAttachments({ attachments, onRemove }: PromptAttachmentsProps) {
     return (
-        <AttachmentGroup className="w-full">
+        <AttachmentGroup className="max-h-44 w-full flex-wrap overflow-y-auto">
             {attachments.map(({ key, file, kind, status, problem }) => (
                 <Attachment key={key} state={STATE_OF[status]} className="max-w-60">
                     <AttachmentMedia variant={kind === "image" && problem === null ? "image" : "icon"}>

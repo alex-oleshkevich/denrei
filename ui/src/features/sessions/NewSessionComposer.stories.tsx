@@ -1,6 +1,7 @@
 import { Toaster } from "@denrei/kit/components/ui/toast"
+import type { StoryContext } from "@storybook/react-vite"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { fileOf, MIB, pasteFiles } from "@/test/attachment-files"
+import { fileOf, MIB, PIXEL_PNG, pasteFiles, pixelPng } from "@/test/attachment-files"
 import { sampleProjects } from "@/test/sample-data"
 import { mockUploads } from "@/test/session-handlers"
 import { sampleAgentChoices } from "@/test/session-samples"
@@ -102,43 +103,65 @@ export const NoAgents = meta.story({
     },
 })
 
+const attachNotes = async ({
+    canvas,
+    canvasElement,
+    userEvent,
+}: Pick<StoryContext, "canvas" | "canvasElement" | "userEvent">) => {
+    await userEvent.click(field(canvas))
+    await pasteFiles(userEvent, [pixelPng("pasted.png")])
+    await userEvent.upload(
+        canvasElement.querySelector("input[type=file]") as HTMLInputElement,
+        fileOf("notes.md", "text/markdown", 900),
+    )
+    await expect(await canvas.findByText("900 B")).toBeVisible()
+}
+
 export const WithAttachments = meta.story({
-    play: async ({ canvas, canvasElement, args, userEvent }) => {
-        await userEvent.click(field(canvas))
-        await pasteFiles(userEvent, [fileOf("pasted.png", "image/png", 4)])
-        await userEvent.upload(
-            canvasElement.querySelector("input[type=file]") as HTMLInputElement,
-            fileOf("notes.md", "text/markdown", 900),
-        )
-        await expect(await canvas.findByText("900 B")).toBeVisible()
-        await expect(canvas.getByTitle("notes.md")).toBeVisible()
-        await expect(canvas.getByRole("button", { name: "Remove notes.md" })).toBeVisible()
-        await expect(canvas.getByText("4 B")).toBeVisible()
-        await expect(posted).toHaveBeenCalledWith("upload", { mime: "image/png", size: 4 })
-        await expect(posted).toHaveBeenCalledWith("upload", { mime: "text/plain", size: 900 })
-        await userEvent.type(field(canvas), "See the files{Enter}")
-        await expect(args.onStart).toHaveBeenCalledWith(
-            expect.objectContaining({ text: "See the files", file_ids: ["file-pasted.png", "file-notes.md"] }),
-        )
-        await waitFor(() => expect(canvas.queryByTitle("notes.md")).toBeNull())
+    play: async (context) => {
+        await attachNotes(context)
+        await expect(context.canvas.getByTitle("notes.md")).toBeVisible()
+        await expect(context.canvas.getByRole("button", { name: "Remove notes.md" })).toBeVisible()
+        await expect(context.canvas.getByText(`${PIXEL_PNG.length} B`)).toBeVisible()
     },
 })
 
+export const SendWithAttachments = meta.story({
+    play: async (context) => {
+        await attachNotes(context)
+        await expect(posted).toHaveBeenCalledWith("upload", { mime: "image/png", size: PIXEL_PNG.length })
+        await expect(posted).toHaveBeenCalledWith("upload", { mime: "text/plain", size: 900 })
+        await context.userEvent.type(field(context.canvas), "See the files{Enter}")
+        await expect(context.args.onStart).toHaveBeenCalledWith(
+            expect.objectContaining({ text: "See the files", file_ids: ["file-pasted.png", "file-notes.md"] }),
+        )
+        await waitFor(() => expect(context.canvas.queryByTitle("notes.md")).toBeNull())
+    },
+})
+
+const attachProblems = async ({ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">) => {
+    await userEvent.click(field(canvas))
+    await pasteFiles(userEvent, [
+        fileOf("huge.png", "image/png", 6 * MIB),
+        fileOf("server.log", "text/plain", 2 * MIB),
+        fileOf("spec.pdf", "application/pdf", 10),
+        fileOf("broken.png", "image/png", 10),
+    ])
+    await expect(await canvas.findByText("Images up to 5 MiB.")).toBeVisible()
+    await expect(canvas.getByText("Text files up to 1 MiB.")).toBeVisible()
+    await expect(canvas.getByText("Only PNG, JPEG, GIF, WebP and text files.")).toBeVisible()
+    await expect(await canvas.findByText("Could not upload this file. Remove it and try again.")).toBeVisible()
+}
+
 export const AttachmentProblems = meta.story({
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(field(canvas))
-        await pasteFiles(userEvent, [
-            fileOf("huge.png", "image/png", 6 * MIB),
-            fileOf("server.log", "text/plain", 2 * MIB),
-            fileOf("spec.pdf", "application/pdf", 10),
-            fileOf("broken.png", "image/png", 10),
-        ])
-        await expect(await canvas.findByText("Images up to 5 MiB.")).toBeVisible()
-        await expect(canvas.getByText("Text files up to 1 MiB.")).toBeVisible()
-        await expect(canvas.getByText("Only PNG, JPEG, GIF, WebP and text files.")).toBeVisible()
-        await expect(await canvas.findByText("Could not upload this file. Remove it and try again.")).toBeVisible()
-        await userEvent.type(field(canvas), "Just the text{Enter}")
-        await expect(args.onStart).toHaveBeenCalledWith(expect.objectContaining({ file_ids: [] }))
+    play: attachProblems,
+})
+
+export const SendIgnoresFailedAttachments = meta.story({
+    play: async (context) => {
+        await attachProblems(context)
+        await context.userEvent.type(field(context.canvas), "Just the text{Enter}")
+        await expect(context.args.onStart).toHaveBeenCalledWith(expect.objectContaining({ file_ids: [] }))
     },
 })
 

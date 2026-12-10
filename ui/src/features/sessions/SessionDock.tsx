@@ -1,8 +1,10 @@
 import { Composer } from "@denrei/kit/components/app/composer"
 import { Button } from "@denrei/kit/components/ui/button"
+import { PromptAttachments } from "./PromptAttachments"
 import { ChoiceChip } from "./SessionChips"
 import { newSessionPath } from "./session-paths"
 import type { RunnerChoice, SendInput, SessionDetail, SessionOptions } from "./sessions-data"
+import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
 
 export type SessionDockProps = {
     session: SessionDetail
@@ -20,6 +22,8 @@ function hintFor({ status, agent, runner }: SessionDetail) {
 }
 
 export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOptions }: SessionDockProps) {
+    const files = useAttachments(workspace)
+
     if (session.status === "closed") {
         return (
             <div className="flex items-center justify-between gap-3 rounded-card border border-line-secondary bg-panel p-card text-fg-secondary text-ui">
@@ -37,7 +41,19 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
         <Composer
             aria-label="Message"
             placeholder={`Reply to ${session.agent.name}…`}
-            onSubmit={(text) => void onSend({ text, file_ids: [] })}
+            canSubmit={!files.isUploading}
+            onSubmit={async (text) => {
+                await onSend({ text, file_ids: files.fileIds })
+                files.clear()
+            }}
+            attachments={
+                files.attachments.length > 0 && (
+                    <PromptAttachments attachments={files.attachments} onRemove={files.remove} />
+                )
+            }
+            onAddFiles={files.add}
+            accept={ATTACHMENT_ACCEPT}
+            commands={session.commands}
             chips={
                 <>
                     <ChoiceChip

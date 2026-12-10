@@ -1,9 +1,10 @@
 import { delay, HttpResponse, http } from "msw"
-import { expect, fn, waitFor } from "storybook/test"
+import { expect, fn, screen, waitFor } from "storybook/test"
 import { Route } from "@/routes/$workspace/sessions.$session_id"
+import { fileOf, PIXEL_PNG, pasteFiles, pixelPng } from "@/test/attachment-files"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
-import { mockAgentChoices, mockSession } from "@/test/session-handlers"
+import { mockAgentChoices, mockSession, mockUploads } from "@/test/session-handlers"
 import { sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionPage } from "./SessionPage"
@@ -85,6 +86,52 @@ export const Stop = meta.story({
         await context.userEvent.click(await context.canvas.findByRole("button", { name: "Stop" }, WAIT))
         await waitFor(() => expect(posted).toHaveBeenCalledWith("stop", null))
         await expect(await context.canvas.findByRole("button", { name: "Stopping…" })).toBeDisabled()
+    },
+})
+
+export const ChangeModel = meta.story({
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "opus-4.5" }, WAIT))
+        await context.userEvent.click(await screen.findByRole("option", { name: "sonnet-4.5" }))
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("options", { model: "sonnet-4.5", effort: "high" }))
+    },
+})
+
+export const SendWithFiles = meta.story({
+    beforeEach({ msw }) {
+        msw.use(...mockUploads(posted))
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, canvasElement, userEvent } = context
+        const field = await canvas.findByRole("textbox", { name: "Message" }, WAIT)
+        await expect(canvas.getByText("Claude Code is working. Your message waits until it finishes.")).toBeVisible()
+        await userEvent.click(field)
+        await pasteFiles(userEvent, [pixelPng("pasted.png")])
+        await userEvent.upload(
+            canvasElement.querySelector("input[type=file]") as HTMLInputElement,
+            fileOf("notes.md", "text/markdown", 900),
+        )
+        await expect(await canvas.findByText("900 B")).toBeVisible()
+        await expect(canvas.getByTitle("notes.md")).toBeVisible()
+        await userEvent.type(field, "Use these{Enter}")
+        await waitFor(() =>
+            expect(posted).toHaveBeenCalledWith("messages", {
+                text: "Use these",
+                file_ids: ["file-pasted.png", "file-notes.md"],
+            }),
+        )
+        await expect(posted).toHaveBeenCalledWith("upload", { mime: "image/png", size: PIXEL_PNG.length })
+        await expect(posted).toHaveBeenCalledWith("upload", { mime: "text/plain", size: 900 })
+        await expect(posted).toHaveBeenCalledWith(
+            "file",
+            expect.objectContaining({ name: "notes.md", mime: "text/plain" }),
+        )
+        await expect(posted).toHaveBeenCalledWith(
+            "file",
+            expect.objectContaining({ name: "pasted.png", mime: "image/png" }),
+        )
     },
 })
 
