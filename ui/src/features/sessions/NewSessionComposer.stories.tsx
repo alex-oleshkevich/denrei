@@ -13,7 +13,7 @@ const TEMPORARY_FOLDER_HINT = "Runs in a temporary folder that is deleted when t
 const MAX_ATTACHMENTS = 10
 
 const [claude, , builder] = sampleAgentChoices
-const laptop = claude?.runners[0]
+const laptop = claude?.runner
 const posted = fn()
 
 const meta = preview.meta({
@@ -45,8 +45,14 @@ const field = (canvas: Pick<typeof screen, "getByRole">) => canvas.getByRole("te
 
 export const Default = meta.story({
     play: async ({ canvas, args, userEvent }) => {
-        for (const name of ["No project", "Claude Code", "Default model", "Default effort", "laptop"])
+        for (const name of [
+            "Agent: Claude Code",
+            "Model: Default model",
+            "Effort: Default effort",
+            "Project: No project",
+        ])
             await expect(canvas.getByRole("button", { name })).toBeEnabled()
+        await expect(canvas.queryByRole("button", { name: /^Runner/ })).toBeNull()
         await expect(canvas.getByText(TEMPORARY_FOLDER_HINT)).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled()
         await userEvent.type(field(canvas), "Fix the Safari login{Enter}")
@@ -67,18 +73,17 @@ export const TabOrder = meta.story({
     play: async ({ canvas, canvasElement, userEvent }) => {
         field(canvas).focus()
         const visited: string[] = []
-        for (let step = 0; step < 7; step++) {
+        for (let step = 0; step < 6; step++) {
             const focused = canvasElement.ownerDocument.activeElement as HTMLElement
             visited.push(focused.getAttribute("aria-label") ?? focused.textContent ?? "")
             await userEvent.tab()
         }
         await expect(visited).toEqual([
             "Describe a task",
-            "No project",
-            "Claude Code",
-            "Default model",
-            "Default effort",
-            "laptop",
+            "Agent: Claude Code",
+            "Model: Default model",
+            "Effort: Default effort",
+            "Project: No project",
             "Attach files",
         ])
         await expect(canvas.getByRole("button", { name: "Dictate" })).toHaveFocus()
@@ -87,28 +92,27 @@ export const TabOrder = meta.story({
 
 export const WithProject = meta.story({
     play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "No project" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Project: No project" }))
         await userEvent.click(await screen.findByRole("option", { name: "Mobile app" }))
-        await expect(canvas.getByRole("button", { name: "Mobile app" })).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Project: Mobile app" })).toBeVisible()
         await expect(canvas.queryByText(TEMPORARY_FOLDER_HINT)).toBeNull()
     },
 })
 
 export const RunnerOffline = meta.story({
     play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Claude Code" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Agent: Claude Code" }))
         await userEvent.click(await screen.findByRole("option", { name: "Codex" }))
-        await expect(canvas.getByRole("button", { name: "ci-box-3" })).toBeVisible()
-        await expect(canvas.getByText("ci-box-3 is offline. Your message waits until it is back.")).toBeVisible()
-        await expect(canvas.getByRole("button", { name: "Default model" })).toBeDisabled()
-        await expect(canvas.getByRole("button", { name: "Default effort" })).toBeDisabled()
+        await expect(canvas.getByText("ci-box-3 is offline. The session starts when it is back.")).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Model: Default model" })).toBeDisabled()
+        await expect(canvas.getByRole("button", { name: "Effort: Default effort" })).toBeDisabled()
         await expect(field(canvas)).toHaveAttribute("placeholder", "Describe a task for Codex…")
     },
 })
 
 export const NoRunner = meta.story({
     play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Claude Code" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Agent: Claude Code" }))
         await userEvent.click(await screen.findByRole("option", { name: builder?.name ?? "" }))
         await expect(canvas.getByText("Builder has no runner. Start one with denrei-runner run.")).toBeVisible()
         await userEvent.type(field(canvas), "Fix it{Enter}")

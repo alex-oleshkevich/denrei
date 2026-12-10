@@ -34,9 +34,8 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
     const home = <a href={sessionsPath(workspace)} />
 
     if (session) {
-        const runnerChoice = agents
-            .find((agent) => agent.user_id === session.agent.user_id)
-            ?.runners.find((runner) => runner.runner_id === session.runner.runner_id)
+        const agentRunner = agents.find((agent) => agent.user_id === session.agent.user_id)?.runner
+        const runnerChoice = agentRunner?.runner_id === session.runner.runner_id ? agentRunner : undefined
 
         return (
             <div className="flex min-h-0 flex-1 flex-col">

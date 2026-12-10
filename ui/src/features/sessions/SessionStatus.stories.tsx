@@ -28,9 +28,9 @@ export const AllStatuses = meta.story({
 })
 
 export const OfflineMarker = meta.story({
-    render: () => <RunnerOfflineMarker runnerName="ci-box-3" />,
+    render: () => <RunnerOfflineMarker />,
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("ci-box-3 offline")).toBeVisible()
+        await expect(canvas.getByText("Offline")).toBeVisible()
     },
 })
 

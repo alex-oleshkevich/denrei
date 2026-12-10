@@ -82,7 +82,9 @@ export const Codex = meta.story({
         const { canvas } = context
         await expect(await canvas.findByText("Codex has not reported its quotas.", undefined, WAIT)).toBeVisible()
         await expect(canvas.getAllByText("Idle").length).toBeGreaterThan(0)
-        await expect(canvas.getByText("ci-box-3 offline")).toBeVisible()
+        const aside = within(canvas.getByRole("complementary", { name: "Details" }))
+        await expect(aside.getByText("ci-box-3")).toBeVisible()
+        await expect(aside.getByText("Offline")).toBeVisible()
         await expect(canvas.getByText("Not sent yet. ci-box-3 is offline.")).toBeVisible()
         await expect(canvas.queryByText("$0.00")).toBeNull()
     },
@@ -98,7 +100,9 @@ export const RunnerOffline = meta.story({
     play: async (context) => {
         await settled(context)
         const { canvas } = context
-        await expect(await canvas.findByText("ci-box-3 offline", undefined, WAIT)).toBeVisible()
+        const aside = within(await canvas.findByRole("complementary", { name: "Details" }, WAIT))
+        await expect(await aside.findByText("Offline", undefined, WAIT)).toBeVisible()
+        await expect(aside.getByText("ci-box-3")).toBeVisible()
         await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
         await expect(canvas.getByText("ci-box-3 is offline. Answer when it is back.")).toBeVisible()
         await expect(canvas.getByText("ci-box-3 is offline. Your message waits until it is back.")).toBeVisible()
@@ -133,6 +137,8 @@ export const Closed = meta.story({
         await expect(context.canvas.queryByText(/^Working for/)).toBeNull()
         const aside = within(context.canvas.getByRole("complementary", { name: "Details" }))
         await expect(aside.getAllByText("Closed").length).toBeGreaterThan(0)
+        await expect(aside.getByText("ci-box-3")).toBeVisible()
+        await expect(aside.queryByText("Offline")).toBeNull()
         await expect(aside.getByText("143k of 272k tokens")).toBeVisible()
     },
 })
@@ -149,7 +155,9 @@ export const DetailsHidden = meta.story({
         await expect(localStorage.getItem("session-aside.wide")).toBe("0")
         await userEvent.click(canvas.getByRole("button", { name: "Show Details" }))
         await expect(canvas.getByText("Context window")).toBeVisible()
-        await expect(canvas.getByRole("button", { name: "Hide Details" })).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "Hide Details" }))
+        await expect(canvas.queryByText("Context window")).not.toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Show Details" })).toBeVisible()
     },
 })
 
@@ -165,7 +173,7 @@ export const Stop = meta.story({
 export const ChangeModel = meta.story({
     play: async (context) => {
         await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "opus-4.5" }, WAIT))
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Model: opus-4.5" }, WAIT))
         await context.userEvent.click(await screen.findByRole("option", { name: "sonnet-4.5" }))
         await waitFor(() => expect(posted).toHaveBeenCalledWith("options", { model: "sonnet-4.5", effort: "high" }))
     },

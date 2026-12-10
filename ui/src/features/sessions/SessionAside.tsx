@@ -3,7 +3,7 @@ import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@denrei/kit/components/ui/trace"
 import { Link } from "@tanstack/react-router"
-import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle } from "lucide-react"
+import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle, Server } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { duration } from "@/lib/dates"
 import { agentPerson } from "./agent-person"
@@ -182,10 +182,7 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
     return (
         <PropGroup title="Properties">
             <PropRow render={<div />} icon={<SessionStatusIcon status={status} />} className={staticRow}>
-                <span className="flex items-center gap-2">
-                    <span className="truncate">{STATUS_LABEL[status]}</span>
-                    {!runner.is_online && status !== "closed" && <RunnerOfflineMarker runnerName={runner.name} />}
-                </span>
+                {STATUS_LABEL[status]}
             </PropRow>
             {issue && (
                 <PropRow
@@ -201,6 +198,12 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
                 className={staticRow}
             >
                 {agent.name}
+            </PropRow>
+            <PropRow render={<div />} icon={<Server />} className={staticRow}>
+                <span className="flex items-center gap-2">
+                    <span className="truncate">{runner.name}</span>
+                    {!runner.is_online && status !== "closed" && <RunnerOfflineMarker />}
+                </span>
             </PropRow>
             <PropRow render={<div />} icon={<Cpu />} className={staticRow}>
                 {model ?? "Default model"}

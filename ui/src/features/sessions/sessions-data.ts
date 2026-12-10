@@ -54,7 +54,7 @@ export type IssueRef = { issue_id: string; key: string; title: string }
 export type RunnerRef = { runner_id: string; name: string; is_online: boolean }
 export type Choice = { id: string; name: string }
 export type RunnerChoice = RunnerRef & { models: Choice[]; efforts: Choice[] }
-export type AgentChoice = MemberRef & { runners: RunnerChoice[] }
+export type AgentChoice = MemberRef & { runner: RunnerChoice | null }
 
 export type ContextUsage = { used_tokens: number; window_tokens: number }
 export type TokenUsage = { input: number; output: number; cached_input: number }

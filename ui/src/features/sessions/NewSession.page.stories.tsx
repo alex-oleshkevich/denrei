@@ -57,7 +57,7 @@ export const StartsSession = meta.story({
                 file_ids: [],
                 project_id: null,
                 agent_id: claude?.user_id,
-                runner_id: claude?.runners[0]?.runner_id,
+                runner_id: claude?.runner?.runner_id,
                 model: null,
                 effort: null,
             }),

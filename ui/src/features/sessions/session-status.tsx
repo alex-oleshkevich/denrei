@@ -78,13 +78,11 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({ status, class
     )
 })
 
-export type RunnerOfflineMarkerProps = { runnerName: string }
-
-export const RunnerOfflineMarker = memo(function RunnerOfflineMarker({ runnerName }: RunnerOfflineMarkerProps) {
+export const RunnerOfflineMarker = memo(function RunnerOfflineMarker() {
     return (
         <span className="flex min-w-0 items-center gap-1">
             <Unplug aria-hidden className="size-3.5 shrink-0 text-hue-orange-solid" />
-            <span className="truncate">{runnerName} offline</span>
+            <span className="truncate">Offline</span>
         </span>
     )
 })

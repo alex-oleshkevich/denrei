@@ -3,7 +3,7 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { useState } from "react"
 import type { ProjectData } from "@/features/projects"
 import { PromptAttachments } from "./PromptAttachments"
-import { AgentChip, ChoiceChip, ProjectChip, RunnerChip } from "./SessionChips"
+import { AgentChip, ChoiceChip, ProjectChip } from "./SessionChips"
 import type { AgentChoice, NewSessionInput, RunnerChoice } from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
 
@@ -17,7 +17,7 @@ export type NewSessionComposerProps = {
 function hintFor(agent: AgentChoice | undefined, runner: RunnerChoice | undefined, projectId: string | null) {
     if (!agent) return "No agents yet. Add one in Settings → Agents."
     if (!runner) return `${agent.name} has no runner. Start one with denrei-runner run.`
-    if (!runner.is_online) return `${runner.name} is offline. Your message waits until it is back.`
+    if (!runner.is_online) return `${runner.name} is offline. The session starts when it is back.`
     if (projectId === null) return "Runs in a temporary folder that is deleted when the session closes."
     return undefined
 }
@@ -25,27 +25,19 @@ function hintFor(agent: AgentChoice | undefined, runner: RunnerChoice | undefine
 export function NewSessionComposer({ workspace, agents, projects, onStart }: NewSessionComposerProps) {
     const [projectId, setProjectId] = useState<string | null>(null)
     const [agentId, setAgentId] = useState<string | null>(null)
-    const [runnerId, setRunnerId] = useState<string | null>(null)
     const [model, setModel] = useState<string | null>(null)
     const [effort, setEffort] = useState<string | null>(null)
     const files = useAttachments(workspace)
 
     const agent =
         agents.find((candidate) => candidate.user_id === agentId) ??
-        agents.find((candidate) => candidate.runners.length > 0) ??
+        agents.find((candidate) => candidate.runner !== null) ??
         agents[0]
-    const runner = agent?.runners.find((candidate) => candidate.runner_id === runnerId) ?? agent?.runners[0]
+    const runner = agent?.runner ?? undefined
     const isOffline = runner !== undefined && !runner.is_online
 
     const pickAgent = (next: string) => {
         setAgentId(next)
-        setRunnerId(null)
-        setModel(null)
-        setEffort(null)
-    }
-
-    const pickRunner = (next: string) => {
-        setRunnerId(next)
         setModel(null)
         setEffort(null)
     }
@@ -87,7 +79,6 @@ export function NewSessionComposer({ workspace, agents, projects, onStart }: New
             chips={
                 agent && (
                     <>
-                        <ProjectChip projects={projects} value={projectId} onChange={setProjectId} />
                         <AgentChip agents={agents} value={agent.user_id} onChange={pickAgent} />
                         <ChoiceChip
                             title="Model"
@@ -105,7 +96,7 @@ export function NewSessionComposer({ workspace, agents, projects, onStart }: New
                             disabled={isOffline || !runner}
                             onChange={setEffort}
                         />
-                        <RunnerChip runners={agent.runners} value={runner?.runner_id ?? null} onChange={pickRunner} />
+                        <ProjectChip projects={projects} value={projectId} onChange={setProjectId} />
                     </>
                 )
             }

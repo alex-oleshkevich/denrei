@@ -145,7 +145,9 @@ export const RunnerOffline = meta.story({
         },
     },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("ci-box-3 offline")).toBeVisible()
+        await expect(canvas.getByText("Running")).toBeVisible()
+        await expect(canvas.getByText("ci-box-3")).toBeVisible()
+        await expect(canvas.getByText("Offline")).toBeVisible()
         await expect(canvas.getByText("As of 12m ago")).toBeVisible()
     },
 })
@@ -171,7 +173,8 @@ export const Closed = meta.story({
     args: { session: { ...sessionNamed("session-7"), runner: sessionNamed("session-3").runner } },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Closed")).toBeVisible()
-        await expect(canvas.queryByText(/offline/)).toBeNull()
+        await expect(canvas.getByText("ci-box-3")).toBeVisible()
+        await expect(canvas.queryByText("Offline")).toBeNull()
         await expect(canvas.getByText("143k of 272k tokens", { selector: "p" })).toBeVisible()
     },
 })

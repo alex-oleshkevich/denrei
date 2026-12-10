@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react"
 import { memo, type ReactNode, useMemo, useState } from "react"
 import type { ProjectData } from "@/features/projects"
 import { agentPerson } from "./agent-person"
-import type { AgentChoice, Choice, RunnerRef } from "./sessions-data"
+import type { AgentChoice, Choice } from "./sessions-data"
 
 const DEFAULT_VALUE = "__default"
 const nameOf = (choice: Choice) => choice.name
@@ -52,14 +52,17 @@ export const ChoiceChip = memo(function ChoiceChip({
                     title={title}
                     disabled={disabled}
                     label={
-                        mark ? (
-                            <span className="flex items-center gap-1.5">
-                                {mark}
-                                {label}
-                            </span>
-                        ) : (
-                            label
-                        )
+                        <>
+                            <span className="sr-only">{title}: </span>
+                            {mark ? (
+                                <span className="flex items-center gap-1.5">
+                                    {mark}
+                                    {label}
+                                </span>
+                            ) : (
+                                label
+                            )}
+                        </>
                     }
                     icon={<ChevronDown />}
                     className="flex-row-reverse"
@@ -129,32 +132,6 @@ export const AgentChip = memo(function AgentChip({ agents, value, onChange }: Ag
                     </span>
                 )
             }
-            onChange={(next) => next && onChange(next)}
-        />
-    )
-})
-
-export type RunnerChipProps = {
-    runners: readonly RunnerRef[]
-    value: string | null
-    onChange: (runnerId: string) => void
-}
-
-export const RunnerChip = memo(function RunnerChip({ runners, value, onChange }: RunnerChipProps) {
-    const choices = useMemo(() => runners.map((runner) => ({ id: runner.runner_id, name: runner.name })), [runners])
-    const offline = useMemo(
-        () => new Set(runners.filter((runner) => !runner.is_online).map((runner) => runner.runner_id)),
-        [runners],
-    )
-
-    return (
-        <ChoiceChip
-            title="Runner"
-            defaultLabel={null}
-            choices={choices}
-            value={value}
-            disabled={runners.length === 0}
-            optionLabel={(choice) => (offline.has(choice.id) ? `${choice.name} · Offline` : choice.name)}
             onChange={(next) => next && onChange(next)}
         />
     )

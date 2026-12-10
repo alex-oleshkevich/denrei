@@ -40,7 +40,6 @@ const codex: MemberRef = { user_id: "01900000-0000-7000-8000-0000000007a2", name
 const builder: MemberRef = { user_id: "01900000-0000-7000-8000-0000000007a3", name: "Builder" }
 
 const laptop: RunnerRef = { runner_id: "01900000-0000-7000-8000-0000000008a1", name: "laptop", is_online: true }
-const studio: RunnerRef = { runner_id: "01900000-0000-7000-8000-0000000008a2", name: "studio", is_online: true }
 const ciBox: RunnerRef = { runner_id: "01900000-0000-7000-8000-0000000008a3", name: "ci-box-3", is_online: false }
 
 const project = (key: string) => sampleProjects.find((candidate) => candidate.key === key) ?? null
@@ -300,7 +299,7 @@ const session2 = detail(
         title: "Fix the token refresh race in the API client",
         status: "asking",
         agent: claude,
-        runner: studio,
+        runner: laptop,
         started_by: reviewer,
         model: "opus-4.5",
         effort: "high",
@@ -420,7 +419,7 @@ const session6 = detail(
         title: "Rename the onboarding checklist",
         status: "idle",
         agent: claude,
-        runner: studio,
+        runner: laptop,
         started_by: reviewer,
         model: "sonnet-4.5",
         effort: "medium",
@@ -511,9 +510,9 @@ export const sampleSessionSummaries: SessionSummary[] = sampleSessionDetails.map
 const runnerChoice = (runner: RunnerRef, models: Choice[]): RunnerChoice => ({ ...runner, models, efforts })
 
 export const sampleAgentChoices: AgentChoice[] = [
-    { ...claude, runners: [runnerChoice(laptop, claudeModels), runnerChoice(studio, claudeModels)] },
-    { ...codex, runners: [runnerChoice(ciBox, codexModels)] },
-    { ...builder, runners: [] },
+    { ...claude, runner: runnerChoice(laptop, claudeModels) },
+    { ...codex, runner: runnerChoice(ciBox, codexModels) },
+    { ...builder, runner: null },
 ]
 
 export function longThread(count: number): SessionEntry[] {
