@@ -6,6 +6,7 @@
     "./index.css": "./src/index.css",
     "./theme": "./src/theme/index.ts",
     "./theme/*": "./src/theme/*.ts",
+    "./hooks/*": "./src/hooks/*.ts",
     "./lib/*": "./src/lib/*.ts",
     "./test/*": "./src/test/*.ts",
     "./components/ui/*": "./src/components/ui/*.tsx",

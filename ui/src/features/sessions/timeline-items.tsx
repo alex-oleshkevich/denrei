@@ -15,108 +15,12 @@ import {
     TraceTitle,
 } from "@denrei/kit/components/ui/trace"
 import { cn } from "@denrei/kit/lib/utils"
-import {
-    CircleStop,
-    CircleX,
-    FileText,
-    Globe,
-    LoaderCircle,
-    Pencil,
-    Search,
-    ShieldCheck,
-    SquareTerminal,
-    Trash2,
-    Wrench,
-} from "lucide-react"
+import { CircleStop, CircleX, LoaderCircle, ShieldCheck } from "lucide-react"
 import { type ComponentType, memo } from "react"
 import { ago, duration } from "@/lib/dates"
-import { NO_ANSWER_AFTER_MS, type RunnerRef, type SessionEntry, type ToolCall, type ToolKind } from "./sessions-data"
+import { NO_ANSWER_AFTER_MS, type RunnerRef, type SessionEntry } from "./sessions-data"
+import { detailClass, lineClass, ToolRow } from "./tool-views"
 import { resetTime } from "./usage-format"
-
-const TOOL_ICON: Record<ToolKind, ComponentType> = {
-    read: FileText,
-    edit: Pencil,
-    delete: Trash2,
-    move: Pencil,
-    search: Search,
-    execute: SquareTerminal,
-    think: Wrench,
-    fetch: Globe,
-    switch_mode: Wrench,
-    other: Wrench,
-}
-
-const lineClass = "h-prop text-fg-secondary text-ui data-[status=pending]:opacity-100"
-const detailClass = "border-line-secondary text-fg-primary text-ui"
-const TRUNCATED_NOTE = "Output cut at 1 MiB."
-
-type DiffLinesProps = { text: string; sign: "−" | "+"; className: string }
-
-function DiffLines({ text, sign, className }: DiffLinesProps) {
-    return text.split("\n").map((line, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: lines of one diff never reorder
-        <div key={index} className={cn("flex gap-2 px-2", className)}>
-            <span className="select-none">{sign}</span>
-            <span className="min-w-0 whitespace-pre-wrap break-all">{line}</span>
-        </div>
-    ))
-}
-
-type DiffViewProps = { path: string; oldText: string | null; newText: string }
-
-function DiffView({ path, oldText, newText }: DiffViewProps) {
-    return (
-        <div>
-            <p className="mb-1 font-medium">{path}</p>
-            <div className="max-h-80 overflow-auto font-mono">
-                {oldText !== null && <DiffLines text={oldText} sign="−" className="bg-error/10" />}
-                <DiffLines text={newText} sign="+" className="bg-hue-green-solid/10" />
-            </div>
-        </div>
-    )
-}
-
-type ToolLineProps = { tool: ToolCall; open: boolean; onOpenChange: (open: boolean) => void }
-
-const ToolLine = memo(function ToolLine({ tool, open, onOpenChange }: ToolLineProps) {
-    const isRunning = tool.status === "in_progress"
-    const Icon = tool.status === "failed" ? CircleX : isRunning ? LoaderCircle : TOOL_ICON[tool.kind]
-    const line = (
-        <TraceLine
-            status={isRunning ? "running" : tool.status === "failed" ? "error" : undefined}
-            className={lineClass}
-        >
-            <TraceIcon>
-                <Icon className={cn("size-3.5", isRunning && "motion-safe:animate-spin")} />
-            </TraceIcon>
-            <TraceTitle>{tool.title}</TraceTitle>
-        </TraceLine>
-    )
-    if (tool.content.length === 0) return <Trace>{line}</Trace>
-
-    return (
-        <TraceCollapsible open={open} onOpenChange={onOpenChange}>
-            <TraceCollapsibleTrigger className={lineClass}>{line}</TraceCollapsibleTrigger>
-            <TraceCollapsibleContent className={detailClass}>
-                {tool.content.map((block) =>
-                    block.type === "text" ? (
-                        <pre key={block.text} className="max-h-80 overflow-auto whitespace-pre-wrap font-mono">
-                            {block.text}
-                        </pre>
-                    ) : (
-                        <DiffView
-                            key={`${block.path}:${block.new_text}`}
-                            path={block.path}
-                            oldText={block.old_text}
-                            newText={block.new_text}
-                        />
-                    ),
-                )}
-                {tool.is_truncated && <p>{TRUNCATED_NOTE}</p>}
-            </TraceCollapsibleContent>
-        </TraceCollapsible>
-    )
-})
 
 type ThoughtRowProps = {
     entry: Extract<SessionEntry, { kind: "thought" }>
@@ -254,7 +158,7 @@ export const EntryView = memo(function EntryView({
         case "thought":
             return <ThoughtRow entry={entry} open={open} onOpenChange={setOpen} />
         case "tool":
-            return <ToolLine tool={entry.tool} open={open} onOpenChange={setOpen} />
+            return <ToolRow tool={entry.tool} open={open} onOpenChange={setOpen} />
         case "options":
             return <Divider className="text-meta">{`${entry.before} → ${entry.after} · ${entry.by.name}`}</Divider>
         case "approval": {

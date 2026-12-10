@@ -86,39 +86,6 @@ export const Thought = meta.story({
     },
 })
 
-export const ToolRead = meta.story({
-    args: { entry: entryOf("s1-e3") },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByText("Read src/auth/LoginForm.tsx"))
-        await expect(await canvas.findByText(/export function LoginForm/)).toBeVisible()
-    },
-})
-
-export const ToolEdit = meta.story({
-    args: { entry: entryOf("s1-e7"), open: true },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("src/auth/LoginForm.tsx")).toBeVisible()
-        await expect(canvas.getByText("−")).toBeVisible()
-        await expect(canvas.getByText("+")).toBeVisible()
-    },
-})
-
-export const ToolFailed = meta.story({ args: { entry: entryOf("s1-e8"), open: true } })
-
-export const ToolTruncated = meta.story({
-    args: { entry: entryOf("s1-e14"), open: true },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Output cut at 1 MiB.")).toBeVisible()
-    },
-})
-
-export const ToolRunning = meta.story({
-    args: { entry: entryOf("s1-e30") },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Run pnpm vitest run src/auth")).toBeVisible()
-    },
-})
-
 export const OptionsChange = meta.story({
     args: { entry: entryOf("s1-e18") },
     play: async ({ canvas }) => {
