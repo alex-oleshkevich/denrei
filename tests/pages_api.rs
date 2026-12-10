@@ -143,6 +143,34 @@ async fn a_member_turns_full_width_on_and_off(app: Application) {
     assert_eq!(the_page(&app, &member, &page).await["full_width"], false);
 }
 
+// GIVEN a page saved with the body "two" at version 2
+// WHEN a member patches the body to "" with base_version 2
+// THEN the reply is 200 at version 3 and the page reads with an empty body
+#[laravel::test]
+async fn a_member_clears_a_page_body(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let page = a_page(&app, &member, json!({ "title": "Runbook", "body": "two" })).await;
+    app.patch(page_url("acme", &page))
+        .json(json!({ "body": "three", "base_version": 1 }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+
+    let cleared: Value = app
+        .patch(page_url("acme", &page))
+        .json(json!({ "body": "", "base_version": 2 }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(cleared["version"], 3);
+    assert_eq!(cleared["body"], "");
+    let reloaded = the_page(&app, &member, &page).await;
+    assert_eq!(reloaded["body"], "");
+    assert_eq!(reloaded["version"], 3);
+}
+
 // AC-3
 // GIVEN a page at version 1
 // WHEN a member reads it with known_version 1, then saves a new body with base_version 1

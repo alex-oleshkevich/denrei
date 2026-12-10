@@ -123,7 +123,7 @@ pub struct EpicChange {
     #[validate(required, max_length(255))]
     pub title: Sometimes<String>,
     #[validate(max_length(100000))]
-    pub description: Sometimes<String>,
+    pub description: Sometimes<Option<String>>,
     pub lead_id: Sometimes<Option<Uuid>>,
     pub start_date: Sometimes<Option<Date>>,
     pub target_date: Sometimes<Option<Date>>,
@@ -248,7 +248,10 @@ pub async fn update_epic(
         lock_workspace(workspace_id).await?;
         let mut epic = find_epic_in_project(workspace_id, project_id, epic_id).await?;
         let title = change.title.present().unwrap_or(&epic.title).clone();
-        let description = change.description.present().unwrap_or(&epic.description).clone();
+        let description = match change.description.present() {
+            Some(description) => description.clone().unwrap_or_default(),
+            None => epic.description.clone(),
+        };
         let is_description_changed = description != epic.description;
         let lead_id = change.lead_id.present().copied().unwrap_or(epic.lead_id);
         let start_date = change.start_date.present().copied().unwrap_or(epic.start_date);

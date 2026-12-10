@@ -210,7 +210,7 @@ impl Denrei {
         let change = PageChange {
             title: present(params.title),
             icon: present(clearable(params.icon.as_deref(), |icon| Ok(icon.to_owned()))?),
-            body: present(resolve_titles(&caller, "body", params.body).await?),
+            body: present(resolve_titles(&caller, "body", params.body).await?.map(Some)),
             base_version: params.base_version,
             project_id: Sometimes::Missing,
             parent_id: Sometimes::Missing,

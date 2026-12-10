@@ -125,9 +125,17 @@ fn is_referenced() -> Condition {
 
 fn is_named_by_another_body() -> Condition {
     db::exists(db::table("issues").filter(db::raw!(
-        "issues.workspace_id = files.workspace_id AND issues.deleted_at IS NULL AND issues.id IS DISTINCT FROM files.issue_id AND issues.description LIKE '%file:' || files.id::text || '%'"
+        "issues.workspace_id = files.workspace_id AND issues.id IS DISTINCT FROM files.issue_id AND issues.description LIKE '%file:' || files.id::text || '%'"
     ))) | db::exists(db::table("pages").filter(db::raw!(
-        "pages.workspace_id = files.workspace_id AND pages.deleted_at IS NULL AND pages.id IS DISTINCT FROM files.page_id AND pages.body LIKE '%file:' || files.id::text || '%'"
+        "pages.workspace_id = files.workspace_id AND pages.id IS DISTINCT FROM files.page_id AND pages.body LIKE '%file:' || files.id::text || '%'"
+    )))
+}
+
+fn is_named_by_its_owner() -> Condition {
+    db::exists(db::table("issues").filter(db::raw!(
+        "issues.id = files.issue_id AND issues.description LIKE '%file:' || files.id::text || '%'"
+    ))) | db::exists(db::table("pages").filter(db::raw!(
+        "pages.id = files.page_id AND pages.body LIKE '%file:' || files.id::text || '%'"
     )))
 }
 
@@ -384,11 +392,10 @@ async fn mark_unclaimed_files() -> laravel::Result<()> {
     let cutoff = laravel::now().minus(UNCLAIMED_FILE_HOURS.hours()).timestamp();
     File::query()
         .filter(
-            File::issue_id.is_null()
-                & File::comment_id.is_null()
-                & File::page_id.is_null()
+            File::comment_id.is_null()
                 & File::deleted_at.is_null()
                 & File::created_at.lt(cutoff)
+                & !is_named_by_its_owner()
                 & !is_referenced()
                 & !is_named_by_another_body(),
         )

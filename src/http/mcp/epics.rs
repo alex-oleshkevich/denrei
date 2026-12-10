@@ -154,7 +154,11 @@ impl Denrei {
         let epic = epic_in_scope(&caller, &params.epic_id).await?;
         let change = EpicChange {
             title: params.title.map_or(Sometimes::Missing, Sometimes::Present),
-            description: present(resolve_titles(&caller, "description", params.description).await?),
+            description: present(
+                resolve_titles(&caller, "description", params.description)
+                    .await?
+                    .map(Some),
+            ),
             lead_id: present(parse_member(&caller, "lead", params.lead.as_deref())?),
             start_date: present(clearable(params.start_date.as_deref(), |date| {
                 parse_date("start_date", date)

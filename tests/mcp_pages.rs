@@ -69,6 +69,36 @@ async fn a_page_is_created_read_and_saved(app: Application) {
     assert_eq!(saved["structuredContent"]["page"]["version"], 2);
 }
 
+// GIVEN a page saved with a body at version 2
+// WHEN I call page_update with base_version 2 and an empty body
+// THEN the page is at version 3 and page_get returns an empty body
+#[laravel::test]
+async fn a_page_body_is_cleared(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let page_id = a_page(&app, &token, json!({ "home": "wiki", "title": "Runbook" })).await;
+    tool(
+        &app,
+        &token,
+        "page_update",
+        json!({ "page": page_id, "base_version": 1, "body": "Restart the worker." }),
+    )
+    .await;
+
+    let cleared = tool(
+        &app,
+        &token,
+        "page_update",
+        json!({ "page": page_id, "base_version": 2, "body": "" }),
+    )
+    .await;
+
+    assert_eq!(cleared["structuredContent"]["page"]["version"], 3);
+    let fetched = tool(&app, &token, "page_get", json!({ "page": page_id })).await;
+    assert_eq!(fetched["structuredContent"]["body"], "");
+}
+
 // AC-18
 // GIVEN a page made through the tools
 // WHEN I call page_update {full_width: true}, without base_version

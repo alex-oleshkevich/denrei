@@ -135,7 +135,7 @@ fn no_change() -> PageChange {
 
 fn body_change(body: &str, base_version: i32) -> PageChange {
     PageChange {
-        body: Sometimes::Present(body.to_string()),
+        body: Sometimes::Present(Some(body.to_string())),
         base_version: Some(base_version),
         ..no_change()
     }
@@ -305,7 +305,7 @@ async fn a_body_needs_a_base_version(_app: Application) {
     let site = Site::new().await;
     let page = site.page("Notes").await;
     let change = PageChange {
-        body: Sometimes::Present("one".to_string()),
+        body: Sometimes::Present(Some("one".to_string())),
         ..no_change()
     };
 
@@ -1137,6 +1137,68 @@ async fn a_duplicate_keeps_the_image_after_the_original_is_purged(app: Applicati
     let kept = reloaded(&file).await;
     assert!(kept.deleted_at.is_none());
     disk.assert_exists(&path).await;
+}
+
+// GIVEN pages A and B (a duplicate of A) sharing an image, and B in the trash
+// WHEN A drops the image, the sweep runs across the retention window, and B is restored
+// THEN the image stays live with its object and B still names it
+#[laravel::test]
+async fn a_trashed_duplicate_keeps_the_image_after_the_original_drops_it(app: Application) {
+    let disk = fake_default_disk();
+    let site = Site::new().await;
+    let file = a_file_row(&site.workspace, &site.member, "a.png", "image/png").await;
+    let original = a_page_naming_a_file(&site, "Notes", &file).await;
+    let path = file.path.clone();
+    laravel::storage::put(&path, "x").await.expect("an object");
+    let copy = duplicate_page(site.workspace.id, site.member.id, original.id, &ProjectScope::All)
+        .await
+        .expect("a copy");
+    trash_page(site.workspace.id, copy.id).await.expect("a trash");
+
+    site.update(&original, body_change("", 2)).await.expect("a save");
+    for _ in 0..3 {
+        app.travel(25.hours());
+        sweep_files().await.expect("a sweep");
+    }
+    restore_page(site.workspace.id, copy.id).await.expect("a restore");
+
+    assert!(reloaded(&file).await.deleted_at.is_none());
+    disk.assert_exists(&path).await;
+    assert!(
+        site.detail(&copy, None).await["body"]
+            .as_str()
+            .expect("a body")
+            .contains(&file.id.to_string())
+    );
+}
+
+// GIVEN pages A and B (a duplicate of A) sharing an image, B in the trash, and A without the image
+// WHEN B is purged and the sweep runs on two later days
+// THEN the image is marked deleted, then removed with its object
+#[laravel::test]
+async fn the_image_goes_once_the_last_page_naming_it_is_purged(app: Application) {
+    let disk = fake_default_disk();
+    let site = Site::new().await;
+    let file = a_file_row(&site.workspace, &site.member, "a.png", "image/png").await;
+    let original = a_page_naming_a_file(&site, "Notes", &file).await;
+    let path = file.path.clone();
+    laravel::storage::put(&path, "x").await.expect("an object");
+    let copy = duplicate_page(site.workspace.id, site.member.id, original.id, &ProjectScope::All)
+        .await
+        .expect("a copy");
+    trash_page(site.workspace.id, copy.id).await.expect("a trash");
+    site.update(&original, body_change("", 2)).await.expect("a save");
+    trashed_days_ago(&copy, 31).await;
+
+    purge_trashed_pages().await.expect("a job");
+    app.travel(25.hours());
+    sweep_files().await.expect("a sweep");
+    assert!(reloaded(&file).await.deleted_at.is_some());
+
+    app.travel(25.hours());
+    sweep_files().await.expect("a sweep");
+    app.assert_database_count("files", 0).await;
+    disk.assert_missing(&path).await;
 }
 
 // AC-10

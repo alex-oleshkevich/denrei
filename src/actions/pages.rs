@@ -128,7 +128,7 @@ pub struct PageChange {
     pub title: Sometimes<String>,
     pub icon: Sometimes<Option<String>>,
     #[validate(max_length(100000))]
-    pub body: Sometimes<String>,
+    pub body: Sometimes<Option<String>>,
     pub base_version: Option<i32>,
     pub project_id: Sometimes<Option<Uuid>>,
     pub parent_id: Sometimes<Option<Uuid>>,
@@ -667,7 +667,7 @@ pub async fn update_page(
                 if base_version != page.version {
                     return Ok(PageWrite::Conflict(page));
                 }
-                let body = link_page_titles(workspace_id, body, scope).await?;
+                let body = link_page_titles(workspace_id, body.as_deref().unwrap_or_default(), scope).await?;
                 if body != page.body {
                     version += 1;
                 }

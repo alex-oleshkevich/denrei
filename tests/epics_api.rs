@@ -211,6 +211,33 @@ async fn a_patch_changes_only_the_fields_it_names(app: Application) {
     }
 }
 
+// GIVEN an epic with a description
+// WHEN a member patches the description to ""
+// THEN the reply is 200 and the description reads empty
+#[laravel::test]
+async fn a_member_clears_an_epic_description(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+    let epic = an_epic(
+        &app,
+        &member,
+        &project,
+        json!({ "title": "Offline sync", "description": "Work offline", "hue": "teal" }),
+    )
+    .await;
+
+    let cleared: Value = app
+        .patch(epic_url("acme", &project, &epic))
+        .json(json!({ "description": "" }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(cleared["description"], "");
+    assert_eq!(the_epics(&app, &member, &project).await[0]["description"], "");
+}
+
 // AC-8
 // GIVEN an epic starting Dec 1 and targeting Dec 5
 // WHEN the target is patched to Nov 20, the start to Dec 9, the title to empty, and the hue to "black"

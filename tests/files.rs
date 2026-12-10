@@ -515,6 +515,32 @@ async fn an_unclaimed_upload_is_marked_deleted_after_a_day_and_purged_a_day_late
     app.assert_database_count("files", 0).await;
 }
 
+// GIVEN an upload that a saved description names
+// WHEN three days pass with a sweep each day
+// THEN the file stays live with its object
+#[laravel::test]
+async fn a_file_named_by_its_own_description_survives_the_sweep(app: Application) {
+    let disk = fake_default_disk();
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    let file = an_uploaded_file(&app, &member, "a.png", "image/png", 10).await;
+    let path = file_with_id(&file).await.path;
+    app.patch(issue_url("acme", &project, &issue))
+        .json(json!({ "description": format!("see ![a](file:{})", file["file_id"].as_str().expect("an id")) }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+
+    for _ in 0..3 {
+        app.travel(25.hours());
+        sweep_files().await.expect("a sweep");
+    }
+
+    assert!(file_with_id(&file).await.deleted_at.is_none());
+    disk.assert_exists(&path).await;
+}
+
 // GIVEN an issue and two uploaded files
 // WHEN the description is saved naming file X, then saved naming only file Y, then saved naming nothing
 // THEN X has the issue id after the first save and a deleted time after the second
