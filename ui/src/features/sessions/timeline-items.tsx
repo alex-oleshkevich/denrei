@@ -124,9 +124,9 @@ function PromptRow({ entry, runner }: PromptRowProps) {
                 <Bubble align="end" variant="muted">
                     <BubbleContent className="whitespace-pre-wrap break-words">{entry.text}</BubbleContent>
                 </Bubble>
-                {entry.images.length > 0 && (
+                {entry.attachments.length > 0 && (
                     <AttachmentGroup className="justify-end">
-                        {entry.images.map((image) => (
+                        {entry.attachments.map((image) => (
                             <Attachment key={image.file_id} size="sm">
                                 <AttachmentContent>
                                     <AttachmentTitle>{image.name}</AttachmentTitle>

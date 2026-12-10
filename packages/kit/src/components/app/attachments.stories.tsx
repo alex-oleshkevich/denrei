@@ -2,6 +2,8 @@ import { expect, fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { AttachmentChip, AttachmentGallery } from "./attachments"
 
+const SAMPLE_IMAGE = "/sample-image.svg"
+
 const meta = preview.meta({
     title: "Components/Attachments",
     component: AttachmentGallery,
@@ -17,8 +19,8 @@ const meta = preview.meta({
 export const Gallery = meta.story({
     args: {
         attachments: [
-            { id: "1", name: "before.png", size: 120_000, isImage: true, url: "https://example.com/before.png" },
-            { id: "2", name: "after.png", size: 98_000, isImage: true, url: "https://example.com/after.png" },
+            { id: "1", name: "before.png", size: 120_000, isImage: true, url: SAMPLE_IMAGE },
+            { id: "2", name: "after.png", size: 98_000, isImage: true, url: `${SAMPLE_IMAGE}?after` },
             { id: "3", name: "trace.log", size: 5_400, isImage: false, url: "#" },
             { id: "4", name: `${"very-long-file-name-".repeat(6)}.pdf`, size: 3_400_000, isImage: false, url: "#" },
         ],

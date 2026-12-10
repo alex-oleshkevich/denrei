@@ -1,0 +1,188 @@
+import { Toaster } from "@denrei/kit/components/ui/toast"
+import { expect, fn, screen, waitFor } from "storybook/test"
+import { fileOf, MIB, pasteFiles } from "@/test/attachment-files"
+import { sampleProjects } from "@/test/sample-data"
+import { mockUploads } from "@/test/session-handlers"
+import { sampleAgentChoices } from "@/test/session-samples"
+import preview from "../../../.storybook/preview"
+import { NewSessionComposer } from "./NewSessionComposer"
+
+const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
+const TEMPORARY_FOLDER_HINT = "Runs in a temporary folder that is deleted when the session closes."
+const MAX_ATTACHMENTS = 10
+
+const [claude, , builder] = sampleAgentChoices
+const laptop = claude?.runners[0]
+const posted = fn()
+
+const meta = preview.meta({
+    title: "Blocks/Sessions/NewSessionComposer",
+    component: NewSessionComposer,
+    tags: ["autodocs"],
+    args: {
+        workspace: "acme",
+        agents: sampleAgentChoices,
+        projects: sampleProjects,
+        onStart: fn(async () => undefined),
+    },
+    beforeEach({ msw }) {
+        posted.mockClear()
+        msw.use(...mockUploads(posted, "broken.png"))
+    },
+    decorators: [
+        (Story) => (
+            <Toaster>
+                <div className="@container/panel mx-auto w-full max-w-2xl">
+                    <Story />
+                </div>
+            </Toaster>
+        ),
+    ],
+})
+
+const field = (canvas: Pick<typeof screen, "getByRole">) => canvas.getByRole("textbox", { name: "Describe a task" })
+
+export const Default = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        for (const name of ["No project", "Claude Code", "Default model", "Default effort", "laptop"])
+            await expect(canvas.getByRole("button", { name })).toBeEnabled()
+        await expect(canvas.getByText(TEMPORARY_FOLDER_HINT)).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled()
+        await userEvent.type(field(canvas), "Fix the Safari login{Enter}")
+        await expect(args.onStart).toHaveBeenCalledWith({
+            text: "Fix the Safari login",
+            file_ids: [],
+            project_id: null,
+            agent_id: claude?.user_id,
+            runner_id: laptop?.runner_id,
+            model: null,
+            effort: null,
+        })
+        await waitFor(() => expect(field(canvas)).toHaveValue(""))
+    },
+})
+
+export const WithProject = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "No project" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Mobile app" }))
+        await expect(canvas.getByRole("button", { name: "Mobile app" })).toBeVisible()
+        await expect(canvas.queryByText(TEMPORARY_FOLDER_HINT)).toBeNull()
+    },
+})
+
+export const RunnerOffline = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Claude Code" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Codex" }))
+        await expect(canvas.getByRole("button", { name: "ci-box-3" })).toBeVisible()
+        await expect(canvas.getByText("ci-box-3 is offline. Your message waits until it is back.")).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Default model" })).toBeDisabled()
+        await expect(canvas.getByRole("button", { name: "Default effort" })).toBeDisabled()
+        await expect(field(canvas)).toHaveAttribute("placeholder", "Describe a task for Codex…")
+    },
+})
+
+export const NoRunner = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Claude Code" }))
+        await userEvent.click(await screen.findByRole("option", { name: builder?.name ?? "" }))
+        await expect(canvas.getByText("Builder has no runner. Start one with denrei-runner run.")).toBeVisible()
+        await userEvent.type(field(canvas), "Fix it{Enter}")
+        await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled()
+        await expect(args.onStart).not.toHaveBeenCalled()
+    },
+})
+
+export const NoAgents = meta.story({
+    args: { agents: [] },
+    play: async ({ canvas }) => {
+        await expect(field(canvas)).toBeDisabled()
+        await expect(canvas.getByText("No agents yet. Add one in Settings → Agents.")).toBeVisible()
+    },
+})
+
+export const WithAttachments = meta.story({
+    play: async ({ canvas, canvasElement, args, userEvent }) => {
+        await userEvent.click(field(canvas))
+        await pasteFiles(userEvent, [fileOf("pasted.png", "image/png", 4)])
+        await userEvent.upload(
+            canvasElement.querySelector("input[type=file]") as HTMLInputElement,
+            fileOf("notes.md", "text/markdown", 900),
+        )
+        await expect(await canvas.findByText("900 B")).toBeVisible()
+        await expect(canvas.getByTitle("notes.md")).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Remove notes.md" })).toBeVisible()
+        await expect(canvas.getByText("4 B")).toBeVisible()
+        await expect(posted).toHaveBeenCalledWith("upload", { mime: "image/png", size: 4 })
+        await expect(posted).toHaveBeenCalledWith("upload", { mime: "text/plain", size: 900 })
+        await userEvent.type(field(canvas), "See the files{Enter}")
+        await expect(args.onStart).toHaveBeenCalledWith(
+            expect.objectContaining({ text: "See the files", file_ids: ["file-pasted.png", "file-notes.md"] }),
+        )
+        await waitFor(() => expect(canvas.queryByTitle("notes.md")).toBeNull())
+    },
+})
+
+export const AttachmentProblems = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(field(canvas))
+        await pasteFiles(userEvent, [
+            fileOf("huge.png", "image/png", 6 * MIB),
+            fileOf("server.log", "text/plain", 2 * MIB),
+            fileOf("spec.pdf", "application/pdf", 10),
+            fileOf("broken.png", "image/png", 10),
+        ])
+        await expect(await canvas.findByText("Images up to 5 MiB.")).toBeVisible()
+        await expect(canvas.getByText("Text files up to 1 MiB.")).toBeVisible()
+        await expect(canvas.getByText("Only PNG, JPEG, GIF, WebP and text files.")).toBeVisible()
+        await expect(await canvas.findByText("Could not upload this file. Remove it and try again.")).toBeVisible()
+        await userEvent.type(field(canvas), "Just the text{Enter}")
+        await expect(args.onStart).toHaveBeenCalledWith(expect.objectContaining({ file_ids: [] }))
+    },
+})
+
+export const RemoveAttachment = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(field(canvas))
+        await pasteFiles(userEvent, [fileOf("spec.pdf", "application/pdf", 10)])
+        await userEvent.click(await canvas.findByRole("button", { name: "Remove spec.pdf" }))
+        await expect(canvas.queryByText("spec.pdf")).toBeNull()
+    },
+})
+
+export const TooManyAttachments = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(field(canvas))
+        await pasteFiles(
+            userEvent,
+            Array.from({ length: MAX_ATTACHMENTS }, (_, index) => fileOf(`note-${index}.md`, "text/markdown", 10)),
+        )
+        await waitFor(() => expect(canvas.queryAllByText(/Uploading/)).toHaveLength(0))
+        await pasteFiles(userEvent, [fileOf("eleventh.md", "text/markdown", 10)])
+        await expect(await canvas.findByText("Up to 10 files per message.")).toBeVisible()
+    },
+})
+
+export const Sending = meta.story({
+    args: { onStart: () => new Promise(() => undefined) },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(field(canvas), "Fix the Safari login{Enter}")
+        await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled()
+        await expect(field(canvas)).toHaveValue("Fix the Safari login")
+    },
+})
+
+export const SendFailed = meta.story({
+    args: { onStart: fn(() => Promise.reject(new Error("failed"))) },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(field(canvas), "Fix the Safari login{Enter}")
+        await expect(await screen.findByText("Could not start the session. Try again.")).toBeVisible()
+        await expect(field(canvas)).toHaveValue("Fix the Safari login")
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled())
+    },
+})
+
+export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const Mobile = meta.story({ globals: MOBILE })

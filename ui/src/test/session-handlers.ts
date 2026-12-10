@@ -8,6 +8,7 @@ const SIGNED_PUT_URL = "https://files.test/put"
 const CREATED = 201
 const ACCEPTED = 202
 const NOT_FOUND = 404
+const SERVER_ERROR = 500
 
 export type RecordRequest = (name: string, body: unknown) => void
 
@@ -47,14 +48,18 @@ export const mockAgentChoices = () => [
     http.get("/api/workspaces/:slug/agent-choices", () => HttpResponse.json(sampleAgentChoices)),
 ]
 
-export const mockUploads = () => [
-    http.post("/api/workspaces/:slug/uploads", () =>
-        HttpResponse.json({ path: "p/shot.png", upload: { url: SIGNED_PUT_URL, method: "PUT", headers: {} } }),
-    ),
+export const mockUploads = (record?: RecordRequest, failName?: string) => [
+    http.post("/api/workspaces/:slug/uploads", async ({ request }) => {
+        record?.("upload", await request.json())
+        return HttpResponse.json({ path: "p/shot.png", upload: { url: SIGNED_PUT_URL, method: "PUT", headers: {} } })
+    }),
     http.put(SIGNED_PUT_URL, () => new HttpResponse(null)),
-    http.post("/api/workspaces/:slug/files", () =>
-        HttpResponse.json({ file_id: "file-1", name: "shot.png", mime: "image/png", size: 1 }, { status: CREATED }),
-    ),
+    http.post("/api/workspaces/:slug/files", async ({ request }) => {
+        const body = (await request.json()) as { name: string; mime: string }
+        if (body.name === failName) return new HttpResponse(null, { status: SERVER_ERROR })
+        record?.("file", body)
+        return HttpResponse.json({ file_id: `file-${body.name}`, ...body, size: 1 }, { status: CREATED })
+    }),
     http.get("/api/workspaces/:slug/files/:file_id", ({ params }) =>
         HttpResponse.json({
             file_id: params.file_id,

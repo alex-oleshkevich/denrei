@@ -162,7 +162,9 @@ export const Empty = meta.story({
     play: async (context) => {
         await settled(context)
         await expect(await screen.findByRole("heading", { name: "Start a session" }, WAIT)).toBeVisible()
-        await expect(screen.getByPlaceholderText("Describe a task for Claude Code…")).toBeVisible()
+        await expect(
+            await screen.findByPlaceholderText("Describe a task for Claude Code…", undefined, WAIT),
+        ).toBeVisible()
     },
 })
 

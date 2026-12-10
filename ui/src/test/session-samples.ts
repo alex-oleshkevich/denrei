@@ -75,7 +75,7 @@ const prompt = (
     entry_id,
     author,
     text,
-    images: [],
+    attachments: [],
     is_queued: false,
     at: minutesAgo(minutes),
     ...extra,
@@ -225,7 +225,10 @@ const longThreadEntries: SessionEntry[] = [
         at: minutesAgo(16),
     },
     prompt("s1-e19", user, "Thanks. Can you add a test for the Safari 15 fallback too?", 15, {
-        images: [{ file_id: "file-1", name: "safari-15.png" }],
+        attachments: [
+            { file_id: "file-1", name: "safari-15.png", mime: "image/png", size_bytes: 248_000 },
+            { file_id: "file-2", name: "console.log", mime: "text/plain", size_bytes: 3_400 },
+        ],
     }),
     reply(
         "s1-e20",

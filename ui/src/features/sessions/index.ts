@@ -1,3 +1,4 @@
+export { NewSessionPage } from "./NewSessionPage"
 export { SessionPage } from "./SessionPage"
 export { SessionsPage } from "./SessionsPage"
 export type {

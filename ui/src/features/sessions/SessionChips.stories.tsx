@@ -1,11 +1,17 @@
 import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
+import { sampleProjects } from "@/test/sample-data"
 import { sampleAgentChoices } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
-import { ChoiceChip, type ChoiceChipProps } from "./SessionChips"
+import { AgentChip, ChoiceChip, type ChoiceChipProps, ProjectChip, RunnerChip } from "./SessionChips"
 
 const laptop = sampleAgentChoices[0]?.runners[0]
+const claudeRunners = sampleAgentChoices[0]?.runners ?? []
+const codexRunners = sampleAgentChoices[1]?.runners ?? []
+const claudeId = sampleAgentChoices[0]?.user_id ?? ""
+const laptopId = laptop?.runner_id ?? ""
+const MOBILE_PROJECT = sampleProjects[1]?.project_id ?? ""
 
 function Stateful({ value, onChange, ...rest }: ChoiceChipProps) {
     const [current, setCurrent] = useState(value)
@@ -72,17 +78,80 @@ export const PickerOpen = meta.story({
     },
 })
 
+export const ProjectPickerOpen = meta.story({
+    render: (args) => <ProjectChip projects={sampleProjects} value={null} onChange={args.onChange} />,
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "No project" }))
+        const options = await screen.findAllByRole("option")
+        await expect(options.map((option) => option.textContent)).toEqual([
+            "No project",
+            "API",
+            "Mobile app",
+            "Payments",
+        ])
+        await userEvent.click(screen.getByRole("option", { name: "Mobile app" }))
+        await expect(args.onChange).toHaveBeenCalledWith(MOBILE_PROJECT)
+    },
+})
+
+export const ProjectChosen = meta.story({
+    render: (args) => <ProjectChip projects={sampleProjects} value={MOBILE_PROJECT} onChange={args.onChange} />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Mobile app" })).toBeEnabled()
+    },
+})
+
+export const AgentPickerOpen = meta.story({
+    render: (args) => <AgentChip agents={sampleAgentChoices} value={claudeId} onChange={args.onChange} />,
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Claude Code" }))
+        const options = await screen.findAllByRole("option")
+        await expect(options.map((option) => option.textContent)).toEqual(["Claude Code", "Codex", "Builder"])
+        await userEvent.click(screen.getByRole("option", { name: "Codex" }))
+        await expect(args.onChange).toHaveBeenCalledWith(sampleAgentChoices[1]?.user_id)
+    },
+})
+
+export const RunnerPickerOpen = meta.story({
+    render: (args) => <RunnerChip runners={claudeRunners} value={laptopId} onChange={args.onChange} />,
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "laptop" }))
+        const options = await screen.findAllByRole("option")
+        await expect(options.map((option) => option.textContent)).toEqual(["laptop", "studio"])
+        await userEvent.click(screen.getByRole("option", { name: "studio" }))
+        await expect(args.onChange).toHaveBeenCalledWith(claudeRunners[1]?.runner_id)
+    },
+})
+
+export const RunnerPickerOffline = meta.story({
+    render: (args) => (
+        <RunnerChip runners={codexRunners} value={codexRunners[0]?.runner_id ?? null} onChange={args.onChange} />
+    ),
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "ci-box-3" }))
+        await expect(await screen.findByRole("option", { name: /ci-box-3 · Offline/ })).toBeVisible()
+    },
+})
+
+export const NoRunners = meta.story({
+    render: (args) => <RunnerChip runners={[]} value={null} onChange={args.onChange} />,
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Runner" })).toBeDisabled()
+    },
+})
+
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
-export const PerfOpenPicker = meta.story({
+export const PerfOpenRunnerPicker = meta.story({
     tags: ["perf", "!dev"],
+    render: (args) => <RunnerChip runners={claudeRunners} value={laptopId} onChange={args.onChange} />,
     play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "opus-4.5" })
+        const trigger = await canvas.findByRole("button", { name: "laptop" })
         const p95 = await p95ToFrameReady({
             prepare: async () => {
-                if (!screen.queryByPlaceholderText("Model")) return
+                if (!screen.queryByPlaceholderText("Runner")) return
                 press(trigger)
-                await waitFor(() => expect(screen.queryByPlaceholderText("Model")).toBeNull())
+                await waitFor(() => expect(screen.queryByPlaceholderText("Runner")).toBeNull())
             },
             run: () => press(trigger),
         })

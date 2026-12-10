@@ -1,16 +1,17 @@
 import { Toolbar } from "@denrei/kit/components/app/chrome"
-import { Composer } from "@denrei/kit/components/app/composer"
 import { CollapsibleLabel, ResponsiveTabs } from "@denrei/kit/components/app/responsive"
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Plus } from "lucide-react"
 import { useState } from "react"
 import { ShellHeader } from "@/layouts/PanelLayout"
+import { NewSessionComposer } from "./NewSessionComposer"
 import { SessionFilters } from "./SessionFilters"
 import { SessionList } from "./SessionList"
 import { newSessionPath } from "./session-paths"
-import { useAgentChoices, useSessions } from "./sessions-data"
+import { useSessions } from "./sessions-data"
 import { SESSION_TAB_ITEMS, type SessionsSearch, tabOf, withTab } from "./sessions-search"
+import { useNewSession } from "./use-new-session"
 
 export type SessionsPageProps = {
     workspace: string
@@ -21,8 +22,7 @@ export type SessionsPageProps = {
 export function SessionsPage({ workspace, search, onSearchChange }: SessionsPageProps) {
     const [query, setQuery] = useState("")
     const { sessions, isLoading, error, retry } = useSessions(workspace)
-    const { agents } = useAgentChoices(workspace)
-    const agentName = agents.find((agent) => agent.runners.length > 0)?.name ?? "an agent"
+    const newSession = useNewSession(workspace)
     const hasNoSessions = !isLoading && !error && sessions.length === 0
 
     return (
@@ -69,11 +69,7 @@ export function SessionsPage({ workspace, search, onSearchChange }: SessionsPage
             {hasNoSessions ? (
                 <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 pb-16">
                     <h2 className="font-medium text-fg-primary text-heading">Start a session</h2>
-                    <Composer
-                        aria-label="Describe a task"
-                        placeholder={`Describe a task for ${agentName}…`}
-                        onSubmit={() => undefined}
-                    />
+                    <NewSessionComposer workspace={workspace} {...newSession} />
                 </div>
             ) : (
                 <SessionList

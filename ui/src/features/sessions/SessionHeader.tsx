@@ -12,7 +12,7 @@ export type SessionHeaderProps = {
     onStop: () => Promise<void>
 }
 
-const sessionsCrumb = (workspace: string) => ({
+export const sessionsCrumb = (workspace: string) => ({
     label: "Sessions",
     // biome-ignore lint/a11y/useAnchorContent: the breadcrumb renders the label inside the link
     render: <a href={sessionsPath(workspace)} />,

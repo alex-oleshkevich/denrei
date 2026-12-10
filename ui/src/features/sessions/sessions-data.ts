@@ -11,9 +11,42 @@ export const NO_ANSWER_AFTER_MS = 10_000
 export const CONTEXT_WARNING_PERCENT = 80
 export const CONTEXT_FULL_PERCENT = 95
 export const QUOTA_WARNING_PERCENT = 80
-export const MAX_IMAGES_PER_MESSAGE = 10
+export const MAX_ATTACHMENTS_PER_MESSAGE = 10
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+export const MAX_TEXT_FILE_BYTES = 1024 * 1024
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
+export const TEXT_FILE_EXTENSIONS = [
+    "md",
+    "txt",
+    "json",
+    "csv",
+    "log",
+    "yaml",
+    "yml",
+    "toml",
+    "xml",
+    "html",
+    "css",
+    "sql",
+    "sh",
+    "ts",
+    "tsx",
+    "js",
+    "jsx",
+    "py",
+    "rs",
+    "go",
+    "java",
+    "kt",
+    "rb",
+    "php",
+    "c",
+    "h",
+    "cpp",
+    "hpp",
+    "cs",
+    "swift",
+] as const
 
 export type MemberRef = { user_id: string; name: string }
 export type IssueRef = { issue_id: string; key: string; title: string }
@@ -51,7 +84,7 @@ export type SessionSummary = {
     last_activity_at: string
 }
 
-export type ImageRef = { file_id: string; name: string }
+export type AttachmentRef = { file_id: string; name: string; mime: string; size_bytes: number }
 export type ToolKind =
     | "read"
     | "edit"
@@ -88,7 +121,7 @@ export type SessionEntry =
           entry_id: string
           author: MemberRef
           text: string
-          images: ImageRef[]
+          attachments: AttachmentRef[]
           is_queued: boolean
           at: string
       }
