@@ -70,7 +70,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
     const [isConfirmingDelete, setConfirmingDelete] = useState(false)
     const { issues, statuses, updateIssue } = useProjectIssues(workspace, project.project_id)
     const references = useReferenceSources(workspace, project, undefined, issues, statuses, assignable)
-    const { renderReference } = useReferenceChips(workspace, project, issues, statuses, people)
+    const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const epic = epics.find((candidate) => candidate.epic_id === epic_id)
     const preset = epic && { epic_id, project_id: project.project_id, title: epic.title, hue: epic.hue }
     const newIssue = () => openOverlay("createIssue", preset && { epic: preset })
@@ -173,7 +173,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                     <EpicMain
                         epic={epic}
                         references={references}
-                        renderReference={renderReference}
+                        renderReference={renderLinkedReference}
                         onChange={(change) =>
                             updateEpic(epic_id, change).catch((failure) => {
                                 reportFailure(failure)

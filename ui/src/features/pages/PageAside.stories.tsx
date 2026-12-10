@@ -58,6 +58,7 @@ export const WithLinkedFrom = meta.story({
         linkedFrom: {
             pages: [{ page_id: "11111111-1111-4111-8111-111111111111", title: "Roadmap", icon: "🗺️", home: "wiki" }],
             issues: [{ issue_id: "i1", key: "MOB-1", title: "Checkout fails" }],
+            epics: [{ epic_id: "e1", title: "Offline sync", home: "MOB" }],
         },
     },
     play: async ({ canvas }) => {
@@ -67,5 +68,9 @@ export const WithLinkedFrom = meta.story({
             "/acme/pages/roadmap-11111111-1111-4111-8111-111111111111",
         )
         await expect(canvas.getByRole("link", { name: /MOB-1/ })).toHaveAttribute("href", "/acme/issue/MOB-1")
+        await expect(canvas.getByRole("link", { name: "Offline sync" })).toHaveAttribute(
+            "href",
+            "/acme/projects/MOB/epics/e1",
+        )
     },
 })

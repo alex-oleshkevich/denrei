@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::actions::activity::record_epic_activity;
 use crate::actions::issues::{ensure_active_member, ensure_user_kind};
+use crate::actions::links::{LinkSource, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::models::{Epic, Hue, Issue, UserKind};
@@ -220,6 +221,7 @@ pub async fn create_epic(
             hue: input.hue,
         })
         .await?;
+        write_links(workspace_id, LinkSource::Epic(epic.id), &epic.description).await?;
         let mut changes = vec![Change {
             model: "epics",
             id: epic.id,
@@ -247,6 +249,7 @@ pub async fn update_epic(
         let mut epic = find_epic_in_project(workspace_id, project_id, epic_id).await?;
         let title = change.title.present().unwrap_or(&epic.title).clone();
         let description = change.description.present().unwrap_or(&epic.description).clone();
+        let is_description_changed = description != epic.description;
         let lead_id = change.lead_id.present().copied().unwrap_or(epic.lead_id);
         let start_date = change.start_date.present().copied().unwrap_or(epic.start_date);
         let target_date = change.target_date.present().copied().unwrap_or(epic.target_date);
@@ -276,6 +279,9 @@ pub async fn update_epic(
             hue
         })
         .await?;
+        if is_description_changed {
+            write_links(workspace_id, LinkSource::Epic(epic.id), &epic.description).await?;
+        }
         let mut changes = vec![Change {
             model: "epics",
             id: epic.id,

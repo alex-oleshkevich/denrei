@@ -81,6 +81,36 @@ export const Loaded = meta.story({
     },
 })
 
+const PAGE_ID = "01900000-0000-7000-8000-000000000099"
+const LINKED_EPIC_ID = "01900000-0000-7000-8000-0000000000e2"
+
+export const LinksInDescription = meta.story({
+    render: epicPage(),
+    beforeEach({ msw }) {
+        msw.use(
+            ...mockEpics([{ ...epic, description: `see [[page:${PAGE_ID}]] and [[epic:${LINKED_EPIC_ID}]] here` }]),
+            http.get("/api/workspaces/:slug/link-targets", () =>
+                HttpResponse.json([
+                    { id: PAGE_ID, kind: "page", title: "Runbook", home: "wiki", state: "live" },
+                    { id: LINKED_EPIC_ID, kind: "epic", title: "Store review", home: "MOB", state: "live" },
+                ]),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const description = await context.canvas.findByRole("textbox", { name: "Description" }, WAIT)
+        await expect(await within(description).findByRole("link", { name: "Runbook" })).toHaveAttribute(
+            "href",
+            expect.stringMatching(new RegExp(`/pages/runbook-${PAGE_ID}$`)),
+        )
+        await expect(within(description).getByRole("link", { name: "Store review" })).toHaveAttribute(
+            "href",
+            expect.stringMatching(new RegExp(`/projects/MOB/epics/${LINKED_EPIC_ID}$`)),
+        )
+    },
+})
+
 export const NoIssues = meta.story({
     render: epicPage(),
     beforeEach({ msw }) {

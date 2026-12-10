@@ -18,7 +18,8 @@ export type LinkTarget = {
 
 export type LinkedPage = { page_id: string; title: string; icon: string | null; home: string }
 export type LinkedIssue = { issue_id: string; key: string; title: string }
-export type LinkedFrom = { pages: LinkedPage[]; issues: LinkedIssue[] }
+export type LinkedEpic = { epic_id: string; title: string; home: string }
+export type LinkedFrom = { pages: LinkedPage[]; issues: LinkedIssue[]; epics: LinkedEpic[] }
 
 type TargetBatch = { ids: Set<string>; targets: Promise<LinkTarget[]> }
 

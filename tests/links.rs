@@ -21,6 +21,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 const BACKFILL_SQL: &str = include_str!("../database/backfills/links.sql");
+const EPIC_BACKFILL_SQL: &str = include_str!("../database/backfills/epic_links.sql");
 
 async fn a_page(workspace: &Workspace, author: &User, project_id: Option<Uuid>, title: &str, body: &str) -> Page {
     let input = NewPage {
@@ -65,6 +66,19 @@ async fn an_issue_saying(
 
 async fn a_comment_saying(app: &Application, project: &Value, issue: &Value, user: &User, text: &str) {
     a_comment(app, "acme", project, issue, user, json!({ "body": text })).await;
+}
+
+fn epics_url(project: &Value) -> String {
+    format!("/api/workspaces/acme/projects/{}/epics", project_id_of(project))
+}
+
+async fn an_epic_saying(app: &Application, project: &Value, user: &User, title: &str, text: &str) -> Value {
+    app.post(epics_url(project))
+        .json(json!({ "title": title, "hue": "green", "description": text }))
+        .acting_as(user)
+        .await
+        .assert_created()
+        .json()
 }
 
 fn id_of(value: &Value) -> &str {
@@ -702,4 +716,103 @@ async fn a_comment_resolves_a_typed_title(app: Application) {
     assert_eq!(comment["body"], format!("See [[page:{}]]", target.id));
     let comment_id = comment["comment_id"].as_str().expect("an id");
     assert_eq!(link_rows().await, [format!(">>{comment_id}>{}>", target.id)]);
+}
+
+// An epic description links a page like any other body.
+// GIVEN page P and an epic Launch whose description links P
+// WHEN Linked from is read for P
+// THEN it lists Launch with its project key
+// AND rewriting the description without the link empties the list
+#[laravel::test]
+async fn an_epic_description_shows_in_linked_from_until_the_link_is_edited_away(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+    let p = a_page(&workspace, &member, None, "P", "").await;
+    let epic = an_epic_saying(&app, &project, &member, "Launch", &format!("see [[page:{}]]", p.id)).await;
+
+    let from = as_json(linked_from(workspace.id, p.id).await.expect("linked from"));
+
+    assert_eq!(titles(&from["epics"]), ["Launch"]);
+    assert_eq!(from["epics"][0]["home"], "MOB");
+
+    app.patch(format!(
+        "{}/{}",
+        epics_url(&project),
+        epic["epic_id"].as_str().expect("an id")
+    ))
+    .json(json!({ "description": "no links now" }))
+    .acting_as(&member)
+    .await
+    .assert_ok();
+
+    let from = as_json(linked_from(workspace.id, p.id).await.expect("linked from"));
+    assert!(from["epics"].as_array().expect("a list").is_empty());
+}
+
+// GIVEN an epic whose description links page P
+// WHEN the epic is deleted
+// THEN its link rows are gone and P is linked from nothing
+#[laravel::test]
+async fn deleting_an_epic_removes_its_links(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+    let p = a_page(&workspace, &member, None, "P", "").await;
+    let epic = an_epic_saying(&app, &project, &member, "Launch", &format!("[[page:{}]]", p.id)).await;
+    assert_eq!(link_rows().await.len(), 1);
+
+    app.delete(format!(
+        "{}/{}",
+        epics_url(&project),
+        epic["epic_id"].as_str().expect("an id")
+    ))
+    .acting_as(&member)
+    .await
+    .assert_no_content();
+
+    assert!(link_rows().await.is_empty());
+}
+
+// GIVEN a page of "globex"
+// WHEN an epic of "acme" links to it
+// THEN no link is stored
+#[laravel::test]
+async fn an_epic_does_not_link_a_page_of_another_workspace(app: Application) {
+    let (_workspace, member) = a_workspace_with_member().await;
+    let owner = a_user("other@example.com").await;
+    let globex = a_workspace(&owner, "globex").await;
+    let foreign = a_page(&globex, &owner, None, "Foreign", "").await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+
+    an_epic_saying(&app, &project, &member, "Launch", &format!("[[page:{}]]", foreign.id)).await;
+
+    assert!(link_rows().await.is_empty());
+}
+
+// GIVEN an epic whose description links page P twice, issue MOB-1 by key and itself nothing, inside code too
+// WHEN its links are deleted and epic_links.sql runs
+// THEN the same rows come back
+#[laravel::test]
+async fn the_epic_backfill_rebuilds_the_rows_write_links_wrote(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+    an_issue(&app, "acme", &project, &member, "One").await;
+    let p = a_page(&workspace, &member, None, "P", "").await;
+    let text = format!("[[page:{0}]] [[page:{0}]] MOB-1 `MOB-2`", p.id);
+    an_epic_saying(&app, &project, &member, "Launch", &text).await;
+    let written = link_rows().await;
+    assert_eq!(written.len(), 2);
+
+    db::query!("DELETE FROM links WHERE source_epic_id IS NOT NULL")
+        .statement()
+        .await
+        .expect("links are cleared");
+    db::transaction(async |tx| {
+        tx.query(EPIC_BACKFILL_SQL).statement().await?;
+
+        Ok(())
+    })
+    .await
+    .expect("the backfill runs");
+
+    assert_eq!(link_rows().await, written);
 }

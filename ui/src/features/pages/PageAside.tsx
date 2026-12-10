@@ -46,28 +46,43 @@ export const PageAside = memo(function PageAside({ page, author, workspace, link
                     ))}
                 </PropGroup>
             )}
-            {linkedFrom && (linkedFrom.pages.length > 0 || linkedFrom.issues.length > 0) && (
-                <PropGroup title="Linked from">
-                    {linkedFrom.pages.map((linked) => (
-                        <PropRow
-                            key={linked.page_id}
-                            icon={linked.icon}
-                            render={<Link {...pageLink(workspace, linked)} />}
-                        >
-                            {linked.title}
-                        </PropRow>
-                    ))}
-                    {linkedFrom.issues.map((issue) => (
-                        <PropRow
-                            key={issue.issue_id}
-                            icon={null}
-                            render={<Link to="/$workspace/issue/$key" params={{ workspace, key: issue.key }} />}
-                        >
-                            {issue.key} {issue.title}
-                        </PropRow>
-                    ))}
-                </PropGroup>
-            )}
+            {linkedFrom &&
+                (linkedFrom.pages.length > 0 || linkedFrom.issues.length > 0 || linkedFrom.epics.length > 0) && (
+                    <PropGroup title="Linked from">
+                        {linkedFrom.pages.map((linked) => (
+                            <PropRow
+                                key={linked.page_id}
+                                icon={linked.icon}
+                                render={<Link {...pageLink(workspace, linked)} />}
+                            >
+                                {linked.title}
+                            </PropRow>
+                        ))}
+                        {linkedFrom.issues.map((issue) => (
+                            <PropRow
+                                key={issue.issue_id}
+                                icon={null}
+                                render={<Link to="/$workspace/issue/$key" params={{ workspace, key: issue.key }} />}
+                            >
+                                {issue.key} {issue.title}
+                            </PropRow>
+                        ))}
+                        {linkedFrom.epics.map((epic) => (
+                            <PropRow
+                                key={epic.epic_id}
+                                icon={null}
+                                render={
+                                    <Link
+                                        to="/$workspace/projects/$key/epics/$epic_id"
+                                        params={{ workspace, key: epic.home, epic_id: epic.epic_id }}
+                                    />
+                                }
+                            >
+                                {epic.title}
+                            </PropRow>
+                        ))}
+                    </PropGroup>
+                )}
         </>
     )
 })

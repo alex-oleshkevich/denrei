@@ -22,6 +22,7 @@ pub enum LinkSource {
     Page(Uuid),
     Issue(Uuid),
     Comment(Uuid),
+    Epic(Uuid),
 }
 
 #[derive(Serialize)]
@@ -55,10 +56,18 @@ pub struct LinkedPage {
     home: String,
 }
 
+#[derive(db::FromRow, Serialize)]
+pub struct LinkedEpic {
+    epic_id: Uuid,
+    title: String,
+    home: String,
+}
+
 #[derive(Serialize)]
 pub struct LinkedFrom {
     pub pages: Vec<LinkedPage>,
     pub issues: Vec<LightIssue>,
+    pub epics: Vec<LinkedEpic>,
 }
 
 #[derive(db::FromRow)]
@@ -112,10 +121,11 @@ impl From<EpicTargetRow> for LinkTarget {
 }
 
 pub async fn write_links(workspace_id: Uuid, source: LinkSource, text: &str) -> laravel::Result<()> {
-    let (source_page_id, source_issue_id, source_comment_id) = match source {
-        LinkSource::Page(page_id) => (Some(page_id), None, None),
-        LinkSource::Issue(issue_id) => (None, Some(issue_id), None),
-        LinkSource::Comment(comment_id) => (None, None, Some(comment_id)),
+    let (source_page_id, source_issue_id, source_comment_id, source_epic_id) = match source {
+        LinkSource::Page(page_id) => (Some(page_id), None, None, None),
+        LinkSource::Issue(issue_id) => (None, Some(issue_id), None, None),
+        LinkSource::Comment(comment_id) => (None, None, Some(comment_id), None),
+        LinkSource::Epic(epic_id) => (None, None, None, Some(epic_id)),
     };
     let limit = LINKS_PER_BODY as i64;
 
@@ -125,7 +135,7 @@ pub async fn write_links(workspace_id: Uuid, source: LinkSource, text: &str) -> 
                DELETE FROM links
                WHERE workspace_id = {workspace_id}
                  AND (source_page_id = {source_page_id}::uuid OR source_issue_id = {source_issue_id}::uuid
-                      OR source_comment_id = {source_comment_id}::uuid)
+                      OR source_comment_id = {source_comment_id}::uuid OR source_epic_id = {source_epic_id}::uuid)
            ),
            prose AS (
                SELECT regexp_replace(regexp_replace({text}::text, '```.*?```', '', 'g'), '`[^`\n]*`', '', 'g') AS text
@@ -154,9 +164,10 @@ pub async fn write_links(workspace_id: Uuid, source: LinkSource, text: &str) -> 
                JOIN issues i ON i.project_id = p.id AND i.number = c.number::int
                WHERE c.kind = 'key' AND i.id IS DISTINCT FROM {source_issue_id}::uuid
            )
-           INSERT INTO links (workspace_id, source_page_id, source_issue_id, source_comment_id, target_page_id, target_issue_id)
+           INSERT INTO links (workspace_id, source_page_id, source_issue_id, source_comment_id, source_epic_id,
+                              target_page_id, target_issue_id)
            SELECT {workspace_id}, {source_page_id}::uuid, {source_issue_id}::uuid, {source_comment_id}::uuid,
-                  target_page_id, target_issue_id
+                  {source_epic_id}::uuid, target_page_id, target_issue_id
            FROM targets
            ORDER BY target_page_id, target_issue_id
            LIMIT {limit}"#
@@ -274,8 +285,21 @@ async fn linked_to(
     )
     .select_as::<LightIssue>()
     .await?;
+    let epics = db::query!(
+        "SELECT e.id AS epic_id, e.title, pr.key AS home \
+         FROM epics e \
+         JOIN projects pr ON pr.id = e.project_id \
+         WHERE e.workspace_id = {workspace_id} \
+           AND e.id IN (SELECT l.source_epic_id FROM links l \
+                        WHERE l.workspace_id = {workspace_id} \
+                          AND (l.target_page_id = {target_page_id}::uuid OR l.target_issue_id = {target_issue_id}::uuid)) \
+         ORDER BY e.updated_at DESC, e.id \
+         LIMIT {limit}"
+    )
+    .select_as::<LinkedEpic>()
+    .await?;
 
-    Ok(LinkedFrom { pages, issues })
+    Ok(LinkedFrom { pages, issues, epics })
 }
 
 pub async fn resolve_page_titles(workspace_id: Uuid, text: &str, field: &str) -> laravel::Result<String> {
