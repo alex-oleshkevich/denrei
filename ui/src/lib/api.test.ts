@@ -62,3 +62,12 @@ test("a network failure becomes a plain message", async () => {
 
     await expect(api("GET", "/api/me")).rejects.toThrow(NETWORK_ERROR_MESSAGE)
 })
+
+test("a token refresh that fails offline reads as a network error", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const getToken = () => Promise.reject(new Error("Clerk: Network request failed while offline."))
+
+    await expect(api("GET", "/api/me", undefined, getToken)).rejects.toThrow(NETWORK_ERROR_MESSAGE)
+    expect(fetchMock).not.toHaveBeenCalled()
+})

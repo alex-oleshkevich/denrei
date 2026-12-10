@@ -48,7 +48,9 @@ export async function api<T>(
         const xsrf = readCookie(document.cookie, XSRF_COOKIE)
         if (xsrf) headers[XSRF_HEADER] = xsrf
     }
-    const token = await getToken?.()
+    const token = await getToken?.().catch((cause: unknown) => {
+        throw new Error(NETWORK_ERROR_MESSAGE, { cause })
+    })
     if (token) headers.Authorization = `Bearer ${token}`
 
     const response = await fetch(path, {
