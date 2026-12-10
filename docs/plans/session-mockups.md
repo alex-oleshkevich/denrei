@@ -1050,7 +1050,7 @@ runners
   + unique (workspace_id, user_id)                             -- D22: one runner per agent; the name may repeat across agents
 
 workspaces
-  + session_close_days smallint not null default 3 check (session_close_days in (1, 3, 7, 14, 30))   -- D5, D16
+  + session_close_days smallint not null default 3 check (session_close_days between 1 and 90)   -- D5, D16; any member sets 1, 3, 7, 14 or 30
 ```
 
 Not stored: transcripts on the runner (the database holds the chat), diffs, worktrees, branches,
