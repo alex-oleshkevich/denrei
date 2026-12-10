@@ -37,7 +37,7 @@ variant.
 
 ## 2. Plan
 
-Write the plan into the bead (`bd update <id> --design "..."`) before any code:
+Write the plan into the issue description (`issue_update`) before any code:
 
 - **Composition**: the tree, from the primitives (`components/ui`) up, naming what is reused,
   extended, recomposed or new.

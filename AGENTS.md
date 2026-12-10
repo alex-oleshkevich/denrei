@@ -27,7 +27,7 @@ line earns its place; the best code is the code not written.
   60 Hz frame (16.7 ms, p95). A `Perf` story
   checks it, and a keystroke re-renders only its own field.
 - **Composed, not configured.** Small pieces, reused: the second copy of anything moves to a
-  shared place when both copies sit in files the task already touches; otherwise file a bead.
+  shared place when both copies sit in files the task already touches; otherwise file a Denrei issue.
   UI layers depend downward only (`docs/ui/components/porting.md`).
 - **A reusable component library.** `components/ui` and `components/app` are a library other
   apps reuse by path, as `packages/kit` in the root pnpm workspace beside the app in `ui/`: no
@@ -69,10 +69,10 @@ them into `.apm/skills/`, then `just install-skills`.
 ## Hard rules
 
 - **Touch only what the task needs**: every changed line traces to the request. No drive-by
-  refactors, renames, reformatting or comment edits; mention them or file a bead instead.
+  refactors, renames, reformatting or comment edits; mention them or file a Denrei issue instead.
 - **Over ~400 changed lines** (lockfiles and generated files aside): stop and say why before
   going further.
-- **Do not commit, push or `bd dolt push` unless asked.**
+- **Do not commit or push unless asked.**
 - **No custom table without a schema the user approved**: before a migration or model change to
   our own tables, propose the tables, columns, types, keys, indexes and constraints, then wait.
   Tables and columns that ship with Laravel Rust need no approval. A new domain term goes into
@@ -123,17 +123,21 @@ The `codebase-memory` MCP server answers questions about code structure: definit
 ## Finishing
 
 1. `just fmt`, then `just verify` clean with zero warnings.
-2. Delete dead code your change created; file a bead for older dead code you noticed. Fix any
+2. Delete dead code your change created; file a Denrei issue for older dead code you noticed. Fix any
    doc or skill the change made false.
-3. File beads for remaining work; update the status of what was worked on.
+3. File Denrei issues for remaining work; update the status of what was worked on.
 4. `just deploy-dev` ships the tree to https://dev.denrei.dev (Uncloud); open it and check the change live.
 5. `FEATURES.md` lists each feature as Built, Building or Planned. When you start, finish or plan a
    feature, update its line in the same change: one list item per feature with its status emoji,
    plain words, no tables, no history.
-6. Hand off: changed files, what was verified, bead status, git commands left for the user.
+6. Hand off: changed files, what was verified, issue status, git commands left for the user.
 
-## Beads
+## Tracking
 
-Track all work in `bd`: no markdown TODOs, no MEMORY.md, `bd remember` for decisions. Close a
-bead as soon as its work is done and recorded. The `bd prime` session hook injects the
-workflow; run it again if it is missing.
+Track all work as Denrei issues and epics in project `DEN`, through the `mcp__denrei__*` tools: no
+markdown TODOs, no MEMORY.md. Close an issue as soon as its work is done and recorded.
+
+- Find work: `issue_list {filter: "ready"}`. File it: `issue_create`. Close it: `issue_update {status: "Done"}`.
+- Dependencies: `relation_add`. Decisions: `memory_record`.
+- Blockers, sub-tasks, grouping, tags and "see also" go in relations, parent, epic, labels and
+  related, never as text in the body.

@@ -1,7 +1,7 @@
 export const meta = {
   name: 'ui-port',
   description: 'Port a feature\'s prototype components into Storybook: survey, port by dependency wave, fidelity review, verify',
-  whenToUse: 'First step of any UI feature: args {feature: "members settings", bead: "dn-xxx", hint?: "prototype paths or screens"}',
+  whenToUse: 'First step of any UI feature: args {feature: "members settings", issue: "DEN-1", hint?: "prototype paths or screens"}',
   phases: [
     { title: 'Survey', detail: 'map prototype components to Denrei files' },
     { title: 'Port', detail: 'one builder per component, by dependency wave' },
@@ -75,7 +75,7 @@ const CHECK = {
 phase('Survey')
 const survey = await agent(
   `Survey the prototype at ${PROTOTYPE} for every component the Denrei feature "${args.feature}" needs
-(bead ${args.bead}; run \`bd show ${args.bead}\`). ${args.hint ? `Start from: ${args.hint}.` : ''}
+(issue ${args.issue}; read it with \`issue_get\`). ${args.hint ? `Start from: ${args.hint}.` : ''}
 Use the codebase-memory graph project home-alex-projects-tasktracker first, rg second. For each piece:
 its prototype file:line, the Denrei target file, and kind: "exists" when ui/src already has it (search
 ui/src first), "port" when the prototype has it, "custom" when it has none. List dependencies between

@@ -57,7 +57,7 @@ const CHECK = {
 
 const build = (bead) =>
   agent(
-    `Implement bead ${bead}: run \`bd show ${bead}\`; its description, notes and acceptance criteria are the
+    `Implement bead ${bead}: read it with \`issue_get\` (${bead}); its description, notes and acceptance criteria are the
 spec. ${RULES} Write the tests the criteria name. Run \`${args.verify}\` before you finish.
 Return: files changed, per criterion the test that proves it, and any deviation.`,
     { label: `build:${bead}`, phase: 'Build', model: 'sonnet', effort: 'medium' },
@@ -65,7 +65,7 @@ Return: files changed, per criterion the test that proves it, and any deviation.
 
 const review = (bead, report) =>
   agent(
-    `Fresh adversarial review of bead ${bead} (\`bd show ${bead}\`). The builder claims:\n${report}\n
+    `Fresh adversarial review of bead ${bead} (\`issue_get\`). The builder claims:\n${report}\n
 Do not trust the claim: read \`git diff HEAD\` for the files it names. For every acceptance criterion give
 met or not met with evidence. Hunt for requirements with no implementation, security gaps at every
 boundary, slop (code with no caller, speculative branches) and spec defects. Do not edit.`,
