@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils"
 /** Anything shaped like a person or agent; `initials` default to the first letters of the name. */
 /** The hues `index.css` defines a `--hue-*-solid` colour for. */
 export type AvatarHue = "indigo" | "green" | "orange"
-export type PersonData = { name: string; hue: AvatarHue; initials?: string; agent?: boolean }
+export type PersonData = { name: string; hue: AvatarHue; initials?: string; agent?: boolean; icon?: ReactNode }
 export type AvatarSize = 16 | 18 | 20 | 24 | 28 | 32 | 40
 
 const MAX_SINGLE_INITIAL_SIZE = 18
@@ -111,7 +111,7 @@ export const Person = memo(function Person({ person, size = 18, badge, className
                 )}
                 style={avatarStyle(person.hue)}
             >
-                {initialsOf(person, size)}
+                {person.icon ?? initialsOf(person, size)}
             </span>
             {person.agent && (
                 <span

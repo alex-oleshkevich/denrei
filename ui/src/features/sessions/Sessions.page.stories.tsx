@@ -114,8 +114,8 @@ export const ByAgent = meta.story({
         await expect(context.args.onSearchChange).toHaveBeenCalledWith({ agent: sessionAt(2).agent.user_id })
         await waitFor(() =>
             expect(listedTitles()).toEqual([
-                "Summarize this week's payment failures",
-                "Refactor the invoice PDF renderer",
+                "Summarize this week's payment failures and group them by cause.",
+                "Split the invoice PDF renderer into layout and drawing, and keep the output identical.",
             ]),
         )
     },

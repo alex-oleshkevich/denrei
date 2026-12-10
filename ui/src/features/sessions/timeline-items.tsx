@@ -44,7 +44,7 @@ function ThoughtRow({ entry, open, onOpenChange }: ThoughtRowProps) {
         : "Thinking…"
     return (
         <TraceCollapsible open={open} onOpenChange={onOpenChange}>
-            <TraceCollapsibleTrigger className={lineClass}>
+            <TraceCollapsibleTrigger>
                 <TraceLine status={entry.ended_at ? undefined : "running"} className={lineClass}>
                     <TraceTitle>{title}</TraceTitle>
                 </TraceLine>

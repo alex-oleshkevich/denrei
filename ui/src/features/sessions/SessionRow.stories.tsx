@@ -79,3 +79,30 @@ export const ContextFull = meta.story({
         await expect(canvas.getByText("97%")).toBeVisible()
     },
 })
+
+const markOf = (canvas: { getByRole: (role: "img", options: { name: string }) => HTMLElement }, name: string) =>
+    canvas.getByRole("img", { name }).querySelector("svg path")?.getAttribute("d")?.slice(0, 4)
+
+export const AgentLogos = meta.story({
+    args: { session: sessionNamed("session-3") },
+    play: async ({ canvas }) => {
+        await expect(markOf(canvas, "Codex · agent")).toBe("M22.")
+        await expect(canvas.getByText("Codex")).toBeVisible()
+    },
+})
+
+export const ClaudeLogo = meta.story({
+    play: async ({ canvas }) => {
+        await expect(markOf(canvas, "Claude Code · agent")).toBe("m4.7")
+    },
+})
+
+export const UnknownAgent = meta.story({
+    args: { session: { ...sessionNamed("session-1"), agent: { user_id: "agent-x", name: "Review Bot" } } },
+    play: async ({ canvas }) => {
+        const avatar = canvas.getByRole("img", { name: "Review Bot · agent" })
+        await expect(avatar.querySelector("svg")).toBeNull()
+        await expect(avatar).toHaveTextContent("R")
+        await expect(canvas.getByText("Review Bot")).toBeVisible()
+    },
+})

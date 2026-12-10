@@ -232,3 +232,21 @@ export const Mobile = meta.story({
         await expect(canvas.getByText("Context window")).toBeVisible()
     },
 })
+
+export const AgentLogos = meta.story({
+    args: { session: sessionNamed("session-3") },
+    play: async ({ canvas }) => {
+        const mark = canvas.getByRole("img", { name: "Codex · agent" })
+        await expect(mark.querySelector("svg path")?.getAttribute("d")?.slice(0, 4)).toBe("M22.")
+        await expect(canvas.getByText("Codex")).toBeVisible()
+    },
+})
+
+export const UnknownAgent = meta.story({
+    args: { session: { ...session1, agent: { user_id: "agent-x", name: "Review Bot" } } },
+    play: async ({ canvas }) => {
+        const mark = canvas.getByRole("img", { name: "Review Bot · agent" })
+        await expect(mark.querySelector("svg")).toBeNull()
+        await expect(canvas.getByText("Review Bot")).toBeVisible()
+    },
+})

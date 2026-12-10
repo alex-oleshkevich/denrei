@@ -70,7 +70,7 @@ export const ClosedTab = meta.story({
     args: { search: { status: "closed" } },
     play: async ({ canvas }) => {
         await expect(await titlesIn(canvas)).toEqual([
-            "Webhook retries should back off exponentially",
+            "Webhook retries should back off exponentially instead of retrying every 30 seconds.",
             "Try a faster image resizer for the avatar upload pipeline in the API service",
         ])
     },
@@ -130,3 +130,27 @@ export const LongContent = meta.story({
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: MOBILE })
+
+export const AgentMarks = meta.story({
+    args: {
+        sessions: [
+            ...sampleSessionSummaries.slice(0, 3),
+            {
+                ...sessionNamed("session-1"),
+                session_id: "session-x",
+                agent: { user_id: "agent-x", name: "Review Bot" },
+            },
+        ],
+    },
+    play: async ({ canvas }) => {
+        await canvas.findAllByRole("link")
+        for (const [name, title] of [
+            ["Claude Code · agent", "m4.7"],
+            ["Codex · agent", "M22."],
+        ] as const)
+            await expect(
+                canvas.getAllByRole("img", { name })[0]?.querySelector("svg path")?.getAttribute("d")?.slice(0, 4),
+            ).toBe(title)
+        await expect(canvas.getByRole("img", { name: "Review Bot · agent" }).querySelector("svg")).toBeNull()
+    },
+})

@@ -1,18 +1,16 @@
 import { ListRow } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
-import { ProgressRing } from "@denrei/kit/components/app/progress-ring"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { type CSSProperties, memo } from "react"
 import { RowTitleLink } from "@/features/issues"
 import { agentPerson } from "./agent-person"
+import { ContextRing } from "./ContextRing"
 import { sessionPath } from "./session-paths"
 import { SessionStatusIcon } from "./session-status"
 import type { SessionSummary } from "./sessions-data"
-import { contextLevel, percentOf, rowUsageText } from "./usage-format"
+import { rowUsageText } from "./usage-format"
 
 const AGENT_AVATAR_SIZE = 16
-
-const RING_TONE = { normal: "normal", warning: "warning", full: "danger" } as const
 
 export type SessionRowProps = {
     session: SessionSummary
@@ -46,21 +44,7 @@ export const SessionRow = memo(function SessionRow({
             </RowColumn>
             <RowColumn priority={1}>
                 <span className="tabular flex w-[7ch] shrink-0 items-center gap-1.5 text-fg-secondary text-meta">
-                    {context && (
-                        <span
-                            role="img"
-                            aria-label={`Context ${percentOf(context.used_tokens, context.window_tokens)}%`}
-                            className="flex items-center gap-1.5"
-                        >
-                            <ProgressRing
-                                value={context.used_tokens}
-                                max={context.window_tokens}
-                                label="Context window"
-                                tone={RING_TONE[contextLevel(context)]}
-                            />
-                            {percentOf(context.used_tokens, context.window_tokens)}%
-                        </span>
-                    )}
+                    {context && <ContextRing context={context} />}
                 </span>
             </RowColumn>
             <RowColumn priority={2}>

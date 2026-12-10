@@ -1,9 +1,11 @@
 import { InitialMark } from "@denrei/kit/components/app/initial-mark"
+import { Person } from "@denrei/kit/components/app/people"
 import { PickerList, type PickerOption, PickerPopover } from "@denrei/kit/components/app/pickers/PickerList"
 import { Chip } from "@denrei/kit/components/app/pills"
 import { ChevronDown } from "lucide-react"
 import { memo, type ReactNode, useMemo, useState } from "react"
 import type { ProjectData } from "@/features/projects"
+import { agentPerson } from "./agent-person"
 import type { AgentChoice, Choice, RunnerRef } from "./sessions-data"
 
 const DEFAULT_VALUE = "__default"
@@ -112,6 +114,7 @@ export type AgentChipProps = {
 
 export const AgentChip = memo(function AgentChip({ agents, value, onChange }: AgentChipProps) {
     const choices = useMemo(() => agents.map((agent) => ({ id: agent.user_id, name: agent.name })), [agents])
+    const selected = choices.find((choice) => choice.id === value)
 
     return (
         <ChoiceChip
@@ -119,6 +122,13 @@ export const AgentChip = memo(function AgentChip({ agents, value, onChange }: Ag
             defaultLabel={null}
             choices={choices}
             value={value}
+            mark={
+                selected && (
+                    <span aria-hidden className="flex">
+                        <Person person={agentPerson(selected.name)} size={16} />
+                    </span>
+                )
+            }
             onChange={(next) => next && onChange(next)}
         />
     )

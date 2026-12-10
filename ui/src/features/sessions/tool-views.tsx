@@ -25,7 +25,6 @@ import {
     Pencil,
     Search,
     SquareTerminal,
-    Trash2,
     Wrench,
 } from "lucide-react"
 import { type ComponentType, memo } from "react"
@@ -40,17 +39,12 @@ export const detailClass = "border-line-secondary text-fg-primary text-ui"
 
 type IconComponent = ComponentType<{ className?: string }>
 
-const TOOL_ICON: Record<ToolKind, IconComponent> = {
+const TOOL_ICON: Partial<Record<ToolKind, IconComponent>> = {
     read: FileText,
     edit: Pencil,
-    delete: Trash2,
-    move: Pencil,
     search: Search,
     execute: SquareTerminal,
-    think: Wrench,
     fetch: Globe,
-    switch_mode: Wrench,
-    other: Wrench,
 }
 
 type DiffLinesProps = { text: string; sign: "−" | "+"; className: string }
@@ -164,7 +158,7 @@ const STATUS_ICON: Partial<Record<ToolStatus, IconComponent>> = {
 export type ToolRowProps = { tool: ToolCall; open: boolean; onOpenChange: (open: boolean) => void }
 
 export const ToolRow = memo(function ToolRow({ tool, open, onOpenChange }: ToolRowProps) {
-    const Icon = STATUS_ICON[tool.status] ?? TOOL_ICON[tool.kind]
+    const Icon = STATUS_ICON[tool.status] ?? TOOL_ICON[tool.kind] ?? Wrench
     const line = (
         <TraceLine status={TRACE_STATUS[tool.status]} className={lineClass}>
             <TraceIcon>
@@ -177,7 +171,7 @@ export const ToolRow = memo(function ToolRow({ tool, open, onOpenChange }: ToolR
 
     return (
         <TraceCollapsible open={open} onOpenChange={onOpenChange}>
-            <TraceCollapsibleTrigger className={lineClass}>{line}</TraceCollapsibleTrigger>
+            <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
             <TraceCollapsibleContent className={cn(detailClass, "flex flex-col gap-2")}>
                 {tool.content.map((block) => (
                     <ToolBody

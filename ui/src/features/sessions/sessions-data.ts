@@ -1,3 +1,4 @@
+import type { ComposerCommand } from "@denrei/kit/components/app/composer"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { ProjectData } from "@/features/projects"
@@ -65,7 +66,6 @@ export type QuotaWindow = {
 }
 export type Quotas = { windows: QuotaWindow[]; reported_at: string }
 export type SessionStep = { content: string; status: "pending" | "in_progress" | "completed" }
-export type SlashCommand = { name: string; description: string }
 
 export type SessionSummary = {
     session_id: string
@@ -144,7 +144,7 @@ export type SessionDetail = SessionSummary & {
     working_ms: number
     quotas: Quotas | null
     steps: SessionStep[]
-    commands: SlashCommand[]
+    commands: ComposerCommand[]
     has_earlier: boolean
     entries: SessionEntry[]
 }

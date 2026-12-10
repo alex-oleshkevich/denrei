@@ -30,30 +30,62 @@ export const mockSessions = (list: readonly SessionSummary[], record?: RecordReq
     }),
 ]
 
-export const mockSession = (session: SessionDetail, record?: RecordRequest) => [
-    http.get(SESSION_PATH, ({ params }) =>
-        params.session_id === session.session_id
-            ? HttpResponse.json(session)
-            : new HttpResponse(null, { status: NOT_FOUND }),
-    ),
-    http.post(`${SESSION_PATH}/messages`, async ({ request }) => {
-        record?.("messages", await request.json())
-        return HttpResponse.json({}, { status: ACCEPTED })
-    }),
-    http.patch(SESSION_PATH, async ({ request }) => {
-        record?.("options", await request.json())
-        return HttpResponse.json({})
-    }),
-    http.post(`${SESSION_PATH}/approvals/:entry_id`, async ({ params, request }) => {
-        record?.(`approval:${params.entry_id}`, await request.json())
-        return HttpResponse.json({})
-    }),
-    http.post(`${SESSION_PATH}/stop`, () => {
-        record?.("stop", null)
-        return HttpResponse.json({}, { status: ACCEPTED })
-    }),
-    fileLink,
-]
+export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
+    let session = structuredClone(initial)
+    let nextEntry = 0
+
+    return [
+        http.get(SESSION_PATH, ({ params }) =>
+            params.session_id === session.session_id
+                ? HttpResponse.json(session)
+                : new HttpResponse(null, { status: NOT_FOUND }),
+        ),
+        http.post(`${SESSION_PATH}/messages`, async ({ request }) => {
+            const body = (await request.json()) as { text: string }
+            record?.("messages", body)
+            nextEntry += 1
+            session = {
+                ...session,
+                entries: [
+                    ...session.entries,
+                    {
+                        kind: "prompt",
+                        entry_id: `sent-${nextEntry}`,
+                        author: session.started_by,
+                        text: body.text,
+                        attachments: [],
+                        is_queued: session.status === "running",
+                        at: new Date().toISOString(),
+                    },
+                ],
+            }
+            return HttpResponse.json({}, { status: ACCEPTED })
+        }),
+        http.patch(SESSION_PATH, async ({ request }) => {
+            record?.("options", await request.json())
+            return HttpResponse.json({})
+        }),
+        http.post(`${SESSION_PATH}/approvals/:entry_id`, async ({ params, request }) => {
+            const body = (await request.json()) as { option_id: string }
+            record?.(`approval:${params.entry_id}`, body)
+            session = {
+                ...session,
+                status: "running",
+                entries: session.entries.map((entry) =>
+                    entry.kind === "approval" && entry.entry_id === params.entry_id
+                        ? { ...entry, answer: { option_id: body.option_id, by: session.started_by } }
+                        : entry,
+                ),
+            }
+            return HttpResponse.json({})
+        }),
+        http.post(`${SESSION_PATH}/stop`, () => {
+            record?.("stop", null)
+            return HttpResponse.json({}, { status: ACCEPTED })
+        }),
+        fileLink,
+    ]
+}
 
 export const mockAgentChoices = () => [
     http.get("/api/workspaces/:slug/agent-choices", () => HttpResponse.json(sampleAgentChoices)),

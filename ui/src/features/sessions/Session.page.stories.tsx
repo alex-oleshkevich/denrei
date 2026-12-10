@@ -48,6 +48,9 @@ export const Default = meta.story({
         const aside = within(canvas.getByRole("complementary", { name: "Details" }))
         for (const text of ["Running", "MOB-12 Login button does nothing on Safari", "Claude Code", "opus-4.5", "high"])
             await expect(aside.getAllByText(text).length).toBeGreaterThan(0)
+        await context.userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Also check Safari 16{Enter}")
+        await expect(await canvas.findByText("Also check Safari 16", undefined, WAIT)).toBeVisible()
+        await waitFor(() => expect(canvas.getByRole("textbox", { name: "Message" })).toHaveValue(""))
     },
 })
 
@@ -64,6 +67,8 @@ export const Asking = meta.story({
         canvas.getByRole("button", { name: /Allow once/ }).focus()
         await userEvent.keyboard("1")
         await waitFor(() => expect(posted).toHaveBeenCalledWith("approval:s2-e3", { option_id: "allow_once" }))
+        await expect(await canvas.findByText(/^Approved: Allow once/, undefined, WAIT)).toBeVisible()
+        await expect(canvas.queryByText("Waiting for approval")).toBeNull()
     },
 })
 

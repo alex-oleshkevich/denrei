@@ -89,14 +89,13 @@ export const RunnerOfflineMarker = memo(function RunnerOfflineMarker({ runnerNam
     )
 })
 
-export type SessionStatusLabelProps = { status: SessionStatus; offlineRunner?: string }
+export type SessionStatusLabelProps = { status: SessionStatus }
 
-export const SessionStatusLabel = memo(function SessionStatusLabel({ status, offlineRunner }: SessionStatusLabelProps) {
+export const SessionStatusLabel = memo(function SessionStatusLabel({ status }: SessionStatusLabelProps) {
     return (
         <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary text-ui">
             <SessionStatusIcon status={status} />
             <span className="truncate">{STATUS_LABEL[status]}</span>
-            {offlineRunner && status !== "closed" && <RunnerOfflineMarker runnerName={offlineRunner} />}
         </span>
     )
 })

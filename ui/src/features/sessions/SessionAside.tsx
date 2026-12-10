@@ -1,6 +1,5 @@
 import { Person } from "@denrei/kit/components/app/people"
 import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
-import { ProgressRing } from "@denrei/kit/components/app/progress-ring"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@denrei/kit/components/ui/trace"
 import { Link } from "@tanstack/react-router"
@@ -8,6 +7,7 @@ import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle } from "lucide
 import { memo, type ReactNode } from "react"
 import { duration } from "@/lib/dates"
 import { agentPerson } from "./agent-person"
+import { ContextRing, RING_TONE } from "./ContextRing"
 import { RunnerOfflineMarker, SessionStatusIcon, SessionStatusLabel, STATUS_LABEL } from "./session-status"
 import type {
     ContextUsage,
@@ -18,18 +18,7 @@ import type {
     SessionSummary,
     TokenUsage,
 } from "./sessions-data"
-import {
-    asOfText,
-    contextLevel,
-    costText,
-    percentOf,
-    quotaLevel,
-    resetTime,
-    tokens,
-    type UsageLevel,
-} from "./usage-format"
-
-const TONE = { normal: "normal", warning: "warning", full: "danger" } as const satisfies Record<UsageLevel, string>
+import { asOfText, contextLevel, costText, quotaLevel, resetTime, tokens } from "./usage-format"
 
 const QUOTA_STATE_TEXT: Record<QuotaWindow["state"], string> = {
     ok: "Under the limit",
@@ -66,7 +55,7 @@ function ContextSection({ context, agentName }: ContextSectionProps) {
                 max={context.window_tokens}
                 label="Context window"
                 valueText={valueText}
-                tone={TONE[level]}
+                tone={RING_TONE[level]}
             />
             <p className="text-fg-secondary text-ui">{valueText}</p>
             {level === "full" && <p className="text-fg-secondary text-ui">Send /compact or start a new session.</p>}
@@ -92,7 +81,7 @@ function QuotaRow({ window, now }: QuotaRowProps) {
                     max={100}
                     label={name}
                     valueText={statusText}
-                    tone={TONE[quotaLevel(window)]}
+                    tone={RING_TONE[quotaLevel(window)]}
                 />
             )}
             {resets_at && <span className="text-fg-tertiary text-meta">{resetText(resets_at, now)}</span>}
@@ -262,21 +251,7 @@ export const SessionAsideSummary = memo(function SessionAsideSummary({ session }
     return (
         <>
             <SessionStatusLabel status={status} />
-            {context && (
-                <span
-                    role="img"
-                    aria-label={`Context ${percentOf(context.used_tokens, context.window_tokens)}%`}
-                    className="tabular flex items-center gap-1.5 text-fg-secondary text-meta"
-                >
-                    <ProgressRing
-                        value={context.used_tokens}
-                        max={context.window_tokens}
-                        label="Context window"
-                        tone={TONE[contextLevel(context)]}
-                    />
-                    {percentOf(context.used_tokens, context.window_tokens)}%
-                </span>
-            )}
+            {context && <ContextRing context={context} className="tabular text-fg-secondary text-meta" />}
         </>
     )
 })

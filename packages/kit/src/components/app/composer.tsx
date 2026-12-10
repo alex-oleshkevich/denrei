@@ -4,7 +4,6 @@ import {
     type KeyboardEvent,
     memo,
     type ReactNode,
-    type Ref,
     useEffect,
     useId,
     useMemo,
@@ -31,7 +30,6 @@ export type ComposerProps = {
     onAddFiles?: (files: File[]) => void
     accept?: string
     commands?: readonly ComposerCommand[]
-    inputRef?: Ref<HTMLTextAreaElement>
 }
 
 const NO_COMMANDS: readonly ComposerCommand[] = []
@@ -51,7 +49,6 @@ export const Composer = memo(function Composer({
     onAddFiles,
     accept,
     commands = NO_COMMANDS,
-    inputRef,
 }: ComposerProps) {
     const [text, setText] = useState("")
     const [isSending, setSending] = useState(false)
@@ -164,7 +161,6 @@ export const Composer = memo(function Composer({
                     </InputGroupAddon>
                 )}
                 <InputGroupTextarea
-                    ref={inputRef}
                     value={text}
                     rows={1}
                     disabled={disabled}

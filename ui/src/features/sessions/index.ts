@@ -13,7 +13,6 @@ export type {
     SessionEntry,
     SessionStep,
     SessionSummary,
-    SlashCommand,
     ToolCall,
 } from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"

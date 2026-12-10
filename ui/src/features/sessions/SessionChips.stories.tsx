@@ -186,3 +186,26 @@ export const PerfOpenRunnerPicker = meta.story({
         await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
+
+const chipMark = (canvas: { getByRole: (role: "button", options: { name: string }) => HTMLElement }, name: string) =>
+    canvas.getByRole("button", { name }).querySelector("svg:not(.lucide) path")?.getAttribute("d")?.slice(0, 4)
+
+export const AgentLogos = meta.story({
+    render: (args) => (
+        <div className="flex gap-2">
+            {sampleAgentChoices.map((agent) => (
+                <AgentChip
+                    key={agent.user_id}
+                    agents={sampleAgentChoices}
+                    value={agent.user_id}
+                    onChange={args.onChange}
+                />
+            ))}
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        await expect(chipMark(canvas, "Claude Code")).toBe("m4.7")
+        await expect(chipMark(canvas, "Codex")).toBe("M22.")
+        await expect(chipMark(canvas, "Builder")).toBeUndefined()
+    },
+})

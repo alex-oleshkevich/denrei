@@ -1,4 +1,4 @@
-import { type KeyboardEvent, memo, type ReactNode, type Ref } from "react"
+import { type KeyboardEvent, memo, type ReactNode } from "react"
 import { Button } from "../ui/button"
 import { Kbd } from "../ui/kbd"
 
@@ -14,7 +14,6 @@ export type AnswerCardProps = {
     onChoose: (choiceId: string) => void
     note?: ReactNode
     disabled?: boolean
-    ref?: Ref<HTMLElement>
 }
 
 export const AnswerCard = memo(function AnswerCard({
@@ -24,7 +23,6 @@ export const AnswerCard = memo(function AnswerCard({
     onChoose,
     note,
     disabled,
-    ref,
 }: AnswerCardProps) {
     const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         if (disabled || event.metaKey || event.ctrlKey || event.altKey) return
@@ -34,7 +32,6 @@ export const AnswerCard = memo(function AnswerCard({
 
     return (
         <section
-            ref={ref}
             aria-label={label}
             onKeyDown={onKeyDown}
             className="flex flex-col gap-2 rounded-card border border-line-secondary bg-panel p-card shadow-card"

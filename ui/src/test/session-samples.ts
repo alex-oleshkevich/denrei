@@ -1,3 +1,4 @@
+import type { ComposerCommand } from "@denrei/kit/components/app/composer"
 import type {
     AgentChoice,
     Choice,
@@ -10,7 +11,6 @@ import type {
     SessionEntry,
     SessionStep,
     SessionSummary,
-    SlashCommand,
     ToolCall,
 } from "@/features/sessions"
 import { sampleMembers, sampleProjects } from "./sample-data"
@@ -58,7 +58,7 @@ const approvalOptions: PermissionOption[] = [
     { option_id: "reject_once", name: "Reject", kind: "reject_once" },
 ]
 
-const commands: SlashCommand[] = [
+const commands: ComposerCommand[] = [
     { name: "review", description: "Review the changes in the working folder" },
     { name: "compact", description: "Free context by summarizing the chat" },
     { name: "init", description: "Write project notes for the agent" },
@@ -340,7 +340,7 @@ const session2 = detail(
 const session3 = detail(
     {
         session_id: "session-3",
-        title: "Summarize this week's payment failures",
+        title: "Summarize this week's payment failures and group them by cause.",
         status: "idle",
         agent: codex,
         runner: ciBox,
@@ -391,7 +391,7 @@ const session4 = detail(
 const session5 = detail(
     {
         session_id: "session-5",
-        title: "Refactor the invoice PDF renderer",
+        title: "Split the invoice PDF renderer into layout and drawing, and keep the output identical.",
         status: "error",
         agent: codex,
         runner: ciBox,
@@ -443,7 +443,7 @@ const session6 = detail(
 const session7 = detail(
     {
         session_id: "session-7",
-        title: "Webhook retries should back off exponentially",
+        title: "Webhook retries should back off exponentially instead of retrying every 30 seconds.",
         status: "closed",
         agent: codex,
         runner: ciBox,

@@ -27,13 +27,6 @@ export const AllStatuses = meta.story({
     },
 })
 
-export const RunnerOffline = meta.story({
-    args: { status: "idle", offlineRunner: "laptop" },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("laptop offline")).toBeVisible()
-    },
-})
-
 export const OfflineMarker = meta.story({
     render: () => <RunnerOfflineMarker runnerName="ci-box-3" />,
     play: async ({ canvas }) => {
@@ -55,5 +48,3 @@ export const Dark = meta.story({
     ...AllStatuses.input,
     globals: { theme: "dark" },
 })
-
-export const DarkRunnerOffline = meta.story({ ...RunnerOffline.input, globals: { theme: "dark" } })

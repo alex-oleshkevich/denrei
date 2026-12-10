@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react"
+import { Bot, ShieldCheck } from "lucide-react"
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { type AvatarSize, Person, type PersonData } from "./people"
@@ -68,5 +68,14 @@ export const Unassigned = meta.story({
     render: () => <Person size={28} />,
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("img", { name: "Unassigned" })).toBeVisible()
+    },
+})
+
+export const WithIcon = meta.story({
+    args: { person: { name: "Review Bot", hue: "green", agent: true, icon: <Bot className="size-[70%]" /> }, size: 32 },
+    play: async ({ canvas }) => {
+        const avatar = canvas.getByRole("img", { name: "Review Bot · agent" })
+        await expect(avatar.querySelector("svg")).not.toBeNull()
+        await expect(avatar).not.toHaveTextContent("R")
     },
 })
