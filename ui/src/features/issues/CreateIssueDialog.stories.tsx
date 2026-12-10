@@ -40,6 +40,12 @@ const meta = preview.meta({
 
 const dialog = () => screen.findByRole("dialog", { name: "New issue" })
 
+const createButton = async () => {
+    const button = await screen.findByRole("button", { name: /^Create issue/ })
+    await waitFor(() => expect(button).toBeEnabled())
+    return button
+}
+
 export const Open = meta.story({
     play: async () => {
         await dialog()
@@ -54,7 +60,7 @@ export const CreatesWithTitleAndType = meta.story({
         await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
         await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await expect(args.onCreate).toHaveBeenCalledWith(
             expect.objectContaining({ title: "Fix login", type: "bug", priority: 0 }),
         )
@@ -75,7 +81,7 @@ export const CreatesWithLabels = meta.story({
 
         await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await expect(args.onCreate).toHaveBeenCalledWith(
             expect.objectContaining({
                 label_ids: sampleLabels
@@ -99,7 +105,7 @@ export const SubmitWithoutPickingATypeCreatesATask = meta.story({
     play: async ({ args, userEvent }) => {
         await dialog()
         await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await expect(args.onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: "Fix login", type: "task" }))
     },
 })
@@ -111,7 +117,7 @@ export const CreateMoreKeepsTheDialogOpen = meta.story({
         await userEvent.type(screen.getByLabelText("Issue title"), "One")
         await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await expect(await screen.findByLabelText("Issue title")).toHaveValue("")
         await expect(args.onOpenChange).not.toHaveBeenCalled()
     },
@@ -128,7 +134,7 @@ export const ServerError = meta.story({
         await userEvent.type(screen.getByLabelText("Issue title"), "x")
         await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Task/ }))
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await expect(await screen.findByRole("alert")).toHaveTextContent("The title field is required.")
     },
 })
@@ -168,7 +174,7 @@ export const WithParent = meta.story({
         await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
         await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await expect(args.onCreate).toHaveBeenCalledWith(expect.objectContaining({ parent_id: parent.issue_id }))
     },
 })
@@ -192,12 +198,12 @@ export const ParentKeptAcrossCreateMore = meta.story({
         await userEvent.click(screen.getByRole("button", { name: /^Task/ }))
         await userEvent.click(await screen.findByRole("option", { name: /Bug/ }))
         await userEvent.type(screen.getByLabelText("Issue title"), "First")
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(1))
         await expect(screen.getByLabelText("Issue title")).toHaveValue("")
         await expect(screen.getByText("MOB-11")).toBeVisible()
         await userEvent.type(screen.getByLabelText("Issue title"), "Second")
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(2))
         await expect(args.onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ parent_id: parent.issue_id }))
     },
@@ -218,7 +224,7 @@ export const WithEpic = meta.story({
         await dialog()
         await waitFor(() => expect(screen.getByText("Offline sync")).toBeVisible())
         await userEvent.type(screen.getByLabelText("Issue title"), "Queue writes")
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await expect(args.onCreate).toHaveBeenCalledWith(expect.objectContaining({ epic_id: epic.epic_id }))
     },
 })
@@ -233,7 +239,7 @@ export const EpicRemovable = meta.story({
         await userEvent.click(await screen.findByRole("button", { name: "Remove epic" }))
         await expect(screen.queryByText("Offline sync")).toBeNull()
         await userEvent.type(screen.getByLabelText("Issue title"), "Queue writes")
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await expect(args.onCreate).toHaveBeenCalledWith(expect.objectContaining({ epic_id: undefined }))
     },
 })
@@ -245,12 +251,12 @@ export const EpicKeptAcrossCreateMore = meta.story({
         await dialog()
         await userEvent.click(screen.getByRole("switch", { name: "Create more" }))
         await userEvent.type(screen.getByLabelText("Issue title"), "First")
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(1))
         await expect(screen.getByLabelText("Issue title")).toHaveValue("")
         await waitFor(() => expect(screen.getByText("Offline sync")).toBeVisible())
         await userEvent.type(screen.getByLabelText("Issue title"), "Second")
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await waitFor(() => expect(args.onCreate).toHaveBeenCalledTimes(2))
         await expect(args.onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ epic_id: epic.epic_id }))
     },
@@ -267,7 +273,7 @@ export const EpicRejected = meta.story({
         // AC-26 GIVEN the API answers 422 on epic_id THEN the footer shows the message and the dialog stays open.
         await dialog()
         await userEvent.type(screen.getByLabelText("Issue title"), "Queue writes")
-        await userEvent.click(screen.getByRole("button", { name: /^Create issue/ }))
+        await userEvent.click(await createButton())
         await expect(await screen.findByRole("alert")).toHaveTextContent("This epic does not belong to the project.")
         await expect(args.onOpenChange).not.toHaveBeenCalled()
     },
