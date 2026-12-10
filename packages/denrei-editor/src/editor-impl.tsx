@@ -79,10 +79,15 @@ export default function EditorImpl({
             "aria-label": ariaLabel,
         }),
         handlePaste: (view, event) => {
+            commit()
             const text = event.clipboardData?.getData("text/plain") ?? ""
             if (!isTooNested(text)) return false
             view.dispatch(view.state.tr.insertText(text))
             return true
+        },
+        handleDrop: () => {
+            commit()
+            return false
         },
         handleKeyDown: (view, event) => {
             const isSend = event.key === "Enter" && !event.shiftKey && !event.isComposing

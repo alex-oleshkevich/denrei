@@ -1171,6 +1171,21 @@ export const PasteHostileMarkdown = meta.story({
     },
 })
 
+export const PasteFlushesEarlierEdits = meta.story({
+    name: "Paste flushes earlier edits",
+    args: { value: "", onCommit: fn() },
+    play: async ({ args, canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.click(editor)
+        await userEvent.keyboard("typed")
+        pasteText(editor, " pasted")
+        await expect(args.onCommit).toHaveBeenCalledOnce()
+        await expect(args.onCommit).toHaveBeenLastCalledWith("typed")
+        await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(2), { timeout: COMMIT_WAIT_MS })
+        await expect(args.onCommit).toHaveBeenLastCalledWith("typed pasted")
+    },
+})
+
 export const EmbedKeepAsLink = meta.story({
     name: "Embed keep as link",
     args: { value: "" },
