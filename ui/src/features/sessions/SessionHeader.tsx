@@ -1,5 +1,6 @@
+import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
 import { Button } from "@denrei/kit/components/ui/button"
-import { LoaderCircle } from "lucide-react"
+import { LoaderCircle, Square } from "lucide-react"
 import { memo, useState } from "react"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { sessionsPath } from "./session-paths"
@@ -33,15 +34,9 @@ export const SessionHeader = memo(function SessionHeader({ workspace, session, o
             crumbs={[sessionsCrumb(workspace), { label: session.title }]}
             actions={
                 STOPPABLE.includes(session.status) && (
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isStopping}
-                        onClick={stop}
-                        className="disabled:opacity-100"
-                    >
-                        {isStopping && <LoaderCircle className="motion-safe:animate-spin" />}
-                        {isStopping ? "Stopping…" : "Stop"}
+                    <Button variant="ghost" disabled={isStopping} onClick={stop} className="disabled:opacity-100">
+                        {isStopping ? <LoaderCircle className="motion-safe:animate-spin" /> : <Square />}
+                        <CollapsibleLabel>{isStopping ? "Stopping…" : "Stop"}</CollapsibleLabel>
                     </Button>
                 )
             }

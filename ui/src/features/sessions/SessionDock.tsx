@@ -1,5 +1,6 @@
 import { Composer } from "@denrei/kit/components/app/composer"
 import { Button } from "@denrei/kit/components/ui/button"
+import { Plus } from "lucide-react"
 import { PromptAttachments } from "./PromptAttachments"
 import { ChoiceChip } from "./SessionChips"
 import { newSessionPath } from "./session-paths"
@@ -28,7 +29,8 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
         return (
             <div className="flex items-center justify-between gap-3 rounded-card border border-line-secondary bg-panel p-card text-fg-secondary text-ui">
                 <p>This session is closed.</p>
-                <Button variant="outline" size="sm" render={<a href={newSessionPath(workspace)} />}>
+                <Button variant="ghost" render={<a href={newSessionPath(workspace)} />}>
+                    <Plus />
                     New session
                 </Button>
             </div>
