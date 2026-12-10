@@ -14,8 +14,8 @@ use std::time::Duration;
 use app::actions::files::{delete_orphan_reference, sweep_files};
 use app::actions::pages::{
     NewPage, PageChange, PageWrite, create_page, delete_page_forever, discard_blank_pages, discard_page,
-    favorite_pages, find_page, page_detail, page_summaries, place_page_after, purge_trashed_pages, restore_page,
-    search_pages, set_favorite, trash_page, update_page,
+    duplicate_page, favorite_pages, find_page, page_detail, page_summaries, place_page_after, purge_trashed_pages,
+    restore_page, search_pages, set_favorite, trash_page, update_page,
 };
 use app::actions::projects::ProjectScope;
 use app::models::{Epic, File, Hue, Page, Project, Reference, ReferenceKind, User, Workspace};
@@ -129,6 +129,7 @@ fn no_change() -> PageChange {
         project_id: Sometimes::Missing,
         parent_id: Sometimes::Missing,
         after_page_id: Sometimes::Missing,
+        full_width: Sometimes::Missing,
     }
 }
 
@@ -1108,6 +1109,34 @@ async fn a_purged_pages_files_go_with_the_next_two_sweeps(app: Application) {
     sweep_files().await.expect("a sweep");
     app.assert_database_count("files", 0).await;
     disk.assert_missing(&path).await;
+}
+
+// GIVEN a page with an image and its duplicate
+// WHEN the original drops the image, is trashed 31 days ago, and is purged, and the sweep runs on two later days
+// THEN the image stays live with its object while the copy names it
+#[laravel::test]
+async fn a_duplicate_keeps_the_image_after_the_original_is_purged(app: Application) {
+    let disk = fake_default_disk();
+    let site = Site::new().await;
+    let file = a_file_row(&site.workspace, &site.member, "a.png", "image/png").await;
+    let original = a_page_naming_a_file(&site, "Notes", &file).await;
+    let path = file.path.clone();
+    laravel::storage::put(&path, "x").await.expect("an object");
+    duplicate_page(site.workspace.id, site.member.id, original.id, &ProjectScope::All)
+        .await
+        .expect("a copy");
+
+    site.update(&original, body_change("", 2)).await.expect("a save");
+    trashed_days_ago(&original, 31).await;
+    purge_trashed_pages().await.expect("a job");
+    for _ in 0..2 {
+        app.travel(25.hours());
+        sweep_files().await.expect("a sweep");
+    }
+
+    let kept = reloaded(&file).await;
+    assert!(kept.deleted_at.is_none());
+    disk.assert_exists(&path).await;
 }
 
 // AC-10

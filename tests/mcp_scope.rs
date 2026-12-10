@@ -245,6 +245,7 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
             "Not found.",
         ),
         ("page_move", json!({ "page": page_id, "home": "PAY" }), "Not found."),
+        ("page_duplicate", json!({ "page": page_id }), "Not found."),
         (
             "page_create",
             json!({ "home": "WEB", "title": "New" }),
@@ -614,6 +615,7 @@ async fn a_limited_connection_does_not_reach_the_wiki(app: Application) {
             "Unknown home 'wiki'.",
         ),
         ("page_move", json!({ "page": wiki_page, "home": "PAY" }), "Not found."),
+        ("page_duplicate", json!({ "page": wiki_page }), "Not found."),
         (
             "page_update",
             json!({ "page": wiki_page, "title": "Changed" }),

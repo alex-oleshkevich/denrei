@@ -35,7 +35,7 @@ Default UI text is 14 px (user decision 2026-11-12): one step larger than Linear
 
 Rules:
 - **Reading text** (everything the editor renders) lives in one rule set, `packages/denrei-editor/src/editor.css`. Body, headings, bold and code share the color `fg-primary`; a quote is `fg-secondary`. A link has the body color and a 1 px underline in `brand-text` at 70%, full on hover. `--doc-size` (`text-body`, or `text-ui` in the compact variant) drives the spacing: 0.875 between blocks, 0.25 between list items, 2.25 / 2 / 1.5 above h1 / h2 / h3, 0.5 below a heading, 1.5 around a divider.
-- The text column of a document is `max-w-doc` (`--container-doc`, 38 rem, about 78 characters per line at 16 px), with the padding outside it (`box-content`).
+- The text column of a document is `max-w-doc` (`--container-doc`, 45 rem, Notion's default width, about 92 characters per line at 16 px), with the padding outside it (`box-content`).
 - Pick by **role**, never by pixel size. A page document and an issue description are both `text-body`; a page title and an issue title are both `text-title`.
 - No arbitrary sizes (`text-[13px]`, `text-[0.8rem]`), no Tailwind defaults (`text-sm`), no inline `fontSize`. The guard test `ui/src/theme/typography.test.ts` fails on them, and checks that `cn()` (`packages/kit/src/lib/utils.ts`, `FONT_SIZE_TOKENS`) knows every token; a new token goes into both.
 - shadcn parts added later arrive with `text-sm` / `text-xs` / `text-base`: rename them to `text-ui` / `text-meta`, and `text-base` to `text-heading` (titles) or `text-ui` (inputs).

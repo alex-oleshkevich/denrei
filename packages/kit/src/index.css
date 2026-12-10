@@ -175,8 +175,8 @@
     --font-weight-normal: 450;
     --font-weight-medium: 500;
 
-    /* the text column of a document: about 78 characters per line at 16px */
-    --container-doc: 38rem;
+    /* the text column of a document: Notion's default width, about 92 characters per line at 16px */
+    --container-doc: 45rem;
 
     /* motion */
     --default-transition-duration: 100ms;
@@ -296,6 +296,10 @@
 
 @utility doc-column {
     @apply mx-auto box-border w-full min-w-0 max-w-[calc(var(--container-doc)+2rem)] px-4 @2xl/main:max-w-[calc(var(--container-doc)+5rem)] @2xl/main:px-10;
+}
+
+@utility doc-column-full {
+    @apply mx-auto box-border w-full min-w-0 px-4 @2xl/main:px-10 @4xl/main:px-24;
 }
 
 @utility tabular {

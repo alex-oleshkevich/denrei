@@ -80,6 +80,7 @@ fn page_routes(route: &mut Router) {
     route.get(page_path, pages::show);
     route.patch(page_path, pages::update);
     route.delete(page_path, pages::destroy);
+    route.post("/workspaces/{slug}/pages/{page_id}/duplicate", pages::duplicate);
     route.post("/workspaces/{slug}/pages/{page_id}/restore", pages::restore);
     route.delete("/workspaces/{slug}/pages/{page_id}/forever", pages::forever);
     route.post("/workspaces/{slug}/pages/{page_id}/discard", pages::discard);

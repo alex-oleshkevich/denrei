@@ -8,7 +8,18 @@ const url = "https://denrei.test/acme/pages/release-checklist-0190"
 const meta = preview.meta({
     title: "Blocks/Pages/PageMenu",
     component: PageMenu,
-    args: { url, onRename: fn(), onMoveTo: fn(), onNewSubpage: fn(), onGoToPage: fn(), onTrash: fn() },
+    args: {
+        url,
+        isFullWidth: false,
+        isDuplicating: false,
+        onRename: fn(),
+        onMoveTo: fn(),
+        onNewSubpage: fn(),
+        onDuplicate: fn(),
+        onGoToPage: fn(),
+        onToggleFullWidth: fn(),
+        onTrash: fn(),
+    },
     decorators: [
         (Story) => (
             <div className="flex h-64 w-80 justify-end p-4">
@@ -54,6 +65,25 @@ export const NewSubpage = meta.story({
     },
 })
 
+export const Duplicate = meta.story({
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
+        await userEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }))
+        await expect(args.onDuplicate).toHaveBeenCalledTimes(1)
+    },
+})
+
+export const Duplicating = meta.story({
+    args: { isDuplicating: true },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
+        await expect(await screen.findByRole("menuitem", { name: "Duplicating…" })).toHaveAttribute(
+            "aria-disabled",
+            "true",
+        )
+    },
+})
+
 export const MoveTo = meta.story({
     play: async ({ canvas, userEvent, args }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
@@ -67,6 +97,25 @@ export const GoToPage = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
         await userEvent.click(await screen.findByRole("menuitem", { name: "Go to page…" }))
         await expect(args.onGoToPage).toHaveBeenCalledTimes(1)
+    },
+})
+
+export const FullWidthOff = meta.story({
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
+        const item = await screen.findByRole("menuitem", { name: "Full width" })
+        await expect(item.querySelector("svg")).toBeNull()
+        await userEvent.click(item)
+        await expect(args.onToggleFullWidth).toHaveBeenCalledTimes(1)
+    },
+})
+
+export const FullWidthOn = meta.story({
+    args: { isFullWidth: true },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
+        const item = await screen.findByRole("menuitem", { name: "Full width" })
+        await expect(item.querySelector("svg")).not.toBeNull()
     },
 })
 

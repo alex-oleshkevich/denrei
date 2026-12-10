@@ -4,6 +4,7 @@ import { EditorContent, useEditor } from "@tiptap/react"
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 import BlockHandle from "./block-handle"
 import { documentExtensions } from "./extensions"
+import { headingAnchors, scrollToHash } from "./heading-anchors"
 import { MediaContext } from "./media-node"
 import { ReferenceContext } from "./reference-node"
 import { isPickerOpen } from "./suggestions"
@@ -66,7 +67,10 @@ export default function EditorImpl({
     const commitTimer = useRef<number | undefined>(undefined)
     const lastCommitted = useRef(value)
     const wrapper = useRef<HTMLDivElement>(null)
-    const [extensions] = useState(() => documentExtensions(placeholder, referencesRef, filesRef))
+    const [extensions] = useState(() => [
+        ...documentExtensions(placeholder, referencesRef, filesRef),
+        ...(variant === "doc" ? [headingAnchors] : []),
+    ])
 
     const [editorProps] = useState<EditorProps>(() => ({
         attributes: () => ({
@@ -112,6 +116,7 @@ export default function EditorImpl({
             created.options.content = load(created, value, isFallback)
             created.options.editable = editable && !isFallback.current
         },
+        onCreate: () => variant === "doc" && scrollToHash(),
         shouldRerenderOnTransaction: false,
         onUpdate: () => {
             isDirty.current = true

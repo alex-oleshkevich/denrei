@@ -168,6 +168,80 @@ export const RenameKeepsTheScreen = meta.story({
     },
 })
 
+const fullWidthPage = samplePageDetail({ full_width: true })
+
+const expectArticleFillsContainer = async ({ canvasElement }: Parameters<typeof settled>[0]) => {
+    const article = canvasElement.querySelector("article") as HTMLElement
+    const container = article.parentElement as HTMLElement
+    await expect(article.getBoundingClientRect().width).toBeCloseTo(container.clientWidth, 0)
+    await expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth)
+}
+
+export const FullWidthSwitchSaves = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        onPatch.mockClear()
+        msw.use(
+            getPage(),
+            http.patch("/api/workspaces/acme/pages/:pageId", async ({ request }) => {
+                const change = (await request.json()) as object
+                onPatch(change)
+                return HttpResponse.json({ ...page, ...change })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
+        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Full width" }))
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ full_width: true }))
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
+        await expect(await within(document.body).findByRole("menuitem", { name: "Full width" })).toBeVisible()
+        await expectArticleFillsContainer(context)
+    },
+})
+
+export const FullWidthFailureRollsBack = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            getPage(),
+            http.patch("/api/workspaces/acme/pages/:pageId", () =>
+                HttpResponse.json({ message: "Could not save" }, { status: 500 }),
+            ),
+        ),
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
+        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Full width" }))
+        await expect(await within(document.body).findByText(/Could not/)).toBeVisible()
+        const article = context.canvasElement.querySelector("article") as HTMLElement
+        const container = article.parentElement as HTMLElement
+        await waitFor(() => expect(article.getBoundingClientRect().width).toBeLessThan(container.clientWidth))
+    },
+})
+
+export const FullWidth = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(fullWidthPage)),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+        await expectArticleFillsContainer(context)
+    },
+})
+
+export const FullWidthMobile = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(fullWidthPage)),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+        await expectArticleFillsContainer(context)
+    },
+})
+
 export const BlankPageIsDiscardedOnLeave = meta.story({
     render: pageAt(`untitled-${blank.page_id}`),
     beforeEach: ({ msw }) => {
@@ -238,6 +312,86 @@ export const CopyLinkFromTheCommandMenu = meta.story({
         await waitFor(() =>
             expect(writeText).toHaveBeenCalledWith(`${location.origin}/acme/pages/release-checklist-${page.page_id}`),
         )
+    },
+})
+
+const copy = samplePageDetail({
+    page_id: "01900000-0000-7000-8000-000000000098",
+    title: "Release checklist (copy)",
+    version: 1,
+})
+
+export const DuplicateFromTheMenu = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            http.get("/api/workspaces/acme/pages/:pageId", ({ params }) =>
+                HttpResponse.json(params.pageId === copy.page_id ? copy : page),
+            ),
+            http.post(`/api/workspaces/acme/pages/${page.page_id}/duplicate`, async () => {
+                await delay(300)
+                return HttpResponse.json(copy, { status: 201 })
+            }),
+        ),
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
+        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Duplicate" }))
+        await expect(await within(document.body).findByText("Page duplicated")).toBeVisible()
+        await waitFor(() =>
+            expect(history.current?.location.pathname).toBe(`/acme/pages/release-checklist-copy-${copy.page_id}`),
+        )
+        await expect(await context.canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
+            "Release checklist (copy)",
+        )
+    },
+})
+
+export const DuplicateFromTheCommandMenu = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            getPage(),
+            http.post(`/api/workspaces/acme/pages/${page.page_id}/duplicate`, () =>
+                HttpResponse.json(copy, { status: 201 }),
+            ),
+        ),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await within(document.body).findByText("Duplicate page"))
+        await expect(await within(document.body).findByText("Page duplicated")).toBeVisible()
+    },
+})
+
+export const NoDuplicateCommandOnATrashedPage = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(trashed)),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByText("This page is in the trash")
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await expect(await within(document.body).findByText("Copy page link")).toBeVisible()
+        await expect(within(document.body).queryByText("Duplicate page")).toBeNull()
+    },
+})
+
+export const DuplicateFails = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            getPage(),
+            http.post(`/api/workspaces/acme/pages/${page.page_id}/duplicate`, () =>
+                HttpResponse.json({ message: "This page is in the trash." }, { status: 422 }),
+            ),
+        ),
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
+        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Duplicate" }))
+        await expect(await within(document.body).findByText("This page is in the trash.")).toBeVisible()
+        await expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("Release checklist")
     },
 })
 
@@ -654,5 +808,35 @@ export const LongUnbrokenTitleMobile = meta.story({
         await expect(title.getBoundingClientRect().width).toBeLessThanOrEqual(
             (title.closest("article") as HTMLElement).clientWidth,
         )
+    },
+})
+
+export const PropertiesBelowBodyOnPhone = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    globals: { viewport: MOBILE },
+    play: async (context) => {
+        await settled(context)
+        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
+        const properties = await context.canvas.findByRole("button", { name: "Properties" })
+        await expect(title.compareDocumentPosition(properties) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        await expect(properties.getBoundingClientRect().top).toBeGreaterThan(title.getBoundingClientRect().bottom)
+    },
+})
+
+const outlined = samplePageDetail({
+    body: ["Before the freeze", "Cut the release branch", "Ship it"]
+        .map((title) => `## ${title}\n\n${"Each step keeps the release moving.\n\n".repeat(20)}`)
+        .join(""),
+})
+
+export const OutlineBesideTheProperties = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage(outlined)),
+    play: async (context) => {
+        await settled(context)
+        const nav = await context.canvas.findByRole("navigation", { name: "On this page" })
+        await expect(nav).toBeVisible()
+        await expect(within(nav).getByRole("button", { name: "Ship it" })).toBeInTheDocument()
     },
 })

@@ -53,6 +53,7 @@ export const samplePageDetail = (change: Partial<PageDetailData> = {}): PageDeta
     ...samplePage(1, { title: "Release checklist", icon: "📦", version: 3 }),
     body: "## Before the freeze\n\nAsk the team to merge.",
     discardable: false,
+    full_width: false,
     epics: [],
     ancestors: [],
     children: [],

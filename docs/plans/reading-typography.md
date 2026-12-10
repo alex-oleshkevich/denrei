@@ -118,13 +118,15 @@ lists, rows, menus and the sidebar stay compact. The proposal adds no font and n
 | `--text-doc-h3` (new) | h3 used `text-body`, 15 px | 18 px / 1.4, −0.012 em, 600 | same |
 | `--text-doc-title` (new) | the title used `text-title`, 24 px | 32 px / 1.2, −0.02 em, 600 | the title of the issue, epic and page main views only; the peek and settings keep `text-title` |
 | `--text-code` (new; in the docs as 0.9 em) | inline 1 em, block 12 px | 0.875 em for inline code and code blocks (14 px in the doc variant) | inline code and code blocks |
-| `--container-doc` (new; already used by sessions) | not defined | 38 rem (608 px): about 78 characters per line at 16 px (M, mockup) | the text column of pages, issues and epics; the session page and chat that already use `max-w-doc` |
+| `--container-doc` (new; already used by sessions) | not defined | 45 rem (720 px, Notion's default): about 92 characters per line at 16 px | the text column of pages, issues and epics; the session page and chat that already use `max-w-doc` |
 
 The ratios to the body are 1.125, 1.375, 1.75 and 2.0. The title keeps weight 600: the weight rules
 say that text never looks heavy.
 
 The column: the article in `IssueMain.tsx:61`, `EpicMain.tsx:35` and `PageDocument.tsx:84` changes
-from `w-full max-w-3xl` to `box-content max-w-doc`. The padding then sits outside the 608 px measure.
+from `w-full max-w-3xl` to `box-content max-w-doc`. The padding then sits outside the 720 px measure.
+
+The user chose Notion's width (45 rem, 720 px) on 2026-12-10; the 38 rem above was the first draft.
 
 ### 2. Block spacing
 
@@ -202,7 +204,7 @@ real change gets Storybook stories, per the repo rules.
 - **Consistency.** Pages, issues, epics, the peek and comments render through the same
   `RichTextView` and `DocumentEditor`, so one rule set changes all of them. The typography guard
   test and `cn()` (`FONT_SIZE_TOKENS`) must learn the new tokens.
-- **Sessions.** Defining `--container-doc` gives the session page and chat a 608 px maximum width,
+- **Sessions.** Defining `--container-doc` gives the session page and chat a 720 px maximum width,
   which they do not have now. Check that this is the intended width.
 
 ## Acceptance criteria
@@ -212,7 +214,7 @@ real change gets Storybook stories, per the repo rules.
 2. Headings in rendered text are 28, 22 and 18 px at weight 600; the document title is 32 px at 600.
 3. The gap between two paragraphs is 14 px; above h1, h2 and h3 it is 36, 32 and 24 px; below a
    heading 8 px; between list items 4 px.
-4. At 1280, the text column is at most 608 px, and full lines of the LT read sample hold at most 82
+4. At 1280, the text column is at most 720 px, and full lines of the LT read sample hold at most 74
    characters.
 5. Inline code and code blocks are 14 px in the doc variant and use one monospace stack.
 6. A link has the body text color and an underline in `brand-text` at 70%. On hover the underline

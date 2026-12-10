@@ -12,7 +12,7 @@ const MERMAID_LOAD_MS = 10_000
 const LONG_PARAGRAPH_COUNT = 60
 const UI_LINE_HEIGHT = 1.5
 const DEEP_NESTING = 80
-const READING_COLUMN_PX = 608
+const READING_COLUMN_PX = 720
 const CODE_SIZE_RATIO = 0.875
 
 const SAMPLE = `# Checkout retries

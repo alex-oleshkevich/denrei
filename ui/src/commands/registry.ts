@@ -26,7 +26,7 @@ export type CommandContext = {
     issues?: { create(): void }
     issue?: { markDuplicate(): void }
     pages?: { create(): void }
-    page?: { rename(): void; copyLink(): void; newSubpage(): void }
+    page?: { rename(): void; copyLink(): void; newSubpage(): void; duplicate(): void; isTrashed: boolean }
 }
 
 export type CommandEnv = {
@@ -176,6 +176,15 @@ export const commands: readonly Command[] = [
         icon: Plus,
         scope: "page",
         run: ({ page }) => page.newSubpage(),
+    },
+    {
+        id: "duplicate-page",
+        title: "Duplicate page",
+        section: "General",
+        icon: Copy,
+        scope: "page",
+        when: ({ page }) => page?.isTrashed === false,
+        run: ({ page }) => page.duplicate(),
     },
     {
         id: "copy-page-link",

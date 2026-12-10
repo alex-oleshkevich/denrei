@@ -154,6 +154,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const [conflict, setConflict] = useState<PageConflict>()
     const [reloads, setReloads] = useState(0)
     const [isMoving, setMoving] = useState(false)
+    const [isDuplicating, setDuplicating] = useState(false)
     const unsavedBody = useRef("")
     const latest = useRef(page)
     latest.current = page
@@ -218,6 +219,16 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
 
     const onCopyMine = useCallback(() => void copyToClipboard(unsavedBody.current, "text"), [])
 
+    const toggleFullWidth = () => {
+        const key = pageQueryKey(workspace, page_id)
+        const full_width = !page.full_width
+        queryClient.setQueryData(key, { ...page, full_width })
+        actions.updatePage(page_id, { full_width }).catch((failure) => {
+            queryClient.setQueryData(key, page)
+            reportFailure("Could not change the page width")(failure)
+        })
+    }
+
     const restore = () => actions.restorePage(page_id).catch(reportFailure("Could not restore the page"))
     const trash = () =>
         actions.trashPage(page_id).then(() => {
@@ -227,6 +238,18 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             })
             return navigate(homeLink)
         }, reportFailure("Could not move the page to the trash"))
+
+    const duplicate = () => {
+        if (isDuplicating) return
+        setDuplicating(true)
+        return actions
+            .duplicatePage(page_id)
+            .then((copy) => {
+                toast.add({ title: "Page duplicated" })
+                return navigate(pageLink(workspace, copy))
+            }, reportFailure("Could not duplicate the page"))
+            .finally(() => setDuplicating(false))
+    }
 
     const { pages: homePages } = useHomePages(workspace, page.project_id, false, isMoving)
     const moveTargets = useMemo(() => {
@@ -248,6 +271,8 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             rename: renameTitle,
             copyLink: () => void copyToClipboard(url, "page link"),
             newSubpage: () => newPage(page_id),
+            duplicate,
+            isTrashed,
         },
     })
     const isFavorite = useFavoritePages(workspace).some((favorite) => favorite.page_id === page_id)
@@ -310,10 +335,14 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                         </Button>
                         <PageMenu
                             url={url}
+                            isFullWidth={page.full_width}
+                            isDuplicating={isDuplicating}
                             onRename={renameTitle}
                             onMoveTo={() => setMoving(true)}
                             onNewSubpage={() => newPage(page_id)}
+                            onDuplicate={duplicate}
                             onGoToPage={() => openOverlay("goToPage")}
+                            onToggleFullWidth={toggleFullWidth}
                             onTrash={trash}
                         />
                         <MoveToPicker
@@ -353,7 +382,6 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             {header}
             <SplitView
                 asideLabel="Properties"
-                asideFirstWhenStacked
                 storageKey="denrei.page.properties"
                 main={
                     <>

@@ -17,6 +17,7 @@ const page: PageDetailData = {
     deleted_at: null,
     body: "# Runbook",
     discardable: false,
+    full_width: false,
     epics: [],
     ancestors: [],
     children: [],

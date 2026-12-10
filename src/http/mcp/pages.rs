@@ -11,7 +11,8 @@ use super::{
     project_named, reply, resolve_titles,
 };
 use crate::actions::pages::{
-    NewPage, PageChange, PageWrite, create_page, find_page, page_children, page_summary, search_pages, update_page,
+    NewPage, PageChange, PageWrite, create_page, duplicate_page, find_page, page_children, page_summary, search_pages,
+    update_page,
 };
 use crate::actions::projects::ProjectScope;
 use crate::models::Page;
@@ -75,6 +76,7 @@ async fn page_reply(caller: &Caller, page: &Page) -> ToolResult {
     reply(json!({
         "page": page_summary(caller.workspace_id, page).await?,
         "body": page.body,
+        "full_width": page.full_width,
         "children": children,
     }))
 }
@@ -117,6 +119,8 @@ struct PageUpdateParams {
     body: Option<String>,
     /// One emoji, or none to clear.
     icon: Option<String>,
+    /// Show the page across the whole content area instead of the reading width.
+    full_width: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -187,6 +191,18 @@ impl Denrei {
         page_reply(&caller, &page).await
     }
 
+    #[tool(
+        description = "Copy a page's title, icon, body and width into a new page right after it, named \"<title> (copy)\". Subpages are not copied."
+    )]
+    async fn page_duplicate(&self, Parameters(params): Parameters<PageIdParams>, caller: Caller) -> ToolResult {
+        let page_id = parse_id("page", &params.page)?;
+        ensure_pages_in_scope(&caller, [page_id]).await?;
+
+        let page = duplicate_page(caller.workspace_id, caller.user_id, page_id, &caller.projects).await?;
+
+        page_reply(&caller, &page).await
+    }
+
     #[tool(description = "Update a page; omitted fields stay as they are. Changing the body needs base_version.")]
     async fn page_update(&self, Parameters(params): Parameters<PageUpdateParams>, caller: Caller) -> ToolResult {
         let page_id = parse_id("page", &params.page)?;
@@ -199,6 +215,7 @@ impl Denrei {
             project_id: Sometimes::Missing,
             parent_id: Sometimes::Missing,
             after_page_id: Sometimes::Missing,
+            full_width: present(params.full_width),
         };
         change.validate().await?;
 
@@ -239,6 +256,7 @@ impl Denrei {
             project_id,
             parent_id: present(parent_id),
             after_page_id: present(after_page_id),
+            full_width: Sometimes::Missing,
         };
 
         match update_page(caller.workspace_id, caller.user_id, page_id, change, &caller.projects).await? {

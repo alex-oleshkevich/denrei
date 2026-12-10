@@ -17,7 +17,7 @@ export type PageAsideProps = { page: PageDetailData; author?: PersonOption; work
 export const PageAside = memo(function PageAside({ page, author, workspace, linkedFrom }: PageAsideProps) {
     return (
         <>
-            <PropGroup title="Properties">
+            <PropGroup title={<span className="@max-5xl/panel:sr-only">Properties</span>}>
                 <PropRow render={<div />} icon={<CalendarDays />} className={staticRow}>
                     <span className="text-fg-tertiary">Created</span> {formatDate(page.created_at)}
                 </PropRow>

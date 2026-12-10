@@ -32,6 +32,7 @@ export type PageCrumbData = { page_id: string; title: string; icon: string | nul
 export type PageDetailData = PageSummaryData & {
     body: string
     discardable: boolean
+    full_width: boolean
     epics: PageEpicData[]
     ancestors: PageCrumbData[]
     children: PageCrumbData[]
@@ -47,6 +48,7 @@ export type PageChange = Partial<{
     project_id: string | null
     parent_id: string | null
     after_page_id: string | null
+    full_width: boolean
 }>
 
 export type PageConflict = { message: string; version: number; body: string }
@@ -166,6 +168,7 @@ export function usePageActions(workspace: string) {
                 }
                 return page
             },
+            duplicatePage: (page_id: string) => send<PageDetailData>("POST", `${path}/${page_id}/duplicate`),
             trashPage: (page_id: string) => send<void>("DELETE", `${path}/${page_id}`),
             restorePage: async (page_id: string) =>
                 void (await send<PageDetailData>("POST", `${path}/${page_id}/restore`)),

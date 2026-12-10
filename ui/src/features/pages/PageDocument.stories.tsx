@@ -1,6 +1,6 @@
 import { ReferenceChip, type ReferenceSource } from "@denrei/editor"
 import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
-import { expect, fn, screen, waitFor, type within } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { PageDocument } from "./PageDocument"
 import { LONG_PAGE_TITLE, samplePageDetail } from "./pages-sample"
@@ -66,7 +66,7 @@ export const Default = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("Release checklist")
         await expect(canvas.getByRole("button", { name: "Choose an icon" })).toHaveTextContent("📦")
-        await expect(await canvas.findByText("Before the freeze")).toBeVisible()
+        await expect(await canvas.findByRole("heading", { name: "Before the freeze" })).toBeVisible()
     },
 })
 
@@ -192,7 +192,29 @@ export const EmptyBodyKeepsColumnWidth = meta.story({
     args: { page: samplePageDetail({ body: "" }) },
     play: async ({ canvasElement }) => {
         const article = canvasElement.querySelector("article") as HTMLElement
-        await expect(article.getBoundingClientRect().width).toBeGreaterThanOrEqual(608)
+        await expect(article.getBoundingClientRect().width).toBeGreaterThanOrEqual(720)
+    },
+})
+
+export const FullWidthFillsTheContainer = meta.story({
+    args: { page: samplePageDetail({ full_width: true }) },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        const container = article.parentElement as HTMLElement
+        await expect(article.getBoundingClientRect().width).toBeCloseTo(container.clientWidth, 0)
+        await expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth)
+    },
+})
+
+export const FullWidthMobile = meta.story({
+    args: { page: samplePageDetail({ full_width: true, body: LONG_BODY }) },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        const container = article.parentElement as HTMLElement
+        await waitFor(() => expect(canvasElement.querySelector(".ProseMirror")).toBeInTheDocument())
+        await expect(article.getBoundingClientRect().width).toBeCloseTo(container.clientWidth, 0)
+        await expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth)
     },
 })
 
@@ -334,11 +356,104 @@ export const TrashedPageIgnoresClickBelow = meta.story({
     },
 })
 
+const FILLER = "Each step keeps the release moving and names who owns it.\n\n".repeat(14)
+const OUTLINE_BODY = ["Before the freeze", "Cut the release branch", "Write the notes", "Ship it"]
+    .map((title) => `## ${title}\n\n${FILLER}`)
+    .join("")
+
+const outline = (canvas: ReturnType<typeof within>) => canvas.findByRole("navigation", { name: "On this page" })
+
+export const OutlineOnTheRightEdge = meta.story({
+    args: { page: samplePageDetail({ body: OUTLINE_BODY }) },
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        const nav = await outline(canvas)
+        await expect(nav).toBeVisible()
+        await userEvent.tab()
+        const container = canvasElement.querySelector("article")?.parentElement as HTMLElement
+        const article = canvasElement.querySelector("article") as HTMLElement
+        await expect(nav.getBoundingClientRect().left).toBeGreaterThan(article.getBoundingClientRect().right)
+        await expect(nav.getBoundingClientRect().right).toBeLessThanOrEqual(container.getBoundingClientRect().right)
+        await expect(within(nav).getAllByRole("button")).toHaveLength(4)
+    },
+})
+
+export const OutlineJumpsToHeading = meta.story({
+    args: { page: samplePageDetail({ body: OUTLINE_BODY }) },
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        const nav = await outline(canvas)
+        await userEvent.tab()
+        await userEvent.click(within(nav).getByRole("button", { name: "Write the notes" }))
+        const container = canvasElement.querySelector("article")?.parentElement as HTMLElement
+        const heading = canvasElement.querySelector("#write-the-notes") as HTMLElement
+        await waitFor(() =>
+            expect(heading.getBoundingClientRect().top - container.getBoundingClientRect().top).toBeLessThan(8),
+        )
+        await waitFor(() =>
+            expect(within(nav).getByRole("button", { name: "Write the notes" })).toHaveAttribute(
+                "aria-current",
+                "location",
+            ),
+        )
+    },
+})
+
+export const OutlineHiddenWithOneHeading = meta.story({
+    args: { page: samplePageDetail({ body: `## Only section\n\n${FILLER}` }) },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("heading", { name: "Only section" })).toBeVisible()
+        await expect(canvas.queryByRole("navigation", { name: "On this page" })).toBeNull()
+    },
+})
+
+export const OutlineHiddenOnPhone = meta.story({
+    args: { page: samplePageDetail({ body: OUTLINE_BODY }) },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("heading", { name: "Before the freeze" })).toBeVisible()
+        await expect(canvas.queryByRole("navigation", { name: "On this page" })).toBeNull()
+    },
+})
+
+export const OutlineDark = meta.story({
+    args: { page: samplePageDetail({ body: OUTLINE_BODY }) },
+    globals: { theme: "dark" },
+    play: async ({ canvas }) => {
+        await expect(await outline(canvas)).toBeVisible()
+    },
+})
+
+export const NoIconStaysQuiet = meta.story({
+    args: { page: samplePageDetail({ icon: null }) },
+    play: async ({ canvas, userEvent }) => {
+        const tile = canvas.getByRole("button", { name: "Choose an icon" })
+        await expect(getComputedStyle(tile).opacity).toBe("0")
+        await userEvent.tab()
+        await expect(tile).toHaveFocus()
+        await expect(getComputedStyle(tile).opacity).toBe("1")
+    },
+})
+
+export const IconStaysVisible = meta.story({
+    play: async ({ canvas }) => {
+        await expect(getComputedStyle(canvas.getByRole("button", { name: "Choose an icon" })).opacity).toBe("1")
+    },
+})
+
+export const AddBlockButtonHiddenWhenNarrow = meta.story({
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await body(canvas))
+        await canvas.findByRole("button", { name: /actions$/ })
+        await expect(canvas.queryByRole("button", { name: "Add block below" })).toBeNull()
+    },
+})
+
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({
     globals: { viewport: { value: "mobile1", isRotated: false } },
-    play: async ({ canvasElement }) => {
+    play: async ({ canvas, canvasElement }) => {
+        await expect(getComputedStyle(canvas.getByRole("textbox", { name: "Page title" })).fontSize).toBe("28px")
         const article = canvasElement.querySelector("article") as HTMLElement
         await expect(article.getBoundingClientRect().width).toBeLessThanOrEqual(
             (article.parentElement as HTMLElement).clientWidth,

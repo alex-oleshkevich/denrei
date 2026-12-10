@@ -6,7 +6,9 @@ import {
     type UploadFile,
 } from "@denrei/editor"
 import { EmojiPicker } from "@denrei/kit/components/app/emoji-picker"
+import { DocumentOutline } from "@denrei/kit/components/app/outline"
 import { Button } from "@denrei/kit/components/ui/button"
+import { cn } from "@denrei/kit/lib/utils"
 import { TriangleAlert } from "lucide-react"
 import { memo, type ReactNode, useEffect, useRef } from "react"
 import type { PageChange, PageConflict, PageDetailData } from "./pages-data"
@@ -43,6 +45,7 @@ export const PageDocument = memo(function PageDocument({
     subpages,
 }: PageDocumentProps) {
     const titleField = useRef<HTMLTextAreaElement>(null)
+    const bodyRef = useRef<HTMLDivElement>(null)
     const saveTimer = useRef<number>(undefined)
     const latestOnChange = useRef(onChange)
     latestOnChange.current = onChange
@@ -85,97 +88,112 @@ export const PageDocument = memo(function PageDocument({
     }
 
     return (
-        <article className="doc-column flex min-h-full flex-col pt-8 pb-12">
-            {conflict && (
-                <div
-                    role="alert"
-                    className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-band px-3 py-2 text-fg-secondary text-ui"
-                >
-                    <TriangleAlert aria-hidden className="size-4 text-warning" />
-                    <span className="min-w-0 flex-1">This page changed since you opened it.</span>
-                    <div className="flex w-full gap-2 @md/main:ml-auto @md/main:w-auto">
-                        <Button variant="outline" size="sm" onClick={onCopyMine}>
-                            Copy my text
-                        </Button>
-                        <Button size="sm" onClick={onReload}>
-                            Reload
-                        </Button>
-                    </div>
+        <>
+            <div className="sticky top-6 z-10 hidden h-0 @2xl/main:block">
+                <div className="absolute top-0 right-3">
+                    <DocumentOutline container={bodyRef} className="max-h-[50svh]" />
                 </div>
-            )}
-            <EmojiPicker
-                value={page.icon}
-                onChange={(icon) => onChange({ icon })}
-                label="Choose an icon"
-                removeLabel="Remove icon"
-                searchLabel="Search emoji"
-                emptyLabel="No emoji found"
-            />
-            <div className="flex flex-col">
-                <textarea
-                    key={page.page_id}
-                    ref={titleField}
-                    data-page-title
-                    aria-label="Page title"
-                    defaultValue={page.title}
-                    placeholder={NEW_PAGE_TITLE}
-                    rows={1}
-                    maxLength={MAX_TITLE_LENGTH}
-                    readOnly={page.deleted_at !== null}
-                    onFocus={(event) => event.currentTarget.value === NEW_PAGE_TITLE && event.currentTarget.select()}
-                    onMouseDown={(event) => {
-                        const field = event.currentTarget
-                        if (field.value !== NEW_PAGE_TITLE) return
-                        event.preventDefault()
-                        field.focus()
-                        field.select()
-                    }}
-                    onInput={(event) => {
-                        const field = event.currentTarget
-                        window.clearTimeout(saveTimer.current)
-                        saveTimer.current = window.setTimeout(
-                            () => field.value.trim() && saveTitle(field),
-                            TITLE_SAVE_DELAY_MS,
-                        )
-                    }}
-                    onBlur={(event) => saveTitle(event.target)}
-                    onKeyDown={(event) => {
-                        if (event.nativeEvent.isComposing) return
-                        if (event.key === "Escape") {
-                            window.clearTimeout(saveTimer.current)
-                            event.currentTarget.value = page.title
-                        }
-                        if (event.key !== "Enter" && event.key !== "Escape") return
-                        event.preventDefault()
-                        event.currentTarget.blur()
-                        if (event.key === "Enter")
-                            event.currentTarget
-                                .closest("article")
-                                ?.querySelector<HTMLElement>('[aria-label="Page body"]')
-                                ?.focus()
-                    }}
-                    className="field-sizing-content mt-2 wrap-anywhere resize-none bg-transparent font-semibold text-fg-primary text-doc-title outline-none placeholder:text-fg-quaternary"
-                />
             </div>
-            <div className="mt-3 flex flex-col">
-                <div className="flex min-h-24 flex-col">
-                    <DocumentEditor
+            <article
+                className={cn(
+                    page.full_width ? "doc-column-full" : "doc-column",
+                    "flex min-h-full flex-col pt-8 pb-12",
+                )}
+            >
+                {conflict && (
+                    <div
+                        role="alert"
+                        className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-band px-3 py-2 text-fg-secondary text-ui"
+                    >
+                        <TriangleAlert aria-hidden className="size-4 text-warning" />
+                        <span className="min-w-0 flex-1">This page changed since you opened it.</span>
+                        <div className="flex w-full gap-2 @md/main:ml-auto @md/main:w-auto">
+                            <Button variant="outline" size="sm" onClick={onCopyMine}>
+                                Copy my text
+                            </Button>
+                            <Button size="sm" onClick={onReload}>
+                                Reload
+                            </Button>
+                        </div>
+                    </div>
+                )}
+                <div className="group/reveal flex flex-col">
+                    <EmojiPicker
+                        value={page.icon}
+                        onChange={(icon) => onChange({ icon })}
+                        label="Choose an icon"
+                        removeLabel="Remove icon"
+                        searchLabel="Search emoji"
+                        emptyLabel="No emoji found"
+                        revealOnHover
+                    />
+                    <textarea
                         key={page.page_id}
-                        value={page.body}
-                        onCommit={(body) =>
-                            !conflict && body !== page.body && onChange({ body, base_version: page.version })
+                        ref={titleField}
+                        data-page-title
+                        aria-label="Page title"
+                        defaultValue={page.title}
+                        placeholder={NEW_PAGE_TITLE}
+                        rows={1}
+                        maxLength={MAX_TITLE_LENGTH}
+                        readOnly={page.deleted_at !== null}
+                        onFocus={(event) =>
+                            event.currentTarget.value === NEW_PAGE_TITLE && event.currentTarget.select()
                         }
-                        references={references}
-                        renderReference={renderReference}
-                        upload={upload}
-                        resolveFile={resolveFile}
-                        editable={page.deleted_at === null}
-                        placeholder={BODY_PLACEHOLDER}
-                        aria-label="Page body"
+                        onMouseDown={(event) => {
+                            const field = event.currentTarget
+                            if (field.value !== NEW_PAGE_TITLE) return
+                            event.preventDefault()
+                            field.focus()
+                            field.select()
+                        }}
+                        onInput={(event) => {
+                            const field = event.currentTarget
+                            window.clearTimeout(saveTimer.current)
+                            saveTimer.current = window.setTimeout(
+                                () => field.value.trim() && saveTitle(field),
+                                TITLE_SAVE_DELAY_MS,
+                            )
+                        }}
+                        onBlur={(event) => saveTitle(event.target)}
+                        onKeyDown={(event) => {
+                            if (event.nativeEvent.isComposing) return
+                            if (event.key === "Escape") {
+                                window.clearTimeout(saveTimer.current)
+                                event.currentTarget.value = page.title
+                            }
+                            if (event.key !== "Enter" && event.key !== "Escape") return
+                            event.preventDefault()
+                            event.currentTarget.blur()
+                            if (event.key === "Enter")
+                                event.currentTarget
+                                    .closest("article")
+                                    ?.querySelector<HTMLElement>('[aria-label="Page body"]')
+                                    ?.focus()
+                        }}
+                        className="field-sizing-content mt-2 wrap-anywhere resize-none bg-transparent font-semibold text-fg-primary text-doc-title @max-md/main:text-doc-h1 outline-none placeholder:text-fg-quaternary"
                     />
                 </div>
-                {subpages}
-            </div>
-        </article>
+                <div className="mt-3 flex flex-col">
+                    <div ref={bodyRef} className="flex min-h-24 flex-col">
+                        <DocumentEditor
+                            key={page.page_id}
+                            value={page.body}
+                            onCommit={(body) =>
+                                !conflict && body !== page.body && onChange({ body, base_version: page.version })
+                            }
+                            references={references}
+                            renderReference={renderReference}
+                            upload={upload}
+                            resolveFile={resolveFile}
+                            editable={page.deleted_at === null}
+                            placeholder={BODY_PLACEHOLDER}
+                            aria-label="Page body"
+                        />
+                    </div>
+                    {subpages}
+                </div>
+            </article>
+        </>
     )
 })

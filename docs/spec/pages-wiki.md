@@ -16,4 +16,6 @@ Nested, linked pages in each project and in one workspace Wiki; each home opens 
 - Version history — History epic (P1).
 - Markdown import/export (single page, whole tree as folder) — P1.
 - Single editor with a body version check and a conflict banner; co-editing is the Collaboration epic (P2).
+- Full width (page menu, per page, off by default): the page's text column fills the content area, with side padding, instead of Notion's 720 px reading width.
+- Duplicate (page menu, ⌘K, MCP `page_duplicate`): copies the page's title (with " (copy)" added), icon, body and full width into a new page right after the original under the same parent, then opens it. Subpages, comments, favorites and history are not copied; files in the body stay shared with the original.
 - Trash: a trashed page is deleted after 30 days, or at once with Delete forever; files are claimed by the page; Go to page searches the full text.

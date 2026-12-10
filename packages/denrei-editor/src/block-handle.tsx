@@ -8,12 +8,14 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "@denrei/kit/components/ui/dropdown-menu"
+import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import type { ChainedCommands, Editor } from "@tiptap/core"
 import { Fragment, type Node as ProseNode } from "@tiptap/pm/model"
 import { NodeSelection, TextSelection } from "@tiptap/pm/state"
-import { GripVertical } from "lucide-react"
+import { GripVertical, Plus } from "lucide-react"
 import { type DragEvent, type RefObject, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
+import { headingAnchor } from "./heading-anchors"
 import { TURN_INTO_OPTIONS } from "./slash-items"
 
 const BLOCK_NAMES: Record<string, string> = {
@@ -141,6 +143,7 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
     const previous = placement.pos > 0 ? doc.resolve(placement.pos).nodeBefore : null
     const next = doc.nodeAt(end)
     const name = BLOCK_NAMES[node.type.name] ?? "Block"
+    const anchor = node.type.name === "heading" ? headingAnchor(editor.state, pos) : undefined
 
     function onDragStart(event: DragEvent<HTMLDivElement>) {
         const { view } = editor
@@ -153,108 +156,142 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
         if (block instanceof HTMLElement) event.dataTransfer.setDragImage(block, 0, 0)
     }
 
+    function addBelow() {
+        editor
+            .chain()
+            .focus()
+            .insertContentAt(end, { type: "paragraph", content: [{ type: "text", text: "/" }] })
+            .run()
+    }
+
     return (
-        <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
-            <DropdownMenuTrigger
-                nativeButton={false}
-                render={
-                    // biome-ignore lint/a11y/useSemanticElements: Firefox can't start a native drag from a <button>
-                    <div
-                        ref={trigger}
-                        role="button"
-                        tabIndex={0}
-                        draggable
-                        aria-label={`${name} actions`}
-                        onDragStart={onDragStart}
-                        onDragEnd={() => {
-                            editor.view.dragging = null
-                        }}
-                        className="absolute -left-6 grid size-5 cursor-grab place-items-center rounded-md text-fg-tertiary opacity-0 outline-none hover:bg-band hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 aria-expanded:opacity-100 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 pointer-coarse:left-0 pointer-coarse:opacity-100"
-                        style={{ top: placement.top }}
-                    />
-                }
+        <>
+            <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Add block below"
+                onClick={addBelow}
+                className="absolute -left-10 grid h-5 w-4 place-items-center rounded-md text-fg-tertiary opacity-0 outline-none hover:bg-band hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 pointer-coarse:hidden @max-2xl/main:hidden [&_svg]:size-3.5"
+                style={{ top: placement.top }}
             >
-                <GripVertical />
-            </DropdownMenuTrigger>
-            {isOpen && (
-                <DropdownMenuContent align="start" className="w-auto min-w-44">
-                    <DropdownMenuSub>
-                        <DropdownMenuSubTrigger>Turn into…</DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent>
-                            {TURN_INTO_OPTIONS.map((option) => (
+                <Plus />
+            </button>
+            <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
+                <DropdownMenuTrigger
+                    nativeButton={false}
+                    render={
+                        // biome-ignore lint/a11y/useSemanticElements: Firefox can't start a native drag from a <button>
+                        <div
+                            ref={trigger}
+                            role="button"
+                            tabIndex={0}
+                            draggable
+                            aria-label={`${name} actions`}
+                            onDragStart={onDragStart}
+                            onDragEnd={() => {
+                                editor.view.dragging = null
+                            }}
+                            className="absolute -left-6 grid size-5 cursor-grab place-items-center rounded-md text-fg-tertiary opacity-0 outline-none hover:bg-band hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 aria-expanded:opacity-100 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 pointer-coarse:left-0 pointer-coarse:opacity-100"
+                            style={{ top: placement.top }}
+                        />
+                    }
+                >
+                    <GripVertical />
+                </DropdownMenuTrigger>
+                {isOpen && (
+                    <DropdownMenuContent align="start" className="w-auto min-w-44">
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>Turn into…</DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                                {TURN_INTO_OPTIONS.map((option) => (
+                                    <DropdownMenuItem
+                                        key={option.id}
+                                        onClick={() => {
+                                            const chain = editor
+                                                .chain()
+                                                .focus()
+                                                .command(({ tr }) => {
+                                                    tr.setSelection(
+                                                        TextSelection.near(tr.doc.resolve(placement.pos + 1)),
+                                                    )
+                                                    return true
+                                                })
+                                            option.apply(chain).run()
+                                            commit()
+                                        }}
+                                    >
+                                        {option.label}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                        {node.type.name === "table" &&
+                            TABLE_ACTIONS.map((action) => (
                                 <DropdownMenuItem
-                                    key={option.id}
+                                    key={action.label}
                                     onClick={() => {
-                                        const chain = editor
-                                            .chain()
-                                            .focus()
-                                            .command(({ tr }) => {
-                                                tr.setSelection(TextSelection.near(tr.doc.resolve(placement.pos + 1)))
-                                                return true
-                                            })
-                                        option.apply(chain).run()
+                                        const { from } = editor.state.selection
+                                        const isInside = from > pos && from < end
+                                        const chain = editor.chain().focus()
+                                        if (!isInside) chain.setTextSelection(pos + 3)
+                                        action.run(chain).run()
                                         commit()
                                     }}
                                 >
-                                    {option.label}
+                                    {action.label}
                                 </DropdownMenuItem>
                             ))}
-                        </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                    {node.type.name === "table" &&
-                        TABLE_ACTIONS.map((action) => (
+                        {anchor && (
                             <DropdownMenuItem
-                                key={action.label}
-                                onClick={() => {
-                                    const { from } = editor.state.selection
-                                    const isInside = from > pos && from < end
-                                    const chain = editor.chain().focus()
-                                    if (!isInside) chain.setTextSelection(pos + 3)
-                                    action.run(chain).run()
-                                    commit()
-                                }}
+                                onClick={() =>
+                                    copyToClipboard(
+                                        `${location.origin}${location.pathname}${location.search}#${encodeURIComponent(anchor)}`,
+                                        "link",
+                                    )
+                                }
                             >
-                                {action.label}
+                                Copy link
                             </DropdownMenuItem>
-                        ))}
-                    <DropdownMenuItem
-                        onClick={() => {
-                            editor.view.dispatch(editor.state.tr.insert(end, node))
-                            commit()
-                        }}
-                    >
-                        Duplicate
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                        disabled={!previous}
-                        onClick={() => {
-                            swap(editor, placement.pos - (previous as ProseNode).nodeSize)
-                            commit()
-                        }}
-                    >
-                        Move up
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                        disabled={!next}
-                        onClick={() => {
-                            swap(editor, placement.pos)
-                            commit()
-                        }}
-                    >
-                        Move down
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => {
-                            editor.view.dispatch(editor.state.tr.delete(placement.pos, end))
-                            commit()
-                        }}
-                    >
-                        Delete block
-                    </DropdownMenuItem>
-                </DropdownMenuContent>
-            )}
-        </DropdownMenu>
+                        )}
+                        <DropdownMenuItem
+                            onClick={() => {
+                                editor.view.dispatch(editor.state.tr.insert(end, node))
+                                commit()
+                            }}
+                        >
+                            Duplicate
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            disabled={!previous}
+                            onClick={() => {
+                                swap(editor, placement.pos - (previous as ProseNode).nodeSize)
+                                commit()
+                            }}
+                        >
+                            Move up
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            disabled={!next}
+                            onClick={() => {
+                                swap(editor, placement.pos)
+                                commit()
+                            }}
+                        >
+                            Move down
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => {
+                                editor.view.dispatch(editor.state.tr.delete(placement.pos, end))
+                                commit()
+                            }}
+                        >
+                            Delete block
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                )}
+            </DropdownMenu>
+        </>
     )
 }

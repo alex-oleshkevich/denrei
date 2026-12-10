@@ -109,6 +109,40 @@ async fn only_the_author_discards_a_blank_page(app: Application) {
     assert_eq!(the_page(&app, &member, &titled).await["title"], "Runbook");
 }
 
+// A page is full width only when a member turns it on.
+// GIVEN a new page
+// WHEN a member reads it, sets full_width true, then false, and sends a full_width that is not a boolean
+// THEN it reads false, then true, then false, and the bad value is 422 and changes nothing
+// AND the saves leave the title and the version as they were
+#[laravel::test]
+async fn a_member_turns_full_width_on_and_off(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let page = a_page(&app, &member, json!({ "title": "Runbook" })).await;
+    assert_eq!(page["full_width"], false);
+
+    for is_full_width in [true, false] {
+        let saved: Value = app
+            .patch(page_url("acme", &page))
+            .json(json!({ "full_width": is_full_width }))
+            .acting_as(&member)
+            .await
+            .assert_ok()
+            .json();
+
+        assert_eq!(saved["full_width"], is_full_width);
+        assert_eq!(saved["title"], "Runbook");
+        assert_eq!(saved["version"], 1);
+        assert_eq!(the_page(&app, &member, &page).await["full_width"], is_full_width);
+    }
+
+    app.patch(page_url("acme", &page))
+        .json(json!({ "full_width": "wide" }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable();
+    assert_eq!(the_page(&app, &member, &page).await["full_width"], false);
+}
+
 // AC-3
 // GIVEN a page at version 1
 // WHEN a member reads it with known_version 1, then saves a new body with base_version 1
@@ -423,8 +457,13 @@ async fn assert_page_unreachable(app: &Application, user: &User, slug: &str, pag
         .acting_as(user)
         .await
         .assert_not_found();
+    app.patch(&url)
+        .json(json!({ "full_width": true }))
+        .acting_as(user)
+        .await
+        .assert_not_found();
     app.delete(&url).acting_as(user).await.assert_not_found();
-    for path in ["restore", "discard"] {
+    for path in ["restore", "discard", "duplicate"] {
         app.post(format!("{url}/{path}"))
             .acting_as(user)
             .await
@@ -729,4 +768,81 @@ async fn a_trashed_subtree_restores_and_deletes_as_one(app: Application) {
         .assert_no_content();
 
     app.assert_database_count("pages", 0).await;
+}
+
+async fn duplicate_of(app: &Application, member: &User, page: &Value) -> Value {
+    app.post(format!("{}/duplicate", page_url("acme", page)))
+        .acting_as(member)
+        .await
+        .assert_created()
+        .json()
+}
+
+// GIVEN a page "Handbook" with subpages "X", "Y" and "Z", where "Y" has an icon, a body, full width and a subpage "Y1"
+// WHEN a member duplicates "Y"
+// THEN the reply is 201 with the title "Y (copy)", the icon, the body, full_width and the parent of "Y"
+// AND "Handbook" lists X, Y, Y (copy), Z in that order
+// AND the copy has no subpages and the workspace holds one new page
+#[laravel::test]
+async fn a_duplicate_copies_the_page_right_after_the_original(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let handbook = a_page(&app, &member, json!({ "title": "Handbook" })).await;
+    let parent_id = &handbook["page_id"];
+    a_page(&app, &member, json!({ "title": "X", "parent_id": parent_id })).await;
+    let y = a_page(
+        &app,
+        &member,
+        json!({ "title": "Y", "parent_id": parent_id, "icon": "📘", "body": "Steps" }),
+    )
+    .await;
+    a_page(&app, &member, json!({ "title": "Z", "parent_id": parent_id })).await;
+    a_page(&app, &member, json!({ "title": "Y1", "parent_id": y["page_id"] })).await;
+    app.patch(page_url("acme", &y))
+        .json(json!({ "full_width": true }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+
+    let copy = duplicate_of(&app, &member, &y).await;
+
+    assert_eq!(copy["title"], "Y (copy)");
+    assert_eq!(copy["icon"], "📘");
+    assert_eq!(copy["body"], "Steps");
+    assert_eq!(copy["full_width"], true);
+    assert_eq!(copy["parent_id"], *parent_id);
+    assert_eq!(copy["children"], json!([]));
+    let siblings = the_page(&app, &member, &handbook).await["children"].clone();
+    let sibling_titles: Vec<&str> = siblings
+        .as_array()
+        .expect("children")
+        .iter()
+        .map(|child| child["title"].as_str().expect("a title"))
+        .collect();
+    assert_eq!(sibling_titles, ["X", "Y", "Y (copy)", "Z"]);
+    app.assert_database_count("pages", 6).await;
+}
+
+// GIVEN a page whose title fills the 255-character limit, and a trashed page
+// WHEN a member duplicates each
+// THEN the copy keeps " (copy)" and stays within the limit, and the trashed page is 422
+#[laravel::test]
+async fn a_duplicate_title_stays_within_the_limit_and_a_trashed_page_is_refused(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let long = a_page(&app, &member, json!({ "title": "a".repeat(TITLE_LIMIT) })).await;
+    let trashed = a_page(&app, &member, json!({ "title": "Old" })).await;
+    app.delete(page_url("acme", &trashed))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+
+    let copy = duplicate_of(&app, &member, &long).await;
+    app.post(format!("{}/duplicate", page_url("acme", &trashed)))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable();
+
+    let title = copy["title"].as_str().expect("a title");
+    assert_eq!(title.chars().count(), TITLE_LIMIT);
+    assert!(title.ends_with(" (copy)"));
+    app.assert_database_count("pages", 3).await;
 }

@@ -15,7 +15,7 @@ use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
 use roster::{a_user, a_workspace};
 use serde_json::{Value, json};
 
-const WRITE_TOOLS: [&str; 3] = ["page_create", "page_update", "page_move"];
+const WRITE_TOOLS: [&str; 4] = ["page_create", "page_update", "page_move", "page_duplicate"];
 
 async fn a_stranger_key(app: &Application) -> String {
     let stranger = a_user("stranger@example.com").await;
@@ -67,6 +67,29 @@ async fn a_page_is_created_read_and_saved(app: Application) {
     )
     .await;
     assert_eq!(saved["structuredContent"]["page"]["version"], 2);
+}
+
+// AC-18
+// GIVEN a page made through the tools
+// WHEN I call page_update {full_width: true}, without base_version
+// THEN the reply says full_width is true and the version is still 1
+#[laravel::test]
+async fn a_page_is_set_to_full_width(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let page_id = a_page(&app, &token, json!({ "home": "wiki", "title": "Runbook" })).await;
+
+    let saved = tool(
+        &app,
+        &token,
+        "page_update",
+        json!({ "page": page_id, "full_width": true }),
+    )
+    .await;
+
+    assert_eq!(saved["structuredContent"]["full_width"], true);
+    assert_eq!(saved["structuredContent"]["page"]["version"], 1);
 }
 
 // AC-18
@@ -314,6 +337,7 @@ async fn another_workspaces_page_is_not_found(app: Application) {
         json!({ "page": page_id, "home": "wiki" }),
     )
     .await;
+    let duplicated = tool(&app, &other_token, "page_duplicate", json!({ "page": page_id })).await;
     let found = tool(&app, &other_token, "page_search", json!({ "query": "Secret" })).await;
     let intruded = tool(
         &app,
@@ -326,6 +350,7 @@ async fn another_workspaces_page_is_not_found(app: Application) {
     assert_eq!(failure_text(&fetched), "Not found.");
     assert_eq!(failure_text(&changed), "Not found.");
     assert_eq!(failure_text(&moved), "Not found.");
+    assert_eq!(failure_text(&duplicated), "Not found.");
     assert_eq!(found["structuredContent"]["pages"], json!([]));
     assert_eq!(failure_text(&intruded), "Unknown project 'DEN'.");
     let kept = tool(&app, &acme_token, "page_get", json!({ "page": page_id })).await;
@@ -483,4 +508,30 @@ async fn a_new_page_needs_a_home_or_a_parent_in_that_home(app: Application) {
     assert_eq!(failure_text(&homeless), "Give a home or a parent.");
     assert_eq!(failure_text(&idle), "Give a home, a parent or after.");
     app.assert_database_count("pages", 1).await;
+}
+
+// GIVEN a page "Runbook" with a body
+// WHEN I call page_duplicate {page: Runbook}
+// THEN the reply is the new page "Runbook (copy)" with the same body, version 1 and no children
+#[laravel::test]
+async fn an_agent_duplicates_a_page(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let runbook = a_page(
+        &app,
+        &token,
+        json!({ "home": "wiki", "title": "Runbook", "body": "Steps" }),
+    )
+    .await;
+
+    let copy = tool(&app, &token, "page_duplicate", json!({ "page": runbook })).await;
+
+    let page = &copy["structuredContent"];
+    assert_eq!(page["page"]["title"], "Runbook (copy)");
+    assert_eq!(page["page"]["version"], 1);
+    assert_eq!(page["body"], "Steps");
+    assert_eq!(page["children"], json!([]));
+    assert_ne!(page["page"]["page_id"], runbook.as_str());
+    app.assert_database_count("pages", 2).await;
 }

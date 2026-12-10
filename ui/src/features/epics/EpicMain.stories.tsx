@@ -106,7 +106,7 @@ export const EmptyBodyKeepsColumnWidth = meta.story({
     args: { epic: { ...epic, description: "" } },
     play: async ({ canvasElement }) => {
         const article = canvasElement.querySelector("article") as HTMLElement
-        await expect(article.getBoundingClientRect().width).toBeGreaterThanOrEqual(608)
+        await expect(article.getBoundingClientRect().width).toBeGreaterThanOrEqual(720)
     },
 })
 

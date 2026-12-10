@@ -2,6 +2,7 @@ import { EmojiPicker as Frimousse } from "frimousse"
 import { SmilePlus } from "lucide-react"
 import { type ComponentProps, memo, useState } from "react"
 import { useAfterPaint } from "../../lib/use-after-paint"
+import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { Skeleton } from "../ui/skeleton"
@@ -85,6 +86,7 @@ export type EmojiPickerProps = {
     removeLabel: string
     searchLabel: string
     emptyLabel: string
+    revealOnHover?: boolean
 }
 
 export const EmojiPicker = memo(function EmojiPicker({
@@ -94,6 +96,7 @@ export const EmojiPicker = memo(function EmojiPicker({
     removeLabel,
     searchLabel,
     emptyLabel,
+    revealOnHover,
 }: EmojiPickerProps) {
     const [open, setOpen] = useState(false)
     const choose = (emoji: string | null) => {
@@ -107,7 +110,12 @@ export const EmojiPicker = memo(function EmojiPicker({
                     <button
                         type="button"
                         aria-label={label}
-                        className="grid size-12 place-items-center rounded-lg text-glyph-lg text-fg-tertiary outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-band"
+                        className={cn(
+                            "grid size-12 place-items-center rounded-lg text-glyph-lg text-fg-tertiary outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-band",
+                            revealOnHover &&
+                                !value &&
+                                "opacity-0 focus-visible:opacity-100 group-hover/reveal:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100",
+                        )}
                     >
                         {value ?? <SmilePlus aria-hidden className="size-5" />}
                     </button>

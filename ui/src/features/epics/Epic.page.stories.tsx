@@ -152,6 +152,12 @@ export const Mobile = meta.story({
     beforeEach({ msw }) {
         msw.use(...mockEpics())
     },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: /^Properties/ }, WAIT))
+        const heading = await context.canvas.findByRole("heading", { name: "Properties" })
+        await expect((heading.firstElementChild as HTMLElement).getBoundingClientRect().width).toBeLessThanOrEqual(1)
+    },
 })
 
 const openDeleteConfirm = async ({ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">) => {

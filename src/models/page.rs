@@ -16,6 +16,8 @@ pub struct Page {
     pub body: String,
     pub version: i32,
     pub discardable: bool,
+    #[default]
+    pub full_width: bool,
     pub author_id: Uuid,
     pub deleted_at: Option<Timestamp>,
     pub created_at: Timestamp,

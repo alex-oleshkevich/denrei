@@ -6,7 +6,8 @@ use serde::Deserialize;
 use crate::actions::links::{LinkedFrom, linked_from};
 use crate::actions::pages::{
     NewPage, PageChange, PageConflict, PageDetail, PageSummary, PageWrite, create_page, delete_page_forever,
-    discard_page, find_page, page_detail, page_summaries, restore_page, search_pages, trash_page, update_page,
+    discard_page, duplicate_page, find_page, page_detail, page_summaries, restore_page, search_pages, trash_page,
+    update_page,
 };
 use crate::actions::projects::ProjectScope;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
@@ -161,6 +162,22 @@ pub async fn restore(
     let page = restore_page(workspace.id, page_id).await?;
 
     Ok(Json(page_detail(workspace.id, &page, None).await?))
+}
+
+pub async fn duplicate(
+    Authenticated(user): Authenticated<User>,
+    Params(PageParams {
+        slug: SlugParam(slug),
+        page_id,
+    }): Params<PageParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Created<PageDetail>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let page = duplicate_page(workspace.id, user.id, page_id, &scope).await?;
+
+    Ok(Created(page_detail(workspace.id, &page, None).await?))
 }
 
 pub async fn forever(

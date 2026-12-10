@@ -34,7 +34,7 @@ export const EpicProperties = memo(function EpicProperties({
     const lead = people.find((person) => person.id === epic.lead_id)
 
     return (
-        <PropGroup title="Properties">
+        <PropGroup title={<span className="@max-5xl/panel:sr-only">Properties</span>}>
             <PropRow
                 render={<div />}
                 icon={<EpicStateIcon state={epic.state} />}

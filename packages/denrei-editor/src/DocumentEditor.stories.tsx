@@ -732,6 +732,115 @@ export const BlockHandleKeyboard = meta.story({
     },
 })
 
+const HEADINGS = "# Release plan\n\n## Ship it\n\nText\n\n## Ship it\n\nMore text"
+
+export const HeadingsGetUniqueIds = meta.story({
+    args: { value: HEADINGS },
+    play: async ({ canvas }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await waitFor(() =>
+            expect([...editor.querySelectorAll("h1, h2")].map((heading) => heading.id)).toEqual([
+                "release-plan",
+                "ship-it",
+                "ship-it-2",
+            ]),
+        )
+    },
+})
+
+export const HeadingIdFollowsTheText = meta.story({
+    args: { value: HEADINGS },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const heading = editor.querySelector("h1") as HTMLElement
+        await userEvent.click(heading)
+        getSelection()?.selectAllChildren(heading)
+        getSelection()?.collapseToEnd()
+        await userEvent.keyboard(" v2")
+        await waitFor(() => expect(editor.querySelector("h1")).toHaveAttribute("id", "release-plan-v2"))
+    },
+})
+
+export const HashScrollsToHeading = meta.story({
+    args: { value: `${"Filler paragraph\n\n".repeat(60)}## Last section\n\nEnd` },
+    beforeEach: () => {
+        history.replaceState(null, "", "#last-section")
+        return () => history.replaceState(null, "", location.pathname + location.search)
+    },
+    play: async ({ canvas }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        const heading = editor.querySelector("#last-section") as HTMLElement
+        await waitFor(() => expect(heading.getBoundingClientRect().top).toBeLessThan(window.innerHeight))
+    },
+})
+
+export const HeadingCopyLink = meta.story({
+    ...blockStory,
+    beforeEach: () => {
+        const writeText = spyOn(navigator.clipboard, "writeText").mockResolvedValue()
+        return () => writeText.mockRestore()
+    },
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("h2") as HTMLElement)
+        await userEvent.click(await canvas.findByRole("button", { name: "Heading actions" }))
+        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Copy link" }))
+        await expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+            `${location.origin}${location.pathname}${location.search}#second-heading`,
+        )
+    },
+})
+
+export const ParagraphHasNoCopyLink = meta.story({
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("p") as HTMLElement)
+        await userEvent.click(await canvas.findByRole("button", { name: "Paragraph actions" }))
+        await within(document.body).findByRole("menuitem", { name: "Duplicate" })
+        await expect(within(document.body).queryByRole("menuitem", { name: "Copy link" })).toBeNull()
+    },
+})
+
+export const AddBlockBelow = meta.story({
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("p") as HTMLElement)
+        const add = await canvas.findByRole("button", { name: "Add block below" })
+        const grip = await canvas.findByRole("button", { name: "Paragraph actions" })
+        await expect(add.getBoundingClientRect().right).toBeLessThanOrEqual(grip.getBoundingClientRect().left)
+        await expect(add.getBoundingClientRect().left).toBeGreaterThanOrEqual(editor.getBoundingClientRect().left - 40)
+        await userEvent.click(add)
+        await waitFor(() =>
+            expect(blockTexts(editor)).toEqual(["First paragraph", "/", "Second heading", "Third paragraph"]),
+        )
+        await expect(await within(document.body).findByRole("listbox", { name: "Insert block" })).toBeVisible()
+    },
+})
+
+export const AddBlockBelowPicksABlock = meta.story({
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.hover(editor.querySelector("h2") as HTMLElement)
+        await canvas.findByRole("button", { name: "Heading actions" })
+        await userEvent.click(await canvas.findByRole("button", { name: "Add block below" }))
+        await userEvent.click(await within(document.body).findByRole("option", { name: /Quote/ }))
+        await expect(editor.querySelector("blockquote")).toBeInTheDocument()
+        await expect(blockTexts(editor)).toEqual(["First paragraph", "Second heading", "", "Third paragraph"])
+    },
+})
+
+export const AddBlockBelowNotTabbable = meta.story({
+    ...blockStory,
+    play: async ({ canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Description" })
+        await userEvent.click(editor.querySelector("p") as HTMLElement)
+        await expect(await canvas.findByRole("button", { name: "Add block below" })).toHaveAttribute("tabindex", "-1")
+    },
+})
+
 export const BlockHandleTouch = meta.story({
     name: "Block handle touch",
     ...blockStory,

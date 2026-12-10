@@ -24,6 +24,8 @@ const SEARCH_TERMS: usize = 8;
 const SEARCH_MIN_WORD_CHARS: usize = 2;
 const SEARCH_RANK_WINDOW: i64 = 200;
 const ICON_MAX_CHARS: usize = 16;
+const TITLE_MAX_CHARS: usize = 255;
+const COPY_SUFFIX: &str = " (copy)";
 const COMBINING_KEYCAP: char = '\u{20E3}';
 
 #[derive(db::FromRow, Serialize)]
@@ -64,6 +66,7 @@ pub struct PageDetail {
     page: PageSummary,
     body: Option<String>,
     discardable: bool,
+    full_width: bool,
     epics: Vec<PageEpic>,
     ancestors: Vec<PageCrumb>,
     children: Vec<PageCrumb>,
@@ -130,6 +133,7 @@ pub struct PageChange {
     pub project_id: Sometimes<Option<Uuid>>,
     pub parent_id: Sometimes<Option<Uuid>>,
     pub after_page_id: Sometimes<Option<Uuid>>,
+    pub full_width: Sometimes<bool>,
 }
 
 pub enum PageWrite {
@@ -278,6 +282,7 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
         page: page_summary(workspace_id, page).await?,
         body: (!is_known).then(|| page.body.clone()),
         discardable: page.discardable,
+        full_width: page.full_width,
         epics,
         ancestors,
         children: page_children(workspace_id, page_id).await?,
@@ -599,6 +604,46 @@ pub async fn create_page(
     .await
 }
 
+pub async fn duplicate_page(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    page_id: Uuid,
+    scope: &ProjectScope,
+) -> laravel::Result<Page> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let original = require_page(workspace_id, page_id).await?;
+        if original.deleted_at.is_some() {
+            return Err(InvalidInput::new().with("page", "This page is in the trash.").into());
+        }
+
+        let kept_chars = TITLE_MAX_CHARS - COPY_SUFFIX.chars().count();
+        let title: String = original.title.chars().take(kept_chars).collect();
+        let input = NewPage {
+            project_id: original.project_id,
+            parent_id: original.parent_id,
+            title: Some(format!("{title}{COPY_SUFFIX}")),
+            body: Some(original.body.clone()),
+            icon: original.icon.clone(),
+        };
+        let mut copy = create_page(workspace_id, user_id, input, false, scope).await?;
+        let sort_order = place_page_after(
+            tx,
+            workspace_id,
+            copy.id,
+            copy.project_id,
+            copy.parent_id,
+            Some(original.id),
+        )
+        .await?;
+        let full_width = original.full_width;
+        update!(copy { sort_order, full_width }).await?;
+
+        Ok(copy)
+    })
+    .await
+}
+
 pub async fn update_page(
     workspace_id: Uuid,
     user_id: Uuid,
@@ -635,6 +680,7 @@ pub async fn update_page(
         if change.icon.present().is_some() {
             ensure_icon(icon.as_deref())?;
         }
+        let full_width = change.full_width.present().copied().unwrap_or(page.full_width);
         let project_id = change.project_id.present().copied().unwrap_or(page.project_id);
         let is_home_changed = project_id != page.project_id;
         if is_home_changed {
@@ -647,6 +693,7 @@ pub async fn update_page(
             && change.title.is_missing()
             && change.icon.is_missing()
             && change.body.is_missing()
+            && change.full_width.is_missing()
             && change.project_id.is_missing()
             && change.parent_id.is_missing();
 
@@ -677,6 +724,7 @@ pub async fn update_page(
                 project_id,
                 parent_id,
                 sort_order,
+                full_width,
                 discardable: false
             })
             .await?;

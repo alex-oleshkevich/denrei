@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { type ComponentProps, useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { closeWithEscape, INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
@@ -183,5 +183,49 @@ export const PerfSearchKeystroke = meta.story({
             },
         })
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+const revealing = {
+    render: (args: ComponentProps<typeof EmojiPicker>) => (
+        <div data-testid="header" className="group/reveal flex flex-col gap-2">
+            <EmojiPicker {...args} />
+            <p className="text-doc-title">Page title</p>
+        </div>
+    ),
+}
+
+const opacityOf = (element: Element) => getComputedStyle(element).opacity
+
+export const QuietUntilHovered = meta.story({
+    ...revealing,
+    args: { value: null, revealOnHover: true },
+    play: async ({ canvas }) => {
+        await expect(opacityOf(canvas.getByRole("button", { name: "Choose an icon" }))).toBe("0")
+    },
+})
+
+export const RevealedOnHover = meta.story({
+    ...revealing,
+    args: { value: null, revealOnHover: true },
+    parameters: { pseudo: { hover: "[data-testid=header]" } },
+})
+
+export const QuietUntilFocused = meta.story({
+    ...revealing,
+    args: { value: null, revealOnHover: true },
+    play: async ({ canvas, userEvent }) => {
+        const tile = canvas.getByRole("button", { name: "Choose an icon" })
+        await userEvent.tab()
+        await expect(tile).toHaveFocus()
+        await expect(opacityOf(tile)).toBe("1")
+    },
+})
+
+export const QuietKeepsIcon = meta.story({
+    ...revealing,
+    args: { value: "📦", revealOnHover: true },
+    play: async ({ canvas }) => {
+        await expect(opacityOf(canvas.getByRole("button", { name: "Choose an icon" }))).toBe("1")
     },
 })
