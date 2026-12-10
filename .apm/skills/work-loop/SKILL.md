@@ -32,6 +32,15 @@ Every round runs all of these against the whole batch:
    themes, keyboard-only use, an empty state, a long list, and a slow network for anything
    visual. Judge each result against the spec and the design, never against the code just
    written. A UI change reported without a screenshot or a quoted run is not done.
+   - **Never a smoke check.** Run the happy path and the realistic error paths a user hits:
+     invalid, empty, duplicate and too-long input, a failed request, a missing permission, a
+     double click, back after a delete. Check what the UI shows for each.
+   - **Review every screenshot by eye** at 375 and 1280 px, light and dark, for layout breaks,
+     clipping, overlap, spacing, contrast and UX bugs (unclear flow, no feedback, dead end).
+   - **Test it yourself, end to end.** Create the dev keys, OAuth connections, workspaces,
+     data and scripts the test needs, and drive it with `brr`, `curl`, MCP calls and
+     `uc -c default` logs. Never ask the user to test. Keys stay out of logs and output and
+     are revoked after the run. A blocked route means another tool, not a stop.
 3. **Security pass** for every change to auth, tenancy, policies, tokens, webhooks, MCP, file
    uploads or anything an outside client can reach: a read-only reviewer with live probes
    (another workspace's id, a missing scope, an oversized body). Each finding gets a fix or a
