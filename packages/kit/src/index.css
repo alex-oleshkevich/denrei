@@ -106,9 +106,9 @@
     --text-ui: var(--font-base);
     --text-ui--line-height: 1.5;
     --text-ui--letter-spacing: -0.01em;
-    /* base + 1 (15px): long-form reading; also initials in 40px avatars */
-    --text-body: calc(var(--font-base) + 1px);
-    --text-body--line-height: 1.6;
+    /* base + 2 (16px): long-form reading; also initials in 40px avatars */
+    --text-body: calc(var(--font-base) + 2px);
+    --text-body--line-height: 1.625;
     --text-body--letter-spacing: -0.006em;
     /* base + 2 (16px): section headings inside a view, dialog and sheet titles */
     --text-heading: calc(var(--font-base) + 2px);
@@ -124,6 +124,25 @@
     --text-title--line-height: 1.25;
     --text-title--letter-spacing: -0.016em;
     --text-title--font-weight: 600;
+    /* headings inside a document (base + 14, 8, 4 = 28, 22, 18px)/600, and the title of an issue, epic or page (32px) */
+    --text-doc-h1: calc(var(--font-base) + 14px);
+    --text-doc-h1--line-height: 1.25;
+    --text-doc-h1--letter-spacing: -0.016em;
+    --text-doc-h1--font-weight: 600;
+    --text-doc-h2: calc(var(--font-base) + 8px);
+    --text-doc-h2--line-height: 1.3;
+    --text-doc-h2--letter-spacing: -0.014em;
+    --text-doc-h2--font-weight: 600;
+    --text-doc-h3: calc(var(--font-base) + 4px);
+    --text-doc-h3--line-height: 1.4;
+    --text-doc-h3--letter-spacing: -0.012em;
+    --text-doc-h3--font-weight: 600;
+    --text-doc-title: calc(var(--font-base) + 18px);
+    --text-doc-title--line-height: 1.2;
+    --text-doc-title--letter-spacing: -0.02em;
+    --text-doc-title--font-weight: 600;
+    /* inline code and code blocks: relative to the text around them */
+    --text-code: 0.875em;
     /* glyph (line-height 1), proportional to the base: initials in avatars and brand tiles up to 20px */
     --text-glyph-xs: calc(var(--font-base) * 0.643);
     --text-glyph-xs--line-height: 1;
@@ -155,6 +174,9 @@
     /* weights: body text 450, titles and active items 500 */
     --font-weight-normal: 450;
     --font-weight-medium: 500;
+
+    /* the text column of a document: about 78 characters per line at 16px */
+    --container-doc: 38rem;
 
     /* motion */
     --default-transition-duration: 100ms;
@@ -270,6 +292,10 @@
         animation-duration: 1ms;
         transition-duration: 1ms;
     }
+}
+
+@utility doc-column {
+    @apply mx-auto box-border w-full min-w-0 max-w-[calc(var(--container-doc)+2rem)] px-4 @2xl/main:max-w-[calc(var(--container-doc)+5rem)] @2xl/main:px-10;
 }
 
 @utility tabular {

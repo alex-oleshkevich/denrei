@@ -36,8 +36,8 @@ Semantic aliases follow Linear's naming [site]:
 | `bg-level-1` | sidebar, panels |
 | `bg-level-2` | cards, inputs, hovered rows |
 | `bg-level-3` | menus, popovers, selected rows |
-| `text-primary` | titles, body |
-| `text-secondary` | secondary labels |
+| `text-primary` | titles, body; dark is #eeeeee, never pure white (APCA Lc −96) |
+| `text-secondary` | secondary labels; dark is #d0d5d9 |
 | `text-tertiary` | metadata, placeholders |
 | `text-quaternary` | disabled, faint hints |
 | `border-primary` | default hairline |

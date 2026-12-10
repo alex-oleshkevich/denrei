@@ -149,7 +149,7 @@ function blocks(
     return tokens.map((generic, key) => {
         if (generic.type === "media") {
             return (
-                <div key={key} data-slot="media-block" className="my-2">
+                <div key={key} data-slot="media-block">
                     <MediaBlock fileId={generic.fileId} name={generic.name} resolveFile={resolveFile} />
                 </div>
             )
@@ -157,7 +157,7 @@ function blocks(
 
         if (generic.type === "embed") {
             return (
-                <div key={key} data-slot="media-block" className="my-2">
+                <div key={key} data-slot="media-block">
                     <EmbedBlock url={generic.url} />
                 </div>
             )
@@ -165,7 +165,7 @@ function blocks(
 
         if (generic.type === "callout") {
             return (
-                <div key={key} className="my-2">
+                <div key={key}>
                     <Callout kind={generic.kind}>
                         {blocks(generic.tokens ?? [], renderReference, resolveFile, depth + 1)}
                     </Callout>
@@ -201,13 +201,13 @@ function blocks(
             case "code":
                 if (token.lang === "mermaid") {
                     return (
-                        <div key={key} className="my-2">
+                        <div key={key}>
                             <MermaidDiagram source={token.text} />
                         </div>
                     )
                 }
                 return (
-                    <div key={key} className="my-2">
+                    <div key={key}>
                         <CodeBlockFrame code={token.text} language={token.lang}>
                             <code>
                                 <HighlightedCode code={token.text} language={token.lang} />

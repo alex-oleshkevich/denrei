@@ -164,7 +164,7 @@ export const callout = Node.create({
     },
 
     addNodeView() {
-        return ReactNodeViewRenderer(CalloutView, { className: "my-2", update: renderOnAttrsChange })
+        return ReactNodeViewRenderer(CalloutView, { update: renderOnAttrsChange })
     },
 
     markdownTokenizer: {
@@ -252,7 +252,7 @@ export const toggle = [
 
 export const codeBlock = CodeBlock.extend({
     addNodeView() {
-        return ReactNodeViewRenderer(CodeBlockView, { className: "my-2", update: renderOnAttrsChange })
+        return ReactNodeViewRenderer(CodeBlockView, { update: renderOnAttrsChange })
     },
 })
 

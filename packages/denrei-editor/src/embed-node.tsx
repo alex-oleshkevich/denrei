@@ -50,7 +50,7 @@ function EmbedView({ node, editor, getPos, deleteNode, updateAttributes }: NodeV
     const submit = useCallback((next: string) => updateAttributes({ url: next }), [updateAttributes])
 
     return (
-        <NodeViewWrapper data-slot="media-block" className="my-2">
+        <NodeViewWrapper data-slot="media-block">
             {url ? (
                 <EmbedBlock
                     url={url}

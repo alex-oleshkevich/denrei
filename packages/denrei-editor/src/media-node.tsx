@@ -17,7 +17,7 @@ function MediaView({ node, editor, deleteNode }: NodeViewProps) {
     const { file_id, name, state } = node.attrs
 
     return (
-        <NodeViewWrapper data-slot="media-block" className="my-2">
+        <NodeViewWrapper data-slot="media-block">
             <MediaBlock
                 fileId={file_id}
                 name={name}

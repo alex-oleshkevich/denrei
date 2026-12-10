@@ -35,10 +35,10 @@ const LADDER = {
     dark: {
         dir: 1,
         levels: [0, 0.0405, 0.0752, 0.0831],
-        text: [0.8576, 0.7754, 0.5302, 0.3358],
+        text: [0.8576, 0.7274, 0.5302, 0.3358],
         border: [0.0806, 0.14],
         selected: 0.1151,
-        textMax: 1,
+        textMax: 0.95,
     },
     light: {
         dir: -1,

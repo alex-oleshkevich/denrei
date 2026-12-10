@@ -12,6 +12,8 @@ const MERMAID_LOAD_MS = 10_000
 const LONG_PARAGRAPH_COUNT = 60
 const UI_LINE_HEIGHT = 1.5
 const DEEP_NESTING = 80
+const READING_COLUMN_PX = 608
+const CODE_SIZE_RATIO = 0.875
 
 const SAMPLE = `# Checkout retries
 
@@ -44,6 +46,8 @@ Read the [incident notes](https://example.com/incidents/42) or mail [support](ma
 The fix ships with the next release.`
 
 const COMMENT = "Agreed with [[user:u1]]. I moved the retry into **one** place, see [[issue:i1]]."
+
+const COMMENT_WITH_HEADINGS = "# Plan\n\n## Steps\n\n### Detail\n\nShip it."
 
 const HOSTILE = `[click me](javascript:alert(1)) and <javascript:alert(1)>
 
@@ -111,12 +115,58 @@ export const Default = meta.story({
 
 export const DefaultDark = meta.story({ ...Default.input, name: "Default dark", globals: { theme: "dark" } })
 
+export const Reading = meta.story({
+    decorators: [
+        (Story) => (
+            <div className="mx-auto max-w-doc">
+                <Story />
+            </div>
+        ),
+    ],
+    play: async ({ canvasElement }) => {
+        const view = canvasElement.querySelector<HTMLElement>("[data-slot=rich-text]") as HTMLElement
+        const style = (selector: string) => getComputedStyle(canvasElement.querySelector(selector) as Element)
+        const body = style("p")
+        await expect(body.fontSize).toBe("16px")
+        await expect(body.lineHeight).toBe("26px")
+        await expect(style("h1").fontSize).toBe("28px")
+        await expect(style("h2").fontSize).toBe("22px")
+        await expect(style("h3").fontSize).toBe("18px")
+        await expect(style("h2").marginTop).toBe("32px")
+        await expect(style("h2 + ul").marginTop).toBe("8px")
+        await expect(style("ul + ol").marginTop).toBe("14px")
+        await expect(style("li + li").marginTop).toBe("4px")
+        await expect(style("p code").fontSize).toBe("14px")
+        await expect(style("pre").fontSize).toBe("14px")
+        await expect(view.getBoundingClientRect().width).toBeLessThanOrEqual(READING_COLUMN_PX)
+    },
+})
+
+export const ReadingDark = meta.story({ ...Reading.input, name: "Reading dark", globals: { theme: "dark" } })
+
+export const ReadingMobile = meta.story({
+    ...Reading.input,
+    name: "Reading mobile",
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
 export const Compact = meta.story({
     args: { markdown: COMMENT, variant: "compact" },
     play: async ({ canvasElement }) => {
         const view = canvasElement.querySelector("[data-slot=rich-text]") as HTMLElement
         const { fontSize, lineHeight } = getComputedStyle(view)
         await expect(Number.parseFloat(lineHeight) / Number.parseFloat(fontSize)).toBeCloseTo(UI_LINE_HEIGHT)
+    },
+})
+
+export const CompactHeadings = meta.story({
+    args: { markdown: COMMENT_WITH_HEADINGS, variant: "compact" },
+    play: async ({ canvasElement }) => {
+        const size = (selector: string) =>
+            Number.parseFloat(getComputedStyle(canvasElement.querySelector(selector) as Element).fontSize)
+        await expect(size("h1")).toBeCloseTo(24.5)
+        await expect(size("h2")).toBeCloseTo(19.25)
+        await expect(size("h3")).toBeCloseTo(15.75)
     },
 })
 
@@ -319,15 +369,16 @@ export const Diagram = meta.story({
 })
 
 const COLORS =
-    "Hex `#3b82f6`, short `#fff`, black `#000`, rgb `rgb(59 130 246)`, hsl `hsl(217 91% 60%)`, named `rebeccapurple`, plain `npm run dev`.\n\n## Heading with `#3b82f6` code"
+    "Hex `#3b82f6`, short `#fff`, black `#000`, rgb `rgb(59 130 246)`, hsl `hsl(217 91% 60%)`, named `rebeccapurple`, plain `npm run dev`, token `var(--accent)`.\n\n## Heading with `#3b82f6` code"
 
 export const ColorCode = meta.story({
     args: { markdown: COLORS },
     play: async ({ canvasElement }) => {
         await expect(canvasElement.querySelectorAll("code.color-code")).toHaveLength(7)
-        await expect(canvasElement.querySelectorAll("code:not(.color-code)")).toHaveLength(1)
+        await expect(canvasElement.querySelectorAll("code:not(.color-code)")).toHaveLength(2)
         const code = canvasElement.querySelector("h2 code") as HTMLElement
-        await expect(getComputedStyle(code).fontSize).toBe(getComputedStyle(code.parentElement as HTMLElement).fontSize)
+        const heading = Number.parseFloat(getComputedStyle(code.parentElement as HTMLElement).fontSize)
+        await expect(Number.parseFloat(getComputedStyle(code).fontSize)).toBeCloseTo(heading * CODE_SIZE_RATIO)
     },
 })
 
