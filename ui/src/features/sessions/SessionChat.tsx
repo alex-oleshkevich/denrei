@@ -31,9 +31,13 @@ function chatRows(session: SessionDetail): ChatRow[] {
     return rows
 }
 
-export type SessionChatProps = { session: SessionDetail; onAnswer: (entryId: string, optionId: string) => void }
+export type SessionChatProps = {
+    session: SessionDetail
+    workspace: string
+    onAnswer: (entryId: string, optionId: string) => void
+}
 
-export const SessionChat = memo(function SessionChat({ session, onAnswer }: SessionChatProps) {
+export const SessionChat = memo(function SessionChat({ session, workspace, onAnswer }: SessionChatProps) {
     const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
     const [now, setNow] = useState(Date.now)
     const rows = chatRows(session)
@@ -98,7 +102,7 @@ export const SessionChat = memo(function SessionChat({ session, onAnswer }: Sess
                 style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
                 {row.type === "earlier" && (
-                    <p className="text-center text-fg-tertiary text-ui">Earlier entries are not shown.</p>
+                    <p className="text-center text-fg-secondary text-ui">Earlier activity is not shown.</p>
                 )}
                 {row.type === "working" && (
                     <WorkingRow
@@ -113,6 +117,7 @@ export const SessionChat = memo(function SessionChat({ session, onAnswer }: Sess
                         entry={row.entry}
                         agentName={agentName}
                         runner={session.runner}
+                        workspace={workspace}
                         open={openIds.has(row.entry.entry_id)}
                         onOpenChange={onOpenChange}
                         onAnswer={onAnswer}

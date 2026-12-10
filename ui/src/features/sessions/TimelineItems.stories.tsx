@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { expect, fn } from "storybook/test"
+import { expect, fn, waitFor } from "storybook/test"
+import { mockUploads } from "@/test/session-handlers"
 import { sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import type { RunnerRef, SessionEntry } from "./sessions-data"
@@ -41,11 +42,15 @@ const meta = preview.meta({
         entry: entryOf("s1-e1"),
         agentName: "Claude Code",
         runner: online,
+        workspace: "acme",
         open: false,
         onOpenChange: fn(),
         onAnswer: fn(),
     },
     render: (args) => <StatefulRow {...args} />,
+    beforeEach({ msw }) {
+        msw.use(...mockUploads())
+    },
     decorators: [
         (Story) => (
             <div className="@container max-w-xl p-4">
@@ -62,10 +67,13 @@ export const Prompt = meta.story({
     },
 })
 
-export const PromptWithImage = meta.story({
+export const PromptWithAttachments = meta.story({
     args: { entry: entryOf("s1-e19") },
-    play: async ({ canvas }) => {
+    play: async ({ canvas, canvasElement }) => {
         await expect(canvas.getByText("safari-15.png")).toBeVisible()
+        await expect(canvas.getByText("console.log")).toBeVisible()
+        await expect(canvas.getByText("3.3 KB")).toBeVisible()
+        await waitFor(() => expect(canvasElement.querySelector("img")).not.toBeNull())
     },
 })
 
@@ -83,6 +91,15 @@ export const Thought = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByText("Thought for 5s"))
         await expect(await canvas.findByText(/I will read the form first/)).toBeVisible()
+    },
+})
+
+export const Thinking = meta.story({
+    args: {
+        entry: { kind: "thought", entry_id: "e-thinking", text: "", started_at: resetsAt, ended_at: null },
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Thinking…")).toBeVisible()
     },
 })
 

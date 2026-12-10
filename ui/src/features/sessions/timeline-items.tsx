@@ -1,7 +1,14 @@
 import { RichTextView } from "@denrei/editor"
 import { AnswerCard } from "@denrei/kit/components/app/answer-card"
 import { Person } from "@denrei/kit/components/app/people"
-import { Attachment, AttachmentContent, AttachmentGroup, AttachmentTitle } from "@denrei/kit/components/ui/attachment"
+import {
+    Attachment,
+    AttachmentContent,
+    AttachmentDescription,
+    AttachmentGroup,
+    AttachmentMedia,
+    AttachmentTitle,
+} from "@denrei/kit/components/ui/attachment"
 import { Bubble, BubbleContent } from "@denrei/kit/components/ui/bubble"
 import { Marker, MarkerContent } from "@denrei/kit/components/ui/marker"
 import { Message, MessageContent, MessageHeader } from "@denrei/kit/components/ui/message"
@@ -14,13 +21,16 @@ import {
     TraceLine,
     TraceTitle,
 } from "@denrei/kit/components/ui/trace"
+import { formatBytes } from "@denrei/kit/lib/format"
 import { cn } from "@denrei/kit/lib/utils"
-import { CircleStop, CircleX, LoaderCircle, ShieldCheck } from "lucide-react"
-import { type ComponentType, memo } from "react"
+import { CircleStop, CircleX, FileText, ImageIcon, LoaderCircle, ShieldCheck } from "lucide-react"
+import { type ComponentType, memo, useEffect, useState } from "react"
 import { ago, duration } from "@/lib/dates"
-import { NO_ANSWER_AFTER_MS, type RunnerRef, type SessionEntry } from "./sessions-data"
+import { useFileTransfer } from "@/lib/uploads"
+import { type AttachmentRef, NO_ANSWER_AFTER_MS, type RunnerRef, type SessionEntry } from "./sessions-data"
 import { detailClass, lineClass, ToolRow } from "./tool-views"
 import { resetTime } from "./usage-format"
+import { attachmentKind } from "./use-attachments"
 
 type ThoughtRowProps = {
     entry: Extract<SessionEntry, { kind: "thought" }>
@@ -31,11 +41,11 @@ type ThoughtRowProps = {
 function ThoughtRow({ entry, open, onOpenChange }: ThoughtRowProps) {
     const title = entry.ended_at
         ? `Thought for ${duration(Date.parse(entry.ended_at) - Date.parse(entry.started_at))}`
-        : "Thinking"
+        : "Thinking…"
     return (
         <TraceCollapsible open={open} onOpenChange={onOpenChange}>
             <TraceCollapsibleTrigger className={lineClass}>
-                <TraceLine className={lineClass}>
+                <TraceLine status={entry.ended_at ? undefined : "running"} className={lineClass}>
                     <TraceTitle>{title}</TraceTitle>
                 </TraceLine>
             </TraceCollapsibleTrigger>
@@ -44,9 +54,47 @@ function ThoughtRow({ entry, open, onOpenChange }: ThoughtRowProps) {
     )
 }
 
-type PromptRowProps = { entry: Extract<SessionEntry, { kind: "prompt" }>; runner: RunnerRef }
+type ThumbnailProps = { workspace: string; fileId: string }
 
-function PromptRow({ entry, runner }: PromptRowProps) {
+function Thumbnail({ workspace, fileId }: ThumbnailProps) {
+    const { resolveFile } = useFileTransfer(workspace)
+    const [url, setUrl] = useState<string>()
+
+    useEffect(() => {
+        let isCurrent = true
+        resolveFile(fileId)
+            .then((file) => isCurrent && setUrl(file?.url))
+            .catch(() => {})
+        return () => {
+            isCurrent = false
+        }
+    }, [resolveFile, fileId])
+
+    return url ? <img src={url} alt="" /> : <ImageIcon />
+}
+
+type PromptFileProps = { file: AttachmentRef; workspace: string }
+
+function PromptFile({ file, workspace }: PromptFileProps) {
+    const isImage = attachmentKind({ name: file.name, type: file.mime }) === "image"
+    return (
+        <Attachment orientation={isImage ? "vertical" : "horizontal"}>
+            <AttachmentMedia variant={isImage ? "image" : "icon"}>
+                {isImage ? <Thumbnail workspace={workspace} fileId={file.file_id} /> : <FileText />}
+            </AttachmentMedia>
+            <AttachmentContent>
+                <AttachmentTitle>{file.name}</AttachmentTitle>
+                <AttachmentDescription className="text-fg-secondary">
+                    {formatBytes(file.size_bytes)}
+                </AttachmentDescription>
+            </AttachmentContent>
+        </Attachment>
+    )
+}
+
+type PromptRowProps = { entry: Extract<SessionEntry, { kind: "prompt" }>; runner: RunnerRef; workspace: string }
+
+function PromptRow({ entry, runner, workspace }: PromptRowProps) {
     return (
         <Message className="my-2" align="end">
             <MessageContent>
@@ -59,18 +107,14 @@ function PromptRow({ entry, runner }: PromptRowProps) {
                     <BubbleContent className="whitespace-pre-wrap break-words">{entry.text}</BubbleContent>
                 </Bubble>
                 {entry.attachments.length > 0 && (
-                    <AttachmentGroup className="justify-end">
-                        {entry.attachments.map((image) => (
-                            <Attachment key={image.file_id} size="sm">
-                                <AttachmentContent>
-                                    <AttachmentTitle>{image.name}</AttachmentTitle>
-                                </AttachmentContent>
-                            </Attachment>
+                    <AttachmentGroup className="items-start justify-end">
+                        {entry.attachments.map((file) => (
+                            <PromptFile key={file.file_id} file={file} workspace={workspace} />
                         ))}
                     </AttachmentGroup>
                 )}
                 {entry.is_queued && !runner.is_online && (
-                    <p className="text-right text-fg-tertiary text-ui">Not sent yet. {runner.name} is offline.</p>
+                    <p className="text-right text-fg-secondary text-ui">Not sent yet. {runner.name} is offline.</p>
                 )}
             </MessageContent>
         </Message>
@@ -131,6 +175,7 @@ export type EntryViewProps = {
     entry: SessionEntry
     agentName: string
     runner: RunnerRef
+    workspace: string
     open: boolean
     onOpenChange: (entryId: string, open: boolean) => void
     onAnswer: (entryId: string, optionId: string) => void
@@ -140,6 +185,7 @@ export const EntryView = memo(function EntryView({
     entry,
     agentName,
     runner,
+    workspace,
     open,
     onOpenChange,
     onAnswer,
@@ -148,7 +194,7 @@ export const EntryView = memo(function EntryView({
 
     switch (entry.kind) {
         case "prompt":
-            return <PromptRow entry={entry} runner={runner} />
+            return <PromptRow entry={entry} runner={runner} workspace={workspace} />
         case "reply":
             return (
                 <div className="my-2">

@@ -1,5 +1,6 @@
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { expect, fn, waitFor } from "storybook/test"
+import { mockUploads } from "@/test/session-handlers"
 import { longThread, sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionChat } from "./SessionChat"
@@ -21,7 +22,10 @@ const meta = preview.meta({
     title: "Blocks/Sessions/SessionChat",
     component: SessionChat,
     tags: ["autodocs"],
-    args: { session: session1, onAnswer: fn() },
+    args: { session: session1, workspace: "acme", onAnswer: fn() },
+    beforeEach({ msw }) {
+        msw.use(...mockUploads())
+    },
     decorators: [
         (Story) => (
             <div className="flex h-[640px] flex-col">
@@ -32,9 +36,10 @@ const meta = preview.meta({
 })
 
 export const JustStarted = meta.story({
-    render: (args) => <SessionChat {...args} session={startedRunning(1)} />,
+    render: (args) => <SessionChat {...args} session={startedRunning(3)} />,
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText(/^Working for/)).toBeVisible()
+        await expect(await canvas.findByText(/^Working for [34]s$/)).toBeVisible()
+        await expect(canvas.getByText(/Login button does nothing on Safari 15/)).toBeVisible()
     },
 })
 
@@ -45,17 +50,46 @@ export const NoAnswerYet = meta.story({
     },
 })
 
-export const LongThread = meta.story({
+export const Running = meta.story({
     play: async ({ canvas }) => {
         await expect(await canvas.findByText(/^Working for/)).toBeVisible()
         await expect((await canvas.findAllByText("Run pnpm vitest run src/auth")).length).toBeGreaterThan(0)
     },
 })
 
-export const EarlierEntries = meta.story({
+export const Idle = meta.story({
+    args: { session: sessionNamed("session-6") },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText(/The checklist is now called/)).toBeVisible()
+        await expect(canvas.queryByText(/^Working for/)).toBeNull()
+    },
+})
+
+export const ManyPeople = meta.story({
+    args: {
+        session: { ...session1, entries: session1.entries.filter((entry) => entry.kind === "prompt").slice(0, 3) },
+    },
+    play: async ({ canvas }) => {
+        for (const author of new Set(
+            session1.entries.flatMap((entry) => (entry.kind === "prompt" ? [entry.author.name] : [])),
+        ))
+            await expect((await canvas.findAllByText(author)).length).toBeGreaterThan(0)
+    },
+})
+
+export const EarlierNotShown = meta.story({
     args: { session: { ...session1, has_earlier: true, entries: session1.entries.slice(0, 2) } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Earlier entries are not shown.")).toBeVisible()
+        await expect(await canvas.findByText("Earlier activity is not shown.")).toBeVisible()
+    },
+})
+
+export const LongThread = meta.story({
+    args: { session: { ...session1, entries: longThread(PERF_ENTRY_COUNT) } },
+    play: async ({ canvas, canvasElement }) => {
+        await expect(await canvas.findByText(/^Working for/)).toBeVisible()
+        const scroller = canvasElement.querySelector("[role=log]")?.parentElement as HTMLElement
+        await waitFor(() => expect(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toBeLessThan(2))
     },
 })
 

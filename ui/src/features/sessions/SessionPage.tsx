@@ -60,6 +60,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                         <>
                             <SessionChat
                                 session={session}
+                                workspace={workspace}
                                 onAnswer={(entryId, optionId) => void attempt(onAnswer(entryId, optionId))}
                             />
                             <div className="@container shrink-0 px-4 pb-4 @md:px-8">

@@ -12,6 +12,16 @@ const SERVER_ERROR = 500
 
 export type RecordRequest = (name: string, body: unknown) => void
 
+const fileLink = http.get("/api/workspaces/:slug/files/:file_id", ({ params }) =>
+    HttpResponse.json({
+        file_id: params.file_id,
+        name: "shot.png",
+        mime: "image/png",
+        size: 1,
+        url: sampleImageUrl,
+    }),
+)
+
 export const mockSessions = (list: readonly SessionSummary[], record?: RecordRequest) => [
     http.get(SESSIONS_PATH, () => HttpResponse.json(list)),
     http.post(SESSIONS_PATH, async ({ request }) => {
@@ -42,6 +52,7 @@ export const mockSession = (session: SessionDetail, record?: RecordRequest) => [
         record?.("stop", null)
         return HttpResponse.json({}, { status: ACCEPTED })
     }),
+    fileLink,
 ]
 
 export const mockAgentChoices = () => [
@@ -60,13 +71,5 @@ export const mockUploads = (record?: RecordRequest, failName?: string) => [
         record?.("file", body)
         return HttpResponse.json({ file_id: `file-${body.name}`, ...body, size: 1 }, { status: CREATED })
     }),
-    http.get("/api/workspaces/:slug/files/:file_id", ({ params }) =>
-        HttpResponse.json({
-            file_id: params.file_id,
-            name: "shot.png",
-            mime: "image/png",
-            size: 1,
-            url: sampleImageUrl,
-        }),
-    ),
+    fileLink,
 ]
