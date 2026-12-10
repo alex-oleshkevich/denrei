@@ -130,7 +130,7 @@ const meta = preview.meta({
             liveSocket.addEventListener("connection", ({ client }) => {
                 liveClient = client
             }),
-            http.get(`${ISSUE_PATH}/mentioned-in`, () => HttpResponse.json({ pages: [], issues: [] })),
+            http.get(`${ISSUE_PATH}/mentioned-in`, () => HttpResponse.json({ pages: [], issues: [], epics: [] })),
         )
     },
 })
@@ -311,7 +311,7 @@ export const MentionedInGainsAnIssueLive = meta.story({
         mentions = []
         msw.use(
             ...referencesApi([]).handlers,
-            http.get(`${ISSUE_PATH}/mentioned-in`, () => HttpResponse.json({ pages: [], issues: mentions })),
+            http.get(`${ISSUE_PATH}/mentioned-in`, () => HttpResponse.json({ pages: [], issues: mentions, epics: [] })),
         )
     },
     play: async (context) => {
