@@ -1,0 +1,192 @@
+import { delay, HttpResponse, http } from "msw"
+import { useState } from "react"
+import { expect, fn, screen, type userEvent as UserEvent, waitFor, within } from "storybook/test"
+import { ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { mockAgentChoices, mockSessions } from "@/test/session-handlers"
+import { sampleSessionSummaries } from "@/test/session-samples"
+import preview from "../../../.storybook/preview"
+import { SessionsPage, type SessionsPageProps } from "./SessionsPage"
+import type { SessionsSearch } from "./sessions-search"
+
+const WAIT = { timeout: 5000 }
+const SESSIONS_URL = "/api/workspaces/:slug/sessions"
+const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
+
+function Stateful({ search: initial, onSearchChange, workspace }: SessionsPageProps) {
+    const [search, setSearch] = useState<SessionsSearch>(initial)
+    return (
+        <SessionsPage
+            workspace={workspace}
+            search={search}
+            onSearchChange={(next) => {
+                setSearch(next)
+                onSearchChange(next)
+            }}
+        />
+    )
+}
+
+const meta = preview.meta({
+    title: "Pages/Sessions/Sessions",
+    component: SessionsPage,
+    args: { workspace: "acme", search: {}, onSearchChange: fn() },
+    parameters: screenParameters,
+    render: (args) => (
+        <ScreenAt path="/acme/sessions">
+            <Stateful {...args} />
+        </ScreenAt>
+    ),
+    beforeEach({ msw }) {
+        msw.use(...mockSessions(sampleSessionSummaries), ...mockAgentChoices())
+    },
+})
+
+const listedTitles = () =>
+    screen
+        .getAllByRole("link")
+        .filter((link) => link.closest("[data-list-row]"))
+        .map((link) => link.textContent)
+
+const chooseFilter = async ({ click }: Pick<typeof UserEvent, "click">, filter: string, option: string) => {
+    await click(await screen.findByRole("button", { name: "Filters" }))
+    await click(await screen.findByRole("button", { name: new RegExp(`^${filter}:`) }))
+    await click(await screen.findByRole("option", { name: option }))
+}
+
+const sessionAt = (index: number) => sampleSessionSummaries[index] as (typeof sampleSessionSummaries)[number]
+
+export const Default = meta.story({
+    play: async (context) => {
+        await settled(context)
+        await expect(
+            await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT),
+        ).toBeVisible()
+        await expect(screen.getByText("Sessions")).toBeVisible()
+        await expect(screen.getByRole("button", { name: "New session" })).toHaveAttribute("href", "/acme/sessions/new")
+        await expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Open", "Asking", "Closed"])
+        await expect(screen.getByRole("tablist", { name: "Session views" })).toBeVisible()
+        await expect(screen.getByRole("tab", { name: "Open", selected: true })).toBeVisible()
+        await expect(listedTitles()).toHaveLength(6)
+        await expect(screen.queryByText("Webhook retries should back off exponentially")).toBeNull()
+        const row = within(
+            screen
+                .getByRole("link", { name: "Login button does nothing on Safari" })
+                .closest("[data-list-row]") as HTMLElement,
+        )
+        await expect(row.getByRole("img", { name: "Running" })).toBeVisible()
+        await expect(row.getByText("Claude Code")).toBeVisible()
+        await expect(row.getByText("opus-4.5 · high")).toBeVisible()
+        await expect(row.getByText("31%")).toBeVisible()
+        await expect(row.getByText("$1.84")).toBeVisible()
+        await expect(screen.queryByText(/61%|5-hour/)).toBeNull()
+    },
+})
+
+export const AskingTab = meta.story({
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await context.userEvent.click(screen.getByRole("tab", { name: "Asking" }))
+        await expect(context.args.onSearchChange).toHaveBeenCalledWith({ status: "asking" })
+        await waitFor(() => expect(listedTitles()).toEqual(["Fix the token refresh race in the API client"]))
+        await context.userEvent.click(screen.getByRole("button", { name: "Filters" }))
+        await expect(await screen.findByRole("button", { name: /^Status:/ })).toHaveTextContent("Asking")
+    },
+})
+
+export const ByProject = meta.story({
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await chooseFilter(context.userEvent, "Project", "MOB")
+        await expect(context.args.onSearchChange).toHaveBeenCalledWith({ project: "MOB" })
+        await waitFor(() =>
+            expect(listedTitles()).toEqual(["Login button does nothing on Safari", "Plan the offline sync epic"]),
+        )
+    },
+})
+
+export const ByAgent = meta.story({
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await chooseFilter(context.userEvent, "Agent", "Codex")
+        await expect(context.args.onSearchChange).toHaveBeenCalledWith({ agent: sessionAt(2).agent.user_id })
+        await waitFor(() =>
+            expect(listedTitles()).toEqual([
+                "Summarize this week's payment failures",
+                "Refactor the invoice PDF renderer",
+            ]),
+        )
+    },
+})
+
+export const ByStartedBy = meta.story({
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await chooseFilter(context.userEvent, "Started by", sessionAt(1).started_by.name)
+        await expect(context.args.onSearchChange).toHaveBeenCalledWith({ started_by: sessionAt(1).started_by.user_id })
+        await waitFor(() => expect(listedTitles()).toHaveLength(3))
+    },
+})
+
+export const Searching = meta.story({
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await context.userEvent.type(screen.getByRole("textbox", { name: "Search sessions" }), "safari")
+        await waitFor(() => expect(listedTitles()).toEqual(["Login button does nothing on Safari"]))
+        await expect(context.args.onSearchChange).not.toHaveBeenCalled()
+    },
+})
+
+export const NoMatch = meta.story({
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await context.userEvent.click(screen.getByRole("tab", { name: "Closed" }))
+        await context.userEvent.type(screen.getByRole("textbox", { name: "Search sessions" }), "safari")
+        await expect(await screen.findByText("No sessions match")).toBeVisible()
+        await context.userEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+        await expect(context.args.onSearchChange).toHaveBeenLastCalledWith({})
+        await expect(screen.getByRole("textbox", { name: "Search sessions" })).toHaveValue("")
+        await waitFor(() => expect(listedTitles()).toHaveLength(6))
+    },
+})
+
+export const Empty = meta.story({
+    beforeEach({ msw }) {
+        msw.use(...mockSessions([]))
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await screen.findByRole("heading", { name: "Start a session" }, WAIT)).toBeVisible()
+        await expect(screen.getByPlaceholderText("Describe a task for Claude Code…")).toBeVisible()
+    },
+})
+
+export const Loading = meta.story({
+    beforeEach({ msw }) {
+        msw.use(http.get(SESSIONS_URL, async () => delay("infinite")))
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await screen.findByRole("status", { name: "Loading sessions" }, WAIT)).toBeVisible()
+    },
+})
+
+export const LoadError = meta.story({
+    beforeEach({ msw }) {
+        msw.use(http.get(SESSIONS_URL, () => HttpResponse.json({ message: "Server error" }, { status: 500 })))
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await screen.findByText("Could not load sessions. Try again.", undefined, WAIT)).toBeVisible()
+        await expect(screen.getByRole("button", { name: "Reload" })).toBeVisible()
+    },
+})
+
+export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const Mobile = meta.story({ globals: MOBILE })

@@ -1,4 +1,5 @@
 export { SessionPage } from "./SessionPage"
+export { SessionsPage } from "./SessionsPage"
 export type {
     AgentChoice,
     Choice,
@@ -15,3 +16,4 @@ export type {
     ToolCall,
 } from "./sessions-data"
 export { parseSessionPageSearch } from "./sessions-data"
+export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"

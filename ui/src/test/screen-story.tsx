@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { createMemoryHistory, createRouter, type RouterHistory, RouterProvider } from "@tanstack/react-router"
+import {
+    createMemoryHistory,
+    createRootRoute,
+    createRouter,
+    type RouterHistory,
+    RouterProvider,
+} from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"
 import { expect, fn, waitFor } from "storybook/test"
 import { type AuthAdapter, sessionAdapter } from "@/auth/adapter"
@@ -52,6 +58,27 @@ export function AppAt({
             context: { queryClient, auth },
             defaultErrorComponent: RouteError,
             defaultNotFoundComponent: RouteNotFound,
+        })
+        return { queryClient, router }
+    })
+
+    return (
+        <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+        </QueryClientProvider>
+    )
+}
+
+export type ScreenAtProps = { path: string; historyRef?: { current?: RouterHistory }; children: ReactNode }
+
+export function ScreenAt({ path, historyRef, children }: ScreenAtProps) {
+    const [{ queryClient, router }] = useState(() => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        const history = createMemoryHistory({ initialEntries: [path] })
+        if (historyRef) historyRef.current = history
+        const router = createRouter({
+            routeTree: createRootRoute({ component: () => <PanelFrame>{children}</PanelFrame> }),
+            history,
         })
         return { queryClient, router }
     })
