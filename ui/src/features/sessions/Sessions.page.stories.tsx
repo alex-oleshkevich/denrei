@@ -97,7 +97,7 @@ export const AskingTab = meta.story({
 export const ByProject = meta.story({
     play: async (context) => {
         await settled(context)
-        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
         await chooseFilter(context.userEvent, "Project", "MOB")
         await expect(context.args.onSearchChange).toHaveBeenCalledWith({ project: "MOB" })
         await waitFor(() =>
@@ -109,7 +109,7 @@ export const ByProject = meta.story({
 export const ByAgent = meta.story({
     play: async (context) => {
         await settled(context)
-        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
         await chooseFilter(context.userEvent, "Agent", "Codex")
         await expect(context.args.onSearchChange).toHaveBeenCalledWith({ agent: sessionAt(2).agent.user_id })
         await waitFor(() =>
@@ -124,7 +124,7 @@ export const ByAgent = meta.story({
 export const ByStartedBy = meta.story({
     play: async (context) => {
         await settled(context)
-        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
         await chooseFilter(context.userEvent, "Started by", sessionAt(1).started_by.name)
         await expect(context.args.onSearchChange).toHaveBeenCalledWith({ started_by: sessionAt(1).started_by.user_id })
         await waitFor(() => expect(listedTitles()).toHaveLength(3))
@@ -134,7 +134,7 @@ export const ByStartedBy = meta.story({
 export const Searching = meta.story({
     play: async (context) => {
         await settled(context)
-        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
         await context.userEvent.type(screen.getByRole("textbox", { name: "Search sessions" }), "safari")
         await waitFor(() => expect(listedTitles()).toEqual(["Login button does nothing on Safari"]))
         await expect(context.args.onSearchChange).not.toHaveBeenCalled()

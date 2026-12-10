@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router"
 import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { duration } from "@/lib/dates"
+import { agentPerson } from "./agent-person"
 import { RunnerOfflineMarker, SessionStatusIcon, SessionStatusLabel, STATUS_LABEL } from "./session-status"
 import type {
     ContextUsage,
@@ -194,7 +195,7 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
             <PropRow render={<div />} icon={<SessionStatusIcon status={status} />} className={staticRow}>
                 <span className="flex items-center gap-2">
                     <span className="truncate">{STATUS_LABEL[status]}</span>
-                    {!runner.is_online && <RunnerOfflineMarker runnerName={runner.name} />}
+                    {!runner.is_online && status !== "closed" && <RunnerOfflineMarker runnerName={runner.name} />}
                 </span>
             </PropRow>
             {issue && (
@@ -207,7 +208,7 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
             )}
             <PropRow
                 render={<div />}
-                icon={<Person person={{ name: agent.name, hue: "indigo", agent: true }} size={16} />}
+                icon={<Person person={agentPerson(agent.name)} size={16} />}
                 className={staticRow}
             >
                 {agent.name}
@@ -262,7 +263,11 @@ export const SessionAsideSummary = memo(function SessionAsideSummary({ session }
         <>
             <SessionStatusLabel status={status} />
             {context && (
-                <span className="tabular flex items-center gap-1.5 text-fg-secondary text-meta">
+                <span
+                    role="img"
+                    aria-label={`Context ${percentOf(context.used_tokens, context.window_tokens)}%`}
+                    className="tabular flex items-center gap-1.5 text-fg-secondary text-meta"
+                >
                     <ProgressRing
                         value={context.used_tokens}
                         max={context.window_tokens}

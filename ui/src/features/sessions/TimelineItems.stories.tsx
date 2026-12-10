@@ -106,7 +106,8 @@ export const Thinking = meta.story({
 export const OptionsChange = meta.story({
     args: { entry: entryOf("s1-e18") },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText(/opus-4.5 high → sonnet-4.5 medium · /)).toBeVisible()
+        await expect(canvas.getByText(/opus-4.5 high → sonnet-4.5 medium/)).toBeVisible()
+        await expect(canvas.getByText(/^· /)).toBeVisible()
     },
 })
 
@@ -161,7 +162,7 @@ export const ErrorAgentCrashed = meta.story({
         entry: { kind: "error", entry_id: "e-crashed", reason: "agent_crashed", resets_at: null, at: resetsAt },
     },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Claude Code stopped unexpectedly.")).toBeVisible()
+        await expect(canvas.getByText("Claude Code stopped unexpectedly. Send the prompt again.")).toBeVisible()
     },
 })
 

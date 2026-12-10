@@ -26,6 +26,9 @@ export const CostReported = meta.story({
         await expect(canvas.getByText("opus-4.5 · high")).toBeVisible()
         await expect(canvas.getByText("31%")).toBeVisible()
         await expect(canvas.getByText("$1.84")).toBeVisible()
+        await expect(canvas.getByRole("img", { name: "Context 31%" })).toBeVisible()
+        await expect(canvas.getByRole("img", { name: "Cost $1.84" })).toBeVisible()
+        await expect(canvas.getByRole("img", { name: "Claude Code · agent" })).toBeVisible()
     },
 })
 
@@ -51,6 +54,7 @@ export const CodexNoUsage = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("img", { name: "Idle" })).toBeVisible()
         await expect(canvas.getByText("15%")).toBeVisible()
+        await expect(canvas.getByRole("img", { name: "Codex · agent" })).toBeVisible()
         await expect(canvas.queryByText(/tokens$|^\$/)).toBeNull()
     },
 })

@@ -2,7 +2,8 @@ import { type KeyboardEvent, memo, type ReactNode, type Ref } from "react"
 import { Button } from "../ui/button"
 import { Kbd } from "../ui/kbd"
 
-const focusRing = "focus-visible:ring-2 focus-visible:ring-focus"
+const buttonClass =
+    "focus-visible:ring-2 focus-visible:ring-focus disabled:border-line-secondary disabled:bg-transparent disabled:text-fg-secondary disabled:opacity-100"
 
 export type AnswerChoice = { id: string; label: string }
 
@@ -47,7 +48,7 @@ export const AnswerCard = memo(function AnswerCard({
                         variant="outline"
                         disabled={disabled}
                         onClick={() => onChoose(choice.id)}
-                        className={focusRing}
+                        className={buttonClass}
                     >
                         <Kbd>{index + 1}</Kbd>
                         {choice.label}

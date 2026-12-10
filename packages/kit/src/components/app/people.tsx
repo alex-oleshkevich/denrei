@@ -4,7 +4,7 @@ import { cn } from "../../lib/utils"
 
 /** Anything shaped like a person or agent; `initials` default to the first letters of the name. */
 /** The hues `index.css` defines a `--hue-*-solid` colour for. */
-export type AvatarHue = "indigo"
+export type AvatarHue = "indigo" | "green" | "orange"
 export type PersonData = { name: string; hue: AvatarHue; initials?: string; agent?: boolean }
 export type AvatarSize = 16 | 18 | 20 | 24 | 28 | 32 | 40
 

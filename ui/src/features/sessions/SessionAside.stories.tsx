@@ -19,11 +19,14 @@ const meta = preview.meta({
     tags: ["autodocs"],
     args: { session: session1, workspace: "acme", now: Date.now() },
     decorators: [
-        (Story) => (
-            <div className="w-70 p-4">
+        (Story, { parameters }) =>
+            parameters.fullWidth ? (
                 <Story />
-            </div>
-        ),
+            ) : (
+                <div className="w-70 p-4">
+                    <Story />
+                </div>
+            ),
     ],
 })
 
@@ -165,9 +168,10 @@ export const StepsDone = meta.story({
 })
 
 export const Closed = meta.story({
-    args: { session: sessionNamed("session-7") },
+    args: { session: { ...sessionNamed("session-7"), runner: sessionNamed("session-3").runner } },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Closed")).toBeVisible()
+        await expect(canvas.queryByText(/offline/)).toBeNull()
         await expect(canvas.getByText("143k of 272k tokens", { selector: "p" })).toBeVisible()
     },
 })
@@ -204,7 +208,7 @@ export const Dark = meta.story({ ...Claude.input, globals: { theme: "dark" } })
 
 export const Mobile = meta.story({
     globals: MOBILE,
-    decorators: [],
+    parameters: { fullWidth: true },
     beforeEach: () => localStorage.removeItem("session-aside-story"),
     render: ({ session, workspace, now }) => (
         <div className="flex h-[640px] flex-col">
@@ -223,6 +227,7 @@ export const Mobile = meta.story({
         const band = canvas.getByRole("button", { name: /Details/ })
         await expect(band).toHaveTextContent("Running")
         await expect(band).toHaveTextContent("31%")
+        await expect(canvas.getByRole("img", { name: "Context 31%" })).toBeVisible()
         await userEvent.click(band)
         await expect(canvas.getByText("Context window")).toBeVisible()
     },

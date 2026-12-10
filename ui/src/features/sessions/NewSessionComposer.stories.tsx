@@ -63,6 +63,28 @@ export const Default = meta.story({
     },
 })
 
+export const TabOrder = meta.story({
+    play: async ({ canvas, canvasElement, userEvent }) => {
+        field(canvas).focus()
+        const visited: string[] = []
+        for (let step = 0; step < 7; step++) {
+            const focused = canvasElement.ownerDocument.activeElement as HTMLElement
+            visited.push(focused.getAttribute("aria-label") ?? focused.textContent ?? "")
+            await userEvent.tab()
+        }
+        await expect(visited).toEqual([
+            "Describe a task",
+            "No project",
+            "Claude Code",
+            "Default model",
+            "Default effort",
+            "laptop",
+            "Attach files",
+        ])
+        await expect(canvas.getByRole("button", { name: "Dictate" })).toHaveFocus()
+    },
+})
+
 export const WithProject = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "No project" }))

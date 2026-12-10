@@ -60,7 +60,7 @@ function DiffLines({ text, sign, className }: DiffLinesProps) {
         // biome-ignore lint/suspicious/noArrayIndexKey: lines of one diff never reorder
         <div key={index} className={cn("flex gap-2 px-2", className)}>
             <span className="select-none">{sign}</span>
-            <span className="min-w-0 whitespace-pre-wrap break-all">{line}</span>
+            <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{line}</span>
         </div>
     ))
 }
@@ -125,7 +125,7 @@ function TextView({ tool, text }: TextViewProps) {
                 <ul className={cn(SCROLLER_CLASS, "font-mono")}>
                     {text.split("\n").map((line, index) => (
                         // biome-ignore lint/suspicious/noArrayIndexKey: result lines never reorder
-                        <li key={index} className="break-all py-0.5">
+                        <li key={index} className="[overflow-wrap:anywhere] py-0.5">
                             {line}
                         </li>
                     ))}

@@ -96,7 +96,7 @@ export const SessionStatusLabel = memo(function SessionStatusLabel({ status, off
         <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary text-ui">
             <SessionStatusIcon status={status} />
             <span className="truncate">{STATUS_LABEL[status]}</span>
-            {offlineRunner && <RunnerOfflineMarker runnerName={offlineRunner} />}
+            {offlineRunner && status !== "closed" && <RunnerOfflineMarker runnerName={offlineRunner} />}
         </span>
     )
 })

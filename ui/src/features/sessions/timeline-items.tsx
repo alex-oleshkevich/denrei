@@ -24,7 +24,7 @@ import {
 import { formatBytes } from "@denrei/kit/lib/format"
 import { cn } from "@denrei/kit/lib/utils"
 import { CircleStop, CircleX, FileText, ImageIcon, LoaderCircle, ShieldCheck } from "lucide-react"
-import { type ComponentType, memo, useEffect, useState } from "react"
+import { type ComponentType, memo, type ReactNode, useEffect, useState } from "react"
 import { ago, duration } from "@/lib/dates"
 import { useFileTransfer } from "@/lib/uploads"
 import { type AttachmentRef, NO_ANSWER_AFTER_MS, type RunnerRef, type SessionEntry } from "./sessions-data"
@@ -121,7 +121,7 @@ function PromptRow({ entry, runner, workspace }: PromptRowProps) {
     )
 }
 
-type DividerProps = { children: string; className?: string }
+type DividerProps = { children: ReactNode; className?: string }
 
 function Divider({ children, className }: DividerProps) {
     return (
@@ -143,7 +143,7 @@ function errorText({ entry, agentName }: ErrorRowProps): string {
             ? `Usage limit reached. It resets at ${resetTime(entry.resets_at)}.`
             : "Usage limit reached."
     return entry.reason === "agent_crashed"
-        ? `${agentName} stopped unexpectedly.`
+        ? `${agentName} stopped unexpectedly. Send the prompt again.`
         : `${agentName} could not finish the prompt. Send the prompt again.`
 }
 
@@ -206,7 +206,11 @@ export const EntryView = memo(function EntryView({
         case "tool":
             return <ToolRow tool={entry.tool} open={open} onOpenChange={setOpen} />
         case "options":
-            return <Divider className="text-meta">{`${entry.before} → ${entry.after} · ${entry.by.name}`}</Divider>
+            return (
+                <Divider className="text-meta">
+                    {entry.before} → {entry.after} <span className="whitespace-nowrap">· {entry.by.name}</span>
+                </Divider>
+            )
         case "approval": {
             if (entry.answer) {
                 const { option_id, by } = entry.answer
