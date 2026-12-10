@@ -51,7 +51,7 @@ export function usePickerOpen(open: boolean | undefined, onOpenChange: ((open: b
 }
 
 const pickerSurface =
-    "w-[260px] gap-0 overflow-hidden rounded-lg bg-popover p-0 text-fg-secondary text-ui shadow-high ring-line-secondary"
+    "w-[260px] min-w-(--anchor-width) gap-0 overflow-hidden rounded-lg bg-popover p-0 text-fg-secondary text-ui shadow-high ring-line-secondary"
 
 export type PickerPopoverProps = {
     trigger: ReactElement
@@ -263,11 +263,15 @@ const PickerItem = memo(function PickerItem({ option, selected, onSelect }: Pick
             {option.icon && <span className="grid size-4 shrink-0 place-items-center">{option.icon}</span>}
             {option.description ? (
                 <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="line-clamp-2 text-fg-primary">{option.label}</span>
+                    <span title={option.label} className="line-clamp-2 text-fg-primary">
+                        {option.label}
+                    </span>
                     <span className="text-fg-tertiary text-meta">{option.description}</span>
                 </span>
             ) : (
-                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                <span title={option.label} className="min-w-0 flex-1 truncate">
+                    {option.label}
+                </span>
             )}
             <PickerTrail selected={selected} shortcut={option.shortcut} meta={option.meta} />
         </CommandItem>

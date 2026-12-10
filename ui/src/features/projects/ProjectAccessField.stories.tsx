@@ -73,6 +73,10 @@ export const PicksProjects = meta.story({
 
 export const LongNames = meta.story({
     args: { projects: longProjects, value: longProjects.map((project) => project.project_id) },
+    play: async ({ canvas }) => {
+        const names = longProjects.map((project) => project.name).join(", ")
+        await expect(canvas.getByText(names)).toHaveAttribute("title", names)
+    },
 })
 
 export const Loading = meta.story({

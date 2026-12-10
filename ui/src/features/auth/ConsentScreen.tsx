@@ -71,7 +71,7 @@ export function ConsentScreen({
     }
 
     return (
-        <AuthLayout title={`Connect ${clientName}`} description={`${clientName} wants to work in Denrei for you.`}>
+        <AuthLayout title={`Connect ${clientName}`} description="It wants to work in Denrei for you.">
             {notice && <p className="text-fg-secondary text-ui">{notice}</p>}
             <div className="flex flex-col gap-1.5 text-fg-secondary text-meta">
                 Workspace

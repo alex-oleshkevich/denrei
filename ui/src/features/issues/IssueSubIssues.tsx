@@ -4,7 +4,7 @@ import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pick
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Link } from "@tanstack/react-router"
-import { CornerDownRight, Paperclip, Plus } from "lucide-react"
+import { CornerDownRight, Plus } from "lucide-react"
 import { memo, useCallback, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { compactAgo } from "@/lib/dates"
@@ -26,7 +26,6 @@ export type IssueSubIssuesProps = {
     assignable: readonly PersonOption[]
     onChange: (issueId: string, change: IssueChange) => void
     onCreate: (title: string) => void
-    onAttach: () => void
 }
 
 type SubIssueRowProps = {
@@ -153,14 +152,6 @@ function SubIssueAdd({ onSubmit, onClose }: SubIssueAddProps) {
     )
 }
 
-function AttachButton({ onAttach }: Pick<IssueSubIssuesProps, "onAttach">) {
-    return (
-        <Button variant="ghost" size="icon-sm" aria-label="Add reference" onClick={onAttach}>
-            <Paperclip />
-        </Button>
-    )
-}
-
 export const IssueSubIssues = memo(function IssueSubIssues({
     workspace,
     projectKey,
@@ -170,7 +161,6 @@ export const IssueSubIssues = memo(function IssueSubIssues({
     assignable,
     onChange,
     onCreate,
-    onAttach,
 }: IssueSubIssuesProps) {
     const [isAdding, setAdding] = useState(false)
     const addButton = useRef<HTMLButtonElement>(null)
@@ -186,7 +176,6 @@ export const IssueSubIssues = memo(function IssueSubIssues({
                 <Button ref={addButton} variant="ghost" size="sm" onClick={() => setAdding(true)}>
                     <Plus /> Add sub-issues
                 </Button>
-                <AttachButton onAttach={onAttach} />
             </div>
         )
 
@@ -203,18 +192,15 @@ export const IssueSubIssues = memo(function IssueSubIssues({
                 forceOpen={isAdding}
                 progress={subIssues.length ? { value: closedCount, max: subIssues.length } : undefined}
                 actions={
-                    <>
-                        <AttachButton onAttach={onAttach} />
-                        <Button
-                            ref={addButton}
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Add sub-issues"
-                            onClick={() => setAdding(true)}
-                        >
-                            <Plus />
-                        </Button>
-                    </>
+                    <Button
+                        ref={addButton}
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Add sub-issues"
+                        onClick={() => setAdding(true)}
+                    >
+                        <Plus />
+                    </Button>
                 }
             >
                 <List aria-label="Sub-issues">

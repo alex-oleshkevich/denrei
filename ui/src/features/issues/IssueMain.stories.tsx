@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { expect, fn } from "storybook/test"
+import { expect, fn, waitFor } from "storybook/test"
 import { sampleIssue } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueMain } from "./IssueMain"
@@ -39,6 +39,40 @@ export const EnterSavesTitleAndFocusesDescription = meta.story({
         await expect(args.onChange).toHaveBeenCalledWith({ title: "A new title" })
         await expect(title).toHaveValue("A new title")
         await expect(description).toHaveFocus()
+    },
+})
+
+export const Mobile = meta.story({
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        await expect(article.getBoundingClientRect().width).toBeLessThanOrEqual(
+            (article.parentElement as HTMLElement).clientWidth,
+        )
+    },
+})
+
+const LONG_LINE = "x".repeat(160)
+const LONG_URL = `https://example.com/${"segment/".repeat(25)}`
+const LONG_BODY = `\`\`\`\n${LONG_LINE}\n\`\`\`\n\n${LONG_URL}`
+
+export const LongUnbrokenBodyMobile = meta.story({
+    args: { issue: { ...issue, description: LONG_BODY } },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        const container = article.parentElement as HTMLElement
+        await waitFor(() => expect(canvasElement.querySelector(".ProseMirror")).toBeInTheDocument())
+        await expect(article.getBoundingClientRect().width).toBeLessThanOrEqual(container.clientWidth)
+        await expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth)
+    },
+})
+
+export const EmptyBodyKeepsColumnWidth = meta.story({
+    args: { issue: { ...issue, description: "" } },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        await expect(article.getBoundingClientRect().width).toBeGreaterThanOrEqual(608)
     },
 })
 

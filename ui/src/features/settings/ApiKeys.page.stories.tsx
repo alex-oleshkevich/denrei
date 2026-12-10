@@ -48,8 +48,7 @@ export const EditProjects = meta.story({
         )
     },
     play: async ({ canvas, userEvent }) => {
-        await waitFor(() => expect(canvas.getByText(/Read and write · Payments/)).toBeVisible())
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for Laptop CLI" }))
+        await userEvent.click(await canvas.findByRole("button", { name: "Actions for Laptop CLI" }))
         await userEvent.click(await storybookScreen.findByRole("menuitem", { name: "Edit projects" }))
         await userEvent.click(await storybookScreen.findByRole("button", { name: "Projects: Chosen projects" }))
         await userEvent.click(await storybookScreen.findByRole("option", { name: /^All projects/ }))

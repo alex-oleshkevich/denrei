@@ -1,7 +1,7 @@
+import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { buttonVariants } from "@denrei/kit/components/ui/button"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
-import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { memo, type ReactNode, useMemo } from "react"
@@ -84,14 +84,16 @@ export const IssueHeader = memo(function IssueHeader({
     return (
         <ShellHeader
             crumbs={crumbs}
-            menu={onDelete && <RowMenu getActions={getActions} label="Issue actions" />}
+            menu={onDelete && <RowMenu getActions={getActions} label="Issue actions" className="size-8" />}
             actions={
                 <>
                     <NeighborLink workspace={workspace} issueKey={previousKey} label="Previous issue">
                         <ArrowUp />
+                        <CollapsibleLabel>Previous</CollapsibleLabel>
                     </NeighborLink>
                     <NeighborLink workspace={workspace} issueKey={nextKey} label="Next issue">
                         <ArrowDown />
+                        <CollapsibleLabel>Next</CollapsibleLabel>
                     </NeighborLink>
                 </>
             }
@@ -109,10 +111,7 @@ function NeighborLink({ workspace, issueKey, label, children }: NeighborLinkProp
             params={{ workspace, key: issueKey }}
             aria-label={label}
             title={label}
-            className={cn(
-                buttonVariants({ variant: "ghost", size: "icon-sm" }),
-                "text-fg-tertiary hover:text-fg-primary",
-            )}
+            className={buttonVariants({ variant: "ghost" })}
         >
             {children}
         </Link>

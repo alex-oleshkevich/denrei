@@ -85,8 +85,7 @@ export function EpicList({
         return (
             <EmptyState
                 icon={<ListFilter />}
-                title="No epics match"
-                description="Try a different search or clear the filters."
+                title="No epics match these filters."
                 action={
                     hasEpicFilters(search) && (
                         <Button

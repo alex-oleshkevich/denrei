@@ -44,7 +44,9 @@ export function ProjectAccessField({ projects, value, onChange, isLoading = fals
                 <ProjectPicker multiple projects={projects} value={value} onChange={onChange}>
                     <button type="button" className={cn(selectTriggerClass, "w-full")}>
                         <span className="sr-only">Chosen projects: </span>
-                        <span className="truncate">{chosenNames || "Choose projects"}</span>
+                        <span title={chosenNames} className="truncate">
+                            {chosenNames || "Choose projects"}
+                        </span>
                         <ChevronDown aria-hidden className="ml-auto size-3 shrink-0 text-fg-tertiary" />
                     </button>
                 </ProjectPicker>

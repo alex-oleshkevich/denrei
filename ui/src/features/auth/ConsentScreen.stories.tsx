@@ -67,6 +67,13 @@ export const InvalidRequest = meta.story({
     render: () => <ConsentInvalidScreen />,
 })
 
+export const LongClientName = meta.story({
+    args: { clientName: "A".repeat(80) },
+    play: async ({ canvas }) => {
+        await expect(canvas.getAllByText(/A{80}/)).toHaveLength(1)
+    },
+})
+
 export const WithNotice = meta.story({
     args: {
         notice: "Only allow this if you just ran denrei login yourself.",

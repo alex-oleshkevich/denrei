@@ -24,7 +24,7 @@ export type PageDocumentProps = {
     upload: UploadFile
     resolveFile: ResolveFile
     conflict?: PageConflict
-    onChange: (change: PageChange) => void
+    onChange: (change: PageChange) => unknown
     onReload: () => void
     onCopyMine: () => void
     subpages?: ReactNode
@@ -77,11 +77,15 @@ export const PageDocument = memo(function PageDocument({
         window.clearTimeout(saveTimer.current)
         const title = field.value.trim()
         if (!title) field.value = page.title
-        else if (title !== page.title) onChange({ title })
+        else if (title !== page.title) {
+            Promise.resolve(onChange({ title })).then((saved) => {
+                if (saved === false) field.value = page.title
+            })
+        }
     }
 
     return (
-        <article className="mx-auto flex min-h-full w-full max-w-3xl flex-col @2xl/main:px-10 px-4 pt-8 pb-12">
+        <article className="doc-column flex min-h-full flex-col pt-8 pb-12">
             {conflict && (
                 <div
                     role="alert"
@@ -144,8 +148,13 @@ export const PageDocument = memo(function PageDocument({
                         if (event.key !== "Enter" && event.key !== "Escape") return
                         event.preventDefault()
                         event.currentTarget.blur()
+                        if (event.key === "Enter")
+                            event.currentTarget
+                                .closest("article")
+                                ?.querySelector<HTMLElement>('[aria-label="Page body"]')
+                                ?.focus()
                     }}
-                    className="field-sizing-content mt-2 resize-none bg-transparent font-semibold text-fg-primary text-title outline-none placeholder:text-fg-quaternary"
+                    className="field-sizing-content mt-2 wrap-anywhere resize-none bg-transparent font-semibold text-fg-primary text-doc-title outline-none placeholder:text-fg-quaternary"
                 />
             </div>
             <div className="mt-3 flex flex-col">

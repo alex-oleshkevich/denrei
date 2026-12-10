@@ -10,7 +10,7 @@ const meta = preview.meta({
 
 export const NotFavorite = meta.story({
     play: async ({ canvas, args, userEvent }) => {
-        const button = canvas.getByRole("button", { name: "Add to favorites" })
+        const button = canvas.getByRole("button", { name: "Favorite" })
         await expect(button).toHaveAttribute("aria-pressed", "false")
         await userEvent.click(button)
         await expect(args.onToggle).toHaveBeenCalled()
@@ -20,9 +20,6 @@ export const NotFavorite = meta.story({
 export const Favorite = meta.story({
     args: { isFavorite: true },
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Remove from favorites" })).toHaveAttribute(
-            "aria-pressed",
-            "true",
-        )
+        await expect(canvas.getByRole("button", { name: "Favorite" })).toHaveAttribute("aria-pressed", "true")
     },
 })

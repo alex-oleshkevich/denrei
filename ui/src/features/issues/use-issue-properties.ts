@@ -41,4 +41,4 @@ export function useIssueProperties(inOverlay?: boolean) {
     return { open, openChange }
 }
 
-export type IssueChangeHandler = (change: IssueChange) => void
+export type IssueChangeHandler = (change: IssueChange) => unknown

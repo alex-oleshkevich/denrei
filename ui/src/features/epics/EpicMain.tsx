@@ -32,9 +32,9 @@ export const EpicMain = memo(function EpicMain({
     }
 
     return (
-        <article className="mx-auto flex w-full max-w-3xl flex-col @2xl/main:px-10 px-4 pt-8 pb-12">
+        <article className="doc-column flex flex-col pt-8 pb-12">
             <div className="flex items-start gap-2.5">
-                <span className="flex h-[1.25em] items-center text-title">
+                <span className="flex h-[1.25em] items-center text-doc-title">
                     <HueDot hue={epic.hue} className="size-[0.6em]" />
                 </span>
                 <textarea
@@ -48,8 +48,12 @@ export const EpicMain = memo(function EpicMain({
                         if (event.key !== "Enter" || event.nativeEvent.isComposing) return
                         event.preventDefault()
                         event.currentTarget.blur()
+                        event.currentTarget
+                            .closest("article")
+                            ?.querySelector<HTMLElement>('[aria-label="Description"]')
+                            ?.focus()
                     }}
-                    className="field-sizing-content min-w-0 flex-1 resize-none bg-transparent font-semibold text-fg-primary text-title outline-none"
+                    className="field-sizing-content wrap-anywhere min-w-0 flex-1 resize-none bg-transparent font-semibold text-fg-primary text-doc-title outline-none"
                 />
             </div>
             <div className="mt-3">

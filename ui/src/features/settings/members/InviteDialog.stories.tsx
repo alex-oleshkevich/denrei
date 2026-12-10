@@ -146,7 +146,8 @@ const longAddresses = Array.from(
 export const LongContent = meta.story({
     args: { open: true },
     play: async ({ userEvent }) => {
-        await userEvent.type(await screen.findByLabelText("Email addresses"), longAddresses)
+        await userEvent.click(await screen.findByLabelText("Email addresses"))
+        await userEvent.paste(longAddresses)
         await expect(screen.getByRole("button", { name: "Send invites" })).toBeEnabled()
     },
 })

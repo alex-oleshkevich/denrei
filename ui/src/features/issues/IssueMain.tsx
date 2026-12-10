@@ -52,13 +52,18 @@ export const IssueMain = memo(function IssueMain({
         const title = field.value.trim()
         if (!title) field.value = sentTitle.current
         else if (title !== sentTitle.current) {
+            const previous = sentTitle.current
             sentTitle.current = title
-            onChange({ title })
+            Promise.resolve(onChange({ title })).then((saved) => {
+                if (saved !== false) return
+                sentTitle.current = previous
+                field.value = previous
+            })
         }
     }
 
     return (
-        <article className="mx-auto flex w-full max-w-3xl flex-col @2xl/main:px-10 px-4 pt-8 pb-12">
+        <article className="doc-column flex flex-col pt-8 pb-12">
             <h2 className="sr-only">{issue.title}</h2>
             <textarea
                 key={`${issue.issue_id}:title`}
@@ -77,7 +82,7 @@ export const IssueMain = memo(function IssueMain({
                         ?.querySelector<HTMLElement>('[aria-label="Description"]')
                         ?.focus()
                 }}
-                className="field-sizing-content resize-none bg-transparent font-semibold text-fg-primary text-title outline-none"
+                className="field-sizing-content wrap-anywhere resize-none bg-transparent font-semibold text-fg-primary text-doc-title outline-none"
             />
             <div className="mt-3">
                 <DocumentEditor

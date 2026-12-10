@@ -28,5 +28,5 @@ export const PageMenu = memo(function PageMenu({
         { type: "separator", id: "separator" },
         { id: "trash", label: "Move to trash", destructive: true, onSelect: onTrash },
     ]
-    return <RowMenu getActions={getActions} label="Page actions" />
+    return <RowMenu getActions={getActions} label="Page actions" className="size-8" />
 })

@@ -1,7 +1,8 @@
 import { useRender } from "@base-ui/react/use-render"
 import { ChevronLeft } from "lucide-react"
-import { memo, type ReactElement, type ReactNode } from "react"
+import { cloneElement, Fragment, memo, type ReactElement, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
 
 const hover = "transition-colors duration-150 hover:duration-0"
 
@@ -25,7 +26,11 @@ export type BreadcrumbItem = {
     label: ReactNode
     icon?: ReactNode
     render?: ReactElement
+    menu?: { label: string; render: ReactElement }
 }
+
+const MAX_INLINE_CRUMBS = 4
+const ROOT_CRUMBS = 2
 
 export type BreadcrumbProps = { items: readonly BreadcrumbItem[]; className?: string }
 
@@ -38,7 +43,9 @@ function Crumb({ item, current, back }: { item: BreadcrumbItem; current: boolean
                     {item.icon}
                 </span>
             )}
-            <span className="truncate">{item.label}</span>
+            <span data-crumb-label className="truncate">
+                {item.label}
+            </span>
         </>
     )
     const link = useRender({
@@ -64,35 +71,99 @@ function Crumb({ item, current, back }: { item: BreadcrumbItem; current: boolean
     )
 }
 
+function CrumbOverflow({ items, className }: { items: readonly BreadcrumbItem[]; className: string }) {
+    const entries = items.flatMap((item) => {
+        const menu =
+            item.menu ??
+            (typeof item.label === "string" && item.render ? { label: item.label, render: item.render } : undefined)
+        return menu ? [{ key: item.id ?? menu.label, ...menu }] : []
+    })
+    return (
+        <li className={cn("flex shrink-0 items-center gap-1.5", className)}>
+            <DropdownMenu>
+                <DropdownMenuTrigger
+                    aria-label="Show hidden breadcrumbs"
+                    className={cn("rounded-md px-1 text-fg-tertiary hover:text-fg-secondary", hover)}
+                >
+                    …
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-auto min-w-40 max-w-80">
+                    {entries.map(({ key, label, render }) => (
+                        <DropdownMenuItem key={key} render={render} className="min-w-0">
+                            <span title={label} className="min-w-0 truncate">
+                                {label}
+                            </span>
+                        </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <span aria-hidden className="@max-sm/panel:hidden shrink-0 text-fg-quaternary">
+                ›
+            </span>
+        </li>
+    )
+}
+
 export const Breadcrumb = memo(function Breadcrumb({ items, className }: BreadcrumbProps) {
     return (
         <nav aria-label="Breadcrumb" className={cn("min-w-0 @max-sm/panel:flex-1", className)}>
-            <ol className="flex @max-sm/panel:h-9 min-w-0 @max-sm/panel:flex-wrap items-center gap-1.5 @max-sm/panel:gap-y-10 @max-sm/panel:overflow-hidden">
+            <ol className="flex min-w-0 flex-nowrap items-center gap-1.5 @max-sm/panel:overflow-hidden">
                 {items.map((item, i) => {
                     const current = i === items.length - 1
                     const back = items.length > 1 && i === items.length - 2
+                    const collapsed = items.length > MAX_INLINE_CRUMBS && i >= ROOT_CRUMBS && i < items.length - 2
+                    if (collapsed) return null
+                    const backLink = back && items.length > 2 ? (item.menu?.render ?? item.render) : undefined
+                    const backLabel = item.menu?.label ?? item.label
                     return (
-                        <li
-                            key={item.id ?? (typeof item.label === "string" ? item.label : i)}
-                            className={cn(
-                                "flex items-center gap-1.5",
-                                current ? "min-w-0 shrink" : cn("shrink-[100000]", item.icon ? "min-w-8.5" : "min-w-3"),
-                                current && items.length > 1 && "@max-sm/panel:grow @max-sm/panel:basis-12",
-                                !current && !back && "@max-sm/panel:hidden",
-                                back &&
-                                    "@max-sm/panel:min-w-0 @max-sm/panel:max-w-[25%] @max-sm/panel:shrink-0 @max-sm/panel:[&_[data-crumb-icon]]:hidden",
+                        <Fragment key={item.id ?? (typeof item.label === "string" ? item.label : i)}>
+                            {back && items.length > MAX_INLINE_CRUMBS && (
+                                <CrumbOverflow items={items.slice(ROOT_CRUMBS, -2)} className="@max-sm/panel:hidden" />
                             )}
-                        >
-                            <Crumb item={item} current={current} back={back} />
-                            {!current && (
-                                <span
-                                    aria-hidden
-                                    className={cn("shrink-0 text-fg-quaternary", back && "@max-sm/panel:hidden")}
-                                >
-                                    ›
-                                </span>
+                            {back && items.length > 2 && (
+                                <CrumbOverflow items={items.slice(0, -1)} className="@sm/panel:hidden" />
                             )}
-                        </li>
+                            <li
+                                className={cn(
+                                    "flex items-center gap-1.5",
+                                    !current && i < ROOT_CRUMBS ? "max-w-40 shrink-0" : "min-w-0 shrink",
+                                    current &&
+                                        items.length > 1 &&
+                                        "@max-sm/panel:min-w-0 @max-sm/panel:grow @max-sm/panel:basis-0 @max-sm/panel:overflow-hidden",
+                                    !current && !back && "@max-sm/panel:hidden",
+                                    back && "@max-sm/panel:shrink @max-sm/panel:[&_[data-crumb-icon]]:hidden",
+                                    back && items.length === 2 && "@max-sm/panel:min-w-16 @max-sm/panel:max-w-32",
+                                )}
+                            >
+                                {backLink && (
+                                    <>
+                                        {cloneElement(
+                                            backLink,
+                                            {
+                                                "aria-label": `Back to ${backLabel}`,
+                                                className: cn(
+                                                    "@sm/panel:hidden flex items-center rounded-md text-fg-tertiary hover:text-fg-secondary",
+                                                    hover,
+                                                ),
+                                            } as object,
+                                            <ChevronLeft aria-hidden className="size-4" />,
+                                        )}
+                                        <div className="@max-sm/panel:hidden flex min-w-0">
+                                            <Crumb item={item} current={current} back={back} />
+                                        </div>
+                                    </>
+                                )}
+                                {!backLink && <Crumb item={item} current={current} back={back} />}
+                                {!current && (
+                                    <span
+                                        aria-hidden
+                                        className={cn("shrink-0 text-fg-quaternary", back && "@max-sm/panel:hidden")}
+                                    >
+                                        ›
+                                    </span>
+                                )}
+                            </li>
+                        </Fragment>
                     )
                 })}
             </ol>

@@ -102,7 +102,7 @@ const leavesToHome = async (context: Parameters<typeof settled>[0] & { canvas: R
     deletion.isDeleted = true
     await queryClient.invalidateQueries({ queryKey: ["workspaces", "acme"] })
     await waitFor(() => expect(history.current?.location.pathname).toBe("/acme"))
-    await expect(await context.canvas.findByText("Nothing here yet")).toBeVisible()
+    await expect(await context.canvas.findByText("Home has no content yet")).toBeVisible()
 }
 
 export const DeletedProjectIssuesLeaveToHome = meta.story({

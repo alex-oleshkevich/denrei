@@ -4,7 +4,7 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useNavigate } from "@tanstack/react-router"
 import { SearchX } from "lucide-react"
-import { useCallback } from "react"
+import { useCallback, useState } from "react"
 import type { ProjectData } from "@/features/projects"
 import type { EpicData } from "./epics-data"
 import { IssuePeekBody } from "./IssuePeekBody"
@@ -28,7 +28,9 @@ export function IssuePeek({ workspace, project, issueId, epics, onClose }: Issue
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
-    const issue = issues.find((candidate) => candidate.issue_id === issueId)
+    const [shownIssueId, setShownIssueId] = useState(issueId)
+    if (issueId && issueId !== shownIssueId) setShownIssueId(issueId)
+    const issue = issues.find((candidate) => candidate.issue_id === shownIssueId)
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return

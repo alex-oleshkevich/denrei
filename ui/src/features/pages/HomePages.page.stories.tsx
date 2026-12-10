@@ -90,7 +90,7 @@ export const NoMatchClearsFilters = meta.story({
     play: async (context) => {
         await settled(context)
         await context.userEvent.type(await context.canvas.findByRole("textbox", { name: "Search pages" }), "zzz")
-        await expect(await context.canvas.findByText("No pages match")).toBeVisible()
+        await expect(await context.canvas.findByText("No pages match these filters.")).toBeVisible()
         await context.userEvent.click(context.canvas.getByRole("button", { name: "Clear filters" }))
         await expect(await context.canvas.findByRole("link", { name: /Release checklist/ })).toBeVisible()
     },

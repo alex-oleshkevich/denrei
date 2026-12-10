@@ -128,12 +128,16 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return
-            updateIssue(issueId, change).then(
-                () => setError(undefined),
+            return updateIssue(issueId, change).then(
+                () => {
+                    setError(undefined)
+                    return true
+                },
                 (failure) => {
                     const message = failure instanceof Error ? failure.message : "Could not save the change"
                     if (change.label_ids) toast.add({ title: message, type: "error" })
                     else setError(message)
+                    return false
                 },
             )
         },
@@ -175,10 +179,9 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                 assignable={assignable}
                 onChange={changeSubIssue}
                 onCreate={createSubIssue}
-                onAttach={openPicker}
             />
         ),
-        [workspace, project.key, subIssues, statuses, people, assignable, changeSubIssue, createSubIssue, openPicker],
+        [workspace, project.key, subIssues, statuses, people, assignable, changeSubIssue, createSubIssue],
     )
 
     const feedSection = useMemo(

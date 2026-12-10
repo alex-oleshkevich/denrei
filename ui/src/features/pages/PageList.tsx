@@ -305,12 +305,7 @@ export function PageList({
                     />
                 )
             ) : shown.length === 0 ? (
-                <EmptyState
-                    icon={<ListFilter />}
-                    title="No pages match"
-                    description="Try another word or clear the filters."
-                    action={clearAction}
-                />
+                <EmptyState icon={<ListFilter />} title="No pages match these filters." action={clearAction} />
             ) : (
                 <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto pb-4">
                     {tree(

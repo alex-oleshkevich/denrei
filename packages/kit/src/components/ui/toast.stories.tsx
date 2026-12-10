@@ -59,3 +59,11 @@ export const WithAction = meta.story({
         await expect(onUndo).toHaveBeenCalledOnce()
     },
 })
+
+export const LongTitleWithAction = meta.story({
+    args: { title: "p".repeat(255), description: undefined, actionProps: { children: "Undo", onClick: onUndo } },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Show toast" }))
+        await expect(await screen.findByRole("button", { name: "Undo" })).toBeVisible()
+    },
+})

@@ -105,7 +105,7 @@ export const DoneTab = meta.story({
 export const NoMatchClearsFilters = meta.story({
     args: { search: { state: "planned", lead: "u1", orderBy: "name" } },
     play: async ({ args, canvas, userEvent }) => {
-        await expect(await canvas.findByText("No epics match")).toBeVisible()
+        await expect(await canvas.findByText("No epics match these filters.")).toBeVisible()
         await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }))
         await expect(args.onSearchChange).toHaveBeenCalledWith({ orderBy: "name", state: undefined, lead: undefined })
     },

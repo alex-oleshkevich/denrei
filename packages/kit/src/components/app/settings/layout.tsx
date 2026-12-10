@@ -11,8 +11,8 @@ export function SettingsTitle({ title, description }: SettingsTitleProps) {
     return (
         <header className="mb-6 flex items-end gap-4 px-4">
             <div className="flex min-w-0 flex-col gap-1">
-                <h1 className="font-medium text-fg-primary text-title">{title}</h1>
-                {description && <p className="text-fg-tertiary text-ui">{description}</p>}
+                <h1 className="wrap-anywhere font-medium text-fg-primary text-title">{title}</h1>
+                {description && <p className="wrap-anywhere text-fg-tertiary text-ui">{description}</p>}
             </div>
         </header>
     )
@@ -32,8 +32,8 @@ export function SettingsGroup({ title, description, actions, children }: Setting
             {(title || description || actions) && (
                 <div className="mb-2 flex items-end gap-3 px-4">
                     <div className="flex min-w-0 flex-col gap-0.5">
-                        {title && <h2 className="font-medium text-fg-primary text-heading">{title}</h2>}
-                        {description && <p className="text-fg-tertiary text-ui">{description}</p>}
+                        {title && <h2 className="wrap-anywhere font-medium text-fg-primary text-heading">{title}</h2>}
+                        {description && <p className="wrap-anywhere text-fg-tertiary text-ui">{description}</p>}
                     </div>
                     {actions && <div className="ml-auto flex shrink-0 items-center gap-1.5">{actions}</div>}
                 </div>
@@ -88,8 +88,8 @@ export function SettingsRow({
                 </span>
             )}
             <span className="flex min-w-0 flex-1 flex-col text-left">
-                <span className="font-medium text-fg-primary text-ui">{title}</span>
-                {description && <span className="text-fg-tertiary text-ui">{description}</span>}
+                <span className="wrap-anywhere font-medium text-fg-primary text-ui">{title}</span>
+                {description && <span className="wrap-anywhere text-fg-tertiary text-ui">{description}</span>}
             </span>
             {control && (
                 <span

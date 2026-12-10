@@ -231,6 +231,9 @@ export function ConnectionsSection({
                 <SettingsBox>
                     {shown.map((connection) => {
                         const name = connection.client_name ?? connection.name ?? "Connected app"
+                        const scope = connection.scope === "write" ? "Read and write" : "Read"
+                        const projectNames = projectsText(connection.project_ids, projects)
+                        const expiry = expiryText(connection.expires_at)
 
                         return (
                             <SettingsRow
@@ -238,7 +241,15 @@ export function ConnectionsSection({
                                 key={connection.connection_id}
                                 icon={connection.client_name ? <Plug /> : <KeyRound />}
                                 title={<span className="block truncate">{name}</span>}
-                                description={`${connection.scope === "write" ? "Read and write" : "Read"} · ${projectsText(connection.project_ids, projects)} · ${expiryText(connection.expires_at)}`}
+                                description={
+                                    <span className="flex gap-1">
+                                        <span className="shrink-0">{scope} ·</span>
+                                        <span title={projectNames} className="truncate">
+                                            {projectNames}
+                                        </span>
+                                        <span className="shrink-0">· {expiry}</span>
+                                    </span>
+                                }
                                 control={
                                     <RowMenu
                                         label={`Actions for ${name}`}

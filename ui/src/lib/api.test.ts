@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { ApiError, api, readCookie } from "./api"
+import { ApiError, api, NETWORK_ERROR_MESSAGE, readCookie } from "./api"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -52,4 +52,13 @@ test("the keepalive option reaches fetch", async () => {
     await api("POST", "/api/discard", undefined, undefined, { keepalive: true })
 
     expect(fetchMock.mock.calls[0]?.[1].keepalive).toBe(true)
+})
+
+test("a network failure becomes a plain message", async () => {
+    vi.stubGlobal("document", { cookie: "" })
+    vi.stubGlobal("fetch", async () => {
+        throw new TypeError("Failed to fetch")
+    })
+
+    await expect(api("GET", "/api/me")).rejects.toThrow(NETWORK_ERROR_MESSAGE)
 })

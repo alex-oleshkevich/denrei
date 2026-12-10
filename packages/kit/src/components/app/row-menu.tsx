@@ -1,5 +1,6 @@
 import { Check, MoreHorizontal } from "lucide-react"
 import { memo, type ReactElement, type ReactNode, useRef, useState } from "react"
+import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import {
     DropdownMenu,
@@ -78,10 +79,11 @@ export type RowMenuProps = {
     getActions: () => readonly RowMenuAction[]
     /** Accessible name of the "···" button. */
     label?: string
+    className?: string
 }
 
 /** "···" menu at the end of a row. */
-export const RowMenu = memo(function RowMenu({ getActions, label = "More actions" }: RowMenuProps) {
+export const RowMenu = memo(function RowMenu({ getActions, label = "More actions", className }: RowMenuProps) {
     const [open, setOpen] = useState(false)
     const actionMovedFocus = useRef(false)
 
@@ -104,7 +106,10 @@ export const RowMenu = memo(function RowMenu({ getActions, label = "More actions
                         size="icon-sm"
                         aria-label={label}
                         title={label}
-                        className="size-control text-fg-tertiary hover:bg-band hover:text-fg-primary aria-expanded:bg-band aria-expanded:text-fg-primary"
+                        className={cn(
+                            "size-control text-fg-tertiary hover:bg-band hover:text-fg-primary aria-expanded:bg-band aria-expanded:text-fg-primary",
+                            className,
+                        )}
                     />
                 }
             >

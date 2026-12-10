@@ -58,7 +58,7 @@ const body = (canvas: ReturnType<typeof within>) => canvas.findByRole("textbox",
 
 const clickBelow = async (editor: HTMLElement, click: (element: Element) => Promise<void>) => {
     const { left, bottom } = editor.getBoundingClientRect()
-    const target = document.elementFromPoint(left + 20, bottom + 40)
+    const target = document.elementFromPoint(left + 20, bottom + 16)
     if (target) await click(target)
 }
 
@@ -105,6 +105,7 @@ export const EnterSavesTitle = meta.story({
         await userEvent.clear(title)
         await userEvent.type(title, "Launch plan{Enter}")
         await expect(args.onChange).toHaveBeenCalledWith({ title: "Launch plan" })
+        await expect(await body(canvas)).toHaveFocus()
     },
 })
 
@@ -168,6 +169,30 @@ export const EmptyBodyShowsHint = meta.story({
                 "Write something. Type / for blocks, [[ or # for objects, @ for people.",
             ),
         )
+    },
+})
+
+const LONG_LINE = "x".repeat(160)
+const LONG_URL = `https://example.com/${"segment/".repeat(25)}`
+const LONG_BODY = `\`\`\`\n${LONG_LINE}\n\`\`\`\n\n${LONG_URL}`
+
+export const LongUnbrokenBodyMobile = meta.story({
+    args: { page: samplePageDetail({ body: LONG_BODY }) },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        const container = article.parentElement as HTMLElement
+        await waitFor(() => expect(canvasElement.querySelector(".ProseMirror")).toBeInTheDocument())
+        await expect(article.getBoundingClientRect().width).toBeLessThanOrEqual(container.clientWidth)
+        await expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth)
+    },
+})
+
+export const EmptyBodyKeepsColumnWidth = meta.story({
+    args: { page: samplePageDetail({ body: "" }) },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        await expect(article.getBoundingClientRect().width).toBeGreaterThanOrEqual(608)
     },
 })
 
@@ -311,4 +336,12 @@ export const TrashedPageIgnoresClickBelow = meta.story({
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
-export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
+export const Mobile = meta.story({
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        await expect(article.getBoundingClientRect().width).toBeLessThanOrEqual(
+            (article.parentElement as HTMLElement).clientWidth,
+        )
+    },
+})

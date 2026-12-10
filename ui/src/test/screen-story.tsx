@@ -114,7 +114,7 @@ export async function settled({ canvasElement }: { canvasElement: HTMLElement })
 export async function expectCurrentCrumbVisible({ canvasElement }: { canvasElement: HTMLElement }): Promise<void> {
     const nav = canvasElement.ownerDocument.querySelector("nav[aria-label=Breadcrumb]") as HTMLElement
     await waitFor(() => {
-        const current = nav.querySelector("[aria-current=page]") as HTMLElement
+        const current = nav.querySelector("li:last-child [aria-current=page]") as HTMLElement
         const { top, width } = current.getBoundingClientRect()
         expect(width).toBeGreaterThan(CURRENT_CRUMB_MIN_WIDTH_PX)
         expect(top).toBeLessThan(nav.getBoundingClientRect().bottom)

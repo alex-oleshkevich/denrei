@@ -255,7 +255,7 @@ export const StarMarksFavorite = meta.story({
     },
     play: async (context) => {
         await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add to favorites" }))
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Favorite" }))
         await waitFor(() => expect(onFavorite).toHaveBeenCalledTimes(1))
     },
 })
@@ -418,7 +418,7 @@ export const RenamedSubpageNeverShowsUntitled = meta.story({
             expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("SSO rollout"),
         )
         const subpages = within(context.canvas.getByRole("navigation", { name: "Subpages" }))
-        await expect(subpages.getByRole("link", { name: /Plan/ })).toBeVisible()
+        await expect(await subpages.findByRole("link", { name: /Plan/ })).toBeVisible()
         await expect(subpages.queryByText("Untitled")).toBeNull()
     },
 })
@@ -525,7 +525,13 @@ export const DepthFourCrumbs = meta.story({
         await settled(context)
         await loaded(context)
         const trail = within(await context.canvas.findByRole("navigation", { name: "Breadcrumb" }))
-        await expect(await trail.findByRole("link", { name: "Pages" })).toBeVisible()
+        await expect(await trail.findByRole("link", { name: "Mobile app" })).toBeVisible()
+        await context.userEvent.click(
+            trail.getAllByRole("button", { name: "Show hidden breadcrumbs" })[0] as HTMLElement,
+        )
+        await expect(await within(document.body).findByRole("menuitem", { name: "Operations" })).toBeVisible()
+        await context.userEvent.keyboard("{Escape}")
+        await expect(trail.getByRole("link", { name: "Pages" })).toBeVisible()
         await expect(trail.getByRole("button", { name: "Store review: open or pick a subpage" })).toBeVisible()
         await expect(trail.getByRole("button", { name: "Rollback steps: pages nearby" })).toBeVisible()
     },
@@ -616,4 +622,37 @@ export const ThreeSubpagesDark = meta.story({
     render: pageAt(`sso-rollout-${threeSubpages.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(threeSubpages)),
     globals: { theme: "dark" },
+})
+
+export const RenameRollsBackWhenOffline = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            getPage(),
+            http.patch("/api/workspaces/acme/pages/:pageId", () => HttpResponse.error()),
+        ),
+    play: async (context) => {
+        await settled(context)
+        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
+        await context.userEvent.clear(title)
+        await context.userEvent.type(title, "Renamed while offline")
+        await context.userEvent.tab()
+        await waitFor(() => expect(title).toHaveValue(page.title), { timeout: ERROR_WAIT_MS })
+    },
+})
+
+export const LongUnbrokenTitleMobile = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    globals: { viewport: MOBILE },
+    play: async (context) => {
+        await settled(context)
+        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
+        await context.userEvent.clear(title)
+        await context.userEvent.click(title)
+        await context.userEvent.paste("L".repeat(255))
+        await expect(title.getBoundingClientRect().width).toBeLessThanOrEqual(
+            (title.closest("article") as HTMLElement).clientWidth,
+        )
+    },
 })

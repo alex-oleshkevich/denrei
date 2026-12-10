@@ -77,7 +77,7 @@ export const Empty = meta.story({
 export const NoMatch = meta.story({
     args: { query: "zzz" },
     play: async ({ canvas, userEvent, args }) => {
-        await waitFor(() => expect(canvas.getByText("No pages match")).toBeVisible())
+        await waitFor(() => expect(canvas.getByText("No pages match these filters.")).toBeVisible())
         await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }))
         await expect(args.onClearFilters).toHaveBeenCalledTimes(1)
     },
@@ -384,7 +384,7 @@ export const DragInProgress = meta.story({
         const handle = await canvas.findByRole("button", { name: "Drag to reorder Release checklist" })
         const target = canvas.getByRole("link", { name: "Mobile handbook" })
         await drag(userEvent, handle, target, "inside", true)
-        await expect(handle).toHaveAttribute("aria-pressed", "true")
+        await waitFor(() => expect(handle).toHaveAttribute("aria-pressed", "true"))
         await waitFor(() => expect(target.closest("[data-list-row]")).toHaveAttribute("data-drop-zone", "inside"))
     },
 })

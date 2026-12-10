@@ -59,3 +59,7 @@ export const Saving = meta.story({
 export const LongName = meta.story({
     args: { project: { ...project, name: "An extremely long project name that goes past the width of the card" } },
 })
+
+export const LongUnbrokenName = meta.story({
+    args: { project: { ...project, name: "p".repeat(64) } },
+})

@@ -445,7 +445,7 @@ export const NoMatchClearsFilters = meta.story({
     render: issuesAt("acme", { tab: "active", assignee: "nobody" }),
     play: async (context) => {
         await settled(context)
-        await expect(await context.canvas.findByText("No issues match", {}, WAIT)).toBeVisible()
+        await expect(await context.canvas.findByText("No issues match these filters.", {}, WAIT)).toBeVisible()
         await context.userEvent.click(context.canvas.getByRole("button", { name: "Clear filters" }))
         const list = await context.canvas.findByRole("group", { name: "Issues" }, WAIT)
         await expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress", "Done"])

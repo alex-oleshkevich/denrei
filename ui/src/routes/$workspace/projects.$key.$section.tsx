@@ -67,8 +67,7 @@ function ProjectSectionRoute() {
                         hasIssueFilters(search) ? (
                             <EmptyState
                                 icon={<ListFilter />}
-                                title="No issues match"
-                                description="Try a different filter."
+                                title="No issues match these filters."
                                 action={
                                     <Button variant="outline" onClick={() => onSearchChange(clearIssueFilters(search))}>
                                         Clear filters

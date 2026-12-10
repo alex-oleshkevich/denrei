@@ -62,6 +62,13 @@ const sampleConnections: ConnectionData[] = [
     },
 ]
 
+const longProjects = ["one", "two", "three"].map((word, index) => ({
+    key: `LP${index}`,
+    hue: "teal" as const,
+    project_id: `01900000-0000-7000-8000-00000000c0${index}`,
+    name: `Project ${word} with an extremely long title that must truncate`,
+}))
+
 const onCreate = fn(async () => "dr_key_sample_secret")
 const onRevoke = fn()
 const onEditProjects = fn(async () => undefined)
@@ -85,13 +92,55 @@ export const Default = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Laptop CLI")).toBeVisible()
         await expect(canvas.getByText(/Expires in 29 days/)).toBeVisible()
-        await expect(canvas.getByText(/Read and write · Payments · Expires/)).toBeVisible()
-        await expect(canvas.getByText(/Read · No projects · Expired/)).toBeVisible()
+        await expect(canvas.getByText("Payments")).toBeVisible()
+        await expect(canvas.getByText("No projects")).toBeVisible()
         await expect(canvas.getAllByText(/All projects/)[0]).toBeVisible()
         await expect(canvas.getAllByText(/Never expires/)[0]).toBeVisible()
         await expect(canvas.getByText(/Expired/)).toBeVisible()
         await expect(canvas.getByText("LT client")).toBeVisible()
         await expect(canvas.getByText(longClientName)).toBeVisible()
+    },
+})
+
+export const ManyLongProjects = meta.story({
+    args: {
+        connections: [
+            {
+                connection_id: "c-long",
+                project_ids: longProjects.map((project) => project.project_id),
+                name: "Laptop CLI",
+                client_name: null,
+                scope: "write",
+                expires_at: null,
+                created_at: "2026-12-01T09:00:00Z",
+            },
+        ],
+        projects: longProjects,
+    },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText(/Project one/)).toHaveAttribute("title")
+    },
+})
+
+export const LongProjectsKeepExpiry = meta.story({
+    args: {
+        connections: [
+            {
+                connection_id: "c-expired",
+                project_ids: longProjects.map((project) => project.project_id),
+                name: "Laptop CLI",
+                client_name: null,
+                scope: "write",
+                expires_at: inDays(-2),
+                created_at: "2026-12-01T09:00:00Z",
+            },
+        ],
+        projects: longProjects,
+    },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas }) => {
+        const expiry = canvas.getByText(/Expired/)
+        await expect(expiry.scrollWidth).toBeLessThanOrEqual(expiry.clientWidth)
     },
 })
 

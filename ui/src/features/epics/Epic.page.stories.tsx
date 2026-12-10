@@ -119,7 +119,7 @@ export const NoIssues = meta.story({
     play: async (context) => {
         await settled(context)
         await expect(await context.canvas.findByText("No issues in this epic", undefined, WAIT)).toBeVisible()
-        await expect(context.canvas.getByText("Set the epic on an issue to add it here.")).toBeVisible()
+        await expect(context.canvas.getByText("Use Add issues to put issues in this epic.")).toBeVisible()
     },
 })
 

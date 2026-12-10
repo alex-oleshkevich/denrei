@@ -1,5 +1,6 @@
 import { Sheet, SheetContent } from "@denrei/kit/components/ui/sheet"
 import { delay, HttpResponse, http } from "msw"
+import { useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import type { ProjectData } from "@/features/projects"
 import {
@@ -45,6 +46,26 @@ export const ClosesOnEscape = meta.story({
         await screen.findByText(issue.title)
         await userEvent.keyboard("{Escape}")
         await expect(args.onClose).toHaveBeenCalled()
+    },
+})
+
+export const KeepsItsContentWhileClosing = meta.story({
+    render: (args) => {
+        const [issueId, setIssueId] = useState<string | undefined>(args.issueId)
+        return (
+            <>
+                <button type="button" onClick={() => setIssueId(undefined)}>
+                    Close the peek
+                </button>
+                <IssuePeek {...args} issueId={issueId} />
+            </>
+        )
+    },
+    play: async () => {
+        await screen.findByText(issue.title)
+        screen.getByText("Close the peek").click()
+        await expect(screen.queryByText("Issue not found")).toBeNull()
+        await expect(screen.getByText(issue.title)).toBeInTheDocument()
     },
 })
 

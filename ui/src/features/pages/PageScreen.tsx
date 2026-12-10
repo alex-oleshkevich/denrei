@@ -1,6 +1,6 @@
 import type { ReferenceSource, RenderReference } from "@denrei/editor"
 import type { BreadcrumbItem } from "@denrei/kit/components/app/chrome"
-import { SplitView } from "@denrei/kit/components/app/responsive"
+import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
@@ -192,11 +192,15 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
         (change: PageChange) => {
             hasSentChange.current = true
             if (change.body !== undefined) unsavedBody.current = change.body
-            actions.updatePage(page_id, change).catch((failure) => {
-                const conflicting = pageConflict(failure)
-                if (conflicting) setConflict(conflicting)
-                else reportFailure("Could not save the page")(failure)
-            })
+            return actions
+                .updatePage(page_id, change)
+                .then(() => true)
+                .catch((failure) => {
+                    const conflicting = pageConflict(failure)
+                    if (conflicting) setConflict(conflicting)
+                    else reportFailure("Could not save the page")(failure)
+                    return false
+                })
         },
         [actions, page_id],
     )
@@ -255,6 +259,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
         ...(page.project_id ? [{ id: "pages", label: "Pages", render: <Link {...homeLink} /> }] : []),
         ...page.ancestors.map((ancestor, index) => ({
             id: ancestor.page_id,
+            menu: { label: ancestor.title || NEW_PAGE_TITLE, render: <Link {...pageLink(workspace, ancestor)} /> },
             label: isTrashed ? (
                 ancestor.title || NEW_PAGE_TITLE
             ) : (
@@ -287,26 +292,21 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
         <ProjectHeader
             workspace={workspace}
             projectKey={page.project_id ? page.home : undefined}
-            menu={
-                <FavoriteButton
-                    isFavorite={isFavorite}
-                    onToggle={() =>
-                        actions.setFavorite(page_id, !isFavorite).catch(reportFailure("Could not change the favorite"))
-                    }
-                />
-            }
             crumbs={crumbs}
             actions={
                 isTrashed ? undefined : (
                     <>
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Go to page…"
-                            className="@max-xl/panel:hidden"
-                            onClick={() => openOverlay("goToPage")}
-                        >
+                        <FavoriteButton
+                            isFavorite={isFavorite}
+                            onToggle={() =>
+                                actions
+                                    .setFavorite(page_id, !isFavorite)
+                                    .catch(reportFailure("Could not change the favorite"))
+                            }
+                        />
+                        <Button variant="ghost" onClick={() => openOverlay("goToPage")}>
                             <FileSearch aria-hidden />
+                            <CollapsibleLabel>Go to page</CollapsibleLabel>
                         </Button>
                         <PageMenu
                             url={url}
@@ -339,7 +339,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                                 type="button"
                                 tabIndex={-1}
                                 aria-label="Move to"
-                                className="size-0 overflow-hidden"
+                                className="absolute size-0 overflow-hidden"
                             />
                         </MoveToPicker>
                     </>

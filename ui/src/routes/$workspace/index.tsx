@@ -12,8 +12,8 @@ function HomeRoute() {
             <ShellHeader crumbs={[{ label: workspace.name }]} />
             <EmptyState
                 icon={<House />}
-                title="Nothing here yet"
-                description="Your issues and projects will live here."
+                title="Home has no content yet"
+                description="Open a project in the sidebar to see its issues, epics and pages."
             />
         </>
     )

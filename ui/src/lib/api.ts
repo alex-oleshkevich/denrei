@@ -2,6 +2,7 @@ import { ApiError } from "@denrei/kit/lib/api-error"
 
 /** The server's validation messages are text from outside: show them, but cap their length. */
 const MAX_MESSAGE_LENGTH = 300
+export const NETWORK_ERROR_MESSAGE = "Could not reach the server. Check your connection and try again."
 const XSRF_COOKIE = "XSRF-TOKEN"
 const XSRF_HEADER = "X-XSRF-TOKEN"
 
@@ -56,6 +57,8 @@ export async function api<T>(
         credentials: "same-origin",
         keepalive: options?.keepalive,
         body: body === undefined ? undefined : JSON.stringify(body),
+    }).catch((cause: unknown) => {
+        throw new Error(NETWORK_ERROR_MESSAGE, { cause })
     })
     if (!response.ok) throw toApiError(response.status, await response.json().catch(() => null))
     return response.status === 204 ? (undefined as T) : response.json()

@@ -261,27 +261,6 @@ export const ImageOpensTheLightbox = meta.story({
     },
 })
 
-// GIVEN the paperclip next to Add sub-issues
-// WHEN a file is chosen THEN it uploads into References
-export const PaperclipUploadsIntoReferences = meta.story({
-    render: issueAt("refs-paperclip"),
-    beforeEach({ msw }) {
-        msw.use(...referencesApi([]).handlers)
-    },
-    play: async (context) => {
-        await settled(context)
-        const { canvas, userEvent } = context
-        const picker = await canvas.findByLabelText("Upload references", { selector: "input" })
-        const opened = new Promise<void>((resolve) => picker.addEventListener("click", () => resolve(), { once: true }))
-        await userEvent.click(await canvas.findByRole("button", { name: "Add reference" }))
-        await opened
-
-        await userEvent.upload(picker, notes())
-        const list = await canvas.findByRole("list", { name: "References" })
-        await waitFor(() => expect(within(list).getByText("notes.txt")).toBeVisible())
-    },
-})
-
 // GIVEN another tab changes the references
 // THEN this page refetches them without a reload
 export const LiveDeltaRefreshesReferences = meta.story({

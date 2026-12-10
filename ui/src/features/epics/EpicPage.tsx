@@ -148,6 +148,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                         </Button>
                         <RowMenu
                             label="Epic actions"
+                            className="size-8"
                             getActions={() => [
                                 {
                                     id: "delete",
@@ -192,7 +193,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                                     <EmptyState
                                         icon={<CircleDot />}
                                         title="No issues in this epic"
-                                        description="Set the epic on an issue to add it here."
+                                        description="Use Add issues to put issues in this epic."
                                     />
                                 }
                             />

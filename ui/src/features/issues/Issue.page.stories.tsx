@@ -1135,3 +1135,40 @@ export const InAnEpic = meta.story({
         )
     },
 })
+
+export const RenameRollsBackWhenOffline = meta.story({
+    render: issueAt("issue-rename-offline", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.patch("/api/workspaces/issue-rename-offline/projects/:projectId/issues/:issueId", () =>
+                HttpResponse.error(),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const title = await canvas.findByRole("textbox", { name: "Issue title" })
+        await userEvent.clear(title)
+        await userEvent.type(title, "Renamed while offline")
+        await userEvent.tab()
+        await expect(await canvas.findByRole("alert")).toBeVisible()
+        await waitFor(() => expect(title).toHaveValue(issue.title))
+    },
+})
+
+export const LongUnbrokenTitleMobile = meta.story({
+    render: issueAt("issue-long-title", "MOB-12"),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const title = await canvas.findByRole("textbox", { name: "Issue title" })
+        await userEvent.clear(title)
+        await userEvent.click(title)
+        await userEvent.paste("L".repeat(255))
+        await expect(title.getBoundingClientRect().width).toBeLessThanOrEqual(
+            (title.closest("article") as HTMLElement).clientWidth,
+        )
+    },
+})

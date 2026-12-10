@@ -72,7 +72,41 @@ export const SavesTitleOnEnter = meta.story({
         await userEvent.clear(field)
         await userEvent.type(field, "Offline sync v2{Enter}")
         await expect(args.onChange).toHaveBeenCalledWith({ title: "Offline sync v2" })
-        await expect(field).not.toHaveFocus()
+        await expect(await canvas.findByRole("textbox", { name: "Description" })).toHaveFocus()
+    },
+})
+
+export const Mobile = meta.story({
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        await expect(article.getBoundingClientRect().width).toBeLessThanOrEqual(
+            (article.parentElement as HTMLElement).clientWidth,
+        )
+    },
+})
+
+const LONG_LINE = "x".repeat(160)
+const LONG_URL = `https://example.com/${"segment/".repeat(25)}`
+const LONG_BODY = `\`\`\`\n${LONG_LINE}\n\`\`\`\n\n${LONG_URL}`
+
+export const LongUnbrokenBodyMobile = meta.story({
+    args: { epic: { ...epic, description: LONG_BODY } },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        const container = article.parentElement as HTMLElement
+        await waitFor(() => expect(canvasElement.querySelector(".ProseMirror")).toBeInTheDocument())
+        await expect(article.getBoundingClientRect().width).toBeLessThanOrEqual(container.clientWidth)
+        await expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth)
+    },
+})
+
+export const EmptyBodyKeepsColumnWidth = meta.story({
+    args: { epic: { ...epic, description: "" } },
+    play: async ({ canvasElement }) => {
+        const article = canvasElement.querySelector("article") as HTMLElement
+        await expect(article.getBoundingClientRect().width).toBeGreaterThanOrEqual(608)
     },
 })
 
@@ -146,3 +180,14 @@ export const UndoRemovesEpicChip = meta.story({
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const LongUnbrokenTitleMobile = meta.story({
+    args: { epic: { ...epic, title: "L".repeat(255) } },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async ({ canvas }) => {
+        const title = titleField(canvas)
+        await expect(title.getBoundingClientRect().width).toBeLessThanOrEqual(
+            (title.closest("article") as HTMLElement).clientWidth,
+        )
+    },
+})
