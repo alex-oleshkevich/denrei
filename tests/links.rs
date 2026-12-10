@@ -759,7 +759,11 @@ async fn an_epic_description_shows_in_linked_from_until_the_link_is_edited_away(
     let p = a_page(&workspace, &member, None, "P", "").await;
     let epic = an_epic_saying(&app, &project, &member, "Launch", &format!("see [[page:{}]]", p.id)).await;
 
-    let from = as_json(linked_from(workspace.id, p.id).await.expect("linked from"));
+    let from = as_json(
+        linked_from(workspace.id, p.id, &ProjectScope::All)
+            .await
+            .expect("linked from"),
+    );
 
     assert_eq!(titles(&from["epics"]), ["Launch"]);
     assert_eq!(from["epics"][0]["home"], "MOB");
@@ -774,7 +778,11 @@ async fn an_epic_description_shows_in_linked_from_until_the_link_is_edited_away(
     .await
     .assert_ok();
 
-    let from = as_json(linked_from(workspace.id, p.id).await.expect("linked from"));
+    let from = as_json(
+        linked_from(workspace.id, p.id, &ProjectScope::All)
+            .await
+            .expect("linked from"),
+    );
     assert!(from["epics"].as_array().expect("a list").is_empty());
 }
 

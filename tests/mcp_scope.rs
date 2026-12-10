@@ -427,6 +427,13 @@ async fn api_reads_stay_hidden(site: &Site) {
         json!({ "home": "wiki", "title": "Wiki note", "body": "needs PAY-1" }),
     )
     .await;
+    for (project, title) in [("WEB", "Web launch"), ("PAY", "Pay launch")] {
+        site.call(
+            "epic_create",
+            json!({ "project": project, "title": title, "description": "needs PAY-1" }),
+        )
+        .await;
+    }
     let epic = site.epic("PAY", "Pay epic").await;
     let web_page = site.page("WEB", "Deploy").await;
     let pay_page = site.page("PAY", "Pay deploy").await;
@@ -475,6 +482,13 @@ async fn api_reads_stay_hidden(site: &Site) {
         .map(|issue| issue["key"].as_str().expect("a key"))
         .collect();
     assert_eq!(mentioning, ["PAY-3"]);
+    let mentioning_epics: Vec<&str> = mentioned["epics"]
+        .as_array()
+        .expect("epics")
+        .iter()
+        .map(|epic| epic["title"].as_str().expect("a title"))
+        .collect();
+    assert_eq!(mentioning_epics, ["Pay launch"]);
     let attached: Vec<&str> = epic_pages
         .as_array()
         .expect("pages")

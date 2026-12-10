@@ -301,6 +301,7 @@ async fn linked_to(
          FROM epics e \
          JOIN projects pr ON pr.id = e.project_id \
          WHERE e.workspace_id = {workspace_id} \
+           AND ({is_all} OR e.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
            AND e.id IN (SELECT l.source_epic_id FROM links l \
                         WHERE l.workspace_id = {workspace_id} \
                           AND (l.target_page_id = {target_page_id}::uuid OR l.target_issue_id = {target_issue_id}::uuid)) \
