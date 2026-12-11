@@ -1,6 +1,6 @@
 import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { RunnerOfflineMarker, SessionStatusIcon, SessionStatusLabel } from "./session-status"
+import { SessionStatusIcon, SessionStatusLabel } from "./session-status"
 import { SESSION_STATUSES } from "./sessions-data"
 
 const meta = preview.meta({
@@ -27,10 +27,21 @@ export const AllStatuses = meta.story({
     },
 })
 
-export const OfflineMarker = meta.story({
-    render: () => <RunnerOfflineMarker />,
+export const IdleOffline = meta.story({
+    render: () => (
+        <ul className="flex flex-col gap-2">
+            <li>
+                <SessionStatusLabel status="idle" isRunnerOffline />
+            </li>
+            <li>
+                <SessionStatusLabel status="asking" isRunnerOffline />
+            </li>
+        </ul>
+    ),
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Offline")).toBeVisible()
+        await expect(canvas.getByText("Asking")).toBeVisible()
+        await expect(canvas.queryByText("Idle")).toBeNull()
     },
 })
 

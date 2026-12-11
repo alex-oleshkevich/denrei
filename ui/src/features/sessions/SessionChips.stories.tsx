@@ -1,14 +1,12 @@
 import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { sampleProjects } from "@/test/sample-data"
 import { sampleAgentChoices } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
-import { AgentChip, ChoiceChip, type ChoiceChipProps, ProjectChip } from "./SessionChips"
+import { AgentChip, ChoiceChip, type ChoiceChipProps } from "./SessionChips"
 
 const laptop = sampleAgentChoices[0]?.runner
 const claudeId = sampleAgentChoices[0]?.user_id ?? ""
-const MOBILE_PROJECT = sampleProjects[1]?.project_id ?? ""
 
 function Stateful({ value, onChange, ...rest }: ChoiceChipProps) {
     const [current, setCurrent] = useState(value)
@@ -79,36 +77,6 @@ export const PickerSelect = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Model: opus-4.5" }))
         await userEvent.click(await screen.findByRole("option", { name: "sonnet-4.5" }))
         await expect(args.onChange).toHaveBeenCalledWith("sonnet-4.5")
-    },
-})
-
-export const ProjectPickerOpen = meta.story({
-    render: (args) => <ProjectChip projects={sampleProjects} value={null} onChange={args.onChange} />,
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Project: No project" }))
-        const options = await screen.findAllByRole("option")
-        await expect(options.map((option) => option.textContent)).toEqual([
-            "No project",
-            "API",
-            "Mobile app",
-            "Payments",
-        ])
-    },
-})
-
-export const ProjectPickerSelect = meta.story({
-    render: (args) => <ProjectChip projects={sampleProjects} value={null} onChange={args.onChange} />,
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Project: No project" }))
-        await userEvent.click(await screen.findByRole("option", { name: "Mobile app" }))
-        await expect(args.onChange).toHaveBeenCalledWith(MOBILE_PROJECT)
-    },
-})
-
-export const ProjectChosen = meta.story({
-    render: (args) => <ProjectChip projects={sampleProjects} value={MOBILE_PROJECT} onChange={args.onChange} />,
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Project: Mobile app" })).toBeEnabled()
     },
 })
 

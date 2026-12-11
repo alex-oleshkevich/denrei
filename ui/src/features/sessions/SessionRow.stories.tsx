@@ -52,7 +52,7 @@ export const NothingKnown = meta.story({
 export const CodexNoUsage = meta.story({
     args: { session: sessionNamed("session-3") },
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "Idle" })).toBeVisible()
+        await expect(canvas.getByRole("img", { name: "Offline" })).toBeVisible()
         await expect(canvas.getByText("15%")).toBeVisible()
         await expect(canvas.getByRole("img", { name: "Codex · agent" })).toBeVisible()
         await expect(canvas.queryByText(/tokens$|^\$/)).toBeNull()

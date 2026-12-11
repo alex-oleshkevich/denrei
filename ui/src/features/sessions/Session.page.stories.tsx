@@ -83,10 +83,10 @@ export const Codex = meta.story({
         await settled(context)
         const { canvas } = context
         await expect(await canvas.findByText("Codex has not reported its quotas.", undefined, WAIT)).toBeVisible()
-        await expect(canvas.getAllByText("Idle").length).toBeGreaterThan(0)
         const aside = within(canvas.getByRole("complementary", { name: "Details" }))
         await expect(aside.getByText("ci-box-3")).toBeVisible()
-        await expect(aside.getByText("Offline")).toBeVisible()
+        await expect(aside.getAllByText("Offline").length).toBeGreaterThan(0)
+        await expect(canvas.queryByText("Idle")).toBeNull()
         await expect(
             canvas.getByText("Not sent yet. Codex is offline. This prompt goes when it connects."),
         ).toBeVisible()
@@ -105,11 +105,11 @@ export const RunnerOffline = meta.story({
         await settled(context)
         const { canvas } = context
         const aside = within(await canvas.findByRole("complementary", { name: "Details" }, WAIT))
-        await expect(await aside.findByText("Offline", undefined, WAIT)).toBeVisible()
-        await expect(aside.getByText("ci-box-3")).toBeVisible()
+        await expect(await aside.findByText("ci-box-3", undefined, WAIT)).toBeVisible()
+        await expect(aside.getAllByText("Asking").length).toBeGreaterThan(0)
+        await expect(aside.queryByText("Offline")).toBeNull()
         await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
         await expect(canvas.getByText("Claude Code is offline. Answer when it connects.")).toBeVisible()
-        await expect(canvas.getByText("Claude Code is offline. Your prompt goes when it connects.")).toBeVisible()
     },
 })
 
@@ -219,6 +219,18 @@ export const ChangeModel = meta.story({
     },
 })
 
+export const ChangeEffortFromThePalette = meta.story({
+    render: () => <AppAt to={Route.to} params={{ workspace: "acme", session_id: "session-1" }} user={sampleUser} />,
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("button", { name: "Effort: high" }, WAIT)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await screen.findByText("Change effort…"))
+        await context.userEvent.click(await screen.findByRole("option", { name: "medium" }))
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("options", { model: "opus-4.5", effort: "medium" }))
+    },
+})
+
 export const SendWithFiles = meta.story({
     beforeEach({ msw }) {
         msw.use(...mockUploads(posted))
@@ -227,7 +239,6 @@ export const SendWithFiles = meta.story({
         await settled(context)
         const { canvas, canvasElement, userEvent } = context
         const field = await canvas.findByRole("textbox", { name: "Message" }, WAIT)
-        await expect(canvas.getByText("Claude Code is working. Your message waits until it finishes.")).toBeVisible()
         await userEvent.click(field)
         await pasteFiles(userEvent, [pixelPng("pasted.png")])
         await userEvent.upload(

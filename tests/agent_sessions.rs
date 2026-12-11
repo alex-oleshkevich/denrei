@@ -709,7 +709,9 @@ async fn a_mention_continues_the_agents_open_session_on_the_issue(app: Applicati
     let entries = SessionEntry::query().get().await.expect("entries");
     let continued: Vec<_> = entries.iter().filter(|entry| entry.session_id == open.id).collect();
     assert_eq!(continued.len(), 2);
-    assert_eq!(continued[1].body["text"], mention);
+    let text = continued[1].body["text"].as_str().expect("a prompt");
+    assert!(text.starts_with(&mention));
+    assert!(text.ends_with("/acme/issue/PAY-1"));
     assert!(continued[1].is_queued);
     assert_eq!(entries.len(), 3);
 }
@@ -816,4 +818,201 @@ async fn model_and_effort_cannot_change_while_the_runner_is_offline(app: Applica
         .assert_unprocessable();
 
     assert_eq!(session_row(&session).await.model, None);
+}
+
+// GIVEN a session whose runner is offline and whose model and effort are unset
+// WHEN a member patches it with null model and null effort
+// THEN the answer is 200 and nothing changes, but a patch to a model is still 422
+#[laravel::test]
+async fn an_offline_patch_that_changes_nothing_is_allowed_and_one_that_changes_is_not(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+
+    app.patch(session_target(&session))
+        .json(json!({ "model": null, "effort": null }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    app.patch(session_target(&session))
+        .json(json!({ "model": "fast", "effort": null }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable();
+}
+
+// GIVEN a file attached to a session prompt
+// WHEN its uploader deletes it
+// THEN the answer is 422 on file_id and the file row stays
+#[laravel::test]
+async fn a_file_attached_to_a_session_cannot_be_deleted(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let file = a_file(&acme, &ada, "text/plain", 10).await;
+    start_with_files(&app, &ada, &builder, &[file.id])
+        .await
+        .assert_status(201);
+
+    app.delete(format!("/api/workspaces/acme/files/{}", file.id))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable();
+
+    assert!(File::find(file.id).await.expect("a query").is_some());
+}
+
+// GIVEN projects in "acme" and "beta"
+// WHEN a member starts a session without a project, and with the other workspace's project
+// THEN the first is created with no project and the second is 422 on project_id
+#[laravel::test]
+async fn a_session_project_is_optional_but_must_belong_to_the_workspace(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    a_workspace(&ada, "beta").await;
+    let foreign = a_project(&app, "beta", &ada, "FOR").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+
+    app.post(sessions_url("acme"))
+        .json(json!({ "text": "Hello", "file_ids": [], "agent_id": builder.id }))
+        .acting_as(&ada)
+        .await
+        .assert_created();
+    app.post(sessions_url("acme"))
+        .json(json!({ "text": "Hello", "file_ids": [], "agent_id": builder.id, "project_id": foreign["project_id"] }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["project_id"]);
+
+    assert_eq!(AgentSession::query().count().await.expect("a count"), 1);
+    assert!(
+        AgentSession::query()
+            .first()
+            .await
+            .expect("a row")
+            .expect("a session")
+            .project_id
+            .is_none()
+    );
+}
+
+// GIVEN a session in project PAY and one in project WEB
+// WHEN a member lists sessions with project=PAY, with project=NOPE and without a filter
+// THEN only the PAY session is listed, the unknown key is 404 and both are listed unfiltered
+#[laravel::test]
+async fn the_session_list_filters_by_project_key(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let pay = a_project(&app, "acme", &ada, "PAY").await;
+    let web = a_project(&app, "acme", &ada, "WEB").await;
+    for (project, text) in [(&pay, "Pay"), (&web, "Web")] {
+        app.post(sessions_url("acme"))
+            .json(json!({ "text": text, "file_ids": [], "agent_id": builder.id, "project_id": project["project_id"] }))
+            .acting_as(&ada)
+            .await
+            .assert_created();
+    }
+
+    let listed = app
+        .get(format!("{}?project=PAY", sessions_url("acme")))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(listed.as_array().expect("a list").len(), 1);
+    assert_eq!(listed[0]["title"], "Pay");
+    app.get(format!("{}?project=NOPE", sessions_url("acme")))
+        .acting_as(&ada)
+        .await
+        .assert_status(404);
+    let all = app.get(sessions_url("acme")).acting_as(&ada).await.assert_ok().json();
+    assert_eq!(all.as_array().expect("a list").len(), 2);
+}
+
+// GIVEN a session
+// WHEN a member starts and prompts with 100,000 characters, and then with 100,001
+// THEN 100,000 is accepted and 100,001 is 422 on text, on start and on messages
+#[laravel::test]
+async fn a_prompt_is_capped_at_100000_characters(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let start_with = |text: String| {
+        app.post(sessions_url("acme"))
+            .json(json!({ "text": text, "file_ids": [], "agent_id": builder.id }))
+            .acting_as(&ada)
+    };
+
+    start_with("a".repeat(100_000)).await.assert_created();
+    start_with("a".repeat(100_001))
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["text"]);
+    let session = start(&app, &ada, &builder, "Hello").await;
+
+    for (length, accepted) in [(100_000, true), (100_001, false)] {
+        let response = app
+            .post(format!("{}/messages", session_target(&session)))
+            .json(json!({ "text": "a".repeat(length), "file_ids": [] }))
+            .acting_as(&ada)
+            .await;
+        if accepted {
+            response.assert_status(202);
+        } else {
+            response.assert_unprocessable().assert_invalid(&["text"]);
+        }
+    }
+}
+
+// GIVEN a session with model and effort unset
+// WHEN a member patches with null values and with an empty body
+// THEN both are 200 and no options entry exists
+#[laravel::test]
+async fn a_patch_that_changes_nothing_writes_no_options_entry(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+
+    for body in [json!({ "model": null, "effort": null }), json!({})] {
+        app.patch(session_target(&session))
+            .json(body)
+            .acting_as(&ada)
+            .await
+            .assert_ok();
+    }
+
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["entries"].as_array().expect("entries").len(), 1);
+}
+
+// GIVEN an open session
+// WHEN a member sends a prompt
+// THEN the 202 body is the created entry with is_queued true
+#[laravel::test]
+async fn a_message_answers_with_the_queued_entry(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+
+    let entry = app
+        .post(format!("{}/messages", session_target(&session)))
+        .json(json!({ "text": "More", "file_ids": [] }))
+        .acting_as(&ada)
+        .await
+        .assert_status(202)
+        .json();
+
+    assert_eq!(entry["is_queued"], true);
+    assert_eq!(entry["text"], "More");
+    assert_eq!(entry["kind"], "prompt");
 }

@@ -12,6 +12,15 @@ const STORAGE_URL = "https://storage.test/put"
 const liveSocket = ws.link("ws://*/api/workspaces/*/ws")
 const SETTLE_MS = 300
 const GRACE = sampleMembers[1]
+const sampleAgent = {
+    user_id: "01900000-0000-7000-8000-0000000000a5",
+    name: "Builder",
+    email: "builder@agents.test",
+    kind: "agent",
+    role: "member",
+    status: "active",
+    joined_at: "2026-01-04T00:00:00Z",
+}
 const formerMember = {
     user_id: "01900000-0000-7000-8000-0000000000a4",
     name: "Ada Lovelace",
@@ -333,6 +342,29 @@ export const CommentMentionsOfferActiveMembers = meta.story({
         await userEvent.type(await canvas.findByRole("textbox", { name: "Comment" }), "Ping @")
         await waitFor(() => expect(screen.getByRole("option", { name: new RegExp(GRACE?.name ?? "") })).toBeVisible())
         await expect(screen.queryByRole("option", { name: /Ada Lovelace/ })).toBeNull()
+        await userEvent.keyboard("{Escape}")
+    },
+})
+
+// GIVEN an active agent in the workspace
+// WHEN the user types @ and part of its name in a comment
+// THEN the agent is offered beside the people
+export const CommentMentionsOfferAgents = meta.story({
+    render: issueAt("mentions-comment-agent"),
+    beforeEach({ msw }) {
+        msw.use(
+            ...referencesApi([]).handlers,
+            http.get("/api/workspaces/:slug/members", () =>
+                HttpResponse.json({ members: [...sampleMembers, sampleAgent], invitations: [] }),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await userEvent.type(await canvas.findByRole("textbox", { name: "Comment" }), "Ping @")
+        await waitFor(() => expect(screen.getByRole("option", { name: new RegExp(sampleAgent.name) })).toBeVisible())
+        await expect(screen.getByRole("option", { name: new RegExp(GRACE?.name ?? "") })).toBeVisible()
         await userEvent.keyboard("{Escape}")
     },
 })

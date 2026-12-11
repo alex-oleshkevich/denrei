@@ -61,7 +61,6 @@ export const SendFails = meta.story({
 export const Running = meta.story({
     args: { session: sessionNamed("session-1"), runnerChoice: runnerChoiceOf(sessionNamed("session-1")) },
     play: async ({ canvas, args, userEvent }) => {
-        await expect(canvas.getByText("Claude Code is working. Your message waits until it finishes.")).toBeVisible()
         await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Also check iOS 15{Enter}")
         await expect(args.onSend).toHaveBeenCalledWith({ text: "Also check iOS 15", file_ids: [] })
     },
@@ -70,14 +69,14 @@ export const Running = meta.story({
 export const Asking = meta.story({
     args: { session: sessionNamed("session-2"), runnerChoice: runnerChoiceOf(sessionNamed("session-2")) },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Claude Code is waiting for approval above.")).toBeVisible()
+        await expect(canvas.getByRole("textbox", { name: "Message" })).toBeEnabled()
+        await expect(canvas.queryByText(/waiting for approval/)).toBeNull()
     },
 })
 
 export const RunnerOffline = meta.story({
     args: { session: sessionNamed("session-3"), runnerChoice: runnerChoiceOf(sessionNamed("session-3")) },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Codex is offline. Your prompt goes when it connects.")).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Model: gpt-5" })).toBeDisabled()
         await expect(canvas.getByRole("button", { name: "Effort: medium" })).toBeDisabled()
     },

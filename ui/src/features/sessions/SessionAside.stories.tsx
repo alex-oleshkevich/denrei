@@ -137,6 +137,7 @@ export const RunnerOffline = meta.story({
     args: {
         session: {
             ...session1,
+            status: "idle",
             runner: sessionNamed("session-3").runner,
             quotas: session1.quotas && {
                 ...session1.quotas,
@@ -145,9 +146,9 @@ export const RunnerOffline = meta.story({
         },
     },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Running")).toBeVisible()
-        await expect(canvas.getByText("ci-box-3")).toBeVisible()
         await expect(canvas.getByText("Offline")).toBeVisible()
+        await expect(canvas.queryByText("Idle")).toBeNull()
+        await expect(canvas.getByText("ci-box-3")).toBeVisible()
         await expect(canvas.getByText("As of 12m ago")).toBeVisible()
     },
 })

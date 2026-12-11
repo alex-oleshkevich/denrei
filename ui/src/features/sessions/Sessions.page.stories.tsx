@@ -1,9 +1,18 @@
+import {
+    closeWithEscape,
+    INTERACTION_BUDGET_MS,
+    OVERLAY_BUDGET_MS,
+    p95ToFrameReady,
+    press,
+    typeInto,
+} from "@denrei/kit/test/perf"
 import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
 import { useState } from "react"
 import { expect, fn, screen, type userEvent as UserEvent, waitFor, within } from "storybook/test"
+import { Route as ProjectRoute } from "@/routes/$workspace/projects.$key.sessions.index"
 import { Route } from "@/routes/$workspace/sessions.index"
-import { sampleUser } from "@/test/sample-data"
+import { sampleProjects, sampleUser } from "@/test/sample-data"
 import { AppAt, ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
 import { mockAgentChoices, mockSessions } from "@/test/session-handlers"
 import { sampleSessionSummaries } from "@/test/session-samples"
@@ -158,6 +167,31 @@ export const NoMatch = meta.story({
     },
 })
 
+export const ClosedTabWithoutClosedSessions = meta.story({
+    args: { search: { status: "closed" } },
+    beforeEach({ msw }) {
+        msw.use(...mockSessions(sampleSessionSummaries.filter((session) => session.status !== "closed")))
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await screen.findByText("No closed sessions", undefined, WAIT)).toBeVisible()
+        await expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull()
+        await expect(screen.queryByText(/No sessions match/)).toBeNull()
+    },
+})
+
+export const OnlyClosedSessions = meta.story({
+    beforeEach({ msw }) {
+        msw.use(...mockSessions(sampleSessionSummaries.filter((session) => session.status === "closed")))
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await screen.findByText("No open sessions", undefined, WAIT)).toBeVisible()
+        await expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull()
+        await expect(screen.getAllByRole("button", { name: "New session" })).toHaveLength(2)
+    },
+})
+
 export const Empty = meta.story({
     beforeEach({ msw }) {
         msw.use(...mockSessions([]))
@@ -218,6 +252,35 @@ export const InTheApp = meta.story({
     },
 })
 
+export const InAProject = meta.story({
+    render: () => (
+        <AppAt
+            to={ProjectRoute.to}
+            params={{ workspace: "acme", key: "MOB" }}
+            historyRef={routeHistory}
+            user={sampleUser}
+        />
+    ),
+    beforeEach({ msw }) {
+        msw.use(http.get("/api/workspaces/acme/projects", () => HttpResponse.json(sampleProjects)))
+    },
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
+        await waitFor(() =>
+            expect(listedTitles()).toEqual(["Login button does nothing on Safari", "Plan the offline sync epic"]),
+        )
+        await expect(screen.getByRole("link", { name: "Mobile app" })).toBeVisible()
+        await expect(screen.getByRole("button", { name: "New session" })).toHaveAttribute(
+            "href",
+            "/acme/sessions/new?project=MOB",
+        )
+        await context.userEvent.click(screen.getByRole("button", { name: "Filters" }))
+        await expect(await screen.findByRole("button", { name: /^Agent:/ })).toBeVisible()
+        await expect(screen.queryByRole("button", { name: /^Project:/ })).toBeNull()
+    },
+})
+
 export const TabsAndFiltersSetTheUrl = meta.story({
     render: routed(),
     play: async (context) => {
@@ -246,6 +309,43 @@ export const ClearFiltersEmptiesTheUrl = meta.story({
         await settled(context)
         await context.userEvent.click(await screen.findByRole("button", { name: "Clear filters" }, WAIT))
         await waitFor(() => expect(routeHistory.current?.location.search).toBe(""))
+    },
+})
+
+export const PerfSearch = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ canvas }) => {
+        const input = (await canvas.findByRole("textbox", { name: "Search sessions" }, WAIT)) as HTMLInputElement
+        const p95 = await p95ToFrameReady({ run: () => typeInto(input, "a") })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const PerfTab = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ canvas }) => {
+        const asking = await canvas.findByRole("tab", { name: "Asking" }, WAIT)
+        const open = canvas.getByRole("tab", { name: "Open" })
+        const p95 = await p95ToFrameReady({
+            prepare: async () => {
+                press(open)
+                await new Promise(requestAnimationFrame)
+            },
+            run: () => press(asking),
+        })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const PerfFilters = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ canvas }) => {
+        const trigger = await canvas.findByRole("button", { name: "Filters" }, WAIT)
+        const p95 = await p95ToFrameReady({
+            prepare: () => closeWithEscape("[data-slot=popover-content]"),
+            run: () => press(trigger),
+        })
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })
 

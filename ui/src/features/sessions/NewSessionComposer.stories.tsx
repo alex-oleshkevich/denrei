@@ -9,7 +9,6 @@ import preview from "../../../.storybook/preview"
 import { NewSessionComposer } from "./NewSessionComposer"
 
 const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
-const TEMPORARY_FOLDER_HINT = "Runs in a temporary folder that is deleted when the session closes."
 const MAX_ATTACHMENTS = 10
 
 const [claude, , builder] = sampleAgentChoices
@@ -22,7 +21,6 @@ const meta = preview.meta({
     args: {
         workspace: "acme",
         agents: sampleAgentChoices,
-        projects: sampleProjects,
         onStart: fn(async () => undefined),
     },
     beforeEach({ msw }) {
@@ -44,21 +42,16 @@ const field = (canvas: Pick<typeof screen, "getByRole">) => canvas.getByRole("te
 
 export const Default = meta.story({
     play: async ({ canvas, args, userEvent }) => {
-        for (const name of [
-            "Agent: Claude Code",
-            "Model: Default model",
-            "Effort: Default effort",
-            "Project: No project",
-        ])
+        for (const name of ["Agent: Claude Code", "Model: Default model", "Effort: Default effort"])
             await expect(canvas.getByRole("button", { name })).toBeEnabled()
         await expect(canvas.queryByRole("button", { name: /^Runner/ })).toBeNull()
-        await expect(canvas.getByText(TEMPORARY_FOLDER_HINT)).toBeVisible()
+        await expect(canvas.queryByText(/temporary folder|new line/)).toBeNull()
+        await expect(canvas.queryByRole("button", { name: /^Project/ })).toBeNull()
         await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled()
         await userEvent.type(field(canvas), "Fix the Safari login{Enter}")
         await expect(args.onStart).toHaveBeenCalledWith({
             text: "Fix the Safari login",
             file_ids: [],
-            project_id: null,
             agent_id: claude?.user_id,
             model: null,
             effort: null,
@@ -78,22 +71,20 @@ export const TabOrder = meta.story({
         }
         await expect(visited).toEqual([
             "Describe a task",
+            "Dictate",
             "Agent: Claude Code",
             "Model: Default model",
             "Effort: Default effort",
-            "Project: No project",
             "Attach files",
         ])
-        await expect(canvas.getByRole("button", { name: "Dictate" })).toHaveFocus()
     },
 })
 
 export const WithProject = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Project: No project" }))
-        await userEvent.click(await screen.findByRole("option", { name: "Mobile app" }))
-        await expect(canvas.getByRole("button", { name: "Project: Mobile app" })).toBeVisible()
-        await expect(canvas.queryByText(TEMPORARY_FOLDER_HINT)).toBeNull()
+    args: { projectId: sampleProjects[1]?.project_id },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(field(canvas), "Fix the Safari login{Enter}")
+        await expect(args.onStart).toHaveBeenCalledWith(expect.objectContaining({ project_id: args.projectId }))
     },
 })
 
@@ -101,7 +92,6 @@ export const RunnerOffline = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Agent: Claude Code" }))
         await userEvent.click(await screen.findByRole("option", { name: "Codex" }))
-        await expect(canvas.getByText("ci-box-3 is offline. The session starts when it is back.")).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Model: Default model" })).toBeDisabled()
         await expect(canvas.getByRole("button", { name: "Effort: Default effort" })).toBeDisabled()
         await expect(field(canvas)).toHaveAttribute("placeholder", "Describe a task for Codex…")
@@ -208,6 +198,18 @@ export const TooManyAttachments = meta.story({
         await waitFor(() => expect(canvas.queryAllByText(/Uploading/)).toHaveLength(0))
         await pasteFiles(userEvent, [fileOf("eleventh.md", "text/markdown", 10)])
         await expect(await canvas.findByText("Up to 10 files per message.")).toBeVisible()
+    },
+})
+
+export const TwelveFilesAtOnce = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(field(canvas))
+        await pasteFiles(
+            userEvent,
+            Array.from({ length: MAX_ATTACHMENTS + 2 }, (_, index) => fileOf(`note-${index}.md`, "text/markdown", 10)),
+        )
+        await waitFor(() => expect(canvas.queryAllByText("Up to 10 files per message.")).toHaveLength(2))
+        await expect(canvas.getAllByRole("button", { name: /^Remove / })).toHaveLength(MAX_ATTACHMENTS + 2)
     },
 })
 

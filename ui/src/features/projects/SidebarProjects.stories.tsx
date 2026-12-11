@@ -30,7 +30,13 @@ export const Expanded = meta.story({
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("button", { name: "Mobile app" })).toHaveAttribute("aria-expanded", "true")
         const links = await canvas.findAllByRole("link")
-        await expect(links.map((link) => link.textContent)).toEqual(["Issues", "Epics", "Pages", "Settings"])
+        await expect(links.map((link) => link.textContent)).toEqual([
+            "Issues",
+            "Epics",
+            "Pages",
+            "Sessions",
+            "Settings",
+        ])
     },
 })
 
