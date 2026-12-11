@@ -45,6 +45,15 @@ line earns its place; the best code is the code not written.
   only what the user needs to act: no counters beside headings, groups, filters or tabs ("Active",
   never "Active 1"), no tally badges, summaries or decorative chrome, even when the
   prototype has them.
+- **Every action is a command.** A user action on a screen's subject (the open issue, epic, page
+  or session, or the focused row), and every create and go-to action, is defined once in
+  `ui/src/commands/registry.ts`. The screen publishes its handlers with `usePageCommandContext`.
+  Menus build their items with `commandActions` (planned API, built in iteration 1, DEN-157),
+  and hotkeys come only from the registry, so ⌘K, the `?` sheet, the "···" menu, the right-click
+  menu and the shortcut always offer the same action. A command that needs a value opens a
+  sub-list in ⌘K (`options`, planned API, built in iteration 2, DEN-158). A button or menu item
+  with its own `onSelect` and no command is a defect; the coverage test (iteration 1, DEN-157)
+  fails on it.
 
 ## Before writing code
 

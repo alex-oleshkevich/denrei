@@ -80,6 +80,9 @@ and can say what it does and why it is there. Senior-grade means *plain*, never 
   action reachable by keyboard.
 - Type everything at the boundary (API types are generated, never hand-copied); no `any`, no
   non-null `!` on data from the network.
+- **Actions are commands.** Add the command to `ui/src/commands/registry.ts` first, then render
+  it in menus with `commandActions` (planned API, built in iteration 1, DEN-157). Never call
+  `useHotkeys` or write a menu `onSelect` in a feature.
 
 ## Dependencies
 

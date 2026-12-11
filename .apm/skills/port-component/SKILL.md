@@ -46,6 +46,8 @@ Write the plan into the issue description (`issue_update`) before any code:
   first caller does not pass.
 - **Files**: one path per component, in the layer porting.md assigns (`components/ui`,
   `components/app`, `containers`, `features/<name>`), with its `.stories.tsx` beside it.
+- List every action the screen offers and name the registry command for each (new or existing).
+  A planned action with no command is not planned.
 
 **Done when** the plan names every file the change creates or edits, and every prop has a caller.
 
