@@ -150,3 +150,5 @@ markdown TODOs, no MEMORY.md. Close an issue as soon as its work is done and rec
 - Dependencies: `relation_add`. Decisions: `memory_record`.
 - Blockers, sub-tasks, grouping, tags and "see also" go in relations, parent, epic, labels and
   related, never as text in the body.
+- An epic groups several tasks of one plan. One deliverable that one change ships is an issue, with
+  sub-issues if it needs steps. Give each new epic its own hue, not the default.
