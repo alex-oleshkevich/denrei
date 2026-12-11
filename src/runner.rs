@@ -62,7 +62,6 @@ async fn runner_config() -> laravel::Result<RunnerConfig> {
 pub struct RunnerKey {
     pub workspace_id: Uuid,
     pub user_id: Uuid,
-    pub name: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
@@ -178,6 +177,10 @@ impl RunnerRegistry {
         }
 
         AgentState::Disconnected
+    }
+
+    pub fn accepts_work(&self, key: &RunnerKey) -> bool {
+        !matches!(self.state(key), AgentState::Starting | AgentState::Disconnected)
     }
 
     pub fn set_state(&self, key: &RunnerKey, generation: u64, state: AgentState) -> bool {

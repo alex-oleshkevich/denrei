@@ -1,9 +1,11 @@
 import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
 import { Button } from "@denrei/kit/components/ui/button"
+import { toast } from "@denrei/kit/components/ui/toast"
+import { Link } from "@tanstack/react-router"
 import { LoaderCircle, Square } from "lucide-react"
-import { memo, useState } from "react"
+import { useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import { ShellHeader } from "@/layouts/PanelLayout"
-import { sessionsPath } from "./session-paths"
 import type { SessionStatus, SessionSummary } from "./sessions-data"
 
 const STOPPABLE: readonly SessionStatus[] = ["running", "asking"]
@@ -16,18 +18,24 @@ export type SessionHeaderProps = {
 
 export const sessionsCrumb = (workspace: string) => ({
     label: "Sessions",
-    // biome-ignore lint/a11y/useAnchorContent: the breadcrumb renders the label inside the link
-    render: <a href={sessionsPath(workspace)} />,
+    render: <Link to="/$workspace/sessions" params={{ workspace }} />,
 })
 
-export const SessionHeader = memo(function SessionHeader({ workspace, session, onStop }: SessionHeaderProps) {
+export function SessionHeader({ workspace, session, onStop }: SessionHeaderProps) {
     const [stoppedFrom, setStoppedFrom] = useState<SessionStatus | null>(null)
     const isStopping = stoppedFrom === session.status
 
+    const canStop = STOPPABLE.includes(session.status) && !isStopping
+
     const stop = () => {
         setStoppedFrom(session.status)
-        onStop().catch(() => setStoppedFrom(null))
+        onStop().catch(() => {
+            setStoppedFrom(null)
+            toast.add({ title: "That did not go through. Try again." })
+        })
     }
+
+    usePageCommandContext({ session: { canStop, stop } })
 
     return (
         <ShellHeader
@@ -42,4 +50,4 @@ export const SessionHeader = memo(function SessionHeader({ workspace, session, o
             }
         />
     )
-})
+}

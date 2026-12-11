@@ -10,11 +10,29 @@ import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
 export type NewSessionComposerProps = {
     workspace: string
     agents: readonly AgentChoice[]
+    agentsState?: "loading" | "error" | "ready"
+    onRetryAgents?: () => void
     projects: readonly ProjectData[]
     onStart: (input: NewSessionInput) => Promise<void>
 }
 
-function hintFor(agent: AgentChoice | undefined, runner: RunnerChoice | undefined, projectId: string | null) {
+function hintFor(
+    agentsState: "loading" | "error" | "ready",
+    onRetryAgents: (() => void) | undefined,
+    agent: AgentChoice | undefined,
+    runner: RunnerChoice | undefined,
+    projectId: string | null,
+) {
+    if (agentsState === "loading") return "Loading agents…"
+    if (agentsState === "error")
+        return (
+            <>
+                Could not load agents.{" "}
+                <button type="button" className="underline" onClick={onRetryAgents}>
+                    Try again
+                </button>
+            </>
+        )
     if (!agent) return "No agents yet. Add one in Settings → Agents."
     if (!runner) return `${agent.name} has no runner. Start one with denrei-runner run.`
     if (!runner.is_online) return `${runner.name} is offline. The session starts when it is back.`
@@ -22,7 +40,14 @@ function hintFor(agent: AgentChoice | undefined, runner: RunnerChoice | undefine
     return undefined
 }
 
-export function NewSessionComposer({ workspace, agents, projects, onStart }: NewSessionComposerProps) {
+export function NewSessionComposer({
+    workspace,
+    agents,
+    agentsState = "ready",
+    onRetryAgents,
+    projects,
+    onStart,
+}: NewSessionComposerProps) {
     const [projectId, setProjectId] = useState<string | null>(null)
     const [agentId, setAgentId] = useState<string | null>(null)
     const [model, setModel] = useState<string | null>(null)
@@ -50,7 +75,6 @@ export function NewSessionComposer({ workspace, agents, projects, onStart }: New
                 file_ids: files.fileIds,
                 project_id: projectId,
                 agent_id: agent.user_id,
-                runner_id: runner.runner_id,
                 model,
                 effort,
             })
@@ -75,7 +99,7 @@ export function NewSessionComposer({ workspace, agents, projects, onStart }: New
             }
             onAddFiles={files.add}
             accept={ATTACHMENT_ACCEPT}
-            hint={hintFor(agent, runner, projectId)}
+            hint={hintFor(agentsState, onRetryAgents, agent, runner, projectId)}
             chips={
                 agent && (
                     <>

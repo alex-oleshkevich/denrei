@@ -1,15 +1,15 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
-import { SplitView } from "@denrei/kit/components/app/responsive"
+import { SplitView, type SplitViewProps } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { openOverlay, usePageCommandContext } from "@/commands"
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { type CommandContext, commandActions, commands, openOverlay, usePageCommandContext } from "@/commands"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
@@ -19,7 +19,7 @@ import { useProjectEpics } from "./epics-data"
 import { IssueActivity, type IssueActivityProps } from "./IssueActivity"
 import { IssueHeader } from "./IssueHeader"
 import { IssueMain } from "./IssueMain"
-import { IssueProperties } from "./IssueProperties"
+import { IssueProperties, type IssuePropertiesProps } from "./IssueProperties"
 import { IssueReferences, useFilePicker } from "./IssueReferences"
 import { IssueRelationsAside, IssueRelationsSection } from "./IssueRelationsConnected"
 import { IssueSubIssues } from "./IssueSubIssues"
@@ -39,6 +39,9 @@ import {
 import { useWorkspaceLabels } from "./labels-data"
 import { MentionedIn } from "./MentionedIn"
 import { useIssueReferences } from "./references-data"
+import { createPickerStore, type PickerStore, usePickerOpen } from "./use-issue-properties"
+
+const ISSUE_COMMAND_IDS = commands.filter((command) => command.scope === "issue").map((command) => command.id)
 
 export type IssuePageViewer = { user_id: string; role: string }
 
@@ -95,6 +98,7 @@ function IssueNotFound({ workspace }: { workspace: string }) {
 type ProjectIssuePageProps = { workspace: string; project: ProjectData; number: number; viewer: IssuePageViewer }
 
 function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePageProps) {
+    const navigate = useNavigate()
     const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
         useProjectIssues(workspace, project.project_id)
     const { epics } = useProjectEpics(workspace, project.project_id)
@@ -113,9 +117,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const createIssue = useCreateIssue(workspace, project.project_id)
     const position = ordered.findIndex((candidate) => candidate.number === number)
     const key = formatIssueKey(project, { number })
-    const [isPickerOpen, setPickerOpen] = useState(false)
-    const [isDuplicateOpen, setDuplicateOpen] = useState(false)
-    usePageCommandContext({ issue: { markDuplicate: () => setDuplicateOpen(true) } })
+    const [pickers] = useState(createPickerStore)
     const [loadError, setLoadError] = useState<unknown>()
     const [error, setError] = useState<string>()
 
@@ -125,6 +127,11 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     }, [isLoading, issue, key, loadIssueByKey])
 
     const issueId = issue?.issue_id
+    const issueCommandsRef = useRef<CommandContext["issue"]>(undefined)
+    const getActions = useCallback(
+        () => commandActions(ISSUE_COMMAND_IDS, { navigate, workspace, issue: issueCommandsRef.current }),
+        [navigate, workspace],
+    )
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return
@@ -243,27 +250,42 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
         const neighbor = position >= 0 ? ordered[position + offset] : undefined
         return neighbor && formatIssueKey(project, neighbor)
     }
+    const isDeleted = Boolean(issue.deleted_at)
+    const previousKey = neighborKey(-1)
+    const nextKey = neighborKey(1)
+    const issueCommands: NonNullable<CommandContext["issue"]> = {
+        key,
+        isDeleted,
+        previousKey,
+        nextKey,
+        remove: onDelete,
+        restore,
+        addSubIssue: () =>
+            openOverlay("createIssue", {
+                parent: { issue_id: issue.issue_id, key, project_id: project.project_id },
+            }),
+        openPicker: pickers.setOpen,
+    }
+    issueCommandsRef.current = issueCommands
     const header = (
-        <IssueHeader
-            workspace={workspace}
-            projectKey={project.key}
-            projectName={project.name}
-            issueKey={key}
-            parentKey={parent && formatIssueKey(project, parent)}
-            title={issue.title}
-            status={statuses.find((candidate) => candidate.status_id === issue.status_id)}
-            previousKey={neighborKey(-1)}
-            nextKey={neighborKey(1)}
-            onAddSubIssue={() =>
-                openOverlay("createIssue", {
-                    parent: { issue_id: issue.issue_id, key, project_id: project.project_id },
-                })
-            }
-            onDelete={issue.deleted_at ? undefined : onDelete}
-        />
+        <>
+            <IssueCommands key={isDeleted ? "deleted" : "live"} issue={issueCommands} />
+            <IssueHeader
+                workspace={workspace}
+                projectKey={project.key}
+                projectName={project.name}
+                issueKey={key}
+                parentKey={parent && formatIssueKey(project, parent)}
+                title={issue.title}
+                status={statuses.find((candidate) => candidate.status_id === issue.status_id)}
+                previousKey={previousKey}
+                nextKey={nextKey}
+                getActions={getActions}
+            />
+        </>
     )
 
-    if (issue.deleted_at) {
+    if (isDeleted) {
         return (
             <>
                 {header}
@@ -294,11 +316,11 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     return (
         <>
             {header}
-            <SplitView
+            <PickerSplitView
+                pickers={pickers}
                 asideLabel="Properties"
                 asideFirstWhenStacked
                 storageKey="denrei.issue.properties"
-                asideForcedOpen={isPickerOpen || isDuplicateOpen}
                 asideSummary={<IssueSummary issue={issue} statuses={statuses} people={people} />}
                 main={
                     <IssueMain
@@ -331,7 +353,8 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     </IssueMain>
                 }
                 aside={
-                    <IssueProperties
+                    <IssueAside
+                        pickers={pickers}
                         workspace={workspace}
                         issue={issue}
                         projectKey={project.key}
@@ -343,21 +366,44 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         agents={agents}
                         labels={labels}
                         onChange={onChange}
-                        onPickerOpenChange={setPickerOpen}
-                    >
-                        <IssueRelationsAside
-                            workspace={workspace}
-                            project_id={project.project_id}
-                            issue_id={issue.issue_id}
-                            statuses={statuses}
-                            duplicateOpen={isDuplicateOpen}
-                            onDuplicateOpenChange={setDuplicateOpen}
-                        />
-                    </IssueProperties>
+                    />
                 }
             />
         </>
     )
+}
+
+type PickerSplitViewProps = Omit<SplitViewProps, "asideForcedOpen"> & { pickers: PickerStore }
+
+function PickerSplitView({ pickers, ...props }: PickerSplitViewProps) {
+    const isPickerOpen = useSyncExternalStore(pickers.subscribe, () => pickers.getOpen() !== null)
+    return <SplitView {...props} asideForcedOpen={isPickerOpen} />
+}
+
+type IssueAsideProps = Omit<IssuePropertiesProps, "open" | "onOpenChange" | "children"> & { pickers: PickerStore }
+
+const IssueAside = memo(function IssueAside({ pickers, ...props }: IssueAsideProps) {
+    const { open, openChange } = usePickerOpen(pickers)
+    return (
+        <IssueProperties {...props} open={open} onOpenChange={openChange}>
+            <IssueRelationsAside
+                workspace={props.workspace}
+                project_id={props.issue.project_id}
+                issue_id={props.issue.issue_id}
+                statuses={props.statuses}
+                open={open}
+                onOpenChange={openChange}
+            />
+        </IssueProperties>
+    )
+})
+
+type IssueCommandsProps = { issue: NonNullable<CommandContext["issue"]> }
+
+// Remounted when the issue is deleted or restored, so the hotkeys rebind.
+function IssueCommands({ issue }: IssueCommandsProps) {
+    usePageCommandContext({ issue })
+    return null
 }
 
 type IssueFeedProps = Omit<

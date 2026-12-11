@@ -50,7 +50,7 @@ export function ReporterPicker({ value, people, onChange, ...props }: ReporterPi
             value={value}
             people={people}
             onChange={(reporter_id) => reporter_id && onChange(reporter_id)}
-            placeholder="Set reporter to…"
+            placeholder="Change reporter…"
             noneLabel={null}
             hotkey="R"
             {...props}
@@ -104,6 +104,7 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
                 value={values.assignee_id ?? undefined}
                 people={assignable}
                 onChange={(assignee_id) => onChange({ assignee_id: assignee_id ?? null })}
+                placeholder="Change assignee…"
                 {...control("assignee")}
             >
                 {trigger("assignee", state)}
@@ -113,7 +114,7 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
                     value={values.delegate_id ?? undefined}
                     people={agents}
                     onChange={(delegate_id) => onChange({ delegate_id: delegate_id ?? null })}
-                    placeholder="Delegate to…"
+                    placeholder="Change delegate…"
                     noneLabel="No agent"
                     hotkey="D"
                     {...control("delegate")}

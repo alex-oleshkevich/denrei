@@ -7,6 +7,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { SheetClose, SheetTitle } from "@denrei/kit/components/ui/sheet"
 import { Layers, Link2, Maximize2, X } from "lucide-react"
 import { memo, useMemo } from "react"
+import { useIssuePickerHotkeys } from "@/commands"
 import { useFileTransfer } from "@/lib/uploads"
 import { EpicLink } from "./EpicLink"
 import { EpicPicker } from "./EpicPicker"
@@ -49,7 +50,8 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     renderReference,
     onExpand,
 }: IssuePeekBodyProps) {
-    const { open, openChange } = useIssueProperties(true)
+    const { open, setOpen, openChange } = useIssueProperties()
+    useIssuePickerHotkeys({ isDeleted: Boolean(issue.deleted_at), openPicker: setOpen })
     const { resolveFile } = useFileTransfer(workspace)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])

@@ -2,7 +2,7 @@ import { UserPlus } from "lucide-react"
 import { useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { closeWithEscape, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
+import { closeWithEscape, DIALOG_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "../ui/button"
 import { Field, FieldError, FieldLabel } from "../ui/field"
 import { Input } from "../ui/input"
@@ -151,6 +151,6 @@ export const PerfOpen = meta.story({
             },
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
     },
 })

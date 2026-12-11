@@ -48,12 +48,12 @@ A **Mockup** is a first-class entity: a named live-HTML screen with versions, co
 
 ## 4.20.4 Design check in Review
 
-In the review of claimed criteria (`todos-acceptance-requests.md`), when an issue links a mockup with an approved version, each screenshot evidence item gets **Compare with mockup** (against that approved version) with three modes:
+In the evidence viewer of an issue (`todos-acceptance-requests.md`), when an issue links a mockup with an approved version, each screenshot evidence item gets **Compare with mockup** (against that approved version) with three modes:
 - **Side by side**
 - **Overlay** with a slider
 - **Difference**: a pixel diff in the browser, with the changed percentage
 
-It is an aid for the human verifier. It never verifies a criterion by itself; the reviewer still verifies or rejects.
+It is an aid for the human. It never sets a criterion's status by itself.
 
 ## 4.20.5 Storage
 

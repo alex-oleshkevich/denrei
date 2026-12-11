@@ -1,9 +1,11 @@
 pub mod activity;
+pub mod agent_sessions;
 pub mod agents;
 pub mod comment_reactions;
 pub mod comments;
 pub mod config;
 pub mod connections;
+pub mod criteria;
 pub mod epic_activity;
 pub mod epic_comments;
 pub mod epic_pages;

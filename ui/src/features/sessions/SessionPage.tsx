@@ -2,24 +2,21 @@ import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 import { useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
 import { SessionChat } from "./SessionChat"
 import { SessionDock } from "./SessionDock"
-import { SessionHeader } from "./SessionHeader"
-import { sessionsPath } from "./session-paths"
+import { SessionHeader, sessionsCrumb } from "./SessionHeader"
 import { useAgentChoices, useSession } from "./sessions-data"
 
 export type SessionPageProps = { workspace: string; sessionId: string }
 
-async function attempt(action: Promise<unknown>) {
-    try {
-        await action
-    } catch {
-        toast.add({ title: "That did not go through. Try again." })
-    }
+function notifyFailure() {
+    toast.add({ title: "That did not go through. Try again." })
 }
 
 export function SessionPage({ workspace, sessionId }: SessionPageProps) {
@@ -29,13 +26,17 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
     )
     const { agents } = useAgentChoices(workspace)
     const [now] = useState(Date.now)
+    const navigate = useNavigate()
+    usePageCommandContext({
+        sessions: { create: () => navigate({ to: "/$workspace/sessions/new", params: { workspace } }) },
+    })
 
-    // biome-ignore lint/a11y/useAnchorContent: the route state renders the label inside the link
-    const home = <a href={sessionsPath(workspace)} />
+    const home = <Link to="/$workspace/sessions" params={{ workspace }} />
 
     if (session) {
-        const agentRunner = agents.find((agent) => agent.user_id === session.agent.user_id)?.runner
-        const runnerChoice = agentRunner?.runner_id === session.runner.runner_id ? agentRunner : undefined
+        const agentRunner = agents.find((agent) => agent.user_id === session.agent?.user_id)?.runner
+        const runnerChoice =
+            session.runner && agentRunner?.runner_id === session.runner.runner_id ? agentRunner : undefined
 
         return (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -52,7 +53,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                             <SessionChat
                                 session={session}
                                 workspace={workspace}
-                                onAnswer={(entryId, optionId) => void attempt(onAnswer(entryId, optionId))}
+                                onAnswer={(entryId, optionId) => void onAnswer(entryId, optionId).catch(notifyFailure)}
                             />
                             <div className="@container shrink-0 px-4 pb-4 @md:px-8">
                                 <div className="mx-auto w-full max-w-doc">
@@ -61,8 +62,13 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                                         session={session}
                                         workspace={workspace}
                                         runnerChoice={runnerChoice}
-                                        onSend={(input) => attempt(onSend(input))}
-                                        onSetOptions={(options) => void attempt(onSetOptions(options))}
+                                        onSend={(input) =>
+                                            onSend(input).catch((error) => {
+                                                notifyFailure()
+                                                throw error
+                                            })
+                                        }
+                                        onSetOptions={(options) => void onSetOptions(options).catch(notifyFailure)}
                                     />
                                 </div>
                             </div>
@@ -76,7 +82,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
     if (isLoading)
         return (
             <>
-                <ShellHeader crumbs={[{ label: "Sessions" }, { label: <Skeleton className="h-4 w-40" /> }]} />
+                <ShellHeader crumbs={[sessionsCrumb(workspace), { label: <Skeleton className="h-4 w-40" /> }]} />
                 <div role="status" aria-label="Loading session" className="flex flex-col gap-3 px-10 pt-8">
                     <Skeleton className="h-8 w-2/3" />
                     <Skeleton className="h-4 w-full" />
@@ -88,7 +94,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
     if (notFound)
         return (
             <>
-                <ShellHeader crumbs={[{ label: "Sessions" }]} />
+                <ShellHeader crumbs={[sessionsCrumb(workspace)]} />
                 <NotFoundState
                     line="Session not found"
                     home={home}
@@ -100,7 +106,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
 
     return (
         <>
-            <ShellHeader crumbs={[{ label: "Sessions" }]} />
+            <ShellHeader crumbs={[sessionsCrumb(workspace)]} />
             <ErrorState
                 message={error}
                 onReload={retry}

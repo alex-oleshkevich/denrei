@@ -3,6 +3,13 @@ import { PanelFrame } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { IssueHeader } from "./IssueHeader"
 
+const onSelect = fn()
+const getActions = () => [
+    { id: "copy-id", label: "Copy ID", onSelect },
+    { id: "status", label: "Change status…", shortcut: "S", onSelect },
+    { id: "delete", label: "Delete", destructive: true, onSelect },
+]
+
 const meta = preview.meta({
     title: "Blocks/Issues/Issue header",
     component: IssueHeader,
@@ -15,7 +22,7 @@ const meta = preview.meta({
         status: { name: "In Progress", category: "started" },
         previousKey: "MOB-11",
         nextKey: "MOB-13",
-        onDelete: fn(),
+        getActions,
     },
     parameters: { layout: "fullscreen" },
     decorators: [
@@ -35,18 +42,18 @@ export const Default = meta.story({
 })
 
 export const MenuOpen = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
+    play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Issue actions" }))
         await waitFor(() => expect(screen.getByRole("menuitem", { name: "Copy ID" })).toBeVisible())
-        await expect(screen.getByRole("menuitem", { name: "Copy link" })).toBeVisible()
+        await expect(screen.getByRole("menuitem", { name: /Change status/ })).toHaveTextContent("S")
 
         await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
-        await expect(args.onDelete).toHaveBeenCalled()
+        await expect(onSelect).toHaveBeenCalled()
     },
 })
 
 export const WithParent = meta.story({
-    args: { parentKey: "MOB-9", onAddSubIssue: fn() },
+    args: { parentKey: "MOB-9" },
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("link", { name: "MOB-9" })).toHaveAttribute("href", "/acme/issue/MOB-9")
     },
@@ -55,15 +62,6 @@ export const WithParent = meta.story({
 export const NoParent = meta.story({
     play: async ({ canvas }) => {
         await expect(canvas.queryByRole("link", { name: "MOB-9" })).toBeNull()
-    },
-})
-
-export const AddsSubIssue = meta.story({
-    args: { onAddSubIssue: fn() },
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Issue actions" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Add sub-issue…" }))
-        await expect(args.onAddSubIssue).toHaveBeenCalled()
     },
 })
 

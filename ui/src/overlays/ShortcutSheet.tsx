@@ -1,6 +1,6 @@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@denrei/kit/components/ui/sheet"
+import { HotkeyHint, type HotkeyHintProps } from "@/commands/HotkeyHint"
 import { groupBySection } from "./group-by-section"
-import { HotkeyHint, type HotkeyHintProps } from "./HotkeyHint"
 
 export type ShortcutSheetItem = { id: string; title: string; section: string; hotkey: HotkeyHintProps["hotkey"] }
 

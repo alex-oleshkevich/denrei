@@ -65,6 +65,26 @@ export const SearchAndPick = meta.story({
     },
 })
 
+export const PicksFirstResultWithEnter = meta.story({
+    beforeEach: ({ msw }) =>
+        msw.use(
+            searchFor("picker-results", (query) =>
+                HttpResponse.json(
+                    searchable.filter((issue) => `${issue.key} ${issue.title}`.toLowerCase().includes(query)),
+                ),
+            ),
+        ),
+    play: async ({ args, canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
+        await userEvent.type(await screen.findByPlaceholderText("Add related issue…"), "WEB-3")
+        await waitFor(() =>
+            expect(screen.getByRole("option", { name: /^WEB-3 / })).toHaveAttribute("aria-selected", "true"),
+        )
+        await userEvent.keyboard("{Enter}")
+        await expect(args.onSelect).toHaveBeenCalledWith("other-project-issue")
+    },
+})
+
 export const NoResults = meta.story({
     args: { workspace: "picker-empty" },
     beforeEach: ({ msw }) => msw.use(searchFor("picker-empty", () => HttpResponse.json([]))),

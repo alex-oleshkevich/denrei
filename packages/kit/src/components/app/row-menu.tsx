@@ -7,6 +7,7 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuSeparator,
+    DropdownMenuShortcut,
     DropdownMenuSub,
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
@@ -28,6 +29,7 @@ export type RowMenuAction =
           checked?: boolean
           /** The action focuses a field of its own, so focus does not return to the "···" button. */
           movesFocus?: boolean
+          shortcut?: ReactNode
           onSelect: () => void
       }
 
@@ -68,6 +70,7 @@ function ActionItems({ actions, onChoose }: ActionItemsProps) {
             >
                 {action.icon && <span className="grid size-4 place-items-center">{action.icon}</span>}
                 <span className="truncate">{action.label}</span>
+                {action.shortcut && <DropdownMenuShortcut>{action.shortcut}</DropdownMenuShortcut>}
                 {action.checked && <Check className="ml-auto" />}
             </DropdownMenuItem>
         )

@@ -1,8 +1,10 @@
+import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { useTheme } from "@denrei/kit/theme"
 import { useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/react-router"
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
+import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { useSignOut } from "@/auth/mutations"
-import type { Command, CommandContext, CommandEnv, CommandRunContext } from "./registry"
+import { HotkeyHint } from "./HotkeyHint"
+import { type Command, type CommandContext, type CommandEnv, type CommandRunContext, commands } from "./registry"
 
 type ContextRef = { current: CommandContext }
 
@@ -60,16 +62,35 @@ export function useCommandEnv(): CommandEnv {
     )
 }
 
-function withMountedPages(env: CommandEnv): CommandRunContext {
+export function getCommandContext(env: CommandEnv): CommandRunContext {
     return Object.assign({}, ...[...mountedPages].map((page) => page.current), env)
 }
 
-export function isCommandAvailable(command: Command, env: CommandEnv): boolean {
-    const ctx = withMountedPages(env)
+export function isCommandAvailable(command: Command, ctx: CommandRunContext): boolean {
     const isPageMounted = command.scope === "global" || ctx[command.scope] !== undefined
     return isPageMounted && (command.when?.(ctx) ?? true)
 }
 
 export function runCommand(command: Command, env: CommandEnv) {
-    if (isCommandAvailable(command, env)) command.run(withMountedPages(env) as Required<CommandRunContext>)
+    const ctx = getCommandContext(env)
+    if (isCommandAvailable(command, ctx)) command.run(ctx as Required<CommandRunContext>)
+}
+
+export function commandActions(ids: readonly string[], ctx: CommandContext & Partial<CommandEnv>): RowMenuAction[] {
+    const runContext = ctx as Required<CommandRunContext>
+    const actions: RowMenuAction[] = []
+    for (const command of commands) {
+        if (!ids.includes(command.id) || !isCommandAvailable(command, runContext)) continue
+        if (command.startsGroup && actions.length > 0)
+            actions.push({ type: "separator", id: `${command.id}-separator` })
+        actions.push({
+            id: command.id,
+            label: command.title,
+            destructive: command.destructive,
+            movesFocus: command.title.endsWith("…"),
+            shortcut: command.hotkey && createElement(HotkeyHint, { hotkey: command.hotkey }),
+            onSelect: () => command.run(runContext),
+        })
+    }
+    return actions
 }

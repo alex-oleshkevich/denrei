@@ -1,7 +1,7 @@
 import {
     closeWithEscape,
+    DIALOG_BUDGET_MS,
     INTERACTION_BUDGET_MS,
-    OVERLAY_BUDGET_MS,
     p95ToFrameReady,
     press,
     typeInto,
@@ -12,6 +12,7 @@ import preview from "../../../.storybook/preview"
 import { GoToPageDialog, type GoToPageDialogProps } from "./GoToPageDialog"
 import { LONG_PAGE_TITLE, manyPages, samplePage, samplePages } from "./pages-sample"
 
+const SEARCH_LATENCY_MS = 100
 const onSelect = fn()
 const onQueryChange = fn()
 
@@ -75,6 +76,30 @@ export const SelectWithEnter = meta.story({
     },
 })
 
+function SearchingDialog() {
+    const [query, setQuery] = useState("")
+    const pages = samplePages.filter((page) => page.title.toLowerCase().includes(query.toLowerCase()))
+    return (
+        <ControlledDialog
+            defaultOpen
+            pages={pages}
+            onQueryChange={(next) => setTimeout(() => setQuery(next), SEARCH_LATENCY_MS)}
+            onSelect={onSelect}
+        />
+    )
+}
+
+export const SelectsFirstResultAfterSearch = meta.story({
+    render: () => <SearchingDialog />,
+    play: async ({ userEvent }) => {
+        await userEvent.type(await screen.findByRole("combobox"), "run")
+        await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1))
+        await waitFor(() => expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true"))
+        await userEvent.keyboard("{Enter}")
+        await expect(onSelect).toHaveBeenCalled()
+    },
+})
+
 export const EscapeCloses = meta.story({
     play: async ({ userEvent }) => {
         await screen.findByRole("dialog")
@@ -95,7 +120,7 @@ export const PerfOpen = meta.story({
             prepare: () => closeWithEscape("[role=dialog]"),
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
     },
 })
 

@@ -7,6 +7,7 @@ import { IssueRelationsPicker } from "./IssueRelationsPicker"
 import { StatusIcon } from "./issue-icons"
 import type { StatusData } from "./issues-data"
 import { type AddableRelationKind, RELATION_GROUPS, type Relation } from "./relations-data"
+import type { PropertyPicker } from "./use-issue-properties"
 
 const ADD_ICONS: Record<AddableRelationKind, ReactNode> = {
     blocked_by: <ShieldAlert />,
@@ -20,8 +21,8 @@ export type IssueRelationPropsProps = {
     issue_id: string
     statuses: readonly StatusData[]
     relations: readonly Relation[]
-    duplicateOpen?: boolean
-    onDuplicateOpenChange?: (isOpen: boolean) => void
+    open?: PropertyPicker | null
+    onOpenChange?: (picker: PropertyPicker) => (next: boolean) => void
     onAdd: (kind: AddableRelationKind, other_issue_id: string) => void
 }
 
@@ -30,8 +31,8 @@ export const IssueRelationProps = memo(function IssueRelationProps({
     issue_id,
     statuses,
     relations,
-    duplicateOpen,
-    onDuplicateOpenChange,
+    open,
+    onOpenChange,
     onAdd,
 }: IssueRelationPropsProps) {
     return RELATION_GROUPS.map((relationGroup) => {
@@ -60,8 +61,8 @@ export const IssueRelationProps = memo(function IssueRelationProps({
                                     ? "Mark as duplicate of…"
                                     : `${relationGroup.addLabel}…`
                             }
-                            open={relationGroup.kind === "duplicate_of" ? duplicateOpen : undefined}
-                            onOpenChange={relationGroup.kind === "duplicate_of" ? onDuplicateOpenChange : undefined}
+                            open={onOpenChange ? open === relationGroup.kind : undefined}
+                            onOpenChange={onOpenChange?.(relationGroup.kind)}
                             onSelect={(other_issue_id) => onAdd(relationGroup.kind, other_issue_id)}
                         >
                             <PropRow icon={ADD_ICONS[relationGroup.kind]}>

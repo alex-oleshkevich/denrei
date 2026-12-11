@@ -1,7 +1,6 @@
 import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { buttonVariants } from "@denrei/kit/components/ui/button"
-import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { Link } from "@tanstack/react-router"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { memo, type ReactNode, useMemo } from "react"
@@ -18,8 +17,7 @@ export type IssueHeaderProps = {
     status?: StatusIconData
     previousKey?: string
     nextKey?: string
-    onAddSubIssue?: () => void
-    onDelete?: () => void
+    getActions: () => readonly RowMenuAction[]
 }
 
 export const IssueHeader = memo(function IssueHeader({
@@ -32,8 +30,7 @@ export const IssueHeader = memo(function IssueHeader({
     status,
     previousKey,
     nextKey,
-    onAddSubIssue,
-    onDelete,
+    getActions,
 }: IssueHeaderProps) {
     const crumbs = useMemo(
         () => [
@@ -60,31 +57,20 @@ export const IssueHeader = memo(function IssueHeader({
                 id: issueKey,
                 icon: status && <StatusIcon status={status} />,
                 label: (
-                    <>
-                        <span className="tabular mr-1.5 whitespace-nowrap text-fg-secondary">{issueKey}</span>
-                        {title}
-                    </>
+                    <span className="flex min-w-0 gap-1.5">
+                        <span className="tabular shrink-0 whitespace-nowrap text-fg-secondary">{issueKey}</span>
+                        <span className="truncate">{title}</span>
+                    </span>
                 ),
             },
         ],
         [workspace, projectKey, projectName, issueKey, parentKey, title, status],
     )
-    const getActions = (): RowMenuAction[] => [
-        { id: "copy-id", label: "Copy ID", onSelect: () => void copyToClipboard(issueKey, "issue ID") },
-        {
-            id: "copy-link",
-            label: "Copy link",
-            onSelect: () => void copyToClipboard(`${location.origin}/${workspace}/issue/${issueKey}`, "issue link"),
-        },
-        { id: "add-sub-issue", label: "Add sub-issue…", onSelect: () => onAddSubIssue?.() },
-        { type: "separator", id: "delete-separator" },
-        { id: "delete", label: "Delete", destructive: true, onSelect: () => onDelete?.() },
-    ]
 
     return (
         <ShellHeader
             crumbs={crumbs}
-            menu={onDelete && <RowMenu getActions={getActions} label="Issue actions" className="size-8" />}
+            menu={<RowMenu getActions={getActions} label="Issue actions" className="size-8" />}
             actions={
                 <>
                     <NeighborLink workspace={workspace} issueKey={previousKey} label="Previous issue">

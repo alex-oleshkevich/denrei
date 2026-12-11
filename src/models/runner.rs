@@ -16,4 +16,6 @@ pub struct Runner {
     pub status: String,
     pub status_reason: Option<String>,
     pub status_changed_at: Timestamp,
+    pub quotas: Option<Value>,
+    pub quotas_reported_at: Option<Timestamp>,
 }

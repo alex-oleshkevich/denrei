@@ -11,10 +11,10 @@ mod http;
 mod mcp;
 
 use app::actions::oauth::app_url;
-use app::models::{Connection, OauthCode, User, Workspace};
+use app::models::{AgentSession, Connection, OauthCode, SessionStatus, User, Workspace};
 use http::{a_comment, a_project, an_issue};
 use laravel::http::Method;
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use mcp::tool;
@@ -648,6 +648,27 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
     let web_issue_id = text(&site.web_issue, "issue_id");
     let web_page_id = text(&site.web_page, "page_id");
     let fresh = || laravel::str::uuid().to_string();
+    let acme = Workspace::first_where(Workspace::slug.eq("acme"))
+        .await
+        .expect("a query")
+        .expect("a workspace");
+    let owner = User::first_where(User::email.eq("owner@example.com"))
+        .await
+        .expect("a query")
+        .expect("an owner");
+    let session = create!(AgentSession {
+        workspace_id: acme.id,
+        agent_id: owner.id,
+        started_by_id: owner.id,
+        title: "Hello",
+        status: SessionStatus::Idle,
+        last_activity_at: laravel::now(),
+        started_at: laravel::now(),
+    })
+    .await
+    .expect("a session")
+    .id
+    .to_string();
     let mut walked = 0;
 
     for (method, template) in token_routes(&app) {
@@ -663,6 +684,7 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
             .replace("{token}", "x")
             .replace("{epic_id}", &fresh())
             .replace("{comment_id}", &fresh())
+            .replace("{criterion_id}", &fresh())
             .replace("{reference_id}", &fresh())
             .replace("{memory_id}", &fresh())
             .replace("{label_id}", &fresh())
@@ -670,7 +692,8 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
             .replace("{user_id}", &fresh())
             .replace("{agent_id}", &fresh())
             .replace("{runner_id}", &fresh())
-            .replace("{invitation_id}", &fresh());
+            .replace("{invitation_id}", &fresh())
+            .replace("{session_id}", &session);
         assert!(!uri.contains('{'), "an unfilled parameter in {uri}");
 
         walked += 1;
@@ -730,6 +753,7 @@ async fn every_project_route_is_closed_to_the_children_of_another_project(app: A
             .replace("{memory_id}", &text(&site.web_memory, "memory_id"))
             .replace("{kind}", "blocks")
             .replace("{emoji}", THUMBS_UP)
+            .replace("{criterion_id}", &fresh())
             .replace("{reference_id}", &fresh());
         assert!(!uri.contains('{'), "an unfilled parameter in {uri}");
 

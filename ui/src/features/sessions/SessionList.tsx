@@ -3,6 +3,7 @@ import { List } from "@denrei/kit/components/app/list"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { ListFilter } from "lucide-react"
 import { type CSSProperties, useDeferredValue, useMemo, useRef } from "react"
@@ -57,7 +58,9 @@ export function SessionList({
     })
 
     if (error) {
-        return <ErrorState line={error} onReload={onRetry} home={<a href={`/${workspace}/inbox`} />} />
+        return (
+            <ErrorState line={error} onReload={onRetry} home={<Link to="/$workspace/inbox" params={{ workspace }} />} />
+        )
     }
 
     if (isLoading) {

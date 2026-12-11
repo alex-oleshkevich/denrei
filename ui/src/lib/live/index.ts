@@ -1,7 +1,7 @@
 import { type QueryCollectionConfig, queryCollectionOptions } from "@tanstack/query-db-collection"
 import { createCollection } from "@tanstack/react-db"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { queryClient } from "@/lib/query-client"
 import type { Change } from "./frames"
 import { createLiveSync, workspaceQueryKey } from "./sync"
@@ -89,7 +89,11 @@ export function collectionCache<T>(evictWith: (value: T) => CleanedUp) {
     }
 }
 
-type LiveFetchOptions = { keepPrevious?: boolean }
+type LiveFetchOptions = {
+    keepPrevious?: boolean
+    retry?: (count: number, error: Error) => boolean
+    patch?: (model: string, changes: Change[]) => void
+}
 
 export function useLiveFetch<T>(
     slug: string,
@@ -99,6 +103,8 @@ export function useLiveFetch<T>(
     options?: LiveFetchOptions,
 ) {
     const client = useQueryClient()
+    const patchRef = useRef(options?.patch)
+    patchRef.current = options?.patch
     const modelNames = typeof model === "string" ? model : model.join(",")
     const queryKey = useMemo(
         () => workspaceQueryKey(slug, modelNames.split(",")[0] ?? "", scope ?? ""),
@@ -106,16 +112,20 @@ export function useLiveFetch<T>(
     )
 
     useEffect(() => {
-        const unregister = modelNames
-            .split(",")
-            .map((name) =>
-                liveSync.register(
-                    slug,
-                    name,
-                    { queryKey, apply: () => client.invalidateQueries({ queryKey }) },
-                    scope ?? "",
-                ),
-            )
+        const unregister = modelNames.split(",").map((name) =>
+            liveSync.register(
+                slug,
+                name,
+                {
+                    queryKey,
+                    apply: async (changes) => {
+                        if (patchRef.current) patchRef.current(name, changes)
+                        else await client.invalidateQueries({ queryKey })
+                    },
+                },
+                scope ?? "",
+            ),
+        )
         return () => {
             for (const stop of unregister) stop()
         }
@@ -126,5 +136,6 @@ export function useLiveFetch<T>(
         queryFn,
         enabled: scope !== undefined,
         placeholderData: options?.keepPrevious ? keepPreviousData : undefined,
+        ...(options?.retry && { retry: options.retry }),
     })
 }

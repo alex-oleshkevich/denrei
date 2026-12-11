@@ -1,10 +1,17 @@
 import { Composer } from "@denrei/kit/components/app/composer"
 import { Button } from "@denrei/kit/components/ui/button"
+import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { PromptAttachments } from "./PromptAttachments"
 import { ChoiceChip } from "./SessionChips"
-import { newSessionPath } from "./session-paths"
-import type { RunnerChoice, SendInput, SessionDetail, SessionOptions } from "./sessions-data"
+import {
+    agentNameOf,
+    isRunnerOnline,
+    type RunnerChoice,
+    type SendInput,
+    type SessionDetail,
+    type SessionOptions,
+} from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
 
 export type SessionDockProps = {
@@ -15,10 +22,11 @@ export type SessionDockProps = {
     onSetOptions: (options: SessionOptions) => void
 }
 
-function hintFor({ status, agent, runner }: SessionDetail) {
-    if (!runner.is_online) return `${runner.name} is offline. Your message waits until it is back.`
-    if (status === "running") return `${agent.name} is working. Your message waits until it finishes.`
-    if (status === "asking") return `${agent.name} is waiting for approval above.`
+function hintFor(session: SessionDetail) {
+    const agentName = agentNameOf(session)
+    if (!isRunnerOnline(session.runner)) return `${agentName} is offline. Your prompt goes when it connects.`
+    if (session.status === "running") return `${agentName} is working. Your message waits until it finishes.`
+    if (session.status === "asking") return `${agentName} is waiting for approval above.`
     return undefined
 }
 
@@ -29,7 +37,7 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
         return (
             <div className="flex items-center justify-between gap-3 rounded-card border border-line-secondary bg-panel p-card text-fg-secondary text-ui">
                 <p>This session is closed.</p>
-                <Button variant="ghost" render={<a href={newSessionPath(workspace)} />}>
+                <Button variant="ghost" render={<Link to="/$workspace/sessions/new" params={{ workspace }} />}>
                     <Plus />
                     New session
                 </Button>
@@ -37,12 +45,13 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
         )
     }
 
-    const { model, effort, runner } = session
+    const { model, effort } = session
+    const isOnline = isRunnerOnline(session.runner)
 
     return (
         <Composer
             aria-label="Message"
-            placeholder={`Reply to ${session.agent.name}…`}
+            placeholder={`Reply to ${agentNameOf(session)}…`}
             canSubmit={!files.isUploading}
             onSubmit={async (text) => {
                 await onSend({ text, file_ids: files.fileIds })
@@ -63,7 +72,7 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
                         defaultLabel="Default model"
                         choices={runnerChoice?.models ?? []}
                         value={model}
-                        disabled={!runner.is_online}
+                        disabled={!isOnline}
                         onChange={(next) => onSetOptions({ model: next, effort })}
                     />
                     <ChoiceChip
@@ -71,7 +80,7 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
                         defaultLabel="Default effort"
                         choices={runnerChoice?.efforts ?? []}
                         value={effort}
-                        disabled={!runner.is_online}
+                        disabled={!isOnline}
                         onChange={(next) => onSetOptions({ model, effort: next })}
                     />
                 </>

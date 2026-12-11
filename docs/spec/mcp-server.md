@@ -12,11 +12,11 @@ Protocol facts checked 2026-11-12 against MCP spec `2026-07-28` (latest), the Ta
 - Project features (domain-model.md, Project features): tools of a feature that is switched off for the project are left out of `tools/list` for tokens scoped to that project and answer `feature_disabled` otherwise; issue context blocks leave out `Environments:` and `Mockups:` likewise.
 - Tools (all project-permission checked; actor recorded):
   - read: `search`, `issue_get`, `issue_list`, `epic_get` (issues and pages), `release_get/list`, `app_list`, `build_list`, `environment_list {lifetime?, status?}` (permanent and temporary, with status and URL), `deployment_list {issue?|env?}`, `page_get`, `page_search {home?}`, `project_get` (incl. meta fields, statuses, labels), `my_inbox`, `memory_list`
-  - write: `issue_create/update`, `comment_create`, `epic_create/update`, `epic_page_add`, `epic_page_remove`, `release_create/update`, `release_plan` (add/remove issues, add/remove apps), `page_create/update` (markdown), `page_move`, `label_create`, `git_link_add`, `relation_add`, `relation_remove`, `memory_record`, `memory_forget`; write tools resolve `[[page:Title]]` to `[[page:<id>]]`
+  - write: `issue_create/update`, `comment_create`, `epic_create/update`, `epic_page_add`, `epic_page_remove`, `release_create/update`, `release_plan` (add/remove issues, add/remove apps), `page_create/update` (markdown), `page_move`, `label_create`, `git_link_add`, `relation_add`, `relation_remove`, `criteria_update`, `memory_record`, `memory_forget`; write tools resolve `[[page:Title]]` to `[[page:<id>]]`
   - workflows (feature Workflows, §4.22): `workflow_list {project?}` (name, trigger, enabled, status, last run), `workflow_run {workflow, event?|issue?|release?, apply?}` (**dry-run by default**: returns the step log with `would-do` steps and changes nothing; `apply: true` runs for real and needs the rights the workflow's steps need), `workflow_run_get {run}` (status, event, step log with input, output, branch and reason)
   - agent: `agent_inbox`, `agent_wait_for_work`, `session_get` (promptContext + activities), `activity_emit`, `plan_update`, `session_update` (external URLs), `request_input`
   - session usage (agent): `session_usage` (below); `session_update` stays for external URLs only
-  - evidence (agent): see table below; `criteria_claim`, `todo_update` take evidence ids
+  - evidence (agent): see table below; `todo_update` takes evidence ids
   - Sentry (read-only, while Sentry is connected; integrations.md §4.13.7): `sentry_issue_get`, `sentry_event_get`, `sentry_events_since` (table below)
 - Evidence and claim tools:
 
@@ -25,7 +25,6 @@ Protocol facts checked 2026-11-12 against MCP spec `2026-07-28` (latest), the Ta
 | `evidence_upload_url` | `issue`, `filename`, `mime`, `size` | `{uploadUrl (presigned PUT), fileRef}`; big files bypass MCP; size limits enforced |
 | `evidence_publish` | `issue`, `session?`, `kind`, `title`, `payload` or `fileRef`, `links: {todos, criteria}`, `captured: {commitSha?, env?, url?, viewport?}` | evidence id |
 | `evidence_list` | `issue` | evidence items with links and provenance |
-| `criteria_claim` | `id`, `evidence: id[]` | evidence required while the project setting is on |
 | `todo_update` | `id`, `state: 'done'`, `evidence?: id[]` | evidence required only if the todos setting is on |
 
   `session_get` includes the evidence.
@@ -74,7 +73,7 @@ When the request declares the extension, these tools return a task handle (`resu
 #### 4.10.3 Push into a running Claude Code session: channels (P1, research preview)
 `denrei mcp channel` — a separate stdio server so `denrei mcp` can stay on `2026-07-28`:
 - Declares `experimental["claude/channel"]` and, for approval relay, `experimental["claude/channel/permission"]`; negotiates `2025-11-25`, because Claude Code's v2 runtime does not register channel servers on `2026-07-28`.
-- Holds a live-sync WebSocket as the agent's user (its inbox and agent sessions) and emits `notifications/claude/channel` with a short markdown body and `meta` `{issue, session_id, kind, url}` for: session created/prompted, input answered, stop, criterion verified/failed, CI failed on the agent's PR.
+- Holds a live-sync WebSocket as the agent's user (its inbox and agent sessions) and emits `notifications/claude/channel` with a short markdown body and `meta` `{issue, session_id, kind, url}` for: session created/prompted, input answered, stop, criterion passed/failed, CI failed on the agent's PR.
 - Two-way through the normal Denrei tools (`activity_emit`, `comment_create`); `instructions` say so. No separate reply tool.
 - Permission relay: `permission_request` becomes an `approval` input request in the addressee's Inbox (§4.9 input requests); the human's verdict goes back as `notifications/claude/channel/permission`. Only people with write access to the issue's project can answer — that is the sender gate. Issue text in events is user content: the `instructions` mark it untrusted.
 - Limits: needs `claude --channels` (custom channels: `--dangerously-load-development-channels` until allowlisted), claude.ai or Console auth, and `channelsEnabled` on Team/Enterprise orgs. The runner stays the default for unattended work.

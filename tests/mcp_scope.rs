@@ -213,32 +213,8 @@ async fn page_search_scopes_before_the_rank_window(app: Application) {
     assert_eq!(titles, ["Deploy notes"]);
 }
 
-fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static str, Value, &'static str)> {
+fn page_outside_calls(page_id: &str) -> Vec<(&'static str, Value, &'static str)> {
     vec![
-        ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
-        ("issue_get", json!({ "key": "WEB-1" }), "Not found."),
-        (
-            "issue_update",
-            json!({ "key": "WEB-1", "title": "Changed" }),
-            "Not found.",
-        ),
-        (
-            "comment_create",
-            json!({ "key": "WEB-1", "body": "Hello" }),
-            "Not found.",
-        ),
-        (
-            "issue_create",
-            json!({ "project": "WEB", "title": "New", "type": "task" }),
-            "Unknown project 'WEB'.",
-        ),
-        ("epic_get", json!({ "epic_id": epic_id }), "Not found."),
-        (
-            "epic_update",
-            json!({ "epic_id": epic_id, "title": "Changed" }),
-            "Not found.",
-        ),
-        ("page_get", json!({ "page": page_id }), "Not found."),
         (
             "page_update",
             json!({ "page": page_id, "title": "Changed" }),
@@ -266,6 +242,36 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
             json!({ "home": "PAY", "parent": page_id, "title": "New" }),
             "Not found.",
         ),
+    ]
+}
+
+fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static str, Value, &'static str)> {
+    let mut calls = page_outside_calls(page_id);
+    calls.extend([
+        ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        ("issue_get", json!({ "key": "WEB-1" }), "Not found."),
+        (
+            "issue_update",
+            json!({ "key": "WEB-1", "title": "Changed" }),
+            "Not found.",
+        ),
+        (
+            "comment_create",
+            json!({ "key": "WEB-1", "body": "Hello" }),
+            "Not found.",
+        ),
+        (
+            "issue_create",
+            json!({ "project": "WEB", "title": "New", "type": "task" }),
+            "Unknown project 'WEB'.",
+        ),
+        ("epic_get", json!({ "epic_id": epic_id }), "Not found."),
+        (
+            "epic_update",
+            json!({ "epic_id": epic_id, "title": "Changed" }),
+            "Not found.",
+        ),
+        ("page_get", json!({ "page": page_id }), "Not found."),
         ("memory_forget", json!({ "memory_id": memory_id }), "Not found."),
         (
             "relation_add",
@@ -293,6 +299,11 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
             json!({ "key": "PAY-1", "kind": "blocks", "other": "WEB-1" }),
             "Not found.",
         ),
+        (
+            "criteria_update",
+            json!({ "key": "WEB-1", "mark": [{ "criterion_id": "00000000-0000-0000-0000-000000000001", "status": "passed" }] }),
+            "Not found.",
+        ),
         ("issue_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
             "epic_page_add",
@@ -309,7 +320,8 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
             json!({ "query": "", "home": "WEB" }),
             "Unknown project 'WEB'.",
         ),
-    ]
+    ]);
+    calls
 }
 
 // AC-9

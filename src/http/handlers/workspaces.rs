@@ -1,10 +1,12 @@
 use laravel::http::Created;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::Sometimes;
 use laravel::validation::{Field, RuleError, ValidationRule};
 use serde::{Deserialize, Serialize};
 
 use crate::actions;
+use crate::actions::agent_sessions::set_close_days;
 use crate::models::{User, Workspace, WorkspaceMember};
 use crate::rules::NoHiddenCharacters;
 
@@ -14,6 +16,7 @@ pub struct WorkspaceView {
     name: String,
     slug: String,
     role: String,
+    session_close_days: i16,
 }
 
 impl WorkspaceView {
@@ -23,6 +26,7 @@ impl WorkspaceView {
             name: workspace.name.clone(),
             slug: workspace.slug.clone(),
             role: member.role.clone(),
+            session_close_days: workspace.session_close_days,
         }
     }
 }
@@ -86,6 +90,28 @@ pub async fn store(
     let (workspace, member) = actions::workspaces::create_with_owner(user.id, &form.name, &form.slug).await?;
 
     Ok(Created(WorkspaceView::new(&workspace, &member)))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct WorkspaceChange {
+    session_close_days: Sometimes<i16>,
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    Params(SlugParam(slug)): Params<SlugParam>,
+    Valid(change): Valid<WorkspaceChange>,
+) -> laravel::Result<Json<WorkspaceView>> {
+    let (workspace, member) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if let Some(days) = change.session_close_days.present() {
+        set_close_days(workspace.id, *days).await?;
+    }
+    let workspace = Workspace::find_or_fail(workspace.id).await?;
+
+    Ok(Json(WorkspaceView::new(&workspace, &member)))
 }
 
 /// Postgres rejects a NUL byte with an error, which would be a 500.

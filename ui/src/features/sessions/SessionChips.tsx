@@ -33,7 +33,7 @@ export const ChoiceChip = memo(function ChoiceChip({
     onChange,
 }: ChoiceChipProps) {
     const [open, setOpen] = useState(false)
-    const label = choices.find((choice) => choice.id === value)?.name ?? defaultLabel ?? title
+    const label = choices.find((choice) => choice.id === value)?.name ?? value ?? defaultLabel ?? title
     const options = useMemo<PickerOption[]>(
         () => [
             ...(defaultLabel === null ? [] : [{ value: DEFAULT_VALUE, label: defaultLabel }]),

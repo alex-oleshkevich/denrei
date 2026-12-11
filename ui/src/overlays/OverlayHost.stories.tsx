@@ -19,6 +19,17 @@ const meta = preview.meta({
     },
 })
 
+const pages = [
+    { page_id: "01900000-0000-7000-8000-000000000002", home: "wiki", parent_id: null, title: "Onboarding", icon: "👋" },
+    {
+        page_id: "01900000-0000-7000-8000-000000000001",
+        home: "wiki",
+        parent_id: null,
+        title: "Release checklist",
+        icon: "📦",
+    },
+]
+
 const MembersPage = () => <AppAt to={MembersRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
 const HomePage = () => <AppAt to={HomeRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
 const ProfilePage = () => <AppAt to={ProfileRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
@@ -40,16 +51,12 @@ export const GoToPageFlow = meta.story({
     render: MembersPage,
     beforeEach({ msw }) {
         msw.use(
-            http.get("/api/workspaces/acme/pages/search", () =>
-                HttpResponse.json([
-                    {
-                        page_id: "01900000-0000-7000-8000-000000000001",
-                        home: "wiki",
-                        parent_id: null,
-                        title: "Release checklist",
-                        icon: "📦",
-                    },
-                ]),
+            http.get("/api/workspaces/acme/pages/search", ({ request }) =>
+                HttpResponse.json(
+                    pages.filter((page) =>
+                        page.title.toLowerCase().includes(new URL(request.url).searchParams.get("q") ?? ""),
+                    ),
+                ),
             ),
         )
     },
@@ -59,7 +66,9 @@ export const GoToPageFlow = meta.story({
         await context.userEvent.type(await screen.findByRole("combobox"), "go to page")
         await context.userEvent.keyboard("{Enter}")
         await context.userEvent.type(await screen.findByRole("combobox"), "rel")
-        await context.userEvent.click(await screen.findByRole("option", { name: /Release checklist/ }))
+        const option = await screen.findByRole("option", { name: /Release checklist/ })
+        await waitFor(() => expect(option).toHaveAttribute("aria-selected", "true"))
+        await context.userEvent.keyboard("{Enter}")
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     },
 })

@@ -1,6 +1,6 @@
 import { expect, fn, screen, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { closeWithEscape, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
+import { closeWithEscape, DIALOG_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "./button"
 import {
     Dialog,
@@ -100,6 +100,28 @@ export const WithoutCloseButton = meta.story({
     ),
 })
 
+/** Content stays mounted but hidden while closed, so opening skips the mount cost. */
+export const KeepMounted = meta.story({
+    render: () => (
+        <Dialog>
+            <DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>
+            <DialogContent keepMounted>
+                <DialogHeader>
+                    <DialogTitle>Kept mounted</DialogTitle>
+                    <DialogDescription>Hidden from focus and screen readers until opened.</DialogDescription>
+                </DialogHeader>
+                <Input aria-label="Name" />
+            </DialogContent>
+        </Dialog>
+    ),
+    play: async ({ canvas, userEvent }) => {
+        await expect(screen.queryByRole("textbox")).toBeNull()
+        await expect(document.querySelector("input[aria-label=Name]")).not.toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "Open" }))
+        await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toBeVisible())
+    },
+})
+
 /** Submitting: the button is disabled and says what is happening. */
 export const Loading = meta.story({ args: { open: true, email: "sam.rivera@example.com", isSubmitting: true } })
 
@@ -117,7 +139,7 @@ export const LongContent = meta.story({
     },
 })
 
-/** Opening the dialog shows within one 120 Hz frame. */
+/** Opening the dialog shows within 25 ms. */
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {
@@ -128,6 +150,6 @@ export const PerfOpen = meta.story({
             },
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
     },
 })

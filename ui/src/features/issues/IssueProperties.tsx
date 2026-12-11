@@ -3,7 +3,7 @@ import { LabelPicker, type PersonOption } from "@denrei/kit/components/app/picke
 import { HueDot, LabelPill } from "@denrei/kit/components/app/pills"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { CornerLeftUp, Layers, Plus } from "lucide-react"
-import { memo, type ReactNode, useEffect, useMemo } from "react"
+import { memo, type ReactNode, useMemo } from "react"
 import { EpicLink } from "./EpicLink"
 import { EpicPicker } from "./EpicPicker"
 import type { EpicData } from "./epics-data"
@@ -13,7 +13,7 @@ import { issueKey } from "./issue-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, offeredLabels, useCreateLabel, type WorkspaceLabel } from "./labels-data"
-import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
+import type { IssueChangeHandler, PropertyPicker } from "./use-issue-properties"
 
 export type IssuePropertiesProps = {
     workspace: string
@@ -27,7 +27,8 @@ export type IssuePropertiesProps = {
     agents: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
     onChange: IssueChangeHandler
-    onPickerOpenChange?: (isOpen: boolean) => void
+    open: PropertyPicker | null
+    onOpenChange: (picker: PropertyPicker) => (next: boolean) => void
     children?: ReactNode
 }
 
@@ -43,10 +44,10 @@ export const IssueProperties = memo(function IssueProperties({
     agents,
     labels,
     onChange,
-    onPickerOpenChange,
+    open,
+    onOpenChange,
     children,
 }: IssuePropertiesProps) {
-    const { open, openChange } = useIssueProperties()
     const reporter = people.find((person) => person.id === issue.reporter_id)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
@@ -61,7 +62,6 @@ export const IssueProperties = memo(function IssueProperties({
         ],
         [issues, issue.issue_id],
     )
-    useEffect(() => onPickerOpenChange?.(open !== null), [open, onPickerOpenChange])
 
     return (
         <>
@@ -74,7 +74,7 @@ export const IssueProperties = memo(function IssueProperties({
                     agents={agents}
                     onChange={onChange}
                     open={open}
-                    onOpenChange={openChange}
+                    onOpenChange={onOpenChange}
                     trigger={(property, { status, assignee, delegate }) => {
                         if (property === "status")
                             return <PropRow icon={<StatusIcon status={status} />}>{status?.name ?? "Status"}</PropRow>
@@ -107,7 +107,7 @@ export const IssueProperties = memo(function IssueProperties({
                     people={assignable}
                     onChange={(reporter_id) => onChange({ reporter_id })}
                     open={open === "reporter"}
-                    onOpenChange={openChange("reporter")}
+                    onOpenChange={onOpenChange("reporter")}
                 >
                     <PropRow icon={<Person person={reporter} size={16} />}>{reporter?.name}</PropRow>
                 </ReporterPicker>
@@ -122,7 +122,7 @@ export const IssueProperties = memo(function IssueProperties({
                     noneLabel="No parent"
                     onSelect={(parent_id) => onChange({ parent_id })}
                     open={open === "parent"}
-                    onOpenChange={openChange("parent")}
+                    onOpenChange={onOpenChange("parent")}
                 >
                     <PropRow icon={<CornerLeftUp className="size-3.5" />}>
                         {parent ? (
@@ -143,7 +143,7 @@ export const IssueProperties = memo(function IssueProperties({
                     epics={epics}
                     onChange={(epic_id) => onChange({ epic_id })}
                     open={open === "epic"}
-                    onOpenChange={openChange("epic")}
+                    onOpenChange={onOpenChange("epic")}
                 >
                     <PropRow icon={epic ? <HueDot hue={epic.hue} /> : <Layers />} title={epic?.title}>
                         {epic ? epic.title : <span className="text-fg-tertiary">No epic</span>}
@@ -158,7 +158,7 @@ export const IssueProperties = memo(function IssueProperties({
                     onChange={onChangeLabels}
                     onCreate={onCreateLabel}
                     open={open === "labels"}
-                    onOpenChange={openChange("labels")}
+                    onOpenChange={onOpenChange("labels")}
                 >
                     <button
                         type="button"

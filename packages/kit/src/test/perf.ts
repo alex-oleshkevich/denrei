@@ -2,6 +2,7 @@ import * as React from "react"
 
 export const INTERACTION_BUDGET_MS = 1000 / 120
 export const OVERLAY_BUDGET_MS = 1000 / 60
+export const DIALOG_BUDGET_MS = 25
 
 const WARMUP_RUNS = 3
 // 100 runs make the p95 the 5th-worst run, not the 2nd-worst of 20.

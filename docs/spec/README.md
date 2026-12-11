@@ -37,8 +37,8 @@ is our decision.
 - API tokens work identically in Clerk and no-auth modes; workspaces,
   memberships and roles live in our DB, not Clerk.
 - Todos and acceptance criteria are separate records, never description
-  checkboxes. Done gate: a completed status needs every criterion verified or
-  waived. Agents cannot verify or waive.
+  checkboxes. A criterion's status is open, passed or failed. People and agents
+  set it. Nothing blocks on it.
 - Release issue links come from CI (`denrei release`) or the `deploy` signal;
   planning is separate (planned vs shipped).
 

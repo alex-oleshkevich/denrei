@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::activity::record_activity;
+use crate::actions::agent_sessions::start_delegated_session;
 use crate::actions::epics::{epic_changes, epic_write_changes};
 use crate::actions::files::claim_body_files;
 use crate::actions::links::{LinkSource, link_page_titles, write_links};
@@ -584,6 +585,7 @@ pub async fn create_issue(
             record_activity(workspace_id, issue.id, user_id, None, "issue.created", json!({})).await?,
         ];
         changes.extend(epic_updates);
+        changes.extend(start_delegated_session(workspace_id, user_id, issue.delegate_id, &issue).await?);
         record_change(tx, workspace_id, &changes).await?;
 
         issue_view(&issue).await
@@ -620,7 +622,8 @@ pub async fn update_issue(
             Sometimes::Present(delegate_id) => *delegate_id,
             Sometimes::Missing => issue.delegate_id,
         };
-        let assignee_id = if delegate_id.is_some() && delegate_id != issue.delegate_id {
+        let new_delegate_id = delegate_id.filter(|id| Some(*id) != issue.delegate_id);
+        let assignee_id = if new_delegate_id.is_some() {
             assignee_id.or(Some(user_id))
         } else {
             assignee_id
@@ -635,9 +638,7 @@ pub async fn update_issue(
             ensure_active_member(workspace_id, assignee_id, "assignee_id").await?;
             ensure_user_kind(assignee_id, UserKind::Human, "assignee_id").await?;
         }
-        if delegate_id != issue.delegate_id
-            && let Some(delegate_id) = delegate_id
-        {
+        if let Some(delegate_id) = new_delegate_id {
             ensure_active_member(workspace_id, delegate_id, "delegate_id").await?;
             ensure_user_kind(delegate_id, UserKind::Agent, "delegate_id").await?;
         }
@@ -692,6 +693,7 @@ pub async fn update_issue(
             changes.push(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data).await?);
         }
         changes.extend(epic_updates);
+        changes.extend(start_delegated_session(workspace_id, user_id, new_delegate_id, &issue).await?);
         record_change(tx, workspace_id, &changes).await?;
 
         issue_view(&issue).await

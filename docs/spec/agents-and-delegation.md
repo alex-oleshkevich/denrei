@@ -27,7 +27,7 @@ Original spec sections: §4.9. Section numbers (§) in this file keep the origin
 | Channel (P1) | a running interactive Claude Code session | `denrei mcp channel` stdio server pushes `notifications/claude/channel` events into the session and relays permission prompts to Denrei Inbox as `approval` requests. Research preview: needs `claude --channels` |
 | Runner | unattended local coding agents (Claude Code, Codex, OpenHands) | `denrei agent run` daemon holds a live-sync WebSocket as the agent's user; on new session spawns the configured command (e.g. `claude -p`, `codex exec`) in the project's workspace path with promptContext + MCP config; agent reports back through MCP tools. Default for Codex, which has no inbound MCP notifications |
 
-- **Delivery of results**: agents publish evidence (`evidence_upload_url` + `evidence_publish`) and then `criteria_claim` / `todo_update` with the evidence ids; the session card summary reads e.g. "Finished · PR #88 · 3 evidence". Runner uses the same endpoints.
+- **Delivery of results**: agents publish evidence (`evidence_upload_url` + `evidence_publish`) and then `criteria_update` / `todo_update` with the evidence ids; the session card summary reads e.g. "Finished · PR #88 · 3 evidence". Runner uses the same endpoints.
 - Agent views: agent profile (sessions, issues touched, success/error rate), "Delegated by me" view, session list per issue.
 
 **Session usage and issue spend.** Every session carries a `usage` record: `{ startedAt, endedAt?, activeMs, inputTokens, outputTokens, cacheReadTokens?, costUsd?, source: 'reported' | 'estimated', model? }`. `endedAt` is absent while the session runs; `activeMs` is working time, not wall time (waiting for input does not count).

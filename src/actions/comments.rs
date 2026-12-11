@@ -7,6 +7,7 @@ use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 
+use crate::actions::agent_sessions::continue_mentioned_sessions;
 use crate::actions::files::{FileView, claim_comment_files};
 use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::links::{LinkSource, link_page_titles, write_links};
@@ -160,11 +161,12 @@ pub async fn create_comment(
         .await?;
         claim_comment_files(workspace_id, user_id, &comment, &file_ids).await?;
         write_links(workspace_id, LinkSource::Comment(comment.id), &comment.body).await?;
-        let changes = [Change {
+        let mut changes = vec![Change {
             model: "comments",
             id: comment.id,
             action: Action::Insert,
         }];
+        changes.extend(continue_mentioned_sessions(workspace_id, user_id, &issue, &comment.body).await?);
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(comment)

@@ -5,7 +5,7 @@ import {
     PickerPopover,
     usePickerOpen,
 } from "@denrei/kit/components/app/pickers"
-import { memo, useMemo, useState } from "react"
+import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useIssueSearch } from "./relations-data"
 
 const SEARCH_MAX_LENGTH = 100
@@ -38,6 +38,13 @@ export const IssueRelationsPicker = memo(function IssueRelationsPicker({
                 .map((issue) => ({ value: issue.issue_id, label: `${issue.key} ${issue.title}` })),
         [found, excludedIds],
     )
+    const list = useRef<HTMLDivElement>(null)
+
+    useEffect(() => {
+        if (options.length === 0) return
+        list.current?.querySelector("[cmdk-item]")?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }))
+    }, [options])
+
     const changeOpen = (next: boolean) => {
         if (!next) setSearch("")
         setOpen(next)
@@ -52,6 +59,7 @@ export const IssueRelationsPicker = memo(function IssueRelationsPicker({
             className="w-[360px]"
         >
             <div
+                ref={list}
                 onInput={(event) => {
                     if (event.target instanceof HTMLInputElement) setSearch(event.target.value)
                 }}

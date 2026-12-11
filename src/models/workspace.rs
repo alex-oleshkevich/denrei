@@ -9,6 +9,8 @@ pub struct Workspace {
     pub id: Uuid,
     pub name: String,
     pub slug: String,
+    #[default]
+    pub session_close_days: i16,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

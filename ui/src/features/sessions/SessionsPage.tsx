@@ -2,13 +2,14 @@ import { Toolbar } from "@denrei/kit/components/app/chrome"
 import { CollapsibleLabel, ResponsiveTabs } from "@denrei/kit/components/app/responsive"
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { Button } from "@denrei/kit/components/ui/button"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { NewSessionComposer } from "./NewSessionComposer"
 import { SessionFilters } from "./SessionFilters"
 import { SessionList } from "./SessionList"
-import { newSessionPath } from "./session-paths"
 import { useSessions } from "./sessions-data"
 import { SESSION_TAB_ITEMS, type SessionsSearch, tabOf, withTab } from "./sessions-search"
 import { useNewSession } from "./use-new-session"
@@ -23,6 +24,10 @@ export function SessionsPage({ workspace, search, onSearchChange }: SessionsPage
     const [query, setQuery] = useState("")
     const { sessions, isLoading, error, retry } = useSessions(workspace)
     const newSession = useNewSession(workspace)
+    const navigate = useNavigate()
+    usePageCommandContext({
+        sessions: { create: () => navigate({ to: "/$workspace/sessions/new", params: { workspace } }) },
+    })
     const hasNoSessions = !isLoading && !error && sessions.length === 0
 
     return (
@@ -30,7 +35,11 @@ export function SessionsPage({ workspace, search, onSearchChange }: SessionsPage
             <ShellHeader
                 crumbs={[{ label: "Sessions" }]}
                 actions={
-                    <Button variant="ghost" nativeButton={false} render={<a href={newSessionPath(workspace)} />}>
+                    <Button
+                        variant="ghost"
+                        nativeButton={false}
+                        render={<Link to="/$workspace/sessions/new" params={{ workspace }} />}
+                    >
                         <Plus />
                         <CollapsibleLabel>New session</CollapsibleLabel>
                     </Button>

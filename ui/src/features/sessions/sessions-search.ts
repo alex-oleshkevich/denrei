@@ -53,8 +53,8 @@ export function filterSessions(
         (session) =>
             statuses.includes(session.status) &&
             (!search.project || isInProject(session)) &&
-            (!search.agent || session.agent.user_id === search.agent) &&
-            (!search.started_by || session.started_by.user_id === search.started_by) &&
+            (!search.agent || session.agent?.user_id === search.agent) &&
+            (!search.started_by || session.started_by?.user_id === search.started_by) &&
             session.title.toLowerCase().includes(query),
     )
 }

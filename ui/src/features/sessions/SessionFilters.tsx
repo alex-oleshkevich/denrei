@@ -33,8 +33,14 @@ export const SessionFilters = memo(function SessionFilters({ sessions, search, o
             ...keys.map((key) => ({ value: key, label: key })),
         ]
     }, [sessions])
-    const agentOptions = useMemo(() => memberOptions(sessions.map(({ agent }) => agent)), [sessions])
-    const startedByOptions = useMemo(() => memberOptions(sessions.map(({ started_by }) => started_by)), [sessions])
+    const agentOptions = useMemo(
+        () => memberOptions(sessions.flatMap(({ agent }) => (agent ? [agent] : []))),
+        [sessions],
+    )
+    const startedByOptions = useMemo(
+        () => memberOptions(sessions.flatMap(({ started_by }) => (started_by ? [started_by] : []))),
+        [sessions],
+    )
 
     return (
         <OptionsPopover label="Filters" icon={<ListFilter />}>

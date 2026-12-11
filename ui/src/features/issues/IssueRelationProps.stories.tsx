@@ -98,14 +98,14 @@ export const PickerOmitsRelatedAndSelf = meta.story({
 })
 
 export const MarkAsDuplicateOpen = meta.story({
-    args: { relations: [], duplicateOpen: true },
+    args: { relations: [], open: "duplicate_of", onOpenChange: () => fn() },
     play: async () => {
         await waitFor(() => expect(screen.getByPlaceholderText("Mark as duplicate of…")).toBeVisible())
     },
 })
 
 export const MarkAsDuplicatePicks = meta.story({
-    args: { relations: [], duplicateOpen: true, onDuplicateOpenChange: fn() },
+    args: { relations: [], open: "duplicate_of", onOpenChange: () => fn() },
     play: async ({ args, userEvent }) => {
         await userEvent.click(await screen.findByRole("option", { name: /^MOB-9 / }))
         await expect(args.onAdd).toHaveBeenCalledWith("duplicate_of", sampleIssues[3]?.issue_id)

@@ -27,7 +27,13 @@ import { CircleStop, CircleX, FileText, ImageIcon, LoaderCircle, ShieldCheck } f
 import { type ComponentType, memo, type ReactNode, useEffect, useState } from "react"
 import { ago, duration } from "@/lib/dates"
 import { useFileTransfer } from "@/lib/uploads"
-import { type AttachmentRef, NO_ANSWER_AFTER_MS, type RunnerRef, type SessionEntry } from "./sessions-data"
+import {
+    type AttachmentRef,
+    isRunnerOnline,
+    NO_ANSWER_AFTER_MS,
+    type RunnerRef,
+    type SessionEntry,
+} from "./sessions-data"
 import { detailClass, lineClass, ToolRow } from "./tool-views"
 import { resetTime } from "./usage-format"
 import { attachmentKind } from "./use-attachments"
@@ -92,9 +98,14 @@ function PromptFile({ file, workspace }: PromptFileProps) {
     )
 }
 
-type PromptRowProps = { entry: Extract<SessionEntry, { kind: "prompt" }>; runner: RunnerRef; workspace: string }
+type PromptRowProps = {
+    entry: Extract<SessionEntry, { kind: "prompt" }>
+    runner: RunnerRef | null
+    agentName: string
+    workspace: string
+}
 
-function PromptRow({ entry, runner, workspace }: PromptRowProps) {
+function PromptRow({ entry, runner, agentName, workspace }: PromptRowProps) {
     return (
         <Message className="my-2" align="end">
             <MessageContent>
@@ -113,8 +124,10 @@ function PromptRow({ entry, runner, workspace }: PromptRowProps) {
                         ))}
                     </AttachmentGroup>
                 )}
-                {entry.is_queued && !runner.is_online && (
-                    <p className="text-right text-fg-secondary text-ui">Not sent yet. {runner.name} is offline.</p>
+                {entry.is_queued && !isRunnerOnline(runner) && (
+                    <p className="text-right text-fg-secondary text-ui">
+                        Not sent yet. {agentName} is offline. This prompt goes when it connects.
+                    </p>
                 )}
             </MessageContent>
         </Message>
@@ -174,7 +187,7 @@ function NoteRow({ icon: Icon, children }: NoteRowProps) {
 export type EntryViewProps = {
     entry: SessionEntry
     agentName: string
-    runner: RunnerRef
+    runner: RunnerRef | null
     workspace: string
     open: boolean
     onOpenChange: (entryId: string, open: boolean) => void
@@ -194,7 +207,7 @@ export const EntryView = memo(function EntryView({
 
     switch (entry.kind) {
         case "prompt":
-            return <PromptRow entry={entry} runner={runner} workspace={workspace} />
+            return <PromptRow entry={entry} runner={runner} agentName={agentName} workspace={workspace} />
         case "reply":
             return (
                 <div className="my-2">
@@ -224,8 +237,8 @@ export const EntryView = memo(function EntryView({
                     title={entry.title}
                     choices={entry.options.map(({ option_id, name }) => ({ id: option_id, label: name }))}
                     onChoose={(optionId) => onAnswer(entry.entry_id, optionId)}
-                    note={runner.is_online ? undefined : `${runner.name} is offline. Answer when it is back.`}
-                    disabled={!runner.is_online}
+                    note={isRunnerOnline(runner) ? undefined : `${agentName} is offline. Answer when it connects.`}
+                    disabled={!isRunnerOnline(runner)}
                 />
             )
         }

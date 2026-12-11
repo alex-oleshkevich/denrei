@@ -4,7 +4,8 @@ import { HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { sampleEpics, sampleIssue, sampleIssues, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
-import { IssueProperties } from "./IssueProperties"
+import { IssueProperties, type IssuePropertiesProps } from "./IssueProperties"
+import { useIssueProperties } from "./use-issue-properties"
 
 const people = sampleMembers.map((member) => ({
     id: member.user_id,
@@ -17,6 +18,11 @@ const agents = [
     { id: "01900000-0000-7000-8000-0000000000b2", name: "Reviewer", hue: "indigo" as const },
 ]
 const issue = sampleIssue
+
+function ControlledProperties(props: IssuePropertiesProps) {
+    const { open, openChange } = useIssueProperties()
+    return <IssueProperties {...props} open={open} onOpenChange={openChange} />
+}
 
 const meta = preview.meta({
     title: "Blocks/Issues/Issue properties",
@@ -33,7 +39,10 @@ const meta = preview.meta({
         agents,
         labels: sampleLabels,
         onChange: fn(),
+        open: null,
+        onOpenChange: () => fn(),
     },
+    render: (args) => <ControlledProperties {...args} />,
     decorators: [
         (Story) => (
             <Toaster>
@@ -103,13 +112,6 @@ export const DelegatedDark = meta.story({
     globals: { theme: "dark" },
 })
 
-export const HotkeyOpensStatus = meta.story({
-    play: async ({ userEvent }) => {
-        await userEvent.keyboard("s")
-        await expect(await screen.findByRole("option", { name: /Todo/ })).toBeInTheDocument()
-    },
-})
-
 const labelIds = (...names: string[]) =>
     names.map((name) => sampleLabels.find((label) => label.name === name)?.label_id ?? "")
 
@@ -124,7 +126,7 @@ export const ArchivedLabelShowsButIsNotOffered = meta.story({
     args: { issue: { ...issue, label_ids: labelIds("Legacy") } },
     play: async ({ canvas, args, userEvent }) => {
         await expect(canvas.getByRole("button", { name: /^Labels:/ })).toHaveTextContent("Legacy")
-        await userEvent.keyboard("l")
+        await userEvent.click(canvas.getByRole("button", { name: /^Labels:/ }))
         await expect(await screen.findByRole("option", { name: "Bug" })).toBeInTheDocument()
         await expect(screen.getByRole("option", { name: "iOS" })).toBeInTheDocument()
         await expect(screen.queryByRole("option", { name: /Legacy/ })).toBeNull()

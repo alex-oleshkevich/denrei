@@ -1,8 +1,10 @@
 import type { ComposerCommand } from "@denrei/kit/components/app/composer"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { ProjectData } from "@/features/projects"
 import { ApiError, api } from "@/lib/api"
+import { useLiveFetch } from "@/lib/live"
+import type { Change } from "@/lib/live/frames"
 import { workspaceQueryKey } from "@/lib/live/sync"
 
 export const SESSION_STATUSES = ["idle", "running", "asking", "error", "closed"] as const
@@ -56,6 +58,10 @@ export type Choice = { id: string; name: string }
 export type RunnerChoice = RunnerRef & { models: Choice[]; efforts: Choice[] }
 export type AgentChoice = MemberRef & { runner: RunnerChoice | null }
 
+export const agentNameOf = ({ agent }: { agent: MemberRef | null }) => agent?.name ?? "Deleted agent"
+export const runnerNameOf = ({ runner }: { runner: RunnerRef | null }) => runner?.name ?? "Deleted runner"
+export const isRunnerOnline = (runner: RunnerRef | null) => runner?.is_online ?? false
+
 export type ContextUsage = { used_tokens: number; window_tokens: number }
 export type TokenUsage = { input: number; output: number; cached_input: number }
 export type QuotaWindow = {
@@ -71,11 +77,11 @@ export type SessionSummary = {
     session_id: string
     title: string
     status: SessionStatus
-    agent: MemberRef
-    runner: RunnerRef
+    agent: MemberRef | null
+    runner: RunnerRef | null
     project: ProjectData | null
     issue: IssueRef | null
-    started_by: MemberRef
+    started_by: MemberRef | null
     model: string | null
     effort: string | null
     context: ContextUsage | null
@@ -151,17 +157,45 @@ export type SessionDetail = SessionSummary & {
 
 export type SendInput = { text: string; file_ids: string[] }
 export type SessionOptions = { model: string | null; effort: string | null }
-export type NewSessionInput = SendInput &
-    SessionOptions & { project_id: string | null; agent_id: string; runner_id: string }
+export type NewSessionInput = SendInput & SessionOptions & { project_id: string | null; agent_id: string }
 
 const workspacePath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}`
 
+function patchRows<Row extends object>(rows: Row[], changes: Change[], rowId: (row: Row) => string): Row[] {
+    let next = rows
+    for (const { action, id, data } of changes) {
+        if (action === "D") next = next.filter((row) => rowId(row) !== id)
+        else if (data) {
+            const isKnown = next.some((row) => rowId(row) === id)
+            next = isKnown ? next.map((row) => (rowId(row) === id ? { ...row, ...data } : row)) : [...next, data as Row]
+        }
+    }
+    return next
+}
+
 export function useSessions(slug: string) {
     const { getToken } = useAuthAdapter()
-    const query = useQuery({
-        queryKey: workspaceQueryKey(slug, "sessions"),
-        queryFn: () => api<SessionSummary[]>("GET", `${workspacePath(slug)}/sessions`, undefined, getToken),
-    })
+    const queryClient = useQueryClient()
+    const queryKey = workspaceQueryKey(slug, "agent_sessions", "")
+    const query = useLiveFetch(
+        slug,
+        ["agent_sessions", "runners"],
+        "",
+        () => api<SessionSummary[]>("GET", `${workspacePath(slug)}/sessions`, undefined, getToken),
+        {
+            patch: (model, changes) => {
+                if (model === "runners") return void queryClient.invalidateQueries({ queryKey })
+                queryClient.setQueryData<SessionSummary[]>(
+                    queryKey,
+                    (rows) =>
+                        rows &&
+                        patchRows(rows, changes, ({ session_id }) => session_id).sort((a, b) =>
+                            b.last_activity_at.localeCompare(a.last_activity_at),
+                        ),
+                )
+            },
+        },
+    )
 
     return {
         sessions: query.data ?? [],
@@ -175,12 +209,28 @@ export function useSession(slug: string, sessionId: string) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
     const base = `${workspacePath(slug)}/sessions/${encodeURIComponent(sessionId)}`
-    const queryKey = workspaceQueryKey(slug, "sessions", sessionId)
-    const query = useQuery({
-        queryKey,
-        queryFn: () => api<SessionDetail>("GET", base, undefined, getToken),
-        retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
-    })
+    const queryKey = workspaceQueryKey(slug, "agent_sessions", sessionId)
+    const query = useLiveFetch(
+        slug,
+        ["agent_sessions", "session_entries", "runners"],
+        sessionId,
+        () => api<SessionDetail>("GET", base, undefined, getToken),
+        {
+            retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
+            patch: (model, changes) => {
+                if (model === "runners") return void queryClient.invalidateQueries({ queryKey })
+                queryClient.setQueryData<SessionDetail>(queryKey, (detail) => {
+                    if (!detail) return detail
+                    if (model === "agent_sessions") {
+                        const own = changes.filter(({ id, data }) => id === sessionId && data).at(-1)
+                        return own?.data ? { ...detail, ...own.data } : detail
+                    }
+                    const own = changes.filter(({ action, data }) => action === "D" || data?.session_id === sessionId)
+                    return { ...detail, entries: patchRows(detail.entries, own, ({ entry_id }) => entry_id) }
+                })
+            },
+        },
+    )
     const send = useMutation({
         mutationFn: ({ method, path, body }: { method: "POST" | "PATCH"; path: string; body?: unknown }) =>
             api<void>(method, `${base}${path}`, body ?? {}, getToken),
@@ -211,17 +261,20 @@ export function useStartSession(slug: string) {
 
     return async (input: NewSessionInput) => {
         const created = await api<{ session_id: string }>("POST", `${workspacePath(slug)}/sessions`, input, getToken)
-        await queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, "sessions") })
+        await queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, "agent_sessions") })
         return created
     }
 }
 
 export function useAgentChoices(slug: string) {
     const { getToken } = useAuthAdapter()
-    const query = useQuery({
-        queryKey: workspaceQueryKey(slug, "agent-choices"),
-        queryFn: () => api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices`, undefined, getToken),
-    })
+    const query = useLiveFetch(slug, ["agent-choices", "runners"], "", () =>
+        api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices`, undefined, getToken),
+    )
 
-    return { agents: query.data ?? [], isLoading: query.isLoading }
+    return {
+        agents: query.data ?? [],
+        agentsState: query.isError ? ("error" as const) : query.isLoading ? ("loading" as const) : ("ready" as const),
+        retry: () => void query.refetch(),
+    }
 }

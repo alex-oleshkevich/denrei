@@ -27,11 +27,13 @@ only when most of it changes. Copying from the prototype (`../tasktracker/ui`) f
 Every round runs all of these against the whole batch:
 
 1. **`just fmt`, then `just verify`.** Zero warnings, zero failures.
-2. **Live run. Always, before reporting.** Start the app and use the change the way a person
+2. **Live run. Always, before reporting.** Follow the `live-testing` skill. Start the app and use the change the way a person
    would: in a real browser through `brr` for UI, with `curl` for the API. Check both
    themes, keyboard-only use, an empty state, a long list, and a slow network for anything
    visual. Judge each result against the spec and the design, never against the code just
-   written. A UI change reported without a screenshot or a quoted run is not done.
+   written. A UI change reported without a screenshot or a quoted run is not done. During the
+   live run, the agent sets each of the issue's acceptance criteria to `passed` or `failed` with
+   the MCP tool `criteria_update`, from what the run showed.
    - **Never a smoke check.** Run the happy path and the realistic error paths a user hits:
      invalid, empty, duplicate and too-long input, a failed request, a missing permission, a
      double click, back after a delete. Check what the UI shows for each.

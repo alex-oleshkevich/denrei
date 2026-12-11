@@ -68,6 +68,15 @@ export const TextOnly = meta.story({
     },
 })
 
+export const WithShortcut = meta.story({
+    args: { getActions: () => [{ id: "status", label: "Change status…", shortcut: <kbd>S</kbd>, onSelect }] },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Member actions" }))
+        const item = await within(document.body).findByRole("menuitem", { name: /Change status/ })
+        await expect(within(item).getByText("S")).toBeVisible()
+    },
+})
+
 export const LinkItem = meta.story({
     args: {
         getActions: () => [{ type: "link", id: "next", label: "Next", render: <Anchor href="/issues/MOB-3" /> }],

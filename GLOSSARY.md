@@ -75,9 +75,10 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: task, checklist item
 
 **Acceptance criterion**
-: A condition an issue must meet before it is done. A human verifies or waives it. Completing
-  an issue while a criterion is still open needs a confirmed override, which its activity
-  records.
+: A condition an issue must meet, kept as its own record in the issue's ordered list. Its
+  status is `open`, `passed` or `failed`. People and agents set the status; an agent sets it
+  when it checks its work on a running app. Nothing blocks on it: an issue can move to any
+  status while a criterion is open or failed.
   _Avoid_: requirement, AC item
 
 **Comment**
@@ -176,9 +177,9 @@ only. A new term goes here before a schema or code uses it.
   maximum.
 
 **Session**
-: A chat between the workspace's members and one agent, run on one of the agent's runners. It
-  works in its project's folder, or in a temporary folder when it has no project. Its agent and
-  runner are fixed; its model and effort can change. Every member can read it, prompt, answer and
+: A chat between the workspace's members and one agent, run on the agent's one runner. It
+  works in its project's folder, or in a temporary folder when it has no project. Its agent
+  is fixed; its model and effort can change. Every member can read it, prompt, answer and
   stop it. It closes after the workspace's inactivity limit (3 days by default); a closed
   session is read-only.
   _Avoid_: run, job, thread, conversation

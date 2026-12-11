@@ -124,6 +124,131 @@ export const SavesPropertyRequest = meta.story({
     },
 })
 
+const savesPatchesTo = (workspace: string) => ({
+    beforeEach({ msw }: Pick<PlayContext, "msw">) {
+        onPatch.mockClear()
+        msw.use(
+            http.patch(`/api/workspaces/${workspace}/projects/:projectId/issues/:issueId`, async ({ request }) => {
+                const body = await request.json()
+                onPatch(body)
+                return HttpResponse.json({ ...issue, ...(body as object) })
+            }),
+        )
+    },
+})
+
+export const ChangesStatusFromCommandMenu = meta.story({
+    render: issueAt("issue-command-status", "MOB-12"),
+    ...savesPatchesTo("issue-command-status"),
+    play: async (context) => {
+        await settled(context)
+        await openProperties(context)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "status")
+        await context.userEvent.keyboard("{Enter}")
+        await context.userEvent.click(await screen.findByRole("option", { name: /Done/ }))
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ status_id: sampleStatuses[3]?.status_id }))
+    },
+})
+
+export const CommandMenuListsIssueCommands = meta.story({
+    render: issueAt("issue-command-list", "MOB-12"),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Issue title" })
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await expect((await screen.findAllByText("Issue", { selector: "[cmdk-group-heading]" }))[0]).toBe(
+            document.querySelector("[cmdk-group-heading]"),
+        )
+        for (const title of [
+            "Change status…",
+            "Change priority…",
+            "Change type…",
+            "Change assignee…",
+            "Change delegate…",
+            "Change reporter…",
+            "Change labels…",
+            "Set parent…",
+            "Set epic…",
+            "Add blocker…",
+            "Add blocked issue…",
+            "Add related issue…",
+            "Mark as duplicate…",
+            "Copy ID",
+            "Copy link",
+            "Add sub-issue",
+            "Delete",
+        ])
+            await expect(
+                (await screen.findByRole("option", { name: new RegExp(`^${title}`) })).querySelector(
+                    "svg:not(.lucide-check)",
+                ),
+            ).toBeNull()
+    },
+})
+
+export const ShortcutSheetListsPropertyKeys = meta.story({
+    render: issueAt("issue-shortcuts", "MOB-12"),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Issue title" })
+        await context.userEvent.keyboard("?")
+        const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
+        for (const title of [
+            "Change status…",
+            "Change priority…",
+            "Change type…",
+            "Change assignee…",
+            "Change delegate…",
+            "Change reporter…",
+            "Change labels…",
+        ])
+            await expect(within(sheet).getAllByText(title)).toHaveLength(1)
+    },
+})
+
+export const StatusKeyOpensOnePicker = meta.story({
+    render: issueAt("issue-status-key", "MOB-12"),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Issue title" })
+        await openProperties(context)
+        await context.userEvent.keyboard("s")
+        await screen.findByRole("option", { name: /Done/ })
+        await expect(screen.getAllByRole("listbox")).toHaveLength(1)
+    },
+})
+
+export const HeaderMenuRunsCommands = meta.story({
+    render: issueAt("issue-header-menu", "MOB-12"),
+    ...savesPatchesTo("issue-header-menu"),
+    play: async (context) => {
+        await settled(context)
+        await openProperties(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Issue actions" }))
+        const status = await screen.findByRole("menuitem", { name: /Change status/ })
+        await expect(status).toHaveTextContent("S")
+        await context.userEvent.click(status)
+        await context.userEvent.click(await screen.findByRole("option", { name: /Done/ }))
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ status_id: sampleStatuses[3]?.status_id }))
+    },
+})
+
+export const HeaderMenuSeparatesDeleteAndGroups = meta.story({
+    render: issueAt("issue-header-menu-groups", "MOB-12"),
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Issue actions" }))
+        await screen.findByRole("menuitem", { name: /Change status/ })
+        const entries = [...screen.getByRole("menu").children].map((entry) =>
+            entry.getAttribute("role") === "separator" ? "|" : entry.textContent?.replace(/\s?[A-Z]?$/, ""),
+        )
+        await expect(entries.at(-1)).toBe("Delete")
+        await expect(entries.at(-2)).toBe("|")
+        await expect(entries.filter((entry) => entry === "|")).toHaveLength(4)
+    },
+})
+
 export const DescriptionSavesOncePerBlur = meta.story({
     render: issueAt("issue-description", "MOB-12"),
     beforeEach({ msw }) {
@@ -753,7 +878,6 @@ export const DeletedIssueCanBeRestored = meta.story({
         await settled(context)
         const { canvas, userEvent } = context
         await waitFor(() => expect(canvas.getByText("MOB-12 is deleted")).toBeVisible())
-        await expect(canvas.queryByRole("button", { name: "Issue actions" })).toBeNull()
 
         await userEvent.click(canvas.getByRole("button", { name: "Restore" }))
         await expect(await canvas.findByRole("textbox", { name: "Issue title" })).toHaveValue(issue.title)

@@ -77,7 +77,7 @@ Self-contained unit (Jira-project semantics).
   - built-ins: `repositories[]` (provider + owner/name), `default_branch`, `branch_format` (e.g. `{user}/{key}-{slug}`), `local_workspace` (path hint for local agents). Environments are not a meta field: they have their own model (see releases.md §4.7a) and are rendered into agent context and exposed via MCP alongside the meta fields.
   - custom: text, url, select, number, date, user.
   - All meta fields are rendered into agent `promptContext` and exposed via MCP.
-- Per-project settings: workflow statuses (CRUD, reorder within category, default status), labels, apps, git automation map, agent guidance, triage rules, Definition of done (default criteria; "Claims need evidence", default on; "Todos completed by agents need evidence", default off), evidence quota.
+- Per-project settings: workflow statuses (CRUD, reorder within category, default status), labels, apps, git automation map, agent guidance, triage rules, Definition of done (default criteria; "Todos completed by agents need evidence", default off), evidence quota.
 - Project templates: create project from another (copy statuses, labels, apps, guidance).
 - Delete: owners and admins delete a project from project settings → Danger zone by typing its name, from a signed-in session only (API keys, OAuth connections and agents are refused). The delete is permanent: it removes the project's issues, epics, pages, labels, statuses, memories and files, and the relations and links other projects have to its issues.
 

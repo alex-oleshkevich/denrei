@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { memo, useCallback, useEffect, useRef, useState } from "react"
-import type { SessionDetail, SessionEntry } from "./sessions-data"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { agentNameOf, type SessionDetail, type SessionEntry } from "./sessions-data"
 import { EntryView, WorkingRow } from "./timeline-items"
 
 const ROW_ESTIMATE_PX = 48
@@ -37,11 +37,11 @@ export type SessionChatProps = {
     onAnswer: (entryId: string, optionId: string) => void
 }
 
-export const SessionChat = memo(function SessionChat({ session, workspace, onAnswer }: SessionChatProps) {
+export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) {
     const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
     const [now, setNow] = useState(Date.now)
     const rows = chatRows(session)
-    const agentName = session.agent.name
+    const agentName = agentNameOf(session)
 
     const isWorking = session.status === "running"
     useEffect(() => {
@@ -139,4 +139,4 @@ export const SessionChat = memo(function SessionChat({ session, workspace, onAns
             </div>
         </div>
     )
-})
+}

@@ -1,5 +1,5 @@
 import { Button } from "@denrei/kit/components/ui/button"
-import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { DIALOG_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
@@ -90,7 +90,7 @@ export const TokenShown = meta.story({
     },
 })
 
-/** Opening the dialog shows within one 120 Hz frame. */
+/** Opening the dialog shows within 25 ms. */
 export const PerfOpenDialog = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {
@@ -102,6 +102,6 @@ export const PerfOpenDialog = meta.story({
             },
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
     },
 })

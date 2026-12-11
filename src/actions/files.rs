@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use laravel::db::{self, Condition, col};
 use laravel::prelude::*;
 use laravel::storage;
@@ -23,14 +25,20 @@ const FILES_PER_COMMENT: usize = 20;
 pub const IMAGE_LIMIT_BYTES: i64 = 20 * BYTES_PER_MB;
 pub const VIDEO_LIMIT_BYTES: i64 = 200 * BYTES_PER_MB;
 pub const OTHER_LIMIT_BYTES: i64 = 5 * BYTES_PER_MB;
+pub const TEXT_LIMIT_BYTES: i64 = BYTES_PER_MB;
+pub const MAX_IMAGE_BYTES: i64 = 5 * BYTES_PER_MB;
+pub const MAX_ATTACHMENTS_PER_MESSAGE: usize = 10;
+const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const TEXT_TYPE: &str = "text/plain";
 
-const UPLOAD_TYPES: [(&str, &str, i64); 6] = [
+const UPLOAD_TYPES: [(&str, &str, i64); 7] = [
     ("image/png", "png", IMAGE_LIMIT_BYTES),
     ("image/jpeg", "jpg", IMAGE_LIMIT_BYTES),
     ("image/gif", "gif", IMAGE_LIMIT_BYTES),
     ("image/webp", "webp", IMAGE_LIMIT_BYTES),
     ("video/mp4", "mp4", VIDEO_LIMIT_BYTES),
     ("video/webm", "webm", VIDEO_LIMIT_BYTES),
+    (TEXT_TYPE, "txt", TEXT_LIMIT_BYTES),
 ];
 
 #[derive(Serialize)]
@@ -228,7 +236,58 @@ fn is_claimable_by(workspace_id: Uuid, uploader_id: Uuid, file_ids: &[Uuid]) -> 
         & File::issue_id.is_null()
         & File::comment_id.is_null()
         & File::page_id.is_null()
+        & File::session_entry_id.is_null()
         & !is_referenced()
+}
+
+pub async fn attachable_files(workspace_id: Uuid, uploader_id: Uuid, file_ids: &[Uuid]) -> laravel::Result<Vec<File>> {
+    if file_ids.len() > MAX_ATTACHMENTS_PER_MESSAGE {
+        return Err(InvalidInput::new()
+            .with(
+                "file_ids",
+                format!("A message can have at most {MAX_ATTACHMENTS_PER_MESSAGE} files."),
+            )
+            .into());
+    }
+    let mut files = File::query()
+        .filter(is_claimable_by(workspace_id, uploader_id, file_ids) & File::deleted_at.is_null())
+        .get()
+        .await?;
+    let is_each_found = files.len() == file_ids.iter().collect::<HashSet<_>>().len();
+    let is_each_allowed = files.iter().all(|file| {
+        let limit = if IMAGE_TYPES.contains(&file.mime.as_str()) {
+            MAX_IMAGE_BYTES
+        } else if file.mime == TEXT_TYPE {
+            TEXT_LIMIT_BYTES
+        } else {
+            0
+        };
+
+        file.size <= limit
+    });
+    if !is_each_found || !is_each_allowed {
+        return Err(InvalidInput::new()
+            .with(
+                "file_ids",
+                "Each file must be your own unattached upload: an image up to 5 MB or a text file up to 1 MB.",
+            )
+            .into());
+    }
+    files.sort_by_key(|file| file_ids.iter().position(|file_id| *file_id == file.id));
+
+    Ok(files)
+}
+
+pub async fn attach_files_to_entry(entry_id: Uuid, files: &[File]) -> laravel::Result<()> {
+    let file_ids: Vec<Uuid> = files.iter().map(|file| file.id).collect();
+
+    File::query()
+        .filter(File::id.is_in(file_ids))
+        .update()
+        .session_entry_id(Some(entry_id))
+        .await?;
+
+    Ok(())
 }
 
 pub async fn claim_body_files(workspace_id: Uuid, editor_id: Uuid, issue: &Issue) -> laravel::Result<()> {
@@ -393,6 +452,7 @@ async fn mark_unclaimed_files() -> laravel::Result<()> {
     File::query()
         .filter(
             File::comment_id.is_null()
+                & File::session_entry_id.is_null()
                 & File::deleted_at.is_null()
                 & File::created_at.lt(cutoff)
                 & !is_named_by_its_owner()

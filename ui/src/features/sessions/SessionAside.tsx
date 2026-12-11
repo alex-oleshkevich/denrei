@@ -9,14 +9,17 @@ import { duration } from "@/lib/dates"
 import { agentPerson } from "./agent-person"
 import { ContextRing, RING_TONE } from "./ContextRing"
 import { RunnerOfflineMarker, SessionStatusIcon, SessionStatusLabel, STATUS_LABEL } from "./session-status"
-import type {
-    ContextUsage,
-    Quotas,
-    QuotaWindow,
-    SessionDetail,
-    SessionStep,
-    SessionSummary,
-    TokenUsage,
+import {
+    agentNameOf,
+    type ContextUsage,
+    isRunnerOnline,
+    type Quotas,
+    type QuotaWindow,
+    runnerNameOf,
+    type SessionDetail,
+    type SessionStep,
+    type SessionSummary,
+    type TokenUsage,
 } from "./sessions-data"
 import { asOfText, contextLevel, costText, quotaLevel, resetTime, tokens } from "./usage-format"
 
@@ -178,7 +181,8 @@ const staticRow = "hover:bg-transparent hover:text-fg-secondary"
 type PropertiesSectionProps = { session: SessionDetail; workspace: string }
 
 function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
-    const { status, runner, issue, agent, model, effort } = session
+    const { status, runner, issue, model, effort } = session
+    const agentName = agentNameOf(session)
     return (
         <PropGroup title="Properties">
             <PropRow render={<div />} icon={<SessionStatusIcon status={status} />} className={staticRow}>
@@ -192,17 +196,13 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
                     {issue.key} {issue.title}
                 </PropRow>
             )}
-            <PropRow
-                render={<div />}
-                icon={<Person person={agentPerson(agent.name)} size={16} />}
-                className={staticRow}
-            >
-                {agent.name}
+            <PropRow render={<div />} icon={<Person person={agentPerson(agentName)} size={16} />} className={staticRow}>
+                {agentName}
             </PropRow>
             <PropRow render={<div />} icon={<Server />} className={staticRow}>
                 <span className="flex items-center gap-2">
-                    <span className="truncate">{runner.name}</span>
-                    {!runner.is_online && status !== "closed" && <RunnerOfflineMarker />}
+                    <span className="truncate">{runnerNameOf(session)}</span>
+                    {runner && !runner.is_online && status !== "closed" && <RunnerOfflineMarker />}
                 </span>
             </PropRow>
             <PropRow render={<div />} icon={<Cpu />} className={staticRow}>
@@ -219,7 +219,7 @@ export type SessionAsideProps = { session: SessionDetail; workspace: string; now
 
 export const SessionAside = memo(function SessionAside({ session, workspace, now }: SessionAsideProps) {
     const { context, quotas, tokens: tokenUsage, cost_usd, working_ms, steps } = session
-    const agentName = session.agent.name
+    const agentName = agentNameOf(session)
     return (
         <div className="flex flex-col [&>section:last-child]:mb-0">
             <PropertiesSection session={session} workspace={workspace} />
@@ -228,7 +228,7 @@ export const SessionAside = memo(function SessionAside({ session, workspace, now
             </PropGroup>
             <PropGroup
                 title="Quotas"
-                action={<AsOf reportedAt={quotas?.reported_at} runnerOnline={session.runner.is_online} />}
+                action={<AsOf reportedAt={quotas?.reported_at} runnerOnline={isRunnerOnline(session.runner)} />}
             >
                 <QuotasSection quotas={quotas} agentName={agentName} now={now} />
             </PropGroup>

@@ -1,3 +1,4 @@
+mod criteria;
 mod epics;
 mod issues;
 mod labels;
@@ -292,7 +293,8 @@ impl Denrei {
                 + Self::label_router()
                 + Self::page_router()
                 + Self::relation_router()
-                + Self::memory_router(),
+                + Self::memory_router()
+                + Self::criteria_router(),
             context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,
         })
     }

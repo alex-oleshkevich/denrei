@@ -1,4 +1,4 @@
-export { isOverlayOpen, useCommandHotkeys } from "./hotkeys"
+export { isOverlayOpen, useCommandHotkeys, useIssuePickerHotkeys } from "./hotkeys"
 export {
     type CreateIssueDefaults,
     type CreateIssueEpic,
@@ -9,5 +9,19 @@ export {
     useActiveOverlay,
     useOverlayRequest,
 } from "./overlay-store"
-export { type Command, type CommandContext, type CommandEnv, commands } from "./registry"
-export { isCommandAvailable, runCommand, useCommandEnv, usePageCommandContext } from "./use-commands"
+export {
+    type Command,
+    type CommandContext,
+    type CommandEnv,
+    type CommandScope,
+    commands,
+    type IssuePickerKind,
+} from "./registry"
+export {
+    commandActions,
+    getCommandContext,
+    isCommandAvailable,
+    runCommand,
+    useCommandEnv,
+    usePageCommandContext,
+} from "./use-commands"

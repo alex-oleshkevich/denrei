@@ -1,13 +1,13 @@
 import { ListRow } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
+import { Link } from "@tanstack/react-router"
 import { type CSSProperties, memo } from "react"
 import { RowTitleLink } from "@/features/issues"
 import { agentPerson } from "./agent-person"
 import { ContextRing } from "./ContextRing"
-import { sessionPath } from "./session-paths"
 import { SessionStatusIcon } from "./session-status"
-import type { SessionSummary } from "./sessions-data"
+import { agentNameOf, type SessionSummary } from "./sessions-data"
 import { rowUsageText } from "./usage-format"
 
 const AGENT_AVATAR_SIZE = 16
@@ -25,17 +25,26 @@ export const SessionRow = memo(function SessionRow({
     style,
     "data-index": index,
 }: SessionRowProps) {
-    const { agent, context, model, effort } = session
+    const { context, model, effort } = session
+    const agentName = agentNameOf(session)
 
     return (
         <ListRow style={style} data-index={index}>
             <SessionStatusIcon status={session.status} />
-            <RowTitleLink link={<a href={sessionPath(workspace, session.session_id)} />} className="flex-1 truncate">
+            <RowTitleLink
+                link={
+                    <Link
+                        to="/$workspace/sessions/$session_id"
+                        params={{ workspace, session_id: session.session_id }}
+                    />
+                }
+                className="flex-1 truncate"
+            >
                 <span title={session.title}>{session.title}</span>
             </RowTitleLink>
-            <Person person={agentPerson(agent.name)} size={AGENT_AVATAR_SIZE} />
+            <Person person={agentPerson(agentName)} size={AGENT_AVATAR_SIZE} />
             <RowColumn priority={2}>
-                <span className="w-[14ch] shrink-0 truncate text-fg-secondary">{agent.name}</span>
+                <span className="w-[14ch] shrink-0 truncate text-fg-secondary">{agentName}</span>
             </RowColumn>
             <RowColumn priority={3}>
                 <span className="w-[16ch] shrink-0 truncate text-fg-tertiary text-meta">

@@ -6,10 +6,10 @@ use laravel::rate_limit::Limit;
 use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
-    activity, agents, comment_reactions, comments, config, connections, epic_activity, epic_comments, epic_pages,
-    epics, favorites, files, invitations, issue_labels, issue_mentions, issue_relations, issue_restores, issues,
-    label_merges, labels, link_targets, live, me, members, memories, oauth, pages, password_resets, projects,
-    references, registrations, runners, sessions, spa, uploads, workspaces,
+    activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
+    epic_comments, epic_pages, epics, favorites, files, invitations, issue_labels, issue_mentions, issue_relations,
+    issue_restores, issues, label_merges, labels, link_targets, live, me, members, memories, oauth, pages,
+    password_resets, projects, references, registrations, runners, sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -122,6 +122,15 @@ fn reference_routes(route: &mut Router) {
     route.delete(reference_path, references::destroy);
 }
 
+fn criteria_routes(route: &mut Router) {
+    let criteria_path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/criteria";
+    let criterion_path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/criteria/{criterion_id}";
+    route.get(criteria_path, criteria::index);
+    route.post(criteria_path, criteria::store);
+    route.patch(criterion_path, criteria::update);
+    route.delete(criterion_path, criteria::destroy);
+}
+
 fn file_routes(route: &mut Router) {
     let upload_limit = |bucket| {
         Throttle::per_minute(UPLOADS_PER_MINUTE)
@@ -136,6 +145,28 @@ fn file_routes(route: &mut Router) {
     });
     route.get("/workspaces/{slug}/files/{file_id}", files::show);
     route.delete("/workspaces/{slug}/files/{file_id}", files::destroy);
+}
+
+fn workspace_routes(route: &mut Router) {
+    route.get("/workspaces/{slug}", workspaces::show);
+    route.patch("/workspaces/{slug}", workspaces::update);
+    route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
+    route.get("/workspaces/{slug}/runners", runners::index);
+    route.delete("/workspaces/{slug}/runners/{runner_id}", runners::destroy);
+}
+
+fn session_routes(route: &mut Router) {
+    let sessions_path = "/workspaces/{slug}/sessions";
+    let session_path = "/workspaces/{slug}/sessions/{session_id}";
+    route.get(sessions_path, agent_sessions::index);
+    route.post(sessions_path, agent_sessions::store);
+    route.get(session_path, agent_sessions::show);
+    route.patch(session_path, agent_sessions::update);
+    route.post(
+        "/workspaces/{slug}/sessions/{session_id}/messages",
+        agent_sessions::message,
+    );
+    route.get("/workspaces/{slug}/agent-choices", agent_sessions::choices);
 }
 
 fn consent_routes(route: &mut Router) {
@@ -204,10 +235,8 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                 .group(|route| {
                     route.get("/me", me::show);
                     route.post("/workspaces", workspaces::store);
-                    route.get("/workspaces/{slug}", workspaces::show);
-                    route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
-                    route.get("/workspaces/{slug}/runners", runners::index);
-                    route.delete("/workspaces/{slug}/runners/{runner_id}", runners::destroy);
+                    workspace_routes(route);
+                    session_routes(route);
                     route.get("/workspaces/{slug}/members", members::index);
                     route.post("/workspaces/{slug}/members", members::store);
                     route.patch("/workspaces/{slug}/members/{user_id}", members::update);
@@ -228,6 +257,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     route.get("/workspaces/{slug}/issues/{key}", issues::show);
                     file_routes(route);
                     reference_routes(route);
+                    criteria_routes(route);
                     label_routes(route);
                     route.patch(
                         "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}",

@@ -15,7 +15,9 @@ use tokio_postgres::{AsyncMessage, Client, Config, Connection, NoTls, Socket};
 
 use crate::actions::activity::ActivityView;
 use crate::actions::agent_memories::memory_view;
+use crate::actions::agent_sessions::{session_entry_view, session_summary};
 use crate::actions::comments::comment_view;
+use crate::actions::criteria::criteria_view;
 use crate::actions::epic_comments::EpicCommentView;
 use crate::actions::epics::epic_view;
 use crate::actions::issues::{find_issue, issue_view};
@@ -291,6 +293,11 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .await?
             .map(serde_json::to_value)
             .transpose()?,
+        "agent_sessions" => session_summary(workspace_id, id)
+            .await?
+            .map(serde_json::to_value)
+            .transpose()?,
+        "session_entries" => session_entry_view(workspace_id, id).await?,
         "epics" => epic_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)
@@ -299,6 +306,7 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .await?
             .map(serde_json::to_value)
             .transpose()?,
+        "acceptance_criteria" => Some(serde_json::to_value(criteria_view(workspace_id, id).await?)?),
         "references" => Some(serde_json::to_value(references_view(workspace_id, id).await?)?),
         "issue_relations" => Some(serde_json::to_value(
             relations_view(workspace_id, id, &ProjectScope::All).await?,

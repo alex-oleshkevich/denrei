@@ -23,6 +23,7 @@ function subscribe(listener: () => void) {
 
 export const openOverlay = (name: OverlayName, defaults?: CreateIssueDefaults) => setActive(name, defaults)
 export const closeOverlay = () => setActive(null)
+export const isOverlayActive = (name: OverlayName) => active.name === name
 export const toggleOverlay = (name: OverlayName) => (active.name === name ? setActive(null) : setActive(name))
 
 export function useActiveOverlay(): OverlayName | null {

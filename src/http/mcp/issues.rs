@@ -8,12 +8,14 @@ use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
 use serde_json::json;
 
+use super::criteria::new_criteria;
 use super::{
     Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, label_ids, not_found, page_limit, parse_id,
     parse_member, parse_optional_id, parse_priority, parse_type, pick, present, project_named, reply, resolve_titles,
     split_page, status_id,
 };
 use crate::actions::comments::{NewComment, create_comment, issue_comments};
+use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view};
 use crate::actions::epics::project_epics;
 use crate::actions::issues::{
     IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, update_issue,
@@ -204,6 +206,8 @@ struct IssueCreateParams {
     epic: Option<String>,
     /// A parent issue key.
     parent: Option<String>,
+    /// Acceptance criteria, in order.
+    criteria: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -379,7 +383,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "One issue with its description, comments and relations.",
+        description = "One issue with its description, comments, relations and acceptance criteria.",
         annotations(read_only_hint = true)
     )]
     async fn issue_get(&self, Parameters(params): Parameters<IssueKeyParams>, caller: Caller) -> ToolResult {
@@ -391,6 +395,7 @@ impl Denrei {
             "description": issue.description,
             "comments": issue_comments(caller.workspace_id, issue.id).await?,
             "relations": relations_view(caller.workspace_id, issue.id, &caller.projects).await?,
+            "criteria": criteria_view(caller.workspace_id, issue.id).await?,
         }))
     }
 
@@ -399,6 +404,7 @@ impl Denrei {
         let project = project_named(&caller, &params.project).await?;
         let status_id = status_id(project.id, params.status.as_deref()).await?;
         let labels = label_ids(&caller, project.id, params.labels.as_deref()).await?;
+        let criteria = new_criteria(params.criteria.unwrap_or_default()).await?;
         let input = NewIssue {
             title: params.title,
             description: resolve_titles(&caller, "description", params.description).await?,
@@ -421,6 +427,20 @@ impl Denrei {
                 project.id,
                 created.issue_id,
                 labels,
+            )
+            .await?;
+        }
+        if !criteria.is_empty() {
+            let changes = CriteriaChanges {
+                add: criteria,
+                ..Default::default()
+            };
+            change_criteria(
+                caller.workspace_id,
+                caller.user_id,
+                project.id,
+                created.issue_id,
+                changes,
             )
             .await?;
         }

@@ -9,6 +9,7 @@ pub struct File {
     pub issue_id: Option<Uuid>,
     pub comment_id: Option<Uuid>,
     pub page_id: Option<Uuid>,
+    pub session_entry_id: Option<Uuid>,
     pub uploader_id: Uuid,
     pub disk: String,
     pub path: String,

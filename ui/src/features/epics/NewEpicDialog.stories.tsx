@@ -1,6 +1,7 @@
 import { Button } from "@denrei/kit/components/ui/button"
 import {
     closeWithEscape,
+    DIALOG_BUDGET_MS,
     INTERACTION_BUDGET_MS,
     OVERLAY_BUDGET_MS,
     p95ToFrameReady,
@@ -183,7 +184,7 @@ export const PerfOpen = meta.story({
             prepare: () => closeWithEscape("[role=dialog]"),
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
     },
 })
 

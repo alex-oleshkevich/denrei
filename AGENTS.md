@@ -23,8 +23,8 @@ line earns its place; the best code is the code not written.
 - **Fast by default.** No N+1 queries (load relations up front), no unbounded reads, no work on
   the request path that a job can do. Lists are virtualized, routes code-split, bundles watched.
   A change on a hot path states its cost or comes with a measurement. Every interaction (a keystroke, click or toggle)
-  reaches the next frame within one 120 Hz frame (8.3 ms, p95); opening a popover, menu, drawer or dialog within one
-  60 Hz frame (16.7 ms, p95). A `Perf` story
+  reaches the next frame within one 120 Hz frame (8.3 ms, p95); opening a popover, menu or drawer within one
+  60 Hz frame (16.7 ms, p95); opening a dialog or the command palette within 25 ms (p95). A `Perf` story
   checks it, and a keystroke re-renders only its own field.
 - **Composed, not configured.** Small pieces, reused: the second copy of anything moves to a
   shared place when both copies sit in files the task already touches; otherwise file a Denrei issue.

@@ -1,0 +1,66 @@
+import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { OptionSelect, type SelectOption } from "@denrei/kit/components/app/settings/select"
+import { Button } from "@denrei/kit/components/ui/button"
+import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+
+export const CLOSE_DAY_CHOICES = [1, 3, 7, 14, 30] as const
+
+const closeDayOptions: readonly SelectOption<string>[] = CLOSE_DAY_CHOICES.map((days) => ({
+    value: String(days),
+    label: days === 1 ? "1 day" : `${days} days`,
+}))
+
+export type WorkspaceSectionProps = {
+    sessionCloseDays: number
+    isLoading?: boolean
+    error?: string
+    onRetry?: () => void
+    onChangeCloseDays: (days: number) => void
+}
+
+export function WorkspaceSection({
+    sessionCloseDays,
+    isLoading = false,
+    error,
+    onRetry,
+    onChangeCloseDays,
+}: WorkspaceSectionProps) {
+    if (error) {
+        return (
+            <div className="flex flex-col items-center gap-3 py-10">
+                <p role="alert" className="text-center text-error text-ui">
+                    {error}
+                </p>
+                {onRetry && (
+                    <Button variant="ghost" onClick={onRetry}>
+                        Reload
+                    </Button>
+                )}
+            </div>
+        )
+    }
+
+    return (
+        <SettingsGroup title="Sessions">
+            <SettingsBox>
+                <SettingsRow
+                    title="Close inactive sessions after"
+                    description="A closed session is read-only."
+                    control={
+                        isLoading ? (
+                            <Skeleton className="h-control w-24" />
+                        ) : (
+                            <OptionSelect
+                                label="Close inactive sessions after"
+                                value={String(sessionCloseDays)}
+                                options={closeDayOptions}
+                                onChange={(days) => onChangeCloseDays(Number(days))}
+                                align="end"
+                            />
+                        )
+                    }
+                />
+            </SettingsBox>
+        </SettingsGroup>
+    )
+}

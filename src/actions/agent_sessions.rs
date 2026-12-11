@@ -1,0 +1,861 @@
+use std::collections::{HashMap, HashSet};
+
+use laravel::db::{self, Transaction};
+use laravel::model::{create, update};
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use laravel::validation::invalid;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+use crate::actions::agents::find_active_agent;
+use crate::actions::files::{attach_files_to_entry, attachable_files};
+use crate::actions::members::lock_workspace;
+use crate::actions::oauth::app_url;
+use crate::actions::projects::{ProjectView, find_project};
+use crate::actions::runners::{AgentRow, active_agents};
+use crate::models::{
+    AgentSession, File, Issue, Project, Runner, SessionEntry, SessionEntryKind, SessionStatus, User, UserKind,
+    Workspace,
+};
+use crate::runner::{AgentChoice as Choice, AgentOptions, RunnerKey, RunnerRegistry};
+use crate::sync::{Action, Change, record_change};
+
+const MAX_LISTED_SESSIONS: u64 = 500;
+const MAX_LOADED_ENTRIES: u64 = 2000;
+const MAX_TITLE_CHARS: usize = 256;
+const MAX_SWEPT_WORKSPACES: i64 = 100;
+const MAX_MENTIONED_AGENTS: usize = 10;
+const MENTION_OPEN: &str = "[[user:";
+const UUID_LENGTH: usize = 36;
+const MICRO_USD_PER_USD: f64 = 1_000_000.0;
+pub const CLOSE_DAY_CHOICES: [i16; 5] = [1, 3, 7, 14, 30];
+
+#[derive(Clone, Serialize)]
+pub struct MemberRef {
+    user_id: Uuid,
+    name: String,
+}
+
+#[derive(Serialize)]
+struct RunnerRef {
+    runner_id: Uuid,
+    name: String,
+    is_online: bool,
+}
+
+#[derive(Serialize)]
+struct IssueRef {
+    issue_id: Uuid,
+    key: String,
+    title: String,
+}
+
+#[derive(Serialize)]
+struct AttachmentRef {
+    file_id: Uuid,
+    name: String,
+    mime: String,
+    size_bytes: i64,
+}
+
+impl From<&File> for AttachmentRef {
+    fn from(file: &File) -> Self {
+        Self {
+            file_id: file.id,
+            name: file.name.clone(),
+            mime: file.mime.clone(),
+            size_bytes: file.size,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ContextUsage {
+    used_tokens: i64,
+    window_tokens: i64,
+}
+
+#[derive(Serialize)]
+struct TokenUsage {
+    input: i64,
+    output: i64,
+    cached_input: i64,
+}
+
+#[derive(Serialize)]
+pub struct SessionSummary {
+    session_id: Uuid,
+    title: String,
+    status: SessionStatus,
+    agent: Option<MemberRef>,
+    runner: Option<RunnerRef>,
+    project: Option<ProjectView>,
+    issue: Option<IssueRef>,
+    started_by: Option<MemberRef>,
+    model: Option<String>,
+    effort: Option<String>,
+    context: Option<ContextUsage>,
+    tokens: Option<TokenUsage>,
+    cost_usd: Option<f64>,
+    last_activity_at: Timestamp,
+}
+
+#[derive(Serialize)]
+pub struct SessionDetail {
+    #[serde(flatten)]
+    summary: SessionSummary,
+    working_ms: i64,
+    quotas: Option<Value>,
+    steps: [Value; 0],
+    commands: [Value; 0],
+    has_earlier: bool,
+    entries: Vec<Value>,
+}
+
+#[derive(Serialize)]
+struct RunnerChoice {
+    runner_id: Uuid,
+    name: String,
+    is_online: bool,
+    models: Vec<Choice>,
+    efforts: Vec<Choice>,
+}
+
+#[derive(Serialize)]
+pub struct AgentChoiceView {
+    user_id: Uuid,
+    name: String,
+    runner: Option<RunnerChoice>,
+}
+
+pub struct NewSession {
+    pub project_id: Option<Uuid>,
+    pub agent_id: Uuid,
+    pub text: String,
+    pub file_ids: Vec<Uuid>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+#[derive(db::FromRow)]
+struct OverdueWorkspace {
+    workspace_id: Uuid,
+}
+
+#[derive(db::FromRow)]
+struct ClosedSession {
+    id: Uuid,
+}
+
+pub async fn find_session(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Option<AgentSession>> {
+    AgentSession::first_where(AgentSession::workspace_id.eq(workspace_id) & AgentSession::id.eq(session_id)).await
+}
+
+pub async fn session_summaries(workspace_id: Uuid) -> laravel::Result<Vec<SessionSummary>> {
+    let sessions = AgentSession::query()
+        .filter(AgentSession::workspace_id.eq(workspace_id))
+        .order_by(AgentSession::last_activity_at.desc())
+        .order_by(AgentSession::id.desc())
+        .limit(MAX_LISTED_SESSIONS)
+        .get()
+        .await?;
+
+    summaries(workspace_id, sessions).await
+}
+
+pub async fn session_summary(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Option<SessionSummary>> {
+    let Some(session) = find_session(workspace_id, session_id).await? else {
+        return Ok(None);
+    };
+
+    Ok(summaries(workspace_id, vec![session]).await?.pop())
+}
+
+pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDetail> {
+    let workspace_id = session.workspace_id;
+    let working_ms = session.active_ms;
+    let mut entries = SessionEntry::query()
+        .filter(SessionEntry::workspace_id.eq(workspace_id) & SessionEntry::session_id.eq(session.id))
+        .order_by(SessionEntry::id.desc())
+        .limit(MAX_LOADED_ENTRIES + 1)
+        .get()
+        .await?;
+    let has_earlier = entries.len() as u64 > MAX_LOADED_ENTRIES;
+    entries.truncate(MAX_LOADED_ENTRIES as usize);
+    entries.reverse();
+    let summary = summaries(workspace_id, vec![session])
+        .await?
+        .pop()
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(SessionDetail {
+        summary,
+        working_ms,
+        quotas: None,
+        steps: [],
+        commands: [],
+        has_earlier,
+        entries: entry_views(entries).await?,
+    })
+}
+
+pub async fn session_entry_view(workspace_id: Uuid, entry_id: Uuid) -> laravel::Result<Option<Value>> {
+    let entry =
+        SessionEntry::first_where(SessionEntry::workspace_id.eq(workspace_id) & SessionEntry::id.eq(entry_id)).await?;
+
+    match entry {
+        Some(entry) => Ok(entry_views(vec![entry]).await?.pop()),
+        None => Ok(None),
+    }
+}
+
+pub async fn agent_choices(workspace_id: Uuid) -> laravel::Result<Vec<AgentChoiceView>> {
+    let agents = active_agents(workspace_id).await?;
+    let runners: HashMap<Uuid, Runner> = Runner::query()
+        .filter(Runner::workspace_id.eq(workspace_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|runner| (runner.user_id, runner))
+        .collect();
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+
+    Ok(agents
+        .into_iter()
+        .map(|agent| {
+            let runner = runners.get(&agent.id).map(|runner| {
+                let key = RunnerKey {
+                    workspace_id,
+                    user_id: agent.id,
+                };
+                let options = registry.options(&key).unwrap_or_default();
+
+                RunnerChoice {
+                    runner_id: runner.id,
+                    name: runner.name.clone(),
+                    is_online: registry.accepts_work(&key),
+                    models: options.models,
+                    efforts: options.efforts,
+                }
+            });
+
+            AgentChoiceView {
+                user_id: agent.id,
+                name: agent.name,
+                runner,
+            }
+        })
+        .collect())
+}
+
+pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession) -> laravel::Result<Uuid> {
+    let title = first_line(&input.text)?;
+    if find_active_agent(workspace_id, input.agent_id).await?.is_none() {
+        invalid!(agent_id => "The agent does not exist in this workspace.");
+    }
+    if let Some(project_id) = input.project_id
+        && find_project(workspace_id, project_id).await?.is_none()
+    {
+        invalid!(project_id => "The project does not exist in this workspace.");
+    }
+    let key = RunnerKey {
+        workspace_id,
+        user_id: input.agent_id,
+    };
+    if Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(input.agent_id))
+        .await?
+        .is_none()
+    {
+        invalid!(agent_id => "The agent has no runner.");
+    }
+    check_options(&key, input.model.as_deref(), input.effort.as_deref()).await?;
+
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let files = attachable_files(workspace_id, user_id, &input.file_ids).await?;
+        let now = laravel::now();
+        let session = create!(AgentSession {
+            workspace_id,
+            agent_id: input.agent_id,
+            project_id: input.project_id,
+            started_by_id: user_id,
+            title,
+            status: SessionStatus::Idle,
+            model: input.model.clone(),
+            effort: input.effort.clone(),
+            last_activity_at: &now,
+            started_at: &now,
+        })
+        .await?;
+        let entry = insert_prompt(workspace_id, session.id, user_id, &input.text, &files).await?;
+        let changes = [
+            session_change(session.id, Action::Insert),
+            entry_change(entry.id, Action::Insert),
+        ];
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(session.id)
+    })
+    .await
+}
+
+pub async fn send_prompt(
+    workspace_id: Uuid,
+    session_id: Uuid,
+    user_id: Uuid,
+    text: &str,
+    file_ids: &[Uuid],
+) -> laravel::Result<()> {
+    first_line(text)?;
+
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let session = open_session(workspace_id, session_id).await?;
+        let files = attachable_files(workspace_id, user_id, file_ids).await?;
+        let changes = append_prompt(workspace_id, session, user_id, text, &files).await?;
+
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn start_delegated_session(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    agent_id: Option<Uuid>,
+    issue: &Issue,
+) -> laravel::Result<Vec<Change>> {
+    let Some(agent_id) = agent_id else {
+        return Ok(Vec::new());
+    };
+
+    open_issue_session(workspace_id, user_id, agent_id, issue, None).await
+}
+
+pub async fn continue_mentioned_sessions(
+    workspace_id: Uuid,
+    author_id: Uuid,
+    issue: &Issue,
+    comment_body: &str,
+) -> laravel::Result<Vec<Change>> {
+    let mentioned = mentioned_user_ids(comment_body);
+    if mentioned.is_empty() || User::find_or_fail(author_id).await?.kind == UserKind::Agent {
+        return Ok(Vec::new());
+    }
+
+    let agents: Vec<AgentRow> = active_agents(workspace_id)
+        .await?
+        .into_iter()
+        .filter(|agent| mentioned.contains(&agent.id))
+        .collect();
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+    for agent in &agents {
+        let key = RunnerKey {
+            workspace_id,
+            user_id: agent.id,
+        };
+        if !registry.accepts_work(&key) {
+            return Err(laravel::abort_with(409, format!("{} is offline.", agent.name)));
+        }
+    }
+
+    let mut open_sessions: HashMap<Uuid, AgentSession> = HashMap::new();
+    let sessions = AgentSession::query()
+        .filter(
+            AgentSession::workspace_id.eq(workspace_id)
+                & AgentSession::issue_id.eq(issue.id)
+                & AgentSession::agent_id.is_in(agents.iter().map(|agent| agent.id).collect::<Vec<_>>())
+                & AgentSession::closed_at.is_null(),
+        )
+        .order_by(AgentSession::id.desc())
+        .get()
+        .await?;
+    for session in sessions {
+        open_sessions.entry(session.agent_id).or_insert(session);
+    }
+
+    let mut changes = Vec::new();
+    for agent in agents {
+        match open_sessions.remove(&agent.id) {
+            Some(session) => changes.extend(append_prompt(workspace_id, session, author_id, comment_body, &[]).await?),
+            None => {
+                changes.extend(open_issue_session(workspace_id, author_id, agent.id, issue, Some(comment_body)).await?)
+            }
+        }
+    }
+
+    Ok(changes)
+}
+
+pub async fn set_options(
+    workspace_id: Uuid,
+    session_id: Uuid,
+    user_id: Uuid,
+    model: Option<String>,
+    effort: Option<String>,
+) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut session = open_session(workspace_id, session_id).await?;
+        let key = RunnerKey {
+            workspace_id,
+            user_id: session.agent_id,
+        };
+        check_options(&key, model.as_deref(), effort.as_deref()).await?;
+        let body = json!({
+            "before": option_label(session.model.as_deref(), session.effort.as_deref()),
+            "after": option_label(model.as_deref(), effort.as_deref()),
+        });
+        let entry = create!(SessionEntry {
+            workspace_id,
+            session_id,
+            kind: SessionEntryKind::Options,
+            author_id: user_id,
+            body,
+        })
+        .await?;
+        update!(session {
+            model,
+            effort,
+            last_activity_at: laravel::now(),
+        })
+        .await?;
+        let changes = [
+            session_change(session.id, Action::Update),
+            entry_change(entry.id, Action::Insert),
+        ];
+
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn set_close_days(workspace_id: Uuid, days: i16) -> laravel::Result<()> {
+    if !CLOSE_DAY_CHOICES.contains(&days) {
+        invalid!(session_close_days => "The session close days must be 1, 3, 7, 14 or 30.");
+    }
+
+    db::transaction(async |tx| {
+        let mut workspace = lock_workspace(workspace_id).await?;
+        update!(workspace {
+            session_close_days: days,
+        })
+        .await?;
+        let changes = [Change {
+            model: "workspaces",
+            id: workspace_id,
+            action: Action::Update,
+        }];
+
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn close_idle_sessions() -> laravel::Result<()> {
+    let overdue = db::query!(
+        "SELECT DISTINCT s.workspace_id FROM agent_sessions s JOIN workspaces w ON w.id = s.workspace_id WHERE s.closed_at IS NULL AND s.last_activity_at < now() - interval '1 day' AND s.last_activity_at < now() - make_interval(days => w.session_close_days) LIMIT {MAX_SWEPT_WORKSPACES}"
+    )
+    .select_as::<OverdueWorkspace>()
+    .await?;
+
+    for OverdueWorkspace { workspace_id } in overdue {
+        db::transaction(async |tx| {
+            let workspace = lock_workspace(workspace_id).await?;
+            let close_days = i32::from(workspace.session_close_days);
+            let closed = db::query!(
+                tx,
+                "UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE workspace_id = {workspace_id} AND closed_at IS NULL AND last_activity_at < now() - make_interval(days => {close_days}) RETURNING id"
+            )
+            .update_returning_all_as::<ClosedSession>()
+            .await?;
+            let changes: Vec<Change> = closed
+                .into_iter()
+                .map(|session| session_change(session.id, Action::Update))
+                .collect();
+
+            record_change(tx, workspace_id, &changes).await?;
+
+            Ok(())
+        })
+        .await?;
+    }
+
+    Ok(())
+}
+
+pub async fn close_agent_sessions(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    agent_id: Uuid,
+) -> laravel::Result<Vec<Change>> {
+    let closed = db::query!(
+        tx,
+        "UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE workspace_id = {workspace_id} AND agent_id = {agent_id} AND closed_at IS NULL RETURNING id"
+    )
+    .update_returning_all_as::<ClosedSession>()
+    .await?;
+
+    Ok(closed
+        .into_iter()
+        .map(|session| session_change(session.id, Action::Update))
+        .collect())
+}
+
+async fn open_issue_session(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    agent_id: Uuid,
+    issue: &Issue,
+    comment_body: Option<&str>,
+) -> laravel::Result<Vec<Change>> {
+    let project = find_project(workspace_id, issue.project_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let workspace = Workspace::find_or_fail(workspace_id).await?;
+    let issue_key = format!("{}-{}", project.key, issue.number);
+    let mut prompt = format!(
+        "{issue_key}: {}\n\n{}\n\n{}/{}/issue/{issue_key}",
+        issue.title,
+        issue.description,
+        app_url(),
+        workspace.slug
+    );
+    if let Some(comment_body) = comment_body {
+        prompt.push_str("\n\n");
+        prompt.push_str(comment_body);
+    }
+    let now = laravel::now();
+    let session = create!(AgentSession {
+        workspace_id,
+        agent_id,
+        project_id: issue.project_id,
+        issue_id: issue.id,
+        started_by_id: user_id,
+        title: format!("{issue_key}: {}", issue.title)
+            .chars()
+            .take(MAX_TITLE_CHARS)
+            .collect::<String>(),
+        status: SessionStatus::Idle,
+        last_activity_at: &now,
+        started_at: &now,
+    })
+    .await?;
+    let entry = insert_prompt(workspace_id, session.id, user_id, &prompt, &[]).await?;
+
+    Ok(vec![
+        session_change(session.id, Action::Insert),
+        entry_change(entry.id, Action::Insert),
+    ])
+}
+
+async fn open_session(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<AgentSession> {
+    let session = find_session(workspace_id, session_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if session.status == SessionStatus::Closed {
+        return Err(laravel::abort(409));
+    }
+
+    Ok(session)
+}
+
+async fn append_prompt(
+    workspace_id: Uuid,
+    mut session: AgentSession,
+    user_id: Uuid,
+    text: &str,
+    files: &[File],
+) -> laravel::Result<[Change; 2]> {
+    let entry = insert_prompt(workspace_id, session.id, user_id, text, files).await?;
+    update!(session {
+        last_activity_at: laravel::now(),
+    })
+    .await?;
+
+    Ok([
+        session_change(session.id, Action::Update),
+        entry_change(entry.id, Action::Insert),
+    ])
+}
+
+async fn insert_prompt(
+    workspace_id: Uuid,
+    session_id: Uuid,
+    user_id: Uuid,
+    text: &str,
+    files: &[File],
+) -> laravel::Result<SessionEntry> {
+    let attachments: Vec<AttachmentRef> = files.iter().map(AttachmentRef::from).collect();
+    let entry = create!(SessionEntry {
+        workspace_id,
+        session_id,
+        kind: SessionEntryKind::Prompt,
+        author_id: user_id,
+        body: json!({ "text": text, "attachments": attachments }),
+        is_queued: true,
+    })
+    .await?;
+    attach_files_to_entry(entry.id, files).await?;
+
+    Ok(entry)
+}
+
+fn mentioned_user_ids(text: &str) -> Vec<Uuid> {
+    let mut user_ids: Vec<Uuid> = Vec::new();
+    let mut is_fenced = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            is_fenced = !is_fenced;
+            continue;
+        }
+        if is_fenced {
+            continue;
+        }
+        for prose in line.split('`').step_by(2) {
+            for rest in prose.split(MENTION_OPEN).skip(1) {
+                let is_closed = rest.get(UUID_LENGTH..).is_some_and(|tail| tail.starts_with("]]"));
+                let Some(user_id) = rest
+                    .get(..UUID_LENGTH)
+                    .filter(|_| is_closed)
+                    .and_then(|id| Uuid::parse_str(id).ok())
+                else {
+                    continue;
+                };
+                if !user_ids.contains(&user_id) && user_ids.len() < MAX_MENTIONED_AGENTS {
+                    user_ids.push(user_id);
+                }
+            }
+        }
+    }
+
+    user_ids
+}
+
+async fn check_options(key: &RunnerKey, model: Option<&str>, effort: Option<&str>) -> laravel::Result<()> {
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+    if !registry.accepts_work(key) {
+        if model.is_some() {
+            invalid!(model => "The agent's runner is offline, so the model cannot change.");
+        }
+        if effort.is_some() {
+            invalid!(effort => "The agent's runner is offline, so the effort cannot change.");
+        }
+
+        return Ok(());
+    }
+    let Some(AgentOptions { models, efforts, .. }) = registry.options(key) else {
+        return Ok(());
+    };
+
+    if model.is_some_and(|model| models.iter().all(|choice| choice.id != model)) {
+        invalid!(model => "The agent's runner does not offer this model.");
+    }
+    if effort.is_some_and(|effort| efforts.iter().all(|choice| choice.id != effort)) {
+        invalid!(effort => "The agent's runner does not offer this effort.");
+    }
+
+    Ok(())
+}
+
+fn first_line(text: &str) -> laravel::Result<String> {
+    let Some(line) = text.lines().map(str::trim).find(|line| !line.is_empty()) else {
+        invalid!(text => "The text must not be blank.");
+    };
+
+    Ok(line.chars().take(MAX_TITLE_CHARS).collect())
+}
+
+fn option_label(model: Option<&str>, effort: Option<&str>) -> String {
+    let label = [model, effort].into_iter().flatten().collect::<Vec<_>>().join(" ");
+
+    if label.is_empty() { "default".to_owned() } else { label }
+}
+
+fn session_change(id: Uuid, action: Action) -> Change {
+    Change {
+        model: "agent_sessions",
+        id,
+        action,
+    }
+}
+
+fn entry_change(id: Uuid, action: Action) -> Change {
+    Change {
+        model: "session_entries",
+        id,
+        action,
+    }
+}
+
+async fn member_refs(ids: HashSet<Uuid>) -> laravel::Result<HashMap<Uuid, MemberRef>> {
+    let users = User::query()
+        .filter(User::id.is_in(ids.into_iter().collect::<Vec<_>>()))
+        .get()
+        .await?;
+
+    Ok(users
+        .into_iter()
+        .map(|user| {
+            let member = MemberRef {
+                user_id: user.id,
+                name: user.name,
+            };
+
+            (user.id, member)
+        })
+        .collect())
+}
+
+async fn summaries(workspace_id: Uuid, sessions: Vec<AgentSession>) -> laravel::Result<Vec<SessionSummary>> {
+    let people = member_refs(
+        sessions
+            .iter()
+            .flat_map(|session| [session.agent_id, session.started_by_id])
+            .collect(),
+    )
+    .await?;
+    let issues: HashMap<Uuid, Issue> = Issue::query()
+        .filter(
+            Issue::workspace_id.eq(workspace_id)
+                & Issue::id.is_in(
+                    sessions
+                        .iter()
+                        .filter_map(|session| session.issue_id)
+                        .collect::<Vec<_>>(),
+                ),
+        )
+        .get()
+        .await?
+        .into_iter()
+        .map(|issue| (issue.id, issue))
+        .collect();
+    let project_ids: HashSet<Uuid> = sessions
+        .iter()
+        .filter_map(|session| session.project_id)
+        .chain(issues.values().map(|issue| issue.project_id))
+        .collect();
+    let projects: HashMap<Uuid, Project> = Project::query()
+        .filter(Project::workspace_id.eq(workspace_id) & Project::id.is_in(project_ids.into_iter().collect::<Vec<_>>()))
+        .get()
+        .await?
+        .into_iter()
+        .map(|project| (project.id, project))
+        .collect();
+    let runners: HashMap<Uuid, Runner> = Runner::query()
+        .filter(
+            Runner::workspace_id.eq(workspace_id)
+                & Runner::user_id.is_in(sessions.iter().map(|session| session.agent_id).collect::<Vec<_>>()),
+        )
+        .get()
+        .await?
+        .into_iter()
+        .map(|runner| (runner.user_id, runner))
+        .collect();
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+
+    Ok(sessions
+        .into_iter()
+        .map(|session| {
+            let runner = runners.get(&session.agent_id).map(|runner| RunnerRef {
+                runner_id: runner.id,
+                name: runner.name.clone(),
+                is_online: registry.accepts_work(&RunnerKey {
+                    workspace_id,
+                    user_id: session.agent_id,
+                }),
+            });
+            let issue = session
+                .issue_id
+                .and_then(|issue_id| issues.get(&issue_id))
+                .and_then(|issue| {
+                    let project = projects.get(&issue.project_id)?;
+
+                    Some(IssueRef {
+                        issue_id: issue.id,
+                        key: format!("{}-{}", project.key, issue.number),
+                        title: issue.title.clone(),
+                    })
+                });
+
+            let (context, tokens) = (context_usage(&session), token_usage(&session));
+
+            SessionSummary {
+                session_id: session.id,
+                title: session.title,
+                status: session.status,
+                agent: people.get(&session.agent_id).cloned(),
+                runner,
+                project: session
+                    .project_id
+                    .and_then(|project_id| projects.get(&project_id))
+                    .map(ProjectView::from),
+                issue,
+                started_by: people.get(&session.started_by_id).cloned(),
+                model: session.model,
+                effort: session.effort,
+                context,
+                tokens,
+                cost_usd: session.cost_micro_usd.map(|micro| micro as f64 / MICRO_USD_PER_USD),
+                last_activity_at: session.last_activity_at,
+            }
+        })
+        .collect())
+}
+
+fn context_usage(session: &AgentSession) -> Option<ContextUsage> {
+    let (used_tokens, window_tokens) = session.context_used_tokens.zip(session.context_window_tokens)?;
+
+    Some(ContextUsage {
+        used_tokens,
+        window_tokens,
+    })
+}
+
+fn token_usage(session: &AgentSession) -> Option<TokenUsage> {
+    let (input, output) = session.input_tokens.zip(session.output_tokens)?;
+
+    Some(TokenUsage {
+        input,
+        output,
+        cached_input: session.cache_read_tokens.unwrap_or(0),
+    })
+}
+
+async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> {
+    let people = member_refs(entries.iter().filter_map(|entry| entry.author_id).collect()).await?;
+
+    Ok(entries
+        .into_iter()
+        .map(|entry| {
+            let mut view: Map<String, Value> = match entry.body {
+                Value::Object(body) => body,
+                _ => Map::new(),
+            };
+            view.insert("kind".into(), json!(entry.kind));
+            view.insert("entry_id".into(), json!(entry.id));
+            view.insert("session_id".into(), json!(entry.session_id));
+            view.insert("at".into(), json!(entry.created_at));
+            let author = json!(entry.author_id.and_then(|author_id| people.get(&author_id)));
+            match entry.kind {
+                SessionEntryKind::Prompt => {
+                    view.insert("author".into(), author);
+                    view.insert("is_queued".into(), json!(entry.is_queued));
+                }
+                SessionEntryKind::Options | SessionEntryKind::Stop => {
+                    view.insert("by".into(), author);
+                }
+                _ => {}
+            }
+
+            Value::Object(view)
+        })
+        .collect())
+}

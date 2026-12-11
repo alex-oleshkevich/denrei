@@ -1,20 +1,25 @@
-import { closeWithEscape, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
-import { Keyboard, Moon, Search, Settings } from "lucide-react"
+import { closeWithEscape, DIALOG_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
+import { commands as registry, usePageCommandContext } from "@/commands"
+import { Route as HomeRoute } from "@/routes/$workspace/index"
+import { sampleUser } from "@/test/sample-data"
+import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
 import preview from "../../.storybook/preview"
 import { CommandMenu, type CommandMenuItem } from "./CommandMenu"
 
 const onSelect = fn()
 
 const commands: CommandMenuItem[] = [
-    { id: "go-settings", title: "Go to settings", section: "Navigation", icon: Settings, hotkey: ["G", "S"] },
-    { id: "toggle-theme", title: "Toggle theme", section: "General", icon: Moon, hotkey: "Mod+Shift+L" },
-    { id: "show-shortcuts", title: "Show keyboard shortcuts", section: "General", icon: Keyboard, hotkey: "?" },
-    { id: "open-menu", title: "Open command menu", section: "General", icon: Search },
+    { id: "go-settings", title: "Go to settings", section: "Navigation", hotkey: ["G", "S"] },
+    { id: "toggle-theme", title: "Toggle theme", section: "General", hotkey: "Mod+Shift+L" },
+    { id: "show-shortcuts", title: "Show keyboard shortcuts", section: "General", hotkey: "?" },
+    { id: "open-menu", title: "Open command menu", section: "General" },
 ]
 
-function ControlledMenu({ defaultOpen }: { defaultOpen: boolean }) {
+const issueCommands: CommandMenuItem[] = registry.filter((command) => command.scope === "issue")
+
+function ControlledMenu({ defaultOpen, items = commands }: { defaultOpen: boolean; items?: CommandMenuItem[] }) {
     const [open, setOpen] = useState(defaultOpen)
     return (
         <>
@@ -24,7 +29,7 @@ function ControlledMenu({ defaultOpen }: { defaultOpen: boolean }) {
             <CommandMenu
                 open={open}
                 onOpenChange={setOpen}
-                commands={commands}
+                commands={items}
                 onSelect={(command) => {
                     setOpen(false)
                     onSelect(command.id)
@@ -78,17 +83,98 @@ export const EscapeCloses = meta.story({
     },
 })
 
+export const IssueCommands = meta.story({
+    render: () => <ControlledMenu defaultOpen items={issueCommands} />,
+})
+
+function PublishedIssue() {
+    usePageCommandContext({
+        issue: {
+            key: "MOB-1",
+            isDeleted: false,
+            previousKey: "MOB-0",
+            nextKey: "MOB-2",
+            remove: fn(),
+            restore: fn(),
+            addSubIssue: fn(),
+            openPicker: fn(),
+        },
+    })
+    return null
+}
+
+const IssuePage = () => (
+    <>
+        <PublishedIssue />
+        <AppAt to={HomeRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
+    </>
+)
+
+const openPalette = (userEvent: { keyboard: (keys: string) => Promise<void> }) =>
+    userEvent.keyboard("{Control>}k{/Control}")
+
+export const SubjectGroupFirst = meta.story({
+    parameters: screenParameters,
+    render: IssuePage,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context.userEvent)
+        await screen.findByRole("combobox")
+        const headings = [...document.querySelectorAll("[cmdk-group-heading]")].map((heading) => heading.textContent)
+        await expect(headings[0]).toBe("Issue")
+        await expect(screen.queryByRole("option", { name: /Open command menu/ })).toBeNull()
+    },
+})
+
+export const HotkeyRunsRightAfterEscape = meta.story({
+    parameters: screenParameters,
+    render: IssuePage,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context.userEvent)
+        await context.userEvent.type(await screen.findByRole("combobox"), "theme")
+        await context.userEvent.keyboard("{Escape}?")
+        const sheetTitle = await screen.findByRole("heading", { name: "Keyboard shortcuts" })
+        await waitFor(() => expect(sheetTitle).toBeVisible())
+        await context.userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByRole("heading", { name: "Keyboard shortcuts" })).toBeNull())
+        await openPalette(context.userEvent)
+        await expect(await screen.findByRole("combobox")).toHaveValue("")
+        await waitFor(() => expect(screen.getAllByRole("option")[0]).toHaveTextContent("Change status"))
+    },
+})
+
+export const PaletteStaysClosedOverAnotherDialog = meta.story({
+    parameters: screenParameters,
+    render: IssuePage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("?")
+        await screen.findByRole("heading", { name: "Keyboard shortcuts" })
+        await openPalette(context.userEvent)
+        await expect(screen.queryByRole("combobox")).toBeNull()
+        await expect(screen.getByRole("heading", { name: "Keyboard shortcuts" })).toBeVisible()
+    },
+})
+
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
-    render: () => <ControlledMenu defaultOpen={false} />,
-    play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "Open menu" })
+    parameters: screenParameters,
+    render: () => (
+        <>
+            <PublishedIssue />
+            <AppAt to={HomeRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
+        </>
+    ),
+    play: async (context) => {
+        await settled(context)
+        await waitFor(() => expect(document.querySelector("[role=dialog][hidden]")).not.toBeNull())
         const p95 = await p95ToFrameReady({
             prepare: async () => {
-                await closeWithEscape("[role=dialog]")
+                await closeWithEscape("[role=dialog]:not([hidden])")
             },
-            run: () => press(trigger),
+            run: () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })),
         })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
     },
 })

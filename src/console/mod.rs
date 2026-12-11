@@ -1,5 +1,6 @@
 use laravel::schedule::{self, Schedule};
 
+use crate::actions::agent_sessions::close_idle_sessions;
 use crate::actions::files::sweep_files;
 use crate::actions::issues::purge_deleted_issues;
 use crate::actions::oauth::sweep_oauth;
@@ -19,4 +20,5 @@ fn schedule(schedule: &mut Schedule) {
     schedule.call(sweep_files).hourly();
     schedule.call(discard_blank_pages).hourly();
     schedule.call(sweep_oauth).hourly();
+    schedule.call(close_idle_sessions).every_ten_minutes();
 }
