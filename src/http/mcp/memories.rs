@@ -5,14 +5,13 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    Caller, Denrei, ToolError, ToolResult, issue_keyed, not_found, parse_enum, parse_id, parse_optional_id,
-    project_named, reply,
+    Caller, Denrei, ToolError, ToolResult, issue_keyed, not_found, page_limit, parse_enum, parse_id, parse_optional_id,
+    project_named, reply, split_page,
 };
-use crate::actions::agent_memories::{MemoryFilter, NewMemory, create_memory, delete_memory, list_memories};
+use crate::actions::agent_memories::{
+    MemoryFilter, NewMemory, create_memory, delete_memory, memory_page, memory_views,
+};
 use crate::models::{AgentMemory, AgentMemoryKind};
-
-const DEFAULT_MEMORY_LIMIT: u64 = 100;
-const MAX_MEMORY_LIMIT: u64 = 200;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 struct MemoryRecordParams {
@@ -49,8 +48,10 @@ struct MemoryListParams {
     /// Also replaced memories.
     #[serde(default)]
     include_superseded: bool,
-    /// At most 200; default 100.
+    /// At most 100; default 50.
     limit: Option<u64>,
+    /// The `next_cursor` of the previous reply.
+    cursor: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -113,10 +114,16 @@ impl Denrei {
             is_pinned_only: params.pinned_only,
             query: params.query,
             include_superseded: params.include_superseded,
-            limit: params.limit.unwrap_or(DEFAULT_MEMORY_LIMIT).clamp(1, MAX_MEMORY_LIMIT) as i64,
+            limit: page_limit(params.limit) as i64,
         };
+        let page = memory_page(caller.workspace_id, project.id, &filter, params.cursor.as_deref()).await?;
+        let (memories, next_cursor) = split_page(page, params.cursor.as_deref())?;
+        let memory_ids: Vec<_> = memories.iter().map(|memory| memory.id).collect();
 
-        reply(json!({ "memories": list_memories(caller.workspace_id, project.id, &filter).await? }))
+        reply(json!({
+            "memories": memory_views(caller.workspace_id, &memory_ids).await?,
+            "next_cursor": next_cursor,
+        }))
     }
 
     #[tool(description = "Forget an agent memory; a memory it replaced becomes current again.")]

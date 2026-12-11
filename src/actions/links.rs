@@ -196,7 +196,7 @@ pub async fn link_targets(workspace_id: Uuid, ids: &[Uuid]) -> laravel::Result<V
         "SELECT e.id AS epic_id, e.title, pr.key AS home \
          FROM epics e \
          JOIN projects pr ON pr.id = e.project_id \
-         WHERE e.workspace_id = {workspace_id} AND e.id IN ({...ids})"
+         WHERE e.workspace_id = {workspace_id} AND e.deleted_at IS NULL AND e.id IN ({...ids})"
     )
     .select_as::<EpicTargetRow>()
     .await?;
@@ -222,7 +222,7 @@ pub async fn search_link_targets(
         "SELECT e.id AS epic_id, e.title, pr.key AS home \
          FROM epics e \
          JOIN projects pr ON pr.id = e.project_id \
-         WHERE e.workspace_id = {workspace_id} AND e.title ILIKE {pattern} \
+         WHERE e.workspace_id = {workspace_id} AND e.deleted_at IS NULL AND e.title ILIKE {pattern} \
            AND ({is_all} OR e.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
          ORDER BY e.updated_at DESC, e.id \
          LIMIT {limit}"
@@ -300,7 +300,7 @@ async fn linked_to(
         "SELECT e.id AS epic_id, e.title, pr.key AS home \
          FROM epics e \
          JOIN projects pr ON pr.id = e.project_id \
-         WHERE e.workspace_id = {workspace_id} \
+         WHERE e.workspace_id = {workspace_id} AND e.deleted_at IS NULL \
            AND ({is_all} OR e.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
            AND e.id IN (SELECT l.source_epic_id FROM links l \
                         WHERE l.workspace_id = {workspace_id} \

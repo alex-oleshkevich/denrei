@@ -272,17 +272,21 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .map(LabelView::from)
             .map(serde_json::to_value)
             .transpose()?,
-        "comments" => match Comment::first_where(Comment::workspace_id.eq(workspace_id) & Comment::id.eq(id)).await? {
+        "comments" => match Comment::first_where(
+            Comment::workspace_id.eq(workspace_id) & Comment::id.eq(id) & Comment::deleted_at.is_null(),
+        )
+        .await?
+        {
             Some(comment) => Some(serde_json::to_value(comment_view(comment).await?)?),
             None => None,
         },
-        "epic_comments" => {
-            EpicComment::first_where(EpicComment::workspace_id.eq(workspace_id) & EpicComment::id.eq(id))
-                .await?
-                .map(EpicCommentView::from)
-                .map(serde_json::to_value)
-                .transpose()?
-        }
+        "epic_comments" => EpicComment::first_where(
+            EpicComment::workspace_id.eq(workspace_id) & EpicComment::id.eq(id) & EpicComment::deleted_at.is_null(),
+        )
+        .await?
+        .map(EpicCommentView::from)
+        .map(serde_json::to_value)
+        .transpose()?,
         "runners" => runner_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)

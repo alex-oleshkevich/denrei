@@ -13,10 +13,10 @@ use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::SEARCH_QUERY_CHARS;
+use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{Hue, Page};
 use crate::sync::{Action, Change, record_change};
 
-const TRASHED_PAGE_RETENTION_DAYS: i64 = 30;
 const BLANK_PAGE_MAX_AGE_HOURS: i64 = 1;
 const PAGES_PER_LIST: i64 = 1000;
 const PAGE_SEARCH_RESULTS: i64 = 20;
@@ -259,7 +259,7 @@ pub async fn page_detail(workspace_id: Uuid, page: &Page, known_version: Option<
          FROM epic_pages ep \
          JOIN epics e ON e.id = ep.epic_id \
          JOIN projects pr ON pr.id = e.project_id \
-         WHERE ep.page_id = {page_id} AND ep.workspace_id = {workspace_id} \
+         WHERE ep.page_id = {page_id} AND ep.workspace_id = {workspace_id} AND e.deleted_at IS NULL \
          ORDER BY ep.created_at, e.id"
     )
     .select_as::<PageEpic>()
@@ -844,7 +844,7 @@ pub async fn discard_page(workspace_id: Uuid, user_id: Uuid, page_id: Uuid) -> l
 }
 
 fn is_trash_expired() -> Condition {
-    let cutoff = laravel::now().minus(TRASHED_PAGE_RETENTION_DAYS.days()).timestamp();
+    let cutoff = laravel::now().minus(TRASH_RETENTION_DAYS.days()).timestamp();
 
     Page::deleted_at.lt(cutoff)
 }
@@ -918,10 +918,20 @@ pub async fn search_pages(
     home: Option<Option<Uuid>>,
     scope: &ProjectScope,
 ) -> laravel::Result<Vec<PageSummary>> {
+    search_pages_from(workspace_id, query, home, scope, PAGE_SEARCH_RESULTS, 0).await
+}
+
+pub async fn search_pages_from(
+    workspace_id: Uuid,
+    query: &str,
+    home: Option<Option<Uuid>>,
+    scope: &ProjectScope,
+    limit: i64,
+    offset: i64,
+) -> laravel::Result<Vec<PageSummary>> {
     let (is_all, project_ids) = scope.sql_args();
     let is_home_filtered = home.is_some();
     let project_id = home.flatten();
-    let limit = PAGE_SEARCH_RESULTS;
 
     let Some(tsquery) = search_tsquery(query) else {
         return db::query!(
@@ -933,7 +943,7 @@ pub async fn search_pages(
                AND (NOT {is_home_filtered} OR p.project_id IS NOT DISTINCT FROM {project_id}::uuid) \
                AND ({is_all} OR p.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
              ORDER BY p.updated_at DESC, p.id \
-             LIMIT {limit}"
+             LIMIT {limit} OFFSET {offset}"
         )
         .select_as::<PageSummary>()
         .await;
@@ -958,7 +968,7 @@ pub async fn search_pages(
          LEFT JOIN projects pr ON pr.id = h.project_id \
          ORDER BY ts_rank(setweight(to_tsvector('simple', h.title), 'A') || setweight(to_tsvector('simple', h.body), 'B'), \
                           to_tsquery('simple', {tsquery})) DESC, h.updated_at DESC, h.id \
-         LIMIT {limit}"
+         LIMIT {limit} OFFSET {offset}"
     )
     .select_as::<PageSummary>()
     .await

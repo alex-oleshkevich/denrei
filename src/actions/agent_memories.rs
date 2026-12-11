@@ -1,5 +1,6 @@
 use laravel::db;
 use laravel::model::{create, update};
+use laravel::pagination::CursorPaginator;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
@@ -150,9 +151,10 @@ pub struct MemoryChange {
 async fn memory_rows(
     workspace_id: Uuid,
     project_id: Option<Uuid>,
-    memory_id: Option<Uuid>,
+    memory_ids: Option<&[Uuid]>,
     filter: &MemoryFilter,
 ) -> laravel::Result<Vec<MemoryRow>> {
+    let memory_ids = memory_ids.map(|ids| ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(","));
     let kind = filter.kind;
     let is_pinned_only = filter.is_pinned_only;
     let include_superseded = filter.include_superseded;
@@ -172,10 +174,10 @@ async fn memory_rows(
          LEFT JOIN comments sc ON sc.id = f.source_comment_id \
          LEFT JOIN issues sci ON sci.id = sc.issue_id \
          LEFT JOIN projects scp ON scp.id = sci.project_id \
-         LEFT JOIN epics se ON se.id = f.source_epic_id \
+         LEFT JOIN epics se ON se.id = f.source_epic_id AND se.deleted_at IS NULL \
          WHERE f.workspace_id = {workspace_id} \
            AND ({project_id}::uuid IS NULL OR f.project_id = {project_id}) \
-           AND ({memory_id}::uuid IS NULL OR f.id = {memory_id}) \
+           AND ({memory_ids}::text IS NULL OR f.id = ANY(string_to_array({memory_ids}, ',')::uuid[])) \
            AND ({kind}::text IS NULL OR f.kind = {kind}) \
            AND (NOT {is_pinned_only} OR f.is_pinned) \
            AND ({pattern}::text IS NULL OR f.text ILIKE {pattern}) \
@@ -197,6 +199,41 @@ pub async fn list_memories(
     Ok(rows.into_iter().map(MemoryView::from).collect())
 }
 
+pub async fn memory_page(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    filter: &MemoryFilter,
+    cursor: Option<&str>,
+) -> laravel::Result<CursorPaginator<AgentMemory>> {
+    let pattern = filter.query.as_deref().map(contains_pattern);
+
+    AgentMemory::query()
+        .filter(AgentMemory::workspace_id.eq(workspace_id) & AgentMemory::project_id.eq(project_id))
+        .filter(filter.kind.map(|kind| AgentMemory::kind.eq(kind)))
+        .filter(filter.is_pinned_only.then(|| AgentMemory::is_pinned.eq(true)))
+        .filter(pattern.map(|pattern| db::Condition::from(db::raw!("agent_memories.text ILIKE {pattern}"))))
+        .filter((!filter.include_superseded).then(|| AgentMemory::superseded_by.is_null()))
+        .order_by(AgentMemory::is_pinned.desc())
+        .order_by(AgentMemory::created_at.desc())
+        .order_by(AgentMemory::id.asc())
+        .cursor_paginate(filter.limit.clamp(1, MEMORIES_PER_PROJECT) as u64)
+        .cursor(cursor)
+        .await
+}
+
+pub async fn memory_views(workspace_id: Uuid, memory_ids: &[Uuid]) -> laravel::Result<Vec<MemoryView>> {
+    let filter = MemoryFilter {
+        kind: None,
+        is_pinned_only: false,
+        query: None,
+        include_superseded: true,
+        limit: memory_ids.len() as i64,
+    };
+    let rows = memory_rows(workspace_id, None, Some(memory_ids), &filter).await?;
+
+    Ok(rows.into_iter().map(MemoryView::from).collect())
+}
+
 pub async fn memory_view(workspace_id: Uuid, memory_id: Uuid) -> laravel::Result<Option<MemoryView>> {
     let filter = MemoryFilter {
         kind: None,
@@ -205,7 +242,7 @@ pub async fn memory_view(workspace_id: Uuid, memory_id: Uuid) -> laravel::Result
         include_superseded: true,
         limit: 1,
     };
-    let rows = memory_rows(workspace_id, None, Some(memory_id), &filter).await?;
+    let rows = memory_rows(workspace_id, None, Some(&[memory_id]), &filter).await?;
 
     Ok(rows.into_iter().next().map(MemoryView::from))
 }
@@ -244,9 +281,10 @@ async fn ensure_source_in_project(project_id: Uuid, input: &NewMemory) -> larave
         .await?;
         ("source_comment_id", found)
     } else if let Some(epic_id) = input.source_epic_id {
-        let found = db::query!("SELECT 1 FROM epics WHERE id = {epic_id} AND project_id = {project_id}")
-            .scalar::<i32>()
-            .await?;
+        let found =
+            db::query!("SELECT 1 FROM epics WHERE id = {epic_id} AND project_id = {project_id} AND deleted_at IS NULL")
+                .scalar::<i32>()
+                .await?;
         ("source_epic_id", found)
     } else {
         return Ok(());

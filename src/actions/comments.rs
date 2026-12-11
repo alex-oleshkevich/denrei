@@ -33,7 +33,10 @@ pub struct CommentView {
 
 pub async fn find_comment(workspace_id: Uuid, issue_id: Uuid, comment_id: Uuid) -> laravel::Result<Option<Comment>> {
     Comment::first_where(
-        Comment::workspace_id.eq(workspace_id) & Comment::issue_id.eq(issue_id) & Comment::id.eq(comment_id),
+        Comment::workspace_id.eq(workspace_id)
+            & Comment::issue_id.eq(issue_id)
+            & Comment::id.eq(comment_id)
+            & Comment::deleted_at.is_null(),
     )
     .await
 }
@@ -90,7 +93,7 @@ pub async fn comment_views(comments: &[Comment]) -> laravel::Result<Vec<CommentV
 
 pub async fn issue_comments(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<Vec<CommentView>> {
     let mut comments = Comment::query()
-        .filter(Comment::workspace_id.eq(workspace_id) & Comment::issue_id.eq(issue_id))
+        .filter(Comment::workspace_id.eq(workspace_id) & Comment::issue_id.eq(issue_id) & Comment::deleted_at.is_null())
         .order_by(Comment::created_at.desc())
         .order_by(Comment::id.desc())
         .limit(COMMENTS_PER_ISSUE)

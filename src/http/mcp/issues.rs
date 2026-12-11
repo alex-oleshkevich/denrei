@@ -1,5 +1,7 @@
 use laravel::db;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use laravel::time::civil::Date;
 use laravel::validation::{Sometimes, Validate};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
@@ -7,24 +9,21 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, label_ids, not_found, parse_id,
+    Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, label_ids, not_found, page_limit, parse_id,
     parse_member, parse_optional_id, parse_priority, parse_type, pick, present, project_named, reply, resolve_titles,
-    status_id,
+    split_page, status_id,
 };
 use crate::actions::comments::{NewComment, create_comment, issue_comments};
 use crate::actions::epics::project_epics;
 use crate::actions::issues::{
     IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, update_issue,
 };
-use crate::actions::labels::{set_issue_labels, usable_labels};
+use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::links::resolve_page_titles;
 use crate::actions::members::member_views;
 use crate::actions::projects::{ProjectScope, ProjectView, list_projects};
 use crate::actions::relations::{contains_pattern, relations_view};
-use crate::models::{Issue, Status};
-
-const DEFAULT_ISSUE_LIMIT: u64 = 50;
-const MAX_ISSUE_LIMIT: u64 = 100;
+use crate::models::{Issue, Label, Project, Status};
 
 const OPEN_CATEGORIES: &[&str] = &["backlog", "unstarted", "started"];
 const UNSTARTED_CATEGORIES: &[&str] = &["backlog", "unstarted"];
@@ -60,6 +59,54 @@ fn matches_query(query: &str) -> db::Condition {
         "(issues.title ILIKE {pattern} OR EXISTS (SELECT 1 FROM projects p WHERE p.id = issues.project_id AND p.key || '-' || issues.number ILIKE {pattern}))"
     )
     .into()
+}
+
+fn parse_updated_since(text: &str) -> Result<Timestamp, ToolError> {
+    text.parse::<Timestamp>()
+        .ok()
+        .or_else(|| text.parse::<Date>().ok()?.in_tz("UTC").ok().map(|day| day.timestamp()))
+        .ok_or_else(|| invalid("updated_since must be an RFC 3339 time or a YYYY-MM-DD date."))
+}
+
+async fn label_filters(
+    caller: &Caller,
+    projects: &[Project],
+    names: Option<&[String]>,
+) -> Result<Vec<db::Condition>, ToolError> {
+    let Some(names) = names else {
+        return Ok(Vec::new());
+    };
+    ensure_label_cap("labels", names)?;
+    let project_ids: Vec<Uuid> = projects.iter().map(|project| project.id).collect();
+    let labels = Label::query()
+        .filter(
+            Label::workspace_id.eq(caller.workspace_id)
+                & (Label::project_id.is_null() | Label::project_id.is_in(project_ids))
+                & Label::archived_at.is_null()
+                & Label::deleted_at.is_null(),
+        )
+        .order_by(Label::name.asc())
+        .get()
+        .await?;
+
+    names
+        .iter()
+        .map(|name| {
+            let matching: Vec<Uuid> = labels
+                .iter()
+                .filter(|label| label.name.eq_ignore_ascii_case(name))
+                .map(|label| label.id)
+                .collect();
+            if matching.is_empty() {
+                pick(&labels, name, "label", |label: &Label| &label.name)?;
+            }
+            let labeled = db::table("issue_labels")
+                .select(["issue_id"])
+                .filter(db::col("label_id").is_in(matching));
+
+            Ok(Issue::id.is_in(labeled))
+        })
+        .collect()
 }
 
 fn parse_epic(text: Option<&str>) -> Result<Option<Option<Uuid>>, ToolError> {
@@ -104,8 +151,28 @@ struct IssueListParams {
     query: Option<String>,
     /// `open`, `ready` (unblocked, by priority) or `blocked`.
     filter: Option<String>,
+    /// Label names; the issue has all of them.
+    labels: Option<Vec<String>>,
+    /// `urgent`, `high`, `medium`, `low` or `none`.
+    priority: Option<String>,
+    /// `bug` or `task`.
+    r#type: Option<String>,
+    /// An RFC 3339 time or a `YYYY-MM-DD` date (start of day, UTC).
+    updated_since: Option<String>,
+    /// `include` lists live and trashed issues; `only` lists trashed ones. Omit it for live issues.
+    trashed: Option<String>,
     /// At most 100; default 50.
     limit: Option<u64>,
+    /// The `next_cursor` of the previous reply.
+    cursor: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct ProjectListParams {
+    /// At most 100; default 50.
+    limit: Option<u64>,
+    /// The `next_cursor` of the previous reply.
+    cursor: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -176,11 +243,22 @@ struct CommentCreateParams {
 
 #[tool_router(router = issue_router, vis = "pub(super)")]
 impl Denrei {
-    #[tool(description = "List the projects.", annotations(read_only_hint = true))]
-    async fn project_list(&self, caller: Caller) -> ToolResult {
-        let projects = list_projects(caller.workspace_id, &caller.projects).await?;
+    #[tool(description = "List the projects by key.", annotations(read_only_hint = true))]
+    async fn project_list(&self, Parameters(params): Parameters<ProjectListParams>, caller: Caller) -> ToolResult {
+        let page = Project::query()
+            .filter(Project::workspace_id.eq(caller.workspace_id))
+            .filter(caller.projects.project_ids().map(|ids| Project::id.is_in(ids)))
+            .order_by(Project::key.asc())
+            .order_by(Project::id.asc())
+            .cursor_paginate(page_limit(params.limit))
+            .cursor(&params.cursor)
+            .await?;
+        let (projects, next_cursor) = split_page(page, params.cursor.as_deref())?;
 
-        reply(json!({ "projects": projects.iter().map(ProjectView::from).collect::<Vec<_>>() }))
+        reply(json!({
+            "projects": projects.iter().map(ProjectView::from).collect::<Vec<_>>(),
+            "next_cursor": next_cursor,
+        }))
     }
 
     #[tool(
@@ -201,7 +279,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "List issues, most recently updated first.",
+        description = "List issues, most recently updated first; pass next_cursor as cursor for the next page.",
         annotations(read_only_hint = true)
     )]
     async fn issue_list(&self, Parameters(params): Parameters<IssueListParams>, caller: Caller) -> ToolResult {
@@ -244,10 +322,23 @@ impl Denrei {
         };
         let project_ids = (params.project.is_some() || caller.projects != ProjectScope::All)
             .then(|| projects.iter().map(|project| project.id).collect::<Vec<_>>());
-        let limit = params.limit.unwrap_or(DEFAULT_ISSUE_LIMIT).clamp(1, MAX_ISSUE_LIMIT);
-
-        let mut query = Issue::query()
-            .filter(Issue::workspace_id.eq(workspace_id) & Issue::deleted_at.is_null())
+        let label_filters = label_filters(&caller, &projects, params.labels.as_deref()).await?;
+        let priority = params.priority.as_deref().map(parse_priority).transpose()?;
+        let issue_type = params.r#type.as_deref().map(parse_type).transpose()?;
+        let updated_since = params.updated_since.as_deref().map(parse_updated_since).transpose()?;
+        let trashed = match params.trashed.as_deref() {
+            None => Some(Issue::deleted_at.is_null()),
+            Some("include") => None,
+            Some("only") => Some(Issue::deleted_at.is_not_null()),
+            Some(_) => return Err(invalid("trashed must be include or only.")),
+        };
+        let mut query = db::table("issues")
+            .filter(Issue::workspace_id.eq(workspace_id))
+            .filter(trashed)
+            .filter(priority.map(|priority| Issue::priority.eq(priority)))
+            .filter(issue_type.map(|issue_type| Issue::r#type.eq(issue_type)))
+            .filter(updated_since.map(|since| Issue::updated_at.ge(since)))
+            .filter(label_filters.into_iter().reduce(|all, one| all & one))
             .filter(project_ids.map(|ids| Issue::project_id.is_in(ids)))
             .filter(status_ids.map(|ids| Issue::status_id.is_in(ids)))
             .filter(assignee_id.map(|id| match id {
@@ -269,18 +360,22 @@ impl Denrei {
             .filter(params.query.as_deref().map(matches_query))
             .filter(state);
         if is_ready {
-            query = query.order_by(db::raw!(
-                "CASE WHEN issues.priority = 0 THEN 5 ELSE issues.priority END"
-            ));
+            query = query
+                .select((
+                    "issues.*",
+                    db::raw!("CASE WHEN issues.priority = 0 THEN 5 ELSE issues.priority END").alias("ready_rank"),
+                ))
+                .order_by("ready_rank");
         }
-        let issues = query
+        let page = query
             .order_by(Issue::updated_at.desc())
             .order_by(Issue::id.desc())
-            .limit(limit)
-            .get()
+            .cursor_paginate::<Issue>(page_limit(params.limit))
+            .cursor(&params.cursor)
             .await?;
+        let (issues, next_cursor) = split_page(page, params.cursor.as_deref())?;
 
-        reply(json!({ "issues": issue_summaries(&issues).await? }))
+        reply(json!({ "issues": issue_summaries(&issues).await?, "next_cursor": next_cursor }))
     }
 
     #[tool(

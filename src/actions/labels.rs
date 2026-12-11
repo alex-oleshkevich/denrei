@@ -59,7 +59,8 @@ pub struct NewLabel {
 }
 
 pub async fn find_label(workspace_id: Uuid, label_id: Uuid) -> laravel::Result<Option<Label>> {
-    Label::first_where(Label::workspace_id.eq(workspace_id) & Label::id.eq(label_id)).await
+    Label::first_where(Label::workspace_id.eq(workspace_id) & Label::id.eq(label_id) & Label::deleted_at.is_null())
+        .await
 }
 
 pub async fn ensure_name_is_free(
@@ -136,20 +137,18 @@ pub async fn usable_labels(workspace_id: Uuid, project_id: Uuid) -> laravel::Res
         .filter(
             Label::workspace_id.eq(workspace_id)
                 & (Label::project_id.is_null() | Label::project_id.eq(project_id))
-                & Label::archived_at.is_null(),
+                & Label::archived_at.is_null()
+                & Label::deleted_at.is_null(),
         )
         .order_by(Label::name.asc())
         .get()
         .await
 }
 
-pub fn ensure_label_cap(label_ids: &[Uuid]) -> laravel::Result<()> {
+pub fn ensure_label_cap<T>(field: &str, label_ids: &[T]) -> laravel::Result<()> {
     if label_ids.len() > LABELS_PER_ISSUE {
         return Err(InvalidInput::new()
-            .with(
-                "label_ids",
-                format!("An issue can have at most {LABELS_PER_ISSUE} labels."),
-            )
+            .with(field, format!("An issue can have at most {LABELS_PER_ISSUE} labels."))
             .into());
     }
 
@@ -163,7 +162,7 @@ pub async fn set_issue_labels(
     issue_id: Uuid,
     mut label_ids: Vec<Uuid>,
 ) -> laravel::Result<IssueView> {
-    ensure_label_cap(&label_ids)?;
+    ensure_label_cap("label_ids", &label_ids)?;
     label_ids.sort();
     label_ids.dedup();
 

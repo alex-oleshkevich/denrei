@@ -257,3 +257,34 @@ async fn another_workspaces_issue_is_not_found(app: Application) {
     assert!(failure_text(&listed).starts_with("Unknown project 'PAY'"));
     assert!(failure_text(&long).starts_with("title:"));
 }
+
+// GIVEN projects ZED, ABC and MID
+// WHEN I page through project_list one at a time
+// THEN the projects come by key, each once, and the last next_cursor is null
+#[laravel::test]
+async fn project_list_pages_by_key(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    for key in ["ZED", "ABC", "MID"] {
+        a_project(&app, "acme", &owner, key).await;
+    }
+    let token = an_api_key(&app, &owner, "write").await;
+
+    let mut keys = Vec::new();
+    let mut cursor = serde_json::Value::Null;
+    loop {
+        let reply = tool(&app, &token, "project_list", json!({ "limit": 1, "cursor": cursor })).await;
+        keys.push(
+            reply["structuredContent"]["projects"][0]["key"]
+                .as_str()
+                .expect("a key")
+                .to_owned(),
+        );
+        cursor = reply["structuredContent"]["next_cursor"].clone();
+        if cursor.is_null() {
+            break;
+        }
+    }
+
+    assert_eq!(keys, ["ABC", "MID", "ZED"]);
+}

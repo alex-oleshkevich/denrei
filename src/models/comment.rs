@@ -10,6 +10,7 @@ pub struct Comment {
     pub parent_id: Option<Uuid>,
     pub author_id: Uuid,
     pub body: String,
+    pub deleted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

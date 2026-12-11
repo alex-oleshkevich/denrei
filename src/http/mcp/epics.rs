@@ -31,9 +31,11 @@ fn parse_date(field: &str, text: &str) -> Result<Date, ToolError> {
 
 async fn epic_in_scope(caller: &Caller, epic_id: &str) -> Result<Epic, ToolError> {
     let epic_id = parse_id("epic_id", epic_id)?;
-    let epic = Epic::first_where(Epic::workspace_id.eq(caller.workspace_id) & Epic::id.eq(epic_id))
-        .await?
-        .ok_or_else(not_found)?;
+    let epic = Epic::first_where(
+        Epic::workspace_id.eq(caller.workspace_id) & Epic::id.eq(epic_id) & Epic::deleted_at.is_null(),
+    )
+    .await?
+    .ok_or_else(not_found)?;
     caller.check(Some(epic.project_id))?;
 
     Ok(epic)
@@ -100,7 +102,7 @@ struct EpicUpdateParams {
 #[tool_router(router = epic_router, vis = "pub(super)")]
 impl Denrei {
     #[tool(
-        description = "One epic with its progress, issues and attached pages.",
+        description = "One epic with its progress, its 100 newest issues and attached pages; use issue_list with epic for more.",
         annotations(read_only_hint = true)
     )]
     async fn epic_get(&self, Parameters(params): Parameters<EpicIdParams>, caller: Caller) -> ToolResult {

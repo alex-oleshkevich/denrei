@@ -404,3 +404,54 @@ async fn a_memory_is_forgotten_only_by_its_workspace(app: Application) {
 
     app.assert_database_count("agent_memories", 0).await;
 }
+
+// GIVEN five memories, the third one pinned
+// WHEN I page through memory_list two at a time
+// THEN the pinned memory comes first, then the rest newest first, no memory repeats, and the last next_cursor is null
+#[laravel::test]
+async fn memory_list_pages_with_a_cursor(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    for (number, pinned) in [(1, false), (2, false), (3, true), (4, false), (5, false)] {
+        record(
+            &app,
+            &token,
+            json!({ "project": "DEN", "kind": "decision", "text": format!("Memory {number}"), "pinned": pinned }),
+        )
+        .await;
+    }
+
+    let mut pages = Vec::new();
+    let mut cursor = Value::Null;
+    loop {
+        let reply = tool(
+            &app,
+            &token,
+            "memory_list",
+            json!({ "project": "DEN", "limit": 2, "cursor": cursor }),
+        )
+        .await;
+        let page: Vec<&str> = reply["structuredContent"]["memories"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|memory| memory["text"].as_str().expect("a text"))
+            .collect();
+        pages.push(page.into_iter().map(str::to_owned).collect::<Vec<_>>());
+        cursor = reply["structuredContent"]["next_cursor"].clone();
+        if cursor.is_null() {
+            break;
+        }
+    }
+
+    assert_eq!(
+        pages,
+        vec![
+            vec!["Memory 3", "Memory 5"],
+            vec!["Memory 4", "Memory 2"],
+            vec!["Memory 1"]
+        ]
+    );
+}

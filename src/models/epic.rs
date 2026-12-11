@@ -17,6 +17,7 @@ pub struct Epic {
     pub start_date: Option<Date>,
     pub target_date: Option<Date>,
     pub hue: Hue,
+    pub deleted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

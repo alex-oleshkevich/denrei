@@ -48,7 +48,7 @@ pub async fn index(
         .ok_or_else(|| laravel::abort(404))?;
 
     let labels = Label::query()
-        .filter(Label::workspace_id.eq(workspace.id))
+        .filter(Label::workspace_id.eq(workspace.id) & Label::deleted_at.is_null())
         .order_by(Label::name.asc())
         .order_by(Label::id.asc())
         .limit(LABELS_PER_WORKSPACE)
@@ -71,6 +71,7 @@ pub async fn counts(
         "SELECT il.label_id, count(*) AS issue_count \
          FROM issue_labels il \
          JOIN issues i ON i.id = il.issue_id \
+         JOIN labels l ON l.id = il.label_id AND l.deleted_at IS NULL \
          WHERE i.workspace_id = {workspace_id} AND i.deleted_at IS NULL \
          GROUP BY il.label_id"
     )

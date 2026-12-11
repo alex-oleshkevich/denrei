@@ -1,0 +1,57 @@
+use laravel::db::{self, col};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+
+use crate::actions::members::lock_workspace;
+use crate::sync::{Action, Change, record_change};
+
+pub const TRASH_RETENTION_DAYS: i64 = 30;
+
+const TRASHED_TABLES: [&str; 4] = ["epics", "comments", "epic_comments", "labels"];
+
+pub async fn purge_trash() -> laravel::Result<()> {
+    for table in TRASHED_TABLES {
+        purge_table(table).await?;
+    }
+
+    Ok(())
+}
+
+async fn purge_table(table: &'static str) -> laravel::Result<()> {
+    let cutoff = laravel::now().minus(TRASH_RETENTION_DAYS.days()).timestamp();
+    let mut workspace_ids = db::table(table)
+        .filter(col("deleted_at").lt(cutoff))
+        .pluck::<Uuid>("workspace_id")
+        .await?;
+    workspace_ids.sort();
+    workspace_ids.dedup();
+
+    for workspace_id in workspace_ids {
+        db::transaction(async |tx| {
+            lock_workspace(workspace_id).await?;
+            let expired = db::table(table)
+                .filter(col("workspace_id").eq(workspace_id) & col("deleted_at").lt(cutoff))
+                .pluck::<Uuid>("id")
+                .await?;
+            if expired.is_empty() {
+                return Ok(());
+            }
+
+            db::table(table).filter(col("id").is_in(&expired)).delete().await?;
+            let changes: Vec<Change> = expired
+                .into_iter()
+                .map(|id| Change {
+                    model: table,
+                    id,
+                    action: Action::Delete,
+                })
+                .collect();
+            record_change(tx, workspace_id, &changes).await?;
+
+            Ok(())
+        })
+        .await?;
+    }
+
+    Ok(())
+}

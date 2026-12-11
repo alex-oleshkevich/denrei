@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use laravel::db::{self, Transaction};
+use laravel::db::{self, Transaction, col};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -16,12 +16,11 @@ use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectScope, find_project, find_project_by_key};
 use crate::actions::relations::related_issue_changes;
+use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{
     Epic, Issue, IssueLabel, IssueType, Label, Project, Status, StatusCategory, User, UserKind, WorkspaceMember,
 };
 use crate::sync::{Action, Change, record_change};
-
-const DELETED_ISSUE_RETENTION_DAYS: i64 = 30;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -106,8 +105,14 @@ impl IssueView {
 
 pub async fn issue_views(issues: &[Issue]) -> laravel::Result<Vec<IssueView>> {
     let issue_ids: Vec<Uuid> = issues.iter().map(|issue| issue.id).collect();
+    let epic_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.epic_id).collect();
+    let trashed_epic_ids: Vec<Uuid> = Epic::query()
+        .filter(Epic::id.is_in(epic_ids) & Epic::deleted_at.is_not_null())
+        .pluck(Epic::id)
+        .await?;
+    let live_label_ids = db::table("labels").select(["id"]).filter(col("deleted_at").is_null());
     let rows = IssueLabel::query()
-        .filter(IssueLabel::issue_id.is_in(issue_ids))
+        .filter(IssueLabel::issue_id.is_in(issue_ids) & IssueLabel::label_id.is_in(live_label_ids))
         .order_by(IssueLabel::label_id.asc())
         .get()
         .await?;
@@ -118,7 +123,14 @@ pub async fn issue_views(issues: &[Issue]) -> laravel::Result<Vec<IssueView>> {
 
     Ok(issues
         .iter()
-        .map(|issue| IssueView::new(issue, by_issue.remove(&issue.id).unwrap_or_default()))
+        .map(|issue| {
+            let mut view = IssueView::new(issue, by_issue.remove(&issue.id).unwrap_or_default());
+            if issue.epic_id.is_some_and(|epic_id| trashed_epic_ids.contains(&epic_id)) {
+                view.epic_id = None;
+            }
+
+            view
+        })
         .collect())
 }
 
@@ -155,6 +167,7 @@ pub struct IssueSummary {
     pub epic: Option<EpicRef>,
     pub parent: Option<String>,
     pub updated_at: Timestamp,
+    pub deleted_at: Option<Timestamp>,
 }
 
 pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSummary>> {
@@ -189,7 +202,7 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
         .map(|project| (project.id, project.key))
         .collect();
     let epics: HashMap<Uuid, String> = Epic::query()
-        .filter(Epic::id.is_in(epic_ids))
+        .filter(Epic::id.is_in(epic_ids) & Epic::deleted_at.is_null())
         .get()
         .await?
         .into_iter()
@@ -253,6 +266,7 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
                 })
             }),
             updated_at: issue.updated_at,
+            deleted_at: issue.deleted_at,
         })
         .collect())
 }
@@ -455,7 +469,7 @@ pub async fn set_deleted_at(
 }
 
 pub async fn purge_deleted_issues() -> laravel::Result<()> {
-    let cutoff = laravel::now().minus(DELETED_ISSUE_RETENTION_DAYS.days()).timestamp();
+    let cutoff = laravel::now().minus(TRASH_RETENTION_DAYS.days()).timestamp();
     let mut workspace_ids = Issue::query()
         .filter(Issue::deleted_at.lt(cutoff))
         .pluck(Issue::workspace_id)

@@ -1156,3 +1156,31 @@ async fn deleting_either_end_of_a_link_drops_it(app: Application) {
 
     app.assert_database_empty("links").await;
 }
+
+// Trashed rows are found by their deletion time.
+// GIVEN the epics, comments, epic comments and labels tables
+// WHEN the schema is read
+// THEN each has a nullable deleted_at column
+// AND each of them and the issues table has an index on deleted_at
+#[laravel::test]
+async fn trashable_tables_have_an_indexed_deleted_at(_app: Application) {
+    let columns = db::query!(
+        "SELECT table_name FROM information_schema.columns \
+         WHERE column_name = 'deleted_at' AND is_nullable = 'YES' \
+           AND table_name IN ('epics', 'comments', 'epic_comments', 'labels') ORDER BY table_name"
+    )
+    .select_as::<String>()
+    .await
+    .expect("columns");
+    let indexes = db::query!(
+        "SELECT tablename FROM pg_indexes \
+         WHERE indexdef LIKE '%(deleted_at)' \
+           AND tablename IN ('issues', 'epics', 'comments', 'epic_comments', 'labels') ORDER BY tablename"
+    )
+    .select_as::<String>()
+    .await
+    .expect("indexes");
+
+    assert_eq!(columns, ["comments", "epic_comments", "epics", "labels"]);
+    assert_eq!(indexes, ["comments", "epic_comments", "epics", "issues", "labels"]);
+}

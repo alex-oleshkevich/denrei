@@ -751,3 +751,45 @@ async fn epic_page_tools_leave_out_pages_of_other_homes(app: Application) {
     let all = site.call("epic_get", json!({ "epic_id": epic_id })).await;
     assert_eq!(titles(&all).len(), 3);
 }
+
+// GIVEN 3 PAY issues and 3 WEB issues
+// WHEN a PAY-only token pages through issue_list two at a time, with and without project "PAY"
+// THEN every page holds PAY issues only, and the pages together hold all 3
+#[laravel::test]
+async fn a_scoped_key_sees_no_other_project_on_any_page(app: Application) {
+    let site = a_site(app).await;
+    for project in [&site.pay_id, &site.web_id] {
+        for number in 0..3 {
+            an_issue(
+                &site.app,
+                "acme",
+                &json!({ "project_id": project }),
+                &site.owner,
+                &format!("Issue {number}"),
+            )
+            .await;
+        }
+    }
+
+    let mut keys = Vec::new();
+    let mut cursor = Value::Null;
+    loop {
+        let page = site
+            .limited_call("issue_list", json!({ "limit": 2, "cursor": cursor }))
+            .await;
+        keys.extend(
+            structured(&page)["issues"]
+                .as_array()
+                .expect("issues")
+                .iter()
+                .map(|issue| text(issue, "key")),
+        );
+        cursor = structured(&page)["next_cursor"].clone();
+        if cursor.is_null() {
+            break;
+        }
+    }
+
+    keys.sort();
+    assert_eq!(keys, ["PAY-1", "PAY-2", "PAY-3"]);
+}

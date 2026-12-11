@@ -47,14 +47,21 @@ pub async fn find_epic_comment(
     comment_id: Uuid,
 ) -> laravel::Result<Option<EpicComment>> {
     EpicComment::first_where(
-        EpicComment::workspace_id.eq(workspace_id) & EpicComment::epic_id.eq(epic_id) & EpicComment::id.eq(comment_id),
+        EpicComment::workspace_id.eq(workspace_id)
+            & EpicComment::epic_id.eq(epic_id)
+            & EpicComment::id.eq(comment_id)
+            & EpicComment::deleted_at.is_null(),
     )
     .await
 }
 
 pub async fn epic_comments(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Vec<EpicCommentView>> {
     let mut comments = EpicComment::query()
-        .filter(EpicComment::workspace_id.eq(workspace_id) & EpicComment::epic_id.eq(epic_id))
+        .filter(
+            EpicComment::workspace_id.eq(workspace_id)
+                & EpicComment::epic_id.eq(epic_id)
+                & EpicComment::deleted_at.is_null(),
+        )
         .order_by(EpicComment::created_at.desc())
         .order_by(EpicComment::id.desc())
         .limit(COMMENTS_PER_EPIC)

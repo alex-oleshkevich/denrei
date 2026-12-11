@@ -565,3 +565,59 @@ async fn an_agent_duplicates_a_page(app: Application) {
     assert_ne!(page["page"]["page_id"], runbook.as_str());
     app.assert_database_count("pages", 2).await;
 }
+
+// GIVEN three pages whose titles say "deploy", and one that does not
+// WHEN I call page_search {query: "deploy", limit: 2} and then with its next_cursor, and with a cursor that is not one
+// THEN the first call finds two pages and a next_cursor, the second the third page and a null next_cursor
+// AND the bad cursor fails with "cursor is not valid. Start again without it."
+// AND an empty query pages the same way
+#[laravel::test]
+async fn page_search_pages_with_a_cursor(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "MOB").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    for title in ["Deploy one", "Deploy two", "Deploy three", "Other"] {
+        a_page(&app, &token, json!({ "home": "MOB", "title": title })).await;
+    }
+
+    let first = tool(&app, &token, "page_search", json!({ "query": "deploy", "limit": 2 })).await;
+    let cursor = first["structuredContent"]["next_cursor"].clone();
+    let second = tool(
+        &app,
+        &token,
+        "page_search",
+        json!({ "query": "deploy", "limit": 2, "cursor": cursor }),
+    )
+    .await;
+    let refused = tool(
+        &app,
+        &token,
+        "page_search",
+        json!({ "query": "deploy", "cursor": "not-a-cursor" }),
+    )
+    .await;
+    let recent = tool(&app, &token, "page_search", json!({ "query": "", "limit": 3 })).await;
+    let recent_rest = tool(
+        &app,
+        &token,
+        "page_search",
+        json!({ "query": "", "limit": 3, "cursor": recent["structuredContent"]["next_cursor"] }),
+    )
+    .await;
+
+    assert_eq!(first["structuredContent"]["pages"].as_array().expect("pages").len(), 2);
+    assert!(cursor.is_string());
+    assert_eq!(second["structuredContent"]["pages"].as_array().expect("pages").len(), 1);
+    assert_eq!(second["structuredContent"]["next_cursor"], Value::Null);
+    assert_eq!(failure_text(&refused), "cursor is not valid. Start again without it.");
+    assert_eq!(recent["structuredContent"]["pages"].as_array().expect("pages").len(), 3);
+    assert_eq!(
+        recent_rest["structuredContent"]["pages"]
+            .as_array()
+            .expect("pages")
+            .len(),
+        1
+    );
+    assert_eq!(recent_rest["structuredContent"]["next_cursor"], Value::Null);
+}

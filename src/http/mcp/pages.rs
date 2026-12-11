@@ -7,12 +7,12 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    Caller, Denrei, ToolError, ToolResult, clearable, invalid, not_found, parse_id, parse_optional_id, present,
-    project_named, reply, resolve_titles,
+    Caller, Denrei, ToolError, ToolResult, clearable, invalid, invalid_cursor, not_found, page_limit, parse_id,
+    parse_optional_id, present, project_named, reply, resolve_titles,
 };
 use crate::actions::pages::{
-    NewPage, PageChange, PageWrite, create_page, duplicate_page, find_page, page_children, page_summary, search_pages,
-    update_page,
+    NewPage, PageChange, PageWrite, create_page, duplicate_page, find_page, page_children, page_summary,
+    search_pages_from, update_page,
 };
 use crate::actions::projects::ProjectScope;
 use crate::models::Page;
@@ -87,6 +87,10 @@ struct PageSearchParams {
     query: String,
     /// A project key or `wiki`; omit to search every home.
     home: Option<String>,
+    /// At most 100; default 50.
+    limit: Option<u64>,
+    /// The `next_cursor` of the previous reply.
+    cursor: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -146,8 +150,27 @@ impl Denrei {
             Some(home) => Some(home_project_id(&caller, home).await?),
             None => None,
         };
-        let pages: Vec<_> = search_pages(caller.workspace_id, &params.query, home, &caller.projects)
-            .await?
+        let limit = page_limit(params.limit) as i64;
+        let offset = match params.cursor.as_deref() {
+            None => 0,
+            Some(text) => text
+                .parse::<i64>()
+                .ok()
+                .filter(|offset| *offset > 0)
+                .ok_or_else(invalid_cursor)?,
+        };
+        let mut found = search_pages_from(
+            caller.workspace_id,
+            &params.query,
+            home,
+            &caller.projects,
+            limit + 1,
+            offset,
+        )
+        .await?;
+        let next_cursor = (found.len() as i64 > limit).then(|| (offset + limit).to_string());
+        found.truncate(limit as usize);
+        let pages: Vec<_> = found
             .into_iter()
             .map(|page| {
                 json!({
@@ -160,7 +183,7 @@ impl Denrei {
             })
             .collect();
 
-        reply(json!({ "pages": pages }))
+        reply(json!({ "pages": pages, "next_cursor": next_cursor }))
     }
 
     #[tool(

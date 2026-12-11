@@ -9,6 +9,7 @@ pub struct EpicComment {
     pub epic_id: Uuid,
     pub author_id: Uuid,
     pub body: String,
+    pub deleted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

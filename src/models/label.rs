@@ -15,6 +15,7 @@ pub struct Label {
     #[default]
     pub description: String,
     pub archived_at: Option<Timestamp>,
+    pub deleted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

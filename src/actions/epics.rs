@@ -147,7 +147,7 @@ async fn epic_rows(
          FROM epics e \
          LEFT JOIN issues i ON i.epic_id = e.id AND i.deleted_at IS NULL \
          LEFT JOIN statuses s ON s.id = i.status_id \
-         WHERE e.workspace_id = {workspace_id} \
+         WHERE e.workspace_id = {workspace_id} AND e.deleted_at IS NULL \
            AND ({project_id}::uuid IS NULL OR e.project_id = {project_id}) \
            AND ({epic_id}::uuid IS NULL OR e.id = {epic_id}) \
          GROUP BY e.id \
@@ -171,9 +171,14 @@ pub async fn epic_view(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Opt
 }
 
 pub async fn find_epic_in_project(workspace_id: Uuid, project_id: Uuid, epic_id: Uuid) -> laravel::Result<Epic> {
-    Epic::first_where(Epic::workspace_id.eq(workspace_id) & Epic::project_id.eq(project_id) & Epic::id.eq(epic_id))
-        .await?
-        .ok_or_else(|| laravel::abort(404))
+    Epic::first_where(
+        Epic::workspace_id.eq(workspace_id)
+            & Epic::project_id.eq(project_id)
+            & Epic::id.eq(epic_id)
+            & Epic::deleted_at.is_null(),
+    )
+    .await?
+    .ok_or_else(|| laravel::abort(404))
 }
 
 async fn ensure_lead_is_a_member(workspace_id: Uuid, lead_id: Uuid) -> laravel::Result<()> {
@@ -336,7 +341,8 @@ pub async fn delete_epic(workspace_id: Uuid, project_id: Uuid, epic_id: Uuid) ->
 }
 
 pub async fn ensure_epic_in_project(project_id: Uuid, epic_id: Uuid) -> laravel::Result<()> {
-    let epic = Epic::first_where(Epic::project_id.eq(project_id) & Epic::id.eq(epic_id)).await?;
+    let epic =
+        Epic::first_where(Epic::project_id.eq(project_id) & Epic::id.eq(epic_id) & Epic::deleted_at.is_null()).await?;
     if epic.is_none() {
         return Err(InvalidInput::new()
             .with("epic_id", "This epic does not belong to the project.")

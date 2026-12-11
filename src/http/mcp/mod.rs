@@ -11,6 +11,7 @@ use axum::body::Body;
 use axum::http::request::Parts;
 use laravel::context::Context;
 use laravel::http::{Request, Response, StatusCode};
+use laravel::pagination::CursorPaginator;
 use laravel::str::Uuid;
 use laravel::validation::{InvalidInput, Sometimes};
 use rmcp::handler::server::common::{AsRequestContext, FromContextPart};
@@ -36,6 +37,8 @@ use crate::http::middleware::authority;
 use crate::http::principal::Principal;
 use crate::models::{Issue, IssueType, Label, Project, Status};
 
+const DEFAULT_PAGE_LIMIT: u64 = 50;
+const MAX_PAGE_LIMIT: u64 = 100;
 const CLEAR: &str = "none";
 const CALLER: &str = "me";
 const READ_ONLY_MESSAGE: &str = "This key is read-only.";
@@ -99,6 +102,23 @@ type ToolResult = Result<CallToolResult, ToolError>;
 
 fn reply(value: Value) -> ToolResult {
     Ok(CallToolResult::structured(value))
+}
+
+fn page_limit(limit: Option<u64>) -> u64 {
+    limit.unwrap_or(DEFAULT_PAGE_LIMIT).clamp(1, MAX_PAGE_LIMIT)
+}
+
+fn split_page<T>(page: CursorPaginator<T>, cursor: Option<&str>) -> Result<(Vec<T>, Option<String>), ToolError> {
+    if cursor.is_some() && page.on_first_page() {
+        return Err(invalid_cursor());
+    }
+    let next_cursor = page.next_cursor();
+
+    Ok((page.into_items(), next_cursor))
+}
+
+fn invalid_cursor() -> ToolError {
+    invalid("cursor is not valid. Start again without it.")
 }
 
 fn invalid(message: impl Into<String>) -> ToolError {
@@ -253,7 +273,7 @@ async fn label_ids(
         .iter()
         .map(|name| pick(&labels, name, "label", |label: &Label| &label.name).map(|label| label.id))
         .collect::<Result<Vec<_>, _>>()?;
-    ensure_label_cap(&ids)?;
+    ensure_label_cap("labels", &ids)?;
 
     Ok(Some(ids))
 }
