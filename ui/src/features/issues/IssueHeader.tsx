@@ -32,17 +32,16 @@ export const IssueHeader = memo(function IssueHeader({
     nextKey,
     getActions,
 }: IssueHeaderProps) {
-    const crumbs = useMemo(
-        () => [
+    const crumbs = useMemo(() => {
+        const projectLink = (
+            <Link to="/$workspace/projects/$key/$section" params={{ workspace, key: projectKey, section: "issues" }} />
+        )
+        return [
             {
                 id: projectKey,
-                label: projectName,
-                render: (
-                    <Link
-                        to="/$workspace/projects/$key/$section"
-                        params={{ workspace, key: projectKey, section: "issues" }}
-                    />
-                ),
+                label: <span className="block @max-sm/panel:max-w-10 truncate">{projectName}</span>,
+                render: projectLink,
+                menu: { label: projectName, render: projectLink },
             },
             ...(parentKey
                 ? [
@@ -63,9 +62,8 @@ export const IssueHeader = memo(function IssueHeader({
                     </span>
                 ),
             },
-        ],
-        [workspace, projectKey, projectName, issueKey, parentKey, title, status],
-    )
+        ]
+    }, [workspace, projectKey, projectName, issueKey, parentKey, title, status])
 
     return (
         <ShellHeader

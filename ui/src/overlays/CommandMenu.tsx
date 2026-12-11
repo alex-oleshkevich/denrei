@@ -8,7 +8,7 @@ import {
     CommandShortcut,
 } from "@denrei/kit/components/ui/command"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@denrei/kit/components/ui/dialog"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { HotkeyHint, type HotkeyHintProps } from "@/commands/HotkeyHint"
 import { groupBySection } from "./group-by-section"
 
@@ -26,12 +26,7 @@ export type CommandMenuProps<T extends CommandMenuItem> = {
     onSelect: (command: T) => void
 }
 
-export function CommandMenu<T extends CommandMenuItem>({
-    open,
-    onOpenChange,
-    commands,
-    onSelect,
-}: CommandMenuProps<T>) {
+function CommandMenuView<T extends CommandMenuItem>({ open, onOpenChange, commands, onSelect }: CommandMenuProps<T>) {
     const [search, setSearch] = useState("")
     const [selected, setSelected] = useState("")
     const popup = useRef<HTMLDivElement>(null)
@@ -48,6 +43,25 @@ export function CommandMenu<T extends CommandMenuItem>({
         if (focused instanceof HTMLElement && popup.current?.contains(focused)) focused.blur()
     }, [open])
 
+    const groups = useMemo(
+        () =>
+            groupBySection(commands).map(([section, items]) => (
+                <CommandGroup key={section} heading={section}>
+                    {items.map((command) => (
+                        <CommandItem key={command.id} value={command.title} onSelect={() => onSelect(command)}>
+                            {command.title}
+                            {command.hotkey && (
+                                <CommandShortcut>
+                                    <HotkeyHint hotkey={command.hotkey} />
+                                </CommandShortcut>
+                            )}
+                        </CommandItem>
+                    ))}
+                </CommandGroup>
+            )),
+        [commands, onSelect],
+    )
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
@@ -63,28 +77,11 @@ export function CommandMenu<T extends CommandMenuItem>({
                 <Command value={selected} onValueChange={setSelected}>
                     <CommandInput value={search} onValueChange={setSearch} placeholder="Type a command or search…" />
                     <CommandEmpty>No results</CommandEmpty>
-                    <CommandList className="max-h-[min(420px,56vh)] scroll-py-2 px-2 py-2">
-                        {groupBySection(commands).map(([section, items]) => (
-                            <CommandGroup key={section} heading={section}>
-                                {items.map((command) => (
-                                    <CommandItem
-                                        key={command.id}
-                                        value={command.title}
-                                        onSelect={() => onSelect(command)}
-                                    >
-                                        {command.title}
-                                        {command.hotkey && (
-                                            <CommandShortcut>
-                                                <HotkeyHint hotkey={command.hotkey} />
-                                            </CommandShortcut>
-                                        )}
-                                    </CommandItem>
-                                ))}
-                            </CommandGroup>
-                        ))}
-                    </CommandList>
+                    <CommandList className="max-h-[min(420px,56vh)] scroll-py-2 px-2 py-2">{groups}</CommandList>
                 </Command>
             </DialogContent>
         </Dialog>
     )
 }
+
+export const CommandMenu = memo(CommandMenuView) as typeof CommandMenuView

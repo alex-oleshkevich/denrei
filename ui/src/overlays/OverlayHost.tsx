@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useState } from "react"
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
     type CommandScope,
     closeOverlay,
@@ -19,6 +19,17 @@ import { ShortcutSheet } from "./ShortcutSheet"
 const PALETTE_MOUNT_DELAY_MS = 500
 const SUBJECT_SCOPES: readonly CommandScope[] = ["issue", "page", "session"]
 
+const setOpen = (name: OverlayName) => (open: boolean) => (open ? openOverlay(name) : closeOverlay())
+const setCommandMenuOpen = setOpen("command")
+const setShortcutSheetOpen = setOpen("shortcuts")
+
+function useSameIds<T extends { id: string }>(list: T[]) {
+    const previous = useRef(list)
+    if (list.length !== previous.current.length || list.some((item, index) => item.id !== previous.current[index]?.id))
+        previous.current = list
+    return previous.current
+}
+
 export function OverlayHost() {
     const env = useCommandEnv()
     const active = useActiveOverlay()
@@ -30,31 +41,38 @@ export function OverlayHost() {
         return () => clearTimeout(timer)
     }, [])
 
-    const ctx = getCommandContext(env)
-    const available = commands.filter((command) => isCommandAvailable(command, ctx))
-    const paletteCommands = available
-        .filter((command) => command.id !== "open-command-menu")
-        .sort((a, b) => Number(!SUBJECT_SCOPES.includes(a.scope)) - Number(!SUBJECT_SCOPES.includes(b.scope)))
-    const shortcuts = available.flatMap(({ id, title, section, hotkey }) =>
-        hotkey ? [{ id, title, section, hotkey }] : [],
+    const available = useSameIds(commands.filter((command) => isCommandAvailable(command, getCommandContext(env))))
+    const paletteCommands = useMemo(
+        () =>
+            available
+                .filter((command) => command.id !== "open-command-menu")
+                .sort((a, b) => Number(!SUBJECT_SCOPES.includes(a.scope)) - Number(!SUBJECT_SCOPES.includes(b.scope))),
+        [available],
     )
-    const setOpen = (name: OverlayName) => (open: boolean) => (open ? openOverlay(name) : closeOverlay())
+    const shortcuts = useMemo(
+        () => available.flatMap(({ id, title, section, hotkey }) => (hotkey ? [{ id, title, section, hotkey }] : [])),
+        [available],
+    )
+    const selectCommand = useCallback(
+        (command: (typeof commands)[number]) => {
+            closeOverlay()
+            runCommand(command, env)
+        },
+        [env],
+    )
 
     return (
         <>
             {(isPaletteMounted || active === "command") && (
                 <CommandMenu
                     open={active === "command"}
-                    onOpenChange={setOpen("command")}
+                    onOpenChange={setCommandMenuOpen}
                     commands={paletteCommands}
-                    onSelect={(command) => {
-                        closeOverlay()
-                        runCommand(command, env)
-                    }}
+                    onSelect={selectCommand}
                 />
             )}
             {env.workspace && <GoToPageHost workspace={env.workspace} />}
-            <ShortcutSheet open={active === "shortcuts"} onOpenChange={setOpen("shortcuts")} shortcuts={shortcuts} />
+            <ShortcutSheet open={active === "shortcuts"} onOpenChange={setShortcutSheetOpen} shortcuts={shortcuts} />
         </>
     )
 }

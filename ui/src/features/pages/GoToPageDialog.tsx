@@ -1,5 +1,4 @@
 import { Command, CommandDialog, CommandInput, CommandItem, CommandList } from "@denrei/kit/components/ui/command"
-import { useEffect, useState } from "react"
 import { PageIcon } from "./PageIcon"
 import type { PageSummaryData } from "./pages-data"
 
@@ -12,13 +11,9 @@ export type GoToPageDialogProps = {
 }
 
 export function GoToPageDialog({ open, onOpenChange, pages, onQueryChange, onSelect }: GoToPageDialogProps) {
-    const [active, setActive] = useState("")
-
-    useEffect(() => setActive(pages[0]?.page_id ?? ""), [pages])
-
     return (
         <CommandDialog open={open} onOpenChange={onOpenChange} title="Go to page" description="Search for a page">
-            <Command shouldFilter={false} value={active} onValueChange={setActive}>
+            <Command shouldFilter={false}>
                 <CommandInput placeholder="Go to page…" onValueChange={onQueryChange} />
                 <CommandList className="max-h-[min(420px,56vh)] px-2 py-2">
                     {pages.length === 0 && (

@@ -36,7 +36,7 @@ export const IssuePicker = memo(function IssuePicker({
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const options = useMemo<PickerOption[]>(
         () => [
-            ...(noneLabel ? [{ value: NONE, label: noneLabel }] : []),
+            ...(noneLabel ? [{ value: NONE, label: noneLabel, hideOnSearch: true }] : []),
             ...issues
                 .filter((issue) => !excludedIds.includes(issue.issue_id))
                 .map((issue) => ({

@@ -9,6 +9,7 @@ export type LabelPickerProps = PickerBaseProps & {
     value: readonly string[]
     onChange: (labelIds: string[]) => void
     onCreate?: (name: string) => unknown
+    placeholder?: string
 }
 
 const LABEL_NAME_MAX_LENGTH = 64
@@ -18,6 +19,7 @@ export const LabelPicker = memo(function LabelPicker({
     value,
     onChange,
     onCreate,
+    placeholder = "Add labels…",
     children,
     open,
     onOpenChange,
@@ -55,7 +57,7 @@ export const LabelPicker = memo(function LabelPicker({
                 onSelect={(labelId) =>
                     onChange(value.includes(labelId) ? value.filter((id) => id !== labelId) : [...value, labelId])
                 }
-                placeholder="Add labels…"
+                placeholder={placeholder}
                 hotkey={hotkey}
                 emptyText="No labels found"
                 onCreate={onCreate}

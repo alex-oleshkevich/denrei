@@ -49,7 +49,7 @@ export const PriorityPicker = memo(function PriorityPicker({
                     const next = Number(option)
                     if (next !== value) onChange(next)
                 }}
-                placeholder="Set priority to…"
+                placeholder="Change priority…"
                 hotkey={hotkey}
             />
         </PickerPopover>

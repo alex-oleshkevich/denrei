@@ -8,7 +8,9 @@ import {
     type ReactElement,
     type ReactNode,
     useCallback,
+    useEffect,
     useId,
+    useRef,
     useState,
 } from "react"
 import { cn } from "../../../lib/utils"
@@ -35,6 +37,7 @@ export type PickerOption = {
     keywords?: string[]
     shortcut?: string
     meta?: ReactNode
+    hideOnSearch?: boolean
 }
 
 export function usePickerOpen(open: boolean | undefined, onOpenChange: ((open: boolean) => void) | undefined) {
@@ -76,6 +79,12 @@ export function PickerPopover({
 }: PickerPopoverProps) {
     // The popup is a dialog named by its trigger, so the id must sit on the trigger element whatever component renders it.
     const generatedId = useId()
+    const popup = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (open) return
+        const focused = document.activeElement
+        if (focused instanceof HTMLElement && popup.current?.contains(focused)) focused.blur()
+    }, [open])
     const triggerElement = isValidElement<{ id?: string }>(trigger) ? trigger : undefined
     const ownId = triggerElement?.props.id
     const triggerId = ownId ? ownId : generatedId
@@ -84,6 +93,7 @@ export function PickerPopover({
         <Popover open={open} onOpenChange={onOpenChange}>
             <PopoverTrigger id={triggerId} render={namedTrigger} />
             <PopoverContent
+                ref={popup}
                 aria-labelledby={triggerId}
                 align={align}
                 side={side}
@@ -200,6 +210,7 @@ export const PickerList = memo(function PickerList({
                 new PointerEvent("pointermove", { bubbles: true }),
             )
     }
+    const shown = search ? options.filter((option) => !option.hideOnSearch) : options
     const focusRoot = useCallback((element: HTMLDivElement | null) => element?.focus({ preventScroll: true }), [])
     return (
         <Command
@@ -222,7 +233,7 @@ export const PickerList = memo(function PickerList({
                 />
             )}
             <CommandList className="max-h-[296px] p-1">
-                {groupOptions(options).map(([group, items]) => (
+                {groupOptions(shown).map(([group, items]) => (
                     <CommandGroup
                         key={group}
                         heading={group || undefined}

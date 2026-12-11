@@ -1,4 +1,4 @@
-import { HttpResponse, http } from "msw"
+import { delay, HttpResponse, http } from "msw"
 import { expect, screen, waitFor } from "storybook/test"
 import { closeOverlay } from "@/commands"
 import { Route as HomeRoute } from "@/routes/$workspace/index"
@@ -68,6 +68,33 @@ export const GoToPageFlow = meta.story({
         await context.userEvent.type(await screen.findByRole("combobox"), "rel")
         const option = await screen.findByRole("option", { name: /Release checklist/ })
         await waitFor(() => expect(option).toHaveAttribute("aria-selected", "true"))
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    },
+})
+
+export const GoToPageEnterOnSingleResult = meta.story({
+    render: MembersPage,
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/acme/pages/search", async ({ request }) => {
+                await delay(300)
+                return HttpResponse.json(
+                    pages.filter((page) =>
+                        page.title.toLowerCase().includes(new URL(request.url).searchParams.get("q") ?? ""),
+                    ),
+                )
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "go to page")
+        await context.userEvent.keyboard("{Enter}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "rel")
+        await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1))
+        await screen.findByRole("option", { name: /Release checklist/ })
         await context.userEvent.keyboard("{Enter}")
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     },

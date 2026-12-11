@@ -153,7 +153,7 @@ export const PaletteStaysClosedOverAnotherDialog = meta.story({
         await screen.findByRole("heading", { name: "Keyboard shortcuts" })
         await openPalette(context.userEvent)
         await expect(screen.queryByRole("combobox")).toBeNull()
-        await expect(screen.getByRole("heading", { name: "Keyboard shortcuts" })).toBeVisible()
+        await waitFor(() => expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible())
     },
 })
 

@@ -79,10 +79,13 @@ export function runCommand(command: Command, env: CommandEnv) {
 export function commandActions(ids: readonly string[], ctx: CommandContext & Partial<CommandEnv>): RowMenuAction[] {
     const runContext = ctx as Required<CommandRunContext>
     const actions: RowMenuAction[] = []
+    let startsGroup = false
     for (const command of commands) {
-        if (!ids.includes(command.id) || !isCommandAvailable(command, runContext)) continue
-        if (command.startsGroup && actions.length > 0)
-            actions.push({ type: "separator", id: `${command.id}-separator` })
+        if (!ids.includes(command.id)) continue
+        startsGroup ||= command.startsGroup === true
+        if (!isCommandAvailable(command, runContext)) continue
+        if (startsGroup && actions.length > 0) actions.push({ type: "separator", id: `${command.id}-separator` })
+        startsGroup = false
         actions.push({
             id: command.id,
             label: command.title,

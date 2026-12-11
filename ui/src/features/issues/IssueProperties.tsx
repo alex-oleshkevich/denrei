@@ -118,7 +118,7 @@ export const IssueProperties = memo(function IssueProperties({
                     projectKey={projectKey}
                     issues={issues}
                     excludedIds={unavailableParents}
-                    placeholder="Set parent to…"
+                    placeholder="Set parent…"
                     noneLabel="No parent"
                     onSelect={(parent_id) => onChange({ parent_id })}
                     open={open === "parent"}
@@ -157,6 +157,7 @@ export const IssueProperties = memo(function IssueProperties({
                     labels={offered}
                     onChange={onChangeLabels}
                     onCreate={onCreateLabel}
+                    placeholder="Change labels…"
                     open={open === "labels"}
                     onOpenChange={onOpenChange("labels")}
                 >

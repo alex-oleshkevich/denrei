@@ -40,7 +40,7 @@ export const TypePicker = memo(function TypePicker({
                     setOpen(false)
                     if (option !== value) onChange(option as IssueType)
                 }}
-                placeholder="Set type to…"
+                placeholder="Change type…"
                 hotkey={hotkey}
                 searchable={false}
             />

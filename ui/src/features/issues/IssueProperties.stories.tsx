@@ -171,7 +171,7 @@ export const CreatesLabelFromQuery = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         // GIVEN the issue properties labels row WHEN a new name is typed and Enter is pressed THEN POST creates the workspace label and the issue PATCH includes the new label id, and the pill shows
         await userEvent.click(canvas.getByRole("button", { name: "Add label" }))
-        await userEvent.type(await screen.findByPlaceholderText("Add labels…"), "Urgent{Enter}")
+        await userEvent.type(await screen.findByPlaceholderText("Change labels…"), "Urgent{Enter}")
         await waitFor(() =>
             expect(args.onChange).toHaveBeenCalledWith({ label_ids: [...issue.label_ids, "new-label"] }),
         )
@@ -196,7 +196,7 @@ export const CreateLabelFails = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         // GIVEN the API returns 422 THEN an error toast shows and the picker keeps the query
         await userEvent.click(canvas.getByRole("button", { name: "Add label" }))
-        const input = await screen.findByPlaceholderText("Add labels…")
+        const input = await screen.findByPlaceholderText("Change labels…")
         await userEvent.type(input, "Urgent{Enter}")
         await waitFor(() => expect(screen.getByText(/invalid|already exists/i)).toBeVisible())
         await expect(input).toHaveValue("Urgent")
@@ -215,7 +215,7 @@ export const PerfSearch = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Add label" }))
-        const input = (await screen.findByPlaceholderText("Add labels…")) as HTMLInputElement
+        const input = (await screen.findByPlaceholderText("Change labels…")) as HTMLInputElement
         const p95 = await p95ToFrameReady({ run: () => typeInto(input, "a") })
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
     },
@@ -238,6 +238,17 @@ export const PicksParent = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "None" }))
         await expect(screen.queryByRole("option", { name: /^MOB-12 / })).toBeNull()
         await userEvent.click(await screen.findByRole("option", { name: /^MOB-11 / }))
+        await expect(args.onChange).toHaveBeenCalledWith({ parent_id: sampleIssues[1]?.issue_id })
+    },
+})
+
+export const SearchPutsTheMatchingIssueBeforeNoParent = meta.story({
+    args: { issues: sampleIssues.map((item, index) => (index === 1 ? { ...item, title: "Parent issue" } : item)) },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "None" }))
+        await userEvent.keyboard("Parent")
+        await waitFor(() => expect(screen.getByRole("option", { selected: true })).toHaveTextContent("Parent issue"))
+        await userEvent.keyboard("{Enter}")
         await expect(args.onChange).toHaveBeenCalledWith({ parent_id: sampleIssues[1]?.issue_id })
     },
 })

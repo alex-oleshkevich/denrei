@@ -219,6 +219,22 @@ export const StatusKeyOpensOnePicker = meta.story({
     },
 })
 
+export const KeyRightAfterClosingAPickerStillWorks = meta.story({
+    render: issueAt("issue-key-after-close", "MOB-12"),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Issue title" })
+        await openProperties(context)
+        const slowExit = document.head.appendChild(document.createElement("style"))
+        slowExit.textContent = '[data-slot="popover-content"][data-closed] { animation-duration: 600ms !important; }'
+        await context.userEvent.keyboard("p")
+        await screen.findByRole("option", { name: /Urgent/ })
+        await context.userEvent.keyboard("{Escape}l")
+        await screen.findByPlaceholderText("Change labels…")
+        slowExit.remove()
+    },
+})
+
 export const HeaderMenuRunsCommands = meta.story({
     render: issueAt("issue-header-menu", "MOB-12"),
     ...savesPatchesTo("issue-header-menu"),
@@ -246,6 +262,20 @@ export const HeaderMenuSeparatesDeleteAndGroups = meta.story({
         await expect(entries.at(-1)).toBe("Delete")
         await expect(entries.at(-2)).toBe("|")
         await expect(entries.filter((entry) => entry === "|")).toHaveLength(4)
+    },
+})
+
+export const HeaderMenuSeparatesNeighborsWithoutPrevious = meta.story({
+    render: issueAt("issue-header-menu-first", "MOB-4"),
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Issue actions" }))
+        await screen.findByRole("menuitem", { name: /Next issue/ })
+        const entries = [...screen.getByRole("menu").children].map((entry) =>
+            entry.getAttribute("role") === "separator" ? "|" : entry.textContent,
+        )
+        const next = entries.findIndex((entry) => entry?.startsWith("Next issue"))
+        await expect(entries[next - 1]).toBe("|")
     },
 })
 
@@ -306,7 +336,7 @@ export const TypingInTheDescriptionOpensNoPicker = meta.story({
         await userEvent.type(description, "spatrl")
 
         await expect(description).toHaveTextContent("spatrl")
-        for (const placeholder of ["Change status…", "Set priority to…", "Set type to…", "Add labels…"])
+        for (const placeholder of ["Change status…", "Change priority…", "Change type…", "Change labels…"])
             await expect(screen.queryByPlaceholderText(placeholder)).toBeNull()
     },
 })
@@ -600,7 +630,7 @@ export const TypingRightAfterAddLabelGoesToTheSearch = meta.story({
         await openProperties(context)
         await userEvent.click(await canvas.findByRole("button", { name: "Add label" }))
         await userEvent.keyboard("lx")
-        await expect(await screen.findByPlaceholderText("Add labels…")).toHaveValue("lx")
+        await expect(await screen.findByPlaceholderText("Change labels…")).toHaveValue("lx")
     },
 })
 
@@ -1166,12 +1196,12 @@ export const TypingRightAfterReplyGoesToTheReply = meta.story({
         const feed = await canvas.findByRole("region", { name: "Activity" })
         await userEvent.click((await within(feed).findAllByRole("button", { name: "Reply" }))[0] as HTMLElement)
         await userEvent.keyboard("l")
-        await expect(screen.queryByPlaceholderText("Add labels…")).toBeNull()
+        await expect(screen.queryByPlaceholderText("Change labels…")).toBeNull()
         const reply = (await within(feed).findAllByRole("textbox", { name: "Comment" }))[0] as HTMLElement
         await waitFor(() => expect(reply).toHaveFocus())
         await userEvent.keyboard("m")
         await expect(reply).toHaveTextContent("m")
-        await expect(screen.queryByPlaceholderText("Add labels…")).toBeNull()
+        await expect(screen.queryByPlaceholderText("Change labels…")).toBeNull()
     },
 })
 
