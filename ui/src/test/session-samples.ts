@@ -484,6 +484,36 @@ const session8 = detail(
     6000,
 )
 
+export const sampleRunnerDeletedSession = detail(
+    {
+        session_id: "session-9",
+        title: "Profile the nightly import and list the three slowest queries",
+        status: "closed",
+        agent: codex,
+        runner: null,
+        started_by: user,
+        model: "gpt-5",
+        effort: "medium",
+    },
+    [prompt("s9-e1", user, "Profile the nightly import and list the three slowest queries.", 9000)],
+    9000,
+)
+
+export const sampleDeletedMembersSession = detail(
+    {
+        session_id: "session-10",
+        title: "Check why the weekly digest skips archived projects",
+        status: "closed",
+        agent: null,
+        runner: laptop,
+        started_by: null,
+        model: "sonnet-4.5",
+        effort: "low",
+    },
+    [prompt("s10-e1", user, "Check why the weekly digest skips archived projects.", 10000)],
+    10000,
+)
+
 export const sampleSessionDetails: SessionDetail[] = [
     session1,
     session2,

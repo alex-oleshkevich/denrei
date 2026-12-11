@@ -38,11 +38,16 @@ async fn a_runner(workspace: &Workspace, agent: &User, name: &str, status: &str)
     .expect("a runner")
 }
 
+async fn a_new_agents_runner(workspace: &Workspace, agent_name: &str, name: &str, status: &str) -> Runner {
+    let agent = an_agent(workspace, agent_name, true).await;
+
+    a_runner(workspace, &agent, name, status).await
+}
+
 fn key(runner: &Runner) -> RunnerKey {
     RunnerKey {
         workspace_id: runner.workspace_id,
         user_id: runner.user_id,
-        name: runner.name.clone(),
     }
 }
 
@@ -76,9 +81,9 @@ async fn the_startup_sweep_disconnects_every_online_runner(_app: Application) {
         an_agent(&beta, "Reviewer", true).await,
     );
     let working = a_runner(&acme, &acme_agent, "laptop", "online").await;
-    let asking = a_runner(&acme, &acme_agent, "desktop", "online").await;
+    let asking = a_new_agents_runner(&acme, "Asker", "desktop", "online").await;
     let other = a_runner(&beta, &beta_agent, "server", "online").await;
-    let idle = a_runner(&acme, &acme_agent, "old", "disconnected").await;
+    let idle = a_new_agents_runner(&acme, "Idler", "old", "disconnected").await;
     let registry = laravel::resolve::<RunnerRegistry>().await.expect("a registry");
     let (sender, _closed) = tokio::sync::mpsc::channel(1);
     let generation = registry.register(key(&working), sender);
@@ -113,7 +118,8 @@ async fn the_list_leaves_out_removed_agents(app: Application) {
         an_agent(&acme, "Builder", true).await,
         an_agent(&acme, "Gone", false).await,
     );
-    a_runner(&acme, &builder, "b-laptop", "disconnected").await;
+    let helper = an_agent(&acme, "Helper", true).await;
+    a_runner(&acme, &helper, "b-laptop", "disconnected").await;
     a_runner(&acme, &builder, "a-laptop", "disconnected").await;
     a_runner(&acme, &gone, "ghost", "disconnected").await;
 
@@ -176,7 +182,8 @@ async fn an_admin_deletes_a_disconnected_runner(app: Application) {
     join(&acme, &member, "member").await;
     let builder = an_agent(&acme, "Builder", true).await;
     let dead = a_runner(&acme, &builder, "dead", "disconnected").await;
-    let live = a_runner(&acme, &builder, "live", "online").await;
+    let live_agent = an_agent(&acme, "Live", true).await;
+    let live = a_runner(&acme, &live_agent, "live", "online").await;
     let before = last_sync_id(&acme).await;
 
     app.delete(target(&dead)).acting_as(&member).await.assert_forbidden();

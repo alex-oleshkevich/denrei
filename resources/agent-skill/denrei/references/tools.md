@@ -1,0 +1,228 @@
+# Denrei tools reference
+
+Parameters, enums, limits, return shapes and errors for all 25 tools. A `?` marks an optional parameter.
+
+## Contents
+
+- Conventions
+- Projects
+- Issues
+- Comments and relations
+- Epics
+- Labels
+- Pages
+- Memory
+- Errors
+
+## Conventions
+
+- **Names** are case-insensitive: project keys, status names and label names.
+- **Issue keys** look like `ABC-12`: the project key, a hyphen and the issue number.
+- **Ids** are UUIDs. Take member ids, agent ids and epic ids from `project_get`. A page id is the last 36 characters of a page URL.
+- **`me`** means the API key's own user. It works for `assignee` and `delegate`. The `lead` of an epic must be a person. With a person's API key, `me` is that person.
+- **`none`** clears a field. It works where a parameter says so.
+- **Omitted fields** stay as they are in every `*_update` tool.
+- **Limits** hold for text fields: titles 255 characters, descriptions, bodies and comments 100,000 characters.
+- **Read-only API keys** list and run only the read tools: `project_list`, `project_get`, `issue_list`, `issue_get`, `epic_get`, `page_search`, `page_get`, `memory_list`.
+- **Replies** are structured JSON. Ids appear as `<entity>_id` fields, as `superseded_by` on a memory, and as `forgotten` in a `memory_forget` reply.
+- **Scoped API keys** reach only the projects the API key was given. Other projects answer "Unknown project" or "Not found."
+- **Paging** works on `project_list`, `issue_list`, `page_search` and `memory_list`. Send `limit` (1 to 100, default 50). Pass the reply's `next_cursor` as `cursor` for the next page. A null `next_cursor` ends the list.
+
+## Projects
+
+- **`project_list {limit?, cursor?}`** returns `{projects: [{project_id, key, name, hue}], next_cursor}`, ordered by key.
+- **`project_get {project}`** returns `{statuses, labels, members, epics}`.
+  - `statuses` is `[{name, category}]`. Categories are backlog, unstarted, started, completed, canceled and duplicate.
+  - `labels` is a list of names you may use in this project, and the workspace-wide labels.
+  - `members` is `[{user_id, name, email, kind, role, status}]`. `kind` is `human` or `agent`. `status` is `active` or `disabled`. Pick only `active` members.
+  - `epics` lists the project's epics with their `epic_id`.
+
+Example:
+
+```
+project_get {project: "ABC"}
+```
+
+## Issues
+
+### issue_list
+
+`issue_list {project?, status?, assignee?, delegate?, epic?, parent?, query?, filter?, labels?, priority?, type?, trashed?, updated_since?, limit?, cursor?}`
+
+- **`project`**: a project key. Pass it on every list call except the one that finds your work. Without `project`, the list spans every project your API key reaches.
+- **`status`**: a status name. Without `project`, it matches in every project you can see.
+- **`assignee`**: a member id, `me` or `none` (unassigned).
+- **`delegate`**: an agent id, `me` or `none`.
+- **`epic`**: an epic id or `none`.
+- **`parent`**: a parent issue key or `none`.
+- **`query`**: text in the title, or part of the key. At most 100 characters count. A key query also matches longer keys, so `ABC-1` finds `ABC-12`. Compare each hit.
+- **`filter`**: `open` (backlog, unstarted or started), `ready` (backlog or unstarted, no open blocker, ordered by priority) or `blocked` (open, with an open blocker).
+- **`labels`**: a list of names. The issue must have all of them.
+- **`priority`**: `urgent`, `high`, `medium`, `low` or `none`.
+- **`type`**: `bug` or `task`.
+- **`trashed`**: `include` lists live and trashed issues, and `only` lists trashed ones. Without it, only live issues come back. `issue_get` still answers "Not found." for a trashed issue.
+- **`updated_since`**: an RFC 3339 time, or a `YYYY-MM-DD` date that means the start of that day in UTC.
+
+Results come newest-updated first, except `ready`, which sorts by priority first. A reply is `{issues, next_cursor}`.
+
+Each issue summary has `key`, `title`, `type`, `status`, `priority`, `assignee {user_id, name}`, `delegate {user_id, name}`, `labels`, `epic`, `parent`, `updated_at` and `deleted_at`.
+
+To find work that changed since your last look, send `updated_since`. To find your open work in every project:
+
+```
+issue_list {delegate: "me", filter: "open"}
+```
+
+To check that one issue is yours, send `query` with its key and read the hits:
+
+```
+issue_list {delegate: "me", query: "ABC-12"}
+```
+
+### issue_get
+
+`issue_get {key}` returns `{issue, description, comments, relations, criteria}`. The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
+
+### issue_create
+
+`issue_create {project, title, type, description?, criteria?, status?, assignee?, delegate?, labels?, priority?, epic?, parent?}`
+
+- **`type`**: `bug` or `task`. Every other kind of work is a label.
+- **`criteria`**: a list of strings, saved in list order. Each is at most 500 characters. Write them when you create the issue.
+- **`status`**: a status name of the project. The default is the first backlog status.
+- **`assignee`**: a member id or `me`. The assignee must be a person.
+- **`delegate`**: an agent id. The delegate must be an agent. If you delegate without an assignee, the caller becomes the assignee. An agent caller then gets `assignee_id: Choose a person.`, so pass a person as `assignee`.
+- **`labels`**: names from `project_get`. At most 20 per issue.
+- **`epic`**: an epic id of the same project.
+- **`parent`**: a live issue key of the same project. A parent cannot sit below its own child.
+
+The reply is `{issue, description}`.
+
+```
+issue_create {project: "ABC", title: "Refund posts to wrong currency", type: "bug", priority: "high", labels: ["billing"]}
+```
+
+### issue_update
+
+`issue_update {key, title?, description?, status?, assignee?, delegate?, labels?, type?, priority?, epic?, parent?}`
+
+- **`assignee`**, **`delegate`**, **`epic`**, **`parent`**: pass `none` to clear.
+- **`labels`**: replaces the whole set. Pass the current labels plus the new one. `project_get` omits archived labels, so if a current label is missing there, stop before you replace the set.
+- **`status`**: a status name of the issue's project.
+
+The reply is `{issue, description}`.
+
+```
+issue_update {key: "ABC-12", delegate: "me", status: "In Progress"}
+```
+
+### criteria_update
+
+`criteria_update {key, add?, mark?, remove?}` changes the acceptance criteria of an issue in one transaction. Use one call for each live check.
+
+- **`add`**: a list of strings, each at most 500 characters. They go after the existing criteria.
+- **`mark`**: a list of `{criterion_id, status}`. Status is `open`, `passed` or `failed`. Set `passed` or `failed` only from a real live check.
+- **`remove`**: a list of criterion ids. It deletes them for good. Remove only criteria you wrote.
+- No tool reorders criteria. People reorder them in the UI.
+- Denrei blocks nothing on criteria. It does not stop a move to Done while a criterion is open or failed.
+
+```
+criteria_update {key: "ABC-12", mark: [{criterion_id: "<id>", status: "passed"}]}
+```
+
+## Comments and relations
+
+### comment_create
+
+`comment_create {key, body, parent_comment_id?}` returns `{comment}`.
+
+- **`body`**: Markdown, 1 to 100,000 characters.
+- **`parent_comment_id`**: the id of a top-level comment on the same issue. A reply to a reply fails with "Reply to a top-level comment of this issue."
+- No tool edits or deletes a comment.
+
+### relation_add and relation_remove
+
+`relation_add {key, kind, other}` and `relation_remove {key, kind, other}` return `{relations}`.
+
+- **`kind`**: `blocks` (`key` blocks `other`), `blocked_by` (`other` blocks `key`), `related` or `duplicate_of` (`key` duplicates `other`). `issue_get` also shows `duplicates` (the reverse of `duplicate_of`). It is read-only: do not pass it.
+- **`other`**: another live issue key in the workspace.
+- If the relation exists, `relation_add` changes nothing.
+- A relation that contradicts an existing one fails with "This relation conflicts with one that already exists."
+- `duplicate_of` also moves `key` to the project's Duplicate status. The call fails if the project has none.
+- A blocker stops blocking when it reaches a completed, canceled or duplicate status.
+
+## Epics
+
+An epic's `state` comes from its issues. No tool sets it.
+
+- **`epic_get {epic_id}`** returns `{epic, issues, pages}`. `issues` holds the 100 newest by update. Use `issue_list {epic}` for more. `epic` has `epic_id`, `project_id`, `title`, `description`, `lead_id`, `start_date`, `target_date`, `hue`, `state`, `counted_issues` and `completed_issues`.
+- **`epic_create {project, title, description?, lead?, start_date?, target_date?, hue?}`** returns `{epic}`.
+  - `lead`: the id of a person, or `me` with a person's API key.
+  - Dates use `YYYY-MM-DD`.
+  - `hue`: `red`, `orange`, `amber`, `green`, `teal`, `blue`, `indigo`, `purple` or `pink`. The default is `indigo`.
+- **`epic_update {epic_id, title?, description?, lead?, start_date?, target_date?, hue?}`** returns `{epic}`. `lead`, `start_date` and `target_date` accept `none`.
+- **`epic_page_add {epic_id, page}`** attaches a page. If the page is attached, the call changes nothing. It returns `{pages}`.
+- **`epic_page_remove {epic_id, page}`** detaches the page. The page stays. It returns `{pages}`.
+
+To put an issue in an epic, use `issue_update {key, epic}`.
+
+## Labels
+
+**`label_create {name, project?, group?, description?, hue?}`** returns `{label}`.
+
+- `name` and `group`: up to 64 characters. `description`: up to 1,000. Names are unique without regard to case.
+- Without `project`, the label is workspace-wide. A scoped key must give a project.
+- `hue` takes the same values as an epic. The default is `indigo`.
+- A workspace holds at most 1,000 labels. Look in `project_get` first.
+
+## Pages
+
+A page reply is `{page, body, full_width, children}`. `page` has `page_id`, `parent_id`, `home`, `title`, `icon` and `version`. `home` is a project key or `wiki`. `children` lists the subpages in order.
+
+- **`page_search {query, home?, limit?, cursor?}`** returns `{pages, next_cursor}`. Each hit has `page_id`, `parent_id`, `title`, `home` and `version`, with no body. An empty `query` lists the newest edited pages. `home` is a project key or `wiki`. A non-empty query ranks only the 200 most recently updated matches. Before you conclude a page does not exist, narrow a broad query with `home` or more words.
+- **`page_get {page}`** returns the page reply.
+- **`page_create {home?, parent?, title, body?, icon?}`**
+  - Give `home` (a project key or `wiki`) or `parent` (a page id). With `parent`, the page goes last under it and stays in the parent's home.
+  - `icon` is one emoji.
+  - Titles run up to 255 characters.
+- **`page_update {page, base_version?, title?, body?, icon?, full_width?}`**
+  - `base_version` is the `version` you read. It is required with `body`.
+  - `icon: "none"` clears the icon.
+  - `full_width` shows the page across the whole content area.
+- **`page_move {page, home?, parent?, after?}`** needs at least one of the three.
+  - `home` moves the page to a project or `wiki`. Without `parent`, it becomes top-level there.
+  - `parent` is a page id in the target home, or `none` for the top level.
+  - `after` is the id of the sibling to follow, or `none` to go first.
+- **`page_duplicate {page}`** copies the title, icon, body and width into a new page right after the original, titled "<title> (copy)". Subpages are not copied.
+
+Page conflict: when the page changed since `base_version`, `page_update` returns an error with `{message, version, body}`. The message reads "This page changed since version N." Merge your edit into the returned `body`. Then retry with the returned `version`.
+
+Links in `body` and `description` fields: `[[page:Page title]]` and `[[page:<page_id>]]` turn into links when saved. A title must match exactly one page, or the write fails and lists up to five candidates. The Glossary page exists once in each project home and once in the wiki, so link it, and any title that is not unique, by page id. A body holds at most 200 such links. A bare `[[Page title]]` is a lenient form: it links only when exactly one page matches and otherwise stays plain text with no error. Epic descriptions never convert it. Use the `page:` form.
+
+## Memory
+
+- **`memory_record {project, text, kind, pinned?, supersedes?, source_issue?, source_comment_id?, source_epic_id?}`** returns `{memory}`.
+  - `text`: one sentence, up to 2,000 characters. Keep it to at most 30 words.
+  - `kind`: `decision`, `constraint`, `user`, `metric`, `risk` or `question`.
+  - `supersedes`: the id of a current memory of the same project. A replaced memory cannot be replaced again.
+  - Give at most one source. A source must belong to the same project.
+  - A project holds a limited number of memories. When the call says there are too many, tell the user.
+- **`memory_list {project, kind?, pinned_only?, query?, include_superseded?, limit?, cursor?}`** returns `{memories, next_cursor}`, pinned first, then newest first. Replaced memories stay hidden unless `include_superseded` is true. A memory has `memory_id`, `kind`, `text`, `is_pinned`, `author`, `source` and `superseded_by`.
+- **`memory_forget {memory_id}`** deletes a memory for good. Forget only a memory you recorded in this session. A memory it replaced becomes current again.
+
+## Errors
+
+A failed call returns `isError` and one line of text. If a field is at fault, the line starts with the field name, such as `assignee_id: Choose a person.` Read the line and fix the input. Two exceptions exist: a `page_update` conflict returns structured data (see Pages), and `page_get` can read a trashed page while `page_update` fails with `page: This page is in the trash.`
+
+- **"Unknown project 'X'."**: the key is wrong, or your API key does not reach that project. Call `project_list`.
+- **"Unknown status 'X'. Valid: ..."**: pick from the list. Labels answer the same way.
+- **"Not found."**: the id or key does not exist, is deleted, or lies outside your API key's projects.
+- **"Forbidden."**: your user may not do this.
+- **"This key is read-only."**: the key cannot write. Tell the user.
+- **"<field> must be an id."**: you passed a name where an id belongs, or a short page id.
+- **"cursor is not valid. Start again without it."**: drop the cursor and repeat the call.
+- **"Choose an agent."** on `delegate_id`: the id you passed is not an agent. If you passed `me`, your user is a person, so use `assignee: "me"`.
+- **"This person is not an active member."**: the id belongs to a disabled member. Pick a member with `status: active`.
+- **"Choose a person."** on `assignee_id`: the id you passed is not a person. If you passed `me` or delegated without an assignee, your user is an agent. Name a person as assignee, such as the person who gave you the issue.
+- **Enum errors** (`hue`, `kind`, `type`, `priority`, `filter`): the message lists the valid values.
+- **"Something went wrong."**: the server failed. Retry once, then tell the user.

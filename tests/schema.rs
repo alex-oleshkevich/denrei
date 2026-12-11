@@ -348,6 +348,31 @@ async fn activity_has_exactly_one_subject(_app: Application) {
     assert!(epic_only.is_ok());
 }
 
+// AC 17
+// GIVEN an issue
+// WHEN a criterion is inserted with the status "done", an empty text, or the position -1
+// THEN each insert fails
+#[laravel::test]
+async fn a_criterion_needs_a_valid_status_text_and_position(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
+
+    let (workspace_id, issue_id) = (workspace.id, issue.id);
+    for (text, position, status) in [("A", 0, "done"), ("", 0, "open"), ("A", -1, "open")] {
+        let result = db::query!(
+            "INSERT INTO acceptance_criteria (id, workspace_id, issue_id, position, text, status, created_at, updated_at) VALUES (gen_random_uuid(), {workspace_id}, {issue_id}, {position}, {text}, {status}, now(), now())"
+        )
+        .statement()
+        .await;
+
+        assert!(result.is_err());
+    }
+}
+
 // Deleting a project removes what it owns.
 // GIVEN a project with a status and an issue using it
 // WHEN the project is deleted
@@ -1183,4 +1208,46 @@ async fn trashable_tables_have_an_indexed_deleted_at(_app: Application) {
 
     assert_eq!(columns, ["comments", "epic_comments", "epics", "labels"]);
     assert_eq!(indexes, ["comments", "epic_comments", "epics", "issues", "labels"]);
+}
+
+// An agent has one runner per workspace.
+// GIVEN an agent member with a runner named laptop
+// WHEN a second runner is created for the same agent, with another name
+// THEN it is refused by the key
+#[laravel::test]
+async fn an_agent_has_one_runner_per_workspace(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let agent = an_agent_member(&workspace, "bot@example.com").await;
+
+    a_runner(&workspace, &agent, "laptop", "online")
+        .await
+        .expect("a runner");
+
+    assert!(a_runner(&workspace, &agent, "desktop", "online").await.is_err());
+}
+
+async fn a_session(workspace: &Workspace, agent: &User, status: &str, closed: bool) -> laravel::Result<()> {
+    let (workspace_id, agent_id) = (workspace.id, agent.id);
+    db::query!(
+        "INSERT INTO agent_sessions (id, workspace_id, agent_id, started_by_id, title, status, last_activity_at, started_at, closed_at) \
+         VALUES (gen_random_uuid(), {workspace_id}, {agent_id}, {agent_id}, 'Fix it', {status}, now(), now(), CASE WHEN {closed} THEN now() END)"
+    )
+    .statement()
+    .await
+    .map(|_| ())
+}
+
+// A session is closed exactly when it has a close time.
+// GIVEN an agent member
+// WHEN sessions are inserted as closed without closed_at, and as idle with closed_at
+// THEN both fail, and closed with closed_at and idle without it are saved
+#[laravel::test]
+async fn a_session_is_closed_exactly_when_it_has_a_close_time(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let agent = an_agent_member(&workspace, "bot@example.com").await;
+
+    assert!(a_session(&workspace, &agent, "closed", false).await.is_err());
+    assert!(a_session(&workspace, &agent, "idle", true).await.is_err());
+    assert!(a_session(&workspace, &agent, "closed", true).await.is_ok());
+    assert!(a_session(&workspace, &agent, "idle", false).await.is_ok());
 }

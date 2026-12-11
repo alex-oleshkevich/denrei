@@ -1,7 +1,10 @@
+import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
 import { useState } from "react"
 import { expect, fn, screen, type userEvent as UserEvent, waitFor, within } from "storybook/test"
-import { ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { Route } from "@/routes/$workspace/sessions.index"
+import { sampleUser } from "@/test/sample-data"
+import { AppAt, ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
 import { mockAgentChoices, mockSessions } from "@/test/session-handlers"
 import { sampleSessionSummaries } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
@@ -111,7 +114,7 @@ export const ByAgent = meta.story({
         await settled(context)
         await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
         await chooseFilter(context.userEvent, "Agent", "Codex")
-        await expect(context.args.onSearchChange).toHaveBeenCalledWith({ agent: sessionAt(2).agent.user_id })
+        await expect(context.args.onSearchChange).toHaveBeenCalledWith({ agent: sessionAt(2).agent?.user_id })
         await waitFor(() =>
             expect(listedTitles()).toEqual([
                 "Summarize this week's payment failures and group them by cause.",
@@ -125,8 +128,8 @@ export const ByStartedBy = meta.story({
     play: async (context) => {
         await settled(context)
         await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
-        await chooseFilter(context.userEvent, "Started by", sessionAt(1).started_by.name)
-        await expect(context.args.onSearchChange).toHaveBeenCalledWith({ started_by: sessionAt(1).started_by.user_id })
+        await chooseFilter(context.userEvent, "Started by", sessionAt(1).started_by?.name as string)
+        await expect(context.args.onSearchChange).toHaveBeenCalledWith({ started_by: sessionAt(1).started_by?.user_id })
         await waitFor(() => expect(listedTitles()).toHaveLength(3))
     },
 })
@@ -186,6 +189,63 @@ export const LoadError = meta.story({
         await settled(context)
         await expect(await screen.findByText("Could not load sessions. Try again.", undefined, WAIT)).toBeVisible()
         await expect(screen.getByRole("button", { name: "Reload" })).toBeVisible()
+    },
+})
+
+const routeHistory: { current?: RouterHistory } = {}
+const routed = (search?: Record<string, string>) => () => (
+    <AppAt to={Route.to} params={{ workspace: "acme" }} search={search} historyRef={routeHistory} user={sampleUser} />
+)
+
+export const InTheApp = meta.story({
+    render: routed(),
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
+        const workspaceNav = within(screen.getByRole("navigation", { name: "Workspace" }))
+        await expect(
+            workspaceNav
+                .getAllByRole("link")
+                .slice(0, 3)
+                .map((link) => link.textContent),
+        ).toEqual(["Inbox", "Sessions", "Wiki"])
+        await expect(workspaceNav.getByRole("link", { name: "Sessions" })).toHaveAttribute("href", "/acme/sessions")
+        await expect(screen.getByRole("link", { name: "Login button does nothing on Safari" })).toHaveAttribute(
+            "href",
+            "/acme/sessions/session-1",
+        )
+        await expect(screen.getByRole("button", { name: "New session" })).toHaveAttribute("href", "/acme/sessions/new")
+    },
+})
+
+export const TabsAndFiltersSetTheUrl = meta.story({
+    render: routed(),
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("tab", { name: "Open" }, WAIT)
+        await context.userEvent.click(screen.getByRole("tab", { name: "Asking" }))
+        await waitFor(() => expect(routeHistory.current?.location.search).toBe("?status=asking"))
+        await context.userEvent.click(screen.getByRole("tab", { name: "Open" }))
+        await waitFor(() => expect(routeHistory.current?.location.search).toBe(""))
+        await chooseFilter(context.userEvent, "Project", "MOB")
+        await waitFor(() => expect(routeHistory.current?.location.search).toBe("?project=MOB"))
+        await context.userEvent.keyboard("{Escape}")
+        await chooseFilter(context.userEvent, "Agent", "Codex")
+        await waitFor(() =>
+            expect(routeHistory.current?.location.search).toContain(`agent=${sessionAt(2).agent?.user_id}`),
+        )
+        await context.userEvent.keyboard("{Escape}")
+        await chooseFilter(context.userEvent, "Started by", sessionAt(1).started_by?.name as string)
+        await waitFor(() => expect(routeHistory.current?.location.search).toContain("started_by="))
+    },
+})
+
+export const ClearFiltersEmptiesTheUrl = meta.story({
+    render: routed({ status: "closed", project: "MOB" }),
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await screen.findByRole("button", { name: "Clear filters" }, WAIT))
+        await waitFor(() => expect(routeHistory.current?.location.search).toBe(""))
     },
 })
 

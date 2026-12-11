@@ -29,7 +29,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
     play: async ({ canvas }) => {
-        for (const item of ["Inbox", "Wiki"]) {
+        for (const item of ["Inbox", "Sessions", "Wiki"]) {
             await waitFor(() => expect(canvas.getByRole("link", { name: item })).toBeVisible())
         }
     },

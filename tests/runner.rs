@@ -29,7 +29,6 @@ fn runner_key() -> RunnerKey {
     RunnerKey {
         workspace_id: uuid(),
         user_id: uuid(),
-        name: "laptop".to_owned(),
     }
 }
 

@@ -10,8 +10,8 @@ import type { RunnerChoice, SessionDetail } from "./sessions-data"
 
 const sessionNamed = (id: string) => sampleSessionDetails.find((session) => session.session_id === id) as SessionDetail
 const runnerChoiceOf = (session: SessionDetail): RunnerChoice | undefined => {
-    const runner = sampleAgentChoices.find((agent) => agent.user_id === session.agent.user_id)?.runner
-    return runner?.runner_id === session.runner.runner_id ? runner : undefined
+    const runner = sampleAgentChoices.find((agent) => agent.user_id === session.agent?.user_id)?.runner
+    return runner && runner.runner_id === session.runner?.runner_id ? runner : undefined
 }
 
 const MAX_ATTACHMENTS = 10
@@ -49,6 +49,15 @@ export const Idle = meta.story({
     },
 })
 
+export const SendFails = meta.story({
+    args: { onSend: fn(() => Promise.reject(new Error("failed"))) },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Try again{Enter}")
+        await waitFor(() => expect(args.onSend).toHaveBeenCalledTimes(1))
+        await expect(canvas.getByRole("textbox", { name: "Message" })).toHaveValue("Try again")
+    },
+})
+
 export const Running = meta.story({
     args: { session: sessionNamed("session-1"), runnerChoice: runnerChoiceOf(sessionNamed("session-1")) },
     play: async ({ canvas, args, userEvent }) => {
@@ -68,7 +77,7 @@ export const Asking = meta.story({
 export const RunnerOffline = meta.story({
     args: { session: sessionNamed("session-3"), runnerChoice: runnerChoiceOf(sessionNamed("session-3")) },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("ci-box-3 is offline. Your message waits until it is back.")).toBeVisible()
+        await expect(canvas.getByText("Codex is offline. Your prompt goes when it connects.")).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Model: gpt-5" })).toBeDisabled()
         await expect(canvas.getByRole("button", { name: "Effort: medium" })).toBeDisabled()
     },

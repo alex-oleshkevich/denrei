@@ -80,7 +80,9 @@ export const PromptWithAttachments = meta.story({
 export const PromptQueued = meta.story({
     args: { entry: entryOf("s3-e3"), runner: offline },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Not sent yet. ci-box-3 is offline.")).toBeVisible()
+        await expect(
+            canvas.getByText("Not sent yet. Claude Code is offline. This prompt goes when it connects."),
+        ).toBeVisible()
     },
 })
 
@@ -125,7 +127,7 @@ export const ApprovalOffline = meta.story({
     args: { entry: entryOf("s2-e3"), runner: offline },
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
-        await expect(canvas.getByText("ci-box-3 is offline. Answer when it is back.")).toBeVisible()
+        await expect(canvas.getByText("Claude Code is offline. Answer when it connects.")).toBeVisible()
     },
 })
 

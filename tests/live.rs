@@ -842,6 +842,95 @@ async fn reference_deltas_carry_the_issues_full_list(app: Application) {
     assert_eq!(references[0]["name"], "Spec");
 }
 
+// AC 16
+// GIVEN an open socket on a workspace with an issue
+// WHEN a criterion of the issue is committed with its change
+// THEN the delta names model "acceptance_criteria" and carries the issue's full list
+#[laravel::test(app = app_in_none_mode)]
+async fn criteria_deltas_carry_the_issues_full_list(app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let project = a_project(&connection, &url, &workspace, "PAY").await;
+    let issue = an_issue(&connection, &url, &workspace, &project, owner.id).await;
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+    let (criterion_id, workspace_id, issue_id) = (uuid(), workspace.id, issue.id);
+    let _criterion = CommittedRow::new(criterion_id, "acceptance_criteria", &url);
+
+    connection
+        .transaction(async |tx| {
+            db::query!(
+                tx,
+                "INSERT INTO acceptance_criteria (id, workspace_id, issue_id, position, text, created_at, updated_at) VALUES ({criterion_id}, {workspace_id}, {issue_id}, 0, 'Shows the receipt', now(), now())"
+            )
+            .statement()
+            .await?;
+            record_change(tx, workspace_id, &[a_change("acceptance_criteria", issue_id, Action::Update)]).await
+        })
+        .await
+        .expect("a commit");
+
+    let frame = next_json(&mut socket).await;
+    assert_eq!(frame["changes"][0]["model"], "acceptance_criteria");
+    let view = &frame["changes"][0]["data"];
+    assert_eq!(view["issue_id"], issue_id.to_string());
+    assert_eq!(view["criteria"][0]["text"], "Shows the receipt");
+}
+
+// GIVEN an open socket on a workspace with a session and a prompt entry
+// WHEN both are committed with their changes
+// THEN the deltas carry the session summary and the entry view
+#[laravel::test(app = app_in_none_mode)]
+async fn session_deltas_carry_the_summary_and_the_entry(app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let address = serving(app).await;
+    let mut socket = connect(address, &slug_for(workspace.id)).await;
+    hello(&mut socket).await;
+    let (session_id, entry_id, workspace_id, owner_id) = (uuid(), uuid(), workspace.id, owner.id);
+    let _session = CommittedRow::new(session_id, "agent_sessions", &url);
+
+    connection
+        .transaction(async |tx| {
+            db::query!(
+                tx,
+                "INSERT INTO agent_sessions (id, workspace_id, agent_id, started_by_id, title, status, last_activity_at, started_at) VALUES ({session_id}, {workspace_id}, {owner_id}, {owner_id}, 'Fix the login', 'idle', now(), now())"
+            )
+            .statement()
+            .await?;
+            db::query!(
+                tx,
+                "INSERT INTO session_entries (id, workspace_id, session_id, kind, author_id, body, is_queued, created_at, updated_at) VALUES ({entry_id}, {workspace_id}, {session_id}, 'prompt', {owner_id}, '{{\"text\": \"Hello\"}}'::jsonb, true, now(), now())"
+            )
+            .statement()
+            .await?;
+            record_change(
+                tx,
+                workspace_id,
+                &[
+                    a_change("agent_sessions", session_id, Action::Insert),
+                    a_change("session_entries", entry_id, Action::Insert),
+                ],
+            )
+            .await
+        })
+        .await
+        .expect("a commit");
+
+    let frame = next_json(&mut socket).await;
+    let changes = frame["changes"].as_array().expect("changes");
+    assert_eq!(changes[0]["model"], "agent_sessions");
+    assert_eq!(changes[0]["data"]["session_id"], session_id.to_string());
+    assert_eq!(changes[0]["data"]["title"], "Fix the login");
+    assert_eq!(changes[1]["model"], "session_entries");
+    assert_eq!(changes[1]["data"]["entry_id"], entry_id.to_string());
+    assert_eq!(changes[1]["data"]["kind"], "prompt");
+    assert_eq!(changes[1]["data"]["text"], "Hello");
+}
+
 // GIVEN an open socket on a workspace
 // WHEN a label is committed with its change
 // THEN the delta names model "labels" and carries the full row

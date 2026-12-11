@@ -137,7 +137,6 @@ impl World {
         let key = RunnerKey {
             workspace_id: self.workspace.id,
             user_id: runner.user_id,
-            name: runner.name.clone(),
         };
 
         laravel::resolve::<RunnerRegistry>()
@@ -238,9 +237,9 @@ async fn a_runner_goes_from_starting_to_idle_to_disconnected(app: Application) {
     assert_eq!(view["agent_info"]["name"], "fake");
     assert_eq!(view["labels"]["os"], "linux");
 
-    let _other = world.runner(&key, "Builder", "desktop").await.expect("an upgrade");
+    let _other = world.runner(&key, "Reviewer", "desktop").await.expect("an upgrade");
     world.when_row("desktop", "disconnected").await;
-    assert_eq!(world.agent_count().await, 1);
+    assert_eq!(world.agent_count().await, 2);
 
     send_frame(&mut runner, CLOSE_OPCODE, &1000_u16.to_be_bytes()).await;
     let row = world.when_row("laptop", "disconnected").await;
@@ -310,13 +309,13 @@ async fn a_failed_initialize_closes_4422(app: Application) {
     assert_eq!(row.status_reason.as_deref(), Some("unsupported protocol version 2"));
     assert_eq!(world.state(&row).await, AgentState::Disconnected);
 
-    let mut silent = world.runner(&key, "Builder", "desktop").await.expect("an upgrade");
+    let mut silent = world.runner(&key, "Reviewer", "desktop").await.expect("an upgrade");
     assert_eq!(next_json(&mut silent).await["method"], "initialize");
     assert_eq!(
         next_close(&mut silent).await,
         (4422, "agent did not initialize".to_owned())
     );
-    assert_eq!(world.agent_count().await, 1);
+    assert_eq!(world.agent_count().await, 2);
 }
 
 // AC-11, AC-13
@@ -351,7 +350,7 @@ async fn bad_frames_are_dropped_or_closed(app: Application) {
     send_frame(&mut runner, BINARY_OPCODE, &[1]).await;
     assert_eq!(next_close(&mut runner).await.0, 1003);
 
-    let mut big = world.runner(&key, "Builder", "desktop").await.expect("an upgrade");
+    let mut big = world.runner(&key, "Reviewer", "desktop").await.expect("an upgrade");
     initialize(&mut big, initialized()).await;
     send_text(&mut big, "x".repeat(FRAME_LIMIT + 1)).await;
     assert_eq!(next_close(&mut big).await.0, 1009);
@@ -412,7 +411,7 @@ async fn a_removed_agent_closes_4403_and_loses_its_row(app: Application) {
 // AC-20
 // GIVEN no agent "Builder"
 // WHEN two runners with different names connect with agent "Builder" at once
-// THEN one agent exists and both rows exist
+// THEN one agent exists and one row exists
 #[laravel::test(app = app_with_fast_timings)]
 async fn concurrent_connects_create_one_agent(app: Application) {
     let world = world(app).await;
@@ -424,9 +423,31 @@ async fn concurrent_connects_create_one_agent(app: Application) {
     );
     let _sockets = (first.expect("an upgrade"), second.expect("an upgrade"));
 
-    world.when_row("laptop", "disconnected").await;
-    world.when_row("desktop", "disconnected").await;
     assert_eq!(world.agent_count().await, 1);
+    assert_eq!(Runner::query().count().await.expect("a count"), 1);
+}
+
+// GIVEN runner "laptop" online
+// WHEN a second hello for the same agent names itself "desktop"
+// THEN one row remains, renamed, and the first socket closes 4409
+#[laravel::test(app = app_with_fast_timings)]
+async fn a_second_hello_renames_the_agents_one_runner(app: Application) {
+    let world = world(app).await;
+    let key = world.key("write", TokenKind::Key).await;
+    let mut first = world.runner(&key, "Builder", "laptop").await.expect("an upgrade");
+    initialize(&mut first, initialized()).await;
+    world.when_row("laptop", "online").await;
+
+    let mut second = world.runner(&key, "Builder", "desktop").await.expect("an upgrade");
+    initialize(&mut second, initialized()).await;
+
+    assert_eq!(
+        next_close(&mut first).await,
+        (4409, "replaced by a new connection".to_owned())
+    );
+    world.when_row("desktop", "online").await;
+    assert!(world.runner_row("laptop").await.is_none());
+    assert_eq!(Runner::query().count().await.expect("a count"), 1);
 }
 
 // AC-3
@@ -443,7 +464,6 @@ async fn a_state_change_is_published(app: Application) {
     let runner_key = RunnerKey {
         workspace_id: world.workspace.id,
         user_id: row.user_id,
-        name: row.name.clone(),
     };
     let registry = laravel::resolve::<RunnerRegistry>().await.expect("a registry");
     let (sender, _closed) = tokio::sync::mpsc::channel(1);

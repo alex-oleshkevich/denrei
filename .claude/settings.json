@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": "bd prime --hook-json",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/denrei-prime.sh",
             "type": "command"
           }
         ],
@@ -44,16 +44,6 @@
           }
         ]
       }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-gate.sh"
-          }
-        ]
-      }
     ]
   },
   "permissions": {
@@ -74,7 +64,6 @@
     "ask": [
       "Bash(git commit *)",
       "Bash(git push *)",
-      "Bash(bd dolt push *)",
       "Edit(/Cargo.toml)",
       "Edit(/ui/package.json)"
     ]

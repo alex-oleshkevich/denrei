@@ -1,9 +1,11 @@
 import { delay, HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
+import { Route } from "@/routes/$workspace/sessions.$session_id"
 import { fileOf, PIXEL_PNG, pasteFiles, pixelPng } from "@/test/attachment-files"
-import { ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { sampleUser } from "@/test/sample-data"
+import { AppAt, ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
 import { mockAgentChoices, mockSession, mockUploads } from "@/test/session-handlers"
-import { sampleSessionDetails } from "@/test/session-samples"
+import { sampleDeletedMembersSession, sampleRunnerDeletedSession, sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionPage } from "./SessionPage"
 import type { SessionDetail } from "./sessions-data"
@@ -85,7 +87,9 @@ export const Codex = meta.story({
         const aside = within(canvas.getByRole("complementary", { name: "Details" }))
         await expect(aside.getByText("ci-box-3")).toBeVisible()
         await expect(aside.getByText("Offline")).toBeVisible()
-        await expect(canvas.getByText("Not sent yet. ci-box-3 is offline.")).toBeVisible()
+        await expect(
+            canvas.getByText("Not sent yet. Codex is offline. This prompt goes when it connects."),
+        ).toBeVisible()
         await expect(canvas.queryByText("$0.00")).toBeNull()
     },
 })
@@ -104,8 +108,8 @@ export const RunnerOffline = meta.story({
         await expect(await aside.findByText("Offline", undefined, WAIT)).toBeVisible()
         await expect(aside.getByText("ci-box-3")).toBeVisible()
         await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
-        await expect(canvas.getByText("ci-box-3 is offline. Answer when it is back.")).toBeVisible()
-        await expect(canvas.getByText("ci-box-3 is offline. Your message waits until it is back.")).toBeVisible()
+        await expect(canvas.getByText("Claude Code is offline. Answer when it connects.")).toBeVisible()
+        await expect(canvas.getByText("Claude Code is offline. Your prompt goes when it connects.")).toBeVisible()
     },
 })
 
@@ -140,6 +144,42 @@ export const Closed = meta.story({
         await expect(aside.getByText("ci-box-3")).toBeVisible()
         await expect(aside.queryByText("Offline")).toBeNull()
         await expect(aside.getByText("143k of 272k tokens")).toBeVisible()
+    },
+})
+
+export const ClosedRunnerDeleted = meta.story({
+    render: sessionPage("session-9"),
+    beforeEach({ msw }) {
+        msw.use(...handlersFor(sampleRunnerDeletedSession))
+    },
+    play: async (context) => {
+        await settled(context)
+        const aside = within(await context.canvas.findByRole("complementary", { name: "Details" }, WAIT))
+        await expect(aside.getByText("Deleted runner")).toBeVisible()
+        await expect(aside.queryByText("Offline")).toBeNull()
+        await expect(context.canvas.getByText("This session is closed.")).toBeVisible()
+    },
+})
+
+export const ClosedMembersDeleted = meta.story({
+    render: sessionPage("session-10"),
+    beforeEach({ msw }) {
+        msw.use(...handlersFor(sampleDeletedMembersSession))
+    },
+    play: async (context) => {
+        await settled(context)
+        const aside = within(await context.canvas.findByRole("complementary", { name: "Details" }, WAIT))
+        await expect(aside.getByText("Deleted agent")).toBeVisible()
+        await expect(context.canvas.getByText("This session is closed.")).toBeVisible()
+    },
+})
+
+export const InTheApp = meta.story({
+    render: () => <AppAt to={Route.to} params={{ workspace: "acme", session_id: "session-1" }} user={sampleUser} />,
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByRole("button", { name: "Stop" }, WAIT)).toBeVisible()
+        await expect(context.canvas.getAllByRole("link", { name: "Sessions" })).toHaveLength(2)
     },
 })
 

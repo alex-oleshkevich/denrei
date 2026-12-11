@@ -13,7 +13,6 @@ const TEMPORARY_FOLDER_HINT = "Runs in a temporary folder that is deleted when t
 const MAX_ATTACHMENTS = 10
 
 const [claude, , builder] = sampleAgentChoices
-const laptop = claude?.runner
 const posted = fn()
 
 const meta = preview.meta({
@@ -61,7 +60,6 @@ export const Default = meta.story({
             file_ids: [],
             project_id: null,
             agent_id: claude?.user_id,
-            runner_id: laptop?.runner_id,
             model: null,
             effort: null,
         })

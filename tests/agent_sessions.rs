@@ -1,0 +1,819 @@
+#[expect(dead_code, reason = "the shared roster has helpers other test files use")]
+#[path = "common/roster.rs"]
+mod roster;
+
+#[expect(dead_code, reason = "the shared http helpers are used by other test files")]
+#[path = "common/http.rs"]
+mod http;
+
+use app::actions::agent_sessions::close_idle_sessions;
+use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, MAX_IMAGE_BYTES, TEXT_LIMIT_BYTES, sweep_files};
+use app::actions::runners::delete_runner;
+use app::models::{AgentSession, File, SessionEntry, SessionStatus, User, UserKind, Workspace};
+use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
+use http::{a_project, an_issue, an_uploaded_file, confirm, issue_url, put_bytes, request_upload};
+use laravel::db;
+use laravel::model::create;
+use laravel::str::{Uuid, uuid};
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use roster::{a_user, a_workspace, join, last_sync_id};
+use serde_json::{Value, json};
+
+fn sessions_url(slug: &str) -> String {
+    format!("/api/workspaces/{slug}/sessions")
+}
+
+async fn an_agent_with_runner(workspace: &Workspace, name: &str) -> User {
+    let agent = create!(User {
+        name: name,
+        email: format!("{}@agents.invalid", name.to_lowercase()),
+        kind: UserKind::Agent,
+    })
+    .await
+    .expect("an agent");
+    join(workspace, &agent, "member").await;
+    create!(app::models::Runner {
+        workspace_id: workspace.id,
+        user_id: agent.id,
+        name: "laptop",
+        status: "disconnected",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("a runner");
+
+    agent
+}
+
+async fn go_online(workspace: &Workspace, agent: &User) -> RunnerKey {
+    let key = RunnerKey {
+        workspace_id: workspace.id,
+        user_id: agent.id,
+    };
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("a registry");
+    let (sender, _closed) = tokio::sync::mpsc::channel(1);
+    registry.register(key.clone(), sender);
+
+    key
+}
+
+async fn start(app: &Application, user: &User, agent: &User, text: &str) -> Value {
+    app.post(sessions_url("acme"))
+        .json(json!({ "text": text, "file_ids": [], "agent_id": agent.id }))
+        .acting_as(user)
+        .await
+        .assert_created()
+        .json()
+}
+
+async fn age(session_id: &str, days: i64) {
+    db::query!(
+        "UPDATE agent_sessions SET last_activity_at = now() - make_interval(days => {days}::int) WHERE id = {session_id}::uuid"
+    )
+    .statement()
+    .await
+    .expect("an update");
+}
+
+fn session_target(session: &Value) -> String {
+    format!(
+        "{}/{}",
+        sessions_url("acme"),
+        session["session_id"].as_str().expect("an id")
+    )
+}
+
+async fn session_row(session: &Value) -> AgentSession {
+    AgentSession::find_or_fail(
+        session["session_id"]
+            .as_str()
+            .expect("an id")
+            .parse::<laravel::str::Uuid>()
+            .expect("a uuid"),
+    )
+    .await
+    .expect("a session")
+}
+
+// GIVEN an agent with a runner that is offline
+// WHEN a member starts a session with a multi-line prompt and then lists and opens it
+// THEN the session is created with the first line as its title and a queued prompt entry,
+// the list and detail show an offline runner, and the live hub records one change
+#[laravel::test]
+async fn a_session_starts_with_a_queued_prompt_and_an_offline_runner(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let before = last_sync_id(&acme).await;
+
+    let session = start(&app, &ada, &builder, "Fix the login\nthen add a test").await;
+
+    assert_eq!(last_sync_id(&acme).await, before + 1);
+    let listed = app.get(sessions_url("acme")).acting_as(&ada).await.assert_ok().json();
+    assert_eq!(listed[0]["title"], "Fix the login");
+    assert_eq!(listed[0]["agent"]["name"], "Builder");
+    assert_eq!(listed[0]["runner"]["is_online"], false);
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["status"], "idle");
+    assert_eq!(detail["steps"], json!([]));
+    assert_eq!(detail["commands"], json!([]));
+    assert_eq!(detail["has_earlier"], false);
+    assert_eq!(detail["entries"][0]["kind"], "prompt");
+    assert_eq!(detail["entries"][0]["text"], "Fix the login\nthen add a test");
+    assert_eq!(detail["entries"][0]["is_queued"], true);
+    assert_eq!(detail["entries"][0]["author"]["name"], "Ada");
+}
+
+// GIVEN an agent without a runner, a human as the agent and a prompt of only spaces
+// WHEN a member starts a session with each
+// THEN every one is 422 and no session exists
+#[laravel::test]
+async fn a_session_needs_an_agent_with_a_runner_and_a_prompt(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let runnerless = create!(User {
+        name: "Idle",
+        email: "idle@agents.invalid",
+        kind: UserKind::Agent,
+    })
+    .await
+    .expect("an agent");
+    join(&acme, &runnerless, "member").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+
+    for (agent, text) in [(&runnerless, "Hello"), (&builder, "   \n ")] {
+        app.post(sessions_url("acme"))
+            .json(json!({ "text": text, "file_ids": [], "agent_id": agent.id }))
+            .acting_as(&ada)
+            .await
+            .assert_unprocessable();
+    }
+
+    app.post(sessions_url("acme"))
+        .json(json!({ "text": "Hello", "file_ids": [], "agent_id": ada.id }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable();
+    assert_eq!(AgentSession::query().count().await.expect("a count"), 0);
+}
+
+// GIVEN a session in "acme" and a member of "beta"
+// WHEN the outsider lists, opens, prompts and sets options
+// THEN every request is 404
+#[laravel::test]
+async fn another_workspaces_member_gets_404_for_a_session(app: Application) {
+    let (ada, bob) = (a_user("ada@example.com").await, a_user("bob@example.com").await);
+    let acme = a_workspace(&ada, "acme").await;
+    a_workspace(&bob, "beta").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+    let target = format!(
+        "/api/workspaces/beta/sessions/{}",
+        session["session_id"].as_str().expect("an id")
+    );
+
+    app.get(sessions_url("acme")).acting_as(&bob).await.assert_not_found();
+    app.get(&target).acting_as(&bob).await.assert_not_found();
+    app.post(format!("{target}/messages"))
+        .json(json!({ "text": "Hi", "file_ids": [] }))
+        .acting_as(&bob)
+        .await
+        .assert_not_found();
+    app.patch(&target)
+        .json(json!({ "model": null, "effort": null }))
+        .acting_as(&bob)
+        .await
+        .assert_not_found();
+    let listed = app.get(sessions_url("beta")).acting_as(&bob).await.assert_ok().json();
+    assert_eq!(listed, json!([]));
+}
+
+// GIVEN an open session whose runner is offline
+// WHEN a member sends a prompt
+// THEN the answer is 202, the entry is queued and the session's activity moves
+#[laravel::test]
+async fn a_prompt_to_an_offline_session_is_queued(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+    age(session["session_id"].as_str().expect("an id"), 1).await;
+    let before = session_row(&session).await.last_activity_at;
+
+    app.post(format!("{}/messages", session_target(&session)))
+        .json(json!({ "text": "And another thing", "file_ids": [] }))
+        .acting_as(&ada)
+        .await
+        .assert_status(202);
+
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["entries"][1]["text"], "And another thing");
+    assert_eq!(detail["entries"][1]["is_queued"], true);
+    assert!(session_row(&session).await.last_activity_at > before);
+}
+
+// GIVEN a session idle for 4 days in a workspace that closes after 3 and one idle for 2 days
+// WHEN the sweep runs
+// THEN only the older one is closed with closed_at set, a change is recorded, and prompts and
+// option changes to it are 409
+#[laravel::test]
+async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let (stale, fresh) = (
+        start(&app, &ada, &builder, "Old").await,
+        start(&app, &ada, &builder, "New").await,
+    );
+    age(stale["session_id"].as_str().expect("an id"), 4).await;
+    age(fresh["session_id"].as_str().expect("an id"), 2).await;
+    let before = last_sync_id(&acme).await;
+
+    close_idle_sessions().await.expect("a sweep");
+
+    let closed = session_row(&stale).await;
+    assert_eq!(closed.status, SessionStatus::Closed);
+    assert!(closed.closed_at.is_some());
+    assert_eq!(session_row(&fresh).await.status, SessionStatus::Idle);
+    assert_eq!(last_sync_id(&acme).await, before + 1);
+    app.post(format!("{}/messages", session_target(&stale)))
+        .json(json!({ "text": "Hi", "file_ids": [] }))
+        .acting_as(&ada)
+        .await
+        .assert_status(409);
+    app.patch(session_target(&stale))
+        .json(json!({ "model": null, "effort": null }))
+        .acting_as(&ada)
+        .await
+        .assert_status(409);
+}
+
+// GIVEN a workspace that closes sessions after 1 day
+// WHEN a session idle for 2 days is swept
+// THEN it is closed
+#[laravel::test]
+async fn the_sweep_uses_the_workspaces_own_limit(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    app.patch("/api/workspaces/acme")
+        .json(json!({ "session_close_days": 1 }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    let session = start(&app, &ada, &builder, "Hello").await;
+    age(session["session_id"].as_str().expect("an id"), 2).await;
+
+    close_idle_sessions().await.expect("a sweep");
+
+    assert_eq!(session_row(&session).await.status, SessionStatus::Closed);
+}
+
+// B2
+// GIVEN an agent with a disconnected runner, one open and one closed session, and a second agent's session
+// WHEN the runner is deleted
+// THEN the agent's open session closes in the same change as the runner and the other session is untouched
+#[laravel::test]
+async fn deleting_a_runner_closes_its_agents_open_sessions(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let (builder, other) = (
+        an_agent_with_runner(&acme, "Builder").await,
+        an_agent_with_runner(&acme, "Other").await,
+    );
+    let (mine, theirs) = (
+        start(&app, &ada, &builder, "Mine").await,
+        start(&app, &ada, &other, "Theirs").await,
+    );
+    let runner = app::models::Runner::first_where(app::models::Runner::user_id.eq(builder.id))
+        .await
+        .expect("a query")
+        .expect("a runner");
+    let before = last_sync_id(&acme).await;
+
+    delete_runner(acme.id, runner.id).await.expect("a delete");
+
+    let closed = session_row(&mine).await;
+    assert_eq!(closed.status, SessionStatus::Closed);
+    assert!(closed.closed_at.is_some());
+    assert_eq!(session_row(&theirs).await.status, SessionStatus::Idle);
+    assert_eq!(last_sync_id(&acme).await, before + 1);
+    let detail = app.get(session_target(&mine)).acting_as(&ada).await.assert_ok().json();
+    assert_eq!(detail["runner"], Value::Null);
+}
+
+// GIVEN a connected runner that offers model "fast" and effort "low"
+// WHEN a member sets the model to "fast", then to "slow", and then the effort to "max"
+// THEN the first is 200 with an options entry and the stored model, and the others are 422
+#[laravel::test]
+async fn options_must_be_offered_by_the_connected_runner(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+    let key = RunnerKey {
+        workspace_id: acme.id,
+        user_id: builder.id,
+    };
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("a registry");
+    let (sender, _closed) = tokio::sync::mpsc::channel(1);
+    let generation = registry.register(key.clone(), sender);
+    let choice = |id: &str| AgentChoice {
+        id: id.to_owned(),
+        name: id.to_owned(),
+    };
+    registry.set_options(
+        &key,
+        generation,
+        AgentOptions {
+            models: vec![choice("fast")],
+            efforts: vec![choice("low")],
+            modes: Vec::new(),
+        },
+    );
+
+    app.patch(session_target(&session))
+        .json(json!({ "model": "fast", "effort": null }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    app.patch(session_target(&session))
+        .json(json!({ "model": "slow", "effort": null }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable();
+    app.patch(session_target(&session))
+        .json(json!({ "model": "fast", "effort": "max" }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable();
+
+    assert_eq!(session_row(&session).await.model.as_deref(), Some("fast"));
+    let detail = app
+        .get(session_target(&session))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(detail["runner"]["is_online"], true);
+    assert_eq!(detail["entries"][1]["kind"], "options");
+    assert_eq!(detail["entries"][1]["before"], "default");
+    assert_eq!(detail["entries"][1]["after"], "fast");
+    assert_eq!(detail["entries"][1]["by"]["name"], "Ada");
+    assert_eq!(SessionEntry::query().count().await.expect("a count"), 2);
+
+    let choices = app
+        .get("/api/workspaces/acme/agent-choices")
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(choices[0]["name"], "Builder");
+    assert_eq!(choices[0]["runner"]["models"][0]["id"], "fast");
+    assert_eq!(choices[0]["runner"]["efforts"][0]["id"], "low");
+}
+
+// GIVEN an agent whose runner is offline
+// WHEN a member lists agent choices
+// THEN the agent comes with its runner and empty models and efforts
+#[laravel::test]
+async fn an_offline_runner_offers_no_choices(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    an_agent_with_runner(&acme, "Builder").await;
+
+    let choices = app
+        .get("/api/workspaces/acme/agent-choices")
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(choices[0]["runner"]["is_online"], false);
+    assert_eq!(choices[0]["runner"]["models"], json!([]));
+    assert_eq!(choices[0]["runner"]["efforts"], json!([]));
+}
+
+// GIVEN a workspace with the default of 3 days
+// WHEN a member patches session_close_days to 7, 30, 5 and 0, and an outsider patches 1
+// THEN 7 and 30 are saved, 5 and 0 are 422 and leave 30, and the outsider gets 404
+#[laravel::test]
+async fn any_member_sets_the_close_days_to_an_allowed_value(app: Application) {
+    let (ada, bob, outsider) = (
+        a_user("ada@example.com").await,
+        a_user("bob@example.com").await,
+        a_user("out@example.com").await,
+    );
+    let acme = a_workspace(&ada, "acme").await;
+    join(&acme, &bob, "member").await;
+    assert_eq!(acme.session_close_days, 3);
+    let patch = |user: &User, days: i64| {
+        app.patch("/api/workspaces/acme")
+            .json(json!({ "session_close_days": days }))
+            .acting_as(user)
+    };
+
+    let saved = patch(&bob, 7).await.assert_ok().json();
+    assert_eq!(saved["session_close_days"], 7);
+    patch(&ada, 30).await.assert_ok();
+    patch(&ada, 5).await.assert_unprocessable();
+    patch(&ada, 0).await.assert_unprocessable();
+    patch(&outsider, 1).await.assert_not_found();
+
+    let workspace = app.get("/api/workspaces/acme").acting_as(&ada).await.assert_ok().json();
+    assert_eq!(workspace["session_close_days"], 30);
+}
+
+async fn a_file(workspace: &Workspace, uploader: &User, mime: &str, size: i64) -> File {
+    create!(File {
+        workspace_id: workspace.id,
+        uploader_id: uploader.id,
+        disk: laravel::config().filesystems.default.clone(),
+        path: format!("files/{}/{}", workspace.id, uuid()),
+        name: "notes.txt",
+        mime,
+        size,
+    })
+    .await
+    .expect("a file row")
+}
+
+async fn start_with_files(app: &Application, user: &User, agent: &User, file_ids: &[Uuid]) -> TestResponse {
+    app.post(sessions_url("acme"))
+        .json(json!({ "text": "Look at these", "file_ids": file_ids, "agent_id": agent.id }))
+        .acting_as(user)
+        .await
+}
+
+// GIVEN a member
+// WHEN the member uploads a text file under 1 MiB, and asks for an upload of a text file over 1 MiB
+// THEN the file is stored as text/plain with its original name and the oversized one is 422
+#[laravel::test]
+async fn a_text_file_uploads_as_text_plain_up_to_one_mib(app: Application) {
+    http::fake_default_disk();
+    let ada = a_user("ada@example.com").await;
+    a_workspace(&ada, "acme").await;
+
+    let upload = request_upload(&app, &ada, "text/plain", 20).await;
+    put_bytes(&app, &upload, 20).await;
+    let file = confirm(&app, &ada, &upload["path"], "main.rs", "text/plain")
+        .await
+        .assert_created()
+        .json();
+
+    assert_eq!(file["mime"], "text/plain");
+    assert_eq!(file["name"], "main.rs");
+    app.post("/api/workspaces/acme/uploads")
+        .json(json!({ "mime": "text/plain", "size": TEXT_LIMIT_BYTES + 1 }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["size"]);
+}
+
+// GIVEN an image over 5 MiB, a text file over 1 MiB, a PDF, a file of another workspace and eleven small files
+// WHEN a member starts a session or sends a message with each of them
+// THEN every one is 422 on file_ids and nothing is stored
+#[laravel::test]
+async fn a_prompt_refuses_files_that_break_the_attachment_rules(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let globex = a_workspace(&ada, "globex").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+    let mut refused = vec![
+        vec![a_file(&acme, &ada, "image/png", MAX_IMAGE_BYTES + 1).await.id],
+        vec![a_file(&acme, &ada, "text/plain", TEXT_LIMIT_BYTES + 1).await.id],
+        vec![a_file(&acme, &ada, "application/pdf", 10).await.id],
+        vec![a_file(&globex, &ada, "image/png", 10).await.id],
+    ];
+    let mut eleven = Vec::new();
+    for _ in 0..=MAX_ATTACHMENTS_PER_MESSAGE {
+        eleven.push(a_file(&acme, &ada, "text/plain", 10).await.id);
+    }
+    refused.push(eleven);
+
+    for file_ids in &refused {
+        start_with_files(&app, &ada, &builder, file_ids)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["file_ids"]);
+        app.post(format!("{}/messages", session_target(&session)))
+            .json(json!({ "text": "More", "file_ids": file_ids }))
+            .acting_as(&ada)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["file_ids"]);
+    }
+
+    assert_eq!(AgentSession::query().count().await.expect("a count"), 1);
+    assert_eq!(SessionEntry::query().count().await.expect("a count"), 1);
+}
+
+// GIVEN a png and a text file uploaded by a member
+// WHEN the member starts a session with both, and then tries to attach the png again
+// THEN the prompt entry lists both attachments, each file links to that entry and survives the sweep
+// AND the second attachment is 422
+#[laravel::test]
+async fn attachments_link_to_their_prompt_entry(app: Application) {
+    http::fake_default_disk();
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let png = an_uploaded_file(&app, &ada, "shot.png", "image/png", 30).await;
+    let text = an_uploaded_file(&app, &ada, "log.txt", "text/plain", 20).await;
+    let file_ids = [png["file_id"].clone(), text["file_id"].clone()];
+
+    let response = app
+        .post(sessions_url("acme"))
+        .json(json!({ "text": "Look", "file_ids": file_ids, "agent_id": builder.id }))
+        .acting_as(&ada)
+        .await
+        .assert_created()
+        .json();
+
+    let detail = app
+        .get(session_target(&response))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+    let entry = &detail["entries"][0];
+    assert_eq!(
+        entry["attachments"],
+        json!([
+            { "file_id": png["file_id"], "name": "shot.png", "mime": "image/png", "size_bytes": 30 },
+            { "file_id": text["file_id"], "name": "log.txt", "mime": "text/plain", "size_bytes": 20 },
+        ])
+    );
+    db::query!("UPDATE files SET created_at = now() - interval '3 days'")
+        .statement()
+        .await
+        .expect("an update");
+    sweep_files().await.expect("a sweep");
+    for file in [&png, &text] {
+        let row = http::file_with_id(file).await;
+        assert_eq!(
+            row.session_entry_id.map(|id| id.to_string()),
+            entry["entry_id"].as_str().map(str::to_owned)
+        );
+        assert!(row.deleted_at.is_none());
+    }
+    app.post(format!("{}/messages", session_target(&response)))
+        .json(json!({ "text": "Again", "file_ids": [png["file_id"]] }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["file_ids"]);
+}
+
+async fn delegated_session(app: &Application, ada: &User) -> Value {
+    let sessions = app.get(sessions_url("acme")).acting_as(ada).await.assert_ok().json();
+    assert_eq!(sessions.as_array().expect("a list").len(), 1);
+
+    sessions[0].clone()
+}
+
+// GIVEN an issue and an agent whose runner is online, then one whose runner is offline
+// WHEN a member delegates the issue to each
+// THEN each gets an idle session of the issue's project, titled "PAY-1: <title>" or "PAY-2: <title>",
+// with the issue prompt queued, and the summary names the issue
+#[laravel::test]
+async fn delegating_an_issue_opens_an_idle_session_with_a_queued_prompt(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let (online, offline) = (
+        an_agent_with_runner(&acme, "Online").await,
+        an_agent_with_runner(&acme, "Offline").await,
+    );
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("a registry");
+    let (sender, _closed) = tokio::sync::mpsc::channel(1);
+    registry.register(
+        RunnerKey {
+            workspace_id: acme.id,
+            user_id: online.id,
+        },
+        sender,
+    );
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let first = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    let second = an_issue(&app, "acme", &project, &ada, "Fix the logout").await;
+
+    app.patch(issue_url("acme", &project, &first))
+        .json(json!({ "delegate_id": online.id }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    let session = delegated_session(&app, &ada).await;
+    assert_eq!(session["runner"]["is_online"], true);
+    app.patch(issue_url("acme", &project, &second))
+        .json(json!({ "delegate_id": offline.id }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+
+    let sessions = app.get(sessions_url("acme")).acting_as(&ada).await.assert_ok().json();
+    for (title, key, agent, is_online) in [
+        ("PAY-1: Fix the login", "PAY-1", "Online", true),
+        ("PAY-2: Fix the logout", "PAY-2", "Offline", false),
+    ] {
+        let listed = sessions
+            .as_array()
+            .expect("a list")
+            .iter()
+            .find(|session| session["title"] == title)
+            .expect("a delegated session");
+        assert_eq!(listed["agent"]["name"], agent);
+        assert_eq!(listed["runner"]["is_online"], is_online);
+        assert_eq!(listed["issue"]["key"], key);
+        assert_eq!(listed["project"]["key"], "PAY");
+        let detail = app.get(session_target(listed)).acting_as(&ada).await.assert_ok().json();
+        assert_eq!(detail["status"], "idle");
+        assert_eq!(detail["entries"][0]["is_queued"], true);
+        assert!(
+            detail["entries"][0]["text"]
+                .as_str()
+                .expect("a text")
+                .starts_with(title)
+        );
+    }
+}
+
+// GIVEN an agent and an issue created with that agent as delegate and a 255-character title
+// WHEN the session list loads
+// THEN the session title is cut to 256 characters
+#[laravel::test]
+async fn a_delegated_session_title_is_capped_at_256_characters(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+
+    app.post(http::issues_url("acme", &project))
+        .json(json!({ "title": "x".repeat(255), "type": "task", "delegate_id": builder.id }))
+        .acting_as(&ada)
+        .await
+        .assert_created();
+
+    let session = delegated_session(&app, &ada).await;
+    assert_eq!(session["title"].as_str().expect("a title").chars().count(), 256);
+    assert!(session["title"].as_str().expect("a title").starts_with("PAY-1: xxx"));
+}
+
+// GIVEN an issue delegated to an agent, whose first session is closed and whose second is open
+// WHEN a member comments mentioning the agent
+// THEN the comment becomes a queued prompt of the open session only
+#[laravel::test]
+async fn a_mention_continues_the_agents_open_session_on_the_issue(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    go_online(&acme, &builder).await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    let url = issue_url("acme", &project, &issue);
+    for delegate in [json!(builder.id), Value::Null, json!(builder.id)] {
+        app.patch(&url)
+            .json(json!({ "delegate_id": delegate }))
+            .acting_as(&ada)
+            .await
+            .assert_ok();
+    }
+    let mut sessions = AgentSession::query()
+        .order_by(AgentSession::id.asc())
+        .get()
+        .await
+        .expect("sessions");
+    assert_eq!(sessions.len(), 2);
+    let open = sessions.pop().expect("a session");
+    let open_id = open.id;
+    db::query!("UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE id != {open_id}")
+        .statement()
+        .await
+        .expect("an update");
+    let mention = format!("[[user:{}]] please add tests", builder.id);
+
+    http::a_comment(&app, "acme", &project, &issue, &ada, json!({ "body": mention })).await;
+
+    let entries = SessionEntry::query().get().await.expect("entries");
+    let continued: Vec<_> = entries.iter().filter(|entry| entry.session_id == open.id).collect();
+    assert_eq!(continued.len(), 2);
+    assert_eq!(continued[1].body["text"], mention);
+    assert!(continued[1].is_queued);
+    assert_eq!(entries.len(), 3);
+}
+
+// GIVEN an agent with an open session
+// WHEN the agent is removed from the workspace
+// THEN its session closes in the same change as the runner
+#[laravel::test]
+async fn removing_an_agent_closes_its_open_sessions(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+    let before = last_sync_id(&acme).await;
+
+    app.delete(format!("/api/workspaces/acme/agents/{}", builder.id))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+
+    assert_eq!(session_row(&session).await.status, SessionStatus::Closed);
+    assert_eq!(last_sync_id(&acme).await, before + 1);
+}
+
+// GIVEN an issue and an agent whose runner is offline
+// WHEN a member comments mentioning the agent
+// THEN the answer is 409 "Builder is offline." and no comment or session exists
+#[laravel::test]
+async fn a_mention_of_an_agent_with_an_offline_runner_is_refused(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    let before = last_sync_id(&acme).await;
+
+    let response = app
+        .post(http::comments_url("acme", &project, &issue))
+        .json(json!({ "body": format!("[[user:{}]] please add tests", builder.id) }))
+        .acting_as(&ada)
+        .await;
+
+    response.assert_status(409);
+    assert!(response.text().contains("Builder is offline."));
+    assert_eq!(last_sync_id(&acme).await, before);
+    assert!(AgentSession::query().get().await.expect("sessions").is_empty());
+}
+
+// GIVEN an issue and an online agent with no session on it, and a comment that mentions the agent
+// only inside a code span, then one that mentions it in prose
+// WHEN each is posted
+// THEN the first starts nothing and the second opens a session whose prompt holds the issue link and the comment
+#[laravel::test]
+async fn a_mention_in_prose_opens_a_session_and_one_in_code_does_not(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    go_online(&acme, &builder).await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    let mention = format!("[[user:{}]]", builder.id);
+
+    http::a_comment(
+        &app,
+        "acme",
+        &project,
+        &issue,
+        &ada,
+        json!({ "body": format!("`{mention}`") }),
+    )
+    .await;
+    assert!(AgentSession::query().get().await.expect("sessions").is_empty());
+    let body = format!("{mention} please add tests");
+    http::a_comment(&app, "acme", &project, &issue, &ada, json!({ "body": body })).await;
+
+    let sessions = AgentSession::query().get().await.expect("sessions");
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].title, "PAY-1: Fix the login");
+    let entries = SessionEntry::query().get().await.expect("entries");
+    let prompt = entries[0].body["text"].as_str().expect("a prompt");
+    assert!(prompt.contains("/acme/issue/PAY-1"));
+    assert!(prompt.ends_with(&body));
+}
+
+// GIVEN a session of an agent whose runner is offline
+// WHEN a member patches its model, and starts a session with an effort
+// THEN both are 422 and the model stays unset
+#[laravel::test]
+async fn model_and_effort_cannot_change_while_the_runner_is_offline(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+
+    app.patch(session_target(&session))
+        .json(json!({ "model": "fast", "effort": null }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable();
+    app.post(sessions_url("acme"))
+        .json(json!({ "text": "Hi", "file_ids": [], "agent_id": builder.id, "effort": "low" }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable();
+
+    assert_eq!(session_row(&session).await.model, None);
+}

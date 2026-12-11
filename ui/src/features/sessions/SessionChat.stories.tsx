@@ -106,14 +106,16 @@ export const Asking = meta.story({
 export const RunnerOffline = meta.story({
     args: { session: sessionNamed("session-3") },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Not sent yet. ci-box-3 is offline.")).toBeVisible()
+        await expect(
+            await canvas.findByText("Not sent yet. Codex is offline. This prompt goes when it connects."),
+        ).toBeVisible()
     },
 })
 
 export const RunnerOfflineApproval = meta.story({
     args: { session: { ...sessionNamed("session-2"), runner: sessionNamed("session-3").runner } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("ci-box-3 is offline. Answer when it is back.")).toBeVisible()
+        await expect(await canvas.findByText("Claude Code is offline. Answer when it connects.")).toBeVisible()
         await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
     },
 })

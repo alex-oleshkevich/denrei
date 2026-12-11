@@ -1,5 +1,5 @@
 import { HttpResponse, http } from "msw"
-import type { SessionDetail, SessionSummary } from "@/features/sessions"
+import type { MemberRef, SessionDetail, SessionSummary } from "@/features/sessions"
 import { sampleAgentChoices, sampleImageUrl } from "./session-samples"
 
 const SESSIONS_PATH = "/api/workspaces/:slug/sessions"
@@ -9,6 +9,7 @@ const CREATED = 201
 const ACCEPTED = 202
 const NOT_FOUND = 404
 const SERVER_ERROR = 500
+const FALLBACK_MEMBER: MemberRef = { user_id: "01900000-0000-7000-8000-0000000007a9", name: "Dana" }
 
 export type RecordRequest = (name: string, body: unknown) => void
 
@@ -51,7 +52,7 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
                     {
                         kind: "prompt",
                         entry_id: `sent-${nextEntry}`,
-                        author: session.started_by,
+                        author: session.started_by ?? FALLBACK_MEMBER,
                         text: body.text,
                         attachments: [],
                         is_queued: session.status === "running",
@@ -73,7 +74,7 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
                 status: "running",
                 entries: session.entries.map((entry) =>
                     entry.kind === "approval" && entry.entry_id === params.entry_id
-                        ? { ...entry, answer: { option_id: body.option_id, by: session.started_by } }
+                        ? { ...entry, answer: { option_id: body.option_id, by: session.started_by ?? FALLBACK_MEMBER } }
                         : entry,
                 ),
             }

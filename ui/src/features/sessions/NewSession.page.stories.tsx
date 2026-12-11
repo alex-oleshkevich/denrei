@@ -2,7 +2,9 @@ import { Toaster } from "@denrei/kit/components/ui/toast"
 import type { RouterHistory } from "@tanstack/react-router"
 import { HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor } from "storybook/test"
-import { ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { Route } from "@/routes/$workspace/sessions.new"
+import { sampleUser } from "@/test/sample-data"
+import { AppAt, ScreenAt, screen as screenParameters, settled } from "@/test/screen-story"
 import { mockAgentChoices, mockSessions } from "@/test/session-handlers"
 import { sampleAgentChoices } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
@@ -57,11 +59,21 @@ export const StartsSession = meta.story({
                 file_ids: [],
                 project_id: null,
                 agent_id: claude?.user_id,
-                runner_id: claude?.runner?.runner_id,
                 model: null,
                 effort: null,
             }),
         )
+        await waitFor(() => expect(history.current?.location.pathname).toBe("/acme/sessions/session-new"))
+    },
+})
+
+export const InTheApp = meta.story({
+    render: () => <AppAt to={Route.to} params={{ workspace: "acme" }} historyRef={history} user={sampleUser} />,
+    play: async (context) => {
+        await settled(context)
+        const task = await screen.findByPlaceholderText("Describe a task for Claude Code…", undefined, WAIT)
+        await expect(history.current?.location.pathname).toBe(NEW_SESSION_PATH)
+        await context.userEvent.type(task, "Fix the Safari login{Enter}")
         await waitFor(() => expect(history.current?.location.pathname).toBe("/acme/sessions/session-new"))
     },
 })

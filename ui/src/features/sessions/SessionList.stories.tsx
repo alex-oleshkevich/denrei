@@ -1,5 +1,5 @@
 import { expect, fn } from "storybook/test"
-import { sampleSessionSummaries } from "@/test/session-samples"
+import { sampleDeletedMembersSession, sampleSessionSummaries } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionList } from "./SessionList"
 import type { SessionSummary } from "./sessions-data"
@@ -87,7 +87,7 @@ export const ByProject = meta.story({
 })
 
 export const ByAgent = meta.story({
-    args: { search: { agent: sessionNamed("session-3").agent.user_id } },
+    args: { search: { agent: sessionNamed("session-3").agent?.user_id } },
     play: async ({ canvas }) => {
         await expect(await titlesIn(canvas)).toHaveLength(2)
         await expect(canvas.queryByText("Login button does nothing on Safari")).toBeNull()
@@ -95,7 +95,7 @@ export const ByAgent = meta.story({
 })
 
 export const ByStartedBy = meta.story({
-    args: { search: { started_by: sessionNamed("session-2").started_by.user_id } },
+    args: { search: { started_by: sessionNamed("session-2").started_by?.user_id } },
     play: async ({ canvas }) => {
         await expect(await titlesIn(canvas)).toHaveLength(3)
     },
@@ -116,7 +116,7 @@ export const LongContent = meta.story({
             {
                 ...sessionNamed("session-1"),
                 title: LONG_TITLE,
-                agent: { ...sessionNamed("session-1").agent, name: "Claude Code with a very long agent name" },
+                agent: { user_id: "long-agent", name: "Claude Code with a very long agent name" },
                 model: "opus-4.5-extended-thinking",
             },
             ...sampleSessionSummaries,
@@ -152,5 +152,12 @@ export const AgentMarks = meta.story({
                 canvas.getAllByRole("img", { name })[0]?.querySelector("svg path")?.getAttribute("d")?.slice(0, 4),
             ).toBe(title)
         await expect(canvas.getByRole("img", { name: "Review Bot · agent" }).querySelector("svg")).toBeNull()
+    },
+})
+
+export const DeletedMembers = meta.story({
+    args: { sessions: [...sampleSessionSummaries, sampleDeletedMembersSession], search: { status: "closed" } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("link", { name: sampleDeletedMembersSession.title })).toBeVisible()
     },
 })
