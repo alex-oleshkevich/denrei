@@ -24,7 +24,9 @@ line earns its place; the best code is the code not written.
   the request path that a job can do. Lists are virtualized, routes code-split, bundles watched.
   A change on a hot path states its cost or comes with a measurement. Every interaction (a keystroke, click or toggle)
   reaches the next frame within one 120 Hz frame (8.3 ms, p95); opening a popover, menu or drawer within one
-  60 Hz frame (16.7 ms, p95); opening a dialog or the command palette within 25 ms (p95). A `Perf` story
+  60 Hz frame (16.7 ms, p95); opening a value picker (status, people, labels, dates and the like) within
+  one 30 Hz frame (33.3 ms, p95), kept as fast as it can be; opening a dialog or the command palette within
+  25 ms (p95). A `Perf` story
   checks it, and a keystroke re-renders only its own field.
 - **Composed, not configured.** Small pieces, reused: the second copy of anything moves to a
   shared place when both copies sit in files the task already touches; otherwise file a Denrei issue.
@@ -53,7 +55,8 @@ line earns its place; the best code is the code not written.
   menu and the shortcut always offer the same action. A command that needs a value opens a
   sub-list in ⌘K (`options`, planned API, built in iteration 2, DEN-158). A button or menu item
   with its own `onSelect` and no command is a defect; the coverage test (iteration 1, DEN-157)
-  fails on it.
+  fails on it. Every "New …" command is global, and every user or workspace toggle is a command.
+  The `?` sheet shows exactly the keys that work on the current screen.
 
 ## Before writing code
 
@@ -133,7 +136,8 @@ The `codebase-memory` MCP server answers questions about code structure: definit
 
 1. `just fmt`, then `just verify` clean with zero warnings.
 2. Delete dead code your change created; file a Denrei issue for older dead code you noticed. Fix any
-   doc or skill the change made false.
+   doc or skill the change made false. A new MCP tool also updates every skill and doc that
+   works around its absence.
 3. File Denrei issues for remaining work; update the status of what was worked on.
 4. `just deploy-dev` ships the tree to https://dev.denrei.dev (Uncloud); open it and check the change live.
 5. `FEATURES.md` lists each feature as Built, Building or Planned. When you start, finish or plan a

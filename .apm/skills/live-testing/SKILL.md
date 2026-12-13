@@ -73,6 +73,16 @@ long content, open menus and dialogs. Open every screenshot and judge it by eye:
   focus to the trigger, Enter submits.
 - Power users: ⌘K, the `?` sheet, the "···" menu, the right-click menu and the hotkey offer the
   same commands for the same subject. Every hotkey shown works; none fires inside a text field.
+- The palette is fully functional. On every screen, list each action a mouse user can take on
+  that screen (issue, epic, page, list row, settings, session) and find it in ⌘K. A missing one
+  is a bug. The subject's group comes first. Every "New …" (issue, epic, page, project, label,
+  invite) works from any screen. Every user or workspace setting that is a switch or a short
+  choice can be changed from ⌘K. Go-to reaches every screen, and typing an issue key or title
+  finds the issue.
+- The `?` sheet is contextual and complete. On each screen, press every key it lists and confirm
+  it works. Then press the keys the screen binds (list J/K and row keys, subject keys, G-then
+  keys) and confirm each one is listed. A key that works but is not listed is a bug; so is a
+  listed key that does nothing.
 - Run axe on each screen; every finding above "minor" is a bug.
 
 ## Speed
@@ -80,8 +90,11 @@ long content, open menus and dialogs. Open every screenshot and judge it by eye:
 Measure 20 samples and report p50 and p95. Budgets:
 
 - keystroke or click to next frame: 8.3 ms p95; opening a popover, menu or drawer: 16.7 ms p95;
+  opening a value picker (status, people, labels, dates and the like): 33.3 ms p95;
   opening a dialog or the command palette: 25 ms p95 (`just ui-perf` on the Perf story gives the trusted number; a headless probe has a
-  floor near 15 ms, so report the floor beside the number);
+  floor near 15 ms, so report the floor beside the number). The kit dialog and menu backdrop
+  blur and open animation stay by decision. Headless Chrome has no GPU, so they add about
+  25–30 ms to each open there; report that cost beside a dialog or menu number;
 - first contentful paint under 1.8 s, largest contentful paint under 2.5 s;
 - API reads p95 under 300 ms, writes p95 under 500 ms; live sync within 1 s p95;
 - Lighthouse 90 or more in every category on every screen tested.
