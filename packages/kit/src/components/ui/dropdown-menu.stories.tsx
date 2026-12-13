@@ -58,6 +58,14 @@ export const Default = meta.story({
 /** Rendered open, for visual review. */
 export const Open = meta.story({ args: { defaultOpen: true } })
 
+export const OpenDark = meta.story({
+    args: { defaultOpen: true },
+    globals: { theme: "dark" },
+    play: async ({ userEvent }) => {
+        await userEvent.hover(await screen.findByRole("menuitem", { name: /Settings/ }))
+    },
+})
+
 export const States = meta.story({
     parameters: { pseudo: { hover: "#state-hover", focusVisible: "#state-focus", active: "#state-active" } },
     render: () => (

@@ -57,6 +57,7 @@ export const WithAction = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Show toast" }))
         await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
         await expect(onUndo).toHaveBeenCalledOnce()
+        await waitFor(() => expect(screen.queryByText("3 issues deleted")).toBeNull())
     },
 })
 

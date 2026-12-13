@@ -1,5 +1,5 @@
 import { CircleDashed, SignalHigh, UserRound } from "lucide-react"
-import { expect, fn, waitFor } from "storybook/test"
+import { expect, fn, screen, waitFor } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { Button } from "../../ui/button"
 import { Command, CommandList } from "../../ui/command"
@@ -91,6 +91,34 @@ export const WidePopover = meta.story({
         </PickerPopover>
     ),
     parameters: { docs: { story: { inline: false, iframeHeight: "280px" } } },
+})
+
+const manyIssues: PickerOption[] = Array.from({ length: 30 }, (_, index) => ({
+    value: `issue-${index}`,
+    label: `DEN-${index + 1} A long issue title that fills the whole row`,
+}))
+
+export const StaysInsideViewportOnSmallScreen = meta.story({
+    args: { options: manyIssues, isSelected: () => false },
+    render: (args) => (
+        <div className="fixed inset-x-0 top-1/2 flex justify-center">
+            <PickerPopover open trigger={<Button variant="outline">Mark as duplicate</Button>} onOpenChange={fn()}>
+                <PickerList {...args} />
+            </PickerPopover>
+        </div>
+    ),
+    parameters: { layout: "fullscreen" },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async () => {
+        const popup = await screen.findByRole("dialog")
+        await waitFor(() => {
+            const { top, bottom, left, right } = popup.getBoundingClientRect()
+            expect(top).toBeGreaterThanOrEqual(0)
+            expect(left).toBeGreaterThanOrEqual(0)
+            expect(bottom).toBeLessThanOrEqual(window.innerHeight)
+            expect(right).toBeLessThanOrEqual(window.innerWidth)
+        })
+    },
 })
 
 export const ArrowKeysMoveActiveOption = meta.story({

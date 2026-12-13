@@ -1,5 +1,5 @@
 import { Button } from "@denrei/kit/components/ui/button"
-import { closeWithEscape, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
+import { closeWithEscape, PICKER_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
@@ -123,6 +123,6 @@ export const PerfOpen = meta.story({
             prepare: () => closeWithEscape("[data-slot=popover-content]"),
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(PICKER_BUDGET_MS)
     },
 })

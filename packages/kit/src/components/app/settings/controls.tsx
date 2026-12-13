@@ -8,7 +8,7 @@ const hover = "transition-colors duration-150 hover:duration-0"
 
 /** The text-input look for fields that render their own element (a textarea). */
 export const inputClass =
-    "h-control w-full min-w-0 rounded-lg border border-line-secondary bg-panel px-2.5 text-fg-primary text-ui outline-none transition-colors duration-150 placeholder:text-fg-quaternary hover:border-fg-quaternary hover:duration-0 focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-band aria-invalid:border-error"
+    "h-control w-full min-w-0 rounded-lg border border-line-secondary bg-panel px-2.5 text-fg-primary text-ui outline-none transition-colors duration-150 placeholder:text-fg-tertiary hover:border-fg-quaternary hover:duration-0 focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-band aria-invalid:border-error"
 
 export type CommitInputProps = {
     value: string

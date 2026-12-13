@@ -1,7 +1,7 @@
 import { type ComponentProps, useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { closeWithEscape, INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
+import { closeWithEscape, INTERACTION_BUDGET_MS, PICKER_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { EmojiPicker } from "./emoji-picker"
 
 const onChange = fn()
@@ -165,7 +165,7 @@ export const PerfOpen = meta.story({
             prepare: () => closeWithEscape("[data-slot=popover-content]"),
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(PICKER_BUDGET_MS)
     },
 })
 

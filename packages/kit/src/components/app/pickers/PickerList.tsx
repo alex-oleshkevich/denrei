@@ -13,6 +13,7 @@ import {
     useRef,
     useState,
 } from "react"
+import { useAfterPaint } from "../../../lib/use-after-paint"
 import { cn } from "../../../lib/utils"
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "../../ui/command"
 import { Kbd } from "../../ui/kbd"
@@ -143,7 +144,7 @@ function groupOptions(options: readonly PickerOption[]) {
 }
 
 export const pickerItem =
-    "h-item gap-2.5 rounded-md px-2.5 py-0 text-fg-secondary text-ui data-selected:bg-band data-selected:text-fg-primary [&_svg:not([class*='size-'])]:size-3.5"
+    "relative flex cursor-default select-none items-center outline-hidden h-item gap-2.5 rounded-md px-2.5 py-0 text-fg-secondary text-ui data-selected:bg-band data-selected:text-fg-primary [&_svg:not([class*='size-'])]:size-3.5"
 
 export type PickerListProps = {
     options: readonly PickerOption[]
@@ -159,6 +160,7 @@ export type PickerListProps = {
 }
 
 const CREATE_VALUE = "__create__"
+const FIRST_PAINT_OPTIONS = 8
 
 export const PickerList = memo(function PickerList({
     options,
@@ -210,7 +212,13 @@ export const PickerList = memo(function PickerList({
                 new PointerEvent("pointermove", { bubbles: true }),
             )
     }
-    const shown = search ? options.filter((option) => !option.hideOnSearch) : options
+    const allShown = search ? options.filter((option) => !option.hideOnSearch) : options
+    const afterPaint = useAfterPaint()
+    const firstPaintCount = Math.max(
+        FIRST_PAINT_OPTIONS,
+        allShown.map((option) => isSelected(option.value)).lastIndexOf(true) + 1,
+    )
+    const shown = afterPaint ? allShown : allShown.slice(0, firstPaintCount)
     const focusRoot = useCallback((element: HTMLDivElement | null) => element?.focus({ preventScroll: true }), [])
     return (
         <Command
@@ -232,7 +240,7 @@ export const PickerList = memo(function PickerList({
                     maxLength={maxLength}
                 />
             )}
-            <CommandList className="max-h-[296px] p-1">
+            <CommandList className="max-h-[min(296px,calc(var(--available-height)-3rem))] p-1">
                 {groupOptions(shown).map(([group, items]) => (
                     <CommandGroup
                         key={group}
@@ -264,7 +272,7 @@ type PickerItemProps = { option: PickerOption; selected: boolean; onSelect: (val
 
 const PickerItem = memo(function PickerItem({ option, selected, onSelect }: PickerItemProps) {
     return (
-        <CommandItem
+        <CommandPrimitive.Item
             value={option.value}
             keywords={option.keywords ? [option.label, ...option.keywords] : [option.label]}
             onSelect={onSelect}
@@ -285,7 +293,7 @@ const PickerItem = memo(function PickerItem({ option, selected, onSelect }: Pick
                 </span>
             )}
             <PickerTrail selected={selected} shortcut={option.shortcut} meta={option.meta} />
-        </CommandItem>
+        </CommandPrimitive.Item>
     )
 })
 

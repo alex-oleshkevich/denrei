@@ -31,7 +31,7 @@ export const SearchField = memo(function SearchField({
                 onKeyDown={(e) => {
                     if (e.key === "Escape" && value) onValueChange("")
                 }}
-                className="h-full min-w-0 flex-1 bg-transparent text-fg-primary outline-none placeholder:text-fg-quaternary"
+                className="h-full min-w-0 flex-1 bg-transparent text-fg-primary outline-none placeholder:text-fg-tertiary"
             />
         </label>
     )

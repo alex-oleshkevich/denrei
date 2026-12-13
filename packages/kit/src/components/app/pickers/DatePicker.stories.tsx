@@ -2,7 +2,7 @@ import { addDays, format, startOfDay } from "date-fns"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import preview from "../../../../.storybook/preview"
-import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../../test/perf"
+import { PICKER_BUDGET_MS, p95ToFrameReady, press } from "../../../test/perf"
 import { Button } from "../../ui/button"
 import { DatePicker, type DatePickerProps } from "./DatePicker"
 
@@ -122,6 +122,6 @@ export const PerfOpen = meta.story({
             },
             run: () => press(trigger),
         })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+        await expect(p95).toBeLessThanOrEqual(PICKER_BUDGET_MS)
     },
 })

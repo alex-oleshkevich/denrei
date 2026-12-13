@@ -30,7 +30,7 @@ export function TextField({ label, hint, error, prefix, ...props }: TextFieldPro
                         id={id}
                         aria-invalid={error ? true : undefined}
                         aria-describedby={note ? noteId : undefined}
-                        className="h-full w-0 min-w-0 flex-1 bg-transparent pr-2.5 text-fg-primary outline-none placeholder:text-fg-quaternary"
+                        className="h-full w-0 min-w-0 flex-1 bg-transparent pr-2.5 text-fg-primary outline-none placeholder:text-fg-tertiary"
                         {...props}
                     />
                 </div>

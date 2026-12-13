@@ -235,6 +235,14 @@
     --band: color-mix(in oklch, var(--fg-primary) 8%, transparent);
 }
 
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="context-menu-content"],
+[data-slot="context-menu-sub-content"],
+[data-slot="command"] {
+    --hover: color-mix(in oklch, var(--fg-primary) 14%, transparent);
+}
+
 /* Tiny scrollbars (Linear-like): thin translucent thumb, no track, brighter on hover. Firefox uses the standard
    properties; Chromium/WebKit honour scrollbar-width/color too, the ::-webkit rules cover older engines. */
 :root {
