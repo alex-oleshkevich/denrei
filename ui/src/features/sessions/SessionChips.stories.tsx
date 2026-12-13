@@ -47,7 +47,7 @@ export const Default = meta.story({
 export const DefaultChosen = meta.story({
     args: { value: null },
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Model: Default model" })).toBeEnabled()
+        await expect(canvas.getByRole("button", { name: "Model: Model" })).toBeEnabled()
     },
 })
 
@@ -55,6 +55,16 @@ export const Disabled = meta.story({
     args: { disabled: true },
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("button", { name: "Model: opus-4.5" })).toBeDisabled()
+    },
+})
+
+export const DisabledWithReason = meta.story({
+    args: { disabled: true, disabledReason: "Laptop is offline." },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.hover(canvas.getByRole("button", { name: /Model/ }))
+        await expect(
+            await screen.findByText("Laptop is offline.", { selector: '[data-slot="tooltip-content"]' }),
+        ).toBeVisible()
     },
 })
 

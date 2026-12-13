@@ -6,8 +6,9 @@ use serde_json::{Value, json};
 
 use crate::actions::agent_sessions::{
     AgentChoiceView, NewSession, SessionDetail, SessionSummary, agent_choices, find_session, send_prompt,
-    session_detail, session_summaries, set_options, start_session,
+    session_detail, session_entry_view, session_summaries, set_options, start_session,
 };
+use crate::actions::projects::find_project_by_key;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
 
@@ -25,7 +26,7 @@ pub struct SessionStarted {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewSessionInput {
-    #[validate(required, max_length(100000))]
+    #[validate(required)]
     text: String,
     file_ids: Vec<Uuid>,
     #[validate(min_length(1), max_length(100))]
@@ -40,7 +41,7 @@ pub struct NewSessionInput {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct SendInput {
-    #[validate(required, max_length(100000))]
+    #[validate(required)]
     text: String,
     file_ids: Vec<Uuid>,
 }
@@ -54,15 +55,30 @@ pub struct SessionOptionsInput {
     effort: Option<String>,
 }
 
+#[laravel::query]
+pub struct SessionFilters {
+    project: Option<String>,
+}
+
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
+    Query(filters): Query<SessionFilters>,
 ) -> laravel::Result<Json<Vec<SessionSummary>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+    let project_id = match filters.project {
+        Some(key) => Some(
+            find_project_by_key(workspace.id, &key)
+                .await?
+                .ok_or_else(|| laravel::abort(404))?
+                .id,
+        ),
+        None => None,
+    };
 
-    Ok(Json(session_summaries(workspace.id).await?))
+    Ok(Json(session_summaries(workspace.id, project_id).await?))
 }
 
 pub async fn store(
@@ -118,9 +134,12 @@ pub async fn message(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    send_prompt(workspace.id, session_id, user.id, &input.text, &input.file_ids).await?;
+    let entry_id = send_prompt(workspace.id, session_id, user.id, &input.text, &input.file_ids).await?;
+    let entry = session_entry_view(workspace.id, entry_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
 
-    Ok((StatusCode::ACCEPTED, Json(json!({}))))
+    Ok((StatusCode::ACCEPTED, Json(entry)))
 }
 
 pub async fn update(

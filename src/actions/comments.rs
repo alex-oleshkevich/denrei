@@ -131,7 +131,7 @@ pub async fn create_comment(
     let body = input.body.trim();
     if body.is_empty() || body.chars().count() > MAX_BODY_CHARS {
         return Err(InvalidInput::new()
-            .with("body", "The comment must be 1 to 100000 characters.")
+            .with("body", "The comment must be 1 to 100,000 characters.")
             .into());
     }
     let mut file_ids = input.file_ids.unwrap_or_default();

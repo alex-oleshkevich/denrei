@@ -16,6 +16,7 @@ export {
     type CommandScope,
     commands,
     type IssuePickerKind,
+    type SessionPickerKind,
 } from "./registry"
 export {
     boundCommands,

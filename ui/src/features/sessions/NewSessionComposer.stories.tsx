@@ -1,6 +1,7 @@
 import { Toaster } from "@denrei/kit/components/ui/toast"
 import type { StoryContext } from "@storybook/react-vite"
 import { expect, fn, screen, waitFor } from "storybook/test"
+import { ApiError } from "@/lib/api"
 import { fileOf, MIB, PIXEL_PNG, pasteFiles, pixelPng } from "@/test/attachment-files"
 import { sampleProjects } from "@/test/sample-data"
 import { mockUploads } from "@/test/session-handlers"
@@ -10,6 +11,7 @@ import { NewSessionComposer } from "./NewSessionComposer"
 
 const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
 const MAX_ATTACHMENTS = 10
+const TOO_LONG = "The text must not be longer than 100,000 characters."
 
 const [claude, , builder] = sampleAgentChoices
 const posted = fn()
@@ -42,7 +44,7 @@ const field = (canvas: Pick<typeof screen, "getByRole">) => canvas.getByRole("te
 
 export const Default = meta.story({
     play: async ({ canvas, args, userEvent }) => {
-        for (const name of ["Agent: Claude Code", "Model: Default model", "Effort: Default effort"])
+        for (const name of ["Agent: Claude Code", "Model: Model", "Effort: Effort"])
             await expect(canvas.getByRole("button", { name })).toBeEnabled()
         await expect(canvas.queryByRole("button", { name: /^Runner/ })).toBeNull()
         await expect(canvas.queryByText(/temporary folder|new line/)).toBeNull()
@@ -73,8 +75,8 @@ export const TabOrder = meta.story({
             "Describe a task",
             "Dictate",
             "Agent: Claude Code",
-            "Model: Default model",
-            "Effort: Default effort",
+            "Model: Model",
+            "Effort: Effort",
             "Attach files",
         ])
     },
@@ -92,8 +94,8 @@ export const RunnerOffline = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Agent: Claude Code" }))
         await userEvent.click(await screen.findByRole("option", { name: "Codex" }))
-        await expect(canvas.getByRole("button", { name: "Model: Default model" })).toBeDisabled()
-        await expect(canvas.getByRole("button", { name: "Effort: Default effort" })).toBeDisabled()
+        await expect(canvas.getByRole("button", { name: "Model: Model" })).toBeDisabled()
+        await expect(canvas.getByRole("button", { name: "Effort: Effort" })).toBeDisabled()
         await expect(field(canvas)).toHaveAttribute("placeholder", "Describe a task for Codex…")
     },
 })
@@ -156,14 +158,14 @@ export const SendWithAttachments = meta.story({
 const attachProblems = async ({ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">) => {
     await userEvent.click(field(canvas))
     await pasteFiles(userEvent, [
-        fileOf("huge.png", "image/png", 6 * MIB),
+        fileOf("huge.png", "image/png", 21 * MIB),
         fileOf("server.log", "text/plain", 2 * MIB),
         fileOf("spec.pdf", "application/pdf", 10),
         fileOf("broken.png", "image/png", 10),
     ])
-    await expect(await canvas.findByText("Images up to 5 MiB.")).toBeVisible()
-    await expect(canvas.getByText("Text files up to 1 MiB.")).toBeVisible()
-    await expect(canvas.getByText("Only PNG, JPEG, GIF, WebP and text files.")).toBeVisible()
+    await expect(await canvas.findByText("Too large. Images up to 20 MiB.")).toBeVisible()
+    await expect(canvas.getByText("Too large. Text files up to 1 MiB.")).toBeVisible()
+    await expect(canvas.getByText("Not supported. Only PNG, JPEG, GIF, WebP and text files.")).toBeVisible()
     await expect(await canvas.findByText("Could not upload this file. Remove it and try again.")).toBeVisible()
 }
 
@@ -197,7 +199,7 @@ export const TooManyAttachments = meta.story({
         )
         await waitFor(() => expect(canvas.queryAllByText(/Uploading/)).toHaveLength(0))
         await pasteFiles(userEvent, [fileOf("eleventh.md", "text/markdown", 10)])
-        await expect(await canvas.findByText("Up to 10 files per message.")).toBeVisible()
+        await expect(await canvas.findByText("Too many files. Up to 10 per message.")).toBeVisible()
     },
 })
 
@@ -208,7 +210,7 @@ export const TwelveFilesAtOnce = meta.story({
             userEvent,
             Array.from({ length: MAX_ATTACHMENTS + 2 }, (_, index) => fileOf(`note-${index}.md`, "text/markdown", 10)),
         )
-        await waitFor(() => expect(canvas.queryAllByText("Up to 10 files per message.")).toHaveLength(2))
+        await waitFor(() => expect(canvas.queryAllByText("Too many files. Up to 10 per message.")).toHaveLength(2))
         await expect(canvas.getAllByRole("button", { name: /^Remove / })).toHaveLength(MAX_ATTACHMENTS + 2)
     },
 })
@@ -223,10 +225,10 @@ export const Sending = meta.story({
 })
 
 export const SendFailed = meta.story({
-    args: { onStart: fn(() => Promise.reject(new Error("failed"))) },
+    args: { onStart: fn(() => Promise.reject(new ApiError(422, "Invalid", { text: TOO_LONG }))) },
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(field(canvas), "Fix the Safari login{Enter}")
-        await expect(await screen.findByText("Could not start the session. Try again.")).toBeVisible()
+        await expect(await screen.findByText(TOO_LONG)).toBeVisible()
         await expect(field(canvas)).toHaveValue("Fix the Safari login")
         await waitFor(() => expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled())
     },
@@ -234,4 +236,15 @@ export const SendFailed = meta.story({
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
-export const Mobile = meta.story({ globals: MOBILE })
+export const Mobile = meta.story({
+    globals: MOBILE,
+    args: {
+        agents: sampleAgentChoices.map((agent, index) => (index === 0 ? { ...agent, name: "LIVE-claude" } : agent)),
+    },
+    play: async ({ canvas }) => {
+        for (const name of ["Agent: LIVE-claude", "Model: Model", "Effort: Effort"]) {
+            const label = canvas.getByRole("button", { name }).querySelector(".truncate") as HTMLElement
+            await expect(label.scrollWidth).toBe(label.clientWidth)
+        }
+    },
+})

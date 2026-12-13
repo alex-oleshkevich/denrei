@@ -7,6 +7,7 @@ import { PageReferenceChip } from "@/features/pages"
 import type { ProjectData } from "@/features/projects"
 import { issueKey } from "./issue-format"
 import { StatusIcon } from "./issue-icons"
+import { useWorkspacePeople } from "./issue-people"
 import type { IssueData, StatusData } from "./issues-data"
 import { useLinkSearchSource } from "./links-data"
 
@@ -76,13 +77,14 @@ export function useReferenceSources(
     assignable: readonly PersonOption[],
 ) {
     const linkSource = useLinkSearchSource(workspace)
+    const { agents } = useWorkspacePeople(workspace)
     return useMemo<readonly ReferenceSource[]>(
         () => [
-            mentionSource(assignable),
+            mentionSource([...assignable, ...agents]),
             ...(project ? [issueSource(project, issue_id, issues, statuses)] : []),
             linkSource,
         ],
-        [project, issue_id, issues, statuses, assignable, linkSource],
+        [project, issue_id, issues, statuses, assignable, agents, linkSource],
     )
 }
 

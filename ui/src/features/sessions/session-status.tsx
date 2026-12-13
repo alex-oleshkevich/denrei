@@ -1,5 +1,4 @@
 import { cn } from "@denrei/kit/lib/utils"
-import { Unplug } from "lucide-react"
 import { memo } from "react"
 import type { SessionStatus } from "./sessions-data"
 
@@ -10,6 +9,9 @@ export const STATUS_LABEL: Record<SessionStatus, string> = {
     error: "Error",
     closed: "Closed",
 }
+
+export const statusLabelOf = (status: SessionStatus, isRunnerOffline = false) =>
+    status === "idle" && isRunnerOffline ? "Offline" : STATUS_LABEL[status]
 
 const STATUS_TONE: Record<SessionStatus, string> = {
     idle: "text-fg-secondary",
@@ -29,16 +31,20 @@ const MARK_PROPS = {
     strokeLinecap: "round",
 } as const
 
-export type SessionStatusIconProps = { status: SessionStatus; className?: string }
+export type SessionStatusIconProps = { status: SessionStatus; isRunnerOffline?: boolean; className?: string }
 
-export const SessionStatusIcon = memo(function SessionStatusIcon({ status, className }: SessionStatusIconProps) {
+export const SessionStatusIcon = memo(function SessionStatusIcon({
+    status,
+    isRunnerOffline,
+    className,
+}: SessionStatusIconProps) {
     const isFilled = status === "asking" || status === "error" || status === "closed"
 
     return (
         <svg
             viewBox="0 0 14 14"
             role="img"
-            aria-label={STATUS_LABEL[status]}
+            aria-label={statusLabelOf(status, isRunnerOffline)}
             className={cn("size-3.5 shrink-0", STATUS_TONE[status], className)}
         >
             <circle
@@ -78,22 +84,16 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({ status, class
     )
 })
 
-export const RunnerOfflineMarker = memo(function RunnerOfflineMarker() {
-    return (
-        <span className="flex min-w-0 items-center gap-1">
-            <Unplug aria-hidden className="size-3.5 shrink-0 text-hue-orange-solid" />
-            <span className="truncate">Offline</span>
-        </span>
-    )
-})
+export type SessionStatusLabelProps = { status: SessionStatus; isRunnerOffline?: boolean }
 
-export type SessionStatusLabelProps = { status: SessionStatus }
-
-export const SessionStatusLabel = memo(function SessionStatusLabel({ status }: SessionStatusLabelProps) {
+export const SessionStatusLabel = memo(function SessionStatusLabel({
+    status,
+    isRunnerOffline,
+}: SessionStatusLabelProps) {
     return (
         <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary text-ui">
-            <SessionStatusIcon status={status} />
-            <span className="truncate">{STATUS_LABEL[status]}</span>
+            <SessionStatusIcon status={status} isRunnerOffline={isRunnerOffline} />
+            <span className="truncate">{statusLabelOf(status, isRunnerOffline)}</span>
         </span>
     )
 })

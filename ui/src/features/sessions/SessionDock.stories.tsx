@@ -181,14 +181,14 @@ export const Uploading = meta.story({
 const attachProblems = async ({ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">) => {
     await userEvent.click(messageField(canvas))
     await pasteFiles(userEvent, [
-        fileOf("huge.png", "image/png", 6 * MIB),
+        fileOf("huge.png", "image/png", 21 * MIB),
         fileOf("server.log", "text/plain", 2 * MIB),
         fileOf("spec.pdf", "application/pdf", 10),
         fileOf("broken.png", "image/png", 10),
     ])
-    await expect(await canvas.findByText("Images up to 5 MiB.")).toBeVisible()
-    await expect(canvas.getByText("Text files up to 1 MiB.")).toBeVisible()
-    await expect(canvas.getByText("Only PNG, JPEG, GIF, WebP and text files.")).toBeVisible()
+    await expect(await canvas.findByText("Too large. Images up to 20 MiB.")).toBeVisible()
+    await expect(canvas.getByText("Too large. Text files up to 1 MiB.")).toBeVisible()
+    await expect(canvas.getByText("Not supported. Only PNG, JPEG, GIF, WebP and text files.")).toBeVisible()
     await expect(await canvas.findByText("Could not upload this file. Remove it and try again.")).toBeVisible()
 }
 
@@ -213,7 +213,7 @@ export const TooManyAttachments = meta.story({
         )
         await waitFor(() => expect(canvas.queryAllByText(/Uploading/)).toHaveLength(0))
         await pasteFiles(userEvent, [fileOf("eleventh.md", "text/markdown", 10)])
-        await expect(await canvas.findByText("Up to 10 files per message.")).toBeVisible()
+        await expect(await canvas.findByText("Too many files. Up to 10 per message.")).toBeVisible()
     },
 })
 

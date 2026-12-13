@@ -67,6 +67,27 @@ export const Prompt = meta.story({
     },
 })
 
+const longPromptEntry = (): SessionEntry => {
+    const entry = entryOf("s1-e1")
+    if (entry.kind !== "prompt") throw new Error("Sample entry is not a prompt")
+    return { ...entry, text: Array.from({ length: 60 }, (_, line) => `Step ${line + 1} of the plan.`).join("\n") }
+}
+
+export const PromptLong = meta.story({
+    args: { entry: longPromptEntry() },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("button", { name: "Show more" })).toBeVisible()
+    },
+})
+
+export const PromptLongExpanded = meta.story({
+    args: { entry: longPromptEntry() },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Show more" }))
+        await expect(canvas.getByRole("button", { name: "Show less" })).toBeVisible()
+    },
+})
+
 export const PromptWithAttachments = meta.story({
     args: { entry: entryOf("s1-e19") },
     play: async ({ canvas, canvasElement }) => {

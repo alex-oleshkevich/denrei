@@ -2,6 +2,7 @@ import { OptionRow, OptionsPopover } from "@denrei/kit/components/app/options-po
 import { OptionSelect, type SelectOption } from "@denrei/kit/components/app/settings/select"
 import { ListFilter } from "lucide-react"
 import { memo, useMemo } from "react"
+import type { ProjectData } from "@/features/projects"
 import type { MemberRef, SessionSummary } from "./sessions-data"
 import { NO_PROJECT, SESSION_TAB_ITEMS, type SessionsSearch, tabOf, withTab } from "./sessions-search"
 
@@ -20,19 +21,27 @@ const memberOptions = (members: readonly MemberRef[]): SelectOption<string>[] =>
 
 export type SessionFiltersProps = {
     sessions: readonly SessionSummary[]
+    projects: readonly ProjectData[]
     search: SessionsSearch
+    isProjectScoped?: boolean
     onSearchChange: (next: SessionsSearch) => void
 }
 
-export const SessionFilters = memo(function SessionFilters({ sessions, search, onSearchChange }: SessionFiltersProps) {
-    const projectOptions = useMemo(() => {
-        const keys = [...new Set(sessions.flatMap(({ project }) => (project ? [project.key] : [])))]
-        return [
+export const SessionFilters = memo(function SessionFilters({
+    sessions,
+    projects,
+    search,
+    isProjectScoped,
+    onSearchChange,
+}: SessionFiltersProps) {
+    const projectOptions = useMemo(
+        () => [
             ALL_OPTION,
-            ...(sessions.some(({ project }) => project === null) ? [{ value: NO_PROJECT, label: "No project" }] : []),
-            ...keys.map((key) => ({ value: key, label: key })),
-        ]
-    }, [sessions])
+            { value: NO_PROJECT, label: "No project" },
+            ...projects.map(({ key, name }) => ({ value: key, label: name })),
+        ],
+        [projects],
+    )
     const agentOptions = useMemo(
         () => memberOptions(sessions.flatMap(({ agent }) => (agent ? [agent] : []))),
         [sessions],
@@ -52,14 +61,16 @@ export const SessionFilters = memo(function SessionFilters({ sessions, search, o
                     onChange={(tab) => onSearchChange(withTab(search, tab))}
                 />
             </OptionRow>
-            <OptionRow label="Project">
-                <OptionSelect
-                    label="Project"
-                    value={search.project ?? ALL}
-                    options={projectOptions}
-                    onChange={(project) => onSearchChange({ ...search, project: unsetIfAll(project) })}
-                />
-            </OptionRow>
+            {!isProjectScoped && (
+                <OptionRow label="Project">
+                    <OptionSelect
+                        label="Project"
+                        value={search.project ?? ALL}
+                        options={projectOptions}
+                        onChange={(project) => onSearchChange({ ...search, project: unsetIfAll(project) })}
+                    />
+                </OptionRow>
+            )}
             <OptionRow label="Agent">
                 <OptionSelect
                     label="Agent"

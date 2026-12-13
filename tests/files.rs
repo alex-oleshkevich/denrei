@@ -122,6 +122,19 @@ async fn an_image_may_be_larger_than_other_files(app: Application) {
     assert_eq!(file["size"], SIX_MB);
 }
 
+// GIVEN a pdf
+// WHEN the member uploads and confirms it
+// THEN the stored file has the application/pdf type
+#[laravel::test]
+async fn a_pdf_is_stored_with_its_own_type(app: Application) {
+    let _disk = fake_default_disk();
+    let (_, member) = a_workspace_with_member().await;
+
+    let file = an_uploaded_file(&app, &member, "spec.pdf", "application/pdf", 1000).await;
+
+    assert_eq!(file["mime"], "application/pdf");
+}
+
 // GIVEN a 17 MB video, over the framework's 16 MB default upload limit
 // WHEN the bytes are PUT to the signed URL
 // THEN the disk accepts them

@@ -2,10 +2,14 @@ import { createFileRoute } from "@tanstack/react-router"
 import { NewSessionPage } from "@/features/sessions"
 
 export const Route = createFileRoute("/$workspace/sessions/new")({
+    validateSearch: (search: Record<string, unknown>): { project?: string } => ({
+        project: typeof search.project === "string" ? search.project : undefined,
+    }),
     component: NewSessionRoute,
 })
 
 function NewSessionRoute() {
     const { workspace } = Route.useParams()
-    return <NewSessionPage workspace={workspace} />
+    const { project } = Route.useSearch()
+    return <NewSessionPage workspace={workspace} projectKey={project} />
 }

@@ -32,20 +32,26 @@ export function attachmentKind({ name, type }: { name: string; type: string }): 
 
 export function attachmentProblem(file: File, count: number): string | null {
     const kind = attachmentKind(file)
-    if (count >= MAX_ATTACHMENTS_PER_MESSAGE) return "Up to 10 files per message."
-    if (kind === null) return "Only PNG, JPEG, GIF, WebP and text files."
-    if (kind === "image" && file.size > MAX_IMAGE_BYTES) return "Images up to 5 MiB."
-    if (kind === "text" && file.size > MAX_TEXT_FILE_BYTES) return "Text files up to 1 MiB."
+    if (count >= MAX_ATTACHMENTS_PER_MESSAGE) return "Too many files. Up to 10 per message."
+    if (kind === null) return "Not supported. Only PNG, JPEG, GIF, WebP and text files."
+    if (kind === "image" && file.size > MAX_IMAGE_BYTES) return "Too large. Images up to 20 MiB."
+    if (kind === "text" && file.size > MAX_TEXT_FILE_BYTES) return "Too large. Text files up to 1 MiB."
     return null
 }
 
 export function useAttachments(workspace: string) {
     const { upload } = useFileTransfer(workspace)
     const [attachments, setAttachments] = useState<PromptAttachment[]>([])
+    const latest = useRef<PromptAttachment[]>([])
     const lastKey = useRef(0)
 
+    const commit = (change: (current: PromptAttachment[]) => PromptAttachment[]) => {
+        latest.current = change(latest.current)
+        setAttachments(latest.current)
+    }
+
     const update = (key: string, changes: Partial<PromptAttachment>) =>
-        setAttachments((current) =>
+        commit((current) =>
             current.map((attachment) => (attachment.key === key ? { ...attachment, ...changes } : attachment)),
         )
 
@@ -60,7 +66,7 @@ export function useAttachments(workspace: string) {
     }
 
     const add = (files: File[]) => {
-        let count = attachments.filter((attachment) => attachment.problem === null).length
+        let count = latest.current.filter((attachment) => attachment.problem === null).length
         const added = files.map((file): PromptAttachment => {
             const problem = attachmentProblem(file, count)
             if (problem === null) count += 1
@@ -73,15 +79,15 @@ export function useAttachments(workspace: string) {
                 problem,
             }
         })
-        setAttachments((current) => [...current, ...added])
+        commit((current) => [...current, ...added])
         for (const attachment of added) if (attachment.status === "uploading") void send(attachment)
     }
 
     return {
         attachments,
         add,
-        remove: (key: string) => setAttachments((current) => current.filter((attachment) => attachment.key !== key)),
-        clear: () => setAttachments([]),
+        remove: (key: string) => commit((current) => current.filter((attachment) => attachment.key !== key)),
+        clear: () => commit(() => []),
         fileIds: attachments.flatMap((attachment) =>
             attachment.status === "ready" && attachment.file_id ? [attachment.file_id] : [],
         ),

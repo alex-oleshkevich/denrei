@@ -10,7 +10,7 @@ import {
 } from "@denrei/kit/components/ui/attachment"
 import { FileName } from "@denrei/kit/components/ui/file-name"
 import { formatBytes } from "@denrei/kit/lib/format"
-import { FileText, Loader2, X } from "lucide-react"
+import { FileText, ImageIcon, Loader2, X } from "lucide-react"
 import { memo, useEffect, useState } from "react"
 import type { PromptAttachment } from "./use-attachments"
 
@@ -37,14 +37,16 @@ export type PromptAttachmentsProps = {
 
 export const PromptAttachments = memo(function PromptAttachments({ attachments, onRemove }: PromptAttachmentsProps) {
     return (
-        <AttachmentGroup className="w-full">
+        <AttachmentGroup className="w-full flex-wrap overflow-visible">
             {attachments.map(({ key, file, kind, status, problem }) => (
-                <Attachment key={key} state={STATE_OF[status]} className="max-w-60">
+                <Attachment key={key} state={STATE_OF[status]} className="max-w-60 flex-nowrap">
                     <AttachmentMedia variant={kind === "image" && problem === null ? "image" : "icon"}>
                         {kind === "image" && problem === null ? (
                             <Thumbnail file={file} />
                         ) : status === "uploading" ? (
                             <Loader2 className="animate-spin" />
+                        ) : kind === "image" ? (
+                            <ImageIcon />
                         ) : (
                             <FileText />
                         )}

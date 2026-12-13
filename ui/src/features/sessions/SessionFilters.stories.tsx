@@ -1,15 +1,17 @@
 import { useState } from "react"
 import { expect, fn, screen } from "storybook/test"
+import { sampleProjects } from "@/test/sample-data"
 import { sampleSessionSummaries } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionFilters, type SessionFiltersProps } from "./SessionFilters"
 import type { SessionsSearch } from "./sessions-search"
 
-function Stateful({ search: initial, onSearchChange, sessions }: SessionFiltersProps) {
+function Stateful({ search: initial, onSearchChange, sessions, projects }: SessionFiltersProps) {
     const [search, setSearch] = useState<SessionsSearch>(initial)
     return (
         <SessionFilters
             sessions={sessions}
+            projects={projects}
             search={search}
             onSearchChange={(next) => {
                 setSearch(next)
@@ -23,7 +25,7 @@ const meta = preview.meta({
     title: "Blocks/Sessions/SessionFilters",
     component: SessionFilters,
     render: (args) => <Stateful {...args} />,
-    args: { sessions: sampleSessionSummaries, search: {}, onSearchChange: fn() },
+    args: { sessions: sampleSessionSummaries, projects: sampleProjects, search: {}, onSearchChange: fn() },
 })
 
 export const Closed = meta.story({
@@ -47,7 +49,7 @@ export const Applied = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
         await expect(await screen.findByRole("button", { name: /^Status:/ })).toHaveTextContent("Asking")
-        await expect(screen.getByRole("button", { name: /^Project:/ })).toHaveTextContent("MOB")
+        await expect(screen.getByRole("button", { name: /^Project:/ })).toHaveTextContent("Mobile app")
     },
 })
 

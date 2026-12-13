@@ -17,6 +17,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     issue: 0,
     page: 0,
     session: 0,
+    sessionOptions: 0,
     issueList: 1,
     sessions: 1,
     pages: 1,

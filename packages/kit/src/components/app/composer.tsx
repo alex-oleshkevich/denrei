@@ -11,9 +11,9 @@ import {
     useState,
 } from "react"
 import { useDictation } from "../../lib/use-dictation"
+import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "../ui/input-group"
-import { Kbd } from "../ui/kbd"
 import { toast } from "../ui/toast"
 
 export type ComposerCommand = { name: string; description: string }
@@ -25,6 +25,7 @@ export type ComposerProps = {
     disabled?: boolean
     canSubmit?: boolean
     hint?: ReactNode
+    autoFocus?: boolean
     chips?: ReactNode
     attachments?: ReactNode
     onAddFiles?: (files: File[]) => void
@@ -44,6 +45,7 @@ export const Composer = memo(function Composer({
     disabled,
     canSubmit = true,
     hint,
+    autoFocus,
     chips,
     attachments,
     onAddFiles,
@@ -55,6 +57,7 @@ export const Composer = memo(function Composer({
     const [dismissedText, setDismissedText] = useState<string | null>(null)
     const [highlighted, setHighlighted] = useState<string | null>(null)
     const fileInput = useRef<HTMLInputElement>(null)
+    const textarea = useRef<HTMLTextAreaElement>(null)
     const menuId = useId()
     const dictation = useDictation((spoken) => setText((current) => (current ? `${current} ${spoken}` : spoken)))
 
@@ -65,6 +68,10 @@ export const Composer = memo(function Composer({
         [commands, query],
     )
     const active = matches.find((command) => command.name === highlighted) ?? matches[0]
+
+    useEffect(() => {
+        if (autoFocus && !disabled) textarea.current?.focus()
+    }, [autoFocus, disabled])
 
     useEffect(() => {
         if (dictation.error) toast.add({ title: "Microphone access is blocked.", type: "error" })
@@ -160,25 +167,37 @@ export const Composer = memo(function Composer({
                         {attachments}
                     </InputGroupAddon>
                 )}
-                <InputGroupTextarea
-                    value={text}
-                    rows={1}
-                    disabled={disabled}
-                    onChange={(event) => setText(event.target.value)}
-                    onKeyDown={onKeyDown}
-                    onPaste={onPaste}
-                    placeholder={placeholder}
-                    aria-label={ariaLabel}
-                    aria-controls={isMenuOpen && active ? menuId : undefined}
-                    aria-activedescendant={isMenuOpen && active ? `${menuId}-${active.name}` : undefined}
-                    className="max-h-40 min-h-control px-3 pt-2.5 text-body text-fg-primary placeholder:text-fg-quaternary"
-                />
-                <InputGroupAddon align="block-end" className="flex-wrap gap-2 font-normal text-fg-tertiary text-meta">
-                    {chips}
-                    <span className="ml-auto flex items-center gap-2">
-                        <span className="flex items-center gap-1 @max-sm:hidden">
-                            <Kbd>↵</Kbd> send · <Kbd>⇧ ↵</Kbd> new line
-                        </span>
+                <div className="relative w-full">
+                    <InputGroupTextarea
+                        ref={textarea}
+                        value={text}
+                        disabled={disabled}
+                        onChange={(event) => setText(event.target.value)}
+                        onKeyDown={onKeyDown}
+                        onPaste={onPaste}
+                        placeholder={placeholder}
+                        aria-label={ariaLabel}
+                        aria-controls={isMenuOpen && active ? menuId : undefined}
+                        aria-activedescendant={isMenuOpen && active ? `${menuId}-${active.name}` : undefined}
+                        className="max-h-40 min-h-20 px-3 pt-2.5 pr-11 text-body text-fg-primary placeholder:text-fg-tertiary"
+                    />
+                    {dictation.isSupported && (
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={dictation.isListening ? "Stop dictation" : "Dictate"}
+                            title="Dictate. Your browser may send the audio to its speech service."
+                            disabled={disabled}
+                            onClick={dictation.isListening ? dictation.stop : dictation.start}
+                            className={cn("absolute top-1 right-1", dictation.isListening && "text-error")}
+                        >
+                            <Mic />
+                        </Button>
+                    )}
+                </div>
+                <InputGroupAddon align="block-end" className="flex-nowrap gap-2 font-normal text-fg-tertiary text-meta">
+                    <span className="flex min-w-0 items-center gap-2">{chips}</span>
+                    <span className="ml-auto flex shrink-0 items-center gap-2">
                         {onAddFiles && (
                             <>
                                 <input
@@ -202,19 +221,6 @@ export const Composer = memo(function Composer({
                                     <Paperclip />
                                 </Button>
                             </>
-                        )}
-                        {dictation.isSupported && (
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={dictation.isListening ? "Stop dictation" : "Dictate"}
-                                title="Dictate. Your browser may send the audio to its speech service."
-                                disabled={disabled}
-                                onClick={dictation.isListening ? dictation.stop : dictation.start}
-                                className={dictation.isListening ? "text-error" : undefined}
-                            >
-                                <Mic />
-                            </Button>
                         )}
                         <Button
                             size="icon-sm"

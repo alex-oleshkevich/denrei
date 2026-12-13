@@ -183,7 +183,7 @@ DEN-9 adds this term (D20):
 
 ```text
 **Attachment**
-: A file that a member adds to a prompt: an image (PNG, JPEG, GIF or WebP, up to 5 MiB) or a
+: A file that a member adds to a prompt: an image (PNG, JPEG, GIF or WebP, up to 20 MiB) or a
   text file (up to 1 MiB). A prompt has at most 10. The agent gets each one with the prompt.
   _Avoid_: upload, image (for both kinds)
 ```
@@ -207,7 +207,7 @@ export const CONTEXT_WARNING_PERCENT = 80
 export const CONTEXT_FULL_PERCENT = 95
 export const QUOTA_WARNING_PERCENT = 80
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 export const MAX_TEXT_FILE_BYTES = 1024 * 1024
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
 export const TEXT_FILE_EXTENSIONS = [
@@ -733,7 +733,7 @@ Exports: `sampleSessionSummaries`, `sampleSessionDetails`, `sampleAgentChoices`,
 | 31 | dock, session asking | hint "Claude Code is waiting for approval above." |
 | 32 | dock, session inactive (runner offline, D22) | hint "ci-box-3 is offline. Your message waits until it is back."; model and effort chips disabled; send stays enabled and `POST …/messages` is sent (the server queues the prompt) |
 | 33 | dock: change the model chip to "sonnet-4.5" | `PATCH …/sessions/session-1` `{model: "sonnet-4.5", effort: "high"}` |
-| 34 | attach a 6 MiB PNG; a 2 MiB `server.log`; a PDF; an 11th file; a file whose upload answers 500 | chip errors "Images up to 5 MiB." / "Text files up to 1 MiB." / "Only PNG, JPEG, GIF, WebP and text files." / "Up to 10 files per message." / "Could not upload this file. Remove it and try again."; send stays enabled for the text; failed chips are not sent |
+| 34 | attach a 21 MiB PNG; a 2 MiB `server.log`; a PDF; an 11th file; a file whose upload answers 500 | chip errors "Images up to 20 MiB." / "Text files up to 1 MiB." / "Only PNG, JPEG, GIF, WebP and text files." / "Up to 10 files per message." / "Could not upload this file. Remove it and try again."; send stays enabled for the text; failed chips are not sent |
 | 35 | paste an image and attach `notes.md`, wait for the uploads, send | for each file `POST …/uploads`, the signed `PUT` and `POST …/files` (the image as `image/png`, `notes.md` as `text/plain`); then `POST …/messages` `{text, file_ids: [<image id>, <notes id>]}`; the chips show "notes.md" with its size |
 | 36 | composer with commands, type "/" | the menu lists `/review` and the others, text only; "/rev" filters; Enter inserts "/review " and closes the menu; Escape closes it and keeps "/rev" |
 | 37 | composer, dictation supported (stubbed) | button "Dictate" with the title "Dictate. Your browser may send the audio to its speech service."; when pressed, it reads "Stop dictation" and the recognized text is appended |
@@ -1301,7 +1301,7 @@ User decisions, 2026-12-09 (binding; this plan does not open them again):
 User decisions, 2026-12-10:
 
 - **D20** The composer takes file attachments, not only images (`sessions-file-attachments`).
-  Images (PNG, JPEG, GIF, WebP) up to 5 MiB show as thumbnails. Text and code files (`text/*`, md,
+  Images (PNG, JPEG, GIF, WebP) up to 20 MiB show as thumbnails. Text and code files (`text/*`, md,
   txt, json, csv, log, yaml, toml and common source extensions) up to 1 MiB show as chips with
   the name and size. A message has at most 10 attachments. The prompt entry shows the file chips
   beside the thumbnails. The errors are: too many files, too large, type not allowed, upload

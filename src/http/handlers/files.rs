@@ -144,6 +144,11 @@ pub async fn destroy(
         if file.uploader_id != user.id {
             user.authorize(MemberPolicy::manage, &membership).await?;
         }
+        if file.session_entry_id.is_some() {
+            return Err(InvalidInput::new()
+                .with("file_id", "This file is attached to a session.")
+                .into());
+        }
 
         Reference::query()
             .filter(Reference::file_id.eq(file.id) & !has_targets())

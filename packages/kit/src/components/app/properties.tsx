@@ -9,7 +9,7 @@ export const PropGroup = memo(function PropGroup({ title, action, children }: Pr
     return (
         <section className="mb-6">
             <div className="mb-1 flex items-center justify-between gap-2">
-                <h3 className="px-2 font-medium text-fg-tertiary text-ui">{title}</h3>
+                <h2 className="px-2 font-medium text-fg-tertiary text-ui">{title}</h2>
                 {action}
             </div>
             <div className="flex flex-col">{children}</div>

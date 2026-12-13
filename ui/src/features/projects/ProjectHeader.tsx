@@ -13,7 +13,7 @@ export const ProjectHeader = memo(function ProjectHeader({
     crumbs,
     ...header
 }: ProjectHeaderProps) {
-    const { projects } = useWorkspaceProjects(workspace)
+    const { projects, isLoading } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === projectKey)
     const root: BreadcrumbItem = projectKey
         ? {
@@ -33,5 +33,7 @@ export const ProjectHeader = memo(function ProjectHeader({
               render: <Link to="/$workspace/wiki" params={{ workspace }} />,
           }
 
-    return <ShellHeader {...header} crumbs={[root, ...crumbs]} />
+    const isUnknownProject = projectKey !== undefined && !project && !isLoading
+
+    return <ShellHeader {...header} crumbs={isUnknownProject ? crumbs : [root, ...crumbs]} />
 })

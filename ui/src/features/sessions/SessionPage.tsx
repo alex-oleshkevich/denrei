@@ -7,6 +7,7 @@ import { ArrowLeft } from "lucide-react"
 import { useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import { ShellHeader } from "@/layouts/PanelLayout"
+import { apiErrorMessage } from "@/lib/api"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
 import { SessionChat } from "./SessionChat"
 import { SessionDock } from "./SessionDock"
@@ -64,7 +65,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                                         runnerChoice={runnerChoice}
                                         onSend={(input) =>
                                             onSend(input).catch((error) => {
-                                                notifyFailure()
+                                                toast.add({ title: apiErrorMessage(error, "text") })
                                                 throw error
                                             })
                                         }

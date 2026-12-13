@@ -7,7 +7,7 @@ import { RowTitleLink } from "@/features/issues"
 import { agentPerson } from "./agent-person"
 import { ContextRing } from "./ContextRing"
 import { SessionStatusIcon } from "./session-status"
-import { agentNameOf, type SessionSummary } from "./sessions-data"
+import { agentNameOf, isRunnerOffline, type SessionSummary } from "./sessions-data"
 import { rowUsageText } from "./usage-format"
 
 const AGENT_AVATAR_SIZE = 16
@@ -30,7 +30,7 @@ export const SessionRow = memo(function SessionRow({
 
     return (
         <ListRow style={style} data-index={index}>
-            <SessionStatusIcon status={session.status} />
+            <SessionStatusIcon status={session.status} isRunnerOffline={isRunnerOffline(session.runner)} />
             <RowTitleLink
                 link={
                     <Link

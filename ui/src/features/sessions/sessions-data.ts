@@ -15,7 +15,7 @@ export const CONTEXT_WARNING_PERCENT = 80
 export const CONTEXT_FULL_PERCENT = 95
 export const QUOTA_WARNING_PERCENT = 80
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 export const MAX_TEXT_FILE_BYTES = 1024 * 1024
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const
 export const TEXT_FILE_EXTENSIONS = [
@@ -60,6 +60,7 @@ export type AgentChoice = MemberRef & { runner: RunnerChoice | null }
 
 export const agentNameOf = ({ agent }: { agent: MemberRef | null }) => agent?.name ?? "Deleted agent"
 export const runnerNameOf = ({ runner }: { runner: RunnerRef | null }) => runner?.name ?? "Deleted runner"
+export const isRunnerOffline = (runner: RunnerRef | null) => runner !== null && !runner.is_online
 export const isRunnerOnline = (runner: RunnerRef | null) => runner?.is_online ?? false
 
 export type ContextUsage = { used_tokens: number; window_tokens: number }
@@ -157,7 +158,7 @@ export type SessionDetail = SessionSummary & {
 
 export type SendInput = { text: string; file_ids: string[] }
 export type SessionOptions = { model: string | null; effort: string | null }
-export type NewSessionInput = SendInput & SessionOptions & { project_id: string | null; agent_id: string }
+export type NewSessionInput = SendInput & SessionOptions & { project_id?: string; agent_id: string }
 
 const workspacePath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}`
 
@@ -173,18 +174,20 @@ function patchRows<Row extends object>(rows: Row[], changes: Change[], rowId: (r
     return next
 }
 
-export function useSessions(slug: string) {
+export function useSessions(slug: string, projectKey?: string) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
-    const queryKey = workspaceQueryKey(slug, "agent_sessions", "")
+    const scope = projectKey ? `project:${projectKey}` : ""
+    const queryKey = workspaceQueryKey(slug, "agent_sessions", scope)
+    const url = `${workspacePath(slug)}/sessions${projectKey ? `?project=${encodeURIComponent(projectKey)}` : ""}`
     const query = useLiveFetch(
         slug,
-        ["agent_sessions", "runners"],
-        "",
-        () => api<SessionSummary[]>("GET", `${workspacePath(slug)}/sessions`, undefined, getToken),
+        ["agent_sessions"],
+        scope,
+        () => api<SessionSummary[]>("GET", url, undefined, getToken),
         {
-            patch: (model, changes) => {
-                if (model === "runners") return void queryClient.invalidateQueries({ queryKey })
+            patch: (_model, changes) => {
+                if (projectKey) return void queryClient.invalidateQueries({ queryKey })
                 queryClient.setQueryData<SessionSummary[]>(
                     queryKey,
                     (rows) =>

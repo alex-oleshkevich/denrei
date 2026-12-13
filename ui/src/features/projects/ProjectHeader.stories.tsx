@@ -53,6 +53,14 @@ export const Wiki = meta.story({
     },
 })
 
+export const UnknownProject = meta.story({
+    args: { projectKey: "NOPE", crumbs: [] },
+    play: async ({ canvas }) => {
+        await canvas.findByRole("banner")
+        await expect(canvas.queryByText("NOPE")).toBeNull()
+    },
+})
+
 export const LongName = meta.story({
     args: { workspace: "long", crumbs: [{ label: "A very long section title that cannot fit the header" }] },
     beforeEach: ({ msw }) =>

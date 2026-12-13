@@ -110,7 +110,7 @@ export const ByProject = meta.story({
     play: async (context) => {
         await settled(context)
         await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
-        await chooseFilter(context.userEvent, "Project", "MOB")
+        await chooseFilter(context.userEvent, "Project", "Mobile app")
         await expect(context.args.onSearchChange).toHaveBeenCalledWith({ project: "MOB" })
         await waitFor(() =>
             expect(listedTitles()).toEqual(["Login button does nothing on Safari", "Plan the offline sync epic"]),
@@ -281,6 +281,24 @@ export const InAProject = meta.story({
     },
 })
 
+export const ProjectNotFound = meta.story({
+    render: () => (
+        <AppAt
+            to={ProjectRoute.to}
+            params={{ workspace: "acme", key: "NOPE" }}
+            historyRef={routeHistory}
+            user={sampleUser}
+        />
+    ),
+    beforeEach({ msw }) {
+        msw.use(http.get("/api/workspaces/acme/projects", () => HttpResponse.json(sampleProjects)))
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await screen.findByText(/not found/i, undefined, WAIT)).toBeVisible()
+    },
+})
+
 export const TabsAndFiltersSetTheUrl = meta.story({
     render: routed(),
     play: async (context) => {
@@ -290,7 +308,7 @@ export const TabsAndFiltersSetTheUrl = meta.story({
         await waitFor(() => expect(routeHistory.current?.location.search).toBe("?status=asking"))
         await context.userEvent.click(screen.getByRole("tab", { name: "Open" }))
         await waitFor(() => expect(routeHistory.current?.location.search).toBe(""))
-        await chooseFilter(context.userEvent, "Project", "MOB")
+        await chooseFilter(context.userEvent, "Project", "Mobile app")
         await waitFor(() => expect(routeHistory.current?.location.search).toBe("?project=MOB"))
         await context.userEvent.keyboard("{Escape}")
         await chooseFilter(context.userEvent, "Agent", "Codex")

@@ -5,16 +5,22 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { ListFilter } from "lucide-react"
+import { Bot, ListFilter } from "lucide-react"
 import { type CSSProperties, useDeferredValue, useMemo, useRef } from "react"
 import { SessionRow } from "./SessionRow"
 import type { SessionSummary } from "./sessions-data"
-import { filterSessions, type SessionsSearch } from "./sessions-search"
+import { filterSessions, type SessionsSearch, type SessionTab, tabOf } from "./sessions-search"
 
 const ROW_HEIGHT_PX = 40
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 6
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
+
+const EMPTY_COPY: Record<SessionTab, { title: string; description: string }> = {
+    open: { title: "No open sessions", description: "Start one, or check the Closed tab for earlier ones." },
+    asking: { title: "No sessions asking", description: "Sessions waiting for your answer show up here." },
+    closed: { title: "No closed sessions", description: "Sessions you close show up here." },
+}
 
 const positionStyle = (top: number): CSSProperties => ({
     position: "absolute",
@@ -30,6 +36,7 @@ export type SessionListProps = {
     error?: string
     onRetry: () => void
     workspace: string
+    projectKey?: string
     search: SessionsSearch
     query: string
     onClearFilters: () => void
@@ -41,6 +48,7 @@ export function SessionList({
     error,
     onRetry,
     workspace,
+    projectKey,
     search,
     query,
     onClearFilters,
@@ -74,6 +82,30 @@ export function SessionList({
                     </div>
                 ))}
             </div>
+        )
+    }
+
+    if (shown.length === 0 && deferredQuery === "" && !search.agent && !search.started_by && !search.project) {
+        return (
+            <EmptyState
+                icon={<Bot />}
+                {...EMPTY_COPY[tabOf(search)]}
+                action={
+                    <Button
+                        variant="outline"
+                        nativeButton={false}
+                        render={
+                            <Link
+                                to="/$workspace/sessions/new"
+                                params={{ workspace }}
+                                search={{ project: projectKey }}
+                            />
+                        }
+                    >
+                        New session
+                    </Button>
+                }
+            />
         )
     }
 

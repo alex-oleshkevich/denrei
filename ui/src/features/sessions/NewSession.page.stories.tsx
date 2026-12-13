@@ -12,7 +12,8 @@ import { NewSessionPage } from "./NewSessionPage"
 
 const WAIT = { timeout: 5000 }
 const NEW_SESSION_PATH = "/acme/sessions/new"
-const SERVER_ERROR = 500
+const UNPROCESSABLE = 422
+const TOO_LONG = "The text must not be longer than 100,000 characters."
 const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
 
 const history: { current?: RouterHistory } = {}
@@ -92,6 +93,10 @@ export const InAProject = meta.story({
     },
     play: async (context) => {
         await settled(context)
+        await expect(await screen.findByRole("link", { name: "Mobile app" }, WAIT)).toBeVisible()
+        await expect(
+            screen.getAllByRole("link", { name: "Sessions" }).map((link) => link.getAttribute("href")),
+        ).toContain("/acme/projects/MOB/sessions")
         const task = await screen.findByPlaceholderText("Describe a task for Claude Code…", undefined, WAIT)
         await context.userEvent.type(task, "Fix the Safari login{Enter}")
         await waitFor(() =>
@@ -107,13 +112,17 @@ export const InAProject = meta.story({
 
 export const StartFails = meta.story({
     beforeEach({ msw }) {
-        msw.use(http.post("/api/workspaces/:slug/sessions", () => HttpResponse.json({}, { status: SERVER_ERROR })))
+        msw.use(
+            http.post("/api/workspaces/:slug/sessions", () =>
+                HttpResponse.json({ message: "Invalid", errors: { text: [TOO_LONG] } }, { status: UNPROCESSABLE }),
+            ),
+        )
     },
     play: async (context) => {
         await settled(context)
         const task = await screen.findByPlaceholderText("Describe a task for Claude Code…", undefined, WAIT)
         await context.userEvent.type(task, "Fix the Safari login{Enter}")
-        await expect(await screen.findByText("Could not start the session. Try again.")).toBeVisible()
+        await expect(await screen.findByText(TOO_LONG)).toBeVisible()
         await expect(task).toHaveValue("Fix the Safari login")
         await expect(history.current?.location.pathname).toBe(NEW_SESSION_PATH)
     },

@@ -8,10 +8,11 @@ import { memo, type ReactNode } from "react"
 import { duration } from "@/lib/dates"
 import { agentPerson } from "./agent-person"
 import { ContextRing, RING_TONE } from "./ContextRing"
-import { RunnerOfflineMarker, SessionStatusIcon, SessionStatusLabel, STATUS_LABEL } from "./session-status"
+import { SessionStatusIcon, SessionStatusLabel, statusLabelOf } from "./session-status"
 import {
     agentNameOf,
     type ContextUsage,
+    isRunnerOffline,
     isRunnerOnline,
     type Quotas,
     type QuotaWindow,
@@ -185,8 +186,12 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
     const agentName = agentNameOf(session)
     return (
         <PropGroup title="Properties">
-            <PropRow render={<div />} icon={<SessionStatusIcon status={status} />} className={staticRow}>
-                {STATUS_LABEL[status]}
+            <PropRow
+                render={<div />}
+                icon={<SessionStatusIcon status={status} isRunnerOffline={isRunnerOffline(runner)} />}
+                className={staticRow}
+            >
+                {statusLabelOf(status, isRunnerOffline(runner))}
             </PropRow>
             {issue && (
                 <PropRow
@@ -200,10 +205,7 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
                 {agentName}
             </PropRow>
             <PropRow render={<div />} icon={<Server />} className={staticRow}>
-                <span className="flex items-center gap-2">
-                    <span className="truncate">{runnerNameOf(session)}</span>
-                    {runner && !runner.is_online && status !== "closed" && <RunnerOfflineMarker />}
-                </span>
+                <span className="truncate">{runnerNameOf(session)}</span>
             </PropRow>
             <PropRow render={<div />} icon={<Cpu />} className={staticRow}>
                 {model ?? "Default model"}
@@ -253,7 +255,7 @@ export const SessionAsideSummary = memo(function SessionAsideSummary({ session }
     const { status, context } = session
     return (
         <>
-            <SessionStatusLabel status={status} />
+            <SessionStatusLabel status={status} isRunnerOffline={isRunnerOffline(session.runner)} />
             {context && <ContextRing context={context} className="tabular text-fg-secondary text-meta" />}
         </>
     )

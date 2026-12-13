@@ -13,7 +13,7 @@ function WorkspaceRoute() {
 
     return (
         <SettingsPage>
-            <SettingsTitle title="Workspace" description="The workspace's name and URL will be edited here." />
+            <SettingsTitle title="Workspace" description="How long a session can sit idle before it closes." />
             <WorkspaceSection {...settings} />
         </SettingsPage>
     )

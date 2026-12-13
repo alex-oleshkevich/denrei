@@ -1,9 +1,9 @@
 import { Composer } from "@denrei/kit/components/app/composer"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useState } from "react"
-import type { ProjectData } from "@/features/projects"
+import { apiErrorMessage } from "@/lib/api"
 import { PromptAttachments } from "./PromptAttachments"
-import { AgentChip, ChoiceChip, ProjectChip } from "./SessionChips"
+import { AgentChip, ChoiceChip } from "./SessionChips"
 import type { AgentChoice, NewSessionInput, RunnerChoice } from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
 
@@ -12,7 +12,8 @@ export type NewSessionComposerProps = {
     agents: readonly AgentChoice[]
     agentsState?: "loading" | "error" | "ready"
     onRetryAgents?: () => void
-    projects: readonly ProjectData[]
+    projectId?: string
+    autoFocus?: boolean
     onStart: (input: NewSessionInput) => Promise<void>
 }
 
@@ -21,7 +22,6 @@ function hintFor(
     onRetryAgents: (() => void) | undefined,
     agent: AgentChoice | undefined,
     runner: RunnerChoice | undefined,
-    projectId: string | null,
 ) {
     if (agentsState === "loading") return "Loading agents…"
     if (agentsState === "error")
@@ -35,8 +35,6 @@ function hintFor(
         )
     if (!agent) return "No agents yet. Add one in Settings → Agents."
     if (!runner) return `${agent.name} has no runner. Start one with denrei-runner run.`
-    if (!runner.is_online) return `${runner.name} is offline. The session starts when it is back.`
-    if (projectId === null) return "Runs in a temporary folder that is deleted when the session closes."
     return undefined
 }
 
@@ -45,10 +43,10 @@ export function NewSessionComposer({
     agents,
     agentsState = "ready",
     onRetryAgents,
-    projects,
+    projectId,
+    autoFocus,
     onStart,
 }: NewSessionComposerProps) {
-    const [projectId, setProjectId] = useState<string | null>(null)
     const [agentId, setAgentId] = useState<string | null>(null)
     const [model, setModel] = useState<string | null>(null)
     const [effort, setEffort] = useState<string | null>(null)
@@ -60,6 +58,7 @@ export function NewSessionComposer({
         agents[0]
     const runner = agent?.runner ?? undefined
     const isOffline = runner !== undefined && !runner.is_online
+    const offlineReason = isOffline ? `${runner.name} is offline.` : undefined
 
     const pickAgent = (next: string) => {
         setAgentId(next)
@@ -79,7 +78,7 @@ export function NewSessionComposer({
                 effort,
             })
         } catch (error) {
-            toast.add({ title: "Could not start the session. Try again.", type: "error" })
+            toast.add({ title: apiErrorMessage(error, "text"), type: "error" })
             throw error
         }
         files.clear()
@@ -99,7 +98,8 @@ export function NewSessionComposer({
             }
             onAddFiles={files.add}
             accept={ATTACHMENT_ACCEPT}
-            hint={hintFor(agentsState, onRetryAgents, agent, runner, projectId)}
+            hint={hintFor(agentsState, onRetryAgents, agent, runner)}
+            autoFocus={autoFocus}
             chips={
                 agent && (
                     <>
@@ -110,6 +110,7 @@ export function NewSessionComposer({
                             choices={runner?.models ?? []}
                             value={model}
                             disabled={isOffline || !runner}
+                            disabledReason={offlineReason}
                             onChange={setModel}
                         />
                         <ChoiceChip
@@ -118,9 +119,9 @@ export function NewSessionComposer({
                             choices={runner?.efforts ?? []}
                             value={effort}
                             disabled={isOffline || !runner}
+                            disabledReason={offlineReason}
                             onChange={setEffort}
                         />
-                        <ProjectChip projects={projects} value={projectId} onChange={setProjectId} />
                     </>
                 )
             }

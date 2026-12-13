@@ -1,15 +1,14 @@
-import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import { PickerList, type PickerOption, PickerPopover } from "@denrei/kit/components/app/pickers/PickerList"
 import { Chip } from "@denrei/kit/components/app/pills"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
+import { cn } from "@denrei/kit/lib/utils"
 import { ChevronDown } from "lucide-react"
 import { memo, type ReactNode, useMemo, useState } from "react"
-import type { ProjectData } from "@/features/projects"
 import { agentPerson } from "./agent-person"
 import type { AgentChoice, Choice } from "./sessions-data"
 
 const DEFAULT_VALUE = "__default"
-const nameOf = (choice: Choice) => choice.name
 
 export type ChoiceChipProps = {
     title: string
@@ -17,8 +16,11 @@ export type ChoiceChipProps = {
     choices: readonly Choice[]
     value: string | null
     disabled?: boolean
+    disabledReason?: string
     mark?: ReactNode
-    optionLabel?: (choice: Choice) => string
+    className?: string
+    open?: boolean
+    onOpenChange?: (open: boolean) => void
     onChange: (next: string | null) => void
 }
 
@@ -28,21 +30,26 @@ export const ChoiceChip = memo(function ChoiceChip({
     choices,
     value,
     disabled,
+    disabledReason,
     mark,
-    optionLabel = nameOf,
+    className,
+    open: openProp,
+    onOpenChange,
     onChange,
 }: ChoiceChipProps) {
-    const [open, setOpen] = useState(false)
-    const label = choices.find((choice) => choice.id === value)?.name ?? value ?? defaultLabel ?? title
+    const [ownOpen, setOwnOpen] = useState(false)
+    const open = openProp ?? ownOpen
+    const setOpen = onOpenChange ?? setOwnOpen
+    const label = choices.find((choice) => choice.id === value)?.name ?? value ?? title
     const options = useMemo<PickerOption[]>(
         () => [
             ...(defaultLabel === null ? [] : [{ value: DEFAULT_VALUE, label: defaultLabel }]),
-            ...choices.map((choice) => ({ value: choice.id, label: optionLabel(choice) })),
+            ...choices.map((choice) => ({ value: choice.id, label: choice.name })),
         ],
-        [choices, defaultLabel, optionLabel],
+        [choices, defaultLabel],
     )
 
-    return (
+    const chip = (
         <PickerPopover
             open={open}
             onOpenChange={setOpen}
@@ -51,13 +58,14 @@ export const ChoiceChip = memo(function ChoiceChip({
                 <Chip
                     title={title}
                     disabled={disabled}
+                    aria-description={disabled ? disabledReason : undefined}
                     label={
                         <>
                             <span className="sr-only">{title}: </span>
                             {mark ? (
-                                <span className="flex items-center gap-1.5">
+                                <span className="flex min-w-0 items-center gap-1.5">
                                     {mark}
-                                    {label}
+                                    <span className="min-w-0 truncate">{label}</span>
                                 </span>
                             ) : (
                                 label
@@ -65,7 +73,8 @@ export const ChoiceChip = memo(function ChoiceChip({
                         </>
                     }
                     icon={<ChevronDown />}
-                    className="flex-row-reverse"
+                    iconClassName="@max-sm/panel:hidden"
+                    className={cn("shrink-0 flex-row-reverse", className)}
                 />
             }
         >
@@ -82,30 +91,14 @@ export const ChoiceChip = memo(function ChoiceChip({
             />
         </PickerPopover>
     )
-})
 
-export type ProjectChipProps = {
-    projects: readonly ProjectData[]
-    value: string | null
-    onChange: (projectId: string | null) => void
-}
-
-export const ProjectChip = memo(function ProjectChip({ projects, value, onChange }: ProjectChipProps) {
-    const choices = useMemo(
-        () => projects.map((project) => ({ id: project.project_id, name: project.name })),
-        [projects],
-    )
-    const project = projects.find((candidate) => candidate.project_id === value)
+    if (!disabled || !disabledReason) return chip
 
     return (
-        <ChoiceChip
-            title="Project"
-            defaultLabel="No project"
-            choices={choices}
-            value={value}
-            mark={project && <InitialMark name={project.name} hue={project.hue} />}
-            onChange={onChange}
-        />
+        <Tooltip>
+            <TooltipTrigger render={<span className="inline-flex shrink-0" />}>{chip}</TooltipTrigger>
+            <TooltipContent>{disabledReason}</TooltipContent>
+        </Tooltip>
     )
 })
 
@@ -125,9 +118,10 @@ export const AgentChip = memo(function AgentChip({ agents, value, onChange }: Ag
             defaultLabel={null}
             choices={choices}
             value={value}
+            className="min-w-20 shrink"
             mark={
                 selected && (
-                    <span aria-hidden className="flex">
+                    <span aria-hidden className="flex @max-sm/panel:hidden">
                         <Person person={agentPerson(selected.name)} size={16} />
                     </span>
                 )

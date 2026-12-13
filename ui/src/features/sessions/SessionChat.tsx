@@ -128,7 +128,13 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
     })
 
     return (
-        <div ref={scrollRef} onScroll={onScroll} className="@container min-h-0 flex-1 overflow-auto px-4 @md:px-8">
+        <div
+            ref={scrollRef}
+            onScroll={onScroll}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users scroll a chat that holds no focusable entry
+            tabIndex={0}
+            className="@container min-h-0 flex-1 overflow-auto px-4 outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset @md:px-8"
+        >
             <div
                 role="log"
                 aria-label="Session chat"

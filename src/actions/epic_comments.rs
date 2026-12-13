@@ -82,7 +82,7 @@ pub async fn create_epic_comment(
     let body = input.body.trim();
     if body.is_empty() || body.chars().count() > MAX_BODY_CHARS {
         return Err(InvalidInput::new()
-            .with("body", "The comment must be 1 to 100000 characters.")
+            .with("body", "The comment must be 1 to 100,000 characters.")
             .into());
     }
 

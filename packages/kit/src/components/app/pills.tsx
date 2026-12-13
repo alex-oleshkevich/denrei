@@ -45,11 +45,12 @@ export const Pill = memo(function Pill({ children, tone = "neutral", dot, icon, 
 
 export type ChipProps = Omit<ComponentProps<"button">, "children"> & {
     icon?: ReactNode
+    iconClassName?: string
     label: ReactNode
 }
 
 /** 30px property chip rendered as a `<button>` that spreads props and ref, so it can be a picker or menu trigger. */
-export const Chip = memo(function Chip({ icon, label, className, ...props }: ChipProps) {
+export const Chip = memo(function Chip({ icon, iconClassName, label, className, ...props }: ChipProps) {
     return (
         <button
             type="button"
@@ -59,7 +60,7 @@ export const Chip = memo(function Chip({ icon, label, className, ...props }: Chi
             )}
             {...props}
         >
-            {icon && <span className="grid size-4 shrink-0 place-items-center">{icon}</span>}
+            {icon && <span className={cn("grid size-4 shrink-0 place-items-center", iconClassName)}>{icon}</span>}
             <span className="min-w-0 truncate">{label}</span>
         </button>
     )

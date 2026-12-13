@@ -1,8 +1,9 @@
 import { useRender } from "@base-ui/react/use-render"
 import { ChevronLeft } from "lucide-react"
-import { cloneElement, Fragment, memo, type ReactElement, type ReactNode } from "react"
+import { cloneElement, Fragment, isValidElement, memo, type ReactElement, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
+import { Skeleton } from "../ui/skeleton"
 
 const hover = "transition-colors duration-150 hover:duration-0"
 
@@ -61,13 +62,15 @@ function Crumb({ item, current, back }: { item: BreadcrumbItem; current: boolean
         },
     })
     if (link) return link
+    const isLoading = isValidElement(item.label) && item.label.type === Skeleton
+    const Tag = current && !isLoading ? "h1" : "span"
     return (
-        <span
+        <Tag
             aria-current={current ? "page" : undefined}
             className={cn("flex min-w-0 items-center gap-1.5", current ? "text-fg-secondary" : "text-fg-tertiary")}
         >
             {content}
-        </span>
+        </Tag>
     )
 }
 

@@ -3,7 +3,7 @@ import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
 import { openOverlay, toggleOverlay } from "./overlay-store"
 
-export type CommandSection = "Navigation" | "General" | "Members" | "Issue" | "List"
+export type CommandSection = "Navigation" | "General" | "Members" | "Issue" | "List" | "Session"
 export type CommandScope =
     | "global"
     | "members"
@@ -15,6 +15,9 @@ export type CommandScope =
     | "page"
     | "sessions"
     | "session"
+    | "sessionOptions"
+
+export type SessionPickerKind = "model" | "effort"
 
 export type IssuePickerKind =
     | "status"
@@ -37,6 +40,7 @@ export type CommandContext = {
     issues?: { create(): void }
     sessions?: { create(): void }
     session?: { canStop: boolean; stop(): void }
+    sessionOptions?: { openPicker(kind: SessionPickerKind): void }
     issueList?: { moveCursor(step: 1 | -1): void; openFocused(): void; peekFocused(): void }
     issue?: {
         key: string
@@ -213,10 +217,24 @@ export const commands: readonly Command[] = [
     {
         id: "session-stop",
         title: "Stop session",
-        section: "General",
+        section: "Session",
         scope: "session",
         when: ({ session }) => session?.canStop === true,
         run: ({ session }) => session.stop(),
+    },
+    {
+        id: "session-model",
+        title: "Change model…",
+        section: "Session",
+        scope: "sessionOptions",
+        run: ({ sessionOptions }) => sessionOptions.openPicker("model"),
+    },
+    {
+        id: "session-effort",
+        title: "Change effort…",
+        section: "Session",
+        scope: "sessionOptions",
+        run: ({ sessionOptions }) => sessionOptions.openPicker("effort"),
     },
     {
         id: "list-next",

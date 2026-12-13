@@ -24,6 +24,7 @@ use crate::sync::{Action, Change, record_change};
 const MAX_LISTED_SESSIONS: u64 = 500;
 const MAX_LOADED_ENTRIES: u64 = 2000;
 const MAX_TITLE_CHARS: usize = 256;
+const MAX_PROMPT_CHARS: usize = 100_000;
 const MAX_SWEPT_WORKSPACES: i64 = 100;
 const MAX_MENTIONED_AGENTS: usize = 10;
 const MENTION_OPEN: &str = "[[user:";
@@ -152,9 +153,13 @@ pub async fn find_session(workspace_id: Uuid, session_id: Uuid) -> laravel::Resu
     AgentSession::first_where(AgentSession::workspace_id.eq(workspace_id) & AgentSession::id.eq(session_id)).await
 }
 
-pub async fn session_summaries(workspace_id: Uuid) -> laravel::Result<Vec<SessionSummary>> {
+pub async fn session_summaries(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Vec<SessionSummary>> {
+    let mut filter = AgentSession::workspace_id.eq(workspace_id);
+    if let Some(project_id) = project_id {
+        filter &= AgentSession::project_id.eq(project_id);
+    }
     let sessions = AgentSession::query()
-        .filter(AgentSession::workspace_id.eq(workspace_id))
+        .filter(filter)
         .order_by(AgentSession::last_activity_at.desc())
         .order_by(AgentSession::id.desc())
         .limit(MAX_LISTED_SESSIONS)
@@ -251,9 +256,6 @@ pub async fn agent_choices(workspace_id: Uuid) -> laravel::Result<Vec<AgentChoic
 
 pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession) -> laravel::Result<Uuid> {
     let title = first_line(&input.text)?;
-    if find_active_agent(workspace_id, input.agent_id).await?.is_none() {
-        invalid!(agent_id => "The agent does not exist in this workspace.");
-    }
     if let Some(project_id) = input.project_id
         && find_project(workspace_id, project_id).await?.is_none()
     {
@@ -263,16 +265,19 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
         workspace_id,
         user_id: input.agent_id,
     };
-    if Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(input.agent_id))
-        .await?
-        .is_none()
-    {
-        invalid!(agent_id => "The agent has no runner.");
-    }
-    check_options(&key, input.model.as_deref(), input.effort.as_deref()).await?;
+    check_options(&key, (None, None), input.model.as_deref(), input.effort.as_deref()).await?;
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
+        if find_active_agent(workspace_id, input.agent_id).await?.is_none() {
+            invalid!(agent_id => "The agent does not exist in this workspace.");
+        }
+        if Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(input.agent_id))
+            .await?
+            .is_none()
+        {
+            invalid!(agent_id => "The agent has no runner.");
+        }
         let files = attachable_files(workspace_id, user_id, &input.file_ids).await?;
         let now = laravel::now();
         let session = create!(AgentSession {
@@ -306,7 +311,7 @@ pub async fn send_prompt(
     user_id: Uuid,
     text: &str,
     file_ids: &[Uuid],
-) -> laravel::Result<()> {
+) -> laravel::Result<Uuid> {
     first_line(text)?;
 
     db::transaction(async |tx| {
@@ -317,7 +322,7 @@ pub async fn send_prompt(
 
         record_change(tx, workspace_id, &changes).await?;
 
-        Ok(())
+        Ok(changes[1].id)
     })
     .await
 }
@@ -351,6 +356,10 @@ pub async fn continue_mentioned_sessions(
         .into_iter()
         .filter(|agent| mentioned.contains(&agent.id))
         .collect();
+    if agents.is_empty() {
+        return Ok(Vec::new());
+    }
+
     let registry = laravel::resolve::<RunnerRegistry>().await?;
     for agent in &agents {
         let key = RunnerKey {
@@ -378,9 +387,16 @@ pub async fn continue_mentioned_sessions(
     }
 
     let mut changes = Vec::new();
+    let comment_prompt = if open_sessions.is_empty() {
+        String::new()
+    } else {
+        format!("{comment_body}\n\n{}", issue_link(workspace_id, issue).await?)
+    };
     for agent in agents {
         match open_sessions.remove(&agent.id) {
-            Some(session) => changes.extend(append_prompt(workspace_id, session, author_id, comment_body, &[]).await?),
+            Some(session) => {
+                changes.extend(append_prompt(workspace_id, session, author_id, &comment_prompt, &[]).await?)
+            }
             None => {
                 changes.extend(open_issue_session(workspace_id, author_id, agent.id, issue, Some(comment_body)).await?)
             }
@@ -404,7 +420,11 @@ pub async fn set_options(
             workspace_id,
             user_id: session.agent_id,
         };
-        check_options(&key, model.as_deref(), effort.as_deref()).await?;
+        let current = (session.model.as_deref(), session.effort.as_deref());
+        if current == (model.as_deref(), effort.as_deref()) {
+            return Ok(());
+        }
+        check_options(&key, current, model.as_deref(), effort.as_deref()).await?;
         let body = json!({
             "before": option_label(session.model.as_deref(), session.effort.as_deref()),
             "after": option_label(model.as_deref(), effort.as_deref()),
@@ -509,6 +529,21 @@ pub async fn close_agent_sessions(
         .collect())
 }
 
+async fn issue_link(workspace_id: Uuid, issue: &Issue) -> laravel::Result<String> {
+    let project = find_project(workspace_id, issue.project_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let workspace = Workspace::find_or_fail(workspace_id).await?;
+
+    Ok(format!(
+        "{}/{}/issue/{}-{}",
+        app_url(),
+        workspace.slug,
+        project.key,
+        issue.number
+    ))
+}
+
 async fn open_issue_session(
     workspace_id: Uuid,
     user_id: Uuid,
@@ -519,14 +554,12 @@ async fn open_issue_session(
     let project = find_project(workspace_id, issue.project_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let workspace = Workspace::find_or_fail(workspace_id).await?;
     let issue_key = format!("{}-{}", project.key, issue.number);
     let mut prompt = format!(
-        "{issue_key}: {}\n\n{}\n\n{}/{}/issue/{issue_key}",
+        "{issue_key}: {}\n\n{}\n\n{}",
         issue.title,
         issue.description,
-        app_url(),
-        workspace.slug
+        issue_link(workspace_id, issue).await?
     );
     if let Some(comment_body) = comment_body {
         prompt.push_str("\n\n");
@@ -639,13 +672,18 @@ fn mentioned_user_ids(text: &str) -> Vec<Uuid> {
     user_ids
 }
 
-async fn check_options(key: &RunnerKey, model: Option<&str>, effort: Option<&str>) -> laravel::Result<()> {
+async fn check_options(
+    key: &RunnerKey,
+    current: (Option<&str>, Option<&str>),
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> laravel::Result<()> {
     let registry = laravel::resolve::<RunnerRegistry>().await?;
     if !registry.accepts_work(key) {
-        if model.is_some() {
+        if model != current.0 {
             invalid!(model => "The agent's runner is offline, so the model cannot change.");
         }
-        if effort.is_some() {
+        if effort != current.1 {
             invalid!(effort => "The agent's runner is offline, so the effort cannot change.");
         }
 
@@ -666,6 +704,9 @@ async fn check_options(key: &RunnerKey, model: Option<&str>, effort: Option<&str
 }
 
 fn first_line(text: &str) -> laravel::Result<String> {
+    if text.chars().count() > MAX_PROMPT_CHARS {
+        invalid!(text => "The text must not be longer than 100,000 characters.");
+    }
     let Some(line) = text.lines().map(str::trim).find(|line| !line.is_empty()) else {
         invalid!(text => "The text must not be blank.");
     };

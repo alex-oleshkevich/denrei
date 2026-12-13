@@ -18,7 +18,7 @@ import { CommandMenu } from "./CommandMenu"
 import { ShortcutSheet } from "./ShortcutSheet"
 
 const PALETTE_MOUNT_DELAY_MS = 500
-const SUBJECT_SCOPES: readonly CommandScope[] = ["issue", "page", "session"]
+const SUBJECT_SCOPES: readonly CommandScope[] = ["issue", "page", "session", "sessionOptions"]
 
 const setOpen = (name: OverlayName) => (open: boolean) => (open ? openOverlay(name) : closeOverlay())
 const setCommandMenuOpen = setOpen("command")

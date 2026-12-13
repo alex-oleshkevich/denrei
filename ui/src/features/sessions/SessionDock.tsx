@@ -2,10 +2,13 @@ import { Composer } from "@denrei/kit/components/app/composer"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
+import { useState } from "react"
+import { type SessionPickerKind, usePageCommandContext } from "@/commands"
 import { PromptAttachments } from "./PromptAttachments"
 import { ChoiceChip } from "./SessionChips"
 import {
     agentNameOf,
+    isRunnerOffline,
     isRunnerOnline,
     type RunnerChoice,
     type SendInput,
@@ -22,16 +25,12 @@ export type SessionDockProps = {
     onSetOptions: (options: SessionOptions) => void
 }
 
-function hintFor(session: SessionDetail) {
-    const agentName = agentNameOf(session)
-    if (!isRunnerOnline(session.runner)) return `${agentName} is offline. Your prompt goes when it connects.`
-    if (session.status === "running") return `${agentName} is working. Your message waits until it finishes.`
-    if (session.status === "asking") return `${agentName} is waiting for approval above.`
-    return undefined
-}
-
 export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOptions }: SessionDockProps) {
     const files = useAttachments(workspace)
+    const [openPicker, setOpenPicker] = useState<SessionPickerKind | null>(null)
+    const canSetOptions = session.status !== "closed" && isRunnerOnline(session.runner)
+    const offlineReason = isRunnerOffline(session.runner) ? `${session.runner?.name} is offline.` : undefined
+    usePageCommandContext({ sessionOptions: canSetOptions ? { openPicker: setOpenPicker } : undefined })
 
     if (session.status === "closed") {
         return (
@@ -46,7 +45,6 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
     }
 
     const { model, effort } = session
-    const isOnline = isRunnerOnline(session.runner)
 
     return (
         <Composer
@@ -72,7 +70,10 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
                         defaultLabel="Default model"
                         choices={runnerChoice?.models ?? []}
                         value={model}
-                        disabled={!isOnline}
+                        disabled={!canSetOptions}
+                        disabledReason={offlineReason}
+                        open={openPicker === "model"}
+                        onOpenChange={(isOpen) => setOpenPicker(isOpen ? "model" : null)}
                         onChange={(next) => onSetOptions({ model: next, effort })}
                     />
                     <ChoiceChip
@@ -80,12 +81,14 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
                         defaultLabel="Default effort"
                         choices={runnerChoice?.efforts ?? []}
                         value={effort}
-                        disabled={!isOnline}
+                        disabled={!canSetOptions}
+                        disabledReason={offlineReason}
+                        open={openPicker === "effort"}
+                        onOpenChange={(isOpen) => setOpenPicker(isOpen ? "effort" : null)}
                         onChange={(next) => onSetOptions({ model, effort: next })}
                     />
                 </>
             }
-            hint={hintFor(session)}
         />
     )
 }

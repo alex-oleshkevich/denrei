@@ -26,12 +26,11 @@ pub const IMAGE_LIMIT_BYTES: i64 = 20 * BYTES_PER_MB;
 pub const VIDEO_LIMIT_BYTES: i64 = 200 * BYTES_PER_MB;
 pub const OTHER_LIMIT_BYTES: i64 = 5 * BYTES_PER_MB;
 pub const TEXT_LIMIT_BYTES: i64 = BYTES_PER_MB;
-pub const MAX_IMAGE_BYTES: i64 = 5 * BYTES_PER_MB;
 pub const MAX_ATTACHMENTS_PER_MESSAGE: usize = 10;
 const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const TEXT_TYPE: &str = "text/plain";
 
-const UPLOAD_TYPES: [(&str, &str, i64); 7] = [
+const UPLOAD_TYPES: [(&str, &str, i64); 8] = [
     ("image/png", "png", IMAGE_LIMIT_BYTES),
     ("image/jpeg", "jpg", IMAGE_LIMIT_BYTES),
     ("image/gif", "gif", IMAGE_LIMIT_BYTES),
@@ -39,6 +38,7 @@ const UPLOAD_TYPES: [(&str, &str, i64); 7] = [
     ("video/mp4", "mp4", VIDEO_LIMIT_BYTES),
     ("video/webm", "webm", VIDEO_LIMIT_BYTES),
     (TEXT_TYPE, "txt", TEXT_LIMIT_BYTES),
+    ("application/pdf", "pdf", OTHER_LIMIT_BYTES),
 ];
 
 #[derive(Serialize)]
@@ -256,7 +256,7 @@ pub async fn attachable_files(workspace_id: Uuid, uploader_id: Uuid, file_ids: &
     let is_each_found = files.len() == file_ids.iter().collect::<HashSet<_>>().len();
     let is_each_allowed = files.iter().all(|file| {
         let limit = if IMAGE_TYPES.contains(&file.mime.as_str()) {
-            MAX_IMAGE_BYTES
+            IMAGE_LIMIT_BYTES
         } else if file.mime == TEXT_TYPE {
             TEXT_LIMIT_BYTES
         } else {
@@ -269,7 +269,7 @@ pub async fn attachable_files(workspace_id: Uuid, uploader_id: Uuid, file_ids: &
         return Err(InvalidInput::new()
             .with(
                 "file_ids",
-                "Each file must be your own unattached upload: an image up to 5 MB or a text file up to 1 MB.",
+                "Each file must be your own unattached upload: an image up to 20 MB or a text file up to 1 MB.",
             )
             .into());
     }

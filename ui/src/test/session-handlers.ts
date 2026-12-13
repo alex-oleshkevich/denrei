@@ -24,7 +24,10 @@ const fileLink = http.get("/api/workspaces/:slug/files/:file_id", ({ params }) =
 )
 
 export const mockSessions = (list: readonly SessionSummary[], record?: RecordRequest) => [
-    http.get(SESSIONS_PATH, () => HttpResponse.json(list)),
+    http.get(SESSIONS_PATH, ({ request }) => {
+        const projectKey = new URL(request.url).searchParams.get("project")
+        return HttpResponse.json(projectKey ? list.filter(({ project }) => project?.key === projectKey) : list)
+    }),
     http.post(SESSIONS_PATH, async ({ request }) => {
         record?.("start", await request.json())
         return HttpResponse.json({ session_id: "session-new" }, { status: CREATED })

@@ -1,6 +1,7 @@
 import { RichTextView } from "@denrei/editor"
 import { AnswerCard } from "@denrei/kit/components/app/answer-card"
 import { Person } from "@denrei/kit/components/app/people"
+import { ShowMore } from "@denrei/kit/components/app/show-more"
 import {
     Attachment,
     AttachmentContent,
@@ -115,7 +116,9 @@ function PromptRow({ entry, runner, agentName, workspace }: PromptRowProps) {
                     <span className="font-normal">{ago(entry.at)}</span>
                 </MessageHeader>
                 <Bubble align="end" variant="muted">
-                    <BubbleContent className="whitespace-pre-wrap break-words">{entry.text}</BubbleContent>
+                    <BubbleContent>
+                        <ShowMore className="whitespace-pre-wrap break-words">{entry.text}</ShowMore>
+                    </BubbleContent>
                 </Bubble>
                 {entry.attachments.length > 0 && (
                     <AttachmentGroup className="items-start justify-end">
