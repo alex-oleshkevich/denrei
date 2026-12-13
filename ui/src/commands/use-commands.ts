@@ -4,7 +4,27 @@ import { useNavigate, useParams, useRouteContext, useRouter } from "@tanstack/re
 import { createElement, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { useSignOut } from "@/auth/mutations"
 import { HotkeyHint } from "./HotkeyHint"
-import { type Command, type CommandContext, type CommandEnv, type CommandRunContext, commands } from "./registry"
+import {
+    type Command,
+    type CommandContext,
+    type CommandEnv,
+    type CommandRunContext,
+    type CommandScope,
+    commands,
+} from "./registry"
+
+const SCOPE_RANK: Record<CommandScope, number> = {
+    issue: 0,
+    page: 0,
+    session: 0,
+    issueList: 1,
+    sessions: 1,
+    pages: 1,
+    members: 1,
+    projects: 1,
+    issues: 2,
+    global: 3,
+}
 
 type ContextRef = { current: CommandContext }
 
@@ -69,6 +89,17 @@ export function getCommandContext(env: CommandEnv): CommandRunContext {
 export function isCommandAvailable(command: Command, ctx: CommandRunContext): boolean {
     const isPageMounted = command.scope === "global" || ctx[command.scope] !== undefined
     return isPageMounted && (command.when?.(ctx) ?? true)
+}
+
+export function boundCommands(ctx: CommandRunContext): Command[] {
+    const winners = new Map<string, Command>()
+    for (const command of commands) {
+        if (!command.hotkey || !isCommandAvailable(command, ctx)) continue
+        const current = winners.get(String(command.hotkey))
+        if (!current || SCOPE_RANK[command.scope] < SCOPE_RANK[current.scope])
+            winners.set(String(command.hotkey), command)
+    }
+    return [...winners.values()].sort((a, b) => SCOPE_RANK[a.scope] - SCOPE_RANK[b.scope])
 }
 
 export function runCommand(command: Command, env: CommandEnv) {

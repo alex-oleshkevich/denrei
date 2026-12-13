@@ -11,6 +11,7 @@ import { issueKey } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
 import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
+import { useIssueRemoval } from "./use-issue-removal"
 import { filterIssues, type IssueViewSearch } from "./view-search"
 
 export type ProjectIssuesProps = {
@@ -29,6 +30,8 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         isLoading,
         error,
         updateIssue,
+        deleteIssue,
+        restoreIssue,
     } = useProjectIssues(workspace, project.project_id)
     const issues = useMemo(() => {
         const filtered = search ? filterIssues(projectIssues, statuses, search) : projectIssues
@@ -51,9 +54,12 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         [updateIssue],
     )
 
+    const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
     const openIssue = (issue: IssueData) =>
         navigate({ to: "/$workspace/issue/$key", params: { workspace, key: issueKey(project, issue) } })
-    const peekIssue = (issue: IssueData) => setPeekedId(issue.issue_id)
+    const peekIssue = (issue: IssueData) =>
+        setPeekedId((current) => (current === issue.issue_id ? undefined : issue.issue_id))
+    const followCursor = (issue: IssueData) => setPeekedId((current) => current && issue.issue_id)
 
     return (
         <>
@@ -90,6 +96,8 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     onChange={onChange}
                     onOpen={openIssue}
                     onPeek={peekIssue}
+                    onCursorMove={followCursor}
+                    onDelete={(issue) => remove(issue.issue_id, issueKey(project, issue))}
                     empty={empty}
                     onCreate={epicId ? undefined : (statusId) => openOverlay("createIssue", { statusId })}
                 />

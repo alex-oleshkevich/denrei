@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { delay, HttpResponse, http, ws } from "msw"
 import { type ReactNode, useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
+import { closeOverlay } from "@/commands"
 import { Route } from "@/routes/$workspace/issue.$key"
 import {
     sampleComments,
@@ -61,6 +62,20 @@ async function openProperties({ canvas, userEvent }: Pick<PlayContext, "canvas" 
 const meta = preview.meta({
     title: "Pages/Issues/Issue",
     parameters: screenParameters,
+    beforeEach: () => closeOverlay,
+})
+
+export const ShortcutSheetOnTheIssue = meta.story({
+    render: issueAt("issue-shortcuts", "MOB-12"),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Issue title" })
+        await context.userEvent.keyboard("?")
+        const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
+        for (const title of ["Change status…", "Change labels…", "New issue"])
+            await expect(within(sheet).getAllByText(title)).toHaveLength(1)
+        await expect(within(sheet).queryByText("Next row")).toBeNull()
+    },
 })
 
 export const Default = meta.story({
@@ -219,6 +234,30 @@ export const StatusKeyOpensOnePicker = meta.story({
     },
 })
 
+// GIVEN a comment draft with an @mention and focus on the status button after its picker closed
+// WHEN Control+K is pressed THEN the command menu opens
+export const CommandMenuOpensWithAMentionDraft = meta.story({
+    render: issueAt("issue-menu-mention-draft", "MOB-12"),
+    play: async (context) => {
+        await settled(context)
+        const editor = await context.canvas.findByRole("textbox", { name: "Comment" }, { timeout: 5000 })
+        await context.userEvent.type(editor, "Ping @Gra{Enter} ")
+        await openProperties(context)
+        const status = await context.canvas.findByRole("button", { name: /^Backlog/ }, { timeout: 5000 })
+        await context.userEvent.click(status)
+        await screen.findByRole("option", { name: /Done/ }, { timeout: 5000 })
+        await context.userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByRole("option", { name: /Done/ })).toBeNull())
+        await expect(status).toHaveFocus()
+        for (let attempt = 0; attempt < 4; attempt++) {
+            await context.userEvent.keyboard("{Control>}k{/Control}")
+            await expect(await screen.findByRole("combobox", {}, { timeout: 5000 })).toBeVisible()
+            await context.userEvent.keyboard("{Escape}")
+            await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull())
+        }
+    },
+})
+
 export const KeyRightAfterClosingAPickerStillWorks = meta.story({
     render: issueAt("issue-key-after-close", "MOB-12"),
     play: async (context) => {
@@ -245,7 +284,7 @@ export const HeaderMenuRunsCommands = meta.story({
         const status = await screen.findByRole("menuitem", { name: /Change status/ })
         await expect(status).toHaveTextContent("S")
         await context.userEvent.click(status)
-        await context.userEvent.click(await screen.findByRole("option", { name: /Done/ }))
+        await context.userEvent.click(await screen.findByRole("option", { name: /Done/ }, { timeout: 5000 }))
         await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ status_id: sampleStatuses[3]?.status_id }))
     },
 })

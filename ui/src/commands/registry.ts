@@ -3,13 +3,14 @@ import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
 import { openOverlay, toggleOverlay } from "./overlay-store"
 
-export type CommandSection = "Navigation" | "General" | "Members" | "Issue"
+export type CommandSection = "Navigation" | "General" | "Members" | "Issue" | "List"
 export type CommandScope =
     | "global"
     | "members"
     | "projects"
     | "issues"
     | "issue"
+    | "issueList"
     | "pages"
     | "page"
     | "sessions"
@@ -30,14 +31,13 @@ export type IssuePickerKind =
     | "related"
     | "duplicate_of"
 
-export type IssuePickerContext = Pick<NonNullable<CommandContext["issue"]>, "isDeleted" | "openPicker">
-
 export type CommandContext = {
     members?: { invite(): void }
     projects?: { create(): void }
     issues?: { create(): void }
     sessions?: { create(): void }
     session?: { canStop: boolean; stop(): void }
+    issueList?: { moveCursor(step: 1 | -1): void; openFocused(): void; peekFocused(): void }
     issue?: {
         key: string
         isDeleted: boolean
@@ -47,6 +47,7 @@ export type CommandContext = {
         restore(): void
         addSubIssue(): void
         openPicker(kind: IssuePickerKind): void
+        pickers?: readonly IssuePickerKind[]
     }
     pages?: { create(): void }
     page?: { rename(): void; copyLink(): void; newSubpage(): void; duplicate(): void; isTrashed: boolean }
@@ -112,7 +113,7 @@ const issuePickerCommands: readonly Command[] = issuePickerRows.map(([id, title,
     section: "Issue",
     hotkey,
     scope: "issue",
-    when: isLiveIssue,
+    when: (ctx) => isLiveIssue(ctx) && (ctx.issue?.pickers?.includes(kind) ?? true),
     run: ({ issue }) => issue.openPicker(kind),
 }))
 
@@ -216,6 +217,38 @@ export const commands: readonly Command[] = [
         scope: "session",
         when: ({ session }) => session?.canStop === true,
         run: ({ session }) => session.stop(),
+    },
+    {
+        id: "list-next",
+        title: "Next row",
+        section: "List",
+        hotkey: "J",
+        scope: "issueList",
+        run: ({ issueList }) => issueList.moveCursor(1),
+    },
+    {
+        id: "list-previous",
+        title: "Previous row",
+        section: "List",
+        hotkey: "K",
+        scope: "issueList",
+        run: ({ issueList }) => issueList.moveCursor(-1),
+    },
+    {
+        id: "list-open",
+        title: "Open issue",
+        section: "List",
+        hotkey: "Enter",
+        scope: "issueList",
+        run: ({ issueList }) => issueList.openFocused(),
+    },
+    {
+        id: "list-peek",
+        title: "Peek issue",
+        section: "List",
+        hotkey: "Space",
+        scope: "issueList",
+        run: ({ issueList }) => issueList.peekFocused(),
     },
     ...issuePickerCommands,
     {

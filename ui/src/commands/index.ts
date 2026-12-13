@@ -1,4 +1,4 @@
-export { isOverlayOpen, useCommandHotkeys, useIssuePickerHotkeys } from "./hotkeys"
+export { isOverlayOpen, useCommandHotkeys } from "./hotkeys"
 export {
     type CreateIssueDefaults,
     type CreateIssueEpic,
@@ -18,6 +18,7 @@ export {
     type IssuePickerKind,
 } from "./registry"
 export {
+    boundCommands,
     commandActions,
     getCommandContext,
     isCommandAvailable,

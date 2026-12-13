@@ -1,5 +1,6 @@
 import { expect, fn, waitFor, within } from "storybook/test"
 import { compactAgo } from "@/lib/dates"
+import { KeyboardHost } from "@/test/keyboard-host"
 import {
     sampleEpics,
     sampleIssues,
@@ -39,6 +40,7 @@ const meta = preview.meta({
     decorators: [
         (Story) => (
             <div className="@container/panel flex h-[640px] w-full flex-col">
+                <KeyboardHost />
                 <Story />
             </div>
         ),

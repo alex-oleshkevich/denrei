@@ -7,17 +7,29 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { SheetClose, SheetTitle } from "@denrei/kit/components/ui/sheet"
 import { Layers, Link2, Maximize2, X } from "lucide-react"
 import { memo, useMemo } from "react"
-import { useIssuePickerHotkeys } from "@/commands"
+import { type IssuePickerKind, usePageCommandContext } from "@/commands"
 import { useFileTransfer } from "@/lib/uploads"
 import { EpicLink } from "./EpicLink"
 import { EpicPicker } from "./EpicPicker"
 import type { EpicData } from "./epics-data"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
+import { issueCommandContext } from "./issue-command-context"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import type { IssueData, StatusData } from "./issues-data"
 import { LabelsChip } from "./LabelsChip"
 import { labelMap, labelsOf, offeredLabels, type WorkspaceLabel } from "./labels-data"
 import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
+
+const PEEK_PICKERS: readonly IssuePickerKind[] = [
+    "status",
+    "priority",
+    "type",
+    "assignee",
+    "delegate",
+    "reporter",
+    "labels",
+    "epic",
+]
 
 export type IssuePeekBodyProps = {
     workspace: string
@@ -33,6 +45,7 @@ export type IssuePeekBodyProps = {
     onChange: IssueChangeHandler
     renderReference?: RenderReference
     onExpand: () => void
+    onDelete?: () => void
 }
 
 export const IssuePeekBody = memo(function IssuePeekBody({
@@ -49,9 +62,12 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     onChange,
     renderReference,
     onExpand,
+    onDelete,
 }: IssuePeekBodyProps) {
     const { open, setOpen, openChange } = useIssueProperties()
-    useIssuePickerHotkeys({ isDeleted: Boolean(issue.deleted_at), openPicker: setOpen })
+    usePageCommandContext({
+        issue: issueCommandContext({ issue, key: issueKey, pickers: PEEK_PICKERS, openPicker: setOpen, onDelete }),
+    })
     const { resolveFile } = useFileTransfer(workspace)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
@@ -60,7 +76,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
 
     return (
         <>
-            <header className="flex h-header shrink-0 items-center gap-2 px-4">
+            <header data-keys-pass className="flex h-header shrink-0 items-center gap-2 px-4">
                 <StatusIcon status={status} />
                 <span className="tabular text-fg-tertiary text-ui">{issueKey}</span>
                 <span className="ml-auto flex items-center gap-0.5">

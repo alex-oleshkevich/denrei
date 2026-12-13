@@ -263,6 +263,160 @@ export const EditingStatusWithTheSKey = meta.story({
     },
 })
 
+const statusKeyOnceWorkspace = freshWorkspace()
+
+// GIVEN a focused row WHEN S is pressed THEN one status picker opens, and the command menu offers the same picker for the same row
+export const StatusKeyAndCommandOpenOnePicker = meta.story({
+    render: issuesAt(statusKeyOnceWorkspace),
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("s")
+        await expect(await screen.findAllByRole("option", { name: /Done/ })).toHaveLength(1)
+        await context.userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByRole("option")).toBeNull())
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await screen.findByRole("option", { name: /Change status/ }))
+        await expect(await screen.findAllByRole("option", { name: /Done/ })).toHaveLength(1)
+    },
+})
+
+const peekStatusKeyWorkspace = freshWorkspace()
+
+// GIVEN an open peek WHEN S is pressed THEN exactly one status picker opens
+export const StatusKeyInThePeekOpensOnePicker = meta.story({
+    render: issuesAt(peekStatusKeyWorkspace),
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard(" ")
+        await waitFor(() => expect(screen.getByRole("dialog")).toBeVisible(), WAIT)
+        await context.userEvent.keyboard("s")
+        await expect(await screen.findAllByRole("option", { name: /Done/ })).toHaveLength(1)
+    },
+})
+
+const mockDeleteAndRestore = () => [
+    http.delete(`${ISSUES_URL}/:issueId`, ({ params }) =>
+        HttpResponse.json({
+            ...sampleIssues.find((issue) => issue.issue_id === params.issueId),
+            deleted_at: new Date().toISOString(),
+        }),
+    ),
+    http.post(`${ISSUES_URL}/:issueId/restore`, ({ params }) =>
+        HttpResponse.json({ ...sampleIssues.find((issue) => issue.issue_id === params.issueId), deleted_at: null }),
+    ),
+]
+
+const deleteFromTheMenuWorkspace = freshWorkspace()
+
+// GIVEN a focused row WHEN Delete is chosen in the command menu THEN the row leaves, the toast offers Undo, and Undo brings it back
+export const DeleteFromTheCommandMenuAndUndo = meta.story({
+    render: issuesAt(deleteFromTheMenuWorkspace),
+    beforeEach({ msw }) {
+        msw.use(...mockDeleteAndRestore())
+    },
+    play: async (context) => {
+        const list = await listOf(context)
+        const before = issueKeysIn(list)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await screen.findByRole("option", { name: /^Delete/ }))
+        await waitFor(() => expect(issueKeysIn(list)).toHaveLength(before.length - 1), WAIT)
+        await context.userEvent.click(await screen.findByRole("button", { name: "Undo" }))
+        await waitFor(() => expect(issueKeysIn(list)).toHaveLength(before.length), WAIT)
+    },
+})
+
+const deleteFromThePeekWorkspace = freshWorkspace()
+
+// GIVEN an open peek WHEN Delete is chosen in the command menu THEN the peek closes, the row leaves, and Undo brings it back
+export const DeleteFromThePeek = meta.story({
+    render: issuesAt(deleteFromThePeekWorkspace),
+    beforeEach({ msw }) {
+        msw.use(...mockDeleteAndRestore())
+    },
+    play: async (context) => {
+        const list = await listOf(context)
+        const before = issueKeysIn(list)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard(" ")
+        await waitFor(() => expect(screen.getByRole("dialog")).toBeVisible(), WAIT)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await screen.findByRole("option", { name: /^Delete/ }))
+        await waitFor(() => expect(issueKeysIn(list)).toHaveLength(before.length - 1), WAIT)
+        await context.userEvent.click(await screen.findByText("Undo", {}, WAIT))
+        await waitFor(() => expect(issueKeysIn(list)).toHaveLength(before.length), WAIT)
+        await waitFor(() => expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull(), WAIT)
+    },
+})
+
+const paletteOverPeekWorkspace = freshWorkspace()
+
+// GIVEN an open peek WHEN the command menu opens THEN its options are reachable by role, and closing it returns focus to the peek
+export const CommandMenuOverThePeek = meta.story({
+    render: issuesAt(paletteOverPeekWorkspace),
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard(" ")
+        await waitFor(() => expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull(), WAIT)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        const option = await screen.findByRole("option", { name: /^Copy ID/ }, WAIT)
+        await expect(option).toBeVisible()
+        await waitFor(() => {
+            const box = option.getBoundingClientRect()
+            expect(option.contains(document.elementFromPoint(box.right - 4, box.top + box.height / 2))).toBe(true)
+        }, WAIT)
+        await context.userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByRole("option", { name: /^Copy ID/ })).toBeNull(), WAIT)
+        await waitFor(
+            () =>
+                expect(document.querySelector('[data-slot="sheet-content"]')?.contains(document.activeElement)).toBe(
+                    true,
+                ),
+            WAIT,
+        )
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await screen.findByRole("option", { name: /^Copy ID/ }, WAIT)
+    },
+})
+
+const peekFollowsWorkspace = freshWorkspace()
+
+// GIVEN an open peek WHEN J is pressed THEN the peek shows the next issue, and Space closes it
+export const PeekFollowsTheCursor = meta.story({
+    render: issuesAt(peekFollowsWorkspace),
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard(" ")
+        const peek = await screen.findByRole("dialog")
+        const first = (await within(peek).findAllByText(/^MOB-\d+$/))[0]?.textContent
+        await context.userEvent.keyboard("j")
+        await waitFor(() => expect(within(peek).getAllByText(/^MOB-\d+$/)[0]?.textContent).not.toBe(first), WAIT)
+        await context.userEvent.keyboard(" ")
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), WAIT)
+    },
+})
+
+const shortcutsOnListWorkspace = freshWorkspace()
+
+// GIVEN the issues list with a focused row WHEN the shortcut sheet opens THEN it lists the row keys and the list keys, and C once
+export const ShortcutSheetOnTheList = meta.story({
+    render: issuesAt(shortcutsOnListWorkspace),
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("?")
+        const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
+        for (const title of ["Next row", "Previous row", "Open issue", "Peek issue", "Change status…", "New issue"])
+            await expect(within(sheet).getAllByText(title)).toHaveLength(1)
+        await expect(within(sheet).getAllByText("C")).toHaveLength(1)
+        await waitFor(() => expect(within(sheet).getByRole("region", { name: "In lists and pickers" })).toBeVisible())
+    },
+})
+
 const issueKeysIn = (list: HTMLElement) => [
     ...new Set(
         within(list)

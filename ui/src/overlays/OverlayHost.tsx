@@ -1,5 +1,6 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+    boundCommands,
     type CommandScope,
     closeOverlay,
     commands,
@@ -42,16 +43,18 @@ export function OverlayHost() {
     }, [])
 
     const available = useSameIds(commands.filter((command) => isCommandAvailable(command, getCommandContext(env))))
+    const bound = useSameIds(boundCommands(getCommandContext(env)))
     const paletteCommands = useMemo(
         () =>
             available
                 .filter((command) => command.id !== "open-command-menu")
+                .map((command) => (bound.includes(command) ? command : { ...command, hotkey: undefined }))
                 .sort((a, b) => Number(!SUBJECT_SCOPES.includes(a.scope)) - Number(!SUBJECT_SCOPES.includes(b.scope))),
-        [available],
+        [available, bound],
     )
     const shortcuts = useMemo(
-        () => available.flatMap(({ id, title, section, hotkey }) => (hotkey ? [{ id, title, section, hotkey }] : [])),
-        [available],
+        () => bound.flatMap(({ id, title, section, hotkey }) => (hotkey ? [{ id, title, section, hotkey }] : [])),
+        [bound],
     )
     const selectCommand = useCallback(
         (command: (typeof commands)[number]) => {

@@ -3,6 +3,7 @@ import { delay, HttpResponse, http } from "msw"
 import { useState } from "react"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
 import type { ProjectData } from "@/features/projects"
+import { KeyboardHost } from "@/test/keyboard-host"
 import {
     sampleEpics,
     sampleIssue,
@@ -31,6 +32,14 @@ const meta = preview.meta({
         onClose: fn(),
     },
     parameters: { layout: "fullscreen" },
+    decorators: [
+        (Story) => (
+            <>
+                <KeyboardHost />
+                <Story />
+            </>
+        ),
+    ],
 })
 
 export const Open = meta.story({

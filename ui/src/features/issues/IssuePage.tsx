@@ -40,6 +40,7 @@ import { useWorkspaceLabels } from "./labels-data"
 import { MentionedIn } from "./MentionedIn"
 import { useIssueReferences } from "./references-data"
 import { createPickerStore, type PickerStore, usePickerOpen } from "./use-issue-properties"
+import { useIssueRemoval } from "./use-issue-removal"
 
 const ISSUE_COMMAND_IDS = commands.filter((command) => command.scope === "issue").map((command) => command.id)
 
@@ -209,30 +210,9 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
         [viewer, workspace, project.project_id, issueId, people, statuses, labels, references, renderLinkedReference],
     )
 
-    const restore = useCallback(
-        () =>
-            restoreIssue(issueId ?? "").catch((failure) =>
-                toast.add({
-                    title: failure instanceof Error ? failure.message : "Could not restore the issue",
-                    type: "error",
-                }),
-            ),
-        [issueId, restoreIssue],
-    )
-    const onDelete = useCallback(() => {
-        deleteIssue(issueId ?? "").then(
-            () =>
-                toast.add({
-                    title: `${key} deleted`,
-                    actionProps: { children: "Undo", onClick: restore },
-                }),
-            (failure) =>
-                toast.add({
-                    title: failure instanceof Error ? failure.message : "Could not delete the issue",
-                    type: "error",
-                }),
-        )
-    }, [issueId, deleteIssue, restore, key])
+    const { remove, restore: restoreById } = useIssueRemoval({ deleteIssue, restoreIssue })
+    const restore = useCallback(() => restoreById(issueId ?? ""), [issueId, restoreById])
+    const onDelete = useCallback(() => remove(issueId ?? "", key), [issueId, remove, key])
 
     if (!issue) {
         if (loadError === undefined) return <IssueLoading />

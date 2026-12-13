@@ -3,16 +3,16 @@ import { GroupBand, List } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
-import { useHotkeys } from "@tanstack/react-hotkeys"
 import { Link } from "@tanstack/react-router"
 import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
 import { type CSSProperties, memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
-import { isOverlayOpen } from "@/commands"
+import { type CommandContext, type IssuePickerKind, usePageCommandContext } from "@/commands"
 import { compactAgo } from "@/lib/dates"
 import type { EpicData } from "./epics-data"
 import { groupDisplayOf } from "./group-display"
 import { type IssueProperty, IssueRow, type WrapProperty } from "./IssueRow"
+import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
 import { groupIssues, type IssueGroup } from "./issue-groups"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
@@ -26,8 +26,8 @@ const BAND_ESTIMATE_PX = 36
 const ROW_ESTIMATE_PX = 40
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 8
-// The open peek registers the same keys as the list; the list ignores them while an overlay is open.
-const PEEK_COEXISTS = { conflictBehavior: "allow" } as const
+const LIST_PICKERS: readonly IssueProperty[] = ["status", "priority", "assignee"]
+const isListPicker = (kind: IssuePickerKind): kind is IssueProperty => LIST_PICKERS.some((picker) => picker === kind)
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
 
 type ListItem =
@@ -63,6 +63,8 @@ export type IssueListProps = {
     onChange: (issueId: string, change: IssueChange) => void
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
+    onDelete?: (issue: IssueData) => void
+    onCursorMove?: (issue: IssueData) => void
     empty?: ReactNode
     onCreate?: (statusId?: string) => void
 }
@@ -82,6 +84,8 @@ export function IssueList({
     onChange,
     onOpen,
     onPeek,
+    onDelete,
+    onCursorMove,
     empty,
     onCreate,
 }: IssueListProps) {
@@ -156,34 +160,28 @@ export function IssueList({
     const focused = cursorIndex < 0 ? undefined : rowIssues[cursorIndex]
     const [picker, setPicker] = useState<{ issueId: string; property?: IssueProperty; openedByHotkey: boolean }>()
 
-    const moveCursor = (delta: number) => {
+    const moveCursor = (delta: 1 | -1) => {
         if (rowIssues.length === 0) return
         const fallback = delta > 0 ? 0 : rowIssues.length - 1
         const next =
             rowIssues[cursorIndex < 0 ? fallback : Math.max(0, Math.min(rowIssues.length - 1, cursorIndex + delta))]
         if (!next) return
         setCursorId(next.issue_id)
+        onCursorMove?.(next)
         const at = items.findIndex((item) => item.type === "row" && item.issue.issue_id === next.issue_id)
         virtualizer.scrollToIndex(at, { align: "auto" })
     }
-    const withFocused = (run: (issue: IssueData) => void) => () => focused && run(focused)
-    const openPicker = (property: IssueProperty) =>
-        withFocused((issue) => setPicker({ issueId: issue.issue_id, property, openedByHotkey: true }))
-    const unlessOverlay = (run: () => void) => () => {
-        if (!isOverlayOpen()) run()
+    const openPicker = (kind: IssuePickerKind) => {
+        if (focused && isListPicker(kind))
+            setPicker({ issueId: focused.issue_id, property: kind, openedByHotkey: true })
     }
-    useHotkeys(
-        [
-            { hotkey: "J", callback: unlessOverlay(() => moveCursor(1)) },
-            { hotkey: "K", callback: unlessOverlay(() => moveCursor(-1)) },
-            { hotkey: "Enter", callback: unlessOverlay(withFocused(onOpen)) },
-            { hotkey: "Space", callback: unlessOverlay(withFocused(onPeek)) },
-            { hotkey: "S", callback: unlessOverlay(openPicker("status")) },
-            { hotkey: "P", callback: unlessOverlay(openPicker("priority")) },
-            { hotkey: "A", callback: unlessOverlay(openPicker("assignee")) },
-        ],
-        PEEK_COEXISTS,
-    )
+    usePageCommandContext({
+        issueList: {
+            moveCursor,
+            openFocused: () => focused && onOpen(focused),
+            peekFocused: () => focused && onPeek(focused),
+        },
+    })
 
     const onPickerChange = useCallback(
         (issueId: string, property: IssueProperty | undefined) =>
@@ -301,8 +299,24 @@ export function IssueList({
                     )
                 })}
             </List>
+            {focused && (
+                <FocusedIssueCommands
+                    context={issueCommandContext({
+                        issue: focused,
+                        key: issueKey({ key: projectKey }, focused),
+                        pickers: LIST_PICKERS,
+                        openPicker,
+                        onDelete: onDelete && (() => onDelete(focused)),
+                    })}
+                />
+            )}
         </div>
     )
+}
+
+function FocusedIssueCommands({ context }: { context: NonNullable<CommandContext["issue"]> }) {
+    usePageCommandContext({ issue: context })
+    return null
 }
 
 type ConnectedRowProps = {

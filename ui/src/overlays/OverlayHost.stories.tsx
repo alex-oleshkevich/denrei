@@ -1,11 +1,14 @@
 import { delay, HttpResponse, http } from "msw"
-import { expect, screen, waitFor } from "storybook/test"
+import { expect, screen, waitFor, within } from "storybook/test"
 import { closeOverlay } from "@/commands"
 import { Route as HomeRoute } from "@/routes/$workspace/index"
+import { Route as SessionsRoute } from "@/routes/$workspace/sessions.index"
 import { Route as MembersRoute } from "@/routes/$workspace/settings/members"
 import { Route as ProfileRoute } from "@/routes/$workspace/settings/profile"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { mockAgentChoices, mockSessions } from "@/test/session-handlers"
+import { sampleSessionSummaries } from "@/test/session-samples"
 import preview from "../../.storybook/preview"
 import { OverlayHost } from "./OverlayHost"
 
@@ -32,6 +35,7 @@ const pages = [
 
 const MembersPage = () => <AppAt to={MembersRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
 const HomePage = () => <AppAt to={HomeRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
+const SessionsListPage = () => <AppAt to={SessionsRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
 const ProfilePage = () => <AppAt to={ProfileRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
 
 export const CommandMenuFlow = meta.story({
@@ -189,5 +193,47 @@ export const NewProjectFromCommandMenu = meta.story({
         await context.userEvent.keyboard("{Enter}")
         const dialog = await screen.findByRole("dialog", { name: "New project" })
         await waitFor(() => expect(dialog).toBeVisible())
+    },
+})
+
+// GIVEN the sessions page WHEN C is pressed THEN only the new session page opens
+export const CStartsASessionOnTheSessionsPage = meta.story({
+    render: SessionsListPage,
+    beforeEach({ msw }) {
+        msw.use(...mockSessions(sampleSessionSummaries), ...mockAgentChoices())
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("c")
+        await expect(
+            await context.canvas.findByRole("heading", { name: "Start a session" }, { timeout: 5000 }),
+        ).toBeVisible()
+        await expect(screen.queryByRole("dialog")).toBeNull()
+    },
+})
+
+// GIVEN the home page WHEN C is pressed THEN the new issue dialog opens
+export const CStartsAnIssueOnHome = meta.story({
+    render: HomePage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("c")
+        await expect(await screen.findByRole("dialog", { name: /New issue/ })).toBeVisible()
+    },
+})
+
+// GIVEN the sessions page WHEN the shortcut sheet opens THEN C reads New session and New issue is not listed
+export const ShortcutSheetOnTheSessionsPage = meta.story({
+    render: SessionsListPage,
+    beforeEach({ msw }) {
+        msw.use(...mockSessions(sampleSessionSummaries), ...mockAgentChoices())
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("?")
+        const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
+        await waitFor(() => expect(within(sheet).getAllByText("New session")).toHaveLength(1))
+        await expect(within(sheet).queryByText("New issue")).toBeNull()
+        await expect(within(sheet).getAllByText("C")).toHaveLength(1)
     },
 })

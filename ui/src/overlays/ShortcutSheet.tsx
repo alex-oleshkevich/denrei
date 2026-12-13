@@ -4,6 +4,30 @@ import { groupBySection } from "./group-by-section"
 
 export type ShortcutSheetItem = { id: string; title: string; section: string; hotkey: HotkeyHintProps["hotkey"] }
 
+const WIDGET_KEYS: readonly Omit<ShortcutSheetItem, "section">[] = [
+    { id: "up", title: "Move up", hotkey: "ArrowUp" },
+    { id: "down", title: "Move down", hotkey: "ArrowDown" },
+    { id: "choose", title: "Choose", hotkey: "Enter" },
+    { id: "close", title: "Close", hotkey: "Escape" },
+    { id: "toggle", title: "Toggle an option (in a picker)", hotkey: "Space" },
+]
+
+type ShortcutGroupProps = { section: string; items: readonly Omit<ShortcutSheetItem, "section">[] }
+
+function ShortcutGroup({ section, items }: ShortcutGroupProps) {
+    return (
+        <section aria-label={section} className="flex flex-col gap-2">
+            <h3 className="font-medium text-fg-tertiary text-meta">{section}</h3>
+            {items.map((shortcut) => (
+                <div key={shortcut.id} className="flex items-center justify-between gap-3 text-ui">
+                    {shortcut.title}
+                    <HotkeyHint hotkey={shortcut.hotkey} />
+                </div>
+            ))}
+        </section>
+    )
+}
+
 export type ShortcutSheetProps = {
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -20,16 +44,9 @@ export function ShortcutSheet({ open, onOpenChange, shortcuts }: ShortcutSheetPr
                 </SheetHeader>
                 <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">
                     {groupBySection(shortcuts).map(([section, items]) => (
-                        <section key={section} aria-label={section} className="flex flex-col gap-2">
-                            <h3 className="font-medium text-fg-tertiary text-meta">{section}</h3>
-                            {items.map((shortcut) => (
-                                <div key={shortcut.id} className="flex items-center justify-between gap-3 text-ui">
-                                    {shortcut.title}
-                                    <HotkeyHint hotkey={shortcut.hotkey} />
-                                </div>
-                            ))}
-                        </section>
+                        <ShortcutGroup key={section} section={section} items={items} />
                     ))}
+                    <ShortcutGroup section="In lists and pickers" items={WIDGET_KEYS} />
                 </div>
             </SheetContent>
         </Sheet>

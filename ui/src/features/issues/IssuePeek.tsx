@@ -13,6 +13,7 @@ import { useWorkspacePeople } from "./issue-people"
 import { useReferenceChips } from "./issue-references"
 import { type IssueChange, useProjectIssues } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
+import { useIssueRemoval } from "./use-issue-removal"
 
 export type IssuePeekProps = {
     workspace: string
@@ -24,12 +25,16 @@ export type IssuePeekProps = {
 
 export function IssuePeek({ workspace, project, issueId, epics, onClose }: IssuePeekProps) {
     const navigate = useNavigate()
-    const { issues, statuses, isLoading, updateIssue } = useProjectIssues(workspace, project.project_id)
+    const { issues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue } = useProjectIssues(
+        workspace,
+        project.project_id,
+    )
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const [shownIssueId, setShownIssueId] = useState(issueId)
     if (issueId && issueId !== shownIssueId) setShownIssueId(issueId)
+    const { remove } = useIssueRemoval({ deleteIssue, restoreIssue })
     const issue = issues.find((candidate) => candidate.issue_id === shownIssueId)
     const onChange = useCallback(
         (change: IssueChange) => {
@@ -45,7 +50,7 @@ export function IssuePeek({ workspace, project, issueId, epics, onClose }: Issue
     )
 
     return (
-        <Sheet open={issueId !== undefined} onOpenChange={(next) => !next && onClose()}>
+        <Sheet modal={false} open={issueId !== undefined} onOpenChange={(next) => !next && onClose()}>
             <SheetContent
                 side="right"
                 showCloseButton={false}
@@ -65,6 +70,10 @@ export function IssuePeek({ workspace, project, issueId, epics, onClose }: Issue
                         labels={labels}
                         onChange={onChange}
                         renderReference={renderLinkedReference}
+                        onDelete={() => {
+                            onClose()
+                            remove(issue.issue_id, issueKey(project, issue))
+                        }}
                         onExpand={() => {
                             onClose()
                             navigate({

@@ -5,6 +5,10 @@ const featureFiles = import.meta.glob<string>(
     ["../features/**/*.tsx", "../layouts/**/*.tsx", "!../**/*.stories.tsx", "!../**/*.test.tsx"],
     { query: "?raw", import: "default", eager: true },
 )
+const featureSources = import.meta.glob<string>(
+    ["../features/**/*.{ts,tsx}", "../layouts/**/*.{ts,tsx}", "!../**/*.stories.tsx", "!../**/*.test.{ts,tsx}"],
+    { query: "?raw", import: "default", eager: true },
+)
 const sourceFiles = import.meta.glob<string>(
     [
         "../**/*.ts",
@@ -40,7 +44,7 @@ const MENU_ONLY = [
     "../features/pages/PageRow.tsx",
     "../features/pages/PageMenu.tsx",
 ]
-const HOTKEYS_OUTSIDE_REGISTRY = ["../features/issues/IssueList.tsx"]
+const KEYDOWN_ALLOWED = ["../features/pages/title-draft.ts"]
 
 const withPattern = (files: Record<string, string>, pattern: RegExp, allowed: readonly string[]) =>
     Object.entries(files)
@@ -58,9 +62,14 @@ test("menus do not write inline onSelect items", () => {
 // WHEN it calls useHotkeys
 // THEN the file must be in the allowlist, because hotkeys come from the registry
 test("hotkeys are bound only by the registry", () => {
-    expect(withPattern(sourceFiles, /\buseHotkeys?\(/, HOTKEYS_OUTSIDE_REGISTRY), "add a hotkey to a command").toEqual(
-        [],
-    )
+    expect(withPattern(sourceFiles, /\buseHotkeys?\(/, []), "add a hotkey to a command").toEqual([])
+})
+
+// GIVEN a feature or layout file
+// WHEN it listens for keydown on the document or window
+// THEN the file must be in the allowlist, because hotkeys come from the registry
+test("features do not listen for keydown", () => {
+    expect(withPattern(featureSources, /addEventListener\("keydown"/, KEYDOWN_ALLOWED), "use a command").toEqual([])
 })
 
 // GIVEN the registry
