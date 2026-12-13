@@ -61,6 +61,14 @@ impl CriterionChange {
             position: Sometimes::Missing,
         }
     }
+
+    pub fn edit(text: String) -> Self {
+        Self {
+            text: Sometimes::Present(text),
+            status: Sometimes::Missing,
+            position: Sometimes::Missing,
+        }
+    }
 }
 
 #[derive(Default)]

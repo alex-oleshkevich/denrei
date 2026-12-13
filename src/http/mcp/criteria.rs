@@ -17,6 +17,8 @@ struct CriteriaUpdateParams {
     add: Option<Vec<String>>,
     /// Status changes, each `{criterion_id, status}`; status is `open`, `passed` or `failed`.
     mark: Option<Vec<CriterionMark>>,
+    /// Text changes, each `{criterion_id, text}`; the status stays.
+    edit: Option<Vec<CriterionEdit>>,
     /// Ids of criteria to delete.
     remove: Option<Vec<String>>,
 }
@@ -27,6 +29,23 @@ struct CriterionMark {
     status: String,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+struct CriterionEdit {
+    criterion_id: String,
+    text: String,
+}
+
+async fn new_criterion(text: String) -> Result<NewCriterion, ToolError> {
+    let criterion = NewCriterion {
+        text: text.trim().to_owned(),
+        status: None,
+        position: None,
+    };
+    criterion.validate().await?;
+
+    Ok(criterion)
+}
+
 pub(super) async fn new_criteria(texts: Vec<String>) -> Result<Vec<NewCriterion>, ToolError> {
     if texts.len() > CRITERIA_PER_ISSUE {
         return Err(too_many().into());
@@ -34,13 +53,7 @@ pub(super) async fn new_criteria(texts: Vec<String>) -> Result<Vec<NewCriterion>
 
     let mut criteria = Vec::with_capacity(texts.len());
     for text in texts {
-        let criterion = NewCriterion {
-            text: text.trim().to_owned(),
-            status: None,
-            position: None,
-        };
-        criterion.validate().await?;
-        criteria.push(criterion);
+        criteria.push(new_criterion(text).await?);
     }
 
     Ok(criteria)
@@ -49,7 +62,7 @@ pub(super) async fn new_criteria(texts: Vec<String>) -> Result<Vec<NewCriterion>
 #[tool_router(router = criteria_router, vis = "pub(super)")]
 impl Denrei {
     #[tool(
-        description = "Add, mark or delete an issue's acceptance criteria in one call. Mark sets open, passed or failed."
+        description = "Add, edit, mark or delete an issue's acceptance criteria in one call. Edit changes the text and keeps the status. Mark sets open, passed or failed."
     )]
     async fn criteria_update(
         &self,
@@ -66,6 +79,12 @@ impl Denrei {
             changes.change.push((
                 parse_id("criterion_id", &mark.criterion_id)?,
                 CriterionChange::mark(status),
+            ));
+        }
+        for edit in params.edit.unwrap_or_default() {
+            changes.change.push((
+                parse_id("criterion_id", &edit.criterion_id)?,
+                CriterionChange::edit(new_criterion(edit.text).await?.text),
             ));
         }
         for id in params.remove.unwrap_or_default() {
