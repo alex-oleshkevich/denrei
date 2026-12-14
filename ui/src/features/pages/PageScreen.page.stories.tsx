@@ -308,7 +308,7 @@ export const CopyLinkFromTheCommandMenu = meta.story({
         await settled(context)
         await context.canvas.findByRole("textbox", { name: "Page title" })
         await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.click(await within(document.body).findByText("Copy page link"))
+        await context.userEvent.click(await within(document.body).findByText("Copy link"))
         await waitFor(() =>
             expect(writeText).toHaveBeenCalledWith(`${location.origin}/acme/pages/release-checklist-${page.page_id}`),
         )
@@ -360,7 +360,7 @@ export const DuplicateFromTheCommandMenu = meta.story({
         await settled(context)
         await context.canvas.findByRole("textbox", { name: "Page title" })
         await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.click(await within(document.body).findByText("Duplicate page"))
+        await context.userEvent.click(await within(document.body).findByText("Duplicate"))
         await expect(await within(document.body).findByText("Page duplicated")).toBeVisible()
     },
 })
@@ -372,8 +372,8 @@ export const NoDuplicateCommandOnATrashedPage = meta.story({
         await settled(context)
         await context.canvas.findByText("This page is in the trash")
         await context.userEvent.keyboard("{Control>}k{/Control}")
-        await expect(await within(document.body).findByText("Copy page link")).toBeVisible()
-        await expect(within(document.body).queryByText("Duplicate page")).toBeNull()
+        await expect(await within(document.body).findByText("Copy link")).toBeVisible()
+        await expect(within(document.body).queryByText("Duplicate")).toBeNull()
     },
 })
 
@@ -425,8 +425,80 @@ export const CopyLinkToastSaysPageLink = meta.story({
         await settled(context)
         await context.canvas.findByRole("textbox", { name: "Page title" })
         await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.click(await within(document.body).findByText("Copy page link"))
+        await context.userEvent.click(await within(document.body).findByText("Copy link"))
         await expect(await within(document.body).findByText("Copied page link")).toBeVisible()
+    },
+})
+
+export const CommandMenuPageGroupFirst = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    play: async (context) => {
+        // GIVEN a live page
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+
+        // WHEN the command menu opens
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+
+        // THEN the first group is "Page" with the page commands in order
+        await within(document.body).findByText("Copy link")
+        await expect(document.querySelector("[cmdk-group-heading]")).toHaveTextContent("Page")
+        const group = document.querySelector("[cmdk-group]") as HTMLElement
+        await expect([...group.querySelectorAll("[cmdk-item]")].map((item) => item.textContent)).toEqual([
+            expect.stringMatching(/^Rename/),
+            "New subpage",
+            "Duplicate",
+            "Move to…",
+            "Copy link",
+            "Full width",
+            "Move to trash",
+        ])
+    },
+})
+
+export const FullWidthFromCommandMenu = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        onPatch.mockClear()
+        msw.use(
+            getPage(),
+            http.patch("/api/workspaces/acme/pages/:pageId", async ({ request }) => {
+                const change = (await request.json()) as object
+                onPatch(change)
+                return HttpResponse.json({ ...page, ...change })
+            }),
+        )
+    },
+    play: async (context) => {
+        // GIVEN a live page that is not full width
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+
+        // WHEN Full width is chosen in the command menu
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await within(document.body).findByText("Full width"))
+
+        // THEN the page saves full_width: true
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ full_width: true }))
+    },
+})
+
+export const RenameFromMenuFocusesTitle = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => msw.use(getPage()),
+    play: async (context) => {
+        // GIVEN a live page
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+
+        // WHEN Rename is chosen in the page actions menu
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
+        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: /^Rename/ }))
+
+        // THEN the title field has focus after the menu closes
+        await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull())
+        await waitFor(() => expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveFocus())
     },
 })
 
@@ -596,6 +668,28 @@ export const MoveUnderAPage = meta.story({
         await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Move to…" }))
         await context.userEvent.click(await within(document.body).findByRole("option", { name: /Release checklist/ }))
         await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ parent_id: sampleTreePages[3]?.page_id }))
+    },
+})
+
+export const MoveToFromCommandMenu = meta.story({
+    render: pageAt(`sso-rollout-${nested.page_id}`),
+    beforeEach: ({ msw }) =>
+        msw.use(
+            getPage(nested),
+            http.get("/api/workspaces/acme/pages", () => HttpResponse.json(sampleTreePages)),
+        ),
+    play: async (context) => {
+        // GIVEN a nested page
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+
+        // WHEN Move to is chosen in the command menu
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await within(document.body).findByText("Move to…"))
+
+        // THEN the move-to picker opens centered
+        const option = await within(document.body).findByRole("option", { name: /Release checklist/ })
+        await expect(option.closest("[data-slot=dialog-content]")).not.toBeNull()
     },
 })
 

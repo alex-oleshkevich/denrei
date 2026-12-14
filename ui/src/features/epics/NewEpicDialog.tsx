@@ -2,7 +2,7 @@ import { DocumentEditor } from "@denrei/editor"
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { submitApiForm, useApiForm } from "@denrei/kit/components/app/form"
 import { HuePicker } from "@denrei/kit/components/app/hue-picker"
-import type { Hue } from "@denrei/kit/components/app/initial-mark"
+import { type Hue, InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import { DatePicker, type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
 import { Chip } from "@denrei/kit/components/app/pills"
@@ -13,6 +13,7 @@ import { useStore } from "@tanstack/react-form"
 import { CalendarDays, CalendarRange } from "lucide-react"
 import { useRef } from "react"
 import type { EpicData, EpicInput } from "@/features/issues"
+import { type ProjectData, ProjectPicker } from "@/features/projects"
 
 const DIALOG_WIDTH_PX = 640
 const MAX_TITLE_LENGTH = 255
@@ -31,7 +32,9 @@ type EpicForm = ReturnType<typeof useApiForm<EpicDraft>>
 export type NewEpicDialogProps = {
     open: boolean
     onOpenChange: (open: boolean) => void
-    projectName: string
+    projects: readonly ProjectData[]
+    projectId: string
+    onProjectChange: (projectId: string) => void
     assignable: readonly PersonOption[]
     onCreate: (input: EpicInput) => Promise<EpicData>
     onOpenEpic: (epic_id: string) => void
@@ -56,12 +59,15 @@ function FieldServerError({ form, name }: FieldServerErrorProps) {
 
 function NewEpicForm({
     onOpenChange,
-    projectName,
+    projects,
+    projectId,
+    onProjectChange,
     assignable,
     onCreate,
     onOpenEpic,
 }: Omit<NewEpicDialogProps, "open">) {
     const titleRef = useRef<HTMLInputElement>(null)
+    const project = projects.find((candidate) => candidate.project_id === projectId)
     const form = useApiForm<EpicDraft>({
         defaultValues: { title: "", description: "", hue: "indigo", lead_id: "", start_date: "", target_date: "" },
         submit: async ({ title, lead_id, start_date, target_date, ...rest }) => {
@@ -88,7 +94,7 @@ function NewEpicForm({
         <DialogShell
             open
             onOpenChange={onOpenChange}
-            crumb={projectName}
+            crumb={project?.name}
             title="New epic"
             width={DIALOG_WIDTH_PX}
             initialFocus={titleRef}
@@ -122,6 +128,12 @@ function NewEpicForm({
                 )}
             </form.AppField>
             <div className="flex flex-wrap items-center gap-1.5">
+                <ProjectPicker projects={projects} value={projectId} onChange={onProjectChange}>
+                    <Chip
+                        icon={project && <InitialMark name={project.name} hue={project.hue} />}
+                        label={project?.name ?? "Project"}
+                    />
+                </ProjectPicker>
                 <form.AppField name="lead_id">
                     {(field) => {
                         const lead = assignable.find(({ id }) => id === field.state.value)

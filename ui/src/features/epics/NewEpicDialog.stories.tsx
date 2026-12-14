@@ -11,6 +11,7 @@ import {
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
+import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { sampleEpic, samplePeople } from "./epics-sample"
 import { NewEpicDialog, type NewEpicDialogProps } from "./NewEpicDialog"
@@ -23,7 +24,9 @@ const meta = preview.meta({
     args: {
         open: true,
         onOpenChange: fn(),
-        projectName: "Mobile app",
+        projects: sampleProjects,
+        projectId: sampleProjects[1]?.project_id ?? "",
+        onProjectChange: fn(),
         assignable: samplePeople,
         onCreate: fn(async () => created),
         onOpenEpic: fn(),

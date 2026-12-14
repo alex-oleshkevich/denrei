@@ -6,8 +6,8 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { ListFilter, Plus, Users } from "lucide-react"
-import { memo, useCallback, useDeferredValue, useMemo, useState } from "react"
-import { usePageCommandContext } from "@/commands"
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react"
+import { closeOverlay, useOverlayRequest, usePageCommandContext } from "@/commands"
 import { ago, formatDate } from "@/lib/dates"
 import { InviteDialog, type InviteDialogProps } from "./InviteDialog"
 import { MembersFilters } from "./MembersFilters"
@@ -85,6 +85,12 @@ export function MembersSection({
     const [query, setQuery] = useState("")
     const [inviteOpen, setInviteOpen] = useState(false)
     usePageCommandContext({ members: canManage ? { invite: () => setInviteOpen(true) } : undefined })
+    const { name: overlayName } = useOverlayRequest()
+    useEffect(() => {
+        if (overlayName !== "inviteMembers" || !canManage) return
+        closeOverlay()
+        setInviteOpen(true)
+    }, [overlayName, canManage])
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     const sendInvites = useCallback<InviteDialogProps["onInvite"]>(

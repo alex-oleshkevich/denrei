@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Link, linkOptions, useLocation, useNavigate, useRouter } from "@tanstack/react-router"
 import { FileSearch, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { openOverlay, usePageCommandContext } from "@/commands"
+import { type CommandContext, openOverlay, usePageCommandContext } from "@/commands"
 import {
     type IssueData,
     type StatusData,
@@ -265,16 +265,19 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     }, [homePages, page_id])
 
     const url = new URL(router.buildLocation(link).href, location.origin).href
-    usePageCommandContext({
-        pages: { create: newPage },
-        page: {
-            rename: renameTitle,
-            copyLink: () => void copyToClipboard(url, "page link"),
-            newSubpage: () => newPage(page_id),
-            duplicate,
-            isTrashed,
-        },
-    })
+    // an open menu makes the page inert, so focus waits until it closes
+    const commands: NonNullable<CommandContext["page"]> = {
+        rename: () => void setTimeout(renameTitle),
+        copyLink: () => void copyToClipboard(url, "page link"),
+        newSubpage: () => newPage(page_id),
+        duplicate,
+        openPicker: () => setMoving(true),
+        toggleFullWidth,
+        trash,
+        isFullWidth: page.full_width,
+        isTrashed,
+    }
+    usePageCommandContext({ pages: { create: newPage }, page: commands })
     const isFavorite = useFavoritePages(workspace).some((favorite) => favorite.page_id === page_id)
     const linkedFrom = useLinkedFrom(workspace, `pages/${page_id}/linked-from`, `linked-from:${page_id}`)
     const author = useMemo(() => people.find((person) => person.id === page.author_id), [people, page.author_id])
@@ -333,18 +336,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
                             <FileSearch aria-hidden />
                             <CollapsibleLabel>Go to page</CollapsibleLabel>
                         </Button>
-                        <PageMenu
-                            url={url}
-                            isFullWidth={page.full_width}
-                            isDuplicating={isDuplicating}
-                            onRename={renameTitle}
-                            onMoveTo={() => setMoving(true)}
-                            onNewSubpage={() => newPage(page_id)}
-                            onDuplicate={duplicate}
-                            onGoToPage={() => openOverlay("goToPage")}
-                            onToggleFullWidth={toggleFullWidth}
-                            onTrash={trash}
-                        />
+                        <PageMenu workspace={workspace} commands={commands} />
                         <MoveToPicker
                             homes={homes}
                             value={page.project_id}

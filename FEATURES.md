@@ -86,7 +86,7 @@
 
 - ✅ Sidebar with project tree
 - ✅ Command palette (Cmd+K) and hotkeys
-- ✅ Command registry: actions and hotkeys defined once and offered in ⌘K and the `?` sheet; menus and the remaining screens still move over
+- ✅ Command registry: actions and hotkeys defined once and offered in ⌘K, the `?` sheet, the "···" menus and right-click menus on issue, epic and page rows; "New …" commands work from every screen; sessions still move over
 - ✅ ⌘K searches issues, epics, pages, projects, sessions and settings
 - ✅ Theme setting on Profile (light, dark or system)
 - ✅ Connect an agent page

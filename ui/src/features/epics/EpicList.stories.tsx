@@ -15,6 +15,7 @@ const meta = preview.meta({
         onSearchChange: fn(),
         onRetry: fn(),
         onCreate: fn(),
+        onDelete: fn(),
     },
     decorators: [
         (Story) => (

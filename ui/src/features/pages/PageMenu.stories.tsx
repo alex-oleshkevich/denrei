@@ -3,22 +3,22 @@ import { expect, fn, screen, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { PageMenu } from "./PageMenu"
 
-const url = "https://denrei.test/acme/pages/release-checklist-0190"
-
 const meta = preview.meta({
     title: "Blocks/Pages/PageMenu",
     component: PageMenu,
     args: {
-        url,
-        isFullWidth: false,
-        isDuplicating: false,
-        onRename: fn(),
-        onMoveTo: fn(),
-        onNewSubpage: fn(),
-        onDuplicate: fn(),
-        onGoToPage: fn(),
-        onToggleFullWidth: fn(),
-        onTrash: fn(),
+        workspace: "acme",
+        commands: {
+            isTrashed: false,
+            isFullWidth: false,
+            rename: fn(),
+            newSubpage: fn(),
+            duplicate: fn(),
+            openPicker: fn(),
+            copyLink: fn(),
+            toggleFullWidth: fn(),
+            trash: fn(),
+        },
     },
     decorators: [
         (Story) => (
@@ -31,89 +31,121 @@ const meta = preview.meta({
 
 export const Default = meta.story({
     play: async ({ canvas, userEvent }) => {
+        // GIVEN a live page
+        // WHEN the page actions menu opens
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
-        await waitFor(() => expect(screen.getByRole("menuitem", { name: "Rename" })).toBeVisible())
-        await waitFor(() => expect(screen.getByRole("menuitem", { name: "Move to…" })).toBeVisible())
-        await expect(screen.getByRole("menuitem", { name: "Copy link" })).toBeVisible()
-        await expect(screen.getByRole("menuitem", { name: "Move to trash" })).toBeVisible()
+
+        // THEN it lists the page commands in order, with the destructive one after a separator
+        await waitFor(() => expect(screen.getAllByRole("menuitem")).toHaveLength(8))
+        const items = screen.getAllByRole("menuitem")
+        await expect(items.map((item) => item.textContent)).toEqual([
+            expect.stringMatching(/^Rename/),
+            "New subpage",
+            "Duplicate",
+            "Move to…",
+            "Copy link",
+            "Go to page…",
+            "Full width",
+            "Move to trash",
+        ])
+        await expect(screen.getByRole("separator")).toBeVisible()
+        await expect(screen.getByRole("menuitem", { name: /^Rename/ })).toHaveTextContent("F2")
+        await expect(screen.getByRole("menu").querySelector("svg")).toBeNull()
     },
 })
 
 export const CopyLink = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        const writeText = fn(() => Promise.resolve())
-        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    play: async ({ canvas, userEvent, args }) => {
+        // GIVEN a live page
+        // WHEN Copy link is chosen
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
         await userEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }))
-        await waitFor(() => expect(writeText).toHaveBeenCalledWith(url))
+
+        // THEN the page copies its link
+        await expect(args.commands.copyLink).toHaveBeenCalledTimes(1)
     },
 })
 
 export const Rename = meta.story({
     play: async ({ canvas, userEvent, args }) => {
+        // GIVEN a live page
+        // WHEN Rename is chosen
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
-        await expect(args.onRename).toHaveBeenCalledTimes(1)
+        await userEvent.click(await screen.findByRole("menuitem", { name: /^Rename/ }))
+
+        // THEN the page starts renaming
+        await expect(args.commands.rename).toHaveBeenCalledTimes(1)
     },
 })
 
 export const NewSubpage = meta.story({
     play: async ({ canvas, userEvent, args }) => {
+        // GIVEN a live page
+        // WHEN New subpage is chosen
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
         await userEvent.click(await screen.findByRole("menuitem", { name: "New subpage" }))
-        await expect(args.onNewSubpage).toHaveBeenCalledTimes(1)
+
+        // THEN the page adds a subpage
+        await expect(args.commands.newSubpage).toHaveBeenCalledTimes(1)
     },
 })
 
 export const Duplicate = meta.story({
     play: async ({ canvas, userEvent, args }) => {
+        // GIVEN a live page
+        // WHEN Duplicate is chosen
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
         await userEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }))
-        await expect(args.onDuplicate).toHaveBeenCalledTimes(1)
-    },
-})
 
-export const Duplicating = meta.story({
-    args: { isDuplicating: true },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
-        await expect(await screen.findByRole("menuitem", { name: "Duplicating…" })).toHaveAttribute(
-            "aria-disabled",
-            "true",
-        )
+        // THEN the page duplicates
+        await expect(args.commands.duplicate).toHaveBeenCalledTimes(1)
     },
 })
 
 export const MoveTo = meta.story({
     play: async ({ canvas, userEvent, args }) => {
+        // GIVEN a live page
+        // WHEN Move to is chosen
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
         await userEvent.click(await screen.findByRole("menuitem", { name: "Move to…" }))
-        await expect(args.onMoveTo).toHaveBeenCalledTimes(1)
-    },
-})
 
-export const GoToPage = meta.story({
-    play: async ({ canvas, userEvent, args }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Go to page…" }))
-        await expect(args.onGoToPage).toHaveBeenCalledTimes(1)
+        // THEN the move-to picker is requested
+        await expect(args.commands.openPicker).toHaveBeenCalledWith("moveTo")
     },
 })
 
 export const FullWidthOff = meta.story({
     play: async ({ canvas, userEvent, args }) => {
+        // GIVEN a page that is not full width
+        // WHEN Full width is chosen
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
         const item = await screen.findByRole("menuitem", { name: "Full width" })
         await expect(item.querySelector("svg")).toBeNull()
         await userEvent.click(item)
-        await expect(args.onToggleFullWidth).toHaveBeenCalledTimes(1)
+
+        // THEN the page toggles its width
+        await expect(args.commands.toggleFullWidth).toHaveBeenCalledTimes(1)
     },
 })
 
 export const FullWidthOn = meta.story({
-    args: { isFullWidth: true },
+    args: {
+        commands: {
+            isTrashed: false,
+            isFullWidth: true,
+            newSubpage: fn(),
+            duplicate: fn(),
+            copyLink: fn(),
+            toggleFullWidth: fn(),
+            trash: fn(),
+        },
+    },
     play: async ({ canvas, userEvent }) => {
+        // GIVEN a full width page
+        // WHEN the menu opens
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
+
+        // THEN Full width shows a check
         const item = await screen.findByRole("menuitem", { name: "Full width" })
         await expect(item.querySelector("svg")).not.toBeNull()
     },
@@ -121,9 +153,13 @@ export const FullWidthOn = meta.story({
 
 export const MoveToTrash = meta.story({
     play: async ({ canvas, userEvent, args }) => {
+        // GIVEN a live page
+        // WHEN Move to trash is chosen
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
         await userEvent.click(await screen.findByRole("menuitem", { name: "Move to trash" }))
-        await expect(args.onTrash).toHaveBeenCalledTimes(1)
+
+        // THEN the page moves to the trash
+        await expect(args.commands.trash).toHaveBeenCalledTimes(1)
     },
 })
 

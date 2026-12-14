@@ -40,9 +40,6 @@ const MENU_ONLY = [
     "../features/pages/GoToPageDialog.tsx",
 
     "../features/issues/IssueSubIssues.tsx",
-    "../features/epics/EpicPage.tsx",
-    "../features/pages/PageRow.tsx",
-    "../features/pages/PageMenu.tsx",
 ]
 const KEYDOWN_ALLOWED = ["../features/pages/title-draft.ts"]
 

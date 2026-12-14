@@ -9,6 +9,7 @@ const meta = preview.meta({
     args: {
         epic: sampleEpic({ epic_id: "e1", title: "Offline sync", hue: "teal" }),
         lead: samplePeople[0],
+        getActions: () => [],
         // biome-ignore lint/a11y/useAnchorContent: the row renders the title inside the link
         link: <a href="/acme/projects/MOB/epics/e1" />,
     },

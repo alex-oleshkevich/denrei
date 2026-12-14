@@ -1,3 +1,4 @@
+export { CreateEpicHost } from "./CreateEpicHost"
 export { EpicFilters } from "./EpicFilters"
 export { EpicPage } from "./EpicPage"
 export { EpicsToolbar } from "./EpicsToolbar"

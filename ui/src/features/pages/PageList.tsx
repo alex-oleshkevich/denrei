@@ -3,6 +3,7 @@ import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { List } from "@denrei/kit/components/app/list"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import {
     type ClientRect,
     DndContext,
@@ -16,6 +17,7 @@ import {
     useSensor,
     useSensors,
 } from "@dnd-kit/core"
+import { useRouter } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { FileText, ListFilter, Plus, Trash2, TriangleAlert } from "lucide-react"
 import {
@@ -29,6 +31,8 @@ import {
     useRef,
     useState,
 } from "react"
+import { commandActions } from "@/commands"
+import { pageLink } from "@/lib/page-path"
 import { PageIcon } from "./PageIcon"
 import { PageRow, type PageRowProps, TrashedPageRow } from "./PageRow"
 import {
@@ -60,6 +64,14 @@ const ROW_MEASURING = {
 }
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
 const TRASH_RETENTION_DAYS = 30
+const PAGE_ROW_MENU_IDS = [
+    "new-subpage",
+    "page-move-up",
+    "page-move-down",
+    "duplicate-page",
+    "copy-page-link",
+    "page-trash",
+]
 
 const positionStyle = (top: number): CSSProperties => ({
     position: "absolute",
@@ -92,6 +104,8 @@ export type PageListProps = {
     nested?: boolean
     onAddSubpage?: (page_id: string) => void
     onMovePage?: (page_id: string, move: PageMove) => void
+    onDuplicatePage: (page: PageSummaryData) => void
+    onTrashPage: (page: PageSummaryData) => void
 }
 
 type RowFrameProps = PageRowProps & {
@@ -146,7 +160,10 @@ export function PageList({
     nested = false,
     onAddSubpage,
     onMovePage,
+    onDuplicatePage,
+    onTrashPage,
 }: PageListProps) {
+    const router = useRouter()
     const [deleting, setDeleting] = useState<PageSummaryData>()
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
@@ -183,6 +200,32 @@ export function PageList({
             if (row) onMovePage?.(page_id, { after_page_id: afterPageIdAt(row, row.index + delta) })
         },
         [onMovePage],
+    )
+
+    const latest = useRef({ workspace, onAddSubpage, onDuplicatePage, onTrashPage })
+    latest.current = { workspace, onAddSubpage, onDuplicatePage, onTrashPage }
+    const getActions = useCallback(
+        (page: PageSummaryData) => {
+            const row = rowsRef.current.find((candidate) => candidate.page.page_id === page.page_id)
+            const { workspace, onAddSubpage, onDuplicatePage, onTrashPage } = latest.current
+            return commandActions(PAGE_ROW_MENU_IDS, {
+                workspace,
+                page: {
+                    isTrashed: false,
+                    newSubpage: () => onAddSubpage?.(page.page_id),
+                    moveUp: row && row.index > 0 ? () => onMove(page.page_id, -1) : undefined,
+                    moveDown: row && row.index < row.siblings.length - 1 ? () => onMove(page.page_id, 1) : undefined,
+                    duplicate: () => onDuplicatePage(page),
+                    copyLink: () =>
+                        void copyToClipboard(
+                            new URL(router.buildLocation(pageLink(workspace, page)).href, location.origin).href,
+                            "page link",
+                        ),
+                    trash: () => onTrashPage(page),
+                },
+            })
+        },
+        [onMove, router],
     )
 
     const [draggedId, setDraggedId] = useState<string>()
@@ -349,11 +392,9 @@ export function PageList({
                                         hasChildren={row.hasChildren}
                                         expanded={expanded.has(page.page_id)}
                                         parentPath={isTree ? undefined : parentPath(page, byId)}
-                                        canMoveUp={row.index > 0}
-                                        canMoveDown={row.index < row.siblings.length - 1}
                                         onToggleExpand={toggle}
                                         onAddSubpage={onAddSubpage}
-                                        onMove={onMove}
+                                        getActions={getActions}
                                     />
                                 )
                             })}

@@ -17,6 +17,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     issue: 0,
     criterion: 0,
     page: 0,
+    epic: 0,
     session: 0,
     sessionOptions: 0,
     issueList: 1,
@@ -24,6 +25,8 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     pages: 1,
     members: 1,
     projects: 1,
+    epics: 1,
+    labels: 1,
     issues: 2,
     global: 3,
 }
@@ -31,12 +34,13 @@ const SCOPE_RANK: Record<CommandScope, number> = {
 type ContextRef = { current: CommandContext }
 
 const mountedPages = new Set<ContextRef>()
+const mountedShells = new Set<ContextRef>()
 const pageListeners = new Set<() => void>()
 let mountedPagesVersion = 0
 
-function trackPage(page: ContextRef, isMounted: boolean) {
-    if (isMounted) mountedPages.add(page)
-    else mountedPages.delete(page)
+function trackPage(page: ContextRef, isMounted: boolean, mounted: Set<ContextRef>) {
+    if (isMounted) mounted.add(page)
+    else mounted.delete(page)
     mountedPagesVersion++
     for (const listener of pageListeners) listener()
 }
@@ -51,15 +55,16 @@ export function useMountedPagesVersion() {
     )
 }
 
-export function usePageCommandContext(ctx: CommandContext) {
+export function usePageCommandContext(ctx: CommandContext, layer: "screen" | "shell" = "screen") {
     const ref = useRef(ctx)
     useLayoutEffect(() => {
         ref.current = ctx
     })
     useEffect(() => {
-        trackPage(ref, true)
-        return () => trackPage(ref, false)
-    }, [])
+        const mounted = layer === "shell" ? mountedShells : mountedPages
+        trackPage(ref, true, mounted)
+        return () => trackPage(ref, false, mounted)
+    }, [layer])
 }
 
 export function useCommandEnv(): CommandEnv {
@@ -87,7 +92,12 @@ export function useCommandEnv(): CommandEnv {
 }
 
 export function getCommandContext(env: CommandEnv): CommandRunContext {
-    return Object.assign({}, ...[...mountedPages].map((page) => page.current), env)
+    return Object.assign(
+        {},
+        ...[...mountedShells].map((shell) => shell.current),
+        ...[...mountedPages].map((page) => page.current),
+        env,
+    )
 }
 
 export function isCommandAvailable(command: Command, ctx: CommandRunContext): boolean {
@@ -115,8 +125,9 @@ export function commandActions(ids: readonly string[], ctx: CommandContext & Par
     const runContext = ctx as Required<CommandRunContext>
     const actions: RowMenuAction[] = []
     let startsGroup = false
-    for (const command of commands) {
-        if (!ids.includes(command.id)) continue
+    for (const id of ids) {
+        const command = commands.find((candidate) => candidate.id === id)
+        if (!command) continue
         startsGroup ||= command.startsGroup === true
         if (!isCommandAvailable(command, runContext)) continue
         if (startsGroup && actions.length > 0) actions.push({ type: "separator", id: `${command.id}-separator` })
@@ -125,7 +136,8 @@ export function commandActions(ids: readonly string[], ctx: CommandContext & Par
             id: command.id,
             label: command.title,
             destructive: command.destructive,
-            movesFocus: command.title.endsWith("…"),
+            checked: command.checked?.(runContext),
+            movesFocus: command.movesFocus ?? command.title.endsWith("…"),
             shortcut: command.hotkey && createElement(HotkeyHint, { hotkey: command.hotkey }),
             onSelect: () => command.run(runContext),
         })

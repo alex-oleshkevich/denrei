@@ -1,3 +1,4 @@
+import { closeWithEscape, OVERLAY_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
 import { expect, fn, waitFor, within } from "storybook/test"
 import { compactAgo } from "@/lib/dates"
 import { KeyboardHost } from "@/test/keyboard-host"
@@ -30,6 +31,7 @@ const meta = preview.meta({
         statuses: sampleStatuses,
         people,
         assignable: people,
+        agents: people,
         labels: sampleLabels,
         epics: sampleEpics,
         onChange: fn(),
@@ -330,5 +332,27 @@ export const CompletedHidden = meta.story({
     play: async ({ canvas }) => {
         const list = await canvas.findByRole("group", { name: "Issues" })
         await expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress"])
+    },
+})
+
+/** A right-click on a row opens its menu within one 60 Hz frame. */
+export const PerfRowMenuOpen = meta.story({
+    tags: ["perf", "!dev"],
+    play: async ({ canvas }) => {
+        const row = (await canvas.findAllByRole("link"))[0]?.closest("[data-issue-id]") as HTMLElement
+        const { left, top } = row.getBoundingClientRect()
+        const p95 = await p95ToFrameReady({
+            prepare: () => closeWithEscape('[data-slot="context-menu-content"]'),
+            run: () =>
+                row.dispatchEvent(
+                    new MouseEvent("contextmenu", {
+                        bubbles: true,
+                        cancelable: true,
+                        clientX: left + 8,
+                        clientY: top + 8,
+                    }),
+                ),
+        })
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },
 })

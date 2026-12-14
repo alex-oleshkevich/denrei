@@ -29,6 +29,8 @@ const meta = preview.meta({
         onDeleteForever: fn(),
         onAddSubpage: fn(),
         onMovePage: fn(),
+        onDuplicatePage: fn(),
+        onTrashPage: fn(),
     },
     decorators: [
         (Story) => (

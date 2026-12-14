@@ -1,10 +1,11 @@
-import { createFileRoute, Outlet, useMatch, useRouter } from "@tanstack/react-router"
+import { createFileRoute, Outlet, useMatch, useParams, useRouter } from "@tanstack/react-router"
 import { useState } from "react"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
 import { openOverlay, usePageCommandContext } from "@/commands"
+import { CreateEpicHost } from "@/features/epics"
 import { CreateIssueHost } from "@/features/issues"
-import { FavoritePages, useFavoritePages } from "@/features/pages"
+import { FavoritePages, useFavoritePages, useNewPage } from "@/features/pages"
 import {
     CreateProjectDialog,
     ProjectNavLink,
@@ -16,6 +17,7 @@ import { AppShell } from "@/layouts/AppShell"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { SettingsNav } from "@/layouts/SettingsLayout"
 import { WorkspaceNav } from "@/layouts/Sidebar"
+import { MANAGER_ROLES } from "@/lib/roles"
 
 export const Route = createFileRoute("/$workspace")({
     beforeLoad: async ({ context, params, location }) => {
@@ -37,15 +39,32 @@ function WorkspaceShell() {
     const [isCreatingProject, setIsCreatingProject] = useState(false)
     const [revealedProjectId, setRevealedProjectId] = useState<string>()
     const isSettings = useMatch({ from: "/$workspace/settings", shouldThrow: false }) !== undefined
-    const projectMatch = useMatch({ from: "/$workspace/projects/$key/$section", shouldThrow: false })
     const issueMatch = useMatch({ from: "/$workspace/issue/$key", shouldThrow: false })
-    const routeProjectKey =
-        projectMatch?.params.key ??
-        issueMatch?.params.key.slice(0, issueMatch.params.key.lastIndexOf("-")).toUpperCase()
-    usePageCommandContext({
-        projects: { create: () => setIsCreatingProject(true), list: projects },
-        issues: { create: () => openOverlay("createIssue") },
-    })
+    const { key } = useParams({ strict: false })
+    const routeProjectKey = issueMatch ? key?.slice(0, key.lastIndexOf("-")).toUpperCase() : key
+    const routeProject = projects.find((project) => project.key === routeProjectKey)
+    const newPage = useNewPage(workspace.slug, routeProject?.project_id ?? null)
+    const goToSettings = (section: "labels" | "members") =>
+        router.navigate({ to: `/$workspace/settings/${section}`, params: { workspace: workspace.slug } })
+    const projectsContext = { create: () => setIsCreatingProject(true), list: projects }
+    const issues = { create: () => openOverlay("createIssue") }
+    const epics = { create: () => openOverlay("createEpic") }
+    const pages = { create: () => void newPage() }
+    const labels = {
+        create: () => {
+            openOverlay("createLabel")
+            void goToSettings("labels")
+        },
+    }
+    const members = MANAGER_ROLES.includes(workspace.role)
+        ? {
+              invite: () => {
+                  openOverlay("inviteMembers")
+                  void goToSettings("members")
+              },
+          }
+        : undefined
+    usePageCommandContext({ projects: projectsContext, issues, epics, pages, labels, members }, "shell")
 
     const create = async (input: Parameters<typeof createProject>[0]) => {
         const project = await createProject(input)
@@ -101,6 +120,7 @@ function WorkspaceShell() {
                 </PanelLayout>
             )}
             <CreateIssueHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
+            <CreateEpicHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>
     )

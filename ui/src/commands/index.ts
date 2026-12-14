@@ -14,8 +14,11 @@ export {
     type CommandContext,
     type CommandEnv,
     type CommandScope,
+    commandIdsOf,
     commands,
+    type EpicPickerKind,
     type IssuePickerKind,
+    type PagePickerKind,
     type PaletteProject,
     type SessionPickerKind,
 } from "./registry"

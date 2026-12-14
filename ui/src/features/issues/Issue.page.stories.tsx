@@ -169,6 +169,18 @@ export const ChangesStatusFromCommandMenu = meta.story({
     },
 })
 
+// GIVEN the issue page WHEN the command menu opens THEN it offers every global "New" command
+export const NewCommandsOnTheIssuePage = meta.story({
+    render: issueAt("issue-new-commands", "MOB-12"),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Issue title" })
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        for (const title of ["New issue", "New epic", "New page", "New project", "New label", "Invite members"])
+            await expect(await screen.findByRole("option", { name: new RegExp(`^${title}`) })).toBeVisible()
+    },
+})
+
 export const CommandMenuListsIssueCommands = meta.story({
     render: issueAt("issue-command-list", "MOB-12"),
     play: async (context) => {

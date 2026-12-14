@@ -38,7 +38,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         return epicId ? filtered.filter((issue) => issue.epic_id === epicId) : filtered
     }, [projectIssues, statuses, search, epicId])
     const { epics } = useProjectEpics(workspace, project.project_id)
-    const { people, assignable } = useWorkspacePeople(workspace)
+    const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const [peekedId, setPeekedId] = useState<string>()
 
@@ -88,6 +88,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     statuses={statuses}
                     people={people}
                     assignable={assignable}
+                    agents={agents}
                     labels={labels}
                     epics={epics}
                     search={search}

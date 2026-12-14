@@ -13,8 +13,6 @@ const meta = preview.meta({
         project: sampleProjects[1],
         search: {},
         onSearchChange: fn(),
-        isCreating: false,
-        onCreatingChange: fn(),
     },
     decorators: [
         (Story) => (

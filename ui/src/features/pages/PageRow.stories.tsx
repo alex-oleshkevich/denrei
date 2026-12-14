@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test"
+import { expect, fn, screen } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { PageRow, TrashedPageRow } from "./PageRow"
 import { LONG_PAGE_TITLE, samplePage, sampleTrashedPages } from "./pages-sample"
@@ -35,6 +35,27 @@ export const Nested = meta.story({
         await expect(args.onToggleExpand).toHaveBeenCalledWith(page.page_id)
         await userEvent.click(canvas.getByRole("button", { name: "Add subpage to Release checklist" }))
         await expect(args.onAddSubpage).toHaveBeenCalledWith(page.page_id)
+    },
+})
+
+export const WithRowMenu = meta.story({
+    args: {
+        getActions: () => [
+            { id: "copy", label: "Copy link", onSelect: fn() },
+            { id: "trash", label: "Move to trash", destructive: true, onSelect: fn() },
+        ],
+    },
+    play: async ({ canvas, userEvent }) => {
+        // GIVEN a row with actions
+        // WHEN it is right-clicked
+        await userEvent.pointer({
+            keys: "[MouseRight]",
+            target: canvas.getByRole("link", { name: "Release checklist" }),
+        })
+
+        // THEN the menu lists the actions
+        await expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeVisible()
+        await expect(screen.getByRole("menuitem", { name: "Move to trash" })).toBeVisible()
     },
 })
 

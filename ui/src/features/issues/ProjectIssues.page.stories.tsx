@@ -1,9 +1,10 @@
+import { closeWithEscape, INTERACTION_BUDGET_MS, PICKER_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
 import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
 import { expect, screen, waitFor, within } from "storybook/test"
 import type { WorkspaceMembership } from "@/auth/queries"
 import { Route } from "@/routes/$workspace/projects.$key.$section"
-import { sampleIssues, sampleIssuesFor, sampleStatuses, sampleUser } from "@/test/sample-data"
+import { sampleIssues, sampleIssuesFor, sampleLabels, sampleStatuses, sampleUser } from "@/test/sample-data"
 import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import type { IssueData } from "./issues-data"
@@ -620,4 +621,218 @@ export const BoardFromTheToggle = meta.story({
 export const Dark = meta.story({
     globals: { theme: "dark" },
     render: issuesAt("acme", { tab: "active" }),
+})
+
+type Patch = { issueId: string; body: Record<string, unknown> }
+
+const recordPatches = (patches: Patch[]) =>
+    http.patch(PATCH_URL, async ({ request, params }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        patches.push({ issueId: String(params.issueId), body })
+        return HttpResponse.json({ ...sampleIssues.find((issue) => issue.issue_id === params.issueId), ...body })
+    })
+
+const recordLabelSaves = (patches: Patch[]) =>
+    http.put(`${ISSUES_URL}/:issueId/labels`, async ({ request, params }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        patches.push({ issueId: String(params.issueId), body })
+        return HttpResponse.json({ ...sampleIssues.find((issue) => issue.issue_id === params.issueId), ...body })
+    })
+
+const allTasks = http.get(ISSUES_URL, () =>
+    HttpResponse.json(sampleIssues.map((issue) => ({ ...issue, type: "task" }))),
+)
+
+const rowIssueIds = (list: HTMLElement) =>
+    [...list.querySelectorAll<HTMLElement>("[data-issue-id]")].map((row) => row.dataset.issueId)
+
+const inCenteredDialog = (element: HTMLElement) => element.closest('[data-slot="dialog-content"]') !== null
+
+const typeKeyPatches: Patch[] = []
+const typeKeyWorkspace = freshWorkspace()
+
+// GIVEN a focused row WHEN T is pressed and "Bug" chosen THEN the options show centered, the peek stays closed, and the row's issue is saved as a bug
+export const TypeOnTheFocusedRow = meta.story({
+    render: issuesAt(typeKeyWorkspace),
+    beforeEach({ msw }) {
+        typeKeyPatches.length = 0
+        msw.use(allTasks, recordPatches(typeKeyPatches))
+    },
+    play: async (context) => {
+        const list = await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("t")
+        const bug = await screen.findByRole("option", { name: /Bug/ }, WAIT)
+        await expect(inCenteredDialog(bug)).toBe(true)
+        await expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
+        await context.userEvent.click(bug)
+        await waitFor(
+            () => expect(typeKeyPatches).toEqual([{ issueId: rowIssueIds(list)[0], body: { type: "bug" } }]),
+            WAIT,
+        )
+    },
+})
+
+const labelsKeyPatches: Patch[] = []
+const labelsKeyWorkspace = freshWorkspace()
+
+// GIVEN a focused row WHEN L is pressed and a label chosen THEN the row's issue is saved with that label
+export const LabelsOnTheFocusedRow = meta.story({
+    render: issuesAt(labelsKeyWorkspace),
+    beforeEach({ msw }) {
+        labelsKeyPatches.length = 0
+        msw.use(recordLabelSaves(labelsKeyPatches))
+    },
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("l")
+        await context.userEvent.click(await screen.findByRole("option", { name: /Frontend/ }, WAIT))
+        const frontend = sampleLabels.find((label) => label.name === "Frontend")?.label_id
+        await waitFor(() => expect(labelsKeyPatches[0]?.body.label_ids).toContain(frontend), WAIT)
+    },
+})
+
+const delegateKeyWorkspace = freshWorkspace()
+
+// GIVEN a focused row WHEN D is pressed, Escape closes it, and R is pressed THEN each search box has focus in the centered dialog
+export const DelegateAndReporterOnTheFocusedRow = meta.story({
+    render: issuesAt(delegateKeyWorkspace),
+    play: async (context) => {
+        await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("d")
+        const delegateSearch = await screen.findByPlaceholderText("Change delegate…", {}, WAIT)
+        await expect(inCenteredDialog(delegateSearch)).toBe(true)
+        await waitFor(() => expect(delegateSearch).toHaveFocus())
+        await context.userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByPlaceholderText("Change delegate…")).toBeNull(), WAIT)
+        await context.userEvent.keyboard("r")
+        const reporterSearch = await screen.findByPlaceholderText("Change reporter…", {}, WAIT)
+        await expect(inCenteredDialog(reporterSearch)).toBe(true)
+        await waitFor(() => expect(reporterSearch).toHaveFocus())
+    },
+})
+
+const rowMenuPatches: Patch[] = []
+const rowMenuWorkspace = freshWorkspace()
+
+// GIVEN an issue list WHEN the second row is right-clicked and "Change status…" chosen THEN the menu has text items only, the picker search box has focus, and typing "done" then Enter saves that row
+export const RightClickIssueRow = meta.story({
+    render: issuesAt(rowMenuWorkspace),
+    beforeEach({ msw }) {
+        rowMenuPatches.length = 0
+        msw.use(recordPatches(rowMenuPatches))
+    },
+    play: async (context) => {
+        const list = await listOf(context)
+        const secondRow = list.querySelectorAll("[data-issue-id]")[1] as HTMLElement
+        await context.userEvent.pointer({ keys: "[MouseRight]", target: secondRow })
+        const menu = await screen.findByRole("menu", {}, WAIT)
+        const status = await within(menu).findByRole("menuitem", { name: /Change status…/ })
+        await expect(status).toHaveTextContent("S")
+        await expect(within(menu).getByRole("menuitem", { name: "Delete" })).toBeVisible()
+        await expect(menu.querySelector("svg")).toBeNull()
+        await context.userEvent.click(status)
+        const search = await screen.findByPlaceholderText(/status/i, {}, WAIT)
+        await waitFor(() => expect(search).toHaveFocus())
+        await context.userEvent.keyboard("done")
+        await context.userEvent.keyboard("{Enter}")
+        const doneId = sampleStatuses.find((candidate) => candidate.name === "Done")?.status_id
+        await waitFor(
+            () => expect(rowMenuPatches).toEqual([{ issueId: secondRow.dataset.issueId, body: { status_id: doneId } }]),
+            WAIT,
+        )
+    },
+})
+
+const commandStatusPatches: Patch[] = []
+const commandStatusWorkspace = freshWorkspace()
+
+// GIVEN a focused row WHEN the command menu runs "Change status" and "Done" is chosen THEN a row's issue is saved with Done
+export const StatusFromCommandMenuOnTheFocusedRow = meta.story({
+    render: issuesAt(commandStatusWorkspace),
+    beforeEach({ msw }) {
+        commandStatusPatches.length = 0
+        msw.use(recordPatches(commandStatusPatches))
+    },
+    play: async (context) => {
+        const list = await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await screen.findByRole("combobox", {}, WAIT)
+        await context.userEvent.keyboard("change status")
+        await context.userEvent.keyboard("{Enter}")
+        await context.userEvent.click(await screen.findByRole("option", { name: /Done/ }, WAIT))
+        const doneId = sampleStatuses.find((candidate) => candidate.name === "Done")?.status_id
+        await waitFor(() => expect(commandStatusPatches).toHaveLength(1), WAIT)
+        await expect(commandStatusPatches[0]?.body).toEqual({ status_id: doneId })
+        await expect(rowIssueIds(list)).toContain(commandStatusPatches[0]?.issueId)
+    },
+})
+
+const peekTypePatches: Patch[] = []
+const peekTypeWorkspace = freshWorkspace()
+
+// GIVEN an open peek WHEN T is pressed and "Bug" chosen THEN the options show centered, the peeked issue is saved as a bug, and the peek stays open
+export const PeekUsesItsOwnPicker = meta.story({
+    render: issuesAt(peekTypeWorkspace),
+    beforeEach({ msw }) {
+        peekTypePatches.length = 0
+        msw.use(allTasks, recordPatches(peekTypePatches))
+    },
+    play: async (context) => {
+        const list = await listOf(context)
+        await context.userEvent.keyboard("j")
+        await context.userEvent.keyboard(" ")
+        await waitFor(() => expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull(), WAIT)
+        await context.userEvent.keyboard("t")
+        const bug = await screen.findByRole("option", { name: /Bug/ }, WAIT)
+        await expect(inCenteredDialog(bug)).toBe(true)
+        await context.userEvent.click(bug)
+        await waitFor(
+            () => expect(peekTypePatches).toEqual([{ issueId: rowIssueIds(list)[0], body: { type: "bug" } }]),
+            WAIT,
+        )
+        await expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull()
+    },
+})
+
+const perfCursorWorkspace = freshWorkspace()
+
+const pressKey = (key: string) =>
+    document.dispatchEvent(new KeyboardEvent("keydown", { key, code: `Key${key.toUpperCase()}`, bubbles: true }))
+
+/** J reaches the next frame within one 120 Hz frame on 800 rows. */
+export const PerfCursorMove = meta.story({
+    tags: ["perf", "!dev"],
+    render: issuesAt(perfCursorWorkspace),
+    beforeEach({ msw }) {
+        msw.use(http.get(ISSUES_URL, () => HttpResponse.json(sampleIssuesFor(800))))
+    },
+    play: async (context) => {
+        await listOf(context)
+        const p95 = await p95ToFrameReady({ run: () => pressKey("j") })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+const perfTypeKeyWorkspace = freshWorkspace()
+
+/** T opens the type picker on the focused row within one 30 Hz frame on 800 rows. */
+export const PerfTypeKeyOnTheFocusedRow = meta.story({
+    tags: ["perf", "!dev"],
+    render: issuesAt(perfTypeKeyWorkspace),
+    beforeEach({ msw }) {
+        msw.use(http.get(ISSUES_URL, () => HttpResponse.json(sampleIssuesFor(800))))
+    },
+    play: async (context) => {
+        await listOf(context)
+        pressKey("j")
+        const p95 = await p95ToFrameReady({
+            prepare: () => closeWithEscape('[data-slot="dialog-content"]:not([data-closed])'),
+            run: () => pressKey("t"),
+        })
+        await expect(p95).toBeLessThanOrEqual(PICKER_BUDGET_MS)
+    },
 })

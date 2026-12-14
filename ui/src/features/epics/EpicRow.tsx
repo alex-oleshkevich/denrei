@@ -4,19 +4,26 @@ import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { HueDot, Pill } from "@denrei/kit/components/app/pills"
 import { ProgressRing } from "@denrei/kit/components/app/progress-ring"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
+import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { cn } from "@denrei/kit/lib/utils"
-import { memo, type ReactElement } from "react"
+import { type ComponentProps, memo, type ReactElement } from "react"
 import { EPIC_STATE_LABEL, type EpicData, EpicStateIcon, RowTitleLink } from "@/features/issues"
+import { withContextMenu } from "@/hoc/withContextMenu"
 import { formatDate } from "@/lib/dates"
 import { epicColumn } from "./EpicColumnsHeader"
 
-export type EpicRowProps = { epic: EpicData; lead: PersonOption | undefined; link: ReactElement }
+export type EpicRowProps = Omit<ComponentProps<"div">, "children"> & {
+    epic: EpicData
+    lead: PersonOption | undefined
+    link: ReactElement
+    getActions: (epic: EpicData) => readonly RowMenuAction[]
+}
 
-export const EpicRow = memo(function EpicRow({ epic, lead, link }: EpicRowProps) {
+const EpicRowView = memo(function EpicRowView({ epic, lead, link, getActions, ...props }: EpicRowProps) {
     const { title, hue, state, target_date, counted_issues, completed_issues } = epic
     const percent = counted_issues > 0 ? Math.round((completed_issues / counted_issues) * 100) : 0
     return (
-        <ListRow>
+        <ListRow {...props}>
             <HueDot hue={hue} />
             <RowTitleLink link={link} className="flex-1 truncate">
                 <span title={title}>{title}</span>
@@ -55,3 +62,5 @@ export const EpicRow = memo(function EpicRow({ epic, lead, link }: EpicRowProps)
         </ListRow>
     )
 })
+
+export const EpicRow = withContextMenu(EpicRowView, ({ epic, getActions }) => getActions(epic))

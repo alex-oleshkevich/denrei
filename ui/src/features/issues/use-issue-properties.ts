@@ -11,31 +11,35 @@ export function useIssueProperties() {
     return { open, setOpen, openChange }
 }
 
-export function createPickerStore() {
-    let open: PropertyPicker | null = null
+export type PickerStore<Kind extends string = PropertyPicker> = {
+    subscribe(listener: () => void): () => void
+    getOpen(): Kind | null
+    setOpen(picker: Kind | null): void
+}
+
+function newPickerStore<Kind extends string>(): PickerStore<Kind> {
+    let open: Kind | null = null
     const listeners = new Set<() => void>()
 
     return {
-        subscribe(listener: () => void) {
+        subscribe(listener) {
             listeners.add(listener)
             return () => listeners.delete(listener)
         },
         getOpen: () => open,
-        setOpen(picker: PropertyPicker | null) {
+        setOpen(picker) {
             open = picker
             for (const listener of listeners) listener()
         },
     }
 }
 
-export type PickerStore = ReturnType<typeof createPickerStore>
+// The second signature keeps `useState(createPickerStore)` typed to the issue pickers.
+export const createPickerStore: { <Kind extends string>(): PickerStore<Kind>; (): PickerStore } = newPickerStore
 
-export function usePickerOpen(store: PickerStore) {
+export function usePickerOpen<Kind extends string>(store: PickerStore<Kind>) {
     const open = useSyncExternalStore(store.subscribe, store.getOpen)
-    const openChange = useCallback(
-        (picker: PropertyPicker) => (next: boolean) => store.setOpen(next ? picker : null),
-        [store],
-    )
+    const openChange = useCallback((picker: Kind) => (next: boolean) => store.setOpen(next ? picker : null), [store])
 
     return { open, openChange }
 }

@@ -3,14 +3,16 @@ import { CollapsibleLabel, ResponsiveTabs } from "@denrei/kit/components/app/res
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useNavigate } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import { ProjectHeader } from "@/features/projects"
+import { pageLink } from "@/lib/page-path"
 import { PageFilters } from "./PageFilters"
 import { PageList } from "./PageList"
 import { PagesLoading, PagesNotFound } from "./PageStates"
-import { useHomePages, useMovePage, usePageActions } from "./pages-data"
+import { type PageSummaryData, useHomePages, useMovePage, usePageActions } from "./pages-data"
 import { PAGE_TAB_ITEMS, type PagesSearch } from "./pages-search"
 import { useHome } from "./use-home"
 import { useNewPage } from "./use-new-page"
@@ -48,12 +50,26 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
         () => (search.author === "me" ? allPages.filter((page) => page.author_id === viewerId) : allPages),
         [allPages, search.author, viewerId],
     )
-    const { restorePage, deleteForever } = usePageActions(workspace)
+    const { restorePage, deleteForever, duplicatePage, trashPage } = usePageActions(workspace)
+    const navigate = useNavigate()
     const movePage = useMovePage(workspace, project_id)
     const newPage = useNewPage(workspace, project_id)
     usePageCommandContext({ pages: { create: newPage } })
     const report = (failure: unknown) =>
         toast.add({ title: failure instanceof Error ? failure.message : "Could not change the page", type: "error" })
+
+    const duplicate = (page: PageSummaryData) =>
+        duplicatePage(page.page_id).then(
+            (copy) => navigate(pageLink(workspace, copy)),
+            (failure) => report(failure),
+        )
+    const trash = (page: PageSummaryData) =>
+        trashPage(page.page_id).then(() => {
+            toast.add({
+                title: `“${page.title}” moved to trash`,
+                actionProps: { children: "Undo", onClick: () => restorePage(page.page_id).catch(report) },
+            })
+        }, report)
 
     return (
         <>
@@ -112,6 +128,8 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 nested={search.author !== "me"}
                 onAddSubpage={(parent_id) => newPage(parent_id)}
                 onMovePage={(page_id, move) => movePage(page_id, move).catch(report)}
+                onDuplicatePage={duplicate}
+                onTrashPage={trash}
             />
         </>
     )

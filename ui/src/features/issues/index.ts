@@ -27,4 +27,5 @@ export {
     useLinkTarget,
 } from "./links-data"
 export { ProjectIssues } from "./ProjectIssues"
+export { createPickerStore, type PickerStore, usePickerOpen } from "./use-issue-properties"
 export { clearIssueFilters, hasIssueFilters, type IssueViewSearch, parseIssueViewSearch } from "./view-search"

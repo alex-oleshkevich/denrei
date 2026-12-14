@@ -4,7 +4,16 @@ import type { UseNavigateResult } from "@tanstack/react-router"
 import { navigationCommands } from "./navigation"
 import { openOverlay, toggleOverlay } from "./overlay-store"
 
-export type CommandSection = "Navigation" | "General" | "Members" | "Issue" | "Criterion" | "List" | "Session"
+export type CommandSection =
+    | "Navigation"
+    | "General"
+    | "Members"
+    | "Issue"
+    | "Criterion"
+    | "List"
+    | "Session"
+    | "Epic"
+    | "Page"
 export type CommandScope =
     | "global"
     | "members"
@@ -18,6 +27,9 @@ export type CommandScope =
     | "sessions"
     | "session"
     | "sessionOptions"
+    | "epics"
+    | "epic"
+    | "labels"
 
 export type SessionPickerKind = "model" | "effort"
 
@@ -36,6 +48,10 @@ export type IssuePickerKind =
     | "related"
     | "duplicate_of"
 
+export type EpicPickerKind = "lead" | "start_date" | "target_date" | "hue" | "issues" | "pages"
+
+export type PagePickerKind = "moveTo"
+
 export type CriterionStatus = "open" | "passed" | "failed"
 
 export type PaletteProject = { key: string; name: string }
@@ -44,6 +60,8 @@ export type CommandContext = {
     members?: { invite(): void }
     projects?: { create(): void; list: readonly PaletteProject[] }
     issues?: { create(): void }
+    epics?: { create(): void }
+    labels?: { create(): void }
     sessions?: { create(): void }
     session?: { canStop: boolean; stop(): void }
     sessionOptions?: { openPicker(kind: SessionPickerKind): void }
@@ -70,7 +88,27 @@ export type CommandContext = {
         remove(): void
     }
     pages?: { create(): void }
-    page?: { rename(): void; copyLink(): void; newSubpage(): void; duplicate(): void; isTrashed: boolean }
+    epic?: {
+        epic_id: string
+        projectKey: string
+        previousId?: string
+        nextId?: string
+        openPicker?(kind: EpicPickerKind): void
+        remove(): void
+    }
+    page?: {
+        isTrashed: boolean
+        isFullWidth?: boolean
+        rename?(): void
+        newSubpage(): void
+        duplicate(): void
+        openPicker?(kind: PagePickerKind): void
+        copyLink(): void
+        toggleFullWidth?(): void
+        trash(): void
+        moveUp?(): void
+        moveDown?(): void
+    }
 }
 
 export type CommandEnv = {
@@ -94,11 +132,41 @@ export type Command = {
     inOverlay?: true
     destructive?: true
     startsGroup?: true
+    movesFocus?: true
+    checked?(ctx: CommandRunContext): boolean
     when?(ctx: CommandRunContext): boolean
     run(ctx: CommandRun): void
 }
 
 const isLiveIssue = ({ issue }: CommandRunContext) => issue?.isDeleted === false
+
+const isLivePage = ({ page }: CommandRunContext) => page?.isTrashed === false
+
+const goToEpic =
+    (neighbor: "previousId" | "nextId") =>
+    ({ navigate, workspace, epic }: CommandRun) =>
+        navigate({
+            to: "/$workspace/projects/$key/epics/$epic_id",
+            params: { workspace, key: epic.projectKey, epic_id: epic[neighbor] as string },
+        })
+
+const epicPickerRows: readonly (readonly [id: string, title: string, kind: EpicPickerKind])[] = [
+    ["epic-lead", "Change lead…", "lead"],
+    ["epic-start-date", "Set start date…", "start_date"],
+    ["epic-target-date", "Set target date…", "target_date"],
+    ["epic-hue", "Change color…", "hue"],
+    ["epic-add-issues", "Add issues…", "issues"],
+    ["epic-add-page", "Add page…", "pages"],
+]
+
+const epicPickerCommands: readonly Command[] = epicPickerRows.map(([id, title, kind]) => ({
+    id,
+    title,
+    section: "Epic",
+    scope: "epic",
+    when: ({ epic }) => epic?.openPicker !== undefined,
+    run: ({ epic }) => epic.openPicker?.(kind),
+}))
 
 const criterionMarkRows: readonly (readonly [id: string, status: CriterionStatus, hotkey: Hotkey])[] = [
     ["criterion-mark-passed", "passed", "V"],
@@ -210,6 +278,22 @@ export const commands: readonly Command[] = [
         hotkey: "C",
         scope: "issues",
         run: ({ issues }) => issues.create(),
+    },
+    {
+        id: "new-epic",
+        title: "New epic",
+        section: "General",
+        keywords: ["create", "initiative"],
+        scope: "epics",
+        run: ({ epics }) => epics.create(),
+    },
+    {
+        id: "new-label",
+        title: "New label",
+        section: "General",
+        keywords: ["create", "tag"],
+        scope: "labels",
+        run: ({ labels }) => labels.create(),
     },
     {
         id: "new-session",
@@ -396,38 +480,127 @@ export const commands: readonly Command[] = [
         scope: "pages",
         run: ({ pages }) => pages.create(),
     },
+    ...epicPickerCommands,
+    {
+        id: "epic-copy-link",
+        title: "Copy epic link",
+        section: "Epic",
+        keywords: ["url", "share"],
+        scope: "epic",
+        run: ({ epic, workspace }) =>
+            void copyToClipboard(
+                `${location.origin}/${workspace}/projects/${epic.projectKey}/epics/${epic.epic_id}`,
+                "epic link",
+            ),
+    },
+    {
+        id: "epic-previous",
+        title: "Previous epic",
+        section: "Epic",
+        scope: "epic",
+        startsGroup: true,
+        when: ({ epic }) => epic?.previousId !== undefined,
+        run: goToEpic("previousId"),
+    },
+    {
+        id: "epic-next",
+        title: "Next epic",
+        section: "Epic",
+        scope: "epic",
+        when: ({ epic }) => epic?.nextId !== undefined,
+        run: goToEpic("nextId"),
+    },
+    {
+        id: "epic-delete",
+        title: "Delete epic",
+        section: "Epic",
+        keywords: ["remove", "trash"],
+        destructive: true,
+        scope: "epic",
+        startsGroup: true,
+        run: ({ epic }) => epic.remove(),
+    },
     {
         id: "rename-page",
-        title: "Rename page",
-        section: "General",
+        title: "Rename",
+        section: "Page",
         hotkey: "F2",
         scope: "page",
-        run: ({ page }) => page.rename(),
+        movesFocus: true,
+        when: (ctx) => isLivePage(ctx) && ctx.page?.rename !== undefined,
+        run: ({ page }) => page.rename?.(),
     },
     {
         id: "new-subpage",
         title: "New subpage",
-        section: "General",
+        section: "Page",
         keywords: ["child"],
         scope: "page",
+        when: isLivePage,
         run: ({ page }) => page.newSubpage(),
     },
     {
         id: "duplicate-page",
-        title: "Duplicate page",
-        section: "General",
+        title: "Duplicate",
+        section: "Page",
         keywords: ["copy"],
         scope: "page",
-        when: ({ page }) => page?.isTrashed === false,
+        when: isLivePage,
         run: ({ page }) => page.duplicate(),
     },
     {
+        id: "page-move-to",
+        title: "Move to…",
+        section: "Page",
+        keywords: ["parent", "relocate"],
+        scope: "page",
+        when: (ctx) => isLivePage(ctx) && ctx.page?.openPicker !== undefined,
+        run: ({ page }) => page.openPicker?.("moveTo"),
+    },
+    {
         id: "copy-page-link",
-        title: "Copy page link",
-        section: "General",
+        title: "Copy link",
+        section: "Page",
         keywords: ["url", "share"],
         scope: "page",
         run: ({ page }) => page.copyLink(),
+    },
+    {
+        id: "page-full-width",
+        title: "Full width",
+        section: "Page",
+        keywords: ["wide", "layout"],
+        scope: "page",
+        checked: ({ page }) => page?.isFullWidth === true,
+        when: (ctx) => isLivePage(ctx) && ctx.page?.toggleFullWidth !== undefined,
+        run: ({ page }) => page.toggleFullWidth?.(),
+    },
+    {
+        id: "page-move-up",
+        title: "Move up",
+        section: "Page",
+        scope: "page",
+        when: ({ page }) => page?.moveUp !== undefined,
+        run: ({ page }) => page.moveUp?.(),
+    },
+    {
+        id: "page-move-down",
+        title: "Move down",
+        section: "Page",
+        scope: "page",
+        when: ({ page }) => page?.moveDown !== undefined,
+        run: ({ page }) => page.moveDown?.(),
+    },
+    {
+        id: "page-trash",
+        title: "Move to trash",
+        section: "Page",
+        keywords: ["delete"],
+        destructive: true,
+        scope: "page",
+        startsGroup: true,
+        when: isLivePage,
+        run: ({ page }) => page.trash(),
     },
     {
         id: "new-project",
@@ -438,3 +611,6 @@ export const commands: readonly Command[] = [
         run: ({ projects }) => projects.create(),
     },
 ]
+
+export const commandIdsOf = (scope: CommandScope): string[] =>
+    commands.filter((command) => command.scope === scope).map((command) => command.id)

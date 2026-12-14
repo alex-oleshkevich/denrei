@@ -1,7 +1,7 @@
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/test/perf"
 import type { RouterHistory } from "@tanstack/react-router"
 import { HttpResponse, http } from "msw"
-import { expect, fn, waitFor } from "storybook/test"
+import { expect, fn, waitFor, within } from "storybook/test"
 import { Route as ProjectIndex } from "@/routes/$workspace/projects.$key.pages.index"
 import { Route as WikiIndex } from "@/routes/$workspace/wiki.index"
 import { sampleUser } from "@/test/sample-data"
@@ -144,5 +144,76 @@ export const NCreatesAPage = meta.story({
         await context.canvas.findByRole("link", { name: /Release checklist/ })
         await context.userEvent.keyboard("n")
         await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1))
+    },
+})
+
+const onTrash = fn()
+const rowMenuItems = () =>
+    within(document.body)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+const ROW_MENU_ITEMS = ["New subpage", "Move down", "Duplicate", "Copy link", "Move to trash"]
+
+export const RightClickPageRow = meta.story({
+    render: allAt(),
+    play: async (context) => {
+        // GIVEN the pages list
+        await settled(context)
+        const row = (await context.canvas.findByRole("link", { name: "Release checklist" })).closest("[data-list-row]")
+
+        // WHEN the first root page row is right-clicked
+        await context.userEvent.pointer({ keys: "[MouseRight]", target: row as Element })
+
+        // THEN the menu lists the row commands, without Move up
+        await within(document.body).findByRole("menu")
+        await expect(rowMenuItems()).toEqual(ROW_MENU_ITEMS)
+        await context.userEvent.keyboard("{Escape}")
+
+        // THEN the row's "···" menu has the same items
+        await context.userEvent.click(context.canvas.getByRole("button", { name: "Actions for Release checklist" }))
+        await within(document.body).findByRole("menu")
+        await expect(rowMenuItems()).toEqual(ROW_MENU_ITEMS)
+    },
+})
+
+export const TrashFromRowMenu = meta.story({
+    render: allAt(),
+    beforeEach: ({ msw }) => {
+        onTrash.mockClear()
+        msw.use(
+            http.delete("/api/workspaces/acme/pages/:pageId", ({ params }) => {
+                onTrash(params.pageId)
+                return new HttpResponse(null, { status: 204 })
+            }),
+        )
+    },
+    play: async (context) => {
+        // GIVEN the pages list
+        await settled(context)
+        const row = (await context.canvas.findByRole("link", { name: "Release checklist" })).closest("[data-list-row]")
+
+        // WHEN Move to trash is chosen from the row menu
+        await context.userEvent.pointer({ keys: "[MouseRight]", target: row as Element })
+        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Move to trash" }))
+
+        // THEN the page is deleted and a toast offers Undo
+        await waitFor(() => expect(onTrash).toHaveBeenCalledWith(samplePage(1).page_id))
+        await expect(await within(document.body).findByText("“Release checklist” moved to trash")).toBeVisible()
+        await expect(within(document.body).getByRole("button", { name: "Undo" })).toBeVisible()
+    },
+})
+
+export const NoRowMenuInTheTrash = meta.story({
+    render: allAt({ trashed: "1" }),
+    play: async (context) => {
+        // GIVEN the trashed pages
+        await settled(context)
+        const row = (await context.canvas.findByText("Draft pricing")).closest("[data-list-row]")
+
+        // WHEN a row is right-clicked
+        await context.userEvent.pointer({ keys: "[MouseRight]", target: row as Element })
+
+        // THEN no menu opens
+        await expect(within(document.body).queryByRole("menu")).toBeNull()
     },
 })

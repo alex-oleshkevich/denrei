@@ -1,17 +1,26 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { GroupBand, List } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
+import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
 import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
-import { type CSSProperties, memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react"
-import { type CommandContext, type IssuePickerKind, usePageCommandContext } from "@/commands"
+import { type CSSProperties, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
+import {
+    type CommandContext,
+    commandActions,
+    commandIdsOf,
+    type IssuePickerKind,
+    usePageCommandContext,
+} from "@/commands"
+import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
 import type { EpicData } from "./epics-data"
 import { groupDisplayOf } from "./group-display"
-import { type IssueProperty, IssueRow, type WrapProperty } from "./IssueRow"
+import { IssueProperties } from "./IssueProperties"
+import { IssueRow, type WrapProperty } from "./IssueRow"
 import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
 import { groupIssues, type IssueGroup } from "./issue-groups"
@@ -26,8 +35,17 @@ const BAND_ESTIMATE_PX = 36
 const ROW_ESTIMATE_PX = 40
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 8
-const LIST_PICKERS: readonly IssueProperty[] = ["status", "priority", "assignee"]
-const isListPicker = (kind: IssuePickerKind): kind is IssueProperty => LIST_PICKERS.some((picker) => picker === kind)
+const LIST_PICKERS: readonly IssuePickerKind[] = [
+    "status",
+    "priority",
+    "type",
+    "assignee",
+    "delegate",
+    "reporter",
+    "labels",
+    "parent",
+    "epic",
+]
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
 
 type ListItem =
@@ -55,6 +73,7 @@ export type IssueListProps = {
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    agents: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
     epics: readonly EpicData[]
     search?: IssueViewSearch
@@ -76,6 +95,7 @@ export function IssueList({
     statuses,
     people,
     assignable,
+    agents,
     labels,
     epics,
     search = NO_SEARCH,
@@ -159,7 +179,12 @@ export function IssueList({
     const [cursorId, setCursorId] = useState<string>()
     const cursorIndex = rowIssues.findIndex((issue) => issue.issue_id === cursorId)
     const focused = cursorIndex < 0 ? undefined : rowIssues[cursorIndex]
-    const [picker, setPicker] = useState<{ issueId: string; property?: IssueProperty }>()
+    const [keyPicker, setKeyPicker] = useState<{ issueId: string; kind: IssuePickerKind }>()
+    const keyPickerIssue = keyPicker && issues.find((issue) => issue.issue_id === keyPicker.issueId)
+    const onDeleteRef = useRef(onDelete)
+    useLayoutEffect(() => {
+        onDeleteRef.current = onDelete
+    })
 
     const moveCursor = (delta: 1 | -1) => {
         if (rowIssues.length === 0) return
@@ -172,11 +197,24 @@ export function IssueList({
         const at = items.findIndex((item) => item.type === "row" && item.issue.issue_id === next.issue_id)
         virtualizer.scrollToIndex(at, { align: "auto" })
     }
-    const openPicker = (kind: IssuePickerKind) => {
-        if (!focused || !isListPicker(kind)) return
-        if (document.activeElement === document.body) listRef.current?.focus({ preventScroll: true })
-        setPicker({ issueId: focused.issue_id, property: kind })
-    }
+    const rowContext = useCallback(
+        (issue: IssueData) =>
+            issueCommandContext({
+                issue,
+                key: issueKey({ key: projectKey }, issue),
+                pickers: LIST_PICKERS,
+                openPicker: (kind) => {
+                    if (document.activeElement === document.body) listRef.current?.focus({ preventScroll: true })
+                    setKeyPicker({ issueId: issue.issue_id, kind })
+                },
+                onDelete: onDeleteRef.current && (() => onDeleteRef.current?.(issue)),
+            }),
+        [projectKey],
+    )
+    const getActions = useCallback(
+        (issue: IssueData) => commandActions(commandIdsOf("issue"), { workspace, issue: rowContext(issue) }),
+        [workspace, rowContext],
+    )
     usePageCommandContext({
         issueList: {
             moveCursor,
@@ -185,10 +223,6 @@ export function IssueList({
         },
     })
 
-    const onPickerChange = useCallback(
-        (issueId: string, property: IssueProperty | undefined) => setPicker({ issueId, property }),
-        [],
-    )
     const onRowHover = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         setCursorId(event.currentTarget.dataset.issueId)
     }, [])
@@ -294,23 +328,33 @@ export function IssueList({
                             labelById={labelById}
                             hide={hide}
                             focused={issue.issue_id === focused?.issue_id}
-                            openProperty={picker?.issueId === issue.issue_id ? picker.property : undefined}
-                            onOpenPropertyChange={onPickerChange}
                             onChange={onChange}
+                            getActions={getActions}
                         />
                     )
                 })}
             </List>
-            {focused && (
-                <FocusedIssueCommands
-                    context={issueCommandContext({
-                        issue: focused,
-                        key: issueKey({ key: projectKey }, focused),
-                        pickers: LIST_PICKERS,
-                        openPicker,
-                        onDelete: onDelete && (() => onDelete(focused)),
-                    })}
-                />
+            {focused && <FocusedIssueCommands context={rowContext(focused)} />}
+            {keyPicker && keyPickerIssue && (
+                <div hidden>
+                    <IssueProperties
+                        workspace={workspace}
+                        issue={keyPickerIssue}
+                        projectKey={projectKey}
+                        issues={issues}
+                        epics={epics}
+                        statuses={statuses}
+                        people={people}
+                        assignable={assignable}
+                        agents={agents}
+                        labels={labels}
+                        onChange={(change) => onChange(keyPickerIssue.issue_id, change)}
+                        open={keyPicker.kind}
+                        onOpenChange={() => (next) => {
+                            if (!next) setKeyPicker(undefined)
+                        }}
+                    />
+                </div>
             )}
         </div>
     )
@@ -334,12 +378,11 @@ type ConnectedRowProps = {
     labelById: ReadonlyMap<string, WorkspaceLabel>
     hide: IssueViewSearch["hide"]
     focused: boolean
-    openProperty: IssueProperty | undefined
-    onOpenPropertyChange: (issueId: string, property: IssueProperty | undefined) => void
     onChange: IssueListProps["onChange"]
+    getActions: (issue: IssueData) => readonly RowMenuAction[]
 } & Omit<React.ComponentProps<"div">, "children" | "title" | "onChange">
 
-const ConnectedRow = memo(function ConnectedRow({
+function ConnectedRowView({
     workspace,
     projectKey,
     issue,
@@ -351,9 +394,8 @@ const ConnectedRow = memo(function ConnectedRow({
     labelById,
     hide,
     focused,
-    openProperty,
-    onOpenPropertyChange,
     onChange,
+    getActions,
     ...rest
 }: ConnectedRowProps) {
     const key = issueKey({ key: projectKey }, issue)
@@ -362,17 +404,12 @@ const ConnectedRow = memo(function ConnectedRow({
     const labels = useMemo(() => labelsOf(label_ids, labelById), [label_ids, labelById])
     const wrapProperty = useCallback<WrapProperty>(
         (property, trigger): ReactNode => {
-            const openProps = {
-                open: openProperty === property,
-                onOpenChange: (next: boolean) => onOpenPropertyChange(issue_id, next ? property : undefined),
-            }
             if (property === "status") {
                 return (
                     <StatusPicker
                         value={status_id}
                         statuses={statusOptions}
                         onChange={(id) => onChange(issue_id, { status_id: id })}
-                        {...openProps}
                     >
                         {trigger}
                     </StatusPicker>
@@ -380,11 +417,7 @@ const ConnectedRow = memo(function ConnectedRow({
             }
             if (property === "priority") {
                 return (
-                    <PriorityPicker
-                        value={priority}
-                        onChange={(next) => onChange(issue_id, { priority: next })}
-                        {...openProps}
-                    >
+                    <PriorityPicker value={priority} onChange={(next) => onChange(issue_id, { priority: next })}>
                         {trigger}
                     </PriorityPicker>
                 )
@@ -395,23 +428,12 @@ const ConnectedRow = memo(function ConnectedRow({
                     people={assignable}
                     onChange={(id) => onChange(issue_id, { assignee_id: id ?? null })}
                     align="end"
-                    {...openProps}
                 >
                     {trigger}
                 </PersonPicker>
             )
         },
-        [
-            issue_id,
-            status_id,
-            priority,
-            assignee_id,
-            statusOptions,
-            assignable,
-            openProperty,
-            onOpenPropertyChange,
-            onChange,
-        ],
+        [issue_id, status_id, priority, assignee_id, statusOptions, assignable, onChange],
     )
     return (
         <IssueRow
@@ -431,7 +453,9 @@ const ConnectedRow = memo(function ConnectedRow({
             focused={focused}
         />
     )
-})
+}
+
+const ConnectedRow = withContextMenu(ConnectedRowView, ({ issue, getActions }) => getActions(issue))
 
 export function IssueListError({ message }: { message: string }) {
     return (

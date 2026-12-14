@@ -1,5 +1,5 @@
 import { delay, HttpResponse, http } from "msw"
-import { screen as documentScreen, expect, waitFor, within } from "storybook/test"
+import { screen as documentScreen, expect, fn, waitFor, within } from "storybook/test"
 import type { WorkspaceMembership } from "@/auth/queries"
 import { Route } from "@/routes/$workspace/projects.$key.epics.index"
 import { sampleUser } from "@/test/sample-data"
@@ -183,5 +183,63 @@ export const CreatingStaysOnTheList = meta.story({
         )
         await expect(canvas.queryByText("No epics yet")).toBeNull()
         await expect(await body.findByText("Created epic")).toBeVisible()
+    },
+})
+
+const onDeleteEpic = fn()
+
+export const RightClickEpicRow = meta.story({
+    render: epicsPage(),
+    beforeEach({ msw }) {
+        onDeleteEpic.mockClear()
+        msw.use(
+            http.get(EPICS_URL, () => HttpResponse.json(epics)),
+            http.delete(`${EPICS_URL}/:epicId`, ({ params }) => {
+                onDeleteEpic(params.epicId)
+                return new HttpResponse(null, { status: 204 })
+            }),
+        )
+    },
+    play: async (context) => {
+        // GIVEN the epics list
+        await settled(context)
+        const list = await context.canvas.findByRole("group", { name: "Epics" }, WAIT)
+        const row = list.querySelectorAll("[data-list-row]")[1] as HTMLElement
+        const epicId = row.querySelector("a")?.getAttribute("href")?.split("/").pop()
+
+        // WHEN the user right-clicks the second row
+        await context.userEvent.pointer({ keys: "[MouseRight]", target: row })
+
+        // THEN the menu holds the row's commands and no pickers
+        const menu = await documentScreen.findByRole("menu")
+        const items = within(menu).getAllByRole("menuitem")
+        await expect(items.map((item) => item.textContent)).toEqual(["New issueC", "Copy epic link", "Delete epic"])
+
+        // WHEN the user deletes it and confirms
+        await context.userEvent.click(within(menu).getByRole("menuitem", { name: "Delete epic" }))
+        const dialog = await documentScreen.findByRole("alertdialog", { name: "Delete this epic?" })
+        await context.userEvent.click(within(dialog).getByRole("button", { name: "Delete epic" }))
+
+        // THEN the row's epic is deleted
+        await waitFor(() => expect(onDeleteEpic).toHaveBeenCalledWith(epicId), WAIT)
+    },
+})
+
+export const RightClickOffTheRows = meta.story({
+    render: epicsPage(),
+    beforeEach({ msw }) {
+        msw.use(http.get(EPICS_URL, () => HttpResponse.json(epics)))
+    },
+    play: async (context) => {
+        // GIVEN the epics list
+        await settled(context)
+        await context.canvas.findByRole("group", { name: "Epics" }, WAIT)
+
+        // WHEN the user right-clicks the column header
+        const header = context.canvas.getByRole("button", { name: "Name" })
+        await context.userEvent.pointer({ keys: "[MouseRight]", target: header })
+
+        // THEN no menu opens
+        await expect(documentScreen.queryByRole("menu")).toBeNull()
     },
 })

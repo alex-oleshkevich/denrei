@@ -1,30 +1,27 @@
-import { useNavigate } from "@tanstack/react-router"
-import { useProjectEpics, useWorkspacePeople } from "@/features/issues"
+import { toast } from "@denrei/kit/components/ui/toast"
+import { useCallback, useState } from "react"
+import { openOverlay } from "@/commands"
+import { type EpicData, useProjectEpics, useWorkspacePeople } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
+import { DeleteEpicDialog } from "./DeleteEpicDialog"
 import { EpicList } from "./EpicList"
 import type { EpicsSearch } from "./epics-search"
-import { NewEpicDialog } from "./NewEpicDialog"
+
+const reportFailure = (failure: unknown) =>
+    toast.add({ title: failure instanceof Error ? failure.message : "Could not delete the epic", type: "error" })
 
 export type ProjectEpicsProps = {
     workspace: string
     project: ProjectData
     search: EpicsSearch
     onSearchChange: (next: EpicsSearch) => void
-    isCreating: boolean
-    onCreatingChange: (open: boolean) => void
 }
 
-export function ProjectEpics({
-    workspace,
-    project,
-    search,
-    onSearchChange,
-    isCreating,
-    onCreatingChange,
-}: ProjectEpicsProps) {
-    const navigate = useNavigate()
-    const { epics, isLoading, error, retry, createEpic } = useProjectEpics(workspace, project.project_id)
-    const { people, assignable } = useWorkspacePeople(workspace)
+export function ProjectEpics({ workspace, project, search, onSearchChange }: ProjectEpicsProps) {
+    const { epics, isLoading, error, retry, deleteEpic } = useProjectEpics(workspace, project.project_id)
+    const { people } = useWorkspacePeople(workspace)
+    const [deleting, setDeleting] = useState<EpicData>()
+    const requestDelete = useCallback((epic: EpicData) => setDeleting(epic), [])
 
     return (
         <>
@@ -38,20 +35,15 @@ export function ProjectEpics({
                 isLoading={isLoading}
                 error={error?.message}
                 onRetry={retry}
-                onCreate={() => onCreatingChange(true)}
+                onCreate={() => openOverlay("createEpic")}
+                onDelete={requestDelete}
             />
-            <NewEpicDialog
-                open={isCreating}
-                onOpenChange={onCreatingChange}
-                projectName={project.name}
-                assignable={assignable}
-                onCreate={createEpic}
-                onOpenEpic={(epic_id) =>
-                    navigate({
-                        to: "/$workspace/projects/$key/epics/$epic_id",
-                        params: { workspace, key: project.key, epic_id },
-                    })
-                }
+            <DeleteEpicDialog
+                open={deleting !== undefined}
+                onOpenChange={(open) => !open && setDeleting(undefined)}
+                onConfirm={() => {
+                    if (deleting) deleteEpic(deleting.epic_id).catch(reportFailure)
+                }}
             />
         </>
     )

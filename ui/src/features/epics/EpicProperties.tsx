@@ -1,11 +1,17 @@
 import { HuePicker } from "@denrei/kit/components/app/hue-picker"
 import { Person } from "@denrei/kit/components/app/people"
-import { DatePicker, type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
+import {
+    DatePicker,
+    type PersonOption,
+    PersonPicker,
+    PickerPopover,
+    usePickerOpen as useControllablePickerOpen,
+} from "@denrei/kit/components/app/pickers"
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
-import { Popover, PopoverContent, PopoverTrigger } from "@denrei/kit/components/ui/popover"
 import { CalendarDays, CalendarRange } from "lucide-react"
 import { memo } from "react"
+import type { EpicPickerKind } from "@/commands"
 import { EPIC_STATE_LABEL, type EpicChange, type EpicData, EpicStateIcon } from "@/features/issues"
 import { formatDate } from "@/lib/dates"
 
@@ -23,6 +29,8 @@ export type EpicPropertiesProps = {
     assignable: readonly PersonOption[]
     people: readonly PersonOption[]
     onChange: (change: EpicChange) => void
+    open?: EpicPickerKind | null
+    onOpenChange?: (picker: EpicPickerKind) => (next: boolean) => void
 }
 
 export const EpicProperties = memo(function EpicProperties({
@@ -30,8 +38,16 @@ export const EpicProperties = memo(function EpicProperties({
     assignable,
     people,
     onChange,
+    open,
+    onOpenChange,
 }: EpicPropertiesProps) {
     const lead = people.find((person) => person.id === epic.lead_id)
+    const pickerProps = (picker: EpicPickerKind) => ({
+        open: onOpenChange ? open === picker : undefined,
+        onOpenChange: onOpenChange?.(picker),
+    })
+    const huePicker = pickerProps("hue")
+    const [isHueOpen, setHueOpen] = useControllablePickerOpen(huePicker.open, huePicker.onOpenChange)
 
     return (
         <PropGroup title={<span className="@max-5xl/panel:sr-only">Properties</span>}>
@@ -47,6 +63,7 @@ export const EpicProperties = memo(function EpicProperties({
                 people={assignable}
                 noneLabel="No lead"
                 placeholder="Set lead…"
+                {...pickerProps("lead")}
                 onChange={(lead_id) => onChange({ lead_id: lead_id ?? null })}
             >
                 <PropRow icon={<Person person={lead} size={16} />}>
@@ -56,6 +73,7 @@ export const EpicProperties = memo(function EpicProperties({
             <DatePicker
                 value={epic.start_date ?? undefined}
                 clearLabel="Remove start date"
+                {...pickerProps("start_date")}
                 onChange={(date) => onChange({ start_date: date ?? null })}
             >
                 <PropRow icon={<CalendarRange />}>{dayLabel("Start", epic.start_date)}</PropRow>
@@ -63,19 +81,24 @@ export const EpicProperties = memo(function EpicProperties({
             <DatePicker
                 value={epic.target_date ?? undefined}
                 clearLabel="Remove target date"
+                {...pickerProps("target_date")}
                 onChange={(date) => onChange({ target_date: date ?? null })}
             >
                 <PropRow icon={<CalendarDays />}>{dayLabel("Target", epic.target_date)}</PropRow>
             </DatePicker>
-            <Popover>
-                <PopoverTrigger render={<PropRow icon={<HueDot hue={epic.hue} />} />}>
-                    <span className="sr-only">Color: </span>
-                    <span className="capitalize">{epic.hue}</span>
-                </PopoverTrigger>
-                <PopoverContent align="start" aria-label="Color" className="w-auto">
-                    <HuePicker value={epic.hue} onChange={(hue) => onChange({ hue })} />
-                </PopoverContent>
-            </Popover>
+            <PickerPopover
+                trigger={
+                    <PropRow icon={<HueDot hue={epic.hue} />}>
+                        <span className="sr-only">Color: </span>
+                        <span className="capitalize">{epic.hue}</span>
+                    </PropRow>
+                }
+                open={isHueOpen}
+                onOpenChange={setHueOpen}
+                className="w-auto"
+            >
+                <HuePicker value={epic.hue} onChange={(hue) => onChange({ hue })} />
+            </PickerPopover>
         </PropGroup>
     )
 })

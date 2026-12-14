@@ -21,7 +21,12 @@ import { ShortcutSheet } from "./ShortcutSheet"
 
 const PALETTE_MOUNT_DELAY_MS = 500
 const NO_ITEMS: PaletteLink[] = []
-const SUBJECT_SCOPES: readonly CommandScope[] = ["issue", "page", "session", "sessionOptions"]
+const SUBJECT_SCOPES: readonly CommandScope[] = ["epic", "page", "issue", "session", "sessionOptions"]
+
+const subjectRank = (scope: CommandScope) => {
+    const index = SUBJECT_SCOPES.indexOf(scope)
+    return index === -1 ? SUBJECT_SCOPES.length : index
+}
 
 type PaletteItem = Command | PaletteLink
 
@@ -54,7 +59,7 @@ export function OverlayHost() {
             available
                 .filter((command) => command.id !== "open-command-menu")
                 .map((command) => (bound.includes(command) ? command : { ...command, hotkey: undefined }))
-                .sort((a, b) => Number(!SUBJECT_SCOPES.includes(a.scope)) - Number(!SUBJECT_SCOPES.includes(b.scope))),
+                .sort((a, b) => subjectRank(a.scope) - subjectRank(b.scope)),
         [available, bound],
     )
     const shortcuts = useMemo(

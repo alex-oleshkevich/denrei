@@ -1,5 +1,6 @@
 import { toast } from "@denrei/kit/components/ui/toast"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { closeOverlay, useOverlayRequest, usePageCommandContext } from "@/commands"
 import type { LabelChange, LabelInput, WorkspaceLabel } from "@/features/issues"
 import { LabelsSection } from "./LabelsSection"
 import { GroupDialog, LabelDialog, MergeDialog } from "./label-dialogs"
@@ -22,6 +23,13 @@ type OpenDialog =
 export function LabelsSettings({ labels, groups, mergeTargets, onCreate, onUpdate, onMerge }: LabelsSettingsProps) {
     const [dialog, setDialog] = useState<OpenDialog>()
     const close = useCallback(() => setDialog(undefined), [])
+    usePageCommandContext({ labels: { create: () => setDialog({ kind: "label" }) } })
+    const { name: overlayName } = useOverlayRequest()
+    useEffect(() => {
+        if (overlayName !== "createLabel") return
+        closeOverlay()
+        setDialog({ kind: "label" })
+    }, [overlayName])
 
     const sectionActions = useMemo(() => {
         const setArchivedAt = (label_id: string, archived_at: string | null) =>

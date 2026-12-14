@@ -1,5 +1,4 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
 import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
@@ -9,11 +8,21 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { CircleDot, ListPlus, Plus } from "lucide-react"
-import { useState } from "react"
-import { openOverlay, usePageCommandContext } from "@/commands"
+import { memo, useState } from "react"
 import {
+    type CommandContext,
+    commandActions,
+    commandIdsOf,
+    type EpicPickerKind,
+    openOverlay,
+    usePageCommandContext,
+} from "@/commands"
+import {
+    createPickerStore,
     EpicStateIcon,
+    type PickerStore,
     ProjectIssues,
+    usePickerOpen,
     useProjectEpics,
     useProjectIssues,
     useReferenceChips,
@@ -23,10 +32,14 @@ import {
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { formatDate } from "@/lib/dates"
-import { AddIssuesPicker } from "./AddIssuesPicker"
+import { AddIssuesPicker, type AddIssuesPickerProps } from "./AddIssuesPicker"
+import { DeleteEpicDialog } from "./DeleteEpicDialog"
 import { EpicMain } from "./EpicMain"
 import { EpicPages } from "./EpicPages"
-import { EpicProperties } from "./EpicProperties"
+import { EpicProperties, type EpicPropertiesProps } from "./EpicProperties"
+import { visibleEpics } from "./epics-search"
+
+const EPIC_COMMAND_IDS = commandIdsOf("epic")
 
 export type EpicPageProps = { workspace: string; projectKey: string; epic_id: string }
 
@@ -68,13 +81,24 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
     const { epics, isLoading, error, retry, updateEpic, deleteEpic } = useProjectEpics(workspace, project.project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
     const [isConfirmingDelete, setConfirmingDelete] = useState(false)
+    const [pickers] = useState(() => createPickerStore<EpicPickerKind>())
     const { issues, statuses, updateIssue } = useProjectIssues(workspace, project.project_id)
     const references = useReferenceSources(workspace, project, undefined, issues, statuses, assignable)
     const { renderLinkedReference } = useReferenceChips(workspace, project, issues, statuses, people)
     const epic = epics.find((candidate) => candidate.epic_id === epic_id)
     const preset = epic && { epic_id, project_id: project.project_id, title: epic.title, hue: epic.hue }
     const newIssue = () => openOverlay("createIssue", preset && { epic: preset })
-    usePageCommandContext({ issues: { create: newIssue } })
+    const ordered = visibleEpics(epics, {})
+    const position = ordered.findIndex((candidate) => candidate.epic_id === epic_id)
+    const epicCommands: CommandContext["epic"] = epic && {
+        epic_id,
+        projectKey: project.key,
+        previousId: ordered[position - 1]?.epic_id,
+        nextId: ordered[position + 1]?.epic_id,
+        openPicker: pickers.setOpen,
+        remove: () => setConfirmingDelete(true),
+    }
+    usePageCommandContext({ issues: { create: newIssue }, epic: epicCommands })
 
     if (!epic) {
         if (isLoading) return <EpicLoading />
@@ -129,7 +153,8 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                 ]}
                 actions={
                     <>
-                        <AddIssuesPicker
+                        <EpicAddIssues
+                            pickers={pickers}
                             projectKey={project.key}
                             epic_id={epic_id}
                             issues={issues}
@@ -141,7 +166,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                                 <ListPlus />
                                 <CollapsibleLabel>Add issues</CollapsibleLabel>
                             </Button>
-                        </AddIssuesPicker>
+                        </EpicAddIssues>
                         <Button variant="ghost" onClick={newIssue}>
                             <Plus />
                             <CollapsibleLabel>New issue</CollapsibleLabel>
@@ -149,14 +174,9 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                         <RowMenu
                             label="Epic actions"
                             className="size-8"
-                            getActions={() => [
-                                {
-                                    id: "delete",
-                                    label: "Delete epic",
-                                    destructive: true,
-                                    onSelect: () => setConfirmingDelete(true),
-                                },
-                            ]}
+                            getActions={() =>
+                                commandActions(EPIC_COMMAND_IDS, { navigate, workspace, epic: epicCommands })
+                            }
                         />
                     </>
                 }
@@ -201,25 +221,49 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                     </EpicMain>
                 }
                 aside={
-                    <>
-                        <EpicProperties
-                            epic={epic}
-                            people={assignable}
-                            assignable={assignable}
-                            onChange={(change) => updateEpic(epic_id, change).catch(reportFailure)}
-                        />
-                        <EpicPages workspace={workspace} projectId={project.project_id} epicId={epic_id} />
-                    </>
+                    <EpicAside
+                        pickers={pickers}
+                        epic={epic}
+                        people={assignable}
+                        assignable={assignable}
+                        onChange={(change) => updateEpic(epic_id, change).catch(reportFailure)}
+                        workspace={workspace}
+                        projectId={project.project_id}
+                    />
                 }
             />
-            <ConfirmDialog
-                open={isConfirmingDelete}
-                onOpenChange={setConfirmingDelete}
-                title="Delete this epic?"
-                description="Its issues stay in the project, without an epic."
-                confirmLabel="Delete epic"
-                onConfirm={remove}
+            <DeleteEpicDialog open={isConfirmingDelete} onOpenChange={setConfirmingDelete} onConfirm={remove} />
+        </>
+    )
+}
+
+type EpicAsideProps = Omit<EpicPropertiesProps, "open" | "onOpenChange"> & {
+    workspace: string
+    projectId: string
+    pickers: PickerStore<EpicPickerKind>
+}
+
+const EpicAside = memo(function EpicAside({ pickers, workspace, projectId, ...props }: EpicAsideProps) {
+    const { open, openChange } = usePickerOpen(pickers)
+    return (
+        <>
+            <EpicProperties {...props} open={open} onOpenChange={openChange} />
+            <EpicPages
+                workspace={workspace}
+                projectId={projectId}
+                epicId={props.epic.epic_id}
+                open={open === "pages"}
+                onOpenChange={openChange("pages")}
             />
         </>
     )
+})
+
+type EpicAddIssuesProps = Omit<AddIssuesPickerProps, "open" | "onOpenChange"> & {
+    pickers: PickerStore<EpicPickerKind>
+}
+
+function EpicAddIssues({ pickers, ...props }: EpicAddIssuesProps) {
+    const { open, openChange } = usePickerOpen(pickers)
+    return <AddIssuesPicker {...props} open={open === "issues"} onOpenChange={openChange("issues")} />
 }

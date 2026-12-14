@@ -7,7 +7,7 @@ import { Route as ProjectSectionRoute } from "@/routes/$workspace/projects.$key.
 import { Route as SessionsRoute } from "@/routes/$workspace/sessions.index"
 import { Route as MembersRoute } from "@/routes/$workspace/settings/members"
 import { Route as ProfileRoute } from "@/routes/$workspace/settings/profile"
-import { sampleUser } from "@/test/sample-data"
+import { sampleEpics, sampleProjects, sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
 import { mockAgentChoices, mockSessions } from "@/test/session-handlers"
 import { sampleSessionSummaries } from "@/test/session-samples"
@@ -16,6 +16,8 @@ import { OverlayHost } from "./OverlayHost"
 import type { SearchResults } from "./palette-items"
 
 const searches: URL[] = []
+const epicPosts: { projectId: string; body: { title: string } }[] = []
+const pagePosts: { project_id: string | null }[] = []
 
 const found: SearchResults = {
     issues: [{ issue_id: "01900000-0000-7000-8000-0000000000c1", key: "PAY-1", title: "Refund flow" }],
@@ -70,7 +72,11 @@ const ProjectIssuesPage = () => (
     />
 )
 const SessionsListPage = () => <AppAt to={SessionsRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
-const ProfilePage = () => <AppAt to={ProfileRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
+const memberUser = { ...sampleUser, workspaces: [{ ...sampleWorkspaces[0], role: "member" }] } as typeof sampleUser
+const MemberProfilePage = () => <AppAt to={ProfileRoute.to} params={{ workspace: "acme" }} user={memberUser} />
+const ProfilePage = () => (
+    <AppAt to={ProfileRoute.to} params={{ workspace: "acme" }} user={sampleUser} historyRef={historyRef} />
+)
 
 export const CommandMenuFlow = meta.story({
     render: MembersPage,
@@ -158,13 +164,28 @@ export const InviteListedInMenuOnMembersPage = meta.story({
     },
 })
 
-export const InviteAbsentElsewhere = meta.story({
+// GIVEN the profile page WHEN I is pressed THEN the members page opens with the invite dialog
+export const InviteFromAnyScreen = meta.story({
     render: ProfilePage,
+    beforeEach({ msw }) {
+        msw.use(http.get("/api/workspaces/acme/members", () => HttpResponse.json({ members: [], invitations: [] })))
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("i")
+        await expect(await screen.findByRole("dialog", { name: /invite/i })).toBeVisible()
+        await waitFor(() => expect(historyRef.current?.location.pathname).toBe("/acme/settings/members"))
+    },
+})
+
+// GIVEN a member of the workspace on the profile page WHEN I is pressed THEN nothing opens and the palette omits it
+export const InviteHiddenForMembers = meta.story({
+    render: MemberProfilePage,
     play: async (context) => {
         await settled(context)
         await context.userEvent.keyboard("i")
         await expect(screen.queryByRole("dialog")).toBeNull()
-        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await openPalette(context)
         await screen.findByRole("combobox")
         await expect(screen.queryByRole("option", { name: /Invite members/ })).toBeNull()
     },
@@ -227,6 +248,145 @@ export const NewProjectFromCommandMenu = meta.story({
         await context.userEvent.keyboard("{Enter}")
         const dialog = await screen.findByRole("dialog", { name: "New project" })
         await waitFor(() => expect(dialog).toBeVisible())
+    },
+})
+
+const NEW_COMMANDS = ["New issue", "New epic", "New page", "New project", "New label", "Invite members"]
+
+const expectEveryNewCommand = async (context: Parameters<typeof settled>[0] & Parameters<typeof openPalette>[0]) => {
+    await settled(context)
+    await openPalette(context)
+    for (const title of NEW_COMMANDS)
+        await expect(await screen.findByRole("option", { name: new RegExp(`^${title}`) })).toBeVisible()
+}
+
+// GIVEN the home page WHEN the palette opens THEN every New command and Invite members are listed
+export const EveryNewCommandOnHome = meta.story({
+    render: HomePage,
+    play: expectEveryNewCommand,
+})
+
+// GIVEN the profile page WHEN the palette opens THEN every New command and Invite members are listed
+export const EveryNewCommandOnSettings = meta.story({
+    render: ProfilePage,
+    play: expectEveryNewCommand,
+})
+
+// GIVEN the profile page WHEN New epic is run and a title is typed THEN the first project gets the epic and the URL stays
+export const NewEpicFromAnyScreen = meta.story({
+    render: ProfilePage,
+    beforeEach({ msw }) {
+        msw.use(
+            http.post("/api/workspaces/acme/projects/:projectId/epics", async ({ request, params }) => {
+                epicPosts.push({
+                    projectId: String(params.projectId),
+                    body: (await request.json()) as { title: string },
+                })
+                return HttpResponse.json(
+                    { ...sampleEpics[0], epic_id: "e-new", title: "Billing", project_id: String(params.projectId) },
+                    { status: 201 },
+                )
+            }),
+        )
+        epicPosts.length = 0
+    },
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "new epic")
+        await context.userEvent.keyboard("{Enter}")
+        const dialog = await screen.findByRole("dialog", { name: "New epic" })
+        await expect(dialog).toHaveTextContent(sampleProjects[0]?.name ?? "")
+        await context.userEvent.type(within(dialog).getByLabelText("Title"), "Billing")
+        await context.userEvent.click(within(dialog).getByRole("button", { name: "Create epic" }))
+        await expect(await screen.findByText("Created epic")).toBeVisible()
+        await expect(epicPosts).toHaveLength(1)
+        await expect(epicPosts[0]?.projectId).toBe(sampleProjects[0]?.project_id)
+        await expect(epicPosts[0]?.body.title).toBe("Billing")
+        await expect(historyRef.current?.location.pathname).toBe("/acme/settings/profile")
+    },
+})
+
+// GIVEN the profile page WHEN New label is run THEN the labels page opens with the new label dialog
+export const NewLabelFromAnyScreen = meta.story({
+    render: ProfilePage,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "new label")
+        await context.userEvent.keyboard("{Enter}")
+        await expect(await screen.findByRole("dialog", { name: "New label" })).toBeVisible()
+        await expect(historyRef.current?.location.pathname).toBe("/acme/settings/labels")
+    },
+})
+
+// GIVEN the home page WHEN New page is run THEN a page without a project is created and opened
+export const NewPageFromHome = meta.story({
+    render: HomePage,
+    beforeEach({ msw }) {
+        pagePosts.length = 0
+        msw.use(
+            http.post("/api/workspaces/acme/pages", async ({ request }) => {
+                pagePosts.push((await request.json()) as { project_id: string | null })
+                return HttpResponse.json({
+                    page_id: "01900000-0000-7000-8000-000000000001",
+                    project_id: null,
+                    home: "wiki",
+                    parent_id: null,
+                    sort_order: 1,
+                    title: "",
+                    icon: null,
+                    version: 1,
+                    author_id: "01900000-0000-7000-8000-0000000000a1",
+                    created_at: "2026-12-01T00:00:00Z",
+                    updated_at: "2026-12-01T00:00:00Z",
+                    deleted_at: null,
+                    body: "",
+                    discardable: true,
+                    full_width: false,
+                    epics: [],
+                    ancestors: [],
+                    children: [],
+                })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "new page")
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(pagePosts).toHaveLength(1))
+        await expect(pagePosts[0]?.project_id).toBeNull()
+        await waitFor(() => expect(historyRef.current?.location.pathname).toContain("/acme/pages/"))
+    },
+})
+
+// GIVEN the home page WHEN Toggle theme is run THEN the dark class flips
+export const ToggleThemeFromCommandMenu = meta.story({
+    render: HomePage,
+    play: async (context) => {
+        await settled(context)
+        const root = document.documentElement
+        const wasDark = root.classList.contains("dark")
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "toggle theme")
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(root.classList.contains("dark")).toBe(!wasDark))
+    },
+})
+
+// GIVEN the home page WHEN the shortcut sheet opens THEN New issue, New page and Invite members list their keys
+export const ShortcutSheetOnHome = meta.story({
+    render: HomePage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.keyboard("?")
+        const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
+        for (const [title, key] of Object.entries({ "New issue": "C", "New page": "N", "Invite members": "I" })) {
+            const row = await within(sheet).findByText(title)
+            await expect(row.parentElement).toHaveTextContent(key)
+        }
     },
 })
 

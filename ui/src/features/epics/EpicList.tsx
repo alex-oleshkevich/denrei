@@ -5,13 +5,15 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
 import { Layers, ListFilter, Plus, TriangleAlert } from "lucide-react"
-import { useMemo } from "react"
+import { useCallback, useMemo } from "react"
+import { commandActions, commandIdsOf, openOverlay } from "@/commands"
 import type { EpicData } from "@/features/issues"
 import { EpicColumnsHeader } from "./EpicColumnsHeader"
 import { EpicRow } from "./EpicRow"
 import { type EpicOrder, type EpicsSearch, hasEpicFilters, visibleEpics } from "./epics-search"
 
 const SKELETON_ROWS = 6
+const EPIC_ROW_COMMAND_IDS = ["new-issue", ...commandIdsOf("epic")]
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
 
 export type EpicListProps = {
@@ -25,6 +27,7 @@ export type EpicListProps = {
     onSearchChange: (next: EpicsSearch) => void
     onRetry: () => void
     onCreate: () => void
+    onDelete: (epic: EpicData) => void
 }
 
 export function EpicList({
@@ -38,9 +41,24 @@ export function EpicList({
     onSearchChange,
     onRetry,
     onCreate,
+    onDelete,
 }: EpicListProps) {
     const personById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people])
     const shown = useMemo(() => visibleEpics(epics, search), [epics, search])
+    const getActions = useCallback(
+        (epic: EpicData) =>
+            commandActions(EPIC_ROW_COMMAND_IDS, {
+                workspace,
+                issues: {
+                    create: () => {
+                        const { epic_id, project_id, title, hue } = epic
+                        openOverlay("createIssue", { epic: { epic_id, project_id, title, hue } })
+                    },
+                },
+                epic: { epic_id: epic.epic_id, projectKey, remove: () => onDelete(epic) },
+            }),
+        [workspace, projectKey, onDelete],
+    )
 
     if (error) {
         return (
@@ -113,6 +131,7 @@ export function EpicList({
                     <EpicRow
                         key={epic.epic_id}
                         epic={epic}
+                        getActions={getActions}
                         lead={epic.lead_id ? personById.get(epic.lead_id) : undefined}
                         link={
                             <Link

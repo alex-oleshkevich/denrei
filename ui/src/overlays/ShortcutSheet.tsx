@@ -42,7 +42,11 @@ export function ShortcutSheet({ open, onOpenChange, shortcuts }: ShortcutSheetPr
                     <SheetTitle>Keyboard shortcuts</SheetTitle>
                     <SheetDescription>Single keys pause while you type in a field.</SheetDescription>
                 </SheetHeader>
-                <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">
+                <div
+                    // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users scroll a list that holds no focusable entry
+                    tabIndex={0}
+                    className="flex flex-col gap-4 overflow-y-auto px-4 pb-4"
+                >
                     {groupBySection(shortcuts).map(([section, items]) => (
                         <ShortcutGroup key={section} section={section} items={items} />
                     ))}

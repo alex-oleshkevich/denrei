@@ -12,13 +12,20 @@ import { type PageSummaryData, usePageSearch } from "./pages-data"
 
 const SEARCH_MAX_LENGTH = 100
 
-export type PagePickerProps = Pick<PickerBaseProps, "children" | "align"> & {
+export type PagePickerProps = Pick<PickerBaseProps, "children" | "align" | "open" | "onOpenChange"> & {
     workspace: string
     onSelect: (page: PageSummaryData) => void
 }
 
-export const PagePicker = memo(function PagePicker({ workspace, onSelect, children, align }: PagePickerProps) {
-    const [isOpen, setOpen] = usePickerOpen(undefined, undefined)
+export const PagePicker = memo(function PagePicker({
+    workspace,
+    onSelect,
+    children,
+    align,
+    open,
+    onOpenChange,
+}: PagePickerProps) {
+    const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const [search, setSearch] = useState("")
     const [query, setQuery] = useState("")
     useEffect(() => {
@@ -36,16 +43,17 @@ export const PagePicker = memo(function PagePicker({ workspace, onSelect, childr
             })),
         [pages],
     )
-    const changeOpen = (next: boolean) => {
-        if (!next) {
+    const [wasOpen, setWasOpen] = useState(false)
+    if (isOpen !== wasOpen) {
+        setWasOpen(isOpen)
+        if (!isOpen) {
             setSearch("")
             setQuery("")
         }
-        setOpen(next)
     }
 
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={changeOpen} align={align} className="w-[360px]">
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} className="w-[360px]">
             <div
                 onInput={(event) => {
                     if (event.target instanceof HTMLInputElement) setSearch(event.target.value)

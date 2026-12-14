@@ -9,7 +9,7 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { type CommandContext, commandActions, commands, openOverlay, usePageCommandContext } from "@/commands"
+import { type CommandContext, commandActions, commandIdsOf, openOverlay, usePageCommandContext } from "@/commands"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
@@ -43,7 +43,7 @@ import { useIssueReferences } from "./references-data"
 import { createPickerStore, type PickerStore, usePickerOpen } from "./use-issue-properties"
 import { useIssueRemoval } from "./use-issue-removal"
 
-const ISSUE_COMMAND_IDS = commands.filter((command) => command.scope === "issue").map((command) => command.id)
+const ISSUE_COMMAND_IDS = commandIdsOf("issue")
 
 export type IssuePageViewer = { user_id: string; role: string }
 

@@ -11,7 +11,7 @@ import { type EpicData, type IssueData, issueKey } from "@/features/issues"
 const MAX_OFFERED_ISSUES = 20
 const SEARCH_MAX_LENGTH = 100
 
-export type AddIssuesPickerProps = Pick<PickerBaseProps, "children" | "align"> & {
+export type AddIssuesPickerProps = Pick<PickerBaseProps, "children" | "align" | "open" | "onOpenChange"> & {
     projectKey: string
     epic_id: string
     issues: readonly IssueData[]
@@ -27,8 +27,10 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
     onChange,
     children,
     align,
+    open,
+    onOpenChange,
 }: AddIssuesPickerProps) {
-    const [isOpen, setOpen] = usePickerOpen(undefined, undefined)
+    const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const [search, setSearch] = useState("")
     const [offered, setOffered] = useState<readonly IssueData[]>([])
     const options = useMemo<PickerOption[]>(() => {
@@ -50,16 +52,14 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
         () => new Set(issues.filter((issue) => issue.epic_id === epic_id).map((issue) => issue.issue_id)),
         [issues, epic_id],
     )
-    const changeOpen = (next: boolean) => {
-        if (next) {
-            setOffered(issues.filter((issue) => issue.epic_id !== epic_id).sort((a, b) => b.number - a.number))
-        } else {
-            setSearch("")
-        }
-        setOpen(next)
+    const [wasOpen, setWasOpen] = useState(false)
+    if (isOpen !== wasOpen) {
+        setWasOpen(isOpen)
+        if (isOpen) setOffered(issues.filter((issue) => issue.epic_id !== epic_id).sort((a, b) => b.number - a.number))
+        else setSearch("")
     }
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={changeOpen} align={align} className="w-[360px]">
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} className="w-[360px]">
             <div
                 onInput={(event) => {
                     if (event.target instanceof HTMLInputElement) setSearch(event.target.value)

@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router"
 import { ChevronRight, Plus } from "lucide-react"
 import { type ComponentProps, memo } from "react"
 import { RowTitleLink } from "@/features/issues"
+import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo, formatDate } from "@/lib/dates"
 import { pageLink } from "@/lib/page-path"
 import { PageIcon } from "./PageIcon"
@@ -26,14 +27,12 @@ export type PageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     dragging?: boolean
     dropZone?: DropZone
     dragHandle?: ComponentProps<"button">
-    canMoveUp?: boolean
-    canMoveDown?: boolean
     onToggleExpand?: (page_id: string) => void
     onAddSubpage?: (page_id: string) => void
-    onMove?: (page_id: string, delta: -1 | 1) => void
+    getActions?: (page: PageSummaryData) => readonly RowMenuAction[]
 }
 
-export const PageRow = memo(function PageRow({
+function PageRowView({
     page,
     workspace,
     depth = 0,
@@ -43,20 +42,13 @@ export const PageRow = memo(function PageRow({
     dragging,
     dropZone,
     dragHandle,
-    canMoveUp,
-    canMoveDown,
     onToggleExpand,
     onAddSubpage,
-    onMove,
+    getActions,
     className,
     ...props
 }: PageRowProps) {
     const title = page.title || "Untitled"
-    const getActions = (): RowMenuAction[] => [
-        ...(onAddSubpage ? [{ id: "subpage", label: "New subpage", onSelect: () => onAddSubpage(page.page_id) }] : []),
-        ...(canMoveUp && onMove ? [{ id: "up", label: "Move up", onSelect: () => onMove(page.page_id, -1) }] : []),
-        ...(canMoveDown && onMove ? [{ id: "down", label: "Move down", onSelect: () => onMove(page.page_id, 1) }] : []),
-    ]
     return (
         <ListRow
             className={cn(
@@ -122,24 +114,24 @@ export const PageRow = memo(function PageRow({
                 )}
             >
                 {onAddSubpage && (
-                    <>
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Add subpage to ${title}`}
-                            title="Add subpage"
-                            className="text-fg-tertiary hover:text-fg-primary"
-                            onClick={() => onAddSubpage(page.page_id)}
-                        >
-                            <Plus />
-                        </Button>
-                        <RowMenu getActions={getActions} label={`Actions for ${title}`} />
-                    </>
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Add subpage to ${title}`}
+                        title="Add subpage"
+                        className="text-fg-tertiary hover:text-fg-primary"
+                        onClick={() => onAddSubpage(page.page_id)}
+                    >
+                        <Plus />
+                    </Button>
                 )}
+                {getActions && <RowMenu getActions={() => getActions(page)} label={`Actions for ${title}`} />}
             </span>
         </ListRow>
     )
-})
+}
+
+export const PageRow = withContextMenu(PageRowView, ({ page, getActions }) => getActions?.(page) ?? [])
 
 export type TrashedPageRowProps = {
     page: PageSummaryData
