@@ -47,7 +47,7 @@
 - ✅ Rich comment editor
 - ✅ Activity and comments, with replies, reactions and file attachments
 - ✅ Labels: create from picker, merge, archive
-- 🚧 Acceptance criteria: stored and served over REST and MCP (`issue_get`, `issue_create`, `criteria_update`); the issue page and peek do not show them yet (plan `docs/plans/acceptance-criteria.md`)
+- ✅ Acceptance criteria: an ordered list on each issue, each open, passed or failed; people add, edit, reorder, mark and delete them on the issue page and in the peek by mouse, V/X/O keys and Cmd+K; agents use `issue_get`, `issue_create` and `criteria_update`
 - 🚧 Soft delete for epics, comments and labels, with a Trashed tab on every list: pages have it, the other lists do not yet
 - 📋 Cost
 - ✅ Board view and list/board switch, drag between status or label columns, keyboard move with M, undo toast
