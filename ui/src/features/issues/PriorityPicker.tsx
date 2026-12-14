@@ -28,19 +28,11 @@ export const PriorityPicker = memo(function PriorityPicker({
     onOpenChange,
     hotkey = "P",
     align,
-    restoreFocus,
     side,
 }: PriorityPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     return (
-        <PickerPopover
-            trigger={children}
-            open={isOpen}
-            onOpenChange={setOpen}
-            align={align}
-            side={side}
-            restoreFocus={restoreFocus}
-        >
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
             <PickerList
                 options={OPTIONS}
                 isSelected={(option) => option === String(value)}

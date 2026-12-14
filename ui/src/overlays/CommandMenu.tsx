@@ -1,3 +1,4 @@
+import { paletteDialogClass } from "@denrei/kit/components/app/pickers"
 import {
     Command,
     CommandGroup,
@@ -121,12 +122,7 @@ function CommandMenuView<T extends CommandMenuItem>({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent
-                ref={popup}
-                showCloseButton={false}
-                keepMounted
-                className="top-[16%] w-[min(460px,100cqw-2rem)] max-w-none translate-y-0 gap-0 overflow-hidden p-0 max-[48rem]:top-0 max-[48rem]:left-0 max-[48rem]:w-full max-[48rem]:translate-x-0 max-[48rem]:rounded-t-none sm:max-w-none"
-            >
+            <DialogContent ref={popup} showCloseButton={false} keepMounted className={paletteDialogClass}>
                 <DialogHeader className="sr-only">
                     <DialogTitle>Command menu</DialogTitle>
                     <DialogDescription>Search for a command to run</DialogDescription>

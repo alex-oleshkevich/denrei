@@ -175,6 +175,27 @@ export const PickerOnTheFocusedRow = meta.story({
     },
 })
 
+export const StatusKeyOpensCentered = meta.story({
+    play: async ({ args, canvas, userEvent }) => {
+        // GIVEN an issue list with the cursor on its first row
+        await canvas.findByRole("group", { name: "Issues" })
+        await userEvent.keyboard("j")
+        const firstRow = canvas.getAllByRole("link")[0]?.closest("[data-issue-id]")
+        // WHEN S is pressed and "Done" is chosen
+        await userEvent.keyboard("s")
+        const done = await within(document.body).findByRole("option", { name: /Done/ })
+        // THEN the options show in the centered dialog, the first row gets Done, and focus is back on the list
+        await expect(done.closest('[data-slot="dialog-content"]')).not.toBeNull()
+        await userEvent.click(done)
+        const doneId = sampleStatuses.find((status) => status.name === "Done")?.status_id
+        await expect(args.onChange).toHaveBeenCalledWith(firstRow?.getAttribute("data-issue-id"), {
+            status_id: doneId,
+        })
+        await waitFor(() => expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull())
+        await expect(canvas.getByRole("group", { name: "Issues" }).contains(document.activeElement)).toBe(true)
+    },
+})
+
 export const SpacePeeksAfterAPickerCloses = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await canvas.findByRole("group", { name: "Issues" })

@@ -25,7 +25,6 @@ export const StatusPicker = memo(function StatusPicker({
     onOpenChange,
     hotkey = "S",
     align,
-    restoreFocus,
     side,
 }: StatusPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
@@ -41,14 +40,7 @@ export const StatusPicker = memo(function StatusPicker({
         [statuses],
     )
     return (
-        <PickerPopover
-            trigger={children}
-            open={isOpen}
-            onOpenChange={setOpen}
-            align={align}
-            side={side}
-            restoreFocus={restoreFocus}
-        >
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
             <PickerList
                 options={options}
                 isSelected={(id) => id === value}

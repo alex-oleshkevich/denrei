@@ -1,6 +1,8 @@
 import { CircleDashed, SignalHigh, UserRound } from "lucide-react"
+import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import preview from "../../../../.storybook/preview"
+import { closeWithEscape, PICKER_BUDGET_MS, p95ToFrameReady, press } from "../../../test/perf"
 import { Button } from "../../ui/button"
 import { Command, CommandList } from "../../ui/command"
 import { PickerInput, PickerList, type PickerOption, PickerPopover, PickerTrail } from "./PickerList"
@@ -17,6 +19,20 @@ const longLabels: PickerOption[] = [
     { value: "api", label: "Platform API" },
     { value: "infra", label: "Infrastructure and developer experience for every team" },
 ]
+
+function OpenedByTriggerOrCode({ args }: { args: Parameters<typeof PickerList>[0] }) {
+    const [open, setOpen] = useState(false)
+    return (
+        <div className="flex gap-2 p-4">
+            <PickerPopover open={open} onOpenChange={setOpen} trigger={<Button variant="outline">Field</Button>}>
+                <PickerList {...args} />
+            </PickerPopover>
+            <Button variant="outline" onClick={() => setOpen(true)}>
+                Open by code
+            </Button>
+        </div>
+    )
+}
 
 const meta = preview.meta({
     title: "Components/Picker list",
@@ -173,5 +189,69 @@ export const Input = meta.story({
     ),
     play: async ({ canvas }) => {
         await expect(canvas.getByPlaceholderText("Filter…")).toBeVisible()
+    },
+})
+
+export const OpensBesideTheTriggerOnPress = meta.story({
+    render: (args) => <OpenedByTriggerOrCode args={args} />,
+    play: async ({ canvas, userEvent }) => {
+        // GIVEN a picker with a chip trigger and a button that opens it from code
+        // WHEN the user presses the chip
+        await userEvent.click(canvas.getByRole("button", { name: "Field" }))
+        // THEN the options show in a popover beside the chip, not in a centered dialog
+        await waitFor(() => expect(document.querySelector('[data-slot="popover-content"]')).not.toBeNull())
+        await expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull()
+    },
+})
+
+export const OpensCenteredWhenOpenedByCode = meta.story({
+    render: (args) => <OpenedByTriggerOrCode args={args} />,
+    play: async ({ canvas, userEvent }) => {
+        // GIVEN a picker with a chip trigger and a button that opens it from code
+        // WHEN the button has focus and the user presses Enter
+        canvas.getByRole("button", { name: "Open by code" }).focus()
+        await userEvent.keyboard("{Enter}")
+        // THEN the options show in a dialog near the top with blur behind it, and the search box has focus
+        const dialog = await waitFor(() => {
+            const found = document.querySelector('[data-slot="dialog-content"]')
+            if (!found) throw new Error("no dialog")
+            return found
+        })
+        await expect(await screen.findByPlaceholderText("Filter…")).toHaveFocus()
+        await expect(dialog.getBoundingClientRect().top).toBeLessThanOrEqual(window.innerHeight * 0.2)
+        await expect(document.querySelector('[data-slot="dialog-overlay"]')).not.toBeNull()
+        await expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
+    },
+})
+
+export const EscapeFromCenteredReturnsFocus = meta.story({
+    render: (args) => <OpenedByTriggerOrCode args={args} />,
+    play: async ({ canvas, userEvent }) => {
+        // GIVEN a picker opened from code by a focused button
+        const opener = canvas.getByRole("button", { name: "Open by code" })
+        opener.focus()
+        await userEvent.keyboard("{Enter}")
+        await screen.findByPlaceholderText("Filter…")
+        // WHEN the user presses Escape
+        await userEvent.keyboard("{Escape}")
+        // THEN the dialog closes and the button has focus again
+        await waitFor(() => expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull())
+        await expect(opener).toHaveFocus()
+    },
+})
+
+export const PerfOpenCentered = meta.story({
+    tags: ["perf", "!dev"],
+    render: (args) => <OpenedByTriggerOrCode args={args} />,
+    play: async ({ canvas }) => {
+        // GIVEN a picker opened from code
+        // WHEN it opens and closes 100 times
+        // THEN opening shows within the picker budget at p95
+        const opener = await canvas.findByRole("button", { name: "Open by code" })
+        const p95 = await p95ToFrameReady({
+            prepare: () => closeWithEscape('[data-slot="dialog-content"]'),
+            run: () => press(opener),
+        })
+        await expect(p95).toBeLessThanOrEqual(PICKER_BUDGET_MS)
     },
 })

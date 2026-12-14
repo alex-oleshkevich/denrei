@@ -41,7 +41,6 @@ export type SplitViewProps = {
     asideFirstWhenStacked?: boolean
     asideSummary?: ReactNode
     storageKey: string
-    asideForcedOpen?: boolean
     fillHeight?: boolean
 }
 
@@ -75,13 +74,12 @@ export function SplitView({
     asideFirstWhenStacked,
     asideSummary,
     storageKey,
-    asideForcedOpen,
     fillHeight,
 }: SplitViewProps) {
     const [storedStackedOpen, toggleStacked] = useStoredFlag(storageKey, false)
     const [storedWideOpen, toggleWide] = useStoredFlag(`${storageKey}.wide`, true)
-    const stackedOpen = storedStackedOpen || Boolean(asideForcedOpen)
-    const wideOpen = storedWideOpen || Boolean(asideForcedOpen)
+    const stackedOpen = storedStackedOpen
+    const wideOpen = storedWideOpen
     return (
         <div
             className={cn(
@@ -117,22 +115,18 @@ export function SplitView({
                         <span className="ml-auto flex items-center gap-2 text-fg-tertiary">{asideSummary}</span>
                     )}
                 </button>
-                {!asideForcedOpen && (
-                    <div
-                        className={cn("hidden @5xl/panel:flex px-2 pt-2", wideOpen ? "justify-end" : "justify-center")}
+                <div className={cn("hidden @5xl/panel:flex px-2 pt-2", wideOpen ? "justify-end" : "justify-center")}>
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
+                        title={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
+                        onClick={toggleWide}
+                        className="text-fg-tertiary hover:text-fg-primary"
                     >
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
-                            title={`${wideOpen ? "Hide" : "Show"} ${asideLabel}`}
-                            onClick={toggleWide}
-                            className="text-fg-tertiary hover:text-fg-primary"
-                        >
-                            {wideOpen ? <PanelRightClose /> : <PanelRightOpen />}
-                        </Button>
-                    </div>
-                )}
+                        {wideOpen ? <PanelRightClose /> : <PanelRightOpen />}
+                    </Button>
+                </div>
                 <div
                     className={cn(
                         "px-4 pt-2 pb-4 @5xl/panel:pt-1",

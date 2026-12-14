@@ -146,6 +146,7 @@ export const LabelsWithTheHotkey = meta.story({
         await screen.findByText(issue.title)
         await userEvent.keyboard("l")
         await userEvent.click(await screen.findByRole("option", { name: "Bug" }))
+        await userEvent.keyboard("{Escape}")
         await waitFor(() => expect(screen.getByRole("button", { name: "Bug" })).toBeVisible())
     },
 })

@@ -26,7 +26,6 @@ export const PersonPicker = memo(function PersonPicker({
     onOpenChange,
     hotkey = "A",
     align,
-    restoreFocus,
     side,
 }: PersonPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
@@ -44,14 +43,7 @@ export const PersonPicker = memo(function PersonPicker({
         [people, noneLabel],
     )
     return (
-        <PickerPopover
-            trigger={children}
-            open={isOpen}
-            onOpenChange={setOpen}
-            align={align}
-            side={side}
-            restoreFocus={restoreFocus}
-        >
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
             <PickerList
                 options={options}
                 isSelected={(option) => (option === NONE ? value === undefined : option === value)}

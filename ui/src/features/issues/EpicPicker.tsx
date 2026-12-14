@@ -28,7 +28,6 @@ export const EpicPicker = memo(function EpicPicker({
     hotkey,
     align,
     side,
-    restoreFocus,
 }: EpicPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const options = useMemo<PickerOption[]>(
@@ -46,14 +45,7 @@ export const EpicPicker = memo(function EpicPicker({
         [epics],
     )
     return (
-        <PickerPopover
-            trigger={children}
-            open={isOpen}
-            onOpenChange={setOpen}
-            align={align}
-            side={side}
-            restoreFocus={restoreFocus}
-        >
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
             <PickerList
                 options={options}
                 isSelected={(id) => (id === NO_EPIC ? value === null : id === value)}

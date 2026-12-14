@@ -1,14 +1,14 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
-import { SplitView, type SplitViewProps } from "@denrei/kit/components/app/responsive"
+import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type CommandContext, commandActions, commands, openOverlay, usePageCommandContext } from "@/commands"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
@@ -296,8 +296,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     return (
         <>
             {header}
-            <PickerSplitView
-                pickers={pickers}
+            <SplitView
                 asideLabel="Properties"
                 asideFirstWhenStacked
                 storageKey="denrei.issue.properties"
@@ -351,13 +350,6 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             />
         </>
     )
-}
-
-type PickerSplitViewProps = Omit<SplitViewProps, "asideForcedOpen"> & { pickers: PickerStore }
-
-function PickerSplitView({ pickers, ...props }: PickerSplitViewProps) {
-    const isPickerOpen = useSyncExternalStore(pickers.subscribe, () => pickers.getOpen() !== null)
-    return <SplitView {...props} asideForcedOpen={isPickerOpen} />
 }
 
 type IssueAsideProps = Omit<IssuePropertiesProps, "open" | "onOpenChange" | "children"> & { pickers: PickerStore }

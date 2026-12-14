@@ -122,6 +122,7 @@ export function IssueList({
     const bandIndexes = useMemo(() => items.flatMap((item, index) => (item.type === "band" ? [index] : [])), [items])
 
     const scrollRef = useRef<HTMLDivElement>(null)
+    const listRef = useRef<HTMLDivElement>(null)
     const activeBand = useRef(-1)
     const rangeExtractor = useCallback(
         (range: Range) => {
@@ -158,7 +159,7 @@ export function IssueList({
     const [cursorId, setCursorId] = useState<string>()
     const cursorIndex = rowIssues.findIndex((issue) => issue.issue_id === cursorId)
     const focused = cursorIndex < 0 ? undefined : rowIssues[cursorIndex]
-    const [picker, setPicker] = useState<{ issueId: string; property?: IssueProperty; openedByHotkey: boolean }>()
+    const [picker, setPicker] = useState<{ issueId: string; property?: IssueProperty }>()
 
     const moveCursor = (delta: 1 | -1) => {
         if (rowIssues.length === 0) return
@@ -172,8 +173,9 @@ export function IssueList({
         virtualizer.scrollToIndex(at, { align: "auto" })
     }
     const openPicker = (kind: IssuePickerKind) => {
-        if (focused && isListPicker(kind))
-            setPicker({ issueId: focused.issue_id, property: kind, openedByHotkey: true })
+        if (!focused || !isListPicker(kind)) return
+        if (document.activeElement === document.body) listRef.current?.focus({ preventScroll: true })
+        setPicker({ issueId: focused.issue_id, property: kind })
     }
     usePageCommandContext({
         issueList: {
@@ -184,12 +186,7 @@ export function IssueList({
     })
 
     const onPickerChange = useCallback(
-        (issueId: string, property: IssueProperty | undefined) =>
-            setPicker((previous) => ({
-                issueId,
-                property,
-                openedByHotkey: property === undefined && previous?.openedByHotkey === true,
-            })),
+        (issueId: string, property: IssueProperty | undefined) => setPicker({ issueId, property }),
         [],
     )
     const onRowHover = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
@@ -238,7 +235,13 @@ export function IssueList({
 
     return (
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto pb-4">
-            <List aria-label="Issues" className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+            <List
+                ref={listRef}
+                tabIndex={-1}
+                aria-label="Issues"
+                className="relative w-full outline-none"
+                style={{ height: virtualizer.getTotalSize() }}
+            >
                 {virtualizer.getVirtualItems().map((virtualItem) => {
                     const item = items[virtualItem.index]
                     if (!item) return null
@@ -292,7 +295,6 @@ export function IssueList({
                             hide={hide}
                             focused={issue.issue_id === focused?.issue_id}
                             openProperty={picker?.issueId === issue.issue_id ? picker.property : undefined}
-                            restoreFocus={!(picker?.issueId === issue.issue_id && picker.openedByHotkey)}
                             onOpenPropertyChange={onPickerChange}
                             onChange={onChange}
                         />
@@ -333,7 +335,6 @@ type ConnectedRowProps = {
     hide: IssueViewSearch["hide"]
     focused: boolean
     openProperty: IssueProperty | undefined
-    restoreFocus: boolean
     onOpenPropertyChange: (issueId: string, property: IssueProperty | undefined) => void
     onChange: IssueListProps["onChange"]
 } & Omit<React.ComponentProps<"div">, "children" | "title" | "onChange">
@@ -351,7 +352,6 @@ const ConnectedRow = memo(function ConnectedRow({
     hide,
     focused,
     openProperty,
-    restoreFocus,
     onOpenPropertyChange,
     onChange,
     ...rest
@@ -365,7 +365,6 @@ const ConnectedRow = memo(function ConnectedRow({
             const openProps = {
                 open: openProperty === property,
                 onOpenChange: (next: boolean) => onOpenPropertyChange(issue_id, next ? property : undefined),
-                restoreFocus,
             }
             if (property === "status") {
                 return (
@@ -410,7 +409,6 @@ const ConnectedRow = memo(function ConnectedRow({
             statusOptions,
             assignable,
             openProperty,
-            restoreFocus,
             onOpenPropertyChange,
             onChange,
         ],

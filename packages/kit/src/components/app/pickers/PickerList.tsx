@@ -10,12 +10,14 @@ import {
     useCallback,
     useEffect,
     useId,
+    useLayoutEffect,
     useRef,
     useState,
 } from "react"
 import { useAfterPaint } from "../../../lib/use-after-paint"
 import { cn } from "../../../lib/utils"
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "../../ui/command"
+import { Dialog, DialogContent } from "../../ui/dialog"
 import { Kbd } from "../../ui/kbd"
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover"
 
@@ -26,7 +28,6 @@ export type PickerBaseProps = {
     hotkey?: string
     align?: "start" | "center" | "end"
     side?: "top" | "bottom" | "left" | "right"
-    restoreFocus?: boolean
 }
 
 export type PickerOption = {
@@ -54,6 +55,9 @@ export function usePickerOpen(open: boolean | undefined, onOpenChange: ((open: b
     return [controlled ? open : inner, setOpen] as const
 }
 
+export const paletteDialogClass =
+    "top-[16%] w-[min(460px,100cqw-2rem)] max-w-none translate-y-0 gap-0 overflow-hidden p-0 max-[48rem]:top-0 max-[48rem]:left-0 max-[48rem]:w-full max-[48rem]:translate-x-0 max-[48rem]:rounded-t-none sm:max-w-none"
+
 const pickerSurface =
     "w-[260px] min-w-(--anchor-width) gap-0 overflow-hidden rounded-lg bg-popover p-0 text-fg-secondary text-ui shadow-high ring-line-secondary"
 
@@ -63,7 +67,6 @@ export type PickerPopoverProps = {
     onOpenChange: (open: boolean) => void
     align?: PickerBaseProps["align"]
     side?: PickerBaseProps["side"]
-    restoreFocus?: PickerBaseProps["restoreFocus"]
     className?: string
     children: ReactNode
 }
@@ -74,7 +77,6 @@ export function PickerPopover({
     onOpenChange,
     align = "start",
     side = "bottom",
-    restoreFocus = true,
     className,
     children,
 }: PickerPopoverProps) {
@@ -89,22 +91,48 @@ export function PickerPopover({
     const triggerElement = isValidElement<{ id?: string }>(trigger) ? trigger : undefined
     const ownId = triggerElement?.props.id
     const triggerId = ownId ? ownId : generatedId
+    const [byTrigger, setByTrigger] = useState(false)
+    if (!open && byTrigger) setByTrigger(false)
+    const centered = open && !byTrigger
+    const opener = useRef<HTMLElement | null>(null)
+    useLayoutEffect(() => {
+        if (centered) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }, [centered])
+    const changeFromTrigger = (next: boolean) => {
+        if (next) setByTrigger(true)
+        onOpenChange(next)
+    }
     const namedTrigger = triggerElement && !ownId ? cloneElement(triggerElement, { id: triggerId }) : trigger
     return (
-        <Popover open={open} onOpenChange={onOpenChange}>
-            <PopoverTrigger id={triggerId} render={namedTrigger} />
-            <PopoverContent
-                ref={popup}
-                aria-labelledby={triggerId}
-                align={align}
-                side={side}
-                sideOffset={4}
-                finalFocus={restoreFocus}
-                className={cn(pickerSurface, className)}
-            >
-                {children}
-            </PopoverContent>
-        </Popover>
+        <>
+            <Popover open={open && byTrigger} onOpenChange={changeFromTrigger}>
+                <PopoverTrigger id={triggerId} render={namedTrigger} />
+                <PopoverContent
+                    ref={popup}
+                    aria-labelledby={triggerId}
+                    align={align}
+                    side={side}
+                    sideOffset={4}
+                    className={cn(pickerSurface, className)}
+                >
+                    {children}
+                </PopoverContent>
+            </Popover>
+            <Dialog open={centered} onOpenChange={onOpenChange}>
+                <DialogContent
+                    ref={popup}
+                    aria-labelledby={triggerId}
+                    showCloseButton={false}
+                    finalFocus={() => {
+                        opener.current?.focus({ preventScroll: true })
+                        return false
+                    }}
+                    className={cn(paletteDialogClass, "[--available-height:56vh]")}
+                >
+                    {children}
+                </DialogContent>
+            </Dialog>
+        </>
     )
 }
 

@@ -234,6 +234,30 @@ export const StatusKeyOpensOnePicker = meta.story({
     },
 })
 
+export const StatusKeyOnMobileOpensCentered = meta.story({
+    render: issueAt("issue-status-key-mobile", "MOB-12"),
+    beforeEach() {
+        localStorage.removeItem("denrei.issue.properties")
+    },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: async (context) => {
+        // GIVEN an issue on a phone-width screen with the Properties band closed
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Issue title" })
+        // WHEN S is pressed
+        await context.userEvent.keyboard("s")
+        // THEN the Done option is inside the window in the centered dialog and the band stays closed
+        const done = await screen.findByRole("option", { name: /Done/ })
+        await expect(done.closest('[data-slot="dialog-content"]')).not.toBeNull()
+        const { top, bottom } = done.getBoundingClientRect()
+        await expect(top).toBeGreaterThanOrEqual(0)
+        await expect(bottom).toBeLessThanOrEqual(window.innerHeight)
+        await expect(
+            context.canvas.getByRole("button", { name: /Properties/, expanded: false, hidden: true }),
+        ).toHaveAttribute("aria-expanded", "false")
+    },
+})
+
 // GIVEN a comment draft with an @mention and focus on the status button after its picker closed
 // WHEN Control+K is pressed THEN the command menu opens
 export const CommandMenuOpensWithAMentionDraft = meta.story({
@@ -1099,11 +1123,8 @@ export const Mobile = meta.story({
         await settled(context)
         await context.canvas.findByLabelText("Issue title")
         await context.userEvent.keyboard("s")
-        await expect(await screen.findByPlaceholderText("Change status…")).toBeInTheDocument()
-        await expect(context.canvas.getByRole("button", { name: /Properties/ })).toHaveAttribute(
-            "aria-expanded",
-            "true",
-        )
+        const search = await screen.findByPlaceholderText("Change status…")
+        await expect(search.closest('[data-slot="dialog-content"]')).not.toBeNull()
     },
 })
 
