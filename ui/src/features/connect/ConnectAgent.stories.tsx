@@ -70,7 +70,7 @@ export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRo
 export const PerfSwitchTab = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {
-        const codex = canvas.getByRole("tab", { name: "Codex" })
+        const codex = await canvas.findByRole("tab", { name: "Codex" })
         const claude = canvas.getByRole("tab", { name: "Claude Code" })
         let toCodex = true
         const p95 = await p95ToFrameReady({
