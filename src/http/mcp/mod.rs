@@ -5,6 +5,7 @@ mod labels;
 mod memories;
 mod pages;
 mod relations;
+mod skill;
 
 use std::sync::{Arc, OnceLock};
 
@@ -19,7 +20,8 @@ use rmcp::handler::server::common::{AsRequestContext, FromContextPart};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::{IntoCallToolResult, ToolCallContext};
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ListToolsResult, PaginatedRequestParams,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetSkillRequestParams, GetSkillResult,
+    ListSkillsResult, ListToolsResult, PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse,
     ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
@@ -302,8 +304,48 @@ impl Denrei {
 
 impl ServerHandler for Denrei {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(rmcp::model::Implementation::new("denrei", env!("CARGO_PKG_VERSION")))
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_resources()
+                .enable_skills()
+                .build(),
+        )
+        .with_server_info(rmcp::model::Implementation::new("denrei", env!("CARGO_PKG_VERSION")))
+        .with_instructions(skill::instructions())
+    }
+
+    async fn list_skills(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListSkillsResult, ErrorData> {
+        Ok(ListSkillsResult::with_all_items(vec![skill::skill()]))
+    }
+
+    async fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetSkillResult, ErrorData> {
+        if request.uri != skill::skill_uri() {
+            return Err(ErrorData::invalid_params(
+                format!("unknown skill {}", request.uri),
+                None,
+            ));
+        }
+
+        Ok(GetSkillResult::new(skill::skill()))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        skill::read(&request.uri)
+            .map(Into::into)
+            .ok_or_else(|| ErrorData::resource_not_found(format!("unknown resource {}", request.uri), None))
     }
 
     async fn list_tools(

@@ -461,6 +461,7 @@ export const DisplayOptionsUpdateTheUrl = meta.story({
 })
 
 const BOARD = { layout: "board" }
+const COLUMNS_BEFORE_DONE = 5
 const PATCH_URL = "/api/workspaces/:slug/projects/:projectId/issues/:issueId"
 const [backlogStatus, , , doneStatus] = sampleStatuses
 const numberedIssues = sampleIssues.map((issue, index) => ({ ...issue, title: `${issue.title} #${index + 1}` }))
@@ -485,7 +486,7 @@ async function dragFirstBacklogCardToDone(context: BoardPlay) {
     const title = card?.getAttribute("aria-label") ?? ""
     card?.focus()
     await context.userEvent.keyboard("m")
-    for (let column = 0; column < 3; column++) await context.userEvent.keyboard("{ArrowRight}")
+    for (let column = 0; column < COLUMNS_BEFORE_DONE; column++) await context.userEvent.keyboard("{ArrowRight}")
     await context.userEvent.keyboard("m")
     return title
 }

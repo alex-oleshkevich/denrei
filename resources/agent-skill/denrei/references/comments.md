@@ -45,9 +45,9 @@ Who: Dana
 Paused: ledger
 ```
 
-## Done
+## Closing comment
 
-Post it before you move the issue to Done, and file follow-ups first so you can name their keys. In at most 80 words, say what changed in terms the reader cares about, which checks ran, any check you know of and did not run, and the follow-ups you filed. Skip a part that has nothing to say. Name only checks that ran. If no check ran, do not post Done, because the issue stays In Progress.
+Post it before you move the issue to In Review, and file follow-ups first so you can name their keys. In at most 80 words, say what changed in terms the reader cares about, which checks ran, any check you know of and did not run, and the follow-ups you filed. Skip a part that has nothing to say. Name only checks that ran. If no check ran, do not move it to In Review, because the issue stays In Progress.
 
 Good:
 
@@ -126,7 +126,7 @@ We experienced a minor disruption that may have impacted some users. The issue h
 Start with "Correction:", name the comment you fix, and state the right fact.
 
 ```
-Correction to my Done comment: the refund test ran on staging, not production. Production is still unchecked.
+Correction to my closing comment: the refund test ran on staging, not production. Production is still unchecked.
 ```
 
 ## Reply to a question

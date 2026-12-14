@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::view::Html;
 
 const INDEX_FILE: &str = "index.html";
-const ASSET_PATH_PREFIX: &str = "/vendor/";
+const NOT_FOUND_PATH_PREFIXES: [&str; 2] = ["/vendor/", "/.well-known/"];
 
 pub fn files() -> Embedded {
     laravel::embed!("ui/dist")
@@ -11,8 +11,11 @@ pub fn files() -> Embedded {
 
 /// Never cached: it names the hashed assets of one build.
 pub async fn show(request: Request) -> laravel::Result<Response> {
-    // A missing asset must stay a 404: answering it with HTML would hide a broken build.
-    if request.path().starts_with(ASSET_PATH_PREFIX) {
+    // A missing asset or well-known file must stay a 404: answering it with HTML would hide a broken build.
+    if NOT_FOUND_PATH_PREFIXES
+        .iter()
+        .any(|prefix| request.path().starts_with(prefix))
+    {
         return Err(laravel::abort(404));
     }
 

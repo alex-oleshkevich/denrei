@@ -1,4 +1,5 @@
 import { expect } from "storybook/test"
+import { sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TypeIcon } from "./issue-icons"
 import type { StatusCategory } from "./issues-data"
@@ -20,6 +21,23 @@ export const Status = meta.story({
     ),
     play: async ({ canvas }) => {
         for (const category of categories) await expect(canvas.getByRole("img", { name: category })).toBeVisible()
+    },
+})
+
+export const StartedSteps = meta.story({
+    render: () => (
+        <div className="flex gap-4 p-4">
+            {sampleStatuses
+                .filter((status) => status.category === "started")
+                .sort((a, b) => a.sort_order - b.sort_order)
+                .map((status) => (
+                    <StatusIcon key={status.status_id} status={status} />
+                ))}
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        for (const name of ["In Progress", "Testing", "In Review"])
+            await expect(canvas.getByRole("img", { name })).toBeVisible()
     },
 })
 

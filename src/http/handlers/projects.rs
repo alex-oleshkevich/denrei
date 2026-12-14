@@ -15,13 +15,15 @@ use crate::http::principal::Principal;
 use crate::models::{Hue, MemberPolicy, Project, Status, StatusCategory, User};
 use crate::sync::{Action, Change, record_change};
 
-const SEEDED_STATUSES: [(&str, StatusCategory); 6] = [
-    ("Backlog", StatusCategory::Backlog),
-    ("Todo", StatusCategory::Unstarted),
-    ("In Progress", StatusCategory::Started),
-    ("Done", StatusCategory::Completed),
-    ("Canceled", StatusCategory::Canceled),
-    ("Duplicate", StatusCategory::Duplicate),
+const SEEDED_STATUSES: [(&str, StatusCategory, f64); 8] = [
+    ("Backlog", StatusCategory::Backlog, 1.0),
+    ("Todo", StatusCategory::Unstarted, 1.0),
+    ("In Progress", StatusCategory::Started, 1.0),
+    ("Testing", StatusCategory::Started, 2.0),
+    ("In Review", StatusCategory::Started, 3.0),
+    ("Done", StatusCategory::Completed, 1.0),
+    ("Canceled", StatusCategory::Canceled, 1.0),
+    ("Duplicate", StatusCategory::Duplicate, 1.0),
 ];
 
 #[laravel::input]
@@ -83,12 +85,12 @@ pub async fn store(
             hue: input.hue,
         })
         .await?;
-        for (name, category) in SEEDED_STATUSES {
+        for (name, category, sort_order) in SEEDED_STATUSES {
             create!(Status {
                 project_id: project.id,
                 name,
                 category,
-                sort_order: 1.0,
+                sort_order,
             })
             .await?;
         }

@@ -163,7 +163,7 @@ export type ResponsiveTabsProps<T extends string> = {
     "aria-label": string
 }
 
-type TabPillsProps<T extends string> = ResponsiveTabsProps<T> & { className?: string }
+export type TabPillsProps<T extends string> = ResponsiveTabsProps<T> & { className?: string }
 
 const tabKeyIndex: Record<string, (current: number, count: number) => number> = {
     ArrowRight: (current, count) => (current + 1) % count,
@@ -172,7 +172,13 @@ const tabKeyIndex: Record<string, (current: number, count: number) => number> = 
     End: (_current, count) => count - 1,
 }
 
-function TabPills<T extends string>({ items, value, onChange, className, "aria-label": ariaLabel }: TabPillsProps<T>) {
+export function TabPills<T extends string>({
+    items,
+    value,
+    onChange,
+    className,
+    "aria-label": ariaLabel,
+}: TabPillsProps<T>) {
     const listRef = useRef<HTMLDivElement>(null)
     const current = Math.max(
         0,

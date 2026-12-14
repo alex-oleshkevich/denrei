@@ -39,6 +39,7 @@ export type StatusData = {
     name: string
     category: StatusCategory
     sort_order: number
+    startedFill?: number
 }
 
 export type IssueInput = {
@@ -136,11 +137,22 @@ export const byCategoryThenOrder = (a: StatusData, b: StatusData) =>
 const queryErrorOf = (slug: string, project_id: string, model: string, failed: boolean) =>
     failed ? queryClient.getQueryState(workspaceQueryKey(slug, model, project_id))?.error : undefined
 
+export function withStartedFill(statuses: readonly StatusData[]): StatusData[] {
+    const started = statuses.filter((status) => status.category === "started").sort(byCategoryThenOrder)
+    const fills = new Map(
+        started.map((status, index) => [
+            status.status_id,
+            started.length === 1 ? 0.5 : 0.5 + (0.5 * index) / (started.length - 1),
+        ]),
+    )
+    return statuses.map((status) => ({ ...status, startedFill: fills.get(status.status_id) }))
+}
+
 export function useProjectStatuses(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()
     const collection = collectionsFor(slug, project_id, getToken).statuses
     const query = useLiveQuery(collection)
-    const statuses = useMemo(() => [...query.data].sort(byCategoryThenOrder), [query.data])
+    const statuses = useMemo(() => withStartedFill([...query.data].sort(byCategoryThenOrder)), [query.data])
 
     return {
         statuses,

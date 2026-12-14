@@ -13,6 +13,7 @@ import {
     RowColumn,
     SplitView,
     type TabItem,
+    TabPills,
 } from "./responsive"
 
 type MemberSample = { name: string; email: string; role: string; status: "Active" | "Disabled"; joined: string }
@@ -326,6 +327,40 @@ export const TabsLongLabelsNarrow = meta.story({ render: () => <Tabs items={long
 export const TabsWideDark = meta.story({ ...TabsWide.input, play: undefined, globals: { theme: "dark" } })
 
 export const TabsNarrowDark = meta.story({ ...TabsNarrowMenu.input, play: undefined, globals: { theme: "dark" } })
+
+function Pills({ width }: { width: number }) {
+    const [value, setValue] = useState("all")
+    return (
+        <div style={{ width }} className="p-4">
+            <TabPills items={tabItems} value={value} onChange={setValue} aria-label="Issue view" />
+        </div>
+    )
+}
+
+export const PillsDefault = meta.story({
+    render: () => <Pills width={600} />,
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("tab", { name: "Active" }))
+        await expect(canvas.getByRole("tab", { name: "Active" })).toHaveAttribute("aria-selected", "true")
+    },
+})
+
+export const PillsKeyboard = meta.story({
+    render: () => <Pills width={600} />,
+    play: async ({ canvas, userEvent }) => {
+        canvas.getByRole("tab", { name: "All issues" }).focus()
+        await userEvent.keyboard("{ArrowRight}")
+        await expect(canvas.getByRole("tab", { name: "Active" })).toHaveFocus()
+        await userEvent.keyboard("{End}")
+        await expect(canvas.getByRole("tab", { name: "Backlog" })).toHaveAttribute("aria-selected", "true")
+        await userEvent.keyboard("{Home}")
+        await expect(canvas.getByRole("tab", { name: "All issues" })).toHaveAttribute("aria-selected", "true")
+    },
+})
+
+export const PillsNarrow = meta.story({ render: () => <Pills width={360} /> })
+
+export const PillsDark = meta.story({ render: () => <Pills width={600} />, globals: { theme: "dark" } })
 
 function NewButton({ width }: { width: number }) {
     return (

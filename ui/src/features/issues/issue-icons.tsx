@@ -3,7 +3,7 @@ import { Bug, CircleCheck } from "lucide-react"
 import { memo } from "react"
 import type { IssueType, StatusCategory } from "./issues-data"
 
-export type StatusIconData = { name: string; category: StatusCategory }
+export type StatusIconData = { name: string; category: StatusCategory; startedFill?: number }
 
 const statusColor: Record<StatusCategory, string> = {
     backlog: "text-status-backlog",
@@ -15,7 +15,9 @@ const statusColor: Record<StatusCategory, string> = {
 }
 
 const STATUS_R = 5.5
-const STATUS_FILL_C = 2 * Math.PI * 3
+const STATUS_FILL_R = 1.5
+const STATUS_FILL_CIRCUMFERENCE = 2 * Math.PI * STATUS_FILL_R
+const HALF_FILL = 0.5
 
 export type StatusIconProps = {
     status: StatusIconData | undefined
@@ -44,11 +46,11 @@ export const StatusIcon = memo(function StatusIcon({ status, className }: Status
                 <circle
                     cx="7"
                     cy="7"
-                    r="1.5"
+                    r={STATUS_FILL_R}
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="3"
-                    strokeDasharray={`${STATUS_FILL_C / 2} ${STATUS_FILL_C}`}
+                    strokeDasharray={`${(status?.startedFill ?? HALF_FILL) * STATUS_FILL_CIRCUMFERENCE} ${STATUS_FILL_CIRCUMFERENCE}`}
                     transform="rotate(-90 7 7)"
                 />
             )}

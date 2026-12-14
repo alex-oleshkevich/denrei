@@ -6,7 +6,7 @@ export const Route = createFileRoute("/$workspace/connect")({
     component: () => (
         <>
             <ShellHeader crumbs={[{ label: "Connect an agent" }]} />
-            <ConnectAgent mcpUrl={`${location.origin}/mcp`} />
+            <ConnectAgent appUrl={location.origin} />
         </>
     ),
 })

@@ -1,5 +1,13 @@
 import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries"
-import type { ActivityData, CommentData, EpicData, IssueData, StatusData, WorkspaceLabel } from "@/features/issues"
+import {
+    type ActivityData,
+    type CommentData,
+    type EpicData,
+    type IssueData,
+    type StatusData,
+    type WorkspaceLabel,
+    withStartedFill,
+} from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
 import type { RunnerData, WorkspaceMemberData } from "@/features/settings"
 
@@ -32,22 +40,26 @@ export const sampleProjects: ProjectData[] = [
 const MOB = "01900000-0000-7000-8000-0000000000b2"
 const PAY = "01900000-0000-7000-8000-0000000000b3"
 
-const STATUS_SEED: [string, StatusData["category"]][] = [
-    ["Backlog", "backlog"],
-    ["Todo", "unstarted"],
-    ["In Progress", "started"],
-    ["Done", "completed"],
-    ["Canceled", "canceled"],
-    ["Duplicate", "duplicate"],
+const STATUS_SEED: [string, StatusData["category"], number][] = [
+    ["Backlog", "backlog", 1],
+    ["Todo", "unstarted", 1],
+    ["In Progress", "started", 1],
+    ["Done", "completed", 1],
+    ["Canceled", "canceled", 1],
+    ["Duplicate", "duplicate", 1],
+    ["Testing", "started", 2],
+    ["In Review", "started", 3],
 ]
 
-export const sampleStatuses: StatusData[] = STATUS_SEED.map(([name, category], index) => ({
-    status_id: `01900000-0000-7000-8000-0000000001${index}0`,
-    project_id: MOB,
-    name,
-    category,
-    sort_order: 1,
-}))
+export const sampleStatuses: StatusData[] = withStartedFill(
+    STATUS_SEED.map(([name, category, sort_order], index) => ({
+        status_id: `01900000-0000-7000-8000-0000000001${index}0`,
+        project_id: MOB,
+        name,
+        category,
+        sort_order,
+    })),
+)
 
 export const sampleMembers: WorkspaceMemberData[] = [
     {

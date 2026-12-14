@@ -10,7 +10,7 @@ const meta = preview.meta({
     render: () => <AppAt to={Route.to} params={{ workspace: "acme" }} user={sampleUser} />,
     play: async (context) => {
         await settled(context)
-        await expect(await context.canvas.findByText("MCP URL")).toBeVisible()
+        await expect(await context.canvas.findByRole("heading", { name: "Add Denrei" })).toBeVisible()
     },
 })
 

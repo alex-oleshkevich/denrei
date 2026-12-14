@@ -99,11 +99,13 @@ async fn a_new_project_gets_the_seeded_statuses(app: Application) {
     let (_, member) = a_workspace_with_member().await;
     a_project(&app, "acme", &member, "Payments", "PAY").await;
 
-    app.assert_database_count("statuses", 6).await;
+    app.assert_database_count("statuses", 8).await;
     for (name, category) in [
         ("Backlog", "backlog"),
         ("Todo", "unstarted"),
         ("In Progress", "started"),
+        ("Testing", "started"),
+        ("In Review", "started"),
         ("Done", "completed"),
         ("Canceled", "canceled"),
         ("Duplicate", "duplicate"),
@@ -111,6 +113,14 @@ async fn a_new_project_gets_the_seeded_statuses(app: Application) {
         app.assert_database_has("statuses", json!({ "name": name, "category": category }))
             .await;
     }
+
+    let started =
+        db::query!("SELECT string_agg(name, ',' ORDER BY sort_order) FROM statuses WHERE category = 'started'")
+            .scalar::<String>()
+            .await
+            .expect("started statuses")
+            .expect("started statuses");
+    assert_eq!(started, "In Progress,Testing,In Review");
 }
 
 // GIVEN projects "Zeta", "Alpha" and "Beta" in "acme"
