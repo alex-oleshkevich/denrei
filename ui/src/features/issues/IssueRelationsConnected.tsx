@@ -2,10 +2,8 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { memo, useCallback } from "react"
 import { IssueRelationProps, type IssueRelationPropsProps } from "./IssueRelationProps"
 import { IssueRelations } from "./IssueRelations"
+import { reportIssueError } from "./issue-format"
 import { type AddableRelationKind, type RelatedIssue, useIssueRelations } from "./relations-data"
-
-const reportFailure = (failure: unknown) =>
-    toast.add({ title: failure instanceof Error ? failure.message : "Could not save the change", type: "error" })
 
 type RelationsScope = { workspace: string; project_id: string; issue_id: string }
 type SectionProps = RelationsScope & Pick<IssueRelationPropsProps, "statuses">
@@ -25,10 +23,10 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
                         title: `${other.key} removed`,
                         actionProps: {
                             children: "Undo",
-                            onClick: () => add(kind, other.issue_id).catch(reportFailure),
+                            onClick: () => add(kind, other.issue_id).catch((failure) => reportIssueError(failure)),
                         },
                     }),
-                reportFailure,
+                (failure) => reportIssueError(failure),
             ),
         [add, remove],
     )
@@ -40,7 +38,8 @@ type AsideProps = RelationsScope & Pick<IssueRelationPropsProps, "statuses" | "o
 export const IssueRelationsAside = memo(function IssueRelationsAside({ project_id, ...props }: AsideProps) {
     const { relations, add } = useIssueRelations(props.workspace, project_id, props.issue_id)
     const onAdd = useCallback(
-        (kind: AddableRelationKind, other_issue_id: string) => add(kind, other_issue_id).catch(reportFailure),
+        (kind: AddableRelationKind, other_issue_id: string) =>
+            add(kind, other_issue_id).catch((failure) => reportIssueError(failure)),
         [add],
     )
     return <IssueRelationProps {...props} relations={relations} onAdd={onAdd} />

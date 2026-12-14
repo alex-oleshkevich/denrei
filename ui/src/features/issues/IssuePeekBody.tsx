@@ -16,7 +16,7 @@ import { IssueCriteriaConnected } from "./IssueCriteriaConnected"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
 import { issueCommandContext } from "./issue-command-context"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
-import type { IssueData, StatusData } from "./issues-data"
+import { AVATAR_SIZE, type IssueData, type StatusData } from "./issues-data"
 import { LabelsChip } from "./LabelsChip"
 import { labelMap, labelsOf, offeredLabels, type WorkspaceLabel } from "./labels-data"
 import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
@@ -146,7 +146,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                             if (property === "delegate")
                                 return (
                                     <Chip
-                                        icon={<Person person={delegate} size={16} />}
+                                        icon={<Person person={delegate} size={AVATAR_SIZE} />}
                                         label={delegate?.name ?? "Delegate"}
                                     />
                                 )
@@ -154,7 +154,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                             const fallback = property === "assignee" ? "Unassigned" : "Reporter"
                             return (
                                 <Chip
-                                    icon={<Person person={person} size={16} />}
+                                    icon={<Person person={person} size={AVATAR_SIZE} />}
                                     label={
                                         person
                                             ? property === "reporter"

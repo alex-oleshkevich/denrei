@@ -9,16 +9,11 @@ use crate::actions::issues::{
 };
 use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::{LightIssue, search_issues};
+use crate::http::handlers::projects::ProjectParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Issue, User};
 
 const ISSUES_PER_PROJECT: u64 = 1000;
-
-#[derive(Deserialize)]
-pub struct ProjectParams {
-    slug: SlugParam,
-    project_id: Uuid,
-}
 
 #[derive(Deserialize)]
 pub struct IssueParams {

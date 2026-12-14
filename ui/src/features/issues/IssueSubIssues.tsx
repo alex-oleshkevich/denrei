@@ -10,12 +10,9 @@ import { flushSync } from "react-dom"
 import { compactAgo } from "@/lib/dates"
 import { IssueRow, type WrapProperty } from "./IssueRow"
 import { issueKey } from "./issue-format"
-import type { IssueChange, IssueData, StatusCategory, StatusData } from "./issues-data"
+import { CLOSED_CATEGORIES, type IssueChange, type IssueData, type StatusData, TITLE_MAX_LENGTH } from "./issues-data"
 import { PriorityPicker } from "./PriorityPicker"
 import { StatusPicker } from "./StatusPicker"
-
-const TITLE_MAX_LENGTH = 255
-const CLOSED_CATEGORIES: readonly StatusCategory[] = ["completed", "canceled"]
 
 export type IssueSubIssuesProps = {
     workspace: string

@@ -29,8 +29,8 @@ pub struct LabelChange {
 
 #[derive(Deserialize)]
 pub struct LabelParams {
-    slug: SlugParam,
-    label_id: Uuid,
+    pub(crate) slug: SlugParam,
+    pub(crate) label_id: Uuid,
 }
 
 #[derive(Serialize, db::FromRow)]

@@ -11,7 +11,7 @@ import { IssuePicker } from "./IssuePicker"
 import { IssuePropertyPickers, ReporterPicker } from "./IssuePropertyPickers"
 import { issueKey } from "./issue-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
-import type { IssueData, StatusData } from "./issues-data"
+import { AVATAR_SIZE, type IssueData, type StatusData } from "./issues-data"
 import { labelMap, labelsOf, offeredLabels, useCreateLabel, type WorkspaceLabel } from "./labels-data"
 import type { IssueChangeHandler, PropertyPicker } from "./use-issue-properties"
 
@@ -88,12 +88,12 @@ export const IssueProperties = memo(function IssueProperties({
                             return <PropRow icon={<TypeIcon type={issue.type} />}>{TYPE_LABELS[issue.type]}</PropRow>
                         if (property === "delegate")
                             return (
-                                <PropRow icon={<Person person={delegate} size={16} />}>
+                                <PropRow icon={<Person person={delegate} size={AVATAR_SIZE} />}>
                                     {delegate?.name ?? <span className="text-fg-tertiary">Delegate</span>}
                                 </PropRow>
                             )
                         return (
-                            <PropRow icon={<Person person={assignee} size={16} />}>
+                            <PropRow icon={<Person person={assignee} size={AVATAR_SIZE} />}>
                                 {assignee?.name ?? <span className="text-fg-tertiary">Assign</span>}
                             </PropRow>
                         )
@@ -109,7 +109,7 @@ export const IssueProperties = memo(function IssueProperties({
                     open={open === "reporter"}
                     onOpenChange={onOpenChange("reporter")}
                 >
-                    <PropRow icon={<Person person={reporter} size={16} />}>{reporter?.name}</PropRow>
+                    <PropRow icon={<Person person={reporter} size={AVATAR_SIZE} />}>{reporter?.name}</PropRow>
                 </ReporterPicker>
             </PropGroup>
 

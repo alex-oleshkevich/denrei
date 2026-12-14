@@ -69,6 +69,16 @@ function groupChange(groupBy: GroupBy, issue: IssueData, source: string, target:
     return { assignee_id: target === UNASSIGNED ? null : target }
 }
 
+function undoChange(issue: IssueData, change: IssueChange): IssueChange {
+    const undo: IssueChange = {}
+    if ("status_id" in change) undo.status_id = issue.status_id
+    if ("priority" in change) undo.priority = issue.priority
+    if ("assignee_id" in change) undo.assignee_id = issue.assignee_id
+    if ("label_ids" in change) undo.label_ids = issue.label_ids
+    if ("epic_id" in change) undo.epic_id = issue.epic_id
+    return undo
+}
+
 type BoardContext = {
     workspace: string
     projectKey: string
@@ -348,7 +358,7 @@ export function IssueBoard({
         if (!issue || !target || target === source) return
 
         const change = groupChange(groupBy, issue, source, target)
-        const undo = Object.fromEntries(Object.keys(change).map((field) => [field, issue[field as keyof IssueData]]))
+        const undo = undoChange(issue, change)
         onChange(issue.issue_id, change)
         toast.add({
             title: `${issueKey({ key: projectKey }, issue)} moved to ${groupDisplayOf(groupBy, board.statusById, board.peopleById, target, board.labelById, board.epicById).label}`,

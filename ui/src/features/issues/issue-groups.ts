@@ -1,12 +1,10 @@
-import type { IssueData, StatusData } from "./issues-data"
-import { priorityRank } from "./issues-data"
+import { CLOSED_CATEGORIES, type IssueData, priorityRank, type StatusData } from "./issues-data"
 import type { GroupBy, OrderBy } from "./view-search"
 
 export const UNASSIGNED = "unassigned"
 export const NO_LABEL = "no-label"
 export const NO_EPIC = "no-epic"
 const NO_GROUP = "all"
-const CLOSED_CATEGORIES: readonly StatusData["category"][] = ["completed", "canceled", "duplicate"]
 const PRIORITY_GROUP_ORDER = [1, 2, 3, 4, 0]
 
 export type IssueGroup = { group_id: string; issues: IssueData[] }

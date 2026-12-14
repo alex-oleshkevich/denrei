@@ -48,8 +48,8 @@ pub struct ProjectChange {
 
 #[derive(Deserialize)]
 pub struct ProjectParams {
-    slug: SlugParam,
-    project_id: Uuid,
+    pub(crate) slug: SlugParam,
+    pub(crate) project_id: Uuid,
 }
 
 pub async fn index(

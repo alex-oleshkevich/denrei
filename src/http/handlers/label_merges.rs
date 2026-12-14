@@ -3,10 +3,10 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
-use serde::Deserialize;
 
 use crate::actions::labels::{LabelView, find_label};
 use crate::actions::members::lock_workspace;
+use crate::http::handlers::labels::LabelParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
 use crate::sync::{Action, Change, record_change};
@@ -22,18 +22,12 @@ struct AffectedId {
     id: Uuid,
 }
 
-#[derive(Deserialize)]
-pub struct LabelMergeParams {
-    slug: SlugParam,
-    label_id: Uuid,
-}
-
 pub async fn store(
     Authenticated(user): Authenticated<User>,
-    Params(LabelMergeParams {
+    Params(LabelParams {
         slug: SlugParam(slug),
         label_id,
-    }): Params<LabelMergeParams>,
+    }): Params<LabelParams>,
     Valid(input): Valid<LabelMerge>,
 ) -> laravel::Result<Json<LabelView>> {
     let (workspace, _) = active_membership(&slug, user.id)

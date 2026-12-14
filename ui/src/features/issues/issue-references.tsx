@@ -8,11 +8,10 @@ import type { ProjectData } from "@/features/projects"
 import { issueKey } from "./issue-format"
 import { StatusIcon } from "./issue-icons"
 import { useWorkspacePeople } from "./issue-people"
-import type { IssueData, StatusData } from "./issues-data"
+import { AVATAR_SIZE, type IssueData, type StatusData } from "./issues-data"
 import { useLinkSearchSource } from "./links-data"
 
 const MAX_SUGGESTIONS = 20
-const AVATAR_SIZE = 16
 const ISSUE_KEY = /(?<=^|[\s(])[A-Z][A-Z0-9]{1,4}-\d+$/
 
 const matches = (text: string, query: string) => text.toLowerCase().includes(query.toLowerCase())

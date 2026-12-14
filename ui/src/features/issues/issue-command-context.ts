@@ -12,23 +12,20 @@ type IssueCommandContextInput = {
     onDelete?: () => void
 }
 
-const doNothing = () => undefined
-
 export const issueCommandContext = ({
     issue,
     key,
     pickers,
     openPicker,
     addCriterion,
-    onDelete = doNothing,
+    onDelete,
 }: IssueCommandContextInput): IssueCommandContext => ({
     key,
     isDeleted: Boolean(issue.deleted_at),
     remove: onDelete,
-    restore: doNothing,
-    addCriterion,
     addSubIssue: () =>
         openOverlay("createIssue", { parent: { issue_id: issue.issue_id, key, project_id: issue.project_id } }),
+    addCriterion,
     openPicker,
     pickers,
 })

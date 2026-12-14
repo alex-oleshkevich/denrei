@@ -71,8 +71,8 @@ export type CommandContext = {
         isDeleted: boolean
         previousKey?: string
         nextKey?: string
-        remove(): void
-        restore(): void
+        remove?(): void
+        restore?(): void
         addSubIssue(): void
         addCriterion?(): void
         openPicker(kind: IssuePickerKind): void
@@ -458,8 +458,8 @@ export const commands: readonly Command[] = [
         destructive: true,
         scope: "issue",
         startsGroup: true,
-        when: isLiveIssue,
-        run: ({ issue }) => issue.remove(),
+        when: (context) => isLiveIssue(context) && context.issue?.remove !== undefined,
+        run: ({ issue }) => issue.remove?.(),
     },
     {
         id: "issue-restore",
@@ -468,8 +468,8 @@ export const commands: readonly Command[] = [
         keywords: ["undelete", "untrash"],
         scope: "issue",
         startsGroup: true,
-        when: ({ issue }) => issue?.isDeleted === true,
-        run: ({ issue }) => issue.restore(),
+        when: ({ issue }) => issue?.isDeleted === true && issue.restore !== undefined,
+        run: ({ issue }) => issue.restore?.(),
     },
     {
         id: "new-page",

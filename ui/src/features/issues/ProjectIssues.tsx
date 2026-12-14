@@ -1,4 +1,3 @@
-import { toast } from "@denrei/kit/components/ui/toast"
 import { useNavigate } from "@tanstack/react-router"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
@@ -7,7 +6,7 @@ import { useProjectEpics } from "./epics-data"
 import { IssueBoard } from "./IssueBoard"
 import { IssueList } from "./IssueList"
 import { IssuePeek } from "./IssuePeek"
-import { issueKey } from "./issue-format"
+import { issueKey, reportIssueError } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
 import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
@@ -44,12 +43,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
 
     const onChange = useCallback(
         (issueId: string, change: IssueChange) => {
-            updateIssue(issueId, change).catch((caught) =>
-                toast.add({
-                    title: caught instanceof Error ? caught.message : "Could not save the change",
-                    type: "error",
-                }),
-            )
+            updateIssue(issueId, change).catch((caught) => reportIssueError(caught))
         },
         [updateIssue],
     )

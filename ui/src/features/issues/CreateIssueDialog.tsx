@@ -16,7 +16,15 @@ import { ApiError } from "@/lib/api"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
 import { issueKey } from "./issue-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
-import type { IssueChange, IssueData, IssueInput, IssueType, StatusData } from "./issues-data"
+import {
+    AVATAR_SIZE,
+    type IssueChange,
+    type IssueData,
+    type IssueInput,
+    type IssueType,
+    type StatusData,
+    TITLE_MAX_LENGTH,
+} from "./issues-data"
 import { LabelsChip } from "./LabelsChip"
 import { offeredLabels, type WorkspaceLabel } from "./labels-data"
 import type { PropertyPicker } from "./use-issue-properties"
@@ -201,7 +209,7 @@ function CreateIssueForm({
                                 descriptionRef.current?.focus()
                             }
                         }}
-                        maxLength={255}
+                        maxLength={TITLE_MAX_LENGTH}
                         placeholder="Issue title"
                         aria-label="Issue title"
                         className="h-row bg-transparent font-medium text-fg-primary text-subtitle outline-none placeholder:text-fg-quaternary"
@@ -256,7 +264,7 @@ function CreateIssueForm({
                                 return <Chip icon={<TypeIcon type={draft.type} />} label={TYPE_LABELS[draft.type]} />
                             return (
                                 <Chip
-                                    icon={<Person person={assignee} size={16} />}
+                                    icon={<Person person={assignee} size={AVATAR_SIZE} />}
                                     label={assignee?.name ?? "Assignee"}
                                 />
                             )

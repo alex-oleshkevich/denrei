@@ -7,6 +7,7 @@ import { api } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { useFileTransfer } from "@/lib/uploads"
+import { reportIssueError } from "./issue-format"
 
 const FILE_LINK_STALE_MS = 30 * 60 * 1000
 
@@ -23,8 +24,6 @@ export type ReferenceData = {
 export type ReferenceItem = ReferenceData & { href: string | undefined }
 
 type ReferencesResponse = { issue_id: string; references: ReferenceData[] }
-
-const failureMessage = (failure: unknown) => (failure instanceof Error ? failure.message : "Could not save the change")
 
 export function useIssueReferences(workspace: string, projectId: string, issueId: string | undefined) {
     const { getToken } = useAuthAdapter()
@@ -64,8 +63,7 @@ export function useIssueReferences(workspace: string, projectId: string, issueId
     const actions = useMemo(() => {
         const refresh = () =>
             queryClient.invalidateQueries({ queryKey: workspaceQueryKey(workspace, "references", issueId ?? "") })
-        const attempt = (work: Promise<unknown>) =>
-            work.then(refresh, (failure) => toast.add({ title: failureMessage(failure), type: "error" }))
+        const attempt = (work: Promise<unknown>) => work.then(refresh, (failure) => reportIssueError(failure))
         const create = (body: object) => api<ReferenceData>("POST", path, body, getToken)
 
         return {
@@ -102,7 +100,7 @@ export function useIssueReferences(workspace: string, projectId: string, issueId
                             },
                         })
                     },
-                    (failure) => toast.add({ title: failureMessage(failure), type: "error" }),
+                    (failure) => reportIssueError(failure),
                 ),
         }
     }, [queryClient, workspace, issueId, path, getToken, upload])

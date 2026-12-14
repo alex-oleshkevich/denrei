@@ -171,6 +171,13 @@ pub struct IssueSummary {
     pub deleted_at: Option<Timestamp>,
 }
 
+fn priority_name(priority: i16) -> &'static str {
+    usize::try_from(priority)
+        .ok()
+        .and_then(|index| PRIORITY_NAMES.get(index).copied())
+        .unwrap_or(PRIORITY_NAMES[0])
+}
+
 pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSummary>> {
     let views = issue_views(issues).await?;
     let project_ids: Vec<Uuid> = issues.iter().map(|issue| issue.project_id).collect();
@@ -251,7 +258,7 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
             title: issue.title.clone(),
             r#type: issue.r#type,
             status: statuses.get(&issue.status_id).cloned().unwrap_or_default(),
-            priority: PRIORITY_NAMES[issue.priority as usize],
+            priority: priority_name(issue.priority),
             assignee: person(issue.assignee_id),
             delegate: person(issue.delegate_id),
             labels: view.label_ids.iter().filter_map(|id| labels.get(id).cloned()).collect(),
@@ -614,14 +621,8 @@ pub async fn update_issue(
         let r#type = change.r#type.present().copied().unwrap_or(issue.r#type);
         let status_id = change.status_id.present().copied().unwrap_or(issue.status_id);
         let priority = change.priority.present().copied().unwrap_or(issue.priority);
-        let assignee_id = match &change.assignee_id {
-            Sometimes::Present(assignee_id) => *assignee_id,
-            Sometimes::Missing => issue.assignee_id,
-        };
-        let delegate_id = match &change.delegate_id {
-            Sometimes::Present(delegate_id) => *delegate_id,
-            Sometimes::Missing => issue.delegate_id,
-        };
+        let assignee_id = change.assignee_id.present().copied().unwrap_or(issue.assignee_id);
+        let delegate_id = change.delegate_id.present().copied().unwrap_or(issue.delegate_id);
         let new_delegate_id = delegate_id.filter(|id| Some(*id) != issue.delegate_id);
         let assignee_id = if new_delegate_id.is_some() {
             assignee_id.or(Some(user_id))

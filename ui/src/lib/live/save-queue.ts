@@ -7,6 +7,6 @@ export function createSaveQueue<T>() {
             saves.set(key, save)
             return save
         },
-        isLatestSave: (key: string, save: Promise<T>) => saves.get(key) === save,
+        isLatestSave: (key: string | number, save: Promise<T>) => saves.get(key) === save,
     }
 }

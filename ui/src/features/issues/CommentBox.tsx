@@ -91,6 +91,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
             onDragOver={(event) => upload && event.preventDefault()}
             onDrop={onDrop}
         >
+            <legend className="sr-only">Comment</legend>
             {picked.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                     {picked.map((file) => (

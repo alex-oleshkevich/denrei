@@ -178,14 +178,14 @@ pub async fn change_criteria(
             }
             if let Some(position) = change.position.present() {
                 let row = rows.remove(index);
-                rows.insert((*position as usize).min(rows.len()), row);
+                rows.insert(usize::try_from(*position).unwrap_or(0).min(rows.len()), row);
             }
         }
 
         for new in changes.add {
-            let position = new
-                .position
-                .map_or(rows.len(), |position| (position as usize).min(rows.len()));
+            let position = new.position.map_or(rows.len(), |position| {
+                usize::try_from(position).unwrap_or(0).min(rows.len())
+            });
             let row = create!(AcceptanceCriterion {
                 workspace_id,
                 issue_id: issue.id,

@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router"
 import { X } from "lucide-react"
 import { memo } from "react"
 import { StatusIcon, type StatusIconData } from "./issue-icons"
-import type { StatusCategory, StatusData } from "./issues-data"
+import { CLOSED_CATEGORIES, type StatusData } from "./issues-data"
 import {
     type AddableRelationKind,
     RELATION_GROUPS,
@@ -14,8 +14,6 @@ import {
     type Relation,
     type RelationKind,
 } from "./relations-data"
-
-const CLOSED_CATEGORIES: readonly StatusCategory[] = ["completed", "canceled", "duplicate"]
 
 export const isClosedRelation = ({ category, deleted_at }: RelatedIssue) =>
     CLOSED_CATEGORIES.includes(category) || deleted_at !== null

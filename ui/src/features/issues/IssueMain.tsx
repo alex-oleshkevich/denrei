@@ -6,7 +6,7 @@ import {
     type UploadFile,
 } from "@denrei/editor"
 import { memo, type ReactNode, useEffect, useRef } from "react"
-import type { IssueData } from "./issues-data"
+import { type IssueData, TITLE_MAX_LENGTH } from "./issues-data"
 import type { IssueChangeHandler } from "./use-issue-properties"
 
 export type IssueMainProps = {
@@ -71,7 +71,7 @@ export const IssueMain = memo(function IssueMain({
                 aria-label="Issue title"
                 defaultValue={issue.title}
                 rows={1}
-                maxLength={255}
+                maxLength={TITLE_MAX_LENGTH}
                 onBlur={(event) => saveTitle(event.target)}
                 onKeyDown={(event) => {
                     if (event.key !== "Enter" || event.nativeEvent.isComposing) return

@@ -1,14 +1,13 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { Sheet, SheetContent, SheetTitle } from "@denrei/kit/components/ui/sheet"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
-import { toast } from "@denrei/kit/components/ui/toast"
 import { useNavigate } from "@tanstack/react-router"
 import { SearchX } from "lucide-react"
 import { useCallback, useState } from "react"
 import type { ProjectData } from "@/features/projects"
 import type { EpicData } from "./epics-data"
 import { IssuePeekBody } from "./IssuePeekBody"
-import { issueKey } from "./issue-format"
+import { issueKey, reportIssueError } from "./issue-format"
 import { useWorkspacePeople } from "./issue-people"
 import { useReferenceChips } from "./issue-references"
 import { type IssueChange, useProjectIssues } from "./issues-data"
@@ -39,12 +38,7 @@ export function IssuePeek({ workspace, project, issueId, epics, onClose }: Issue
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return
-            updateIssue(issueId, change).catch((error) =>
-                toast.add({
-                    title: error instanceof Error ? error.message : "Could not save the change",
-                    type: "error",
-                }),
-            )
+            updateIssue(issueId, change).catch((error) => reportIssueError(error))
         },
         [issueId, updateIssue],
     )

@@ -13,6 +13,10 @@ const STATUSES_MODEL = "statuses"
 export type IssueType = "bug" | "task"
 export type StatusCategory = "backlog" | "unstarted" | "started" | "completed" | "canceled" | "duplicate"
 
+export const CLOSED_CATEGORIES: readonly StatusCategory[] = ["completed", "canceled", "duplicate"]
+export const TITLE_MAX_LENGTH = 255
+export const AVATAR_SIZE = 16
+
 export type IssueData = {
     issue_id: string
     project_id: string

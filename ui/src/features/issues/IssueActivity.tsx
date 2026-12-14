@@ -15,9 +15,9 @@ import { type ActivityLookups, describeActivity } from "./activity-text"
 import { CommentBox } from "./CommentBox"
 import { CommentFiles } from "./CommentFiles"
 import type { ActivityData, CommentData } from "./issue-feed-data"
+import { AVATAR_SIZE } from "./issues-data"
 
 const REACTION_CHOICES = ["👍", "❤️", "🎉", "👀"]
-const AVATAR_SIZE = 16
 
 export type IssueActivityProps = ActivityLookups & {
     comments: readonly CommentData[]

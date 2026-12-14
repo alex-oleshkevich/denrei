@@ -1,5 +1,6 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useCallback } from "react"
+import { reportIssueError } from "./issue-format"
 
 type IssueRemovalInput = {
     deleteIssue: (issueId: string) => Promise<unknown>
@@ -9,12 +10,7 @@ type IssueRemovalInput = {
 export function useIssueRemoval({ deleteIssue, restoreIssue }: IssueRemovalInput) {
     const restore = useCallback(
         (issueId: string) =>
-            restoreIssue(issueId).catch((failure) =>
-                toast.add({
-                    title: failure instanceof Error ? failure.message : "Could not restore the issue",
-                    type: "error",
-                }),
-            ),
+            restoreIssue(issueId).catch((failure) => reportIssueError(failure, "Could not restore the issue")),
         [restoreIssue],
     )
     const remove = useCallback(
@@ -25,11 +21,7 @@ export function useIssueRemoval({ deleteIssue, restoreIssue }: IssueRemovalInput
                         title: `${key} deleted`,
                         actionProps: { children: "Undo", onClick: () => restore(issueId) },
                     }),
-                (failure) =>
-                    toast.add({
-                        title: failure instanceof Error ? failure.message : "Could not delete the issue",
-                        type: "error",
-                    }),
+                (failure) => reportIssueError(failure, "Could not delete the issue"),
             ),
         [deleteIssue, restore],
     )

@@ -3,12 +3,12 @@ import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
-import { Button } from "@denrei/kit/components/ui/button"
+import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { type CommandContext, commandActions, commandIdsOf, openOverlay, usePageCommandContext } from "@/commands"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
@@ -25,11 +25,12 @@ import { IssueReferences, useFilePicker } from "./IssueReferences"
 import { IssueRelationsAside, IssueRelationsSection } from "./IssueRelationsConnected"
 import { IssueSubIssues } from "./IssueSubIssues"
 import { useIssueFeed } from "./issue-feed-data"
-import { issueKey as formatIssueKey } from "./issue-format"
+import { issueKey as formatIssueKey, issueErrorMessage, reportIssueError } from "./issue-format"
 import { PriorityIcon, StatusIcon } from "./issue-icons"
 import { useWorkspacePeople } from "./issue-people"
 import { useReferenceChips, useReferenceSources } from "./issue-references"
 import {
+    AVATAR_SIZE,
     type IssueChange,
     type IssueData,
     listOrder,
@@ -144,7 +145,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     return true
                 },
                 (failure) => {
-                    const message = failure instanceof Error ? failure.message : "Could not save the change"
+                    const message = issueErrorMessage(failure)
                     if (change.label_ids) toast.add({ title: message, type: "error" })
                     else setError(message)
                     return false
@@ -156,21 +157,13 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
 
     const changeSubIssue = useCallback(
         (subIssueId: string, change: IssueChange) =>
-            updateIssue(subIssueId, change).catch((failure) =>
-                toast.add({
-                    title: failure instanceof Error ? failure.message : "Could not save the change",
-                    type: "error",
-                }),
-            ),
+            updateIssue(subIssueId, change).catch((failure) => reportIssueError(failure)),
         [updateIssue],
     )
     const createSubIssue = useCallback(
         (title: string) =>
             createIssue({ title, type: "task", parent_id: issueId }).catch((failure) =>
-                toast.add({
-                    title: failure instanceof Error ? failure.message : "Could not create the sub-issue",
-                    type: "error",
-                }),
+                reportIssueError(failure, "Could not create the sub-issue"),
             ),
         [createIssue, issueId],
     )
@@ -215,8 +208,34 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const { remove, restore: restoreById } = useIssueRemoval({ deleteIssue, restoreIssue })
     const restore = useCallback(() => restoreById(issueId ?? ""), [issueId, restoreById])
     const onDelete = useCallback(() => remove(issueId ?? "", key), [issueId, remove, key])
+    const neighborKey = (offset: number) => {
+        const neighbor = position >= 0 ? ordered[position + offset] : undefined
+        return neighbor && formatIssueKey(project, neighbor)
+    }
+    const isDeleted = Boolean(issue?.deleted_at)
+    const previousKey = neighborKey(-1)
+    const nextKey = neighborKey(1)
+    const issueCommands: CommandContext["issue"] = issue
+        ? {
+              key,
+              isDeleted,
+              previousKey,
+              nextKey,
+              remove: onDelete,
+              restore,
+              addSubIssue: () =>
+                  openOverlay("createIssue", {
+                      parent: { issue_id: issue.issue_id, key, project_id: project.project_id },
+                  }),
+              addCriterion: () => setAddingCriterion(true),
+              openPicker: pickers.setOpen,
+          }
+        : undefined
+    useLayoutEffect(() => {
+        issueCommandsRef.current = issueCommands
+    })
 
-    if (!issue) {
+    if (!issue || !issueCommands) {
         if (loadError === undefined) return <IssueLoading />
         if (loadError instanceof ApiError && loadError.status === 404) return <IssueNotFound workspace={workspace} />
         return (
@@ -228,28 +247,6 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
         )
     }
 
-    const neighborKey = (offset: number) => {
-        const neighbor = position >= 0 ? ordered[position + offset] : undefined
-        return neighbor && formatIssueKey(project, neighbor)
-    }
-    const isDeleted = Boolean(issue.deleted_at)
-    const previousKey = neighborKey(-1)
-    const nextKey = neighborKey(1)
-    const issueCommands: NonNullable<CommandContext["issue"]> = {
-        key,
-        isDeleted,
-        previousKey,
-        nextKey,
-        remove: onDelete,
-        restore,
-        addSubIssue: () =>
-            openOverlay("createIssue", {
-                parent: { issue_id: issue.issue_id, key, project_id: project.project_id },
-            }),
-        addCriterion: () => setAddingCriterion(true),
-        openPicker: pickers.setOpen,
-    }
-    issueCommandsRef.current = issueCommands
     const header = (
         <>
             <IssueCommands key={isDeleted ? "deleted" : "live"} issue={issueCommands} />
@@ -277,17 +274,13 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     title={`${key} is deleted`}
                     action={
                         <div className="flex items-center gap-2">
-                            <Button
-                                variant="ghost"
-                                render={
-                                    <Link
-                                        to="/$workspace/projects/$key/$section"
-                                        params={{ workspace, key: project.key, section: "issues" }}
-                                    />
-                                }
+                            <Link
+                                to="/$workspace/projects/$key/$section"
+                                params={{ workspace, key: project.key, section: "issues" }}
+                                className={buttonVariants({ variant: "ghost" })}
                             >
                                 Back to issues
-                            </Button>
+                            </Link>
                             <Button onClick={restore}>Restore</Button>
                         </div>
                     }
@@ -398,9 +391,6 @@ type IssueFeedProps = Omit<
     issueId: string
 }
 
-const reportFailure = (failure: unknown) =>
-    toast.add({ title: failure instanceof Error ? failure.message : "Could not save the change", type: "error" })
-
 function IssueFeed({ viewer, workspace, projectId, issueId, ...props }: IssueFeedProps) {
     const { resolveFile, upload } = useFileTransfer(workspace)
     const { comments, activity, post, remove, react } = useIssueFeed(workspace, projectId, issueId)
@@ -415,8 +405,10 @@ function IssueFeed({ viewer, workspace, projectId, issueId, ...props }: IssueFee
             currentUserId={viewer.user_id}
             canManage={MANAGER_ROLES.includes(viewer.role)}
             onPost={post}
-            onDelete={(commentId) => remove(commentId).catch(reportFailure)}
-            onReact={(commentId, emoji, isReacting) => react(commentId, emoji, isReacting).catch(reportFailure)}
+            onDelete={(commentId) => remove(commentId).catch((failure) => reportIssueError(failure))}
+            onReact={(commentId, emoji, isReacting) =>
+                react(commentId, emoji, isReacting).catch((failure) => reportIssueError(failure))
+            }
         />
     )
 }
@@ -430,7 +422,7 @@ function IssueSummary({ issue, statuses, people }: IssueViewProps) {
         <>
             <StatusIcon status={status} />
             <PriorityIcon priority={issue.priority} />
-            <Person person={assignee} size={16} />
+            <Person person={assignee} size={AVATAR_SIZE} />
         </>
     )
 }
