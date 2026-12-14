@@ -142,7 +142,7 @@ function CommandMenuView<T extends CommandMenuItem>({
                         placeholder="Type a command or search…"
                     />
                     <CommandList className="max-h-[min(420px,56vh)] scroll-py-2 px-2 py-2">{rows}</CommandList>
-                    <p role="status" className="py-6 text-center text-sm empty:hidden">
+                    <p role="status" className="py-6 text-center text-fg-tertiary text-ui empty:hidden">
                         {statusText}
                     </p>
                 </Command>

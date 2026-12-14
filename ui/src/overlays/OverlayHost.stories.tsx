@@ -467,6 +467,17 @@ export const SettingsSections = meta.story({
     },
 })
 
+// GIVEN sample project MOB WHEN "project settings" is typed THEN the project's settings row shows
+export const ProjectSettingsByName = meta.story({
+    render: HomePage,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "project settings")
+        await expect(await screen.findByRole("option", { name: /^Project settings\s*Settings · MOB$/ })).toBeVisible()
+    },
+})
+
 // GIVEN the home page WHEN "theme" is typed THEN the Theme setting and the command both show, and Enter opens Profile
 export const ThemeFindsSettingAndCommand = meta.story({
     render: HomePage,
