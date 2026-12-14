@@ -9,6 +9,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@denrei/kit/components/ui/dropdown-menu"
+import { cn } from "@denrei/kit/lib/utils"
 import { Plus } from "lucide-react"
 import { type DragEvent, memo, type ReactElement, useMemo, useRef, useState } from "react"
 import type { ReferenceData, ReferenceItem } from "./references-data"
@@ -83,7 +84,7 @@ export const IssueReferences = memo(function IssueReferences({
                 setDragging(false)
                 onDropFiles([...event.dataTransfer.files])
             }}
-            className={isDragging ? "mt-6 rounded-lg ring-2 ring-brand" : "mt-6"}
+            className={cn(items.length ? "mt-6" : "mt-2", isDragging && "rounded-lg ring-2 ring-brand")}
         >
             {items.length === 0 ? (
                 menu(
