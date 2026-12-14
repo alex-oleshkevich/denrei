@@ -65,7 +65,7 @@ export const AllProjectsRowResets = meta.story({
     args: { value: [sampleProjects[0]?.project_id ?? ""] },
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: /^Projects: / }))
-        await userEvent.click(await screen.findByRole("option", { name: "All projects, including new ones" }))
+        await userEvent.click(await screen.findByRole("option", { name: "All projects" }))
         await expect(args.onChange).toHaveBeenCalledWith(null)
         await expect(canvas.getByText("All projects")).toBeVisible()
     },

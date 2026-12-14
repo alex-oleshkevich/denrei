@@ -37,6 +37,7 @@ export const ReadOnlyRequest = meta.story({
     args: { canWrite: false },
     play: async ({ canvas }) => {
         await expect(canvas.queryByRole("switch", { name: "Can make changes" })).toBeNull()
+        await expect(canvas.getByText("Cannot make changes")).toBeVisible()
     },
 })
 
@@ -73,7 +74,8 @@ export const SwitchOff = meta.story({
 export const ProjectFound = meta.story({
     args: { projectKey: "PAY" },
     play: async ({ canvas, userEvent, args }) => {
-        await expect(canvas.getByText("Project: Payments (PAY)")).toBeVisible()
+        await expect(canvas.getByText("Payments")).toBeVisible()
+        await expect(canvas.getByText("PAY")).toBeVisible()
         await expect(canvas.queryByRole("button", { name: /^Projects: / })).toBeNull()
         await userEvent.click(canvas.getByRole("button", { name: "Allow" }))
         await expect(args.onDecide).toHaveBeenCalledWith({
@@ -162,7 +164,7 @@ export const AllProjectsRowResets = meta.story({
     play: async ({ canvas, userEvent, args }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Projects: All projects" }))
         await userEvent.click(await screen.findByRole("option", { name: "Payments" }))
-        await userEvent.click(await screen.findByRole("option", { name: "All projects, including new ones" }))
+        await userEvent.click(await screen.findByRole("option", { name: "All projects" }))
         await userEvent.click(canvas.getByRole("button", { name: "Allow" }))
         await expect(args.onDecide).toHaveBeenCalledWith(expect.objectContaining({ project_ids: null }))
     },

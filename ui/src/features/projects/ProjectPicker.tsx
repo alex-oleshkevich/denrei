@@ -35,9 +35,7 @@ export const ProjectPicker = memo(function ProjectPicker({
     const hasAllProjectsRow = allProjects !== undefined
     const options = useMemo<PickerOption[]>(
         () => [
-            ...(hasAllProjectsRow
-                ? [{ value: ALL_PROJECTS_VALUE, label: "All projects, including new ones", hideOnSearch: true }]
-                : []),
+            ...(hasAllProjectsRow ? [{ value: ALL_PROJECTS_VALUE, label: "All projects", hideOnSearch: true }] : []),
             ...projects.map((project) => ({
                 value: project.project_id,
                 label: project.name,
