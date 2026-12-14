@@ -50,7 +50,7 @@ export const EditProjects = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(await canvas.findByRole("button", { name: "Actions for Laptop CLI" }))
         await userEvent.click(await storybookScreen.findByRole("menuitem", { name: "Edit projects" }))
-        await userEvent.click(await storybookScreen.findByRole("button", { name: "Projects: Chosen projects" }))
+        await userEvent.click(await storybookScreen.findByRole("button", { name: /^Projects: / }))
         await userEvent.click(await storybookScreen.findByRole("option", { name: /^All projects/ }))
         await userEvent.click(storybookScreen.getByRole("button", { name: "Save" }))
         await waitFor(() => expect(sentChange).toEqual({ project_ids: null }))

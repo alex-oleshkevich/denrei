@@ -20,6 +20,8 @@ const MAX_REDIRECT_URIS: usize = 5;
 const MAX_REDIRECT_URI_LENGTH: usize = 500;
 const MAX_CLIENT_NAME_LENGTH: usize = 100;
 const MAX_STATE_LENGTH: usize = 500;
+const MIN_PROJECT_KEY_LENGTH: usize = 2;
+const MAX_PROJECT_KEY_LENGTH: usize = 5;
 const CHALLENGE_LENGTH: usize = 43;
 const MIN_VERIFIER_LENGTH: usize = 43;
 const MAX_VERIFIER_LENGTH: usize = 128;
@@ -58,7 +60,22 @@ pub fn app_url() -> String {
 pub fn is_valid_resource(resource: Option<&str>) -> bool {
     let app_url = app_url();
 
-    resource.is_none_or(|resource| resource == app_url || resource.strip_prefix(&app_url) == Some("/mcp"))
+    resource.is_none_or(|resource| {
+        resource == app_url
+            || resource
+                .strip_prefix(&app_url)
+                .is_some_and(|path| path == "/mcp" || project_key_of(path).is_some())
+    })
+}
+
+pub fn project_key_of(mcp_path: &str) -> Option<&str> {
+    let key = mcp_path.strip_prefix("/mcp/")?;
+    let mut characters = key.chars();
+    let is_key = (MIN_PROJECT_KEY_LENGTH..=MAX_PROJECT_KEY_LENGTH).contains(&key.len())
+        && characters.next()?.is_ascii_alphabetic()
+        && characters.all(|character| character.is_ascii_alphanumeric());
+
+    is_key.then_some(key)
 }
 
 fn base64_url(bytes: &[u8]) -> String {

@@ -22,6 +22,12 @@ export const ClaudeCode = meta.story({
     },
 })
 
+export const ProjectUrlHint = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("https://denrei.example/mcp/PAY")).toBeVisible()
+    },
+})
+
 export const Codex = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("tab", { name: "Codex" }))

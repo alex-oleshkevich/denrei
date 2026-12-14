@@ -45,9 +45,6 @@ export const ChosenProjects = meta.story({
     play: async ({ args, userEvent }) => {
         await userEvent.type(await screen.findByLabelText("Key name"), "Laptop CLI")
         await userEvent.click(screen.getByRole("button", { name: "Projects: All projects" }))
-        await userEvent.click(await screen.findByRole("option", { name: "Chosen projects" }))
-        await expect(screen.getByRole("button", { name: "Create key" })).toBeDisabled()
-        await userEvent.click(screen.getByRole("button", { name: /^Chosen projects: / }))
         await userEvent.click(await screen.findByRole("option", { name: "Payments" }))
         await userEvent.keyboard("{Escape}")
         await userEvent.click(screen.getByRole("button", { name: "Create key" }))

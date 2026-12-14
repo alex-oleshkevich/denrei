@@ -95,8 +95,6 @@ export const ConnectedToChosenProjects = meta.story({
         await userEvent.type(await canvas.findByLabelText("Code"), "BCDF-GHJK")
         await userEvent.click(canvas.getByRole("button", { name: "Continue" }))
         await userEvent.click(await canvas.findByRole("button", { name: "Projects: All projects" }))
-        await userEvent.click(await storybookScreen.findByRole("option", { name: "Chosen projects" }))
-        await userEvent.click(canvas.getByRole("button", { name: /^Chosen projects: / }))
         await userEvent.click(await storybookScreen.findByRole("option", { name: "Payments" }))
         await userEvent.keyboard("{Escape}")
         await userEvent.click(canvas.getByRole("button", { name: "Allow" }))

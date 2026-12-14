@@ -8,12 +8,13 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
-use crate::actions::oauth::app_url;
-use crate::actions::projects::ProjectScope;
+use crate::actions::oauth::{app_url, project_key_of};
+use crate::actions::projects::{ProjectScope, find_project_by_key};
 use crate::models::{Connection, User, Workspace, WorkspaceMember};
 
 const UNAUTHORIZED_CHALLENGE: &str = r#"Bearer error="invalid_token""#;
 const MCP_PATH: &str = "/mcp";
+const MCP_PROJECT_PREFIX: &str = "/mcp/";
 
 #[derive(Clone)]
 pub struct Principal {
@@ -116,13 +117,16 @@ fn is_open_to_limited(project_ids: &[Uuid], method: &Method, path: &str, workspa
 }
 
 pub fn unauthorized(is_mcp: bool) -> Response {
-    let challenge = if is_mcp {
-        format!(
-            r#"Bearer resource_metadata="{}/.well-known/oauth-protected-resource/mcp""#,
+    unauthorized_at(is_mcp.then_some(MCP_PATH))
+}
+
+fn unauthorized_at(mcp_path: Option<&str>) -> Response {
+    let challenge = match mcp_path {
+        Some(path) => format!(
+            r#"Bearer resource_metadata="{}/.well-known/oauth-protected-resource{path}""#,
             app_url()
-        )
-    } else {
-        UNAUTHORIZED_CHALLENGE.to_owned()
+        ),
+        None => UNAUTHORIZED_CHALLENGE.to_owned(),
     };
 
     StatusCode::UNAUTHORIZED
@@ -132,25 +136,42 @@ pub fn unauthorized(is_mcp: bool) -> Response {
 
 #[middleware]
 pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Result<Response> {
-    let is_mcp = request.path() == MCP_PATH;
+    let is_mcp = request.path() == MCP_PATH || request.path().starts_with(MCP_PROJECT_PREFIX);
+    let challenge_path = if project_key_of(request.path()).is_some() {
+        request.path().to_owned()
+    } else {
+        MCP_PATH.to_owned()
+    };
     let token = request
         .bearer_token()
         .filter(|token| token.starts_with(TOKEN_PREFIX))
         .map(str::to_owned);
     let Some(token) = token else {
         if is_mcp {
-            return Ok(unauthorized(true));
+            return Ok(unauthorized_at(Some(&challenge_path)));
         }
 
         return PreventRequestForgery::new().handle(request, next).await;
     };
 
-    let Some(principal) = principal(&token).await? else {
-        return Ok(unauthorized(is_mcp));
+    let Some(mut principal) = principal(&token).await? else {
+        return Ok(if is_mcp {
+            unauthorized_at(Some(&challenge_path))
+        } else {
+            unauthorized(false)
+        });
     };
     let workspace = Workspace::find(principal.connection.workspace_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+    if is_mcp && request.path() != MCP_PATH {
+        let key = project_key_of(request.path()).ok_or_else(|| laravel::abort(404))?;
+        let project = find_project_by_key(workspace.id, key)
+            .await?
+            .filter(|project| principal.projects.allows(project.id))
+            .ok_or_else(|| laravel::abort(404))?;
+        principal.projects = ProjectScope::Only(vec![project.id]);
+    }
     if !is_mcp && !is_in_scope(request.path(), &workspace) {
         return Err(laravel::abort(404));
     }

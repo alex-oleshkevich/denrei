@@ -36,7 +36,67 @@ export const Allow = meta.story({
 export const ReadOnlyRequest = meta.story({
     args: { canWrite: false },
     play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("option", { name: "Read and write" })).toBeNull()
+        await expect(canvas.queryByRole("switch", { name: "Can make changes" })).toBeNull()
+    },
+})
+
+export const ReadOnlySendsRead = meta.story({
+    args: { canWrite: false },
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Allow" }))
+        await expect(args.onDecide).toHaveBeenCalledWith(expect.objectContaining({ scope: "read" }))
+    },
+})
+
+export const OneWorkspace = meta.story({
+    args: { workspaces: [{ slug: "acme", name: "Acme Studio" }] },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("It wants to work in Acme Studio for you.")).toBeVisible()
+        await expect(canvas.queryByRole("button", { name: "Workspace: Acme Studio" })).toBeNull()
+    },
+})
+
+export const SeveralWorkspaces = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Workspace: Acme Studio" })).toBeVisible()
+    },
+})
+
+export const SwitchOff = meta.story({
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("switch", { name: "Can make changes" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Allow" }))
+        await expect(args.onDecide).toHaveBeenCalledWith(expect.objectContaining({ scope: "read" }))
+    },
+})
+
+export const ProjectFound = meta.story({
+    args: { projectKey: "PAY" },
+    play: async ({ canvas, userEvent, args }) => {
+        await expect(canvas.getByText("Project: Payments (PAY)")).toBeVisible()
+        await expect(canvas.queryByRole("button", { name: /^Projects: / })).toBeNull()
+        await userEvent.click(canvas.getByRole("button", { name: "Allow" }))
+        await expect(args.onDecide).toHaveBeenCalledWith({
+            workspace: "acme",
+            scope: "write",
+            project_ids: [sampleProjects[2]?.project_id],
+            allow: true,
+        })
+    },
+})
+
+export const ProjectMissing = meta.story({
+    args: { projectKey: "NOPE" },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("This workspace has no project NOPE.")).toBeVisible()
+        await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled()
+    },
+})
+
+export const ProjectKeyLoading = meta.story({
+    args: { projectKey: "PAY", projects: [], isLoadingProjects: true },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled()
     },
 })
 
@@ -86,9 +146,6 @@ export const WithNotice = meta.story({
 export const ChosenProjects = meta.story({
     play: async ({ canvas, userEvent, args }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Projects: All projects" }))
-        await userEvent.click(await screen.findByRole("option", { name: "Chosen projects" }))
-        await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled()
-        await userEvent.click(canvas.getByRole("button", { name: /^Chosen projects: / }))
         await userEvent.click(await screen.findByRole("option", { name: "Payments" }))
         await userEvent.keyboard("{Escape}")
         await userEvent.click(canvas.getByRole("button", { name: "Allow" }))
@@ -98,6 +155,16 @@ export const ChosenProjects = meta.story({
             project_ids: [sampleProjects[2]?.project_id],
             allow: true,
         })
+    },
+})
+
+export const AllProjectsRowResets = meta.story({
+    play: async ({ canvas, userEvent, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Projects: All projects" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Payments" }))
+        await userEvent.click(await screen.findByRole("option", { name: "All projects, including new ones" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Allow" }))
+        await expect(args.onDecide).toHaveBeenCalledWith(expect.objectContaining({ project_ids: null }))
     },
 })
 

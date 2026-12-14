@@ -18,6 +18,13 @@ const REQUEST_FIELDS = [
     "scope",
 ] as const
 
+const PROJECT_RESOURCE_PATH = /^\/mcp\/([A-Za-z][A-Za-z0-9]{1,4})\/?$/
+
+function projectKeyOf(resource: string | undefined) {
+    if (!resource || !URL.canParse(resource)) return undefined
+    return new URL(resource).pathname.match(PROJECT_RESOURCE_PATH)?.[1]?.toUpperCase()
+}
+
 type AuthorizeSearch = Partial<Record<(typeof REQUEST_FIELDS)[number], string>>
 
 export const Route = createFileRoute("/oauth/authorize")({
@@ -64,6 +71,7 @@ function AuthorizeRoute() {
     return (
         <ConsentScreen
             clientName={client.data.name}
+            projectKey={projectKeyOf(search.resource)}
             canWrite={search.scope === undefined || search.scope.includes("write")}
             workspaces={user.workspaces}
             workspace={workspace}

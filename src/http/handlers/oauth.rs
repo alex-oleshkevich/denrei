@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use crate::actions::oauth::{
     AuthorizeParams, CLI_CLIENT_ID, DEVICE_GRANT_TYPE, INVALID_TARGET, app_url, decide_device, exchange_code,
-    exchange_device, find_pending_device, is_registration_valid, is_valid_resource, normalize_user_code, refresh,
-    register_client, registered_client, revoke_token, start_device,
+    exchange_device, find_pending_device, is_registration_valid, is_valid_resource, normalize_user_code,
+    project_key_of, refresh, register_client, registered_client, revoke_token, start_device,
 };
 use crate::actions::projects::checked_project_ids;
 use crate::http::handlers::spa;
@@ -155,10 +155,24 @@ pub async fn authorization_server() -> Json<Value> {
 }
 
 pub async fn protected_resource() -> Json<Value> {
+    resource_metadata("/mcp")
+}
+
+pub async fn project_protected_resource(request: Request) -> laravel::Result<Json<Value>> {
+    let mcp_path = request
+        .path()
+        .strip_prefix("/.well-known/oauth-protected-resource")
+        .filter(|path| project_key_of(path).is_some())
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(resource_metadata(mcp_path))
+}
+
+fn resource_metadata(mcp_path: &str) -> Json<Value> {
     let app_url = app_url();
 
     Json(json!({
-        "resource": format!("{app_url}/mcp"),
+        "resource": format!("{app_url}{mcp_path}"),
         "authorization_servers": [app_url],
         "scopes_supported": SCOPES,
         "bearer_methods_supported": ["header"],

@@ -53,21 +53,21 @@ export const NoneChosen = meta.story({
     },
 })
 
-export const SwitchesToChosen = meta.story({
+export const PicksProjects = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Projects: All projects" }))
-        await userEvent.click(await screen.findByRole("option", { name: "Chosen projects" }))
-        await expect(args.onChange).toHaveBeenCalledWith([])
-        await expect(canvas.getByText("Choose at least one project.")).toBeVisible()
+        await userEvent.click(await screen.findByRole("option", { name: "Payments" }))
+        await expect(args.onChange).toHaveBeenCalledWith([sampleProjects[2]?.project_id])
     },
 })
 
-export const PicksProjects = meta.story({
-    args: { value: [] },
+export const AllProjectsRowResets = meta.story({
+    args: { value: [sampleProjects[0]?.project_id ?? ""] },
     play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: /^Chosen projects: / }))
-        await userEvent.click(await screen.findByRole("option", { name: "Payments" }))
-        await expect(args.onChange).toHaveBeenCalledWith([sampleProjects[2]?.project_id])
+        await userEvent.click(canvas.getByRole("button", { name: /^Projects: / }))
+        await userEvent.click(await screen.findByRole("option", { name: "All projects, including new ones" }))
+        await expect(args.onChange).toHaveBeenCalledWith(null)
+        await expect(canvas.getByText("All projects")).toBeVisible()
     },
 })
 

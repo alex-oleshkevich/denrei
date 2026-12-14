@@ -115,6 +115,11 @@ export function ConnectAgent({ appUrl }: ConnectAgentProps) {
                     ))}
                 </ol>
             </div>
+            <p className="text-fg-secondary">
+                To keep an agent to one project, add the project key to the URL, like{" "}
+                <code className="font-mono text-meta">{appUrl}/mcp/PAY</code>. Each URL keeps its own sign-in, so agents
+                with different projects do not change each other's access.
+            </p>
             <section className="flex flex-col gap-1.5">
                 <h2 className="font-medium text-fg-primary text-ui">How your agent behaves here</h2>
                 <ul className="flex list-disc flex-col gap-1 pl-5 text-fg-secondary marker:text-fg-tertiary">

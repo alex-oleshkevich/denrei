@@ -29,6 +29,16 @@ export const Consent = meta.story({
     },
 })
 
+export const PerProject = meta.story({
+    render: () => (
+        <AppAt to={Route.to} search={{ ...search, resource: "https://denrei.dev/mcp/pay" }} user={sampleUser} />
+    ),
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Claude Code" })).toBeVisible())
+        await expect(canvas.queryByRole("button", { name: /^Projects: / })).toBeNull()
+    },
+})
+
 export const UnknownClient = meta.story({
     beforeEach({ msw }) {
         msw.use(

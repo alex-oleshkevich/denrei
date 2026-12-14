@@ -768,3 +768,18 @@ async fn every_project_route_is_closed_to_the_children_of_another_project(app: A
 
     assert!(walked > 20, "walked only {walked} routes");
 }
+
+// GIVEN one client with a connection limited to PAY
+// WHEN the same person signs in again with the same client and chooses WEB
+// THEN the first token still lists PAY only and the second lists WEB only
+#[laravel::test]
+async fn a_second_sign_in_does_not_change_the_first_connection(app: Application) {
+    let Acme { owner, pay, web, .. } = acme_with_projects(&app).await;
+    let client_id = a_client(&app).await;
+    let first = tokens_from_consent(&app, &owner, &client_id, json!({ "project_ids": [pay] })).await;
+
+    let second = tokens_from_consent(&app, &owner, &client_id, json!({ "project_ids": [web] })).await;
+
+    assert_eq!(listed_keys(&app, &text(&first, "access_token")).await, ["PAY"]);
+    assert_eq!(listed_keys(&app, &text(&second, "access_token")).await, ["WEB"]);
+}

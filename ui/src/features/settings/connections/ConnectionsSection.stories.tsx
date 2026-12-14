@@ -175,7 +175,7 @@ export const EditsProjects = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Actions for Laptop CLI" }))
         await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Edit projects" }))
         const dialog = await within(document.body).findByRole("dialog", { name: "Projects for Laptop CLI" })
-        await userEvent.click(within(dialog).getByRole("button", { name: "Projects: Chosen projects" }))
+        await userEvent.click(within(dialog).getByRole("button", { name: /^Projects: / }))
         await userEvent.click(await within(document.body).findByRole("option", { name: /^All projects/ }))
         await userEvent.click(within(dialog).getByRole("button", { name: "Save" }))
         await expect(onEditProjects).toHaveBeenCalledWith("c-cli", null)
