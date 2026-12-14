@@ -35,7 +35,7 @@ export const PerfNavClick = meta.story({
     tags: ["perf", "!dev"],
     render: () => <AppAt to="/$workspace/settings/profile" params={{ workspace: "acme" }} user={sampleUser} />,
     play: async ({ canvas, canvasElement }) => {
-        const pages = ["Workspace", "Members", "API tokens", "Profile"]
+        const pages = ["Workspace", "Members", "API keys", "Profile"]
         await settled({ canvasElement })
         let next = 0
         const p95 = await p95ToFrameReady({

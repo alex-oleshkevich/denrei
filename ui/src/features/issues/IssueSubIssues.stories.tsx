@@ -155,7 +155,7 @@ export const RemoveFromParent = meta.story({
 export const PerfMenuOpen = meta.story({
     tags: ["perf", "!dev"],
     play: async ({ canvas }) => {
-        const trigger = canvas.getAllByRole("button", { name: "Sub-issue actions" })[0] as HTMLElement
+        const trigger = (await canvas.findAllByRole("button", { name: "Sub-issue actions" }))[0] as HTMLElement
         const p95 = await p95ToFrameReady({
             prepare: async () => {
                 await userEvent.keyboard("{Escape}")
