@@ -141,8 +141,9 @@ export const AnnouncesMovesByKeyAndColumnName = meta.story({
         card.focus()
         await userEvent.keyboard("m")
         await userEvent.keyboard("{ArrowRight}")
-        await userEvent.keyboard("m")
         const live = document.querySelector("[aria-live]")
+        await waitFor(() => expect(live).toHaveTextContent(`${key} is over ${started?.name}.`))
+        await userEvent.keyboard("m")
         await waitFor(() => expect(live).toHaveTextContent(`${key} was dropped in ${started?.name}.`))
     },
 })
