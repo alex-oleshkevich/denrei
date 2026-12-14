@@ -7,6 +7,7 @@ import { closeOverlay } from "@/commands"
 import { Route } from "@/routes/$workspace/issue.$key"
 import {
     sampleComments,
+    sampleCriteria,
     sampleEpics,
     sampleIssue,
     sampleIssues,
@@ -19,6 +20,7 @@ import {
 } from "@/test/sample-data"
 import { AppAt, expectCurrentCrumbVisible, PanelFrame, screen as screenParameters, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
+import type { CriterionData } from "./IssueCriteria"
 import { IssuePage } from "./IssuePage"
 import type { IssueData } from "./issues-data"
 
@@ -35,6 +37,7 @@ const savesEcho = () =>
 const mobile = sampleProjects[1]
 const liveSocket = ws.link("ws://*/api/workspaces/*/ws")
 const SLOW_SAVE_MS = 500
+const SETTLE_MS = 300
 
 const issueAt = (slug: string, key: string) => () => (
     <AppAt
@@ -1383,6 +1386,334 @@ export const LongUnbrokenTitleMobile = meta.story({
         await userEvent.paste("L".repeat(255))
         await expect(title.getBoundingClientRect().width).toBeLessThanOrEqual(
             (title.closest("article") as HTMLElement).clientWidth,
+        )
+    },
+})
+
+const CRITERIA_PATH = "/api/workspaces/:slug/projects/:projectId/issues/:issueId/criteria"
+const PATCH_DELAY_MS = 200
+const onCriteria = fn()
+let criteriaClient: { send: (data: string) => void } | undefined
+let liveApi: ReturnType<typeof criteriaApi> | undefined
+
+const insertAt = (list: CriterionData[], index: number, item: CriterionData) => [
+    ...list.slice(0, index),
+    item,
+    ...list.slice(index),
+]
+
+type CriteriaApiOptions = { criteria?: CriterionData[]; failPatch?: boolean }
+
+function criteriaApi({ criteria: initial = sampleCriteria, failPatch = false }: CriteriaApiOptions = {}) {
+    let criteria = initial.map((criterion) => ({ ...criterion }))
+    const view = () => ({ issue_id: issue.issue_id, criteria })
+    return {
+        view,
+        setStatus(criterion_id: string, status: CriterionData["status"]) {
+            criteria = criteria.map((criterion) =>
+                criterion.criterion_id === criterion_id ? { ...criterion, status } : criterion,
+            )
+        },
+        handlers: [
+            liveSocket.addEventListener("connection", ({ client }) => {
+                criteriaClient = client
+            }),
+            http.get(CRITERIA_PATH, () => HttpResponse.json(view())),
+            http.post(CRITERIA_PATH, async ({ request }) => {
+                const body = (await request.json()) as {
+                    text: string
+                    status?: CriterionData["status"]
+                    position?: number
+                }
+                onCriteria("POST", body)
+                const added = { criterion_id: crypto.randomUUID(), text: body.text, status: body.status ?? "open" }
+                criteria = insertAt(criteria, body.position ?? criteria.length, added)
+                return HttpResponse.json(view(), { status: 201 })
+            }),
+            http.patch(`${CRITERIA_PATH}/:criterionId`, async ({ params, request }) => {
+                const body = (await request.json()) as { status?: CriterionData["status"]; position?: number }
+                onCriteria("PATCH", body)
+                await delay(PATCH_DELAY_MS)
+                if (failPatch)
+                    return HttpResponse.json({ message: "The criterion could not be saved" }, { status: 500 })
+                const current = criteria.find((criterion) => criterion.criterion_id === params.criterionId)
+                if (!current) return new HttpResponse(null, { status: 404 })
+                const changed = { ...current, status: body.status ?? current.status }
+                criteria = criteria.map((criterion) => (criterion === current ? changed : criterion))
+                if (body.position !== undefined)
+                    criteria = insertAt(
+                        criteria.filter((criterion) => criterion !== changed),
+                        body.position,
+                        changed,
+                    )
+                return HttpResponse.json(view())
+            }),
+            http.delete(`${CRITERIA_PATH}/:criterionId`, ({ params }) => {
+                onCriteria("DELETE", params.criterionId)
+                criteria = criteria.filter((criterion) => criterion.criterion_id !== params.criterionId)
+                return new HttpResponse(null, { status: 204 })
+            }),
+        ],
+    }
+}
+
+const criteriaRow = (criterion_id: string) =>
+    document.querySelector<HTMLElement>(`[data-criterion-id="${criterion_id}"]`) as HTMLElement
+
+const [openCriterion, passedCriterion, failedCriterion, lastCriterion] = sampleCriteria as [
+    CriterionData,
+    CriterionData,
+    CriterionData,
+    CriterionData,
+]
+
+async function criteriaLoaded({ canvas }: Pick<PlayContext, "canvas">) {
+    await canvas.findByRole("group", { name: "Acceptance criteria" })
+}
+
+// GIVEN an issue with criteria
+// WHEN V, X and Alt+ArrowUp are pressed on focused rows, then V and O in a row
+// THEN each sends its PATCH and the glyph changes before the response
+export const CriteriaKeyboard = meta.story({
+    render: issueAt("criteria-keyboard", "MOB-12"),
+    beforeEach({ msw }) {
+        onCriteria.mockClear()
+        msw.use(...criteriaApi().handlers)
+    },
+    play: async (context) => {
+        await settled(context)
+        const { userEvent } = context
+        await criteriaLoaded(context)
+
+        criteriaRow(openCriterion.criterion_id).focus()
+        await userEvent.keyboard("v")
+        await within(criteriaRow(openCriterion.criterion_id)).findByRole(
+            "button",
+            { name: "Mark open" },
+            { timeout: PATCH_DELAY_MS },
+        )
+        await waitFor(() => expect(onCriteria).toHaveBeenCalledWith("PATCH", { status: "passed" }))
+
+        await userEvent.keyboard("{ArrowDown}")
+        await waitFor(() => expect(criteriaRow(passedCriterion.criterion_id)).toHaveFocus())
+        await userEvent.keyboard("x")
+        await within(criteriaRow(passedCriterion.criterion_id)).findByRole(
+            "button",
+            { name: "Mark passed" },
+            { timeout: PATCH_DELAY_MS },
+        )
+        await waitFor(() => expect(onCriteria).toHaveBeenCalledWith("PATCH", { status: "failed" }))
+
+        await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}")
+        await waitFor(() => expect(onCriteria).toHaveBeenCalledWith("PATCH", { position: 0 }))
+        await waitFor(() => expect(criteriaRow(passedCriterion.criterion_id)).toHaveFocus())
+        await waitFor(() =>
+            expect(document.querySelector("[data-criterion-id]")).toBe(criteriaRow(passedCriterion.criterion_id)),
+        )
+
+        onCriteria.mockClear()
+        criteriaRow(lastCriterion.criterion_id).focus()
+        await userEvent.keyboard("v")
+        await within(criteriaRow(lastCriterion.criterion_id)).findByRole("button", { name: "Mark open" })
+        await userEvent.keyboard("o")
+        await waitFor(() => expect(onCriteria).toHaveBeenCalledTimes(2))
+        await expect(onCriteria).toHaveBeenNthCalledWith(1, "PATCH", { status: "passed" })
+        await expect(onCriteria).toHaveBeenNthCalledWith(2, "PATCH", { status: "open" })
+    },
+})
+
+// GIVEN a focused criterion row
+// WHEN Enter is pressed on its menu button
+// THEN the menu opens and no edit starts
+export const CriteriaEnterOnMenuButton = meta.story({
+    render: issueAt("criteria-menu-enter", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(...criteriaApi().handlers)
+    },
+    play: async (context) => {
+        await settled(context)
+        await criteriaLoaded(context)
+        const menuButton = within(criteriaRow(openCriterion.criterion_id)).getByRole("button", {
+            name: "Criterion actions",
+        })
+        menuButton.focus()
+        await context.userEvent.keyboard("{Enter}")
+        await screen.findByRole("menu")
+        await expect(context.canvas.queryByRole("textbox", { name: "Criterion text" })).toBeNull()
+    },
+})
+
+// GIVEN a focused criterion row
+// WHEN the command menu is opened, "failed" typed and Enter pressed
+// THEN "Mark criterion failed" is listed under "Criterion" without an icon and sends the PATCH
+export const CriteriaCommandMenu = meta.story({
+    render: issueAt("criteria-command-menu", "MOB-12"),
+    beforeEach({ msw }) {
+        onCriteria.mockClear()
+        msw.use(...criteriaApi().handlers)
+    },
+    play: async (context) => {
+        await settled(context)
+        await criteriaLoaded(context)
+        criteriaRow(openCriterion.criterion_id).focus()
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "failed")
+        const option = await screen.findByRole("option", { name: /^Mark criterion failed/ })
+        await expect(option.querySelector("svg:not(.lucide-check)")).toBeNull()
+        await expect(option.closest("[cmdk-group]")?.querySelector("[cmdk-group-heading]")).toHaveTextContent(
+            "Criterion",
+        )
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(onCriteria).toHaveBeenCalledWith("PATCH", { status: "failed" }))
+    },
+})
+
+// GIVEN an issue without criteria
+// WHEN "Add criterion" runs from the command menu and a text is typed
+// THEN the add field has focus, the POST is sent and the row appears
+export const CriteriaAdd = meta.story({
+    render: issueAt("criteria-add", "MOB-12"),
+    beforeEach({ msw }) {
+        onCriteria.mockClear()
+        msw.use(...criteriaApi({ criteria: [] }).handlers)
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        await canvas.findByRole("button", { name: "Add acceptance criteria" })
+        await userEvent.keyboard("{Control>}k{/Control}")
+        await userEvent.type(await screen.findByRole("combobox"), "Add criterion")
+        await userEvent.keyboard("{Enter}")
+        const field = await canvas.findByRole("textbox", { name: "New criterion" })
+        await waitFor(() => expect(field).toHaveFocus())
+        await userEvent.keyboard("Works offline{Enter}")
+        await waitFor(() => expect(onCriteria).toHaveBeenCalledWith("POST", { text: "Works offline" }))
+        await expect(await canvas.findByText("Works offline")).toBeVisible()
+    },
+})
+
+// GIVEN the server rejects a criterion change
+// WHEN V is pressed on an open row
+// THEN the glyph returns to open and a toast shows the server message
+export const CriteriaSaveFails = meta.story({
+    render: issueAt("criteria-save-fails", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(...criteriaApi({ failPatch: true }).handlers)
+    },
+    play: async (context) => {
+        await settled(context)
+        await criteriaLoaded(context)
+        criteriaRow(openCriterion.criterion_id).focus()
+        await context.userEvent.keyboard("v")
+        await expect(await screen.findByText("The criterion could not be saved")).toBeVisible()
+        await waitFor(() =>
+            expect(
+                within(criteriaRow(openCriterion.criterion_id)).getByRole("button", { name: "Mark passed" }),
+            ).toBeVisible(),
+        )
+    },
+})
+
+// GIVEN the network drops after the criteria load
+// WHEN V is pressed on an open row
+// THEN the glyph returns to open although the refetch fails too
+export const CriteriaSaveOffline = meta.story({
+    render: issueAt("criteria-save-offline", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(...criteriaApi().handlers)
+    },
+    play: async (context) => {
+        await settled(context)
+        await criteriaLoaded(context)
+        context.msw.use(
+            http.patch(`${CRITERIA_PATH}/:criterionId`, () => HttpResponse.error()),
+            http.get(CRITERIA_PATH, () => HttpResponse.error()),
+        )
+        criteriaRow(openCriterion.criterion_id).focus()
+        await context.userEvent.keyboard("v")
+        await waitFor(() =>
+            expect(
+                within(criteriaRow(openCriterion.criterion_id)).getByRole("button", { name: "Mark passed" }),
+            ).toBeVisible(),
+        )
+    },
+})
+
+// GIVEN the network drops after the criteria load
+// WHEN Mod+Backspace deletes the criterion in row 2
+// THEN the row comes back and keeps the focus
+export const CriteriaDeleteOffline = meta.story({
+    render: issueAt("criteria-delete-offline", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(...criteriaApi().handlers)
+    },
+    play: async (context) => {
+        await settled(context)
+        await criteriaLoaded(context)
+        context.msw.use(
+            http.delete(`${CRITERIA_PATH}/:criterionId`, () => HttpResponse.error()),
+            http.get(CRITERIA_PATH, () => HttpResponse.error()),
+        )
+        criteriaRow(passedCriterion.criterion_id).focus()
+        await context.userEvent.keyboard("{Control>}{Backspace}{/Control}")
+        await waitFor(() => expect(criteriaRow(passedCriterion.criterion_id)).toHaveFocus())
+    },
+})
+
+// GIVEN a failed criterion in row 2
+// WHEN Mod+Backspace deletes it and Undo is pressed in the toast
+// THEN DELETE is sent and Undo posts the text, status and position back
+export const CriteriaDeleteUndo = meta.story({
+    render: issueAt("criteria-delete-undo", "MOB-12"),
+    beforeEach({ msw }) {
+        onCriteria.mockClear()
+        msw.use(...criteriaApi({ criteria: [openCriterion, failedCriterion, passedCriterion, lastCriterion] }).handlers)
+    },
+    play: async (context) => {
+        await settled(context)
+        await criteriaLoaded(context)
+        criteriaRow(failedCriterion.criterion_id).focus()
+        await context.userEvent.keyboard("{Control>}{Backspace}{/Control}")
+        await waitFor(() => expect(onCriteria).toHaveBeenCalledWith("DELETE", failedCriterion.criterion_id))
+        await expect(await screen.findByText("Criterion deleted")).toBeVisible()
+        await context.userEvent.click(await screen.findByRole("button", { name: "Undo" }))
+        await waitFor(() =>
+            expect(onCriteria).toHaveBeenCalledWith("POST", {
+                text: failedCriterion.text,
+                status: "failed",
+                position: 1,
+            }),
+        )
+    },
+})
+
+// GIVEN the page shows criteria
+// WHEN the socket pushes the criteria model for the issue
+// THEN the new status shows without a reload
+export const CriteriaLive = meta.story({
+    render: issueAt("criteria-live", "MOB-12"),
+    beforeEach({ msw }) {
+        const api = criteriaApi()
+        msw.use(...api.handlers)
+        liveApi = api
+    },
+    play: async (context) => {
+        await settled(context)
+        await criteriaLoaded(context)
+        await delay(SETTLE_MS)
+        liveApi?.setStatus(openCriterion.criterion_id, "passed")
+        criteriaClient?.send(
+            JSON.stringify({
+                v: 1,
+                type: "delta",
+                sync_id: 1,
+                changes: [{ model: "acceptance_criteria", id: issue.issue_id, action: "U", data: liveApi?.view() }],
+            }),
+        )
+        await waitFor(() =>
+            expect(
+                within(criteriaRow(openCriterion.criterion_id)).getByRole("button", { name: "Mark open" }),
+            ).toBeVisible(),
         )
     },
 })

@@ -2,6 +2,7 @@ import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries
 import {
     type ActivityData,
     type CommentData,
+    type CriterionData,
     type EpicData,
     type IssueData,
     type StatusData,
@@ -166,6 +167,25 @@ export const sampleEpics: EpicData[] = [
         "purple",
         "planned",
     ),
+]
+
+export const sampleCriteria: CriterionData[] = [
+    { criterion_id: "01900000-0000-7000-8000-0000000000c1", text: "Passes the Okta SCIM validator", status: "open" },
+    {
+        criterion_id: "01900000-0000-7000-8000-0000000000c2",
+        text: "Deprovisioned users lose sessions within 60s",
+        status: "passed",
+    },
+    {
+        criterion_id: "01900000-0000-7000-8000-0000000000c3",
+        text: "Bearer token is scoped to one workspace",
+        status: "failed",
+    },
+    {
+        criterion_id: "01900000-0000-7000-8000-0000000000c4",
+        text: "Groups endpoint pages beyond 100 members",
+        status: "open",
+    },
 ]
 
 export const sampleIssues = sampleIssuesFor(12)

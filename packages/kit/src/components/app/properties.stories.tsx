@@ -1,8 +1,9 @@
-import { Bug, CircleDot, Flag } from "lucide-react"
-import { expect } from "storybook/test"
+import { Bug, Check, Circle, CircleDot, Flag, X } from "lucide-react"
+import { expect, fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
+import { List } from "./list"
 import { Person } from "./people"
-import { PropGroup, PropRow } from "./properties"
+import { ItemRow, PropGroup, PropRow } from "./properties"
 
 const meta = preview.meta({
     title: "Components/Property rows",
@@ -43,3 +44,80 @@ export const LongValue = meta.story({
 })
 
 export const Dark = meta.story({ ...Default.input, globals: { theme: "dark" } })
+
+const onIndicatorClick = fn()
+
+const itemRows = (
+    <div className="w-72 p-2">
+        <List aria-label="Items">
+            <ItemRow
+                tabIndex={0}
+                indicator={<Circle className="size-3.5 text-fg-tertiary" strokeWidth={1.75} />}
+                indicatorLabel="Mark done"
+                onIndicatorClick={onIndicatorClick}
+                text="Write the migration"
+                meta="Open"
+            />
+            <ItemRow
+                tabIndex={0}
+                indicator={<Check className="size-4 text-success" strokeWidth={2.5} />}
+                indicatorLabel="Mark open"
+                onIndicatorClick={onIndicatorClick}
+                text="Review the schema"
+                meta="Done"
+                muted
+            />
+            <ItemRow
+                tabIndex={0}
+                indicator={<X className="size-4 text-error" />}
+                indicatorLabel="Mark done"
+                onIndicatorClick={onIndicatorClick}
+                text="Run the load test"
+                meta="Failed"
+            />
+        </List>
+    </div>
+)
+
+export const ItemRows = meta.story({
+    beforeEach: () => onIndicatorClick.mockClear(),
+    render: () => itemRows,
+    play: async ({ canvas, userEvent }) => {
+        const rows = canvas.getAllByRole("button", { name: /Mark/ })
+        await expect(rows).toHaveLength(3)
+        await userEvent.click(rows[0] as HTMLElement)
+        await expect(onIndicatorClick).toHaveBeenCalledTimes(1)
+
+        const list = canvas.getByRole("group", { name: "Items" })
+        const [first, second] = list.querySelectorAll<HTMLElement>("[data-list-row]")
+        first?.focus()
+        await userEvent.keyboard("{ArrowDown}")
+        await expect(second).toHaveFocus()
+    },
+})
+
+export const ItemRowLongText = meta.story({
+    render: () => (
+        <div className="w-72 p-2">
+            <List aria-label="Items">
+                <ItemRow
+                    tabIndex={0}
+                    indicator={<Circle className="size-3.5 text-fg-tertiary" strokeWidth={1.75} />}
+                    indicatorLabel="Mark done"
+                    onIndicatorClick={onIndicatorClick}
+                    text={"Deprovisioned users lose every session within sixty seconds, including ones on other devices. ".repeat(
+                        5,
+                    )}
+                    meta="Open"
+                />
+            </List>
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        const row = canvas.getByRole("group", { name: "Items" }).querySelector<HTMLElement>("[data-list-row]")
+        await expect(row?.scrollWidth).toBeLessThanOrEqual(row?.clientWidth ?? 0)
+        await expect(row?.clientHeight).toBeGreaterThan(60)
+    },
+})
+
+export const ItemRowsDark = meta.story({ ...ItemRows.input, globals: { theme: "dark" } })

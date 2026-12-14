@@ -6,12 +6,13 @@ import { Chip, HueDot } from "@denrei/kit/components/app/pills"
 import { Button } from "@denrei/kit/components/ui/button"
 import { SheetClose, SheetTitle } from "@denrei/kit/components/ui/sheet"
 import { Layers, Link2, Maximize2, X } from "lucide-react"
-import { memo, useMemo } from "react"
+import { memo, useMemo, useState } from "react"
 import { type IssuePickerKind, usePageCommandContext } from "@/commands"
 import { useFileTransfer } from "@/lib/uploads"
 import { EpicLink } from "./EpicLink"
 import { EpicPicker } from "./EpicPicker"
 import type { EpicData } from "./epics-data"
+import { IssueCriteriaConnected } from "./IssueCriteriaConnected"
 import { IssuePropertyPickers } from "./IssuePropertyPickers"
 import { issueCommandContext } from "./issue-command-context"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
@@ -65,8 +66,16 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     onDelete,
 }: IssuePeekBodyProps) {
     const { open, setOpen, openChange } = useIssueProperties()
+    const [isAddingCriterion, setAddingCriterion] = useState(false)
     usePageCommandContext({
-        issue: issueCommandContext({ issue, key: issueKey, pickers: PEEK_PICKERS, openPicker: setOpen, onDelete }),
+        issue: issueCommandContext({
+            issue,
+            key: issueKey,
+            pickers: PEEK_PICKERS,
+            openPicker: setOpen,
+            addCriterion: () => setAddingCriterion(true),
+            onDelete,
+        }),
     })
     const { resolveFile } = useFileTransfer(workspace)
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
@@ -182,6 +191,15 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                         onOpenChange={openChange("labels")}
                     />
                 </div>
+                {!issue.deleted_at && (
+                    <IssueCriteriaConnected
+                        workspace={workspace}
+                        project_id={issue.project_id}
+                        issue_id={issue.issue_id}
+                        isAdding={isAddingCriterion}
+                        onAddingChange={setAddingCriterion}
+                    />
+                )}
             </div>
         </>
     )

@@ -17,6 +17,7 @@ import { MANAGER_ROLES } from "@/lib/roles"
 import { useFileTransfer } from "@/lib/uploads"
 import { useProjectEpics } from "./epics-data"
 import { IssueActivity, type IssueActivityProps } from "./IssueActivity"
+import { IssueCriteriaConnected } from "./IssueCriteriaConnected"
 import { IssueHeader } from "./IssueHeader"
 import { IssueMain } from "./IssueMain"
 import { IssueProperties, type IssuePropertiesProps } from "./IssueProperties"
@@ -121,6 +122,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const [pickers] = useState(createPickerStore)
     const [loadError, setLoadError] = useState<unknown>()
     const [error, setError] = useState<string>()
+    const [isAddingCriterion, setAddingCriterion] = useState(false)
 
     useEffect(() => {
         if (isLoading || issue) return
@@ -244,6 +246,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             openOverlay("createIssue", {
                 parent: { issue_id: issue.issue_id, key, project_id: project.project_id },
             }),
+        addCriterion: () => setAddingCriterion(true),
         openPicker: pickers.setOpen,
     }
     issueCommandsRef.current = issueCommands
@@ -318,6 +321,13 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                             statuses={statuses}
                         />
                         {subIssuesSection}
+                        <IssueCriteriaConnected
+                            workspace={workspace}
+                            project_id={project.project_id}
+                            issue_id={issue.issue_id}
+                            isAdding={isAddingCriterion}
+                            onAddingChange={setAddingCriterion}
+                        />
                         <IssueReferences
                             items={attachments.items}
                             onPick={openPicker}

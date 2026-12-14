@@ -40,6 +40,14 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
             return `added a ${relationName} link`
         case "relation.removed":
             return `removed a ${relationName} link`
+        case "criterion.added":
+            return `added the criterion “${String(data.text)}”`
+        case "criterion.edited":
+            return `edited the criterion “${String(data.to)}”`
+        case "criterion.marked":
+            return `marked “${String(data.text)}” ${String(data.to)}`
+        case "criterion.removed":
+            return `removed the criterion “${String(data.text)}”`
         case "issue.changed": {
             const field = String(data.field)
             if (field === "status_id")

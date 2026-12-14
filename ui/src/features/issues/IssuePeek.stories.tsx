@@ -5,6 +5,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test"
 import type { ProjectData } from "@/features/projects"
 import { KeyboardHost } from "@/test/keyboard-host"
 import {
+    sampleCriteria,
     sampleEpics,
     sampleIssue,
     sampleIssues,
@@ -235,4 +236,42 @@ export const EpicChipDark = meta.story({
         )
     },
     globals: { theme: "dark" },
+})
+
+const onCriterionPatch = fn()
+
+// GIVEN the peek of an issue with criteria
+// WHEN "Mark criterion failed" is chosen in a row menu and a glyph is clicked
+// THEN the PATCH bodies are {"status": "failed"} and {"status": "passed"}
+export const PeekShowsCriteria = meta.story({
+    args: { workspace: "peek-criteria" },
+    beforeEach({ msw }) {
+        onCriterionPatch.mockClear()
+        msw.use(
+            http.get("/api/workspaces/peek-criteria/projects/:projectId/issues/:issueId/criteria", ({ params }) =>
+                HttpResponse.json({ issue_id: params.issueId, criteria: sampleCriteria }),
+            ),
+            http.patch(
+                "/api/workspaces/peek-criteria/projects/:projectId/issues/:issueId/criteria/:criterionId",
+                async ({ params, request }) => {
+                    onCriterionPatch(await request.json())
+                    return HttpResponse.json({ issue_id: params.issueId, criteria: sampleCriteria })
+                },
+            ),
+        )
+    },
+    play: async ({ userEvent }) => {
+        const dialog = await screen.findByRole("dialog")
+        const list = await within(dialog).findByRole("group", { name: "Acceptance criteria" })
+        const [first, , , last] = sampleCriteria
+        const row = (criterion_id: string | undefined) =>
+            list.querySelector<HTMLElement>(`[data-criterion-id="${criterion_id}"]`) as HTMLElement
+
+        await userEvent.click(within(row(first?.criterion_id)).getByRole("button", { name: "Criterion actions" }))
+        await userEvent.click(await screen.findByRole("menuitem", { name: /^Mark criterion failed/ }))
+        await waitFor(() => expect(onCriterionPatch).toHaveBeenCalledWith({ status: "failed" }))
+
+        await userEvent.click(within(row(last?.criterion_id)).getByRole("button", { name: "Mark passed" }))
+        await waitFor(() => expect(onCriterionPatch).toHaveBeenCalledWith({ status: "passed" }))
+    },
 })

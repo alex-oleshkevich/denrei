@@ -26,4 +26,16 @@ describe("describeActivity", () => {
         expect(describeActivity(change("agent-1"), { ...lookups, people })).toBe("delegated to Builder")
         expect(describeActivity(change(null), { ...lookups, people })).toBe("removed the delegate")
     })
+
+    // GIVEN criterion activity
+    // WHEN it is described
+    // THEN each kind names the criterion text
+    it("describes criterion activity with the criterion text", () => {
+        const describe = (kind: string, data: Record<string, unknown>) => describeActivity({ kind, data }, lookups)
+
+        expect(describe("criterion.added", { text: "A" })).toBe("added the criterion “A”")
+        expect(describe("criterion.edited", { from: "A", to: "B" })).toBe("edited the criterion “B”")
+        expect(describe("criterion.marked", { text: "A", to: "passed" })).toBe("marked “A” passed")
+        expect(describe("criterion.removed", { text: "A" })).toBe("removed the criterion “A”")
+    })
 })

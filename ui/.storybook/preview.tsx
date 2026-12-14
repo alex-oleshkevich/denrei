@@ -59,6 +59,9 @@ export default definePreview({
             http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/relations", ({ params }) =>
                 HttpResponse.json({ issue_id: params.issueId, relations: [] }),
             ),
+            http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/criteria", ({ params }) =>
+                HttpResponse.json({ issue_id: params.issueId, criteria: [] }),
+            ),
             http.get("/api/workspaces/:slug/projects/:projectId/issues/:issueId/mentioned-in", () =>
                 HttpResponse.json({ pages: [], issues: [], epics: [] }),
             ),

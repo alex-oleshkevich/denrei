@@ -15,6 +15,7 @@ import {
 
 const SCOPE_RANK: Record<CommandScope, number> = {
     issue: 0,
+    criterion: 0,
     page: 0,
     session: 0,
     sessionOptions: 0,

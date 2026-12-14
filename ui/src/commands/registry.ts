@@ -4,13 +4,14 @@ import type { UseNavigateResult } from "@tanstack/react-router"
 import { navigationCommands } from "./navigation"
 import { openOverlay, toggleOverlay } from "./overlay-store"
 
-export type CommandSection = "Navigation" | "General" | "Members" | "Issue" | "List" | "Session"
+export type CommandSection = "Navigation" | "General" | "Members" | "Issue" | "Criterion" | "List" | "Session"
 export type CommandScope =
     | "global"
     | "members"
     | "projects"
     | "issues"
     | "issue"
+    | "criterion"
     | "issueList"
     | "pages"
     | "page"
@@ -35,6 +36,8 @@ export type IssuePickerKind =
     | "related"
     | "duplicate_of"
 
+export type CriterionStatus = "open" | "passed" | "failed"
+
 export type PaletteProject = { key: string; name: string }
 
 export type CommandContext = {
@@ -53,8 +56,18 @@ export type CommandContext = {
         remove(): void
         restore(): void
         addSubIssue(): void
+        addCriterion?(): void
         openPicker(kind: IssuePickerKind): void
         pickers?: readonly IssuePickerKind[]
+    }
+    criterion?: {
+        status: CriterionStatus
+        isFirst: boolean
+        isLast: boolean
+        mark(status: CriterionStatus): void
+        edit(): void
+        move(offset: -1 | 1): void
+        remove(): void
     }
     pages?: { create(): void }
     page?: { rename(): void; copyLink(): void; newSubpage(): void; duplicate(): void; isTrashed: boolean }
@@ -86,6 +99,22 @@ export type Command = {
 }
 
 const isLiveIssue = ({ issue }: CommandRunContext) => issue?.isDeleted === false
+
+const criterionMarkRows: readonly (readonly [id: string, status: CriterionStatus, hotkey: Hotkey])[] = [
+    ["criterion-mark-passed", "passed", "V"],
+    ["criterion-mark-failed", "failed", "X"],
+    ["criterion-mark-open", "open", "O"],
+]
+
+const criterionMarkCommands: readonly Command[] = criterionMarkRows.map(([id, status, hotkey]) => ({
+    id,
+    title: `Mark criterion ${status}`,
+    section: "Criterion",
+    hotkey,
+    scope: "criterion",
+    when: ({ criterion }) => criterion?.status !== status,
+    run: ({ criterion }) => criterion.mark(status),
+}))
 
 const goToIssue =
     (neighbor: "previousKey" | "nextKey") =>
@@ -273,6 +302,52 @@ export const commands: readonly Command[] = [
         scope: "issue",
         when: isLiveIssue,
         run: ({ issue }) => issue.addSubIssue(),
+    },
+    {
+        id: "issue-add-criterion",
+        title: "Add criterion",
+        section: "Issue",
+        keywords: ["acceptance", "criteria"],
+        scope: "issue",
+        when: (ctx) => isLiveIssue(ctx) && ctx.issue?.addCriterion !== undefined,
+        run: ({ issue }) => issue.addCriterion?.(),
+    },
+    ...criterionMarkCommands,
+    {
+        id: "criterion-edit",
+        title: "Edit criterion",
+        section: "Criterion",
+        hotkey: "Enter",
+        scope: "criterion",
+        run: ({ criterion }) => criterion.edit(),
+    },
+    {
+        id: "criterion-move-up",
+        title: "Move criterion up",
+        section: "Criterion",
+        hotkey: "Alt+ArrowUp",
+        scope: "criterion",
+        when: ({ criterion }) => criterion?.isFirst === false,
+        run: ({ criterion }) => criterion.move(-1),
+    },
+    {
+        id: "criterion-move-down",
+        title: "Move criterion down",
+        section: "Criterion",
+        hotkey: "Alt+ArrowDown",
+        scope: "criterion",
+        when: ({ criterion }) => criterion?.isLast === false,
+        run: ({ criterion }) => criterion.move(1),
+    },
+    {
+        id: "criterion-delete",
+        title: "Delete criterion",
+        section: "Criterion",
+        hotkey: "Mod+Backspace",
+        destructive: true,
+        scope: "criterion",
+        startsGroup: true,
+        run: ({ criterion }) => criterion.remove(),
     },
     {
         id: "issue-previous",
