@@ -1,7 +1,9 @@
+import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
 import { expect, screen, waitFor, within } from "storybook/test"
 import { closeOverlay } from "@/commands"
 import { Route as HomeRoute } from "@/routes/$workspace/index"
+import { Route as ProjectSectionRoute } from "@/routes/$workspace/projects.$key.$section"
 import { Route as SessionsRoute } from "@/routes/$workspace/sessions.index"
 import { Route as MembersRoute } from "@/routes/$workspace/settings/members"
 import { Route as ProfileRoute } from "@/routes/$workspace/settings/profile"
@@ -11,12 +13,34 @@ import { mockAgentChoices, mockSessions } from "@/test/session-handlers"
 import { sampleSessionSummaries } from "@/test/session-samples"
 import preview from "../../.storybook/preview"
 import { OverlayHost } from "./OverlayHost"
+import type { SearchResults } from "./palette-items"
+
+const searches: URL[] = []
+
+const found: SearchResults = {
+    issues: [{ issue_id: "01900000-0000-7000-8000-0000000000c1", key: "PAY-1", title: "Refund flow" }],
+    epics: [{ epic_id: "01900000-0000-7000-8000-0000000000c2", title: "Refund epic", home: "PAY" }],
+    pages: [{ page_id: "01900000-0000-7000-8000-000000000001", title: "Release checklist", home: "wiki" }],
+    sessions: [{ session_id: "01900000-0000-7000-8000-0000000000c3", title: "Refund chat", project_key: null }],
+}
+
+const searchWith = (answer: () => Response | Promise<Response>) =>
+    http.get("/api/workspaces/acme/search", ({ request }) => {
+        searches.push(new URL(request.url))
+        return answer()
+    })
+
+const searchFinds = () => searchWith(() => HttpResponse.json(found))
+
+const RESOURCE_HEADINGS = ["Issues", "Epics", "Pages", "Projects", "Sessions", "Settings"]
+const DEBOUNCE_WAIT_MS = 300
 
 const meta = preview.meta({
     component: OverlayHost,
     title: "Blocks/Shell/OverlayHost",
     parameters: screenParameters,
     beforeEach({ msw }) {
+        searches.length = 0
         msw.use(http.get("/api/workspaces/acme/members", () => HttpResponse.json({ members: [], invitations: [] })))
         return closeOverlay
     },
@@ -34,7 +58,17 @@ const pages = [
 ]
 
 const MembersPage = () => <AppAt to={MembersRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
-const HomePage = () => <AppAt to={HomeRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
+const historyRef: { current?: RouterHistory } = {}
+const HomePage = () => (
+    <AppAt to={HomeRoute.to} params={{ workspace: "acme" }} user={sampleUser} historyRef={historyRef} />
+)
+const ProjectIssuesPage = () => (
+    <AppAt
+        to={ProjectSectionRoute.to}
+        params={{ workspace: "acme", key: "PAY", section: "issues" }}
+        user={sampleUser}
+    />
+)
 const SessionsListPage = () => <AppAt to={SessionsRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
 const ProfilePage = () => <AppAt to={ProfileRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
 
@@ -44,10 +78,10 @@ export const CommandMenuFlow = meta.story({
         await settled(context)
         await context.userEvent.keyboard("{Control>}k{/Control}")
         const input = await screen.findByRole("combobox")
-        await context.userEvent.type(input, "go to settings")
+        await context.userEvent.type(input, "go to workspace settings")
         await context.userEvent.keyboard("{Enter}")
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-        await expect(await context.canvas.findByRole("heading", { name: "Profile" })).toBeVisible()
+        await expect(await context.canvas.findByRole("heading", { name: "Workspace" })).toBeVisible()
     },
 })
 
@@ -235,5 +269,215 @@ export const ShortcutSheetOnTheSessionsPage = meta.story({
         await waitFor(() => expect(within(sheet).getAllByText("New session")).toHaveLength(1))
         await expect(within(sheet).queryByText("New issue")).toBeNull()
         await expect(within(sheet).getAllByText("C")).toHaveLength(1)
+    },
+})
+
+const openPalette = (context: { userEvent: { keyboard: (keys: string) => Promise<void> } }) =>
+    context.userEvent.keyboard("{Control>}k{/Control}")
+
+const resourceHeadings = () =>
+    [...document.querySelectorAll("[cmdk-group-heading]")]
+        .map((heading) => heading.textContent ?? "")
+        .filter((heading) => RESOURCE_HEADINGS.includes(heading))
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// GIVEN the home page WHEN the palette opens and one character is typed THEN no search request goes out
+export const NoRequestUnderTwoCharacters = meta.story({
+    render: HomePage,
+    beforeEach({ msw }) {
+        msw.use(searchFinds())
+    },
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        const input = await screen.findByRole("combobox")
+        await expect(searches).toHaveLength(0)
+        await expect(resourceHeadings()).toEqual([])
+        await context.userEvent.type(input, "r")
+        await pause(DEBOUNCE_WAIT_MS)
+        await expect(searches).toHaveLength(0)
+    },
+})
+
+// GIVEN the palette WHEN "refund" is typed without a pause THEN one request carries the whole text
+export const OneRequestPerPause = meta.story({
+    render: HomePage,
+    beforeEach({ msw }) {
+        msw.use(searchFinds())
+    },
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "refund")
+        await screen.findByRole("option", { name: /Refund flow/ })
+        await expect(searches).toHaveLength(1)
+        await expect(searches[0]?.searchParams.get("q")).toBe("refund")
+    },
+})
+
+// GIVEN a search that finds every kind WHEN "pay" is typed THEN each kind has its group and its detail
+export const SearchFindsEachKind = meta.story({
+    render: HomePage,
+    beforeEach({ msw }) {
+        msw.use(searchFinds())
+    },
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "pay")
+        await screen.findByRole("option", { name: /Refund flow/ })
+        await expect(resourceHeadings()).toEqual(["Issues", "Epics", "Pages", "Projects", "Sessions", "Settings"])
+        await expect(screen.getByRole("option", { name: /Refund flow\s*Issue · PAY-1/ })).toBeVisible()
+        await expect(screen.getByRole("option", { name: /Refund epic\s*Epic · PAY/ })).toBeVisible()
+        await expect(screen.getByRole("option", { name: /Release checklist\s*Page · Wiki/ })).toBeVisible()
+        await expect(screen.getByRole("option", { name: /Payments\s*Project · PAY/ })).toBeVisible()
+        await expect(screen.getByRole("option", { name: /Refund chat\s*Session$/ })).toBeVisible()
+    },
+})
+
+const ENTER_CASES: [query: string, option: RegExp, pathname: string][] = [
+    ["invite", /^Members\s*Settings$/, "/acme/settings/members"],
+    ["payments", /^Payments\s*Project · PAY$/, "/acme/projects/PAY/issues"],
+    ["refund", /Release checklist/, "/acme/pages/release-checklist-01900000-0000-7000-8000-000000000001"],
+    ["refund", /Refund epic/, "/acme/projects/PAY/epics/01900000-0000-7000-8000-0000000000c2"],
+    ["refund", /Refund chat/, "/acme/sessions/01900000-0000-7000-8000-0000000000c3"],
+    ["refund", /Refund flow/, "/acme/issue/PAY-1"],
+]
+
+// GIVEN a result of each kind WHEN it is chosen and Enter is pressed THEN its screen opens
+export const EnterOpensEachKind = meta.story({
+    render: HomePage,
+    beforeEach({ msw }) {
+        msw.use(searchFinds())
+    },
+    play: async (context) => {
+        await settled(context)
+        for (const [query, option, pathname] of ENTER_CASES) {
+            historyRef.current?.push("/acme")
+            await waitFor(() => expect(historyRef.current?.location.pathname).toBe("/acme"))
+            await openPalette(context)
+            await context.userEvent.type(await screen.findByRole("combobox"), query)
+            await context.userEvent.hover(await screen.findByRole("option", { name: option }))
+            await context.userEvent.keyboard("{Enter}")
+            await waitFor(() => expect(historyRef.current?.location.pathname).toBe(pathname))
+            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+        }
+    },
+})
+
+// GIVEN a search that never answers WHEN "zzqq" is typed THEN the palette says it is searching
+export const SearchPending = meta.story({
+    render: HomePage,
+    beforeEach({ msw }) {
+        msw.use(searchWith(() => delay("infinite").then(() => HttpResponse.json(found))))
+    },
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "zzqq")
+        await expect(await screen.findByText("Searching…")).toBeVisible()
+    },
+})
+
+// GIVEN a search that answers 500 WHEN "theme" is typed THEN commands stay and the failure shows without another dialog
+export const SearchFailed = meta.story({
+    render: HomePage,
+    beforeEach({ msw }) {
+        msw.use(searchWith(() => HttpResponse.json({ message: "boom" }, { status: 500 })))
+    },
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "theme")
+        await expect(await screen.findByText("Search failed")).toBeVisible()
+        await expect(screen.getByRole("option", { name: /Toggle theme/ })).toBeVisible()
+        await expect(screen.getAllByRole("dialog")).toHaveLength(1)
+    },
+})
+
+// GIVEN a search with no matches WHEN "zzqq" is typed THEN the palette says no results
+export const NoResultsAfterSearch = meta.story({
+    render: HomePage,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "zzqq")
+        await waitFor(() => expect(searches).toHaveLength(1))
+        await expect(await screen.findByText("No results")).toBeVisible()
+    },
+    beforeEach({ msw }) {
+        msw.use(searchWith(() => HttpResponse.json({ issues: [], epics: [], pages: [], sessions: [] })))
+    },
+})
+
+// GIVEN a project page WHEN "12" is typed THEN the request names the current project
+export const BareNumberUsesCurrentProject = meta.story({
+    render: ProjectIssuesPage,
+    beforeEach({ msw }) {
+        msw.use(searchFinds())
+    },
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "12")
+        await waitFor(() => expect(searches).toHaveLength(1))
+        await expect(searches[0]?.searchParams.get("q")).toBe("12")
+        await expect(searches[0]?.searchParams.get("project_key")).toBe("PAY")
+    },
+})
+
+// GIVEN results on screen WHEN the palette is closed and opened again THEN it is empty and sends nothing
+export const ReopenStartsEmpty = meta.story({
+    render: HomePage,
+    beforeEach({ msw }) {
+        msw.use(searchFinds())
+    },
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "refund")
+        await screen.findByRole("option", { name: /Refund flow/ })
+        await context.userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+        const sent = searches.length
+        await openPalette(context)
+        await expect(await screen.findByRole("combobox")).toHaveValue("")
+        await expect(resourceHeadings()).toEqual([])
+        await pause(DEBOUNCE_WAIT_MS)
+        await expect(searches).toHaveLength(sent)
+    },
+})
+
+// GIVEN sample project MOB WHEN "labels", "mob" and "mobile" are typed THEN settings sections and the project show
+export const SettingsSections = meta.story({
+    render: HomePage,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        const input = await screen.findByRole("combobox")
+        await context.userEvent.type(input, "labels")
+        await expect(await screen.findByRole("option", { name: /^Labels\s*Settings$/ })).toBeVisible()
+        await expect(screen.getByRole("option", { name: /^Labels\s*Settings · MOB$/ })).toBeVisible()
+        for (const query of ["mob", "mobile"]) {
+            await context.userEvent.clear(input)
+            await context.userEvent.type(input, query)
+            await expect(await screen.findByRole("option", { name: /^Mobile app\s*Project · MOB$/ })).toBeVisible()
+        }
+    },
+})
+
+// GIVEN the home page WHEN "theme" is typed THEN the Theme setting and the command both show, and Enter opens Profile
+export const ThemeFindsSettingAndCommand = meta.story({
+    render: HomePage,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context)
+        await context.userEvent.type(await screen.findByRole("combobox"), "theme")
+        await expect(await screen.findByRole("option", { name: /Toggle theme/ })).toBeVisible()
+        const row = await screen.findByRole("option", { name: /^Theme\s*Settings · Profile$/ })
+        await context.userEvent.hover(row)
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(historyRef.current?.location.pathname).toBe("/acme/settings/profile"))
     },
 })

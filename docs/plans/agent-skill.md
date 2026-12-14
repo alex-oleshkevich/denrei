@@ -306,26 +306,21 @@ Em dashes are limited, not banned: a ban makes models swap them for comma splice
 
 ## 6. Serving
 
-| Option | Facts | Reach | Cost |
-|---|---|---|---|
-| MCP `initialize` `instructions` | Optional string in the initialize result; the spec does not require clients to show it to the model. Claude Code puts server instructions into the system prompt (seen in this session's own prompt). Denrei sends none today (`src/http/mcp/mod.rs`, `get_info`). | Every session of every client that honors it, with no install | One string in `get_info` |
-| MCP prompts | User-controlled: listed as slash commands, run only when a person picks one | Only when a person asks | A prompts handler |
-| MCP resources | The client must read them; nothing loads them on its own | Weak | A resources handler |
-| HTTP skill folder or archive | Agent Skills is an open folder format (`SKILL.md` plus `references/`). Linear serves agent guides as `.md` URLs that open with a "For agents:" line. | Clients that load skills, after one install | Static routes in the binary |
-| Connect screen commands | The screen shows the MCP URL and one add command per client (`ConnectAgent.tsx`) | Every new user at setup | One more snippet per client |
+Decided 2026-12-14. Each instance serves the skill that matches its own tools, so a self-hosted server on an older version never teaches a tool it lacks. All three layers read one source, `resources/agent-skill/denrei/`, embedded in the binary with `include_str!`. The evidence is in `docs/research/agent-writing/skill-distribution.md`, sections 6 and 9.
 
-Recommendation: ship two layers from one source.
+1. **MCP `instructions`** (DEN-176). The opening of SKILL.md (its first paragraph and the six rules), then one line with the URL of the full guide. Claude Code cuts the field at 4,096 characters and Codex gives the first 512 the most weight, so the first paragraph of SKILL.md is a summary of at most 512 characters that works alone. rmcp 3.12.1 sends `get_info().instructions` in the `initialize` result (2025-11-25) and in the `server/discover` result (2026-07-28).
+2. **Skills over MCP** (DEN-176). The extension `io.modelcontextprotocol/skills` (SEP-2640): the `resources` capability and the extension, `skills/list`, `skills/get`, and `resources/read` for `skill://denrei/SKILL.md` and `skill://denrei/references/<name>.md`, each file listed with its SHA-256 digest and size. rmcp 3.12.1 has the types and the dispatch, so it needs no fork and no upgrade. Claude Code loads it as a beta from v2.1.331. Support in Codex is not verified.
+3. **Well-known index** (DEN-177). `GET /.well-known/agent-skills/index.json` in the v0.2.0 discovery format, with one `archive` entry and its `sha256:` digest, so `npx skills add https://<app>` installs the skill into Codex, Cursor, Claude Code and the other agents of the `skills` CLI. The server builds the archive once, in memory. `GET /.well-known/agent-skills/denrei/SKILL.md` is the page a person reads.
 
-1. A 15-line `instructions` string: the five core rules of 3.1, the claim step, and the URL of the full skill. It reaches every session without an install.
-2. The skill folder served by the same binary at a stable path, such as `<app>/agent/skill/SKILL.md`, with an archive at `<app>/agent/skill.tar.gz`. The Connect screen adds one install snippet per client, for example `mkdir -p ~/.claude/skills/denrei && curl -fsSL <app>/agent/skill.tar.gz | tar -xz -C ~/.claude/skills/denrei`. Each instance serves the skill that matches its own tools, so a self-hosted server on an older version never teaches a tool it lacks.
+The Connect an agent page (DEN-178) shows four steps for each client: add Denrei, sign in, install the guide, try it.
 
-Skip prompts and resources for now: no client loads them without a person.
+The archive is a gzip tar, `denrei.tar.gz`. The well-known reader of the `skills` CLI accepts only a zip or a gzip tar (`src/sources/wellknown.ts`, `extractArchive`, vercel-labs/skills at commit 5a66678). It rejects a plain `.tar` with `SKILLS_ARCHIVE_UNSUPPORTED_FORMAT`.
 
-Server changes, each a separate future issue, not part of the skill:
+Not chosen:
 
-- Set `instructions` in `get_info`, built from the same text as the skill's opening, with a test that the two match.
-- Embed the skill files in the binary and serve them, plus the archive, at a stable public path.
-- Add the install snippets to the Connect screen, one per client, and check each client's skill folder path on the day it ships.
+- A `curl ... | tar` snippet: it gives no updates, and each client needs a different folder.
+- MCP prompts: a person must pick one before it runs.
+- A git plugin marketplace: Denrei has no public repository yet, and one repository cannot match the version of every instance.
 
 ## 7. Gaps in Denrei that block good agent behavior
 

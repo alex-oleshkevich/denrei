@@ -1210,6 +1210,31 @@ async fn trashable_tables_have_an_indexed_deleted_at(_app: Application) {
     assert_eq!(indexes, ["comments", "epic_comments", "epics", "issues", "labels"]);
 }
 
+// Issue search by title uses a trigram index over live rows.
+// GIVEN a fresh database after all migrations
+// WHEN the extensions and the issue indexes are read
+// THEN pg_trgm is installed
+// AND issues_title_trgm_index is a GIN index on the title that covers only rows without deleted_at
+#[laravel::test]
+async fn issue_titles_have_a_trigram_index_for_live_rows(_app: Application) {
+    let extensions = db::query!("SELECT extname FROM pg_extension WHERE extname = 'pg_trgm'")
+        .select_as::<String>()
+        .await
+        .expect("extensions");
+    let definitions = db::query!("SELECT indexdef FROM pg_indexes WHERE indexname = 'issues_title_trgm_index'")
+        .select_as::<String>()
+        .await
+        .expect("indexes");
+
+    assert_eq!(extensions, ["pg_trgm"]);
+    assert_eq!(definitions.len(), 1);
+    assert!(
+        definitions[0].ends_with("USING gin (title gin_trgm_ops) WHERE (deleted_at IS NULL)"),
+        "{}",
+        definitions[0]
+    );
+}
+
 // An agent has one runner per workspace.
 // GIVEN an agent member with a runner named laptop
 // WHEN a second runner is created for the same agent, with another name

@@ -1,0 +1,140 @@
+import { openOverlay } from "./overlay-store"
+import type { Command, CommandRun, CommandRunContext } from "./registry"
+
+type WorkspaceRoute =
+    | "/$workspace"
+    | "/$workspace/inbox"
+    | "/$workspace/sessions"
+    | "/$workspace/wiki"
+    | "/$workspace/connect"
+    | "/$workspace/settings/workspace"
+    | "/$workspace/settings/members"
+
+type ProjectSection = "issues" | "epics" | "pages" | "sessions"
+
+const hasWorkspace = (ctx: CommandRunContext) => ctx.workspace !== undefined
+const hasProject = (ctx: CommandRunContext) => ctx.projectKey !== undefined
+
+const goTo =
+    (to: WorkspaceRoute) =>
+    ({ navigate, workspace }: CommandRun) =>
+        navigate({ to, params: { workspace } })
+
+const goToProject =
+    (section: ProjectSection) =>
+    ({ navigate, workspace, projectKey }: CommandRun) =>
+        navigate({ to: "/$workspace/projects/$key/$section", params: { workspace, key: projectKey, section } })
+
+export const navigationCommands: readonly Command[] = [
+    {
+        id: "go-home",
+        title: "Go to home",
+        section: "Navigation",
+        keywords: ["dashboard"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace"),
+    },
+    {
+        id: "go-inbox",
+        title: "Go to inbox",
+        section: "Navigation",
+        keywords: ["notifications"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/inbox"),
+    },
+    {
+        id: "go-sessions",
+        title: "Go to Sessions",
+        section: "Navigation",
+        hotkey: ["G", "E"],
+        keywords: ["agents", "chats"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/sessions"),
+    },
+    {
+        id: "go-wiki",
+        title: "Go to wiki",
+        section: "Navigation",
+        keywords: ["docs"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/wiki"),
+    },
+    {
+        id: "go-connect",
+        title: "Go to Connect an agent",
+        section: "Navigation",
+        keywords: ["mcp", "setup", "agent"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/connect"),
+    },
+    {
+        id: "go-project-issues",
+        title: "Go to issues",
+        section: "Navigation",
+        keywords: ["project"],
+        scope: "global",
+        when: hasProject,
+        run: goToProject("issues"),
+    },
+    {
+        id: "go-project-epics",
+        title: "Go to epics",
+        section: "Navigation",
+        keywords: ["project"],
+        scope: "global",
+        when: hasProject,
+        run: goToProject("epics"),
+    },
+    {
+        id: "go-project-pages",
+        title: "Go to pages",
+        section: "Navigation",
+        keywords: ["project", "docs"],
+        scope: "global",
+        when: hasProject,
+        run: goToProject("pages"),
+    },
+    {
+        id: "go-project-sessions",
+        title: "Go to project sessions",
+        section: "Navigation",
+        keywords: ["agents", "chats"],
+        scope: "global",
+        when: hasProject,
+        run: goToProject("sessions"),
+    },
+    {
+        id: "go-settings",
+        title: "Go to workspace settings",
+        section: "Navigation",
+        hotkey: ["G", "S"],
+        keywords: ["preferences"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/settings/workspace"),
+    },
+    {
+        id: "go-members",
+        title: "Go to members",
+        section: "Navigation",
+        hotkey: ["G", "M"],
+        keywords: ["people", "team", "invite"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/settings/members"),
+    },
+    {
+        id: "go-page",
+        title: "Go to page…",
+        section: "Navigation",
+        keywords: ["find", "search"],
+        scope: "global",
+        when: hasWorkspace,
+        run: () => openOverlay("goToPage"),
+    },
+]

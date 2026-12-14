@@ -1,25 +1,11 @@
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { Bot, Building2, ChevronLeft, Code, Server, Tag, UserRound, Users } from "lucide-react"
+import { ChevronLeft } from "lucide-react"
 import { memo, type ReactNode, useDeferredValue, useState } from "react"
 import { appReturnHref } from "./app-return"
+import { settingsGroups } from "./settings-sections"
 import { navItemClass } from "./sidebar-nav"
-
-const settingsGroups = [
-    { label: "Personal", items: [{ to: "/$workspace/settings/profile", label: "Profile", icon: UserRound }] },
-    { label: "Issues", items: [{ to: "/$workspace/settings/labels", label: "Labels", icon: Tag }] },
-    {
-        label: "Administration",
-        items: [
-            { to: "/$workspace/settings/workspace", label: "Workspace", icon: Building2 },
-            { to: "/$workspace/settings/members", label: "Members", icon: Users },
-            { to: "/$workspace/settings/agents", label: "Agents", icon: Bot },
-            { to: "/$workspace/settings/runners", label: "Runners", icon: Server },
-            { to: "/$workspace/settings/api-keys", label: "API keys", icon: Code },
-        ],
-    },
-] as const
 
 type ProjectLinks = (query: string) => ReactNode[]
 

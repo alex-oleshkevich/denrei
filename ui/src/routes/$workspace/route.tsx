@@ -43,7 +43,7 @@ function WorkspaceShell() {
         projectMatch?.params.key ??
         issueMatch?.params.key.slice(0, issueMatch.params.key.lastIndexOf("-")).toUpperCase()
     usePageCommandContext({
-        projects: { create: () => setIsCreatingProject(true) },
+        projects: { create: () => setIsCreatingProject(true), list: projects },
         issues: { create: () => openOverlay("createIssue") },
     })
 

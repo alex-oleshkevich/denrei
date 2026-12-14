@@ -1,2 +1,5 @@
 [features]
 hooks = true
+
+[mcp_servers.denrei]
+url = "https://denrei.dev/mcp"

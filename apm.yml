@@ -1,9 +1,17 @@
 name: denrei
 version: 0.1.0
+targets:
+  - claude
+  - agent-skills
+  - antigravity
+  - codex
 # Agent skills. `just install-skills` installs them into .claude/skills and .agents/skills
 # at the commits pinned in apm.lock.yaml. Denrei's own skills live in .apm/skills/.
 dependencies:
   apm:
+    # Denrei: the agent skill this repo ships
+    - ./resources/agent-skill/denrei
+
     # Workflow
     - microsoft/apm/packages/apm-guide/.apm/skills/apm-usage
     - gastownhall/beads/internal/templates/skills/beads
@@ -17,7 +25,8 @@ dependencies:
     - alex-oleshkevich/skills/rest-api
 
     # Writing
-    - blader/humanizer
+    - git: blader/humanizer
+      skills: ["*"]
     - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
 
     # Laravel Rust: the framework's own skills, from its application skeleton
@@ -67,3 +76,9 @@ dependencies:
     # Auth (SaaS mode)
     - clerk/skills/skills/clerk-react-patterns
     - clerk/skills/skills/clerk-webhooks
+
+  mcp:
+    - name: denrei
+      registry: false
+      transport: http
+      url: https://denrei.dev/mcp

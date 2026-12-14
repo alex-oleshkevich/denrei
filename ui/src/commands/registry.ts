@@ -1,6 +1,7 @@
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
+import { navigationCommands } from "./navigation"
 import { openOverlay, toggleOverlay } from "./overlay-store"
 
 export type CommandSection = "Navigation" | "General" | "Members" | "Issue" | "List" | "Session"
@@ -34,9 +35,11 @@ export type IssuePickerKind =
     | "related"
     | "duplicate_of"
 
+export type PaletteProject = { key: string; name: string }
+
 export type CommandContext = {
     members?: { invite(): void }
-    projects?: { create(): void }
+    projects?: { create(): void; list: readonly PaletteProject[] }
     issues?: { create(): void }
     sessions?: { create(): void }
     session?: { canStop: boolean; stop(): void }
@@ -60,18 +63,20 @@ export type CommandContext = {
 export type CommandEnv = {
     navigate: UseNavigateResult<string>
     workspace?: string
+    projectKey?: string
     toggleTheme(): void
     signOut?(): void
 }
 
 export type CommandRunContext = CommandEnv & CommandContext
-type CommandRun = Required<CommandRunContext>
+export type CommandRun = Required<CommandRunContext>
 
 export type Command = {
     id: string
     title: string
     section: CommandSection
     hotkey?: Hotkey
+    keywords?: readonly string[]
     scope: CommandScope
     inOverlay?: true
     destructive?: true
@@ -80,13 +85,6 @@ export type Command = {
     run(ctx: CommandRun): void
 }
 
-const hasWorkspace = (ctx: CommandRunContext) => ctx.workspace !== undefined
-
-const goTo =
-    (to: "/$workspace/settings" | "/$workspace/settings/members" | "/$workspace/sessions") =>
-    ({ navigate, workspace }: CommandRun) =>
-        navigate({ to, params: { workspace } })
-
 const isLiveIssue = ({ issue }: CommandRunContext) => issue?.isDeleted === false
 
 const goToIssue =
@@ -94,69 +92,42 @@ const goToIssue =
     ({ navigate, workspace, issue }: CommandRun) =>
         navigate({ to: "/$workspace/issue/$key", params: { workspace, key: issue[neighbor] as string } })
 
-const issuePickerRows: readonly (readonly [id: string, title: string, kind: IssuePickerKind, hotkey?: Hotkey])[] = [
-    ["issue-status", "Change status…", "status", "S"],
+const issuePickerRows: readonly (readonly [
+    id: string,
+    title: string,
+    kind: IssuePickerKind,
+    hotkey?: Hotkey,
+    keywords?: readonly string[],
+])[] = [
+    ["issue-status", "Change status…", "status", "S", ["state"]],
     ["issue-priority", "Change priority…", "priority", "P"],
     ["issue-type", "Change type…", "type", "T"],
-    ["issue-assignee", "Change assignee…", "assignee", "A"],
+    ["issue-assignee", "Change assignee…", "assignee", "A", ["assign", "owner"]],
     ["issue-delegate", "Change delegate…", "delegate", "D"],
     ["issue-reporter", "Change reporter…", "reporter", "R"],
-    ["issue-labels", "Change labels…", "labels", "L"],
+    ["issue-labels", "Change labels…", "labels", "L", ["tags"]],
     ["issue-parent", "Set parent…", "parent"],
     ["issue-epic", "Set epic…", "epic"],
-    ["issue-blocked-by", "Add blocker…", "blocked_by"],
+    ["issue-blocked-by", "Add blocker…", "blocked_by", undefined, ["depends", "dependency"]],
     ["issue-blocks", "Add blocked issue…", "blocks"],
     ["issue-related", "Add related issue…", "related"],
     ["issue-duplicate-of", "Mark as duplicate…", "duplicate_of"],
 ]
 
-const issuePickerCommands: readonly Command[] = issuePickerRows.map(([id, title, kind, hotkey]) => ({
+const issuePickerCommands: readonly Command[] = issuePickerRows.map(([id, title, kind, hotkey, keywords]) => ({
     id,
     startsGroup: id === "issue-blocked-by" ? true : undefined,
     title,
     section: "Issue",
     hotkey,
+    keywords,
     scope: "issue",
     when: (ctx) => isLiveIssue(ctx) && (ctx.issue?.pickers?.includes(kind) ?? true),
     run: ({ issue }) => issue.openPicker(kind),
 }))
 
 export const commands: readonly Command[] = [
-    {
-        id: "go-settings",
-        title: "Go to settings",
-        section: "Navigation",
-        hotkey: ["G", "S"],
-        scope: "global",
-        when: hasWorkspace,
-        run: goTo("/$workspace/settings"),
-    },
-    {
-        id: "go-members",
-        title: "Go to members",
-        section: "Navigation",
-        hotkey: ["G", "M"],
-        scope: "global",
-        when: hasWorkspace,
-        run: goTo("/$workspace/settings/members"),
-    },
-    {
-        id: "go-sessions",
-        title: "Go to Sessions",
-        section: "Navigation",
-        hotkey: ["G", "E"],
-        scope: "global",
-        when: hasWorkspace,
-        run: goTo("/$workspace/sessions"),
-    },
-    {
-        id: "go-page",
-        title: "Go to page…",
-        section: "Navigation",
-        scope: "global",
-        when: hasWorkspace,
-        run: () => openOverlay("goToPage"),
-    },
+    ...navigationCommands,
     {
         id: "open-command-menu",
         title: "Open command menu",
@@ -170,6 +141,7 @@ export const commands: readonly Command[] = [
         id: "toggle-theme",
         title: "Toggle theme",
         section: "General",
+        keywords: ["dark", "light", "mode", "appearance", "theme"],
         hotkey: "Mod+Shift+L",
         scope: "global",
         run: ({ toggleTheme }) => toggleTheme(),
@@ -178,6 +150,7 @@ export const commands: readonly Command[] = [
         id: "show-shortcuts",
         title: "Show keyboard shortcuts",
         section: "General",
+        keywords: ["help", "keys", "hotkeys", "keyboard"],
         hotkey: "?",
         scope: "global",
         run: () => openOverlay("shortcuts"),
@@ -186,6 +159,7 @@ export const commands: readonly Command[] = [
         id: "sign-out",
         title: "Sign out",
         section: "General",
+        keywords: ["logout", "log out"],
         scope: "global",
         when: ({ signOut }) => signOut !== undefined,
         run: ({ signOut }) => signOut(),
@@ -194,6 +168,7 @@ export const commands: readonly Command[] = [
         id: "invite-members",
         title: "Invite members",
         section: "Members",
+        keywords: ["add people"],
         hotkey: "I",
         scope: "members",
         run: ({ members }) => members.invite(),
@@ -202,6 +177,7 @@ export const commands: readonly Command[] = [
         id: "new-issue",
         title: "New issue",
         section: "General",
+        keywords: ["create", "task", "bug"],
         hotkey: "C",
         scope: "issues",
         run: ({ issues }) => issues.create(),
@@ -210,6 +186,7 @@ export const commands: readonly Command[] = [
         id: "new-session",
         title: "New session",
         section: "General",
+        keywords: ["create", "start", "agent"],
         hotkey: "C",
         scope: "sessions",
         run: ({ sessions }) => sessions.create(),
@@ -218,6 +195,7 @@ export const commands: readonly Command[] = [
         id: "session-stop",
         title: "Stop session",
         section: "Session",
+        keywords: ["cancel", "halt"],
         scope: "session",
         when: ({ session }) => session?.canStop === true,
         run: ({ session }) => session.stop(),
@@ -273,6 +251,7 @@ export const commands: readonly Command[] = [
         id: "issue-copy-id",
         title: "Copy ID",
         section: "Issue",
+        keywords: ["key"],
         scope: "issue",
         startsGroup: true,
         run: ({ issue }) => void copyToClipboard(issue.key, "issue ID"),
@@ -281,6 +260,7 @@ export const commands: readonly Command[] = [
         id: "issue-copy-link",
         title: "Copy link",
         section: "Issue",
+        keywords: ["url", "share"],
         scope: "issue",
         run: ({ issue, workspace }) =>
             void copyToClipboard(`${location.origin}/${workspace}/issue/${issue.key}`, "issue link"),
@@ -289,6 +269,7 @@ export const commands: readonly Command[] = [
         id: "issue-add-sub-issue",
         title: "Add sub-issue",
         section: "Issue",
+        keywords: ["child", "subtask"],
         scope: "issue",
         when: isLiveIssue,
         run: ({ issue }) => issue.addSubIssue(),
@@ -314,6 +295,7 @@ export const commands: readonly Command[] = [
         id: "issue-delete",
         title: "Delete",
         section: "Issue",
+        keywords: ["remove", "trash"],
         destructive: true,
         scope: "issue",
         startsGroup: true,
@@ -324,6 +306,7 @@ export const commands: readonly Command[] = [
         id: "issue-restore",
         title: "Restore",
         section: "Issue",
+        keywords: ["undelete", "untrash"],
         scope: "issue",
         startsGroup: true,
         when: ({ issue }) => issue?.isDeleted === true,
@@ -333,6 +316,7 @@ export const commands: readonly Command[] = [
         id: "new-page",
         title: "New page",
         section: "General",
+        keywords: ["create", "doc"],
         hotkey: "N",
         scope: "pages",
         run: ({ pages }) => pages.create(),
@@ -349,6 +333,7 @@ export const commands: readonly Command[] = [
         id: "new-subpage",
         title: "New subpage",
         section: "General",
+        keywords: ["child"],
         scope: "page",
         run: ({ page }) => page.newSubpage(),
     },
@@ -356,6 +341,7 @@ export const commands: readonly Command[] = [
         id: "duplicate-page",
         title: "Duplicate page",
         section: "General",
+        keywords: ["copy"],
         scope: "page",
         when: ({ page }) => page?.isTrashed === false,
         run: ({ page }) => page.duplicate(),
@@ -364,6 +350,7 @@ export const commands: readonly Command[] = [
         id: "copy-page-link",
         title: "Copy page link",
         section: "General",
+        keywords: ["url", "share"],
         scope: "page",
         run: ({ page }) => page.copyLink(),
     },
@@ -371,6 +358,7 @@ export const commands: readonly Command[] = [
         id: "new-project",
         title: "New project",
         section: "General",
+        keywords: ["create"],
         scope: "projects",
         run: ({ projects }) => projects.create(),
     },

@@ -1,0 +1,150 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { useAuthAdapter } from "@/auth/adapter"
+import type { CommandEnv, PaletteProject } from "@/commands"
+import { settingsGroups } from "@/layouts/settings-sections"
+import { api } from "@/lib/api"
+import { pageLink } from "@/lib/page-path"
+import type { CommandMenuItem, CommandMenuSearchStatus } from "./CommandMenu"
+
+export type SearchResults = {
+    issues: { issue_id: string; key: string; title: string }[]
+    epics: { epic_id: string; title: string; home: string }[]
+    pages: { page_id: string; title: string; home: string }[]
+    sessions: { session_id: string; title: string; project_key: string | null }[]
+}
+
+export type PaletteLink = CommandMenuItem & { open(): void }
+
+type Navigate = CommandEnv["navigate"]
+
+const WIKI_HOME = "wiki"
+const PROJECT_SETTINGS = [
+    { id: "general", title: "Settings", path: "", extra: ["project"] },
+    { id: "labels", title: "Labels", path: "/labels", extra: ["tags"] },
+    { id: "memories", title: "Agent memories", path: "/memories", extra: ["memories", "decisions"] },
+] as const
+
+export function useWorkspaceSearch(
+    workspace: string | undefined,
+    query: string,
+    projectKey: string | undefined,
+): { results: SearchResults | undefined; status: CommandMenuSearchStatus } {
+    const { getToken } = useAuthAdapter()
+    const enabled = workspace !== undefined && query !== ""
+    const { data, isError, isFetching } = useQuery({
+        queryKey: ["workspace-search", workspace, query, projectKey],
+        queryFn: () =>
+            api<SearchResults>(
+                "GET",
+                `/api/workspaces/${encodeURIComponent(workspace ?? "")}/search?q=${encodeURIComponent(query)}${
+                    projectKey ? `&project_key=${encodeURIComponent(projectKey)}` : ""
+                }`,
+                undefined,
+                getToken,
+            ),
+        enabled,
+        placeholderData: keepPreviousData,
+        retry: false,
+    })
+    if (!enabled) return { results: undefined, status: "idle" }
+    return { results: data, status: isError ? "failed" : isFetching ? "pending" : "idle" }
+}
+
+export function resourceItems(results: SearchResults, workspace: string, navigate: Navigate): PaletteLink[] {
+    return [
+        ...results.issues.map((issue) => ({
+            id: `issue:${issue.issue_id}`,
+            title: issue.title,
+            section: "Issues",
+            detail: `Issue · ${issue.key}`,
+            open: () => navigate({ to: "/$workspace/issue/$key", params: { workspace, key: issue.key } }),
+        })),
+        ...results.epics.map((epic) => ({
+            id: `epic:${epic.epic_id}`,
+            title: epic.title,
+            section: "Epics",
+            detail: `Epic · ${epic.home}`,
+            open: () =>
+                navigate({
+                    to: "/$workspace/projects/$key/epics/$epic_id",
+                    params: { workspace, key: epic.home, epic_id: epic.epic_id },
+                }),
+        })),
+        ...results.pages.map((page) => ({
+            id: `page:${page.page_id}`,
+            title: page.title,
+            section: "Pages",
+            detail: `Page · ${page.home === WIKI_HOME ? "Wiki" : page.home}`,
+            open: () => navigate(pageLink(workspace, page)),
+        })),
+        ...results.sessions.map((session) => ({
+            id: `session:${session.session_id}`,
+            title: session.title,
+            section: "Sessions",
+            detail: session.project_key ? `Session · ${session.project_key}` : "Session",
+            open: () =>
+                navigate({
+                    to: "/$workspace/sessions/$session_id",
+                    params: { workspace, session_id: session.session_id },
+                }),
+        })),
+    ]
+}
+
+export function placeItems(projects: readonly PaletteProject[], workspace: string, navigate: Navigate): PaletteLink[] {
+    const projectRows = projects.map((project) => ({
+        id: `project:${project.key}`,
+        title: project.name,
+        section: "Projects",
+        detail: `Project · ${project.key}`,
+        keywords: [project.key],
+        open: () =>
+            navigate({
+                to: "/$workspace/projects/$key/$section",
+                params: { workspace, key: project.key, section: "issues" },
+            }),
+    }))
+
+    const settingsRows = settingsGroups.flatMap((group) =>
+        group.items.flatMap((item) => {
+            const open = () => navigate({ to: item.to, params: { workspace } })
+            const sections: readonly { label: string; keywords: readonly string[] }[] =
+                "sections" in item ? item.sections : []
+            return [
+                {
+                    id: `settings:${item.to}`,
+                    title: item.label,
+                    section: "Settings",
+                    detail: "Settings",
+                    keywords: item.keywords,
+                    open,
+                },
+                ...sections.map((section) => ({
+                    id: `settings:${item.to}:${section.label}`,
+                    title: section.label,
+                    section: "Settings",
+                    detail: `Settings · ${item.label}`,
+                    keywords: section.keywords,
+                    open,
+                })),
+            ]
+        }),
+    )
+
+    const projectSettingsRows = projects.flatMap((project) =>
+        PROJECT_SETTINGS.map((row) => ({
+            id: `settings:${project.key}:${row.id}`,
+            title: row.title,
+            section: "Settings",
+            detail: `Settings · ${project.key}`,
+            keywords: [project.name, project.key, ...row.extra],
+            open: () =>
+                navigate({
+                    to: `/$workspace/settings/projects/$key${row.path}`,
+                    params: { workspace, key: project.key },
+                }),
+        })),
+    )
+
+    return [...projectRows, ...settingsRows, ...projectSettingsRows]
+}

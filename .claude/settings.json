@@ -67,5 +67,7 @@
       "Edit(/Cargo.toml)",
       "Edit(/ui/package.json)"
     ]
-  }
+  },
+  "extraKnownMarketplaces": {},
+  "enabledPlugins": {}
 }

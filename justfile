@@ -16,7 +16,7 @@ set positional-arguments
 [group("setup")]
 [doc("Install the agent skills in apm.yml and .apm/skills into .claude/skills and .agents/skills")]
 install-skills *args:
-    uvx --from apm-cli==0.35.1 apm install --target claude,codex {{args}}
+    uvx --from apm-cli==0.40.2 apm install {{args}}
 
 [group("setup")]
 [doc("Index a repository into the codebase-memory MCP graph; default this one, e.g. just index ../tasktracker")]

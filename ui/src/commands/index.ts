@@ -16,6 +16,7 @@ export {
     type CommandScope,
     commands,
     type IssuePickerKind,
+    type PaletteProject,
     type SessionPickerKind,
 } from "./registry"
 export {

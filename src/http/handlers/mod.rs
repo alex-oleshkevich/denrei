@@ -33,6 +33,7 @@ pub mod references;
 pub mod registrations;
 pub mod runner;
 pub mod runners;
+pub mod search;
 pub mod sessions;
 pub mod spa;
 pub mod uploads;

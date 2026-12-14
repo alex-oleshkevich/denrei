@@ -1,4 +1,10 @@
-import { closeWithEscape, DIALOG_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
+import {
+    closeWithEscape,
+    DIALOG_BUDGET_MS,
+    INTERACTION_BUDGET_MS,
+    p95ToFrameReady,
+    typeInto,
+} from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { commands as registry, usePageCommandContext } from "@/commands"
@@ -30,6 +36,10 @@ function ControlledMenu({ defaultOpen, items = commands }: { defaultOpen: boolea
                 open={open}
                 onOpenChange={setOpen}
                 commands={items}
+                places={[]}
+                resources={[]}
+                searchStatus="idle"
+                onQueryChange={() => {}}
                 onSelect={(command) => {
                     setOpen(false)
                     onSelect(command.id)
@@ -43,7 +53,16 @@ const meta = preview.meta({
     component: CommandMenu,
     title: "Blocks/Shell/CommandMenu",
     tags: ["autodocs"],
-    args: { open: true, onOpenChange: fn(), commands, onSelect },
+    args: {
+        open: true,
+        onOpenChange: fn(),
+        commands,
+        places: [],
+        resources: [],
+        searchStatus: "idle",
+        onQueryChange: fn(),
+        onSelect,
+    },
     render: () => <ControlledMenu defaultOpen />,
 })
 
@@ -160,12 +179,7 @@ export const PaletteStaysClosedOverAnotherDialog = meta.story({
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
     parameters: screenParameters,
-    render: () => (
-        <>
-            <PublishedIssue />
-            <AppAt to={HomeRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
-        </>
-    ),
+    render: IssuePage,
     play: async (context) => {
         await settled(context)
         await waitFor(() => expect(document.querySelector("[role=dialog][hidden]")).not.toBeNull())
@@ -176,5 +190,22 @@ export const PerfOpen = meta.story({
             run: () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })),
         })
         await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
+    },
+})
+
+export const PerfType = meta.story({
+    tags: ["perf", "!dev"],
+    parameters: screenParameters,
+    render: IssuePage,
+    play: async (context) => {
+        await settled(context)
+        await waitFor(() => expect(document.querySelector("[role=dialog][hidden]")).not.toBeNull())
+        await openPalette(context.userEvent)
+        const input = (await screen.findByRole("combobox")) as HTMLInputElement
+        const p95 = await p95ToFrameReady({
+            prepare: () => context.userEvent.clear(input),
+            run: () => typeInto(input, "a"),
+        })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
     },
 })

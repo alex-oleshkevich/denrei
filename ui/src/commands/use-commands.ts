@@ -64,22 +64,24 @@ export function usePageCommandContext(ctx: CommandContext) {
 export function useCommandEnv(): CommandEnv {
     const navigate = useNavigate()
     const router = useRouter()
-    const { workspace } = useParams({ strict: false })
+    const { workspace, key } = useParams({ strict: false })
     const { config } = useRouteContext({ from: "__root__" })
     const { resolvedTheme, setTheme } = useTheme()
     const { mutate: signOut } = useSignOut()
     const canSignOut = config.auth_mode !== "none"
+    const projectKey = key?.split("-")[0]?.toUpperCase()
 
     return useMemo(
         () => ({
             navigate,
             workspace,
+            projectKey,
             toggleTheme: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
             signOut: canSignOut
                 ? () => signOut(undefined, { onSuccess: () => router.navigate({ to: "/" }) })
                 : undefined,
         }),
-        [navigate, router, workspace, resolvedTheme, setTheme, canSignOut, signOut],
+        [navigate, router, workspace, projectKey, resolvedTheme, setTheme, canSignOut, signOut],
     )
 }
 

@@ -1,6 +1,7 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
     boundCommands,
+    type Command,
     type CommandScope,
     closeOverlay,
     commands,
@@ -15,10 +16,14 @@ import {
 } from "@/commands"
 import { GoToPageHost } from "@/features/pages"
 import { CommandMenu } from "./CommandMenu"
+import { type PaletteLink, placeItems, resourceItems, useWorkspaceSearch } from "./palette-items"
 import { ShortcutSheet } from "./ShortcutSheet"
 
 const PALETTE_MOUNT_DELAY_MS = 500
+const NO_ITEMS: PaletteLink[] = []
 const SUBJECT_SCOPES: readonly CommandScope[] = ["issue", "page", "session", "sessionOptions"]
+
+type PaletteItem = Command | PaletteLink
 
 const setOpen = (name: OverlayName) => (open: boolean) => (open ? openOverlay(name) : closeOverlay())
 const setCommandMenuOpen = setOpen("command")
@@ -56,10 +61,23 @@ export function OverlayHost() {
         () => bound.flatMap(({ id, title, section, hotkey }) => (hotkey ? [{ id, title, section, hotkey }] : [])),
         [bound],
     )
-    const selectCommand = useCallback(
-        (command: (typeof commands)[number]) => {
+    const [query, setQuery] = useState("")
+    if (active !== "command" && query !== "") setQuery("")
+    const { results, status } = useWorkspaceSearch(env.workspace, query, env.projectKey)
+    const projects = getCommandContext(env).projects?.list
+    const places = useMemo(
+        () => (env.workspace ? placeItems(projects ?? [], env.workspace, env.navigate) : NO_ITEMS),
+        [projects, env.workspace, env.navigate],
+    )
+    const resources = useMemo(
+        () => (results && env.workspace ? resourceItems(results, env.workspace, env.navigate) : NO_ITEMS),
+        [results, env.workspace, env.navigate],
+    )
+    const selectItem = useCallback(
+        (item: PaletteItem) => {
             closeOverlay()
-            runCommand(command, env)
+            if ("run" in item) runCommand(item, env)
+            else item.open()
         },
         [env],
     )
@@ -67,11 +85,15 @@ export function OverlayHost() {
     return (
         <>
             {(isPaletteMounted || active === "command") && (
-                <CommandMenu
+                <CommandMenu<PaletteItem>
                     open={active === "command"}
                     onOpenChange={setCommandMenuOpen}
                     commands={paletteCommands}
-                    onSelect={selectCommand}
+                    places={places}
+                    resources={resources}
+                    searchStatus={status}
+                    onQueryChange={setQuery}
+                    onSelect={selectItem}
                 />
             )}
             {env.workspace && <GoToPageHost workspace={env.workspace} />}

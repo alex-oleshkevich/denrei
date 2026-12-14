@@ -9,7 +9,7 @@ use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, invitations, issue_labels, issue_mentions, issue_relations,
     issue_restores, issues, label_merges, labels, link_targets, live, me, members, memories, oauth, pages,
-    password_resets, projects, references, registrations, runners, sessions, spa, uploads, workspaces,
+    password_resets, projects, references, registrations, runners, search, sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -254,6 +254,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);
                     content_routes(route);
                     route.get("/workspaces/{slug}/issues", issues::search);
+                    route.get("/workspaces/{slug}/search", search::index);
                     route.get("/workspaces/{slug}/issues/{key}", issues::show);
                     file_routes(route);
                     reference_routes(route);

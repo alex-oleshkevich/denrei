@@ -78,6 +78,8 @@
 
 - ✅ Sidebar with project tree
 - ✅ Command palette (Cmd+K) and hotkeys
+- ✅ ⌘K searches issues, epics, pages, projects, sessions and settings
+- ✅ Theme setting on Profile (light, dark or system)
 - 📋 Inbox page (placeholder) (dn-4fm)
 - 📋 My issues, Views, Profile pages (placeholders) (no bead)
 
