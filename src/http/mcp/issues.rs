@@ -22,7 +22,7 @@ use crate::actions::issues::{
 };
 use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::links::resolve_page_titles;
-use crate::actions::members::member_views;
+use crate::actions::members::{MemberView, member_views};
 use crate::actions::projects::{ProjectScope, ProjectView, list_projects};
 use crate::actions::relations::{contains_pattern, relations_view};
 use crate::models::{Issue, Label, Project, Status};
@@ -273,11 +273,15 @@ impl Denrei {
         let project = project_named(&caller, &params.project).await?;
         let statuses = project_statuses(project.id).await?;
         let labels = usable_labels(caller.workspace_id, project.id).await?;
+        let mut members = member_views(caller.workspace_id).await?;
+        if caller.projects != ProjectScope::All {
+            members = members.into_iter().map(MemberView::without_email).collect();
+        }
 
         reply(json!({
             "statuses": statuses.iter().map(|status| json!({ "name": status.name, "category": status.category })).collect::<Vec<_>>(),
             "labels": labels.iter().map(|label| &label.name).collect::<Vec<_>>(),
-            "members": member_views(caller.workspace_id).await?,
+            "members": members,
             "epics": project_epics(caller.workspace_id, project.id).await?,
         }))
     }

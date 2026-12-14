@@ -805,3 +805,22 @@ async fn a_scoped_key_sees_no_other_project_on_any_page(app: Application) {
     keys.sort();
     assert_eq!(keys, ["PAY-1", "PAY-2", "PAY-3"]);
 }
+
+// GIVEN a key limited to PAY and a key with no limit, in a workspace with an owner
+// WHEN each calls project_get on PAY
+// THEN the limited key sees the member without an email
+// AND the unlimited key sees the owner's email
+#[laravel::test]
+async fn project_get_hides_member_emails_from_a_limited_key(app: Application) {
+    let site = a_site(app).await;
+
+    let limited = site.limited_call("project_get", json!({ "project": "PAY" })).await;
+    let unlimited = site.call("project_get", json!({ "project": "PAY" })).await;
+
+    assert!(!structured(&limited).to_string().contains("owner@example.com"));
+    assert_eq!(
+        structured(&limited)["members"][0]["name"],
+        structured(&unlimited)["members"][0]["name"]
+    );
+    assert_eq!(structured(&unlimited)["members"][0]["email"], "owner@example.com");
+}

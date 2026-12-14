@@ -1,13 +1,17 @@
+#[expect(dead_code, reason = "the shared http helpers are used by other test files")]
+#[path = "common/http.rs"]
+mod http;
 #[path = "common/roster.rs"]
 mod roster;
 
 use app::mail::InvitationEmail;
 use app::models::{User, Workspace, WorkspaceInvitation};
+use http::{a_project, an_api_key};
 use laravel::mail;
 use laravel::model::update;
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, invite, join, join_disabled, last_sync_id};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn members_url(slug: &str) -> String {
     format!("/api/workspaces/{slug}/members")
@@ -455,4 +459,58 @@ async fn the_guest_role_is_gone(app: Application) {
         .acting_as(&owner)
         .await
         .assert_invalid(&["role"]);
+}
+
+// GIVEN a workspace with a member and a pending invitation, and a key limited to project PAY
+// WHEN the limited key lists the members
+// THEN the reply names both members and their roles but carries no email
+// AND no pending invitation is listed
+#[laravel::test]
+async fn a_project_limited_key_lists_members_without_emails(app: Application) {
+    let (owner, member) = (a_user("owner@example.com").await, a_user("member@example.com").await);
+    let workspace = a_workspace(&owner, "acme").await;
+    join(&workspace, &member, "member").await;
+    invite(&workspace, &owner, "pending@example.com", "pending").await;
+    let pay = a_project(&app, "acme", &owner, "PAY").await;
+    let limited = app
+        .post("/api/workspaces/acme/connections")
+        .json(json!({ "name": "PAY only", "scope": "read", "project_ids": [pay["project_id"]] }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json()["token"]
+        .as_str()
+        .expect("a token")
+        .to_owned();
+
+    let body = app
+        .get(members_url("acme"))
+        .token(&limited)
+        .await
+        .assert_ok()
+        .assert_json_count_at("members", 2)
+        .assert_json_count_at("invitations", 0)
+        .assert_json_path("members.1.role", "member")
+        .json();
+
+    assert!(!body.to_string().contains("@example.com"));
+}
+
+// GIVEN the same workspace and a key with no project limit
+// WHEN the key lists the members
+// THEN every member has an email and the pending invitation is listed
+#[laravel::test]
+async fn a_full_scope_key_lists_members_with_emails(app: Application) {
+    let (owner, member) = (a_user("owner@example.com").await, a_user("member@example.com").await);
+    let workspace = a_workspace(&owner, "acme").await;
+    join(&workspace, &member, "member").await;
+    invite(&workspace, &owner, "pending@example.com", "pending").await;
+    let key = an_api_key(&app, &owner, "read").await;
+
+    app.get(members_url("acme"))
+        .token(&key)
+        .await
+        .assert_ok()
+        .assert_json_path("members.1.email", "member@example.com")
+        .assert_json_count_at("invitations", 1);
 }

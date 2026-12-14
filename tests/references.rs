@@ -837,3 +837,109 @@ async fn a_reference_that_gained_a_target_survives_the_orphan_sweep(app: Applica
     assert_eq!(reference_rows().await, 1);
     assert!(reloaded(&file).await.deleted_at.is_none());
 }
+
+async fn a_key_limited_to(app: &Application, user: &User, project: &Value) -> String {
+    app.post("/api/workspaces/acme/connections")
+        .json(json!({ "name": "PAY only", "scope": "write", "project_ids": [project["project_id"]] }))
+        .acting_as(user)
+        .await
+        .assert_created()
+        .json()["token"]
+        .as_str()
+        .expect("a token")
+        .to_owned()
+}
+
+// GIVEN a file already referenced by a WEB issue, and a key limited to PAY
+// WHEN the key posts that file_id on a PAY issue
+// THEN the reply is 422 with the message for a file it cannot use
+// AND no target row is added
+#[laravel::test]
+async fn a_limited_key_cannot_reuse_a_reference_from_another_project(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let web = a_project(&app, "acme", &member, "WEB").await;
+    let pay_issue = an_issue(&app, "acme", &pay, &member, "Pay").await;
+    let web_issue = an_issue(&app, "acme", &web, &member, "Web").await;
+    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
+    refer_to_file(&app, &web_issue, &member, &file).await.assert_created();
+    let limited = a_key_limited_to(&app, &member, &pay).await;
+
+    app.post(references_url("acme", &pay_issue))
+        .json(json!({ "file_id": file.id }))
+        .token(&limited)
+        .await
+        .assert_invalid(&["file_id"])
+        .assert_json_path(
+            "errors.file_id.0",
+            "Choose a file you uploaded and have not used elsewhere.",
+        );
+
+    assert_eq!(target_rows().await, 1);
+}
+
+// GIVEN a reference shared by a PAY issue and a WEB issue, and a key limited to PAY
+// WHEN the key changes the reference on the PAY issue, or removes it
+// THEN both replies are 404 and the reference keeps its name and both targets
+#[laravel::test]
+async fn a_limited_key_cannot_edit_a_reference_that_reaches_another_project(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let web = a_project(&app, "acme", &member, "WEB").await;
+    let pay_issue = an_issue(&app, "acme", &pay, &member, "Pay").await;
+    let web_issue = an_issue(&app, "acme", &web, &member, "Web").await;
+    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
+    let shared: Value = refer_to_file(&app, &pay_issue, &member, &file)
+        .await
+        .assert_created()
+        .json();
+    refer_to_file(&app, &web_issue, &member, &file).await.assert_created();
+    let limited = a_key_limited_to(&app, &member, &pay).await;
+
+    app.patch(reference_url("acme", &pay_issue, &shared))
+        .json(json!({ "name": "Hijacked" }))
+        .token(&limited)
+        .await
+        .assert_not_found();
+    app.delete(reference_url("acme", &pay_issue, &shared))
+        .token(&limited)
+        .await
+        .assert_not_found();
+
+    assert_eq!(references_of(&app, &web_issue, &member).await[0]["name"], "a.png");
+    assert_eq!(target_rows().await, 2);
+}
+
+// GIVEN a file already referenced by a WEB issue, and a key with no project limit
+// WHEN the key posts that file_id on a PAY issue and renames the reference
+// THEN the reply is 201 with the same reference, and the rename is 200
+#[laravel::test]
+async fn a_full_scope_key_still_reuses_a_reference_across_projects(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let web = a_project(&app, "acme", &member, "WEB").await;
+    let pay_issue = an_issue(&app, "acme", &pay, &member, "Pay").await;
+    let web_issue = an_issue(&app, "acme", &web, &member, "Web").await;
+    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
+    let on_web: Value = refer_to_file(&app, &web_issue, &member, &file)
+        .await
+        .assert_created()
+        .json();
+    let key = http::an_api_key(&app, &member, "write").await;
+
+    let on_pay: Value = app
+        .post(references_url("acme", &pay_issue))
+        .json(json!({ "file_id": file.id }))
+        .token(&key)
+        .await
+        .assert_created()
+        .json();
+    app.patch(reference_url("acme", &pay_issue, &on_pay))
+        .json(json!({ "name": "Renamed" }))
+        .token(&key)
+        .await
+        .assert_ok();
+
+    assert_eq!(on_pay["reference_id"], on_web["reference_id"]);
+    assert_eq!(target_rows().await, 2);
+}

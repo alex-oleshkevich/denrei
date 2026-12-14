@@ -22,7 +22,8 @@ const INVITATIONS_PER_HOUR: u32 = 50;
 pub struct MemberView {
     user_id: Uuid,
     name: String,
-    email: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    email: Option<String>,
     kind: UserKind,
     role: String,
     status: &'static str,
@@ -30,11 +31,16 @@ pub struct MemberView {
 }
 
 impl MemberView {
+    pub fn without_email(mut self) -> Self {
+        self.email = None;
+        self
+    }
+
     fn new(member: &WorkspaceMember, user: &User) -> Self {
         Self {
             user_id: member.user_id,
             name: user.name.clone(),
-            email: user.email.clone(),
+            email: Some(user.email.clone()),
             kind: user.kind,
             role: member.role.clone(),
             status: if member.removed_at.is_some() {

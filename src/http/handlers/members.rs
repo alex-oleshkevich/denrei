@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::actions::members::{
     InvitationView, MemberView, issue, lock_workspace, manager, member_view, member_views, take_invitation_quota,
 };
+use crate::actions::projects::ProjectScope;
 use crate::actions::runners::delete_agent_runners;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{User, UserKind, WorkspaceInvitation, WorkspaceMember};
@@ -62,6 +63,7 @@ pub struct MemberParams {
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
+    scope: ProjectScope,
 ) -> laravel::Result<Json<MemberList>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
@@ -73,10 +75,14 @@ pub async fn index(
         .get()
         .await?;
 
-    Ok(Json(MemberList {
-        members: member_views(workspace.id).await?,
-        invitations: invitations.iter().map(InvitationView::from).collect(),
-    }))
+    let mut members = member_views(workspace.id).await?;
+    let mut invitations: Vec<InvitationView> = invitations.iter().map(InvitationView::from).collect();
+    if scope != ProjectScope::All {
+        members = members.into_iter().map(MemberView::without_email).collect();
+        invitations.clear();
+    }
+
+    Ok(Json(MemberList { members, invitations }))
 }
 
 pub async fn store(
