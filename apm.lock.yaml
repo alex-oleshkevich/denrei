@@ -355,6 +355,144 @@ dependencies:
     .claude/skills/rust-best-practices/references/chapter_08.md: sha256:54c1548a28586ebb373fe508ce0d885d78bc83e579aabd89836d2a53f7129a8b
     .claude/skills/rust-best-practices/references/chapter_09.md: sha256:bdd59af111d402e4385c77e26fa6d53fc113e40ef678a9cf7aaff221e5c21917
   content_hash: sha256:4b73768ffeb249ba196961d2bf27c7d790b8180098e913e642d588bd31d34ffc
+- repo_url: blader/humanizer
+  name: humanizer
+  host: github.com
+  resolved_commit: a32f24407364c74c812b43c15926d638bee1e072
+  version: 4.0.0
+  package_type: hybrid
+  deployed_files:
+  - .agents/skills/6f6399248ff9bd19
+  - .agents/skills/6f6399248ff9bd19/.claude-plugin/marketplace.json
+  - .agents/skills/6f6399248ff9bd19/.claude-plugin/plugin.json
+  - .agents/skills/6f6399248ff9bd19/.cursor-plugin/plugin.json
+  - .agents/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/config.yml
+  - .agents/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/new-pattern.yml
+  - .agents/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/rewrite-problem.yml
+  - .agents/skills/6f6399248ff9bd19/.github/workflows/validate.yml
+  - .agents/skills/6f6399248ff9bd19/AGENTS.md
+  - .agents/skills/6f6399248ff9bd19/CHANGELOG.md
+  - .agents/skills/6f6399248ff9bd19/LICENSE
+  - .agents/skills/6f6399248ff9bd19/README.md
+  - .agents/skills/6f6399248ff9bd19/SKILL.md
+  - .agents/skills/6f6399248ff9bd19/agents/openai.yaml
+  - .agents/skills/6f6399248ff9bd19/package.json
+  - .agents/skills/6f6399248ff9bd19/scripts/validate-package.py
+  - .agents/skills/humanizer
+  - .agents/skills/humanizer/.claude-plugin/marketplace.json
+  - .agents/skills/humanizer/.claude-plugin/plugin.json
+  - .agents/skills/humanizer/.cursor-plugin/plugin.json
+  - .agents/skills/humanizer/.github/ISSUE_TEMPLATE/config.yml
+  - .agents/skills/humanizer/.github/ISSUE_TEMPLATE/new-pattern.yml
+  - .agents/skills/humanizer/.github/ISSUE_TEMPLATE/rewrite-problem.yml
+  - .agents/skills/humanizer/.github/workflows/validate.yml
+  - .agents/skills/humanizer/AGENTS.md
+  - .agents/skills/humanizer/CHANGELOG.md
+  - .agents/skills/humanizer/LICENSE
+  - .agents/skills/humanizer/README.md
+  - .agents/skills/humanizer/SKILL.md
+  - .agents/skills/humanizer/agents/openai.yaml
+  - .agents/skills/humanizer/apm.yml
+  - .agents/skills/humanizer/package.json
+  - .agents/skills/humanizer/scripts/validate-package.py
+  - .claude/skills/6f6399248ff9bd19
+  - .claude/skills/6f6399248ff9bd19/.claude-plugin/marketplace.json
+  - .claude/skills/6f6399248ff9bd19/.claude-plugin/plugin.json
+  - .claude/skills/6f6399248ff9bd19/.cursor-plugin/plugin.json
+  - .claude/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/config.yml
+  - .claude/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/new-pattern.yml
+  - .claude/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/rewrite-problem.yml
+  - .claude/skills/6f6399248ff9bd19/.github/workflows/validate.yml
+  - .claude/skills/6f6399248ff9bd19/AGENTS.md
+  - .claude/skills/6f6399248ff9bd19/CHANGELOG.md
+  - .claude/skills/6f6399248ff9bd19/LICENSE
+  - .claude/skills/6f6399248ff9bd19/README.md
+  - .claude/skills/6f6399248ff9bd19/SKILL.md
+  - .claude/skills/6f6399248ff9bd19/agents/openai.yaml
+  - .claude/skills/6f6399248ff9bd19/package.json
+  - .claude/skills/6f6399248ff9bd19/scripts/validate-package.py
+  - .claude/skills/humanizer
+  - .claude/skills/humanizer/.claude-plugin/marketplace.json
+  - .claude/skills/humanizer/.claude-plugin/plugin.json
+  - .claude/skills/humanizer/.cursor-plugin/plugin.json
+  - .claude/skills/humanizer/.github/ISSUE_TEMPLATE/config.yml
+  - .claude/skills/humanizer/.github/ISSUE_TEMPLATE/new-pattern.yml
+  - .claude/skills/humanizer/.github/ISSUE_TEMPLATE/rewrite-problem.yml
+  - .claude/skills/humanizer/.github/workflows/validate.yml
+  - .claude/skills/humanizer/AGENTS.md
+  - .claude/skills/humanizer/CHANGELOG.md
+  - .claude/skills/humanizer/LICENSE
+  - .claude/skills/humanizer/README.md
+  - .claude/skills/humanizer/SKILL.md
+  - .claude/skills/humanizer/agents/openai.yaml
+  - .claude/skills/humanizer/apm.yml
+  - .claude/skills/humanizer/package.json
+  - .claude/skills/humanizer/scripts/validate-package.py
+  deployed_file_hashes:
+    .agents/skills/6f6399248ff9bd19/.claude-plugin/marketplace.json: sha256:e539740285b660d2288a38b6d9b237396c6769828c671c46b9f91e760db6cc29
+    .agents/skills/6f6399248ff9bd19/.claude-plugin/plugin.json: sha256:6e5986d4b59eaf4fe1b3e2a222d21b30416c074c9a203dde6dfede161313af37
+    .agents/skills/6f6399248ff9bd19/.cursor-plugin/plugin.json: sha256:e46f08aff6131bb895f3c8e9da0ab8a57dacade01864bb16f0b816831e425468
+    .agents/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/config.yml: sha256:cb7e95de7606d07654024c8d47916796b307033e23ddb2b0a821a9bf89e999ef
+    .agents/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/new-pattern.yml: sha256:7436d578fa0056a09da5da6da950a03cb49f3ce27cf268ae295eb3d7ca19f604
+    .agents/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/rewrite-problem.yml: sha256:ecfe5e82c5b6d44683e0cb63cfad117dfdd16e30cc6f03510ef335414eea4947
+    .agents/skills/6f6399248ff9bd19/.github/workflows/validate.yml: sha256:f2d6a8780fb0b3cf6fa7d2ffccd72d0fc8bee29b4e63ea0fd65924712c9055fd
+    .agents/skills/6f6399248ff9bd19/AGENTS.md: sha256:0f60ef3dc762eb5eceb7dcc1393e30053d136c2eb3db0e8df857b1465acfd344
+    .agents/skills/6f6399248ff9bd19/CHANGELOG.md: sha256:553a2873a5b888f2224cae57eade8062434f2434ab925c8be6352286572d8173
+    .agents/skills/6f6399248ff9bd19/LICENSE: sha256:4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96
+    .agents/skills/6f6399248ff9bd19/README.md: sha256:21b8a7319c3b3180c410361a852a54aef641d630b962fe29807e6e98e1b27707
+    .agents/skills/6f6399248ff9bd19/SKILL.md: sha256:3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc
+    .agents/skills/6f6399248ff9bd19/agents/openai.yaml: sha256:9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736
+    .agents/skills/6f6399248ff9bd19/package.json: sha256:5f410311d1b23d8d0d209de6cc4bd5a9b142333253d660fc1214c6ca17366336
+    .agents/skills/6f6399248ff9bd19/scripts/validate-package.py: sha256:5505ad366c8185616e1a6c3989e633d918b55d4bd2030e98123a2423991e8069
+    .agents/skills/humanizer/.claude-plugin/marketplace.json: sha256:e539740285b660d2288a38b6d9b237396c6769828c671c46b9f91e760db6cc29
+    .agents/skills/humanizer/.claude-plugin/plugin.json: sha256:6e5986d4b59eaf4fe1b3e2a222d21b30416c074c9a203dde6dfede161313af37
+    .agents/skills/humanizer/.cursor-plugin/plugin.json: sha256:e46f08aff6131bb895f3c8e9da0ab8a57dacade01864bb16f0b816831e425468
+    .agents/skills/humanizer/.github/ISSUE_TEMPLATE/config.yml: sha256:cb7e95de7606d07654024c8d47916796b307033e23ddb2b0a821a9bf89e999ef
+    .agents/skills/humanizer/.github/ISSUE_TEMPLATE/new-pattern.yml: sha256:7436d578fa0056a09da5da6da950a03cb49f3ce27cf268ae295eb3d7ca19f604
+    .agents/skills/humanizer/.github/ISSUE_TEMPLATE/rewrite-problem.yml: sha256:ecfe5e82c5b6d44683e0cb63cfad117dfdd16e30cc6f03510ef335414eea4947
+    .agents/skills/humanizer/.github/workflows/validate.yml: sha256:f2d6a8780fb0b3cf6fa7d2ffccd72d0fc8bee29b4e63ea0fd65924712c9055fd
+    .agents/skills/humanizer/AGENTS.md: sha256:0f60ef3dc762eb5eceb7dcc1393e30053d136c2eb3db0e8df857b1465acfd344
+    .agents/skills/humanizer/CHANGELOG.md: sha256:553a2873a5b888f2224cae57eade8062434f2434ab925c8be6352286572d8173
+    .agents/skills/humanizer/LICENSE: sha256:4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96
+    .agents/skills/humanizer/README.md: sha256:21b8a7319c3b3180c410361a852a54aef641d630b962fe29807e6e98e1b27707
+    .agents/skills/humanizer/SKILL.md: sha256:3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc
+    .agents/skills/humanizer/agents/openai.yaml: sha256:9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736
+    .agents/skills/humanizer/apm.yml: sha256:e95c379fa13bedc8c4394c8f765ab98ae22c7c0bcd3b19e27667e8f14efc1148
+    .agents/skills/humanizer/package.json: sha256:5f410311d1b23d8d0d209de6cc4bd5a9b142333253d660fc1214c6ca17366336
+    .agents/skills/humanizer/scripts/validate-package.py: sha256:5505ad366c8185616e1a6c3989e633d918b55d4bd2030e98123a2423991e8069
+    .claude/skills/6f6399248ff9bd19/.claude-plugin/marketplace.json: sha256:e539740285b660d2288a38b6d9b237396c6769828c671c46b9f91e760db6cc29
+    .claude/skills/6f6399248ff9bd19/.claude-plugin/plugin.json: sha256:6e5986d4b59eaf4fe1b3e2a222d21b30416c074c9a203dde6dfede161313af37
+    .claude/skills/6f6399248ff9bd19/.cursor-plugin/plugin.json: sha256:e46f08aff6131bb895f3c8e9da0ab8a57dacade01864bb16f0b816831e425468
+    .claude/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/config.yml: sha256:cb7e95de7606d07654024c8d47916796b307033e23ddb2b0a821a9bf89e999ef
+    .claude/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/new-pattern.yml: sha256:7436d578fa0056a09da5da6da950a03cb49f3ce27cf268ae295eb3d7ca19f604
+    .claude/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/rewrite-problem.yml: sha256:ecfe5e82c5b6d44683e0cb63cfad117dfdd16e30cc6f03510ef335414eea4947
+    .claude/skills/6f6399248ff9bd19/.github/workflows/validate.yml: sha256:f2d6a8780fb0b3cf6fa7d2ffccd72d0fc8bee29b4e63ea0fd65924712c9055fd
+    .claude/skills/6f6399248ff9bd19/AGENTS.md: sha256:0f60ef3dc762eb5eceb7dcc1393e30053d136c2eb3db0e8df857b1465acfd344
+    .claude/skills/6f6399248ff9bd19/CHANGELOG.md: sha256:553a2873a5b888f2224cae57eade8062434f2434ab925c8be6352286572d8173
+    .claude/skills/6f6399248ff9bd19/LICENSE: sha256:4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96
+    .claude/skills/6f6399248ff9bd19/README.md: sha256:21b8a7319c3b3180c410361a852a54aef641d630b962fe29807e6e98e1b27707
+    .claude/skills/6f6399248ff9bd19/SKILL.md: sha256:3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc
+    .claude/skills/6f6399248ff9bd19/agents/openai.yaml: sha256:9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736
+    .claude/skills/6f6399248ff9bd19/package.json: sha256:5f410311d1b23d8d0d209de6cc4bd5a9b142333253d660fc1214c6ca17366336
+    .claude/skills/6f6399248ff9bd19/scripts/validate-package.py: sha256:5505ad366c8185616e1a6c3989e633d918b55d4bd2030e98123a2423991e8069
+    .claude/skills/humanizer/.claude-plugin/marketplace.json: sha256:e539740285b660d2288a38b6d9b237396c6769828c671c46b9f91e760db6cc29
+    .claude/skills/humanizer/.claude-plugin/plugin.json: sha256:6e5986d4b59eaf4fe1b3e2a222d21b30416c074c9a203dde6dfede161313af37
+    .claude/skills/humanizer/.cursor-plugin/plugin.json: sha256:e46f08aff6131bb895f3c8e9da0ab8a57dacade01864bb16f0b816831e425468
+    .claude/skills/humanizer/.github/ISSUE_TEMPLATE/config.yml: sha256:cb7e95de7606d07654024c8d47916796b307033e23ddb2b0a821a9bf89e999ef
+    .claude/skills/humanizer/.github/ISSUE_TEMPLATE/new-pattern.yml: sha256:7436d578fa0056a09da5da6da950a03cb49f3ce27cf268ae295eb3d7ca19f604
+    .claude/skills/humanizer/.github/ISSUE_TEMPLATE/rewrite-problem.yml: sha256:ecfe5e82c5b6d44683e0cb63cfad117dfdd16e30cc6f03510ef335414eea4947
+    .claude/skills/humanizer/.github/workflows/validate.yml: sha256:f2d6a8780fb0b3cf6fa7d2ffccd72d0fc8bee29b4e63ea0fd65924712c9055fd
+    .claude/skills/humanizer/AGENTS.md: sha256:0f60ef3dc762eb5eceb7dcc1393e30053d136c2eb3db0e8df857b1465acfd344
+    .claude/skills/humanizer/CHANGELOG.md: sha256:553a2873a5b888f2224cae57eade8062434f2434ab925c8be6352286572d8173
+    .claude/skills/humanizer/LICENSE: sha256:4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96
+    .claude/skills/humanizer/README.md: sha256:21b8a7319c3b3180c410361a852a54aef641d630b962fe29807e6e98e1b27707
+    .claude/skills/humanizer/SKILL.md: sha256:3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc
+    .claude/skills/humanizer/agents/openai.yaml: sha256:9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736
+    .claude/skills/humanizer/apm.yml: sha256:e95c379fa13bedc8c4394c8f765ab98ae22c7c0bcd3b19e27667e8f14efc1148
+    .claude/skills/humanizer/package.json: sha256:5f410311d1b23d8d0d209de6cc4bd5a9b142333253d660fc1214c6ca17366336
+    .claude/skills/humanizer/scripts/validate-package.py: sha256:5505ad366c8185616e1a6c3989e633d918b55d4bd2030e98123a2423991e8069
+  content_hash: sha256:441f9e41cc62c6151d9c9815cedb8d6396728479165ce35bab17a787928f8355
+  declared_license: MIT
 - repo_url: clerk/skills
   name: clerk-react-patterns
   host: github.com
@@ -1215,6 +1353,31 @@ dependencies:
     .claude/skills/tailwind-css/references/tailwind-variants.md: sha256:07124aedc8de0ebb7430c9eff5a51fc3d383d58591a3f6e858eaf879187d9734
     .claude/skills/tailwind-css/references/tw-animate-css.md: sha256:94ea85f5a0a50c29332ec3a9dffea2cb9085488fcbc23610e0846c843f5e56be
   content_hash: sha256:3483888a29fe9d0791a073911e1f6592a97c74865aebe3ecc6a37bd060602b41
+- repo_url: sammcj/agentic-coding
+  name: writing-documentation-with-diataxis
+  host: github.com
+  resolved_commit: b8216361b8d979d0a01d013be82aa559ae735111
+  version: unknown
+  virtual_path: Skills_disabled/diataxis-documentation
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/diataxis-documentation
+  - .agents/skills/diataxis-documentation/SKILL.md
+  - .agents/skills/diataxis-documentation/principles.md
+  - .agents/skills/diataxis-documentation/reference.md
+  - .claude/skills/diataxis-documentation
+  - .claude/skills/diataxis-documentation/SKILL.md
+  - .claude/skills/diataxis-documentation/principles.md
+  - .claude/skills/diataxis-documentation/reference.md
+  deployed_file_hashes:
+    .agents/skills/diataxis-documentation/SKILL.md: sha256:f1c2b88fafac4d9dec963ea289c9acbc51c578fdec95936bfbdfa50ce6d8778d
+    .agents/skills/diataxis-documentation/principles.md: sha256:6ce02487fb7dfe9439a45f99e61c603c9f5cc5f859126cf38f08e51130d38b9f
+    .agents/skills/diataxis-documentation/reference.md: sha256:98bc31a7fd4094d7784b2baac32d7ea1e7978bba63633aee8df71c53ddc6a7c6
+    .claude/skills/diataxis-documentation/SKILL.md: sha256:f1c2b88fafac4d9dec963ea289c9acbc51c578fdec95936bfbdfa50ce6d8778d
+    .claude/skills/diataxis-documentation/principles.md: sha256:6ce02487fb7dfe9439a45f99e61c603c9f5cc5f859126cf38f08e51130d38b9f
+    .claude/skills/diataxis-documentation/reference.md: sha256:98bc31a7fd4094d7784b2baac32d7ea1e7978bba63633aee8df71c53ddc6a7c6
+  content_hash: sha256:2d89dfc89d992ae353a9ec2783c4551cdd007215235a28735b1621e97730af5b
 - repo_url: shadcn/improve
   name: improve
   host: github.com
@@ -2100,6 +2263,150 @@ dependencies:
 deployments:
 - kind: project-relative
   target: claude
+  value: .claude/skills/6f6399248ff9bd19
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/.claude-plugin/marketplace.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e539740285b660d2288a38b6d9b237396c6769828c671c46b9f91e760db6cc29
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/.claude-plugin/plugin.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:6e5986d4b59eaf4fe1b3e2a222d21b30416c074c9a203dde6dfede161313af37
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/.cursor-plugin/plugin.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e46f08aff6131bb895f3c8e9da0ab8a57dacade01864bb16f0b816831e425468
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/config.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:cb7e95de7606d07654024c8d47916796b307033e23ddb2b0a821a9bf89e999ef
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/new-pattern.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:7436d578fa0056a09da5da6da950a03cb49f3ce27cf268ae295eb3d7ca19f604
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/rewrite-problem.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:ecfe5e82c5b6d44683e0cb63cfad117dfdd16e30cc6f03510ef335414eea4947
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/.github/workflows/validate.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:f2d6a8780fb0b3cf6fa7d2ffccd72d0fc8bee29b4e63ea0fd65924712c9055fd
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/AGENTS.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:0f60ef3dc762eb5eceb7dcc1393e30053d136c2eb3db0e8df857b1465acfd344
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/CHANGELOG.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:553a2873a5b888f2224cae57eade8062434f2434ab925c8be6352286572d8173
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/README.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:21b8a7319c3b3180c410361a852a54aef641d630b962fe29807e6e98e1b27707
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/package.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:5f410311d1b23d8d0d209de6cc4bd5a9b142333253d660fc1214c6ca17366336
+- kind: project-relative
+  target: claude
+  value: .claude/skills/6f6399248ff9bd19/scripts/validate-package.py
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:5505ad366c8185616e1a6c3989e633d918b55d4bd2030e98123a2423991e8069
+- kind: project-relative
+  target: claude
   value: .claude/skills/accept-work
   runtime: null
   scope: project
@@ -2676,6 +2983,42 @@ deployments:
   content_hash: sha256:9b3e7687318c8583c422eb6a3d6e4976d20fba3f8dc2320ef2b517959d70de62
 - kind: project-relative
   target: claude
+  value: .claude/skills/diataxis-documentation
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/diataxis-documentation/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: sha256:f1c2b88fafac4d9dec963ea289c9acbc51c578fdec95936bfbdfa50ce6d8778d
+- kind: project-relative
+  target: claude
+  value: .claude/skills/diataxis-documentation/principles.md
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: sha256:6ce02487fb7dfe9439a45f99e61c603c9f5cc5f859126cf38f08e51130d38b9f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/diataxis-documentation/reference.md
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: sha256:98bc31a7fd4094d7784b2baac32d7ea1e7978bba63633aee8df71c53ddc6a7c6
+- kind: project-relative
+  target: claude
   value: .claude/skills/flamegraphs
   runtime: null
   scope: project
@@ -2719,6 +3062,159 @@ deployments:
   - alex-oleshkevich/skills/guided-code-steps
   active_owner: alex-oleshkevich/skills/guided-code-steps
   content_hash: sha256:b04f432e11a1f9e648cbe1535ef5d5ef501bdf8cf54f73ad19790ed48894f832
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/.claude-plugin/marketplace.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e539740285b660d2288a38b6d9b237396c6769828c671c46b9f91e760db6cc29
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/.claude-plugin/plugin.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:6e5986d4b59eaf4fe1b3e2a222d21b30416c074c9a203dde6dfede161313af37
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/.cursor-plugin/plugin.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e46f08aff6131bb895f3c8e9da0ab8a57dacade01864bb16f0b816831e425468
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/.github/ISSUE_TEMPLATE/config.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:cb7e95de7606d07654024c8d47916796b307033e23ddb2b0a821a9bf89e999ef
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/.github/ISSUE_TEMPLATE/new-pattern.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:7436d578fa0056a09da5da6da950a03cb49f3ce27cf268ae295eb3d7ca19f604
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/.github/ISSUE_TEMPLATE/rewrite-problem.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:ecfe5e82c5b6d44683e0cb63cfad117dfdd16e30cc6f03510ef335414eea4947
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/.github/workflows/validate.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:f2d6a8780fb0b3cf6fa7d2ffccd72d0fc8bee29b4e63ea0fd65924712c9055fd
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/AGENTS.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:0f60ef3dc762eb5eceb7dcc1393e30053d136c2eb3db0e8df857b1465acfd344
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/CHANGELOG.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:553a2873a5b888f2224cae57eade8062434f2434ab925c8be6352286572d8173
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/README.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:21b8a7319c3b3180c410361a852a54aef641d630b962fe29807e6e98e1b27707
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/apm.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e95c379fa13bedc8c4394c8f765ab98ae22c7c0bcd3b19e27667e8f14efc1148
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/package.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:5f410311d1b23d8d0d209de6cc4bd5a9b142333253d660fc1214c6ca17366336
+- kind: project-relative
+  target: claude
+  value: .claude/skills/humanizer/scripts/validate-package.py
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:5505ad366c8185616e1a6c3989e633d918b55d4bd2030e98123a2423991e8069
 - kind: project-relative
   target: claude
   value: .claude/skills/improve
@@ -2817,7 +3313,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:3db108bf2cde06525d134b90473b161371739e0ecdf2e48ee758bda36a1c86c7
+  content_hash: sha256:de18646344f4072b7f4dc62c4f5e5c9e4646ca62264e3f40d04fddeb8b8db9d0
 - kind: project-relative
   target: claude
   value: .claude/skills/logging
@@ -5943,6 +6439,150 @@ deployments:
   content_hash: sha256:50002b036cddd9b7b6fc6615e19d09d85e45a4e98ee1fcd169428e02701168bc
 - kind: project-relative
   target: codex
+  value: .agents/skills/6f6399248ff9bd19
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/.claude-plugin/marketplace.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e539740285b660d2288a38b6d9b237396c6769828c671c46b9f91e760db6cc29
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/.claude-plugin/plugin.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:6e5986d4b59eaf4fe1b3e2a222d21b30416c074c9a203dde6dfede161313af37
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/.cursor-plugin/plugin.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e46f08aff6131bb895f3c8e9da0ab8a57dacade01864bb16f0b816831e425468
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/config.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:cb7e95de7606d07654024c8d47916796b307033e23ddb2b0a821a9bf89e999ef
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/new-pattern.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:7436d578fa0056a09da5da6da950a03cb49f3ce27cf268ae295eb3d7ca19f604
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/.github/ISSUE_TEMPLATE/rewrite-problem.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:ecfe5e82c5b6d44683e0cb63cfad117dfdd16e30cc6f03510ef335414eea4947
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/.github/workflows/validate.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:f2d6a8780fb0b3cf6fa7d2ffccd72d0fc8bee29b4e63ea0fd65924712c9055fd
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/AGENTS.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:0f60ef3dc762eb5eceb7dcc1393e30053d136c2eb3db0e8df857b1465acfd344
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/CHANGELOG.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:553a2873a5b888f2224cae57eade8062434f2434ab925c8be6352286572d8173
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/README.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:21b8a7319c3b3180c410361a852a54aef641d630b962fe29807e6e98e1b27707
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/package.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:5f410311d1b23d8d0d209de6cc4bd5a9b142333253d660fc1214c6ca17366336
+- kind: project-relative
+  target: codex
+  value: .agents/skills/6f6399248ff9bd19/scripts/validate-package.py
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:5505ad366c8185616e1a6c3989e633d918b55d4bd2030e98123a2423991e8069
+- kind: project-relative
+  target: codex
   value: .agents/skills/accept-work
   runtime: null
   scope: project
@@ -6519,6 +7159,42 @@ deployments:
   content_hash: sha256:9b3e7687318c8583c422eb6a3d6e4976d20fba3f8dc2320ef2b517959d70de62
 - kind: project-relative
   target: codex
+  value: .agents/skills/diataxis-documentation
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/diataxis-documentation/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: sha256:f1c2b88fafac4d9dec963ea289c9acbc51c578fdec95936bfbdfa50ce6d8778d
+- kind: project-relative
+  target: codex
+  value: .agents/skills/diataxis-documentation/principles.md
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: sha256:6ce02487fb7dfe9439a45f99e61c603c9f5cc5f859126cf38f08e51130d38b9f
+- kind: project-relative
+  target: codex
+  value: .agents/skills/diataxis-documentation/reference.md
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: sha256:98bc31a7fd4094d7784b2baac32d7ea1e7978bba63633aee8df71c53ddc6a7c6
+- kind: project-relative
+  target: codex
   value: .agents/skills/flamegraphs
   runtime: null
   scope: project
@@ -6562,6 +7238,159 @@ deployments:
   - alex-oleshkevich/skills/guided-code-steps
   active_owner: alex-oleshkevich/skills/guided-code-steps
   content_hash: sha256:b04f432e11a1f9e648cbe1535ef5d5ef501bdf8cf54f73ad19790ed48894f832
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/.claude-plugin/marketplace.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e539740285b660d2288a38b6d9b237396c6769828c671c46b9f91e760db6cc29
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/.claude-plugin/plugin.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:6e5986d4b59eaf4fe1b3e2a222d21b30416c074c9a203dde6dfede161313af37
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/.cursor-plugin/plugin.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e46f08aff6131bb895f3c8e9da0ab8a57dacade01864bb16f0b816831e425468
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/.github/ISSUE_TEMPLATE/config.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:cb7e95de7606d07654024c8d47916796b307033e23ddb2b0a821a9bf89e999ef
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/.github/ISSUE_TEMPLATE/new-pattern.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:7436d578fa0056a09da5da6da950a03cb49f3ce27cf268ae295eb3d7ca19f604
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/.github/ISSUE_TEMPLATE/rewrite-problem.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:ecfe5e82c5b6d44683e0cb63cfad117dfdd16e30cc6f03510ef335414eea4947
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/.github/workflows/validate.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:f2d6a8780fb0b3cf6fa7d2ffccd72d0fc8bee29b4e63ea0fd65924712c9055fd
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/AGENTS.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:0f60ef3dc762eb5eceb7dcc1393e30053d136c2eb3db0e8df857b1465acfd344
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/CHANGELOG.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:553a2873a5b888f2224cae57eade8062434f2434ab925c8be6352286572d8173
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/README.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:21b8a7319c3b3180c410361a852a54aef641d630b962fe29807e6e98e1b27707
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:3013910ef5433dab12f0d2b86d9cf9e3421a253ef986518a68ef07aa29629bdc
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/agents/openai.yaml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/apm.yml
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:e95c379fa13bedc8c4394c8f765ab98ae22c7c0bcd3b19e27667e8f14efc1148
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/package.json
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:5f410311d1b23d8d0d209de6cc4bd5a9b142333253d660fc1214c6ca17366336
+- kind: project-relative
+  target: codex
+  value: .agents/skills/humanizer/scripts/validate-package.py
+  runtime: null
+  scope: project
+  owners:
+  - blader/humanizer
+  active_owner: blader/humanizer
+  content_hash: sha256:5505ad366c8185616e1a6c3989e633d918b55d4bd2030e98123a2423991e8069
 - kind: project-relative
   target: codex
   value: .agents/skills/improve
@@ -6660,7 +7489,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:3db108bf2cde06525d134b90473b161371739e0ecdf2e48ee758bda36a1c86c7
+  content_hash: sha256:de18646344f4072b7f4dc62c4f5e5c9e4646ca62264e3f40d04fddeb8b8db9d0
 - kind: project-relative
   target: codex
   value: .agents/skills/logging
@@ -9821,7 +10650,7 @@ local_deployed_file_hashes:
   .agents/skills/brr/SKILL.md: sha256:a18da2d3d4afe7acae5146bbbb19bfbf5d3313fde12b1529207156a3e1088132
   .agents/skills/code-style/SKILL.md: sha256:3a0e2faf9a9004f243c27994883bf26e23684220f30e8fcd7a73c7c56afa52e1
   .agents/skills/list-filters/SKILL.md: sha256:197c585775c1ed6319045b055c593ae384dc969c14ce207ff3f688d0ead683ec
-  .agents/skills/live-testing/SKILL.md: sha256:3db108bf2cde06525d134b90473b161371739e0ecdf2e48ee758bda36a1c86c7
+  .agents/skills/live-testing/SKILL.md: sha256:de18646344f4072b7f4dc62c4f5e5c9e4646ca62264e3f40d04fddeb8b8db9d0
   .agents/skills/logging/SKILL.md: sha256:28ecc7ef2f9140bf1443e2d35c1cfa5fcd986b3132761616f9379e15a3be0d0f
   .agents/skills/port-component/SKILL.md: sha256:c64da696dc0c15e9f267126206e4f2bf3867345e94094dc57ddfb827e6e9f1ab
   .agents/skills/testing/SKILL.md: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026
@@ -9829,7 +10658,7 @@ local_deployed_file_hashes:
   .claude/skills/brr/SKILL.md: sha256:a18da2d3d4afe7acae5146bbbb19bfbf5d3313fde12b1529207156a3e1088132
   .claude/skills/code-style/SKILL.md: sha256:3a0e2faf9a9004f243c27994883bf26e23684220f30e8fcd7a73c7c56afa52e1
   .claude/skills/list-filters/SKILL.md: sha256:197c585775c1ed6319045b055c593ae384dc969c14ce207ff3f688d0ead683ec
-  .claude/skills/live-testing/SKILL.md: sha256:3db108bf2cde06525d134b90473b161371739e0ecdf2e48ee758bda36a1c86c7
+  .claude/skills/live-testing/SKILL.md: sha256:de18646344f4072b7f4dc62c4f5e5c9e4646ca62264e3f40d04fddeb8b8db9d0
   .claude/skills/logging/SKILL.md: sha256:28ecc7ef2f9140bf1443e2d35c1cfa5fcd986b3132761616f9379e15a3be0d0f
   .claude/skills/port-component/SKILL.md: sha256:c64da696dc0c15e9f267126206e4f2bf3867345e94094dc57ddfb827e6e9f1ab
   .claude/skills/testing/SKILL.md: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026

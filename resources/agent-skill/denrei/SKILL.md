@@ -50,7 +50,7 @@ Status names come from `project_get`. A project starts with Backlog, Todo, In Pr
 - **Duplicate** (the same work exists): call `relation_add {key, kind: "duplicate_of", other}`. `key` is the issue given to you. The server moves it to Duplicate, and the other issue stays as it is. No comment.
 - **Not needed** (the work makes no sense now): call `comment_create` with one sentence that gives the reason. Then call `issue_update {key, status: "Canceled"}`.
 - **Reopen** (a Done issue regressed): if it was not given to you, call `issue_create` for a bug and `relation_add {kind: "related"}`, then stop. Otherwise call `issue_update {key, status: "In Progress"}`. Call `comment_create` with a sentence or two on what broke and how you saw it. Mark the failed criterion `failed`, or add one for the new symptom.
-- **Scope change** (the work changes): change the criteria with `criteria_update {add, remove}`. Remove only criteria you wrote. To change a criterion a person wrote, ask in a comment. Give the reason in one comment.
+- **Scope change** (the work changes): change the criteria with `criteria_update {add, edit, remove}`. Fix wording with `edit`, which keeps the status. Change only criteria you wrote. To change a criterion a person wrote, ask in a comment. Give the reason in one comment.
 
 Rules that apply to every step:
 
@@ -97,7 +97,7 @@ Full parameters, enums, limits and errors are in `references/tools.md`.
 - **Read one issue**: `issue_get {key}` returns the body, comments, relations and `criteria: {issue_id, criteria: [{criterion_id, text, status}]}`. Status is `open`, `passed` or `failed`.
 - **Create an issue**: `issue_create {project, title, type: bug|task, description?, criteria?: string[], status?, priority?: urgent|high|medium|low|none, labels?, epic?, parent?, assignee?, delegate?}`. Write the criteria now, in list order. An issue holds at most 50. If your user is an agent and you pass `delegate`, also pass a person as `assignee`. It goes to the first backlog status if you give none.
 - **Change an issue**: `issue_update {key, ...}`. Omitted fields stay. `none` clears a field. `labels` replaces the whole set, so pass the current labels plus the new one. If a current label is missing from `project_get`, stop and ask. An unknown label, or more than 20 labels, fails the whole call.
-- **Criteria**: `criteria_update {key, add?: string[], mark?: [{criterion_id, status: passed|failed|open}], remove?: string[]}`. One call covers one live check. Only people reorder criteria.
+- **Criteria**: `criteria_update {key, add?: string[], mark?: [{criterion_id, status: passed|failed|open}], edit?: [{criterion_id, text}], remove?: string[]}`. One call covers one live check. Only people reorder criteria.
 - **Labels**: use the names from `project_get`. Call `label_create {name, project}` only if no label fits. Pass `project`, and ask before you make a workspace label.
 - **Comment**: `comment_create {key, body, parent_comment_id?}`. A reply goes one level deep.
 - **Relations**: `relation_add` and `relation_remove {key, kind: blocks|blocked_by|related|duplicate_of, other}`

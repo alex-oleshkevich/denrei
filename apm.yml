@@ -16,6 +16,10 @@ dependencies:
     - alex-oleshkevich/skills/guided-code-steps
     - alex-oleshkevich/skills/rest-api
 
+    # Writing
+    - blader/humanizer
+    - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+
     # Laravel Rust: the framework's own skills, from its application skeleton
     - laravel/rust/.agents/skills/writing-laravel-rust-apps
     - laravel/rust/.agents/skills/database-and-models

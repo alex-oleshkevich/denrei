@@ -19,7 +19,7 @@ denrei/
     tools.md                  every tool: parameters, enums, limits, errors, examples   ~220 lines
     issues-and-epics.md       full templates and examples: bug, task, feature, sub-issue, epic, epic update   ~180 lines
     comments.md               each comment kind with a good and a bad example; review batches   ~100 lines
-    pages.md                  page-type decision table, one template per type, naming and nesting   ~320 lines
+    pages.md                  root folders, titles, how a page reads, one template per type   ~530 lines
     style.md                  banned patterns with before/after pairs, a self-check pass   ~140 lines
 ```
 
@@ -86,7 +86,7 @@ Status names come from `project_get`. Every project starts with Backlog, Todo, I
 
 - Hold one issue In Progress at a time, unless the user asks for more.
 - `ready` lists only Backlog and Todo items with no open blocker. Find your started work with `delegate: "me"`.
-- A blocker stops blocking when it is Done. You do not remove the relation.
+- A blocker stops blocking when it is completed, canceled or duplicate. You do not remove the relation.
 - Denrei sends no notifications yet. A person learns about a question only from an issue assigned to them, which is why the Blocked step creates one.
 - When you close the last open sub-issue, check the parent's criteria and close the parent with its own Done comment.
 - An epic's state is derived from its issues. You cannot set it, and you never write progress into its body.
@@ -96,9 +96,10 @@ Status names come from `project_get`. Every project starts with Backlog, Todo, I
 ### 3.4 Tools by task (KV list, 30 lines)
 
 - **Orient**: `project_list`, `project_get {project}` (statuses, labels, members, epics), `memory_list {project, kind?, query?}`
-- **Find issues**: `issue_list {project, status?, assignee?, delegate?, epic?, parent?, query?, filter?: open|ready|blocked, limit?: ≤100}`. No paging: narrow the filter when you hit the limit.
-- **Read one issue**: `issue_get {key}` returns the body, comments and relations.
-- **Create an issue**: `issue_create {project, title, type: bug|task, description?, status?, priority?: urgent|high|medium|low|none, labels?, epic?, parent?, assignee?, delegate?}`. It lands in Backlog when you give no status.
+- **Find issues**: `issue_list {project, status?, assignee?, delegate?, epic?, parent?, query?, filter?: open|ready|blocked, limit?: ≤100, cursor?}`. Pass `next_cursor` as `cursor` for the next page.
+- **Read one issue**: `issue_get {key}` returns the body, comments, relations and criteria.
+- **Criteria**: `criteria_update {key, add?: string[], mark?: [{criterion_id, status: passed|failed|open}], edit?: [{criterion_id, text}], remove?: string[]}`. An issue holds at most 50.
+- **Create an issue**: `issue_create {project, title, type: bug|task, description?, status?, priority?: urgent|high|medium|low|none, labels?, epic?, parent?, assignee?, delegate?, criteria?: string[]}`. It lands in Backlog when you give no status.
 - **Change an issue**: `issue_update {key, ...}`. Omitted fields stay. `none` clears a field. `labels` replaces the whole set: pass the current labels plus the new one.
 - **Labels**: use the names from `project_get`. Call `label_create` only when no existing label fits. Names are unique without regard to case.
 - **Comment**: `comment_create {key, body, parent_comment_id?}`. Replies go one level deep.
@@ -154,10 +155,10 @@ Ceilings in words of prose. Code blocks, logs and stack traces do not count. Whe
 | Feature body | 250 words | More goes to a plan page; the issue links it |
 | Sub-issue body | 120 words | It adds only its own criteria to the parent |
 | Epic body | 250 words | The epics file; the readability file's "2 to 4 sentences" is the Outcome line, not the body |
-| Epic status update | 80 words | Four labeled lines; the comments file's 30 to 80 range covers the workflows file's "3 lines" |
+| Epic status update | 80 words | A health word and a short paragraph; the comments file's 30 to 80 range covers the workflows file's "3 lines" |
 | Started comment | 25 words | One sentence |
 | Blocked comment | 80 words | Blocker, question, who answers, what is paused |
-| Done comment | 80 words | Four short fields; the comments file's 60 is too tight once "Not checked" is required |
+| Done comment | 80 words | What changed, checks run and not run, follow-ups; the comments file's 60 is too tight once "Not checked" is required |
 | Handoff comment | 150 words | Must read alone, without the thread |
 | Memory entry | 1 sentence, 30 words | The tool asks for one sentence; it goes into other agents' prompts |
 | Page | By type | See the page types list |
@@ -176,8 +177,8 @@ Ceilings in words of prose. Code blocks, logs and stack traces do not count. Whe
 - Search first with `page_search`. Extend the page that owns the topic instead of creating a second one.
 - Choose one type per page. If the text serves two readers, write two pages and link them.
 - Start every page with one line: type, status and date, such as "How-to. Living. Checked 2026-12-11."
-- Put a project's pages in its home; put workspace-wide pages in the Wiki. Nest by the reader's question, at most three levels, with one Overview page per area.
-- Title a page with the words a reader searches for. Number records (ADR 12) and never reuse a number.
+- Put a project's pages in its home; put workspace-wide pages in the Wiki. Put each page under its root folder (Guides, Runbooks, ADRs and the others in `references/pages.md`), at most three levels deep.
+- Title a page with the words a reader searches for, with no type prefix. Number ADRs and RFCs ("12. Post refunds in the order currency") and never reuse a number. Start dated records with the date.
 - Never edit a frozen record except its status line. To replace it, write a new page and link it from the old status line.
 - Do not write FAQ pages. Put each answer under a heading in the page that owns it.
 - Then the page-type rows of the table in section 4 of this proposal, one bullet each (type, quadrant, ceiling, lifespan), with a pointer to `references/pages.md` for templates.
@@ -203,17 +204,17 @@ A route list naming each reference file and what depth it holds (section 2).
 
 | Type | Quadrant | Sections, in order | Ceiling | Lifespan |
 |---|---|---|---|---|
-| Bug | Record, not docs | Outcome (actual vs expected), Steps to reproduce, Environment, Error text, Acceptance criteria | 200 | Closes with the fix |
-| Task | Record, not docs | Outcome, Context (link), Acceptance criteria, Scope (in, out, must not change), Pointers | 200 | Closes when done |
+| Bug | Record, not docs | One plain sentence, then bold **Actual:** and **Expected:**, Steps to reproduce, Environment, Error text; criteria in the `criteria` field | 200 | Closes with the fix |
+| Task | Record, not docs | The bigger picture and how it connects to other features, then the task, then optional context; no scope lists or file pointers; criteria in the `criteria` field | 200 | Closes when done |
 | Feature (a task with a feature label) | Record, not docs | Outcome, link to the plan page, Acceptance criteria | 250 | Closes when shipped |
 | Sub-issue | Record, not docs | One line on the parent's outcome, own Acceptance criteria | 120 | Closes before the parent |
-| Epic | Record, not docs | Outcome line, Scope, Non-goals, Success measure | 250 | Stable while active |
-| Epic status update | Record, not docs | Health (On track, At risk, Off track), Changed, Next (with owner), Risk | 80 | Frozen on posting |
+| Epic | Record, not docs | Outcome line, what the team has when done, bold **Non-goals** and **Success measure**; no scope list | 250 | Stable while active |
+| Epic status update | Record, not docs | A health word (On track, At risk, Off track) and its reason, what moved, what comes next with its owner, the risk, as prose | 80 | Frozen on posting |
 | Started comment | Record | Plan in one line | 25 | Frozen |
-| Blocked comment | Record | Blocker key, exact question, who answers, what is paused | 80 | Frozen |
-| Handoff comment | Record | Done, Not done, Where it is, Open decision, Next step | 150 | Frozen |
-| Done comment | Record | Changed, Checked, Not checked, Follow-ups | 80 | Frozen |
-| Review comment | Record | One labeled line per finding (issue, suggestion, question, nitpick), all in one comment | 150 | Frozen |
+| Blocked comment | Record | In prose: blocker key, exact question, who answers, what is paused | 80 | Frozen |
+| Handoff comment | Record | In prose: done, not done, where it is, open decision, next step | 150 | Frozen |
+| Done comment | Record | In prose: what changed, checks run, checks not run, follow-up keys | 80 | Frozen |
+| Review comment | Record | A verdict, then one labeled paragraph per finding (blocker, issue, suggestion with code, question, nit), all in one review | 150 | Frozen |
 | Memory entry | Record | One sentence: fact and reason | 30 | Until superseded |
 | Tutorial | Tutorial | Result, Prerequisites, Steps with expected output, Next pages | 1,500 | Living, tested |
 | How-to | How-to | Goal title, When to use, Steps, How to check | 600 | Living |
@@ -222,11 +223,11 @@ A route list naming each reference file and what depth it holds (section 2).
 | Glossary entry | Reference | Broader term plus what sets it apart; "Not to be confused with" | 2 sentences | Living |
 | Changelog entry | Reference | Added, Changed, Fixed, Removed, Security | 1 line per change | Frozen per release |
 | Explanation | Explanation | Question as title, Answer, Forces, Alternatives | 2,000 | Living, dated |
-| Area overview | Orientation | Purpose, Page list, Owner | 300 | Living |
+| Folder page | Orientation | What the folder holds, the page to start with; Denrei lists the subpages | 300 | Living |
 | Onboarding | Tutorial plus links | Team, First tutorial, Week-one how-tos, Who to ask | 700 | Living |
 | ADR | Record, not docs | Status, Context, Decision ("We will"), Consequences | 500 | Frozen |
 | RFC or design doc | Record, not docs | Header (author, decider, decide-by), Summary, Goals and non-goals, Design, Alternatives, Risks, Decision | 3,000 | Frozen once decided |
-| Plan | Record, not docs | Goal, Current state, Approach, Slices with "Done when", Risks, Open questions | 2,000 | Living, then frozen |
+| Plan | Record, not docs | The planning skill's sections without the code parts: lead, Approach, Scope, Traps, Assumptions, What we reuse, Security and privacy, Cost, Checks, Slices, Manual checks, Not in this plan, Decisions, Changes since approval | 2,000 | Living, then frozen |
 | Product spec | Record, then reference | Problem, Behavior flows with error paths, Non-goals, Success measure | 2,000 | Living until shipped |
 | Postmortem | Record, not docs | Summary, Impact, Timeline, Causes (no blame), Action items | 1,500 | Frozen |
 | Meeting notes | Record, not docs | Purpose, Decided, Actions (owner, due), Open questions | 300 | Frozen |
@@ -238,72 +239,46 @@ Lengths for pages are the upper ends of the page-types research ranges. RFC page
 ### 4.1 Issue template (task)
 
 ```
-<Outcome: what is true when this is done, 1 to 3 sentences.>
+<The bigger picture: what people get, and how this connects to the features around it.>
 
-## Acceptance criteria
-- [ ] <Observable result>
-- [ ] <Error path: what the user sees when X fails>
+<The task: what to change, in a sentence or two.>
 
-## Scope
-Out: <what must not change>
-
-## Pointers
-<Files, symbols or pages to read; existing code to reuse.>
+<Context, only if it changes the work: a decision, a limit, a link.>
 ```
 
-A bug replaces the first line with two labeled blocks, Actual and Expected, and adds "Steps to reproduce" (numbered) and the error text in a code block. Context and Pointers appear only when they hold facts.
+No headings, no Scope lists, no file pointers: whoever does the task finds the code. Criteria go in the `criteria` field. A bug opens with one plain sentence, then **Actual:** and **Expected:** as bold labels, then numbered steps, the environment and the error text in a code block, when it has them.
 
 ### 4.2 Epic template
 
 ```
-<Who> can <do what> by <when>. <Why now, one sentence.>
+<Who> can <do what>. <Why now, one sentence.>
 
-## Scope
-- <What is in>
+<What the team has when the epic is done, in two to four sentences.>
 
-## Non-goals
+**Non-goals**
 - <What is out, and why in a few words>
 
-## Success measure
+**Success measure**
 - <A number or a yes/no check, and where to read it>
 ```
 
-No list of issues: they belong to the epic through their `epic` field. The plan page attaches with `epic_page_add`. Decisions go to `memory_record`.
+No scope list and no list of issues: they belong to the epic through their `epic` field. The plan page attaches with `epic_page_add`. Decisions go to `memory_record`.
 
 ### 4.3 Comment templates
 
+Comments are short notes in the agent's own words, never "Field: value" lines.
+
 ```
-Blocked on ABC-14: which currency do refunds use? Dana Lee can answer. Paused: the refund API; the UI part continues.
+I'm blocked on ABC-14: should refunds post in the order currency or the account currency? Dana decides this one. The ledger change waits for her answer, and I'm still writing the refund API tests.
 
-Done. Changed: refunds post to the ledger in the order currency. Checked: `make test` passes; a refund of 12.50 EUR shows in the ledger. Not checked: refunds over 10,000. Follow-ups: ABC-31.
+Refunds now post to the ledger in the order currency. I ran the refund tests and refunded 12.50 EUR on staging. I did not try a refund over 10,000. I also filed a follow-up: ABC-31 Cap refund retries.
 
-Handing off. Done: API and tests. Not done: the settings screen. Where: branch `refunds-ledger`, PR 412. Open: retry limit, ask Dana. Next: wire the settings form to `PATCH /refunds/config`.
+I'm handing this back. The refund API and its tests are finished, in PR 412 on the `refunds-ledger` branch. The settings screen is not started. The retry limit is still open, and Dana owns it. Next, connect the settings form to `PATCH /refunds/config`.
 ```
 
 ### 4.4 Plan page template
 
-```
-Plan. In progress. 2026-12-11.
-
-## Goal
-<Outcome in one or two sentences. Spec: [[Refunds spec]].>
-
-## Current state
-<What exists now, with paths.>
-
-## Approach
-<The design in short paragraphs. One diagram if it helps.>
-
-## Slices
-1. <Slice outcome>. Done when: <observable check>. (ABC-30)
-2. <Slice outcome>. Done when: <check>. (ABC-31)
-
-## Risks
-- <Risk and the order or check that limits it>
-
-## Open questions
-- <Question>. Owner: <name>.
-```
+The plan page follows the sections and order of the planning skill's template, without its code parts (files, signatures, test commands, worker briefs): a lead paragraph with the end state and the spec link, then Approach, Scope, Traps, Assumptions, What we reuse, Security and privacy, Cost, Checks, Slices, Manual checks, Not in this plan, Decisions and Changes since approval. Acceptance criteria go on the slice issues. The full template and an example are in `references/pages.md`.
 
 A page may name issue keys; the relation rule governs issue and epic bodies only.
 
@@ -354,21 +329,20 @@ Server changes, each a separate future issue, not part of the skill:
 
 ## 7. Gaps in Denrei that block good agent behavior
 
-Proposed follow-up issues. Items 2, 4, 5 and 7 are covered by DEN-168 (paging, `updated_since`) and DEN-171 (`comment_update`, `comment_create {epic_id}`); item 11 by DEN-167 to DEN-174.
+Proposed follow-up issues. Items 4 and 5 are covered by DEN-168 and DEN-171; item 2 by DEN-171 (`comment_update`, `comment_create {epic_id}`); item 10 by DEN-167 to DEN-174.
 
 1. Claim lock: an `expected_delegate` compare-and-set on `issue_update`, or an `issue_claim` tool that fails when someone holds the issue.
 2. Comment edit: `comment_update` and `comment_delete` for the author's own comments.
-3. Acceptance step: a review status or the spec'd acceptance criteria, so work a person must accept does not go straight to Done.
-4. Cursor paging on `issue_list`, `page_search`, `memory_list` and the issues of `epic_get`.
+3. Acceptance step: a review status, so work a person must accept does not go straight to Done.
+4. Cursor paging on the issues of `epic_get`.
 5. Epic comments over MCP: `epic_comment_create`, so status updates have a home.
 6. Notifications: tell the assignee when an issue is assigned, delegated, blocked on them or mentioned.
-7. "Changed since": an `updated_after` filter on `issue_list`, so agents poll cheaply.
-8. Stale work: a filter for In Progress issues with no change for N hours, for a sweep.
-9. Label edits: `labels_add` and `labels_remove` on `issue_update`, written in one transaction with the issue.
-10. `issue_list {status}` resolved per project, not across all listed projects.
-11. Delete and restore for issues and pages over MCP (issues already in flight, DEN-167 to DEN-174).
-12. Memory: a pin toggle on an existing memory.
-13. Delegation: set the delegator as assignee when an agent is delegated without one, as the spec says.
+7. Stale work: a filter for In Progress issues with no change for N hours, for a sweep.
+8. Label edits: `labels_add` and `labels_remove` on `issue_update`, written in one transaction with the issue.
+9. `issue_list {status}` resolved per project, not across all listed projects.
+10. Delete and restore for issues and pages over MCP (issues already in flight, DEN-167 to DEN-174).
+11. Memory: a pin toggle on an existing memory.
+12. Delegation: set the delegator as assignee when an agent is delegated without one, as the spec says.
 
 ## 8. Decisions (2026-12-11)
 
@@ -379,8 +353,8 @@ Proposed follow-up issues. Items 2, 4, 5 and 7 are covered by DEN-168 (paging, `
 
 5. No page has a record line. A page starts with its outcome sentence. A replaced record says so in its first sentence ("Replaced by ADR 14.").
 6. A bug has an optional Context section for background facts.
-7. A runbook runs Trigger, Check first, Steps, Verify, Escalate.
-8. Terms live on one Glossary page per project home plus one in the workspace wiki: A to Z level-2 headings, a definition of at most 40 words, optional Example, "Not to be confused with" and "See" lines.
+7. A runbook names its trigger in the first sentence, then runs Check first, Steps, Verify, Escalate.
+8. Terms live on one Glossary page per project home plus one in the workspace wiki: A to Z level-2 headings, a definition of at most 40 words, optional sentences with an example or a term not to confuse it with, and "see" lines for synonyms.
 9. Acceptance criteria are a list on the issue, not a body section. The agent writes them when it creates the issue. It sets each one to Passed or Failed from a real live check. It never moves an issue on while a criterion is Open or Failed. Denrei blocks nothing, so the skill carries the rule. No body template and no page template has an Acceptance criteria section.
 10. No claim check. Agents work only on issues a person gave them, so the skill has no re-read after a claim and no Confirm step.
 

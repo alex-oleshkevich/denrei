@@ -118,10 +118,11 @@ issue_update {key: "ABC-12", delegate: "me", status: "In Progress"}
 
 ### criteria_update
 
-`criteria_update {key, add?, mark?, remove?}` changes the acceptance criteria of an issue in one transaction. Use one call for each live check.
+`criteria_update {key, add?, mark?, edit?, remove?}` changes the acceptance criteria of an issue in one transaction. Use one call for each live check.
 
 - **`add`**: a list of strings, each at most 500 characters. They go after the existing criteria.
 - **`mark`**: a list of `{criterion_id, status}`. Status is `open`, `passed` or `failed`. Set `passed` or `failed` only from a real live check.
+- **`edit`**: a list of `{criterion_id, text}`. It changes the text and keeps the status. Text is at most 500 characters. Edit only criteria you wrote.
 - **`remove`**: a list of criterion ids. It deletes them for good. Remove only criteria you wrote.
 - No tool reorders criteria. People reorder them in the UI.
 - Denrei blocks nothing on criteria. It does not stop a move to Done while a criterion is open or failed.
