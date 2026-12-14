@@ -86,24 +86,33 @@ async fn a_project_url_limits_the_call_to_that_project(app: Application) {
 
 // GIVEN a token limited to WEB
 // WHEN it calls /mcp/PAY
-// THEN 404
+// THEN 401 naming the PAY resource metadata, so the client signs in again for PAY
 // AND /mcp/WEB works
 #[laravel::test]
 async fn a_project_url_cannot_widen_the_token(app: Application) {
     let token = a_key(&app, true).await;
 
-    call(&app, "/mcp/PAY", &token).await.assert_not_found();
+    let response = call(&app, "/mcp/PAY", &token).await;
+
+    response.assert_unauthorized();
+    assert_eq!(
+        response.headers()["www-authenticate"],
+        format!(
+            r#"Bearer resource_metadata="{}/.well-known/oauth-protected-resource/mcp/PAY""#,
+            app_url()
+        )
+    );
     assert_eq!(keys_at(&app, "/mcp/WEB", &token).await, ["WEB"]);
 }
 
 // GIVEN a token
 // WHEN it calls /mcp/NOPE or /mcp/1
-// THEN 404
+// THEN the unknown key answers 401 like a project outside the token, and the malformed one 404
 #[laravel::test]
-async fn an_unknown_or_malformed_key_answers_404(app: Application) {
+async fn an_unknown_key_answers_401_and_a_malformed_one_404(app: Application) {
     let token = a_key(&app, false).await;
 
-    call(&app, "/mcp/NOPE", &token).await.assert_not_found();
+    call(&app, "/mcp/NOPE", &token).await.assert_unauthorized();
     call(&app, "/mcp/1", &token).await.assert_not_found();
 }
 

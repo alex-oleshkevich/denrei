@@ -155,11 +155,12 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
     };
 
     let Some(mut principal) = principal(&token).await? else {
-        return Ok(if is_mcp {
-            unauthorized_at(Some(&challenge_path))
-        } else {
-            unauthorized(false)
-        });
+        if !is_mcp {
+            return Ok(unauthorized(false));
+        }
+        tracing::warn!(mcp_path = %challenge_path, "mcp token rejected");
+
+        return Ok(unauthorized_at(Some(&challenge_path)));
     };
     let workspace = Workspace::find(principal.connection.workspace_id)
         .await?
@@ -168,8 +169,17 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
         let key = project_key_of(request.path()).ok_or_else(|| laravel::abort(404))?;
         let project = find_project_by_key(workspace.id, key)
             .await?
-            .filter(|project| principal.projects.allows(project.id))
-            .ok_or_else(|| laravel::abort(404))?;
+            .filter(|project| principal.projects.allows(project.id));
+        let Some(project) = project else {
+            tracing::warn!(
+                connection_id = %principal.connection.id,
+                workspace_id = %workspace.id,
+                mcp_path = %challenge_path,
+                "mcp project outside connection"
+            );
+
+            return Ok(unauthorized_at(Some(&challenge_path)));
+        };
         principal.projects = ProjectScope::Only(vec![project.id]);
     }
     if !is_mcp && !is_in_scope(request.path(), &workspace) {
