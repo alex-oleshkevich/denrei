@@ -7,6 +7,7 @@ import { openOverlay } from "@/commands"
 import { EpicsToolbar, ProjectEpics, parseEpicsSearch } from "@/features/epics"
 import { IssueListLoading, useWorkspacePeople } from "@/features/issues"
 import { ProjectHeader, useWorkspaceProjects } from "@/features/projects"
+import { useDocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/epics/")({
     validateSearch: parseEpicsSearch,
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/$workspace/projects/$key/epics/")({
 
 function ProjectEpicsRoute() {
     const { workspace, key } = Route.useParams()
+    useDocumentTitle(["Epics", key])
     const search = Route.useSearch()
     const navigate = Route.useNavigate()
     const { projects, isLoading } = useWorkspaceProjects(workspace)

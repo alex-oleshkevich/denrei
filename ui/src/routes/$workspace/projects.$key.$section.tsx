@@ -16,6 +16,7 @@ import {
     useWorkspacePeople,
 } from "@/features/issues"
 import { ProjectHeader, projectSections, useWorkspaceProjects } from "@/features/projects"
+import { useDocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/$section")({
     validateSearch: parseIssueViewSearch,
@@ -31,6 +32,7 @@ function ProjectSectionRoute() {
     const labels = useWorkspaceLabels(workspace)
     const project = projects.find((candidate) => candidate.key === key)
     const section = projectSections.find((candidate) => candidate.id === sectionId)
+    useDocumentTitle([section?.label, key])
 
     if (!section || (!isLoading && !project)) {
         return (

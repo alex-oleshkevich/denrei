@@ -8,6 +8,7 @@ import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 
 export const Route = createFileRoute("/$workspace/settings/projects/$key_/memories")({
+    staticData: { title: "Project memories · Settings" },
     validateSearch: parseMemorySearch,
     component: ProjectMemoriesRoute,
 })

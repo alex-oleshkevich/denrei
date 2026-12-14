@@ -4,6 +4,7 @@ import { Inbox } from "lucide-react"
 import { ShellHeader } from "@/layouts/PanelLayout"
 
 export const Route = createFileRoute("/$workspace/inbox")({
+    staticData: { title: "Inbox" },
     component: () => (
         <>
             <ShellHeader crumbs={[{ label: "Inbox" }]} />

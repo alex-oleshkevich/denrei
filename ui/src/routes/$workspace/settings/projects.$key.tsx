@@ -11,6 +11,7 @@ import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 import { MANAGER_ROLES } from "@/lib/roles"
 
 export const Route = createFileRoute("/$workspace/settings/projects/$key")({
+    staticData: { title: "Project · Settings" },
     component: ProjectSettingsRoute,
 })
 

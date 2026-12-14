@@ -7,6 +7,7 @@ import { SignInScreen } from "@/features/auth"
 const ClerkSignIn = lazy(() => import("@/auth/clerk-pages").then((page) => ({ default: page.ClerkSignIn })))
 
 export const Route = createFileRoute("/sign-in")({
+    staticData: { title: "Sign in" },
     validateSearch: (search): { redirect?: string; refused?: RefusalReason } => ({
         redirect: safeRedirect(search.redirect),
         refused: search.refused === "closed" || search.refused === "rejected" ? search.refused : undefined,

@@ -8,7 +8,7 @@ import { ApiError, api } from "@/lib/api"
 
 const HTTP_NOT_FOUND = 404
 
-export const Route = createFileRoute("/invite/$token")({ component: InviteRoute })
+export const Route = createFileRoute("/invite/$token")({ staticData: { title: "Invite" }, component: InviteRoute })
 
 function InviteRoute() {
     const { token } = Route.useParams()

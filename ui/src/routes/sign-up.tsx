@@ -7,6 +7,7 @@ import { SignUpScreen } from "@/features/auth"
 const ClerkSignUp = lazy(() => import("@/auth/clerk-pages").then((page) => ({ default: page.ClerkSignUp })))
 
 export const Route = createFileRoute("/sign-up")({
+    staticData: { title: "Sign up" },
     validateSearch: (search): { redirect?: string } => ({ redirect: safeRedirect(search.redirect) }),
     beforeLoad: async ({ context, search }) => {
         await requireGuest(context, context.config, search.redirect)

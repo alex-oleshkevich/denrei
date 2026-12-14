@@ -15,4 +15,5 @@ export type {
     SessionSummary,
     ToolCall,
 } from "./sessions-data"
+export { useSession } from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"

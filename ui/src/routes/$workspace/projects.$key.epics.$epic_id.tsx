@@ -1,5 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { EpicPage } from "@/features/epics"
+import { useProjectEpics } from "@/features/issues"
+import { useWorkspaceProjects } from "@/features/projects"
+import { DocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/epics/$epic_id")({
     component: EpicRoute,
@@ -7,5 +10,29 @@ export const Route = createFileRoute("/$workspace/projects/$key/epics/$epic_id")
 
 function EpicRoute() {
     const { workspace, key, epic_id } = Route.useParams()
-    return <EpicPage workspace={workspace} projectKey={key} epic_id={epic_id} />
+    const { projects } = useWorkspaceProjects(workspace)
+    const project = projects.find((candidate) => candidate.key === key)
+    return (
+        <>
+            {project ? (
+                <ProjectEpicTitle
+                    workspace={workspace}
+                    projectId={project.project_id}
+                    projectKey={key}
+                    epic_id={epic_id}
+                />
+            ) : (
+                <DocumentTitle parts={["Epics", key]} />
+            )}
+            <EpicPage workspace={workspace} projectKey={key} epic_id={epic_id} />
+        </>
+    )
+}
+
+type ProjectEpicTitleProps = { workspace: string; projectId: string; projectKey: string; epic_id: string }
+
+function ProjectEpicTitle({ workspace, projectId, projectKey, epic_id }: ProjectEpicTitleProps) {
+    const { epics } = useProjectEpics(workspace, projectId)
+    const epic = epics.find((candidate) => candidate.epic_id === epic_id)
+    return <DocumentTitle parts={[epic?.title, "Epics", projectKey]} />
 }

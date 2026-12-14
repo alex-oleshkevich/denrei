@@ -10,6 +10,7 @@ import { MANAGER_ROLES } from "@/lib/roles"
 const HTTP_NOT_FOUND = 404
 
 export const Route = createFileRoute("/$workspace/settings/members")({
+    staticData: { title: "Members · Settings" },
     validateSearch: parseMemberSearch,
     component: MembersRoute,
 })

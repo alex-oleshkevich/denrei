@@ -7,6 +7,7 @@ const MAX_EMAIL_LENGTH = 254
 
 // Both come from outside, so the email is capped.
 export const Route = createFileRoute("/reset-password/$token")({
+    staticData: { title: "Reset password" },
     validateSearch: (search): { email: string } => ({
         email: typeof search.email === "string" ? search.email.slice(0, MAX_EMAIL_LENGTH) : "",
     }),

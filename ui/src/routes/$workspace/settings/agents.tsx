@@ -7,6 +7,7 @@ import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 import { MANAGER_ROLES } from "@/lib/roles"
 
 export const Route = createFileRoute("/$workspace/settings/agents")({
+    staticData: { title: "Agents · Settings" },
     component: AgentsRoute,
 })
 

@@ -20,6 +20,7 @@ function requestedAgo(createdAt: string): string {
 }
 
 export const Route = createFileRoute("/device")({
+    staticData: { title: "Device" },
     beforeLoad: async ({ context, location }) => {
         const user = await requireUser(context, location.href)
         if (user.workspaces.length === 0) throw homeRedirect(user)

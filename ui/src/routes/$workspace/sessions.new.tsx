@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { NewSessionPage } from "@/features/sessions"
 
 export const Route = createFileRoute("/$workspace/sessions/new")({
+    staticData: { title: "New session" },
     validateSearch: (search: Record<string, unknown>): { project?: string } => ({
         project: typeof search.project === "string" ? search.project : undefined,
     }),

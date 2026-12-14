@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { HomePages, parsePagesSearch } from "@/features/pages"
 
 export const Route = createFileRoute("/$workspace/wiki/")({
+    staticData: { title: "Wiki" },
     validateSearch: parsePagesSearch,
     component: WikiIndexRoute,
 })

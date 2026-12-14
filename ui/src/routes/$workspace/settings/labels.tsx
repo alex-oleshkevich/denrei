@@ -8,6 +8,7 @@ import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 
 export const Route = createFileRoute("/$workspace/settings/labels")({
+    staticData: { title: "Labels · Settings" },
     component: LabelsRoute,
 })
 

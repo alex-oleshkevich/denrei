@@ -4,6 +4,7 @@ import { useWorkspaceSettings, WorkspaceSection } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 
 export const Route = createFileRoute("/$workspace/settings/workspace")({
+    staticData: { title: "Workspace · Settings" },
     component: WorkspaceRoute,
 })
 

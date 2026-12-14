@@ -4,6 +4,7 @@ import { useCreateWorkspace } from "@/auth/mutations"
 import { WorkspaceNameScreen } from "@/features/auth"
 
 export const Route = createFileRoute("/new")({
+    staticData: { title: "New workspace" },
     beforeLoad: async ({ context, location }) => ({ user: await requireUser(context, location.href) }),
     component: NewWorkspaceRoute,
 })

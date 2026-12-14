@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { House } from "lucide-react"
 import { ShellHeader } from "@/layouts/PanelLayout"
 
-export const Route = createFileRoute("/$workspace/")({ component: HomeRoute })
+export const Route = createFileRoute("/$workspace/")({ staticData: { title: "Home" }, component: HomeRoute })
 
 function HomeRoute() {
     const { workspace } = Route.useRouteContext()

@@ -15,4 +15,7 @@ function ProfilePage() {
     )
 }
 
-export const Route = createFileRoute("/$workspace/settings/profile")({ component: ProfilePage })
+export const Route = createFileRoute("/$workspace/settings/profile")({
+    staticData: { title: "Profile · Settings" },
+    component: ProfilePage,
+})
