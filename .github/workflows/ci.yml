@@ -32,12 +32,15 @@ jobs:
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
-            # Test binaries with full debug info fill the runner's disk and the linker dies with a bus error.
+            # Each integration test links the whole framework; with debug info they fill the runner's disk.
             CARGO_PROFILE_DEV_DEBUG: 0
             # Override .cargo/config.toml's shared local build-dir for rust-cache.
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
         steps:
+            - name: Free disk space for the test binaries
+              run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+
             - uses: actions/checkout@v7
 
             - uses: extractions/setup-just@v4
