@@ -22,7 +22,8 @@ const FIELD_NAMES: Record<string, string> = {
 
 export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "data">, lookups: ActivityLookups) {
     const { people, statuses, labels } = lookups
-    const relationName = RELATION_GROUPS.find((group) => group.kind === data.kind)?.title.toLowerCase() ?? "a"
+    const relationName =
+        RELATION_GROUPS.find((group) => group.kind === data.kind)?.title.toLowerCase() ?? "related issue"
     const labelName = labels.find((label) => label.label_id === data.label_id)?.name ?? "a label"
 
     switch (kind) {
@@ -54,12 +55,14 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
                 return `moved to ${statuses.find((status) => status.status_id === data.to)?.name ?? "another status"}`
             if (field === "priority") return `set priority to ${PRIORITY_LABELS[Number(data.to)] ?? "none"}`
             if (field === "assignee_id") {
+                if (data.to == null) return "removed the assignee"
                 const assignee = people.find((person) => person.id === data.to)
-                return assignee ? `assigned to ${assignee.name}` : "removed the assignee"
+                return `assigned to ${assignee?.name ?? "a former member"}`
             }
             if (field === "delegate_id") {
+                if (data.to == null) return "removed the delegate"
                 const delegate = people.find((person) => person.id === data.to)
-                return delegate ? `delegated to ${delegate.name}` : "removed the delegate"
+                return `delegated to ${delegate?.name ?? "a former member"}`
             }
             return `changed ${FIELD_NAMES[field] ?? field}`
         }

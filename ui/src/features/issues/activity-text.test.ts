@@ -13,6 +13,19 @@ describe("describeActivity", () => {
         )
     })
 
+    it("names an unknown relation kind without a stray article", () => {
+        expect(describeActivity({ kind: "relation.added", data: { kind: "mystery" } }, lookups)).toBe(
+            "added a related issue link",
+        )
+    })
+
+    it("says a former assignee is a former member, not a removal", () => {
+        const change = (to: string | null) => ({ kind: "issue.changed", data: { field: "assignee_id", to } })
+
+        expect(describeActivity(change("gone-1"), lookups)).toBe("assigned to a former member")
+        expect(describeActivity(change(null), lookups)).toBe("removed the assignee")
+    })
+
     it("reads an epic change as changing the epic", () => {
         const change = { kind: "issue.changed", data: { field: "epic_id", to: "e1" } }
 

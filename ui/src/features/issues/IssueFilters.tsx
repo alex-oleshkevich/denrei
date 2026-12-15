@@ -23,12 +23,14 @@ type FilterSelectProps = {
 }
 
 function FilterSelect({ label, value, onChange, options }: FilterSelectProps) {
+    const isOffered = value === undefined || options.some((option) => option.value === value)
+    const shown = isOffered ? options : [...options, { value, label: "Unavailable" }]
     return (
         <OptionRow label={label}>
             <OptionSelect
                 label={label}
                 value={value ?? "all"}
-                options={options}
+                options={shown}
                 onChange={(next) => onChange(next === "all" ? undefined : next)}
             />
         </OptionRow>
@@ -40,8 +42,13 @@ const PRIORITY_OPTIONS = [ALL, ...PRIORITY_LABELS.map((label, priority) => ({ va
 
 export const IssueFilters = memo(function IssueFilters({ search, onSearchChange, people, labels }: IssueFiltersProps) {
     const set = (next: Partial<IssueViewSearch>) => onSearchChange({ ...search, ...next })
+    const isFiltered =
+        search.tab !== undefined ||
+        search.assignee !== undefined ||
+        search.priority !== undefined ||
+        search.label !== undefined
     return (
-        <OptionsPopover label="Filters" icon={<ListFilter />}>
+        <OptionsPopover label="Filters" icon={<ListFilter className={isFiltered ? "text-brand" : undefined} />}>
             <FilterSelect
                 label="Status"
                 value={search.tab}
@@ -71,7 +78,7 @@ export const IssueFilters = memo(function IssueFilters({ search, onSearchChange,
                 options={[
                     ALL,
                     ...labels
-                        .filter((label) => !label.archived_at)
+                        .filter((label) => !label.archived_at || label.label_id === search.label)
                         .map(({ label_id, name }) => ({ value: label_id, label: name })),
                 ]}
             />

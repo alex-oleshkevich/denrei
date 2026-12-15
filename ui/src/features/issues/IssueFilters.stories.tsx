@@ -89,6 +89,22 @@ export const FilteredByLabel = meta.story({
     },
 })
 
+export const FilteredByUnknownAssignee = meta.story({
+    args: { search: { assignee: "former-member" } },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
+        await expect(await screen.findByRole("button", { name: "Assignee: Unavailable" })).toBeInTheDocument()
+    },
+})
+
+export const FilteredByArchivedLabel = meta.story({
+    args: { search: { label: sampleLabels.find((label) => label.archived_at)?.label_id } },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
+        await expect(await screen.findByRole("button", { name: "Label: Legacy" })).toBeInTheDocument()
+    },
+})
+
 export const PickingAnAssignee = meta.story({
     args: { search: { tab: "active" } },
     play: async ({ args, canvas, userEvent }) => {
