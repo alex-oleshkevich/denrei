@@ -214,6 +214,49 @@ async fn deleting_a_comment_hides_its_replies_until_it_is_restored(app: Applicat
     );
 }
 
+// GIVEN a member's issue comment with a reply and a member's epic comment, all trashed by the owner
+// WHEN the member tries to restore them, and then the owner does
+// THEN the member is refused and nothing returns, and the owner's restore brings everything back
+#[laravel::test]
+async fn only_a_manager_restores_what_a_manager_trashed(app: Application) {
+    let site = a_site(app).await;
+    let root = comment_id(
+        &site
+            .member_calls("comment_create", json!({ "key": "DEN-1", "body": "Root" }))
+            .await,
+    );
+    site.member_calls(
+        "comment_create",
+        json!({ "key": "DEN-1", "body": "Reply", "parent_comment_id": root }),
+    )
+    .await;
+    let on_epic = comment_id(
+        &site
+            .member_calls("comment_create", json!({ "epic_id": site.epic_id, "body": "Epic" }))
+            .await,
+    );
+    site.owner_calls("comment_delete", json!({ "comment_id": root })).await;
+    site.owner_calls("comment_delete", json!({ "comment_id": on_epic }))
+        .await;
+
+    let refused_issue = site
+        .member_calls("comment_restore", json!({ "comment_id": root }))
+        .await;
+    let refused_epic = site
+        .member_calls("comment_restore", json!({ "comment_id": on_epic }))
+        .await;
+    let hidden = site.owner_calls("comment_list", json!({ "key": "DEN-1" })).await;
+    site.owner_calls("comment_restore", json!({ "comment_id": root })).await;
+    site.owner_calls("comment_restore", json!({ "comment_id": on_epic }))
+        .await;
+    let shown = site.owner_calls("comment_list", json!({ "key": "DEN-1" })).await;
+
+    assert_eq!(failure_text(&refused_issue), "Forbidden.");
+    assert_eq!(failure_text(&refused_epic), "Forbidden.");
+    assert!(structured(&hidden)["comments"].as_array().expect("comments").is_empty());
+    assert_eq!(structured(&shown)["comments"].as_array().expect("comments").len(), 2);
+}
+
 // GIVEN a comment by the owner on an epic
 // WHEN a member without the manage role deletes it, and the owner deletes a member's comment
 // THEN the member is refused and the owner may delete

@@ -205,6 +205,49 @@ async fn only_the_author_or_an_admin_can_delete(app: Application) {
     assert!(list(&app, url.clone(), &admin).await.is_empty());
 }
 
+// GIVEN a comment with a reply, both trashed by an admin
+// WHEN the author tries to restore the comment, and then the admin does
+// THEN the author is 403 and both stay trashed, and the admin's restore brings both back and clears deleted_by
+#[laravel::test]
+async fn only_an_admin_restores_what_an_admin_trashed(app: Application) {
+    let (workspace, author) = a_workspace_with_member().await;
+    let admin = a_user("admin@example.com").await;
+    join(&workspace, &admin, "admin").await;
+    let project = a_project(&app, "acme", &author, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &author, "Pay").await;
+    let url = comments_url("acme", &project, &issue);
+    let root = a_comment(&app, "acme", &project, &issue, &author, json!({ "body": "Root" })).await;
+    a_comment(
+        &app,
+        "acme",
+        &project,
+        &issue,
+        &author,
+        json!({ "body": "Reply", "parent_id": root["comment_id"] }),
+    )
+    .await;
+    app.delete(comment_url(&url, &root))
+        .acting_as(&admin)
+        .await
+        .assert_no_content();
+
+    app.post(format!("{}/restore", comment_url(&url, &root)))
+        .acting_as(&author)
+        .await
+        .assert_forbidden();
+    assert!(list(&app, url.clone(), &author).await.is_empty());
+    app.assert_database_has("comments", json!({ "body": "Reply", "deleted_by": admin.id }))
+        .await;
+
+    app.post(format!("{}/restore", comment_url(&url, &root)))
+        .acting_as(&admin)
+        .await
+        .assert_no_content();
+    assert_eq!(list(&app, url.clone(), &author).await.len(), 2);
+    app.assert_database_missing("comments", json!({ "deleted_by": admin.id }))
+        .await;
+}
+
 // GIVEN a comment with a reply, and a member who wrote neither
 // WHEN the author deletes the comment and restores it
 // THEN the row keeps its deleted_at, the list drops both, and the restore brings both back

@@ -160,6 +160,7 @@ pub async fn set_epic_comment_deleted_at(
     workspace_id: Uuid,
     comment_id: Uuid,
     deleted_at: Option<Timestamp>,
+    deleted_by: Option<Uuid>,
 ) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -171,7 +172,7 @@ pub async fn set_epic_comment_deleted_at(
             return Ok(());
         }
 
-        update!(comment { deleted_at }).await?;
+        update!(comment { deleted_at, deleted_by }).await?;
         // Clients drop a row on a delete and the live loader skips trashed rows, so a trash is a delete and a restore an insert.
         let action = if deleted_at.is_some() {
             Action::Delete

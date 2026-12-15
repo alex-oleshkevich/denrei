@@ -232,10 +232,15 @@ pub async fn edit_comment(
     comment_view(comment).await
 }
 
+pub fn author_may_change_trash(author_id: Uuid, deleted_by: Option<Uuid>, user_id: Uuid) -> bool {
+    author_id == user_id && deleted_by.is_none_or(|trashed_by| trashed_by == user_id)
+}
+
 pub async fn set_comment_deleted_at(
     workspace_id: Uuid,
     comment_id: Uuid,
     deleted_at: Option<Timestamp>,
+    deleted_by: Option<Uuid>,
 ) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -257,6 +262,7 @@ pub async fn set_comment_deleted_at(
             .filter(Comment::id.is_in(&changed))
             .update()
             .deleted_at(deleted_at)
+            .deleted_by(deleted_by)
             .await?;
         // Clients drop a row on a delete and the live loader skips trashed rows, so a trash is a delete and a restore an insert.
         let action = if deleted_at.is_some() {

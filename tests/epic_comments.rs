@@ -10,7 +10,7 @@ use app::models::User;
 use http::{a_project, a_workspace_with_member};
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, join, join_disabled};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const MAX_BODY_CHARS: usize = 100_000;
 
@@ -156,6 +156,40 @@ async fn only_the_author_or_a_manager_can_delete(app: Application) {
 
     app.assert_database_count("epic_comments", 2).await;
     assert!(list(&app, &url, &admin).await.is_empty());
+}
+
+// GIVEN Ana's epic comment trashed by an admin
+// WHEN Ana tries to restore it, and then the admin does
+// THEN Ana is 403 and the comment stays trashed, and the admin's restore clears deleted_by
+#[laravel::test]
+async fn only_an_admin_restores_what_an_admin_trashed(app: Application) {
+    let (workspace, ana) = a_workspace_with_member().await;
+    let admin = a_user("admin@example.com").await;
+    join(&workspace, &admin, "admin").await;
+    let project = a_project(&app, "acme", &ana, "MOB").await;
+    let epic = an_epic(&app, "acme", &project, &ana).await;
+    let url = comments_url("acme", &project, &epic);
+    let comment = an_epic_comment(&app, &url, &ana, "First").await;
+    app.delete(comment_url(&url, &comment))
+        .acting_as(&admin)
+        .await
+        .assert_no_content();
+
+    app.post(format!("{}/restore", comment_url(&url, &comment)))
+        .acting_as(&ana)
+        .await
+        .assert_forbidden();
+    assert!(list(&app, &url, &ana).await.is_empty());
+    app.assert_database_has("epic_comments", json!({ "deleted_by": admin.id }))
+        .await;
+
+    app.post(format!("{}/restore", comment_url(&url, &comment)))
+        .acting_as(&admin)
+        .await
+        .assert_no_content();
+    assert_eq!(list(&app, &url, &ana).await.len(), 1);
+    app.assert_database_missing("epic_comments", json!({ "deleted_by": admin.id }))
+        .await;
 }
 
 // GIVEN Ana's comment on an epic and another member
