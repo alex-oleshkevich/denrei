@@ -413,7 +413,7 @@ export const ShortcutSheetOnTheList = meta.story({
         const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
         for (const title of ["Next row", "Previous row", "Open issue", "Peek issue", "Change status…", "New issue"])
             await expect(within(sheet).getAllByText(title)).toHaveLength(1)
-        await expect(within(sheet).getAllByText("C")).toHaveLength(1)
+        await expect(within(sheet).getByText("New issue").parentElement).toHaveTextContent(/C$/)
         await waitFor(() => expect(within(sheet).getByRole("region", { name: "In lists and pickers" })).toBeVisible())
     },
 })
