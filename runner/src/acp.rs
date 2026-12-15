@@ -181,7 +181,7 @@ where
             .await;
         }
         (Ending::Crashed, Phase::Turn) => {
-            fold.end_run();
+            fold.end_turn();
             send_batches(outbound, session_id, &mut fold, true).await;
             send(
                 outbound,
@@ -401,7 +401,7 @@ async fn finish_turn(
         }
     };
 
-    fold.end_run();
+    fold.end_turn();
     send_batches(outbound, session_id, fold, true).await;
     send(outbound, Outbound::State(state)).await;
 
@@ -661,6 +661,23 @@ impl Fold {
         if run.is_queued || is_thought {
             let ended_at = is_thought.then(now);
             self.queue(run.id.clone(), Pending::Ready(run_entry(&run, ended_at)));
+        }
+    }
+
+    fn end_turn(&mut self) {
+        self.end_run();
+
+        let unfinished: Vec<String> = self
+            .tools
+            .iter()
+            .filter(|(_, tool)| !is_finished(tool.status))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in unfinished {
+            if let Some(tool) = self.tools.get_mut(&id) {
+                tool.status = ToolStatus::Failed;
+            }
+            self.queue(id, Pending::Tool);
         }
     }
 

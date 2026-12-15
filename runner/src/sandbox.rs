@@ -6,7 +6,7 @@ use std::process::Stdio;
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
-use tracing::{info, warn};
+use tracing::info;
 
 use crate::options::RunOptions;
 
@@ -150,10 +150,13 @@ pub async fn sweep(runner: &str) -> Result<(), String> {
         return Ok(());
     }
 
-    docker(&arguments)
-        .await
-        .map(drop)
-        .map_err(|error| format!("cannot remove old containers: {error}"))
+    docker(&arguments).await.map(drop).or_else(|error| {
+        // `--rm` removes exited containers concurrently, so `rm -f` can lose that race
+        if error.contains("is already in progress") {
+            return Ok(());
+        }
+        Err(format!("cannot remove old containers: {error}"))
+    })
 }
 
 pub async fn prepare_clone(workspace: &Path, data_dir: &Path, session_id: &str) -> io::Result<PathBuf> {
@@ -311,7 +314,7 @@ async fn log_stderr(session_id: String, stderr: ChildStderr) {
             Ok(0) | Err(_) => break,
             Ok(_) => {
                 let text = String::from_utf8_lossy(&line);
-                warn!(%session_id, line = ?text.trim_end(), "agent stderr");
+                info!(%session_id, line = ?text.trim_end(), "agent stderr");
             }
         }
     }

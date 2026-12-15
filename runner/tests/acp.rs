@@ -437,6 +437,27 @@ async fn an_agent_that_dies_mid_turn_is_reported_as_crashed() {
     assert_eq!(reply_text(&latest(&played.outbound), "p1:0"), "partial");
 }
 
+// GIVEN the agent starts a tool call that is in progress and the connection closes before it finishes
+// WHEN the runner drives the turn
+// THEN the last body sent for that tool entry has the status "failed"
+#[tokio::test]
+async fn a_tool_left_open_when_the_agent_dies_is_sent_as_failed() {
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("turn"),
+        update(json!({ "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "cat", "kind": "execute", "status": "in_progress" })),
+    ]);
+
+    let played = play(script, vec![prompt("p1", "go")]).await;
+
+    let tools: Vec<_> = latest(&played.outbound)
+        .into_values()
+        .filter(|entry| entry.kind == EntryKind::Tool)
+        .collect();
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0].body["tool"]["status"], "failed");
+}
+
 // GIVEN a Codex agent that refuses a new session before and after the "api-key" sign-in
 // WHEN the runner drives a prompt
 // THEN the agent got initialize, a new session, authenticate with "api-key", then a second new session
