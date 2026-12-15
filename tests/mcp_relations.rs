@@ -187,3 +187,26 @@ async fn a_read_key_gets_no_relation_writes(app: Application) {
     assert_eq!(failure_text(&refused), "This key is read-only.");
     app.assert_database_count("issue_relations", 0).await;
 }
+
+// GIVEN DEN-2 blocked by DEN-1, and DEN-1 in the trash
+// WHEN I call relation_remove {key: "DEN-2", kind: "blocked_by", other: "DEN-1"}
+// THEN the relation is gone
+#[laravel::test]
+async fn a_relation_to_a_trashed_issue_can_be_removed(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    let first = an_issue(&app, "acme", &project, &owner, "First").await;
+    an_issue(&app, "acme", &project, &owner, "Second").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let blocked_by = json!({ "key": "DEN-2", "kind": "blocked_by", "other": "DEN-1" });
+    tool(&app, &token, "relation_add", blocked_by.clone()).await;
+    app.delete(issue_url("acme", &project, &first))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+
+    let removed = tool(&app, &token, "relation_remove", blocked_by).await;
+
+    assert_eq!(removed["structuredContent"]["relations"]["relations"], json!([]));
+}

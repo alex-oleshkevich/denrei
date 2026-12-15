@@ -3,7 +3,7 @@ use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Caller, Denrei, ToolError, ToolResult, issue_keyed, parse_enum, reply};
+use super::{Caller, Denrei, ToolError, ToolResult, issue_keyed, issue_keyed_or_trashed, parse_enum, reply};
 use crate::actions::relations::{RequestedKind, add_relation, relations_view, remove_relation};
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -46,7 +46,7 @@ impl Denrei {
     async fn relation_remove(&self, Parameters(params): Parameters<RelationParams>, caller: Caller) -> ToolResult {
         let kind = parse_kind(&params.kind)?;
         let issue = issue_keyed(&caller, &params.key).await?;
-        let other = issue_keyed(&caller, &params.other).await?;
+        let other = issue_keyed_or_trashed(&caller, &params.other).await?;
 
         remove_relation(
             caller.workspace_id,

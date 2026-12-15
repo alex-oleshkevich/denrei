@@ -466,3 +466,110 @@ async fn the_workspace_issue_search_returns_at_most_twenty(app: Application) {
 
     assert_eq!(found.as_array().expect("a list").len(), 20);
 }
+
+// GIVEN A blocks B, B blocks C, and A duplicate_of B
+// WHEN C blocks A is added, and B duplicate_of A is added
+// THEN both are 422 on other_issue_id
+#[laravel::test]
+async fn transitive_block_cycles_and_mutual_duplicates_are_refused(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let a = an_issue(&app, "acme", &pay, &member, "A").await;
+    let b = an_issue(&app, "acme", &pay, &member, "B").await;
+    let c = an_issue(&app, "acme", &pay, &member, "C").await;
+    relate(&app, &relations_url(&pay, &a), &member, "blocks", &b)
+        .await
+        .assert_ok();
+    relate(&app, &relations_url(&pay, &b), &member, "blocks", &c)
+        .await
+        .assert_ok();
+    relate(&app, &relations_url(&pay, &a), &member, "duplicate_of", &b)
+        .await
+        .assert_ok();
+
+    relate(&app, &relations_url(&pay, &c), &member, "blocks", &a)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["other_issue_id"]);
+    relate(&app, &relations_url(&pay, &b), &member, "duplicate_of", &a)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["other_issue_id"]);
+}
+
+// GIVEN issue A with 500 relations
+// WHEN a 501st relation is added to A
+// THEN it is 422 on other_issue_id
+#[laravel::test]
+async fn an_issue_takes_at_most_five_hundred_relations(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let a = an_issue(&app, "acme", &pay, &member, "A").await;
+    let extra = an_issue(&app, "acme", &pay, &member, "Extra").await;
+    let a_id = Uuid::parse_str(a["issue_id"].as_str().expect("an id")).expect("a uuid");
+    db::query!(
+        "INSERT INTO issues (id, workspace_id, project_id, number, type, title, status_id, reporter_id, created_at, updated_at) SELECT gen_random_uuid(), workspace_id, project_id, 100 + n, type, 'Filler', status_id, reporter_id, now(), now() FROM issues, generate_series(1, 500) AS n WHERE id = {a_id}"
+    )
+    .statement()
+    .await
+    .expect("filler issues");
+    db::query!(
+        "INSERT INTO issue_relations (issue_id, related_issue_id, kind, created_at) SELECT {a_id}, id, 'related', now() FROM issues WHERE title = 'Filler'"
+    )
+    .statement()
+    .await
+    .expect("filler relations");
+
+    relate(&app, &relations_url(&pay, &a), &member, "related", &extra)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["other_issue_id"]);
+}
+
+// GIVEN a trashed issue A with a trashed parent P and a relation to B
+// WHEN A's relations and mentioned-in are read, and A is deleted again
+// THEN both reads are 200, A's parent_id is null, and deleted_at and last_sync_id do not move
+#[laravel::test]
+async fn a_trashed_issue_reads_200_and_a_repeated_delete_changes_nothing(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let pay = a_project(&app, "acme", &member, "PAY").await;
+    let parent = an_issue(&app, "acme", &pay, &member, "Parent").await;
+    let a = an_issue(&app, "acme", &pay, &member, "A").await;
+    let b = an_issue(&app, "acme", &pay, &member, "B").await;
+    app.patch(issue_url("acme", &pay, &a))
+        .json(json!({ "parent_id": parent["issue_id"] }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    relate(&app, &relations_url(&pay, &a), &member, "related", &b)
+        .await
+        .assert_ok();
+    app.delete(issue_url("acme", &pay, &a))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    let a_id = Uuid::parse_str(a["issue_id"].as_str().expect("an id")).expect("a uuid");
+    let deleted_at = || db::query!("SELECT deleted_at::text FROM issues WHERE id = {a_id}").scalar::<String>();
+    let deleted = deleted_at().await.expect("a timestamp");
+    app.delete(issue_url("acme", &pay, &parent))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    let before = last_sync_id(&workspace).await;
+
+    app.get(relations_url(&pay, &a)).acting_as(&member).await.assert_ok();
+    app.get(format!("{}/mentioned-in", issue_url("acme", &pay, &a)))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    let again: Value = app
+        .delete(issue_url("acme", &pay, &a))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(deleted_at().await.expect("a timestamp"), deleted);
+    assert!(again["parent_id"].is_null());
+    assert_eq!(last_sync_id(&workspace).await, before);
+}

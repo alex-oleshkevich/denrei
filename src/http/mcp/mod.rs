@@ -252,9 +252,17 @@ async fn project_named(caller: &Caller, key: &str) -> Result<Project, ToolError>
 }
 
 async fn issue_keyed(caller: &Caller, key: &str) -> Result<Issue, ToolError> {
+    let issue = issue_keyed_or_trashed(caller, key).await?;
+    if issue.deleted_at.is_some() {
+        return Err(not_found());
+    }
+
+    Ok(issue)
+}
+
+async fn issue_keyed_or_trashed(caller: &Caller, key: &str) -> Result<Issue, ToolError> {
     let issue = find_issue_by_key(caller.workspace_id, key)
         .await?
-        .filter(|issue| issue.deleted_at.is_none())
         .ok_or_else(not_found)?;
     caller.check(Some(issue.project_id))?;
 

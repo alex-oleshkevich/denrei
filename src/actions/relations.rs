@@ -192,6 +192,12 @@ pub async fn add_relation(
                 .into());
         }
 
+        if is_full(tx, [issue.id, other.id]).await? {
+            return Err(InvalidInput::new()
+                .with("other_issue_id", "An issue can have at most 500 relations.")
+                .into());
+        }
+
         let inserted = db::query!(
             tx,
             "INSERT INTO issue_relations (issue_id, related_issue_id, kind, created_at) VALUES ({from_id}, {to_id}, {stored_kind}, now()) ON CONFLICT DO NOTHING RETURNING issue_id"
@@ -220,6 +226,7 @@ pub async fn add_relation(
                     action: Action::Update,
                 });
                 changes.extend(epic_changes(issue.epic_id, None));
+                changes.extend(related_issue_changes(issue.id).await?);
             }
         }
         record_change(tx, workspace_id, &changes).await?;
@@ -271,27 +278,46 @@ async fn has_conflict(
     to_id: Uuid,
     stored_kind: RelationKind,
 ) -> laravel::Result<bool> {
-    let count = match stored_kind {
-        RelationKind::Blocks => {
-            db::query!(
-                tx,
-                "SELECT count(*) FROM issue_relations WHERE issue_id = {to_id} AND related_issue_id = {from_id} AND kind = {stored_kind}"
-            )
-            .scalar::<i64>()
-            .await?
-        }
-        RelationKind::Duplicate => {
-            db::query!(
-                tx,
-                "SELECT count(*) FROM issue_relations WHERE issue_id = {from_id} AND related_issue_id <> {to_id} AND kind = {stored_kind}"
-            )
-            .scalar::<i64>()
-            .await?
-        }
-        RelationKind::Related => return Ok(false),
-    };
+    if matches!(stored_kind, RelationKind::Related) {
+        return Ok(false);
+    }
+    let cycles = db::query!(
+        tx,
+        "WITH RECURSIVE reach(id) AS (SELECT {to_id}::uuid UNION SELECT r.related_issue_id FROM issue_relations r JOIN reach ON r.issue_id = reach.id WHERE r.kind = {stored_kind}) SELECT count(*) FROM reach WHERE id = {from_id}"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0);
+    if cycles > 0 {
+        return Ok(true);
+    }
+    if matches!(stored_kind, RelationKind::Blocks) {
+        return Ok(false);
+    }
+    let other_targets = db::query!(
+        tx,
+        "SELECT count(*) FROM issue_relations WHERE issue_id = {from_id} AND related_issue_id <> {to_id} AND kind = {stored_kind}"
+    )
+    .scalar::<i64>()
+    .await?;
 
-    Ok(count.unwrap_or(0) > 0)
+    Ok(other_targets.unwrap_or(0) > 0)
+}
+
+async fn is_full(tx: &mut Transaction<'_>, issue_ids: [Uuid; 2]) -> laravel::Result<bool> {
+    for issue_id in issue_ids {
+        let count = db::query!(
+            tx,
+            "SELECT count(*) FROM issue_relations WHERE issue_id = {issue_id} OR related_issue_id = {issue_id}"
+        )
+        .scalar::<i64>()
+        .await?;
+        if count.unwrap_or(0) >= RELATIONS_PER_ISSUE {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }
 
 async fn relation_changes(

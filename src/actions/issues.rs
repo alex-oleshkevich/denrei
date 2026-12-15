@@ -19,7 +19,8 @@ use crate::actions::projects::{ProjectScope, find_project, find_project_by_key};
 use crate::actions::relations::related_issue_changes;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{
-    Epic, Issue, IssueLabel, IssueType, Label, Project, Status, StatusCategory, User, UserKind, WorkspaceMember,
+    Epic, Issue, IssueLabel, IssueRelation, IssueType, Label, Project, Status, StatusCategory, User, UserKind,
+    WorkspaceMember,
 };
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
@@ -112,6 +113,11 @@ pub async fn issue_views(issues: &[Issue]) -> laravel::Result<Vec<IssueView>> {
         .filter(Epic::id.is_in(epic_ids) & Epic::deleted_at.is_not_null())
         .pluck(Epic::id)
         .await?;
+    let parent_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.parent_id).collect();
+    let trashed_parent_ids: Vec<Uuid> = Issue::query()
+        .filter(Issue::id.is_in(parent_ids) & Issue::deleted_at.is_not_null())
+        .pluck(Issue::id)
+        .await?;
     let live_label_ids = db::table("labels").select(["id"]).filter(col("deleted_at").is_null());
     let rows = IssueLabel::query()
         .filter(IssueLabel::issue_id.is_in(issue_ids) & IssueLabel::label_id.is_in(live_label_ids))
@@ -129,6 +135,12 @@ pub async fn issue_views(issues: &[Issue]) -> laravel::Result<Vec<IssueView>> {
             let mut view = IssueView::new(issue, by_issue.remove(&issue.id).unwrap_or_default());
             if issue.epic_id.is_some_and(|epic_id| trashed_epic_ids.contains(&epic_id)) {
                 view.epic_id = None;
+            }
+            if issue
+                .parent_id
+                .is_some_and(|parent_id| trashed_parent_ids.contains(&parent_id))
+            {
+                view.parent_id = None;
             }
 
             view
@@ -193,7 +205,7 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
     let parent_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.parent_id).collect();
 
     let parents: HashMap<Uuid, (Uuid, i32)> = Issue::query()
-        .filter(Issue::id.is_in(parent_ids))
+        .filter(Issue::id.is_in(parent_ids) & Issue::deleted_at.is_null())
         .get()
         .await?
         .into_iter()
@@ -461,18 +473,20 @@ pub async fn set_deleted_at(
         } else {
             "issue.restored"
         };
-        let is_change = issue.deleted_at.is_some() != deleted_at.is_some();
-        update!(issue { deleted_at }).await?;
-        let mut changes = vec![Change {
-            model: "issues",
-            id: issue.id,
-            action: Action::Update,
-        }];
-        if is_change {
-            changes.push(record_activity(workspace_id, issue.id, actor_id, None, kind, json!({})).await?);
-            changes.extend(related_issue_changes(issue.id).await?);
-            changes.extend(epic_changes(issue.epic_id, None));
+        if issue.deleted_at.is_some() == deleted_at.is_some() {
+            return issue_view(&issue).await;
         }
+        update!(issue { deleted_at }).await?;
+        let mut changes = vec![
+            Change {
+                model: "issues",
+                id: issue.id,
+                action: Action::Update,
+            },
+            record_activity(workspace_id, issue.id, actor_id, None, kind, json!({})).await?,
+        ];
+        changes.extend(related_issue_changes(issue.id).await?);
+        changes.extend(epic_changes(issue.epic_id, None));
         record_change(tx, workspace_id, &changes).await?;
 
         issue_view(&issue).await
@@ -499,11 +513,30 @@ pub async fn purge_deleted_issues() -> laravel::Result<()> {
             if expired.is_empty() {
                 return Ok(());
             }
+            let expired_ids: Vec<Uuid> = expired.iter().map(|issue| issue.id).collect();
+            let children = Issue::query()
+                .filter(Issue::parent_id.is_in(expired_ids.clone()) & Issue::id.is_not_in(expired_ids.clone()))
+                .pluck(Issue::id)
+                .await?;
+            let relations = IssueRelation::query()
+                .filter(
+                    IssueRelation::issue_id.is_in(expired_ids.clone())
+                        | IssueRelation::related_issue_id.is_in(expired_ids.clone()),
+                )
+                .get()
+                .await?;
+            let mut related: Vec<Uuid> = relations
+                .iter()
+                .flat_map(|relation| [relation.issue_id, relation.related_issue_id])
+                .filter(|id| !expired_ids.contains(id))
+                .collect();
+            related.sort();
+            related.dedup();
             Issue::query()
                 .filter(Issue::workspace_id.eq(workspace_id) & Issue::deleted_at.lt(cutoff))
                 .delete()
                 .await?;
-            let changes: Vec<Change> = expired
+            let mut changes: Vec<Change> = expired
                 .iter()
                 .map(|issue| Change {
                     model: "issues",
@@ -511,6 +544,16 @@ pub async fn purge_deleted_issues() -> laravel::Result<()> {
                     action: Action::Delete,
                 })
                 .collect();
+            changes.extend(children.into_iter().map(|id| Change {
+                model: "issues",
+                id,
+                action: Action::Update,
+            }));
+            changes.extend(related.into_iter().map(|id| Change {
+                model: "issue_relations",
+                id,
+                action: Action::Update,
+            }));
             record_change(tx, workspace_id, &changes).await?;
 
             Ok(())
@@ -671,6 +714,7 @@ pub async fn update_issue(
         let epic_updates =
             epic_write_changes(issue.project_id, issue.epic_id, epic_id, status_id != issue.status_id).await?;
         let is_description_changed = description != issue.description;
+        let is_shown_in_relations_changed = title != issue.title || status_id != issue.status_id;
         let fields = [
             ("title", json!(issue.title), json!(title)),
             ("type", json!(issue.r#type), json!(r#type)),
@@ -707,6 +751,9 @@ pub async fn update_issue(
         for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
             let data = json!({ "field": field, "from": from, "to": to });
             changes.push(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data).await?);
+        }
+        if is_shown_in_relations_changed {
+            changes.extend(related_issue_changes(issue.id).await?);
         }
         changes.extend(epic_updates);
         changes.extend(start_delegated_session(workspace_id, user_id, new_delegate_id, &issue).await?);
