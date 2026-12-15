@@ -574,7 +574,7 @@ pub async fn create_page(
             None => input.project_id,
         };
         ensure_project_exists(workspace_id, project_id).await?;
-        let body = link_page_titles(workspace_id, input.body.as_deref().unwrap_or_default(), scope).await?;
+        let body = link_page_titles(workspace_id, input.body.as_deref().unwrap_or_default(), scope, "body").await?;
         let sort_order = end_of_siblings(workspace_id, project_id, input.parent_id, None).await?;
 
         let page = create!(Page {
@@ -667,7 +667,7 @@ pub async fn update_page(
                 if base_version != page.version {
                     return Ok(PageWrite::Conflict(page));
                 }
-                let body = link_page_titles(workspace_id, body.as_deref().unwrap_or_default(), scope).await?;
+                let body = link_page_titles(workspace_id, body.as_deref().unwrap_or_default(), scope, "body").await?;
                 if body != page.body {
                     version += 1;
                 }

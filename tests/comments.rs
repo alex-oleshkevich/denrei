@@ -589,3 +589,25 @@ async fn a_nul_character_in_a_request_is_a_bad_request(app: Application) {
 
     app.assert_database_count("comments", 0).await;
 }
+
+// GIVEN a page "Launch" in "acme", and an issue
+// WHEN a member comments with a body of 99,990 characters ending in [[Launch]]
+// THEN the reply is 422 on body, because the link makes the body longer than 100,000 characters
+#[laravel::test]
+async fn a_comment_over_the_limit_once_linked_is_refused(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    app.post("/api/workspaces/acme/pages")
+        .json(json!({ "title": "Launch" }))
+        .acting_as(&member)
+        .await
+        .assert_created();
+
+    app.post(comments_url("acme", &project, &issue))
+        .json(json!({ "body": format!("{}[[Launch]]", "x".repeat(99_990)) }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["body"]);
+}

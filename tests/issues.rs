@@ -633,3 +633,50 @@ async fn delegates_are_workspace_scoped_and_logged(app: Application) {
 fn uuid_of_nothing() -> String {
     "00000000-0000-4000-8000-000000000000".to_owned()
 }
+
+// GIVEN a member of "acme"
+// WHEN the member searches with a NUL byte in q, or reads an issue by a key with one
+// THEN the search is 422 on q and the read is 404
+#[laravel::test]
+async fn a_nul_byte_in_a_search_or_an_issue_key_is_refused(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+
+    app.get("/api/workspaces/acme/issues?q=a%00b")
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["q"]);
+    app.get("/api/workspaces/acme/issues/A%00-1")
+        .acting_as(&member)
+        .await
+        .assert_not_found();
+}
+
+// GIVEN a page "Launch" in "acme", and a description of 99,990 characters ending in [[Launch]]
+// WHEN a member creates an issue with it, and then updates an issue to it
+// THEN each reply is 422 on description, because the link makes the text longer than 100,000 characters
+#[laravel::test]
+async fn a_description_over_the_limit_once_linked_is_refused(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
+    app.post("/api/workspaces/acme/pages")
+        .json(json!({ "title": "Launch" }))
+        .acting_as(&member)
+        .await
+        .assert_created();
+    let description = format!("{}[[Launch]]", "x".repeat(99_990));
+
+    app.post(issues_url("acme", &project))
+        .json(json!({ "title": "Long", "type": "task", "description": description }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["description"]);
+    app.patch(issue_url("acme", &project, &issue))
+        .json(json!({ "description": description }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["description"]);
+}

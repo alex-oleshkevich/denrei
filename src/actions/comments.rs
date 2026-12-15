@@ -150,7 +150,7 @@ pub async fn create_comment(
             }
         }
 
-        let body = link_page_titles(workspace_id, body, scope).await?;
+        let body = link_page_titles(workspace_id, body, scope, "body").await?;
         let comment = create!(Comment {
             workspace_id: workspace_id,
             issue_id: issue.id,

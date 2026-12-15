@@ -11,6 +11,7 @@ use crate::actions::projects::ProjectScope;
 use crate::actions::relations::{LightIssue, contains_pattern};
 
 pub const LINKS_PER_BODY: usize = 200;
+const MAX_LINKED_CHARS: usize = 100_000;
 const LINKED_FROM_RESULTS: i64 = 50;
 const PAGE_SUGGESTIONS: usize = 15;
 const EPIC_SUGGESTIONS: i64 = 5;
@@ -349,7 +350,12 @@ pub async fn resolve_page_titles(
     Ok(resolved)
 }
 
-pub async fn link_page_titles(workspace_id: Uuid, text: &str, scope: &ProjectScope) -> laravel::Result<String> {
+pub async fn link_page_titles(
+    workspace_id: Uuid,
+    text: &str,
+    scope: &ProjectScope,
+    field: &str,
+) -> laravel::Result<String> {
     let spans = bare_title_spans(text);
     if spans.is_empty() {
         return Ok(text.to_owned());
@@ -386,6 +392,11 @@ pub async fn link_page_titles(workspace_id: Uuid, text: &str, scope: &ProjectSco
         copied = span.end + close.len();
     }
     linked.push_str(&text[copied..]);
+    if linked.chars().count() > MAX_LINKED_CHARS {
+        return Err(InvalidInput::new()
+            .with(field, "Keep it under 100,000 characters once page titles are linked.")
+            .into());
+    }
 
     Ok(linked)
 }

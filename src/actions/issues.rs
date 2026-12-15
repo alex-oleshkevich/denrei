@@ -340,6 +340,9 @@ pub async fn find_live_issue_in_project(
 }
 
 pub async fn find_issue_by_key(workspace_id: Uuid, key: &str) -> laravel::Result<Option<Issue>> {
+    if key.contains('\0') {
+        return Ok(None);
+    }
     let Some((project_key, number)) = key.rsplit_once('-') else {
         return Ok(None);
     };
@@ -564,8 +567,13 @@ pub async fn create_issue(
         let epic_updates = epic_write_changes(project.id, None, input.epic_id, false).await?;
 
         let number = take_issue_number(tx, project.id).await?;
-        let description =
-            link_page_titles(workspace_id, input.description.as_deref().unwrap_or_default(), scope).await?;
+        let description = link_page_titles(
+            workspace_id,
+            input.description.as_deref().unwrap_or_default(),
+            scope,
+            "description",
+        )
+        .await?;
         let issue = create!(Issue {
             workspace_id: workspace_id,
             project_id: project.id,
@@ -615,7 +623,13 @@ pub async fn update_issue(
         let title = change.title.present().unwrap_or(&issue.title).clone();
         let description = match &change.description {
             Sometimes::Present(description) => {
-                link_page_titles(workspace_id, description.as_deref().unwrap_or_default(), scope).await?
+                link_page_titles(
+                    workspace_id,
+                    description.as_deref().unwrap_or_default(),
+                    scope,
+                    "description",
+                )
+                .await?
             }
             Sometimes::Missing => issue.description.clone(),
         };
