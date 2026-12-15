@@ -666,13 +666,8 @@ pub async fn update_issue(
         let title = change.title.present().unwrap_or(&issue.title).clone();
         let description = match &change.description {
             Sometimes::Present(description) => {
-                link_page_titles(
-                    workspace_id,
-                    description.as_deref().unwrap_or_default(),
-                    scope,
-                    "description",
-                )
-                .await?
+                let text = description.as_deref().unwrap_or_default();
+                link_page_titles(workspace_id, text, scope, "description").await?
             }
             Sometimes::Missing => issue.description.clone(),
         };
