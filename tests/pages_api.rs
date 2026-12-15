@@ -403,6 +403,7 @@ async fn bad_page_input_stores_nothing(app: Application) {
     let cases = [
         (json!({ "icon": "ab" }), "icon"),
         (json!({ "title": "x".repeat(TITLE_LIMIT + 1) }), "title"),
+        (json!({ "title": "Ac\u{202E}me" }), "title"),
         (json!({ "body": "x".repeat(BODY_LIMIT + 1) }), "body"),
     ];
 

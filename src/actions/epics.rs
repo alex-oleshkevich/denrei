@@ -13,6 +13,7 @@ use crate::actions::links::{LinkSource, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::models::{Epic, Hue, Issue, UserKind};
+use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 const EPICS_PER_PROJECT: i64 = 200;
@@ -107,7 +108,7 @@ impl From<EpicRow> for EpicView {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewEpic {
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(255), NoHiddenCharacters)]
     pub title: String,
     #[validate(max_length(100000))]
     pub description: Option<String>,
@@ -120,7 +121,7 @@ pub struct NewEpic {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct EpicChange {
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(255), NoHiddenCharacters)]
     pub title: Sometimes<String>,
     #[validate(max_length(100000))]
     pub description: Sometimes<Option<String>>,

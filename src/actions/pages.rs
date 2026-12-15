@@ -15,6 +15,7 @@ use crate::actions::projects::{ProjectScope, find_project};
 use crate::actions::relations::SEARCH_QUERY_CHARS;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{Hue, Page};
+use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 const BLANK_PAGE_MAX_AGE_HOURS: i64 = 1;
@@ -114,7 +115,7 @@ impl From<Page> for PageConflict {
 pub struct NewPage {
     pub project_id: Option<Uuid>,
     pub parent_id: Option<Uuid>,
-    #[validate(max_length(255))]
+    #[validate(max_length(255), NoHiddenCharacters)]
     pub title: Option<String>,
     #[validate(max_length(100000))]
     pub body: Option<String>,
@@ -124,7 +125,7 @@ pub struct NewPage {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct PageChange {
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(255), NoHiddenCharacters)]
     pub title: Sometimes<String>,
     pub icon: Sometimes<Option<String>>,
     #[validate(max_length(100000))]

@@ -112,6 +112,7 @@ async fn bad_epic_input_stores_nothing(app: Application) {
     let cases = [
         (json!({ "title": "x".repeat(TITLE_LIMIT + 1) }), "title"),
         (json!({ "title": "" }), "title"),
+        (json!({ "title": "Ac\u{202E}me" }), "title"),
         (
             json!({ "description": "x".repeat(DESCRIPTION_LIMIT + 1) }),
             "description",

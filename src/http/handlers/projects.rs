@@ -12,6 +12,7 @@ use crate::actions::projects::{
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::http::principal::Principal;
 use crate::models::{Hue, MemberPolicy, Project, Status, StatusCategory, User};
+use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 const SEEDED_STATUSES: [(&str, StatusCategory, f64); 8] = [
@@ -28,7 +29,7 @@ const SEEDED_STATUSES: [(&str, StatusCategory, f64); 8] = [
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewProject {
-    #[validate(required, max_length(64))]
+    #[validate(required, max_length(64), NoHiddenCharacters)]
     name: String,
     #[validate(required, regex(r"\A[A-Z][A-Z0-9]{1,4}\z"))]
     key: String,

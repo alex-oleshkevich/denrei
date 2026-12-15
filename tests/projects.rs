@@ -158,6 +158,7 @@ async fn bad_input_is_unprocessable_and_writes_nothing(app: Application) {
         (json!({ "name": "A", "key": "PAY", "hue": "chartreuse" }), "hue"),
         (json!({ "name": "   ", "key": "PAY", "hue": "blue" }), "name"),
         (json!({ "name": "x".repeat(65), "key": "PAY", "hue": "blue" }), "name"),
+        (json!({ "name": "Ac\u{202E}me", "key": "PAY", "hue": "blue" }), "name"),
     ] {
         app.post(projects_url("acme"))
             .json(body)

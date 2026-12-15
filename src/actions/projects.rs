@@ -9,6 +9,7 @@ use tracing::error;
 use crate::actions::files::{drop_orphaned_references, mark_project_files, project_reference_ids, purge_file};
 use crate::actions::members::lock_workspace;
 use crate::models::{Hue, Project};
+use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 pub const MAX_CONNECTION_PROJECTS: usize = 100;
@@ -19,7 +20,7 @@ const PURGE_AFTER_MARK_SECONDS: i64 = 1;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ProjectChange {
-    #[validate(required, max_length(64))]
+    #[validate(required, max_length(64), NoHiddenCharacters)]
     pub name: Sometimes<String>,
     #[validate(required, regex(r"\A[A-Z][A-Z0-9]{1,4}\z"))]
     pub key: Sometimes<String>,
