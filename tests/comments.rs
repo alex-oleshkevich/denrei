@@ -151,8 +151,8 @@ async fn a_bad_emoji_or_body_is_refused_and_nothing_is_written(app: Application)
 // GIVEN a comment by a member with a reply by another, and an admin
 // WHEN a plain member who wrote neither deletes it
 // THEN the reply is 403
-// AND WHEN the author deletes their reply it goes
-// AND WHEN the admin deletes the root, the root is gone
+// AND WHEN the author deletes their reply it is trashed
+// AND WHEN the admin deletes the root, the root is trashed
 #[laravel::test]
 async fn only_the_author_or_an_admin_can_delete(app: Application) {
     let (workspace, author) = a_workspace_with_member().await;
@@ -184,7 +184,8 @@ async fn only_the_author_or_an_admin_can_delete(app: Application) {
         .acting_as(&bystander)
         .await
         .assert_no_content();
-    app.assert_database_count("comments", 1).await;
+    app.assert_database_count("comments", 2).await;
+    assert_eq!(list(&app, url.clone(), &author).await.len(), 1);
 
     a_comment(
         &app,
@@ -200,8 +201,59 @@ async fn only_the_author_or_an_admin_can_delete(app: Application) {
         .await
         .assert_no_content();
 
-    app.assert_database_count("comments", 0).await;
+    app.assert_database_count("comments", 3).await;
     assert!(list(&app, url.clone(), &admin).await.is_empty());
+}
+
+// GIVEN a comment with a reply, and a member who wrote neither
+// WHEN the author deletes the comment and restores it
+// THEN the row keeps its deleted_at, the list drops both, and the restore brings both back
+// AND WHEN the other member edits it the reply is 403, and WHEN the author edits it the body changes
+#[laravel::test]
+async fn a_comment_is_trashed_restored_and_edited(app: Application) {
+    let (workspace, author) = a_workspace_with_member().await;
+    let other = a_user("other@example.com").await;
+    join(&workspace, &other, "member").await;
+    let project = a_project(&app, "acme", &author, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &author, "Pay").await;
+    let url = comments_url("acme", &project, &issue);
+    let root = a_comment(&app, "acme", &project, &issue, &author, json!({ "body": "Root" })).await;
+    a_comment(
+        &app,
+        "acme",
+        &project,
+        &issue,
+        &other,
+        json!({ "body": "Reply", "parent_id": root["comment_id"] }),
+    )
+    .await;
+
+    app.delete(comment_url(&url, &root))
+        .acting_as(&author)
+        .await
+        .assert_no_content();
+    app.assert_database_count("comments", 2).await;
+    assert!(list(&app, url.clone(), &author).await.is_empty());
+
+    app.post(format!("{}/restore", comment_url(&url, &root)))
+        .acting_as(&author)
+        .await
+        .assert_no_content();
+    assert_eq!(list(&app, url.clone(), &author).await.len(), 2);
+
+    app.patch(comment_url(&url, &root))
+        .json(json!({ "body": "Edited" }))
+        .acting_as(&other)
+        .await
+        .assert_forbidden();
+    let edited: Value = app
+        .patch(comment_url(&url, &root))
+        .json(json!({ "body": "Edited" }))
+        .acting_as(&author)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(edited["body"], "Edited");
 }
 
 // GIVEN a comment on an issue of "acme"

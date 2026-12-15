@@ -33,7 +33,7 @@ fn parse_date(field: &str, text: &str) -> Result<Date, ToolError> {
         .map_err(|_| invalid(format!("{field} must be YYYY-MM-DD.")))
 }
 
-async fn epic_in_scope(caller: &Caller, epic_id: &str) -> Result<Epic, ToolError> {
+pub(super) async fn epic_in_scope(caller: &Caller, epic_id: &str) -> Result<Epic, ToolError> {
     Some(epic_in_scope_any(caller, epic_id).await?)
         .filter(|epic| epic.deleted_at.is_none())
         .ok_or_else(not_found)

@@ -60,9 +60,9 @@ Rules that apply to every step:
 - When you close the last open sub-issue, check the parent's criteria. Move the parent to In Review with its own closing comment only if it was given to you. Otherwise leave it.
 - Write one criterion per observable result, in one sentence, checkable by a person or a test.
 - An epic's state comes from its issues. You cannot set it. Never write progress into its body.
-- Denrei has no tool for epic comments. Give an epic status update in your reply to the user. Leave the epic unchanged.
+- Comment on an epic with `comment_create {epic_id, body}`, only where the comment rules above allow it. Never write progress into its body.
 - If a person asks you to stop, stop at once and use the Hand off step.
-- You cannot edit or delete a comment. Write it once, correctly. To fix one, post a new comment that starts with "Correction:", states the right fact and names the comment it fixes.
+- Write a comment once, correctly. To fix your own, call `comment_update`. To fix someone else's, post a new comment that starts with "Correction:", states the right fact and names the comment it fixes.
 
 Worked trace:
 
@@ -100,7 +100,7 @@ Full parameters, enums, limits and errors are in `references/tools.md`.
 - **Change an issue**: `issue_update {key, ...}`. Omitted fields stay. `none` clears a field. `labels` replaces the whole set, so pass the current labels plus the new one. If a current label is missing from `project_get`, stop and ask. An unknown label, or more than 20 labels, fails the whole call.
 - **Criteria**: `criteria_update {key, add?: string[], mark?: [{criterion_id, status: passed|failed|open}], edit?: [{criterion_id, text}], remove?: string[]}`. One call covers one live check. Only people reorder criteria.
 - **Labels**: use the names from `project_get`. Call `label_create {name, project}` only if no label fits. Pass `project`, and ask before you make a workspace label.
-- **Comment**: `comment_create {key, body, parent_comment_id?}`. A reply goes one level deep.
+- **Comment**: `comment_create {key or epic_id, body, parent_comment_id?}`. A reply goes one level deep, on issues only. `comment_list {key or epic_id, trashed?, limit?, cursor?}`, `comment_update {comment_id, body}`, `comment_delete {comment_id}` and `comment_restore {comment_id}`.
 - **Relations**: `relation_add` and `relation_remove {key, kind: blocks|blocked_by|related|duplicate_of, other}`
 - **Epics**: `epic_get {epic_id}` (the 100 newest issues), `epic_create {project, title, description?, lead?, start_date?, target_date?, hue?}`, `epic_update`, `epic_page_add` and `epic_page_remove {epic_id, page}`. Put an issue in an epic with `issue_update {epic}`.
 - **Pages**: `page_search {query, home?}` (no body), `page_get {page}`, `page_create {home | parent, title, body?, icon?}`, `page_update {page, base_version (required with body), body?, title?}`, `page_move`, `page_duplicate`. A page id is the last 36 characters of its URL.

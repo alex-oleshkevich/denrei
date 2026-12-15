@@ -247,7 +247,12 @@ fn page_outside_calls(page_id: &str) -> Vec<(&'static str, Value, &'static str)>
     ]
 }
 
-fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static str, Value, &'static str)> {
+fn outside_calls(
+    epic_id: &str,
+    page_id: &str,
+    memory_id: &str,
+    comment_id: &str,
+) -> Vec<(&'static str, Value, &'static str)> {
     let mut calls = page_outside_calls(page_id);
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
@@ -269,6 +274,14 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
             json!({ "key": "WEB-1", "body": "Hello" }),
             "Not found.",
         ),
+        ("comment_list", json!({ "key": "WEB-1" }), "Not found."),
+        (
+            "comment_update",
+            json!({ "comment_id": comment_id, "body": "Changed" }),
+            "Not found.",
+        ),
+        ("comment_delete", json!({ "comment_id": comment_id }), "Not found."),
+        ("comment_restore", json!({ "comment_id": comment_id }), "Not found."),
         (
             "issue_create",
             json!({ "project": "WEB", "title": "New", "type": "task" }),
@@ -363,7 +376,7 @@ async fn every_mcp_tool_has_a_row_aimed_at_another_project(app: Application) {
     let listed = rpc(&site.app, &site.limited, LEGACY_VERSION, "tools/list", json!({})).await;
 
     let mut listed_names = tool_names(&listed);
-    let mut row_names: Vec<&str> = outside_calls("", "", "").iter().map(|(name, ..)| *name).collect();
+    let mut row_names: Vec<&str> = outside_calls("", "", "", "").iter().map(|(name, ..)| *name).collect();
     listed_names.retain(|name| *name != "project_list");
     listed_names.sort_unstable();
     row_names.sort_unstable();
@@ -399,6 +412,10 @@ async fn mcp_ids_outside_the_scope_are_not_found(app: Application) {
     .await;
     let epic_id = site.epic("WEB", "Web epic").await;
     let page_id = site.page("WEB", "Web page").await;
+    let comment = site
+        .call("comment_create", json!({ "key": "WEB-1", "body": "Web comment" }))
+        .await;
+    let comment_id = text(&structured(&comment)["comment"], "comment_id");
     let memory = site
         .call(
             "memory_record",
@@ -408,7 +425,7 @@ async fn mcp_ids_outside_the_scope_are_not_found(app: Application) {
     let memory_id = text(&structured(&memory)["memory"], "memory_id");
     let missing = "00000000-0000-4000-8000-000000000000";
 
-    let outside = outside_calls(&epic_id, &page_id, &memory_id);
+    let outside = outside_calls(&epic_id, &page_id, &memory_id, &comment_id);
     for (name, arguments, message) in outside {
         let result = site.limited_call(name, arguments).await;
         assert_eq!(failure_text(&result), message, "{name}");
@@ -423,7 +440,7 @@ async fn mcp_ids_outside_the_scope_are_not_found(app: Application) {
 
     assert_eq!(site.issue_titles("WEB").await, ["Web one"]);
     let issue = site.call("issue_get", json!({ "key": "WEB-1" })).await;
-    assert!(structured(&issue)["comments"].as_array().expect("comments").is_empty());
+    assert_eq!(structured(&issue)["comments"].as_array().expect("comments").len(), 1);
     assert!(
         structured(&issue)["relations"]["relations"]
             .as_array()

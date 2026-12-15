@@ -1,3 +1,4 @@
+mod comments;
 mod criteria;
 mod epics;
 mod issues;
@@ -325,6 +326,7 @@ impl Denrei {
     fn new() -> std::io::Result<Self> {
         Ok(Self {
             tool_router: Self::issue_router()
+                + Self::comment_router()
                 + Self::epic_router()
                 + Self::label_router()
                 + Self::page_router()

@@ -42,6 +42,17 @@ async fn an_epic(app: &Application, slug: &str, project: &Value, user: &User) ->
     .json()
 }
 
+async fn list(app: &Application, url: &str, user: &User) -> Vec<Value> {
+    app.get(url)
+        .acting_as(user)
+        .await
+        .assert_ok()
+        .json()
+        .as_array()
+        .expect("a list")
+        .clone()
+}
+
 async fn an_epic_comment(app: &Application, url: impl AsRef<str>, user: &User, body: &str) -> Value {
     app.post(url)
         .json(json!({ "body": body }))
@@ -143,7 +154,48 @@ async fn only_the_author_or_a_manager_can_delete(app: Application) {
         .await
         .assert_no_content();
 
-    app.assert_database_count("epic_comments", 0).await;
+    app.assert_database_count("epic_comments", 2).await;
+    assert!(list(&app, &url, &admin).await.is_empty());
+}
+
+// GIVEN Ana's comment on an epic and another member
+// WHEN Ana deletes it and restores it
+// THEN the list drops it and then shows it again
+// AND WHEN the other member edits it the reply is 403, and WHEN Ana edits it the body changes
+#[laravel::test]
+async fn an_epic_comment_is_trashed_restored_and_edited(app: Application) {
+    let (workspace, ana) = a_workspace_with_member().await;
+    let jonas = a_user("jonas@example.com").await;
+    join(&workspace, &jonas, "member").await;
+    let project = a_project(&app, "acme", &ana, "MOB").await;
+    let epic = an_epic(&app, "acme", &project, &ana).await;
+    let url = comments_url("acme", &project, &epic);
+    let comment = an_epic_comment(&app, &url, &ana, "First").await;
+
+    app.delete(comment_url(&url, &comment))
+        .acting_as(&ana)
+        .await
+        .assert_no_content();
+    assert!(list(&app, &url, &ana).await.is_empty());
+    app.post(format!("{}/restore", comment_url(&url, &comment)))
+        .acting_as(&ana)
+        .await
+        .assert_no_content();
+    assert_eq!(list(&app, &url, &ana).await.len(), 1);
+
+    app.patch(comment_url(&url, &comment))
+        .json(json!({ "body": "Edited" }))
+        .acting_as(&jonas)
+        .await
+        .assert_forbidden();
+    let edited: Value = app
+        .patch(comment_url(&url, &comment))
+        .json(json!({ "body": "Edited" }))
+        .acting_as(&ana)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(edited["body"], "Edited");
 }
 
 // AC-4

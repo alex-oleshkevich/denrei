@@ -40,6 +40,10 @@ async fn both_protocol_versions_list_the_tools(app: Application) {
 
     let original = [
         "comment_create",
+        "comment_delete",
+        "comment_list",
+        "comment_restore",
+        "comment_update",
         "issue_create",
         "issue_delete",
         "issue_get",

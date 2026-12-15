@@ -1,5 +1,5 @@
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
@@ -20,6 +20,7 @@ pub struct EpicCommentView {
     author_id: Uuid,
     body: String,
     created_at: Timestamp,
+    updated_at: Timestamp,
 }
 
 impl From<EpicComment> for EpicCommentView {
@@ -30,6 +31,7 @@ impl From<EpicComment> for EpicCommentView {
             author_id: comment.author_id,
             body: comment.body,
             created_at: comment.created_at,
+            updated_at: comment.updated_at,
         }
     }
 }
@@ -39,6 +41,17 @@ impl From<EpicComment> for EpicCommentView {
 pub struct NewEpicComment {
     #[validate(required)]
     pub body: String,
+}
+
+pub async fn find_epic_comment_any(
+    workspace_id: Uuid,
+    epic_id: Uuid,
+    comment_id: Uuid,
+) -> laravel::Result<Option<EpicComment>> {
+    EpicComment::first_where(
+        EpicComment::workspace_id.eq(workspace_id) & EpicComment::epic_id.eq(epic_id) & EpicComment::id.eq(comment_id),
+    )
+    .await
 }
 
 pub async fn find_epic_comment(
@@ -72,6 +85,17 @@ pub async fn epic_comments(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result
     Ok(comments.into_iter().map(EpicCommentView::from).collect())
 }
 
+fn checked_body(body: &str) -> laravel::Result<&str> {
+    let body = body.trim();
+    if body.is_empty() || body.chars().count() > MAX_BODY_CHARS {
+        return Err(InvalidInput::new()
+            .with("body", "The comment must be 1 to 100,000 characters.")
+            .into());
+    }
+
+    Ok(body)
+}
+
 pub async fn create_epic_comment(
     workspace_id: Uuid,
     user_id: Uuid,
@@ -79,12 +103,7 @@ pub async fn create_epic_comment(
     epic_id: Uuid,
     input: NewEpicComment,
 ) -> laravel::Result<EpicCommentView> {
-    let body = input.body.trim();
-    if body.is_empty() || body.chars().count() > MAX_BODY_CHARS {
-        return Err(InvalidInput::new()
-            .with("body", "The comment must be 1 to 100,000 characters.")
-            .into());
-    }
+    let body = checked_body(&input.body)?;
 
     let comment = db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -108,4 +127,65 @@ pub async fn create_epic_comment(
     .await?;
 
     Ok(comment.into())
+}
+
+pub async fn edit_epic_comment(workspace_id: Uuid, comment_id: Uuid, body: &str) -> laravel::Result<EpicCommentView> {
+    let body = checked_body(body)?;
+
+    let comment = db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut comment = EpicComment::first_where(
+            EpicComment::workspace_id.eq(workspace_id)
+                & EpicComment::id.eq(comment_id)
+                & EpicComment::deleted_at.is_null(),
+        )
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+        update!(comment { body }).await?;
+        let changes = [Change {
+            model: "epic_comments",
+            id: comment.id,
+            action: Action::Update,
+        }];
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(comment)
+    })
+    .await?;
+
+    Ok(comment.into())
+}
+
+pub async fn set_epic_comment_deleted_at(
+    workspace_id: Uuid,
+    comment_id: Uuid,
+    deleted_at: Option<Timestamp>,
+) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut comment =
+            EpicComment::first_where(EpicComment::workspace_id.eq(workspace_id) & EpicComment::id.eq(comment_id))
+                .await?
+                .ok_or_else(|| laravel::abort(404))?;
+        if comment.deleted_at.is_some() == deleted_at.is_some() {
+            return Ok(());
+        }
+
+        update!(comment { deleted_at }).await?;
+        // Clients drop a row on a delete and the live loader skips trashed rows, so a trash is a delete and a restore an insert.
+        let action = if deleted_at.is_some() {
+            Action::Delete
+        } else {
+            Action::Insert
+        };
+        let changes = [Change {
+            model: "epic_comments",
+            id: comment.id,
+            action,
+        }];
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
 }

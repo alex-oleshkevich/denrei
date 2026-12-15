@@ -24,6 +24,9 @@ const WRITE_TOOLS: [&str; 7] = [
     "label_update",
     "label_delete",
     "label_restore",
+    "comment_update",
+    "comment_delete",
+    "comment_restore",
 ];
 
 async fn activity_kinds(app: &Application, user: &User, project: &Value, issue: &Value) -> Vec<String> {

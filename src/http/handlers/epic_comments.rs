@@ -1,18 +1,17 @@
-use laravel::db;
 use laravel::http::{Created, NoContent};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use serde::Deserialize;
 
 use crate::actions::epic_comments::{
-    EpicCommentView, NewEpicComment, create_epic_comment, epic_comments, find_epic_comment,
+    EpicCommentView, NewEpicComment, create_epic_comment, edit_epic_comment, epic_comments, find_epic_comment,
+    find_epic_comment_any, set_epic_comment_deleted_at,
 };
 use crate::actions::epics::find_epic_in_project;
-use crate::actions::members::lock_workspace;
 use crate::http::handlers::epics::EpicParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{EpicComment, MemberPolicy, User};
-use crate::sync::{Action, Change, record_change};
+use crate::models::{MemberPolicy, User};
 
 #[derive(Deserialize)]
 pub struct EpicCommentParams {
@@ -55,7 +54,7 @@ pub async fn store(
     Ok(Created(comment))
 }
 
-pub async fn destroy(
+pub async fn update(
     Authenticated(user): Authenticated<User>,
     Params(EpicCommentParams {
         slug: SlugParam(slug),
@@ -63,35 +62,60 @@ pub async fn destroy(
         epic_id,
         comment_id,
     }): Params<EpicCommentParams>,
+    Valid(input): Valid<NewEpicComment>,
+) -> laravel::Result<Json<EpicCommentView>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let epic = find_epic_in_project(workspace.id, project_id, epic_id).await?;
+    let comment = find_epic_comment(workspace.id, epic.id, comment_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if comment.author_id != user.id {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(Json(edit_epic_comment(workspace.id, comment.id, &input.body).await?))
+}
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    params: Params<EpicCommentParams>,
 ) -> laravel::Result<NoContent> {
+    set_trashed(user, params, Some(laravel::now().into())).await?;
+
+    Ok(NoContent)
+}
+
+pub async fn restore(
+    Authenticated(user): Authenticated<User>,
+    params: Params<EpicCommentParams>,
+) -> laravel::Result<NoContent> {
+    set_trashed(user, params, None).await?;
+
+    Ok(NoContent)
+}
+
+async fn set_trashed(
+    user: User,
+    Params(EpicCommentParams {
+        slug: SlugParam(slug),
+        project_id,
+        epic_id,
+        comment_id,
+    }): Params<EpicCommentParams>,
+    deleted_at: Option<Timestamp>,
+) -> laravel::Result<()> {
     let (workspace, membership) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+    let epic = find_epic_in_project(workspace.id, project_id, epic_id).await?;
+    let comment = find_epic_comment_any(workspace.id, epic.id, comment_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if comment.author_id != user.id {
+        user.authorize(MemberPolicy::manage, &membership).await?;
+    }
 
-    db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let epic = find_epic_in_project(workspace.id, project_id, epic_id).await?;
-        let comment = find_epic_comment(workspace.id, epic.id, comment_id)
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        if comment.author_id != user.id {
-            user.authorize(MemberPolicy::manage, &membership).await?;
-        }
-
-        EpicComment::query()
-            .filter(EpicComment::id.eq(comment.id))
-            .delete()
-            .await?;
-        let changes = [Change {
-            model: "epic_comments",
-            id: comment.id,
-            action: Action::Delete,
-        }];
-        record_change(tx, workspace.id, &changes).await?;
-
-        Ok(())
-    })
-    .await?;
-
-    Ok(NoContent)
+    set_epic_comment_deleted_at(workspace.id, comment.id, deleted_at).await
 }

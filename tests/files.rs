@@ -10,6 +10,7 @@ mod http;
 mod logs;
 
 use app::actions::files::{IMAGE_LIMIT_BYTES, OTHER_LIMIT_BYTES, VIDEO_LIMIT_BYTES, purge_file, sweep_files};
+use app::actions::trash::purge_trash;
 use app::models::File;
 use http::{
     a_comment, a_file_row, a_project, a_workspace_with_member, an_issue, an_uploaded_file, comments_url, confirm,
@@ -793,9 +794,9 @@ async fn one_unpurgeable_row_does_not_stop_the_rest_of_the_sweep(app: Applicatio
 }
 
 // GIVEN a comment holding an uploaded file
-// WHEN the comment is deleted
+// WHEN the comment is deleted and then purged from the trash
 // THEN the file has no comment id and is still live
-// AND 25 hours later the sweep marks it deleted
+// AND the next sweep marks it deleted
 #[laravel::test]
 async fn deleting_a_comment_frees_its_files_for_the_sweep(app: Application) {
     let _disk = fake_default_disk();
@@ -822,13 +823,13 @@ async fn deleting_a_comment_frees_its_files_for_the_sweep(app: Application) {
     .acting_as(&member)
     .await
     .assert_no_content();
+    assert!(file_with_id(&file).await.comment_id.is_some());
 
+    app.travel(31.days());
+    purge_trash().await.expect("a purge");
     let freed = file_with_id(&file).await;
     assert!(freed.comment_id.is_none());
     assert!(freed.deleted_at.is_none());
-    sweep_files().await.expect("a sweep");
-    assert!(file_with_id(&file).await.deleted_at.is_none());
-    app.travel(25.hours());
     sweep_files().await.expect("a sweep");
     assert!(file_with_id(&file).await.deleted_at.is_some());
 }
@@ -864,7 +865,8 @@ async fn an_issue_body_only_claims_the_editors_own_free_uploads(app: Application
     .acting_as(&author)
     .await
     .assert_no_content();
-    app.travel(25.hours());
+    app.travel(31.days());
+    purge_trash().await.expect("a purge");
     sweep_files().await.expect("a sweep");
     let pending = an_uploaded_file(&app, &author, "p.png", "image/png", 10).await;
     let own = an_uploaded_file(&app, &editor, "o.png", "image/png", 10).await;

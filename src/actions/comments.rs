@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
@@ -30,6 +30,17 @@ pub struct CommentView {
     files: Vec<FileView>,
     created_at: Timestamp,
     updated_at: Timestamp,
+}
+
+pub async fn find_comment_any(
+    workspace_id: Uuid,
+    issue_id: Uuid,
+    comment_id: Uuid,
+) -> laravel::Result<Option<Comment>> {
+    Comment::first_where(
+        Comment::workspace_id.eq(workspace_id) & Comment::issue_id.eq(issue_id) & Comment::id.eq(comment_id),
+    )
+    .await
 }
 
 pub async fn find_comment(workspace_id: Uuid, issue_id: Uuid, comment_id: Uuid) -> laravel::Result<Option<Comment>> {
@@ -120,6 +131,17 @@ pub struct NewComment {
     pub file_ids: Option<Vec<Uuid>>,
 }
 
+fn checked_body(body: &str) -> laravel::Result<&str> {
+    let body = body.trim();
+    if body.is_empty() || body.chars().count() > MAX_BODY_CHARS {
+        return Err(InvalidInput::new()
+            .with("body", "The comment must be 1 to 100,000 characters.")
+            .into());
+    }
+
+    Ok(body)
+}
+
 pub async fn create_comment(
     workspace_id: Uuid,
     user_id: Uuid,
@@ -128,12 +150,7 @@ pub async fn create_comment(
     input: NewComment,
     scope: &ProjectScope,
 ) -> laravel::Result<CommentView> {
-    let body = input.body.trim();
-    if body.is_empty() || body.chars().count() > MAX_BODY_CHARS {
-        return Err(InvalidInput::new()
-            .with("body", "The comment must be 1 to 100,000 characters.")
-            .into());
-    }
+    let body = checked_body(&input.body)?;
     let mut file_ids = input.file_ids.unwrap_or_default();
     file_ids.sort();
     file_ids.dedup();
@@ -174,4 +191,90 @@ pub async fn create_comment(
     .await?;
 
     comment_view(comment).await
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct EditedComment {
+    #[validate(required)]
+    pub body: String,
+}
+
+pub async fn edit_comment(
+    workspace_id: Uuid,
+    comment_id: Uuid,
+    body: &str,
+    scope: &ProjectScope,
+) -> laravel::Result<CommentView> {
+    let body = checked_body(body)?;
+
+    let comment = db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut comment = Comment::first_where(
+            Comment::workspace_id.eq(workspace_id) & Comment::id.eq(comment_id) & Comment::deleted_at.is_null(),
+        )
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+        let body = link_page_titles(workspace_id, body, scope).await?;
+        update!(comment { body }).await?;
+        write_links(workspace_id, LinkSource::Comment(comment.id), &comment.body).await?;
+        let changes = [Change {
+            model: "comments",
+            id: comment.id,
+            action: Action::Update,
+        }];
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(comment)
+    })
+    .await?;
+
+    comment_view(comment).await
+}
+
+pub async fn set_comment_deleted_at(
+    workspace_id: Uuid,
+    comment_id: Uuid,
+    deleted_at: Option<Timestamp>,
+) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let comment = Comment::first_where(Comment::workspace_id.eq(workspace_id) & Comment::id.eq(comment_id))
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        if comment.deleted_at.is_some() == deleted_at.is_some() {
+            return Ok(());
+        }
+
+        let replies_of_comment = Comment::parent_id.eq(comment.id);
+        let replies = match comment.deleted_at {
+            None => replies_of_comment & Comment::deleted_at.is_null(),
+            Some(trashed_at) => replies_of_comment & Comment::deleted_at.eq(trashed_at),
+        };
+        let mut changed = Comment::query().filter(replies).pluck(Comment::id).await?;
+        changed.push(comment.id);
+        Comment::query()
+            .filter(Comment::id.is_in(&changed))
+            .update()
+            .deleted_at(deleted_at)
+            .await?;
+        // Clients drop a row on a delete and the live loader skips trashed rows, so a trash is a delete and a restore an insert.
+        let action = if deleted_at.is_some() {
+            Action::Delete
+        } else {
+            Action::Insert
+        };
+        let changes: Vec<Change> = changed
+            .into_iter()
+            .map(|id| Change {
+                model: "comments",
+                id,
+                action,
+            })
+            .collect();
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
 }

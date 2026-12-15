@@ -40,7 +40,12 @@ fn epic_routes(route: &mut Router) {
     let epic_comment_path = "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}/comments/{comment_id}";
     route.get(epic_comments_path, epic_comments::index);
     route.post(epic_comments_path, epic_comments::store);
+    route.patch(epic_comment_path, epic_comments::update);
     route.delete(epic_comment_path, epic_comments::destroy);
+    route.post(
+        "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}/comments/{comment_id}/restore",
+        epic_comments::restore,
+    );
     let epic_pages_path = "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}/pages";
     let epic_page_path = "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}/pages/{page_id}";
     route.get(epic_pages_path, epic_pages::index);
@@ -111,9 +116,12 @@ fn comment_routes(route: &mut Router) {
         "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/comments/{comment_id}/reactions/{emoji}";
     route.get(comments_path, comments::index);
     route.post(comments_path, comments::store);
-    route.delete(
-        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/comments/{comment_id}",
-        comments::destroy,
+    let comment_path = "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/comments/{comment_id}";
+    route.patch(comment_path, comments::update);
+    route.delete(comment_path, comments::destroy);
+    route.post(
+        "/workspaces/{slug}/projects/{project_id}/issues/{issue_id}/comments/{comment_id}/restore",
+        comments::restore,
     );
     route.put(reaction_path, comment_reactions::update);
     route.delete(reaction_path, comment_reactions::destroy);

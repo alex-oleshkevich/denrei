@@ -12,10 +12,10 @@ use super::criteria::new_criteria;
 use super::epics::parse_hue;
 use super::{
     CALLER, Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, issue_keyed_or_trashed, label_ids,
-    non_empty, not_found, page_limit, parse_id, parse_member, parse_optional_id, parse_priority, parse_type, pick,
-    present, project_named, reply, resolve_titles, split_page, status_id,
+    non_empty, not_found, page_limit, parse_id, parse_member, parse_priority, parse_type, pick, present, project_named,
+    reply, resolve_titles, split_page, status_id,
 };
-use crate::actions::comments::{NewComment, create_comment, issue_comments};
+use crate::actions::comments::issue_comments;
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view};
 use crate::actions::epics::{EpicTrash, project_epics};
 use crate::actions::issues::{
@@ -23,7 +23,6 @@ use crate::actions::issues::{
     update_issue,
 };
 use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
-use crate::actions::links::resolve_page_titles;
 use crate::actions::members::{MemberView, member_views};
 use crate::actions::projects::{ProjectChange, ProjectScope, ProjectView, list_projects, update_project};
 use crate::actions::relations::{contains_pattern, relations_view};
@@ -246,16 +245,6 @@ struct IssueUpdateParams {
     epic: Option<String>,
     /// A parent issue key, or `none`.
     parent: Option<String>,
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-struct CommentCreateParams {
-    /// The issue key, such as ENG-12.
-    key: String,
-    /// Markdown.
-    body: String,
-    /// The id of the top-level comment to reply to.
-    parent_comment_id: Option<String>,
 }
 
 #[tool_router(router = issue_router, vis = "pub(super)")]
@@ -555,28 +544,5 @@ impl Denrei {
         set_deleted_at(caller.workspace_id, caller.user_id, issue.project_id, issue.id, None).await?;
 
         issue_reply(issue.id, &caller).await
-    }
-
-    #[tool(description = "Comment on an issue.")]
-    async fn comment_create(&self, Parameters(params): Parameters<CommentCreateParams>, caller: Caller) -> ToolResult {
-        let issue = issue_keyed(&caller, &params.key).await?;
-        let input = NewComment {
-            body: resolve_page_titles(caller.workspace_id, &params.body, "body", &caller.projects).await?,
-            parent_id: parse_optional_id("parent_comment_id", params.parent_comment_id.as_deref())?,
-            file_ids: None,
-        };
-        input.validate().await?;
-
-        let comment = create_comment(
-            caller.workspace_id,
-            caller.user_id,
-            issue.project_id,
-            issue.id,
-            input,
-            &caller.projects,
-        )
-        .await?;
-
-        reply(json!({ "comment": comment }))
     }
 }

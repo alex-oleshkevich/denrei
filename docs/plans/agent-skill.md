@@ -91,7 +91,7 @@ Status names come from `project_get`. Every project starts with Backlog, Todo, I
 - When you close the last open sub-issue, check the parent's criteria and close the parent with its own Done comment.
 - An epic's state is derived from its issues. You cannot set it, and you never write progress into its body.
 - When a person asks you to stop, stop at once and use the Hand off step.
-- You cannot edit or delete a comment. Write it once, correctly. To fix one, post a new comment that starts with "Correction:".
+- Write a comment once, correctly. To fix your own, call `comment_update`.
 
 ### 3.4 Tools by task (KV list, 30 lines)
 

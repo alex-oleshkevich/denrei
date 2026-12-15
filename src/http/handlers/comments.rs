@@ -1,17 +1,18 @@
-use laravel::db;
 use laravel::http::{Created, NoContent};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use serde::Deserialize;
 
-use crate::actions::comments::{CommentView, NewComment, create_comment, find_comment, issue_comments};
+use crate::actions::comments::{
+    CommentView, EditedComment, NewComment, create_comment, edit_comment, find_comment, find_comment_any,
+    issue_comments, set_comment_deleted_at,
+};
 use crate::actions::issues::{find_issue_in_project, find_live_issue_in_project};
-use crate::actions::members::lock_workspace;
 use crate::actions::projects::ProjectScope;
 use crate::http::handlers::issues::IssueParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{Comment, MemberPolicy, User};
-use crate::sync::{Action, Change, record_change};
+use crate::models::{MemberPolicy, User};
 
 #[derive(Deserialize)]
 pub struct CommentParams {
@@ -55,7 +56,7 @@ pub async fn store(
     Ok(Created(comment))
 }
 
-pub async fn destroy(
+pub async fn update(
     Authenticated(user): Authenticated<User>,
     Params(CommentParams {
         slug: SlugParam(slug),
@@ -63,40 +64,61 @@ pub async fn destroy(
         issue_id,
         comment_id,
     }): Params<CommentParams>,
+    scope: ProjectScope,
+    Valid(input): Valid<EditedComment>,
+) -> laravel::Result<Json<CommentView>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    let issue = find_live_issue_in_project(workspace.id, project_id, issue_id).await?;
+    let comment = find_comment(workspace.id, issue.id, comment_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if comment.author_id != user.id {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(Json(edit_comment(workspace.id, comment.id, &input.body, &scope).await?))
+}
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    params: Params<CommentParams>,
 ) -> laravel::Result<NoContent> {
+    set_trashed(user, params, Some(laravel::now().into())).await?;
+
+    Ok(NoContent)
+}
+
+pub async fn restore(
+    Authenticated(user): Authenticated<User>,
+    params: Params<CommentParams>,
+) -> laravel::Result<NoContent> {
+    set_trashed(user, params, None).await?;
+
+    Ok(NoContent)
+}
+
+async fn set_trashed(
+    user: User,
+    Params(CommentParams {
+        slug: SlugParam(slug),
+        project_id,
+        issue_id,
+        comment_id,
+    }): Params<CommentParams>,
+    deleted_at: Option<Timestamp>,
+) -> laravel::Result<()> {
     let (workspace, membership) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+    let issue = find_live_issue_in_project(workspace.id, project_id, issue_id).await?;
+    let comment = find_comment_any(workspace.id, issue.id, comment_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if comment.author_id != user.id {
+        user.authorize(MemberPolicy::manage, &membership).await?;
+    }
 
-    db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let issue = find_live_issue_in_project(workspace.id, project_id, issue_id).await?;
-        let comment = find_comment(workspace.id, issue.id, comment_id)
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        if comment.author_id != user.id {
-            user.authorize(MemberPolicy::manage, &membership).await?;
-        }
-
-        let mut deleted = Comment::query()
-            .filter(Comment::parent_id.eq(comment.id))
-            .pluck(Comment::id)
-            .await?;
-        deleted.push(comment.id);
-        Comment::query().filter(Comment::id.eq(comment.id)).delete().await?;
-        let changes: Vec<Change> = deleted
-            .into_iter()
-            .map(|id| Change {
-                model: "comments",
-                id,
-                action: Action::Delete,
-            })
-            .collect();
-        record_change(tx, workspace.id, &changes).await?;
-
-        Ok(())
-    })
-    .await?;
-
-    Ok(NoContent)
+    set_comment_deleted_at(workspace.id, comment.id, deleted_at).await
 }
