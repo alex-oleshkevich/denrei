@@ -1,5 +1,4 @@
 use laravel::prelude::*;
-use laravel::validation::InvalidInput;
 
 use crate::actions::search::{SearchResults, search_workspace};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
@@ -20,11 +19,6 @@ pub async fn index(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    if search.q.contains('\0') {
-        return Err(InvalidInput::new()
-            .with("q", "Search text cannot contain a NUL character.")
-            .into());
-    }
 
     Ok(Json(
         search_workspace(workspace.id, &search.q, search.project_key.as_deref()).await?,

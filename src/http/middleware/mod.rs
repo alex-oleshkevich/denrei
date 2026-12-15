@@ -1,5 +1,6 @@
 use laravel::http::middleware::Throttle;
 use laravel::http::{IntoResponse, Json, Next, Request, Response, header, middleware};
+use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
 
 use crate::http::principal::Principal;
@@ -110,6 +111,18 @@ pub async fn reject_nul_bytes(mut request: Request, next: Next) -> laravel::Resu
 
     if is_json && contains_nul(&request.json::<Value>()?) {
         return Err(laravel::abort_with(400, "Bad request."));
+    }
+
+    // The framework trims an edge NUL out of a query value, so a bare `q=%00` never reaches the handler's check.
+    let nul_parameter = request
+        .uri()
+        .query()
+        .and_then(|query| query.split('&').find(|pair| pair.contains("%00")))
+        .map(|pair| pair.split_once('=').map_or(pair, |(name, _)| name).to_owned());
+    if let Some(name) = nul_parameter {
+        return Err(InvalidInput::new()
+            .with(name, "Search text cannot contain a NUL character.")
+            .into());
     }
 
     Ok(next.run(request).await)

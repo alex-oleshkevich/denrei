@@ -646,6 +646,16 @@ async fn a_nul_byte_in_a_search_or_an_issue_key_is_refused(app: Application) {
         .await
         .assert_unprocessable()
         .assert_invalid(&["q"]);
+    app.get("/api/workspaces/acme/issues?q=%00")
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["q"]);
+    app.get("/api/workspaces/acme/pages/search?q=a%00b")
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["q"]);
     app.get("/api/workspaces/acme/issues/A%00-1")
         .acting_as(&member)
         .await

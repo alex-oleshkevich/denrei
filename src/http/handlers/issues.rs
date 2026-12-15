@@ -1,7 +1,6 @@
 use laravel::http::Created;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::InvalidInput;
 use serde::Deserialize;
 
 use crate::actions::issues::{
@@ -67,11 +66,6 @@ pub async fn search(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    if search.q.contains('\0') {
-        return Err(InvalidInput::new()
-            .with("q", "Search text cannot contain a NUL character.")
-            .into());
-    }
 
     Ok(Json(search_issues(workspace.id, &search.q).await?))
 }
