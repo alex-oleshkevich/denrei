@@ -1,8 +1,9 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import { Sheet, SheetContent, SheetTitle } from "@denrei/kit/components/ui/sheet"
+import { Button } from "@denrei/kit/components/ui/button"
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "@denrei/kit/components/ui/sheet"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { useNavigate } from "@tanstack/react-router"
-import { SearchX } from "lucide-react"
+import { SearchX, X } from "lucide-react"
 import { useCallback, useState } from "react"
 import type { ProjectData } from "@/features/projects"
 import type { EpicData } from "./epics-data"
@@ -52,6 +53,7 @@ export function IssuePeek({ workspace, project, issueId, epics, onClose }: Issue
             >
                 {issue ? (
                     <IssuePeekBody
+                        key={issue.issue_id}
                         workspace={workspace}
                         projectKey={project.key}
                         issueKey={issueKey(project, issue)}
@@ -79,6 +81,11 @@ export function IssuePeek({ workspace, project, issueId, epics, onClose }: Issue
                 ) : (
                     <>
                         <SheetTitle className="sr-only">Issue</SheetTitle>
+                        <div className="flex justify-end p-2">
+                            <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Close peek" />}>
+                                <X />
+                            </SheetClose>
+                        </div>
                         {isLoading ? (
                             <Skeleton role="status" aria-label="Loading issue" className="m-6 h-8 w-2/3" />
                         ) : (

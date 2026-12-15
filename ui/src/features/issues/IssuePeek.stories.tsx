@@ -79,6 +79,28 @@ export const KeepsItsContentWhileClosing = meta.story({
     },
 })
 
+export const SwitchingIssueClosesPickers = meta.story({
+    render: (args) => {
+        const [issueId, setIssueId] = useState<string | undefined>(args.issueId)
+        return (
+            <>
+                <button type="button" onClick={() => setIssueId(sampleIssues[1]?.issue_id)}>
+                    Next issue
+                </button>
+                <IssuePeek {...args} issueId={issueId} />
+            </>
+        )
+    },
+    play: async ({ userEvent }) => {
+        await screen.findByText(issue.title)
+        await userEvent.keyboard("s")
+        await screen.findByRole("option", { name: /Done/ })
+        screen.getByText("Next issue").click()
+        await waitFor(() => expect(screen.queryByRole("option", { name: /Done/ })).toBeNull())
+        await expect(screen.getByText(sampleIssues[1]?.title ?? "")).toBeVisible()
+    },
+})
+
 export const ChangesStatusWithTheKey = meta.story({
     beforeEach({ msw }) {
         msw.use(
@@ -107,6 +129,7 @@ export const Loading = meta.story({
     },
     play: async () => {
         await waitFor(() => expect(screen.getByRole("status", { name: "Loading issue" })).toBeVisible())
+        await expect(screen.getByRole("button", { name: "Close peek" })).toBeVisible()
     },
 })
 
@@ -114,6 +137,7 @@ export const NotFound = meta.story({
     args: { issueId: "missing" },
     play: async () => {
         await waitFor(() => expect(screen.getByText("Issue not found")).toBeVisible())
+        await expect(screen.getByRole("button", { name: "Close peek" })).toBeVisible()
     },
 })
 
