@@ -382,11 +382,13 @@ export const CommandMenuListsEpicCommandsFirst = meta.story({
         // THEN the Epic group comes first, in registry order
         await waitFor(() => expect(headings()[0]).toBe("Epic"))
         const group = document.querySelector("[cmdk-group]") as HTMLElement
-        await expect(
-            within(group)
-                .getAllByRole("option")
-                .map((option) => option.textContent),
-        ).toEqual(EPIC_COMMAND_TITLES)
+        await waitFor(() =>
+            expect(
+                within(group)
+                    .getAllByRole("option")
+                    .map((option) => option.textContent),
+            ).toEqual(EPIC_COMMAND_TITLES),
+        )
     },
 })
 
