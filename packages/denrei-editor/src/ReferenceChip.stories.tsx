@@ -33,6 +33,16 @@ export const Missing = meta.story({
     },
 })
 
+export const MissingWithHint = meta.story({
+    args: { label: "Unknown page", missing: true, missingHint: "This page was deleted or moved to the trash." },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Unknown page").closest("[aria-description]")).toHaveAttribute(
+            "aria-description",
+            "This page was deleted or moved to the trash.",
+        )
+    },
+})
+
 export const Struck = meta.story({
     args: { label: "Trashed page", struck: true },
     play: async ({ canvas }) => {

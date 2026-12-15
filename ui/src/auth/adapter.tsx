@@ -1,5 +1,7 @@
-import { Button } from "@denrei/kit/components/ui/button"
+import { AppShellSkeleton } from "@denrei/kit/components/app/app-shell-skeleton"
+import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { useQuery } from "@tanstack/react-query"
+import { House } from "lucide-react"
 import { createContext, lazy, type ReactNode, Suspense, use } from "react"
 import { api, type TokenGetter } from "@/lib/api"
 import { configQuery } from "./queries"
@@ -24,21 +26,25 @@ export function useAuthAdapter(): AuthAdapter {
 const ClerkAuth = lazy(() => import("./clerk-auth"))
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-    const { data: config, isError, refetch } = useQuery(configQuery)
+    const { data: config, isError } = useQuery(configQuery)
 
     if (isError) {
         return (
-            <main className="grid min-h-svh place-items-center gap-3 p-card text-center">
-                <p role="alert">The server did not answer.</p>
-                <Button onClick={() => refetch()}>Try again</Button>
-            </main>
+            <ErrorState
+                fullScreen
+                line="The server did not answer"
+                onReload={() => window.location.reload()}
+                home={<a href="/" />}
+                homeLabel="Go home"
+                homeIcon={<House />}
+            />
         )
     }
-    if (!config) return null
+    if (!config) return <AppShellSkeleton />
 
     if (config.auth_mode === "clerk" && config.clerk_publishable_key) {
         return (
-            <Suspense fallback={null}>
+            <Suspense fallback={<AppShellSkeleton />}>
                 <ClerkAuth publishableKey={config.clerk_publishable_key}>{children}</ClerkAuth>
             </Suspense>
         )

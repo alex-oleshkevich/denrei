@@ -1,3 +1,4 @@
+import { AppShellSkeleton } from "@denrei/kit/components/app/app-shell-skeleton"
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { lazy, Suspense } from "react"
 import { requireGuest, safeRedirect } from "@/auth/guards"
@@ -24,7 +25,7 @@ function SignUpRoute() {
 
     if (config.auth_mode === "clerk") {
         return (
-            <Suspense fallback={null}>
+            <Suspense fallback={<AppShellSkeleton />}>
                 <ClerkSignUp redirect={redirect} />
             </Suspense>
         )

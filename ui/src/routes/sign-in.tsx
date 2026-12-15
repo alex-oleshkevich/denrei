@@ -1,3 +1,4 @@
+import { AppShellSkeleton } from "@denrei/kit/components/app/app-shell-skeleton"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { lazy, Suspense } from "react"
 import { REFUSAL_MESSAGES, type RefusalReason, requireGuest, safeRedirect } from "@/auth/guards"
@@ -25,7 +26,7 @@ function SignInRoute() {
 
     if (config.auth_mode === "clerk") {
         return (
-            <Suspense fallback={null}>
+            <Suspense fallback={<AppShellSkeleton />}>
                 <ClerkSignIn refusal={refusal} redirect={redirect} />
             </Suspense>
         )

@@ -7,9 +7,36 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Denrei</title>
+    <style>
+      :root { --boot-frame: #f0f0f0; --boot-panel: #fff; --boot-bar: #e6e6e6; --boot-line: #e6e6e6; color-scheme: light dark; }
+      html.dark { --boot-frame: lch(2.6% 0.8 250); --boot-panel: lch(5.52% 0.8 250); --boot-bar: lch(10.15% 0.8 250); --boot-line: lch(10% 1 250); }
+      html, body { margin: 0; background: var(--boot-frame); }
+      .boot { display: flex; min-height: 100svh; background: var(--boot-frame); }
+      .boot-side { display: flex; flex-direction: column; gap: 12px; width: 240px; padding: 16px; flex-shrink: 0; }
+      .boot-bar { height: 12px; border-radius: 6px; background: var(--boot-bar); }
+      .boot-panel { flex: 1; margin: 8px 8px 8px 0; border-radius: 8px; background: var(--boot-panel); }
+      .boot-head { display: flex; align-items: center; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--boot-line); }
+      @media (max-width: 767px) { .boot-side { display: none; } .boot-panel { margin-left: 8px; } }
+    </style>
+    <script>
+      try {
+        const t = localStorage.getItem("denrei-theme");
+        if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+      } catch {}
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" aria-busy="true">
+        <div class="boot-side">
+          <div class="boot-bar" style="width: 75%"></div>
+          <div class="boot-bar" style="width: 50%"></div>
+          <div class="boot-bar" style="width: 66%"></div>
+          <div class="boot-bar" style="width: 60%"></div>
+        </div>
+        <div class="boot-panel"><div class="boot-head"><div class="boot-bar" style="width: 160px"></div></div></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

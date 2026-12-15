@@ -8,6 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { Skeleton } from "../ui/skeleton"
 import { resolveEmojiData } from "./emoji-data"
 
+const preloadEmojiData = () => void resolveEmojiData()
+
 const COLUMNS = 8
 const SKELETON_ROWS = 7
 const SKELETON_CELL_IDS = Array.from({ length: COLUMNS * SKELETON_ROWS }, (_, cell) => `cell-${cell}`)
@@ -36,17 +38,18 @@ type EmojiGridProps = {
     onEmojiSelect: (emoji: string) => void
     searchLabel: string
     emptyLabel: string
+    loadingLabel: string
 }
 
-const EmojiSkeleton = () => (
-    <div aria-hidden className="grid animate-pulse grid-cols-8 gap-0.5">
+const EmojiSkeleton = ({ label }: { label: string }) => (
+    <div role="status" aria-label={label} className="grid animate-pulse grid-cols-8 gap-0.5">
         {SKELETON_CELL_IDS.map((id) => (
             <Skeleton key={id} className="size-control animate-none" />
         ))}
     </div>
 )
 
-function EmojiGrid({ onEmojiSelect, searchLabel, emptyLabel }: EmojiGridProps) {
+function EmojiGrid({ onEmojiSelect, searchLabel, emptyLabel, loadingLabel }: EmojiGridProps) {
     const listReady = useAfterPaint()
     return (
         <Frimousse.Root
@@ -64,7 +67,7 @@ function EmojiGrid({ onEmojiSelect, searchLabel, emptyLabel }: EmojiGridProps) {
                 {listReady ? (
                     <>
                         <Frimousse.Loading className="block">
-                            <EmojiSkeleton />
+                            <EmojiSkeleton label={loadingLabel} />
                         </Frimousse.Loading>
                         <Frimousse.Empty className="grid h-full place-items-center text-ui text-fg-tertiary">
                             {emptyLabel}
@@ -72,7 +75,7 @@ function EmojiGrid({ onEmojiSelect, searchLabel, emptyLabel }: EmojiGridProps) {
                         <Frimousse.List components={listComponents} />
                     </>
                 ) : (
-                    <EmojiSkeleton />
+                    <EmojiSkeleton label={loadingLabel} />
                 )}
             </Frimousse.Viewport>
         </Frimousse.Root>
@@ -86,6 +89,7 @@ export type EmojiPickerProps = {
     removeLabel: string
     searchLabel: string
     emptyLabel: string
+    loadingLabel?: string
     revealOnHover?: boolean
 }
 
@@ -96,6 +100,7 @@ export const EmojiPicker = memo(function EmojiPicker({
     removeLabel,
     searchLabel,
     emptyLabel,
+    loadingLabel = "Loading emoji",
     revealOnHover,
 }: EmojiPickerProps) {
     const [open, setOpen] = useState(false)
@@ -110,6 +115,8 @@ export const EmojiPicker = memo(function EmojiPicker({
                     <button
                         type="button"
                         aria-label={label}
+                        onPointerEnter={preloadEmojiData}
+                        onFocus={preloadEmojiData}
                         className={cn(
                             "grid size-12 place-items-center rounded-lg text-glyph-lg text-fg-tertiary outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-band",
                             revealOnHover &&
@@ -122,7 +129,12 @@ export const EmojiPicker = memo(function EmojiPicker({
                 }
             />
             <PopoverContent align="start" aria-label={label} className="w-[280px] gap-1 rounded-lg p-2 shadow-medium">
-                <EmojiGrid onEmojiSelect={choose} searchLabel={searchLabel} emptyLabel={emptyLabel} />
+                <EmojiGrid
+                    onEmojiSelect={choose}
+                    searchLabel={searchLabel}
+                    emptyLabel={emptyLabel}
+                    loadingLabel={loadingLabel}
+                />
                 {value && (
                     <Button variant="ghost" onClick={() => choose(null)} className="mt-1 w-full justify-start">
                         {removeLabel}

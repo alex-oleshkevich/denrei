@@ -1,3 +1,4 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
 import { cn } from "@denrei/kit/lib/utils"
 import { Unlink } from "lucide-react"
 import type { ReactNode } from "react"
@@ -8,11 +9,12 @@ export type ReferenceChipProps = {
     icon?: ReactNode
     person?: boolean
     missing?: boolean
+    missingHint?: string
     struck?: boolean
 }
 
-export function ReferenceChip({ label, icon, person, missing, struck }: ReferenceChipProps) {
-    return (
+export function ReferenceChip({ label, icon, person, missing, missingHint, struck }: ReferenceChipProps) {
+    const chip = (
         <span
             data-slot="reference-chip"
             className={cn(
@@ -35,6 +37,14 @@ export function ReferenceChip({ label, icon, person, missing, struck }: Referenc
                 {label}
             </span>
         </span>
+    )
+    if (!missing || !missingHint) return chip
+
+    return (
+        <Tooltip>
+            <TooltipTrigger render={<span aria-description={missingHint} />}>{chip}</TooltipTrigger>
+            <TooltipContent>{missingHint}</TooltipContent>
+        </Tooltip>
     )
 }
 

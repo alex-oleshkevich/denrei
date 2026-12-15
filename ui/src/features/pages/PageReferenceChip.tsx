@@ -15,7 +15,13 @@ export function PageReferenceChip({ workspace, page_id, linked, kind = "page" }:
 
     if (isLoading) return <ReferenceChip label="Loading" />
     if (target?.kind !== kind || target.state === "trashed")
-        return <ReferenceChip label={kind === "epic" ? "Deleted epic" : "Unknown page"} missing />
+        return (
+            <ReferenceChip
+                label={kind === "epic" ? "Deleted epic" : "Unknown page"}
+                missing
+                missingHint={`This ${kind} was deleted or moved to the trash.`}
+            />
+        )
 
     const chip = <ReferenceChip label={target.title} />
     if (!linked) return chip
