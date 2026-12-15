@@ -196,7 +196,7 @@ pub async fn prepare_host(options: &RunOptions, runner_name: &str) -> Result<(),
     sweep(&runner).await
 }
 
-fn check_session_id(session_id: &str) -> io::Result<()> {
+pub fn check_session_id(session_id: &str) -> io::Result<()> {
     let is_uuid = session_id.len() == UUID_LENGTH
         && session_id.bytes().enumerate().all(|(index, byte)| {
             if UUID_HYPHENS.contains(&index) {

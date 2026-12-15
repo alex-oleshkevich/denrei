@@ -1,0 +1,933 @@
+use std::collections::{HashMap, VecDeque};
+use std::future::pending;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use agent_client_protocol::schema::ProtocolVersion;
+use agent_client_protocol::util::MatchDispatch;
+use agent_client_protocol::v1::schema;
+use agent_client_protocol::v1::{ActiveSession, ConnectionTo, Dispatch, SessionMessage, SessionSetup};
+use agent_client_protocol::{Agent, Client, Error, Lines, is_connection_terminated, is_incoming_transport_closed};
+use denrei_client::protocol::{
+    Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_TITLE_CHARS, Prompt,
+    SessionState, State, StopReason, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
+};
+use futures_util::{Sink, Stream, sink, stream};
+use serde_json::json;
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::sync::mpsc;
+use tokio::time::{Instant, sleep_until};
+use tracing::{info, warn};
+
+use crate::sandbox::{self, Sandbox, SandboxSpec};
+use crate::text::{rfc3339, strip_invisible};
+
+pub const FLUSH_EVERY: Duration = Duration::from_millis(500);
+pub const MAX_TOOL_TEXT_BYTES: usize = 1_048_576;
+pub const MAX_RUN_BYTES: usize = 1_048_576;
+pub const CUT_NOTE: &str = "Output cut at 1 MiB.";
+pub const MAX_TURN_ENTRIES: usize = 1_000;
+pub const MAX_TURN_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_TOOL_ITEMS: usize = 100;
+pub const LOG_TEXT_CHARS: usize = 200;
+const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_TOOL_LOCATIONS: usize = 20;
+const MAX_PATH_CHARS: usize = 1_000;
+const MAX_BATCH_BYTES: usize = 4 * 1024 * 1024;
+const PERMISSIVE_MODES: [&str; 2] = ["bypassPermissions", "agent-full-access"];
+const API_KEY_METHOD: &str = "api-key";
+
+type LineSink = Pin<Box<dyn Sink<String, Error = io::Error> + Send>>;
+type LineStream = Pin<Box<dyn Stream<Item = io::Result<String>> + Send>>;
+
+pub enum Outbound {
+    State(SessionState),
+    Entries(Entries),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ending {
+    TurnsClosed,
+    SetupFailed,
+    Crashed,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    #[default]
+    Waiting,
+    Setup,
+    Turn,
+}
+
+struct Live {
+    session: ActiveSession<'static, Agent>,
+    options: Vec<schema::SessionConfigOption>,
+}
+
+#[derive(Default)]
+struct Fold {
+    prompt_id: String,
+    run: Option<Run>,
+    run_count: usize,
+    entry_count: usize,
+    turn_bytes: usize,
+    is_capped: bool,
+    tools: HashMap<String, ToolCall>,
+    pending: HashMap<String, Pending>,
+    order: VecDeque<String>,
+}
+
+enum Pending {
+    Run,
+    Tool,
+    Ready(Entry),
+}
+
+struct Run {
+    id: String,
+    kind: EntryKind,
+    text: String,
+    escaped_bytes: usize,
+    started_at: String,
+    is_queued: bool,
+}
+
+pub async fn run_session(
+    workspace: PathBuf,
+    spec: SandboxSpec,
+    mut turns: mpsc::UnboundedReceiver<Prompt>,
+    outbound: mpsc::Sender<Outbound>,
+) {
+    let session_id = spec.session_id.clone();
+
+    let started: io::Result<Sandbox> = async {
+        sandbox::prepare_clone(&workspace, &spec.data_dir, &session_id).await?;
+        sandbox::start(&spec)
+    }
+    .await;
+    let Sandbox {
+        mut child,
+        stdin,
+        stdout,
+    } = match started {
+        Ok(sandbox) => sandbox,
+        Err(error) => {
+            warn!(%session_id, %error, "cannot start the agent container");
+            send(
+                &outbound,
+                Outbound::State(error_state(&session_id, ErrorReason::TurnFailed)),
+            )
+            .await;
+            return;
+        }
+    };
+
+    let ending = drive(stdout, stdin, &session_id, &mut turns, &outbound).await;
+    info!(%session_id, ?ending, "agent session ended");
+
+    let _ = sandbox::stop(&sandbox::container_name(&spec.runner, &session_id)).await;
+    let _ = child.kill().await;
+
+    turns.close();
+    while let Some(prompt) = turns.recv().await {
+        let state = error_state(&prompt.session_id, ErrorReason::TurnFailed);
+        send(&outbound, Outbound::State(state)).await;
+    }
+}
+
+pub async fn drive<R, W>(
+    reader: R,
+    writer: W,
+    session_id: &str,
+    turns: &mut mpsc::UnboundedReceiver<Prompt>,
+    outbound: &mpsc::Sender<Outbound>,
+) -> Ending
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
+    let transport = Lines::new(line_sink(writer), line_stream(reader));
+    let mut phase = Phase::Waiting;
+    let mut fold = Fold::default();
+
+    let result = Client
+        .v1()
+        .connect_with(transport, async |cx: ConnectionTo<Agent>| {
+            run_turns(&cx, session_id, turns, outbound, &mut phase, &mut fold).await
+        })
+        .await;
+
+    let ending = match result {
+        Ok(ending) => ending,
+        Err(error) => {
+            warn!(session_id, error = %logged(&error), "the agent connection failed");
+            if phase == Phase::Setup {
+                Ending::SetupFailed
+            } else {
+                Ending::Crashed
+            }
+        }
+    };
+
+    match (&ending, phase) {
+        (Ending::SetupFailed, _) => {
+            send(
+                outbound,
+                Outbound::State(error_state(session_id, ErrorReason::TurnFailed)),
+            )
+            .await;
+        }
+        (Ending::Crashed, Phase::Turn) => {
+            fold.end_run();
+            send_batches(outbound, session_id, &mut fold, true).await;
+            send(
+                outbound,
+                Outbound::State(error_state(session_id, ErrorReason::AgentCrashed)),
+            )
+            .await;
+        }
+        _ => {}
+    }
+
+    ending
+}
+
+async fn run_turns(
+    cx: &ConnectionTo<Agent>,
+    session_id: &str,
+    turns: &mut mpsc::UnboundedReceiver<Prompt>,
+    outbound: &mpsc::Sender<Outbound>,
+    phase: &mut Phase,
+    fold: &mut Fold,
+) -> Result<Ending, Error> {
+    let mut prompt = match next_prompt(cx, turns).await {
+        Ok(prompt) => prompt,
+        Err(ending) => return Ok(ending),
+    };
+
+    *phase = Phase::Setup;
+    let mut live = start_agent(cx).await?;
+
+    loop {
+        *phase = Phase::Turn;
+        run_turn(cx, &mut live, &prompt, session_id, outbound, fold).await?;
+
+        *phase = Phase::Waiting;
+        prompt = match next_prompt(cx, turns).await {
+            Ok(prompt) => prompt,
+            Err(ending) => return Ok(ending),
+        };
+    }
+}
+
+async fn next_prompt(cx: &ConnectionTo<Agent>, turns: &mut mpsc::UnboundedReceiver<Prompt>) -> Result<Prompt, Ending> {
+    tokio::select! {
+        biased;
+        prompt = turns.recv() => prompt.ok_or(Ending::TurnsClosed),
+        () = cx.incoming_closed() => Err(Ending::Crashed),
+    }
+}
+
+async fn start_agent(cx: &ConnectionTo<Agent>) -> Result<Live, Error> {
+    let initialized = cx
+        .send_request(schema::InitializeRequest::new(ProtocolVersion::V1))
+        .block_task()
+        .await?;
+    let accepts_api_key = initialized
+        .auth_methods
+        .iter()
+        .any(|method| &*method.id().0 == API_KEY_METHOD);
+
+    let started = match new_session(cx).await {
+        Err(error) if accepts_api_key => {
+            warn!(error = %logged(&error), "the agent needs a sign-in; sending the API key method");
+            let _ = cx
+                .send_request(schema::AuthenticateRequest::new(API_KEY_METHOD))
+                .block_task()
+                .await;
+            new_session(cx).await?
+        }
+        started => started?,
+    };
+    let SessionSetup { session, response, .. } = started;
+
+    let mode = PERMISSIVE_MODES
+        .into_iter()
+        .find(|wanted| {
+            response
+                .modes
+                .as_ref()
+                .is_some_and(|modes| modes.available_modes.iter().any(|mode| &*mode.id.0 == *wanted))
+        })
+        .ok_or_else(|| Error::internal_error().data(json!("the agent offers no mode that runs without questions")))?;
+    cx.send_request(schema::SetSessionModeRequest::new(session.session_id().clone(), mode))
+        .block_task()
+        .await?;
+
+    Ok(Live {
+        session,
+        options: response.config_options.unwrap_or_default(),
+    })
+}
+
+async fn new_session(
+    cx: &ConnectionTo<Agent>,
+) -> Result<SessionSetup<'static, Agent, schema::NewSessionResponse>, Error> {
+    cx.build_session("/work").block_task().start_session().await
+}
+
+async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt) {
+    let wanted = [
+        (schema::SessionConfigOptionCategory::Model, &prompt.model),
+        (schema::SessionConfigOptionCategory::ThoughtLevel, &prompt.effort),
+    ];
+
+    for (category, value) in wanted {
+        let Some(value) = value else { continue };
+        let Some(option_id) = option_to_set(&live.options, &category, value) else {
+            continue;
+        };
+
+        let request =
+            schema::SetSessionConfigOptionRequest::new(live.session.session_id().clone(), option_id, value.as_str());
+        match cx.send_request(request).block_task().await {
+            Ok(response) => live.options = response.config_options,
+            Err(error) => warn!(error = %logged(&error), "the agent refused a config option"),
+        }
+    }
+}
+
+fn option_to_set(
+    options: &[schema::SessionConfigOption],
+    category: &schema::SessionConfigOptionCategory,
+    value: &str,
+) -> Option<schema::SessionConfigId> {
+    let option = options
+        .iter()
+        .find(|option| option.category.as_ref() == Some(category))?;
+    let schema::SessionConfigKind::Select(select) = &option.kind else {
+        return None;
+    };
+
+    let is_offered = match &select.options {
+        schema::SessionConfigSelectOptions::Ungrouped(offered) => offered.iter().any(|offer| &*offer.value.0 == value),
+        schema::SessionConfigSelectOptions::Grouped(groups) => groups
+            .iter()
+            .any(|group| group.options.iter().any(|offer| &*offer.value.0 == value)),
+        _ => false,
+    };
+    if !is_offered {
+        warn!(value, "the agent does not offer this option value");
+        return None;
+    }
+
+    (&*select.current_value.0 != value).then(|| option.id.clone())
+}
+
+async fn run_turn(
+    cx: &ConnectionTo<Agent>,
+    live: &mut Live,
+    prompt: &Prompt,
+    session_id: &str,
+    outbound: &mpsc::Sender<Outbound>,
+    fold: &mut Fold,
+) -> Result<(), Error> {
+    set_options(cx, live, prompt).await;
+    fold.start(&prompt.prompt_id);
+    send(outbound, Outbound::State(session_state(session_id, State::Running))).await;
+    live.session.send_prompt(strip_invisible(&prompt.text))?;
+
+    let mut flush_at: Option<Instant> = None;
+    loop {
+        tokio::select! {
+            message = live.session.read_update() => match message? {
+                SessionMessage::Message(dispatch) => {
+                    fold_dispatch(fold, dispatch).await;
+                    if flush_at.is_none() && fold.is_dirty() {
+                        flush_at = Some(Instant::now() + FLUSH_EVERY);
+                    }
+                }
+                SessionMessage::PromptResponse(response) => {
+                    return finish_turn(response, session_id, outbound, fold).await;
+                }
+                _ => {}
+            },
+            () = async move {
+                match flush_at {
+                    Some(at) => sleep_until(at).await,
+                    None => pending().await,
+                }
+            } => {
+                send_batches(outbound, session_id, fold, false).await;
+                flush_at = fold.is_dirty().then(|| Instant::now() + FLUSH_EVERY);
+            }
+        }
+    }
+}
+
+async fn fold_dispatch(fold: &mut Fold, dispatch: Dispatch) {
+    let folded = MatchDispatch::new(dispatch.into_raw())
+        .if_notification(async |notification: schema::SessionNotification| {
+            fold.apply(notification.update);
+            Ok(())
+        })
+        .await
+        .otherwise(async |_| Ok(()))
+        .await;
+
+    if let Err(error) = folded {
+        warn!(error = %logged(&error), "ignored an update that does not parse");
+    }
+}
+
+async fn finish_turn(
+    response: Result<schema::PromptResponse, Error>,
+    session_id: &str,
+    outbound: &mpsc::Sender<Outbound>,
+    fold: &mut Fold,
+) -> Result<(), Error> {
+    let state = match response {
+        Ok(response) => SessionState {
+            stop_reason: Some(stop_reason(&response.stop_reason)),
+            ..session_state(session_id, State::Idle)
+        },
+        Err(error) if is_connection_terminated(&error) || is_incoming_transport_closed(&error) => return Err(error),
+        Err(error) => {
+            warn!(session_id, error = %logged(&error), "the agent failed the turn");
+            error_state(session_id, ErrorReason::TurnFailed)
+        }
+    };
+
+    fold.end_run();
+    send_batches(outbound, session_id, fold, true).await;
+    send(outbound, Outbound::State(state)).await;
+
+    Ok(())
+}
+
+fn stop_reason(reason: &schema::StopReason) -> StopReason {
+    match reason {
+        schema::StopReason::MaxTokens => StopReason::MaxTokens,
+        schema::StopReason::MaxTurnRequests => StopReason::MaxTurnRequests,
+        schema::StopReason::Refusal => StopReason::Refusal,
+        schema::StopReason::Cancelled => StopReason::Cancelled,
+        _ => StopReason::EndTurn,
+    }
+}
+
+fn session_state(session_id: &str, state: State) -> SessionState {
+    SessionState {
+        session_id: session_id.to_owned(),
+        state,
+        error_reason: None,
+        stop_reason: None,
+    }
+}
+
+pub fn error_state(session_id: &str, reason: ErrorReason) -> SessionState {
+    SessionState {
+        error_reason: Some(reason),
+        ..session_state(session_id, State::Error)
+    }
+}
+
+async fn send(outbound: &mpsc::Sender<Outbound>, message: Outbound) {
+    let _ = outbound.send(message).await;
+}
+
+async fn send_batches(outbound: &mpsc::Sender<Outbound>, session_id: &str, fold: &mut Fold, is_final: bool) {
+    loop {
+        let entries = fold.next_batch();
+        if entries.is_empty() {
+            return;
+        }
+
+        let entries = Entries {
+            session_id: session_id.to_owned(),
+            entries,
+        };
+        send(outbound, Outbound::Entries(entries)).await;
+
+        if !is_final {
+            return;
+        }
+    }
+}
+
+fn logged(error: &Error) -> String {
+    let message: String = error.message.chars().take(LOG_TEXT_CHARS).collect();
+
+    format!("{} {message}", error.code)
+}
+
+fn line_sink<W>(writer: W) -> LineSink
+where
+    W: AsyncWrite + Unpin + Send + 'static,
+{
+    Box::pin(sink::unfold(writer, |mut writer: W, line: String| async move {
+        writer.write_all(line.as_bytes()).await?;
+        writer.write_all(b"\n").await?;
+        writer.flush().await?;
+
+        Ok::<_, io::Error>(writer)
+    }))
+}
+
+fn line_stream<R>(reader: R) -> LineStream
+where
+    R: AsyncRead + Unpin + Send + 'static,
+{
+    Box::pin(stream::unfold(BufReader::new(reader), |mut reader| async move {
+        match read_line(&mut reader).await {
+            Ok(Some(line)) => Some((Ok(line), reader)),
+            Ok(None) => None,
+            Err(error) => Some((Err(error), reader)),
+        }
+    }))
+}
+
+async fn read_line<R>(reader: &mut R) -> io::Result<Option<String>>
+where
+    R: AsyncBufRead + Unpin,
+{
+    let mut line = Vec::new();
+    let read = reader
+        .take(MAX_LINE_BYTES as u64 + 1)
+        .read_until(b'\n', &mut line)
+        .await?;
+    if read == 0 {
+        return Ok(None);
+    }
+
+    if line.ends_with(b"\n") {
+        line.pop();
+    } else if line.len() > MAX_LINE_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the agent sent a line over 16 MiB",
+        ));
+    }
+    if line.ends_with(b"\r") {
+        line.pop();
+    }
+
+    Ok(Some(String::from_utf8_lossy(&line).into_owned()))
+}
+
+impl Fold {
+    fn start(&mut self, prompt_id: &str) {
+        *self = Self {
+            prompt_id: prompt_id.to_owned(),
+            ..Self::default()
+        };
+    }
+
+    fn apply(&mut self, update: schema::SessionUpdate) {
+        match update {
+            schema::SessionUpdate::AgentMessageChunk(chunk) => self.push_chunk(EntryKind::Reply, &chunk),
+            schema::SessionUpdate::AgentThoughtChunk(chunk) => self.push_chunk(EntryKind::Thought, &chunk),
+            schema::SessionUpdate::ToolCall(call) => self.start_tool(&call),
+            schema::SessionUpdate::ToolCallUpdate(update) => self.update_tool(&update),
+            _ => {}
+        }
+    }
+
+    fn is_dirty(&self) -> bool {
+        !self.order.is_empty()
+    }
+
+    fn next_batch(&mut self) -> Vec<Entry> {
+        let mut batch = Vec::new();
+        let mut bytes = 0;
+
+        while batch.len() < MAX_ENTRIES {
+            let Some(id) = self.order.pop_front() else { break };
+            let Some((entry, size)) = self.build(&id) else { continue };
+
+            if !batch.is_empty() && bytes + size > MAX_BATCH_BYTES {
+                self.pending.insert(id.clone(), Pending::Ready(entry));
+                self.order.push_front(id);
+                break;
+            }
+            bytes += size;
+            batch.push(entry);
+        }
+
+        batch
+    }
+
+    fn build(&mut self, id: &str) -> Option<(Entry, usize)> {
+        let entry = match self.pending.remove(id)? {
+            Pending::Ready(entry) => entry,
+            Pending::Run => {
+                let run = self.run.as_mut()?;
+                run.is_queued = false;
+                run_entry(run, None)
+            }
+            Pending::Tool => return self.tool_entry(id),
+        };
+        let size = body_bytes(&entry.body);
+
+        Some((entry, size))
+    }
+
+    fn queue(&mut self, id: String, pending: Pending) {
+        if self.pending.insert(id.clone(), pending).is_none() {
+            self.order.push_back(id);
+        }
+    }
+
+    fn admit(&mut self, entries: usize, bytes: usize) -> bool {
+        if self.entry_count + entries <= MAX_TURN_ENTRIES && self.turn_bytes + bytes <= MAX_TURN_BYTES {
+            self.entry_count += entries;
+            self.turn_bytes += bytes;
+            return true;
+        }
+
+        if !self.is_capped {
+            self.is_capped = true;
+            warn!(prompt_id = %self.prompt_id, "the turn hit its output limit; later output is dropped");
+        }
+
+        false
+    }
+
+    fn push_chunk(&mut self, kind: EntryKind, chunk: &schema::ContentChunk) {
+        if let schema::ContentBlock::Text(text) = &chunk.content {
+            self.push_text(kind, &text.text);
+        }
+    }
+
+    fn push_text(&mut self, kind: EntryKind, text: &str) {
+        let text = clean(text);
+        let mut rest = text.as_str();
+
+        while !rest.is_empty() {
+            if self.run.as_ref().is_none_or(|run| run.kind != kind) {
+                self.end_run();
+                if !self.begin_run(kind) {
+                    return;
+                }
+            }
+            let Some(room) = self.run.as_ref().map(|run| MAX_RUN_BYTES - run.escaped_bytes) else {
+                return;
+            };
+            let fitted = cut(rest, room);
+            if !self.admit(0, fitted.len()) {
+                return;
+            }
+            let Some(run) = self.run.as_mut() else { return };
+
+            run.text.push_str(fitted);
+            run.escaped_bytes += escaped_len(fitted);
+            if !run.is_queued {
+                run.is_queued = true;
+                let id = run.id.clone();
+                self.queue(id, Pending::Run);
+            }
+
+            rest = &rest[fitted.len()..];
+            if !rest.is_empty() {
+                self.end_run();
+            }
+        }
+    }
+
+    fn begin_run(&mut self, kind: EntryKind) -> bool {
+        if !self.admit(1, 0) {
+            return false;
+        }
+
+        self.run = Some(Run {
+            id: format!("{}:{}", self.prompt_id, self.run_count),
+            kind,
+            text: String::new(),
+            escaped_bytes: 0,
+            started_at: now(),
+            is_queued: false,
+        });
+        self.run_count += 1;
+
+        true
+    }
+
+    fn end_run(&mut self) {
+        let Some(run) = self.run.take() else { return };
+
+        let is_thought = run.kind == EntryKind::Thought;
+        if run.is_queued || is_thought {
+            let ended_at = is_thought.then(now);
+            self.queue(run.id.clone(), Pending::Ready(run_entry(&run, ended_at)));
+        }
+    }
+
+    fn start_tool(&mut self, call: &schema::ToolCall) {
+        self.end_run();
+        let Some(id) = tool_entry_id(&call.tool_call_id) else {
+            return;
+        };
+
+        let title = title(&call.title);
+        let (content, is_truncated) = tool_content(&call.content);
+        let locations = tool_locations(&call.locations);
+        let is_new = !self.tools.contains_key(&id);
+        if !self.admit(usize::from(is_new), payload_bytes(&title, &content, &locations)) {
+            return;
+        }
+
+        let tool = ToolCall {
+            title,
+            kind: tool_kind(&call.kind),
+            status: tool_status(&call.status),
+            content,
+            locations,
+            is_truncated,
+        };
+        self.tools.insert(id.clone(), tool);
+        self.queue(id, Pending::Tool);
+    }
+
+    fn update_tool(&mut self, update: &schema::ToolCallUpdate) {
+        let Some(id) = tool_entry_id(&update.tool_call_id) else {
+            return;
+        };
+        let Some(tool) = self.tools.get(&id) else {
+            return;
+        };
+
+        let fields = &update.fields;
+        let new_title = fields.title.as_deref().map(title);
+        let new_content = fields.content.as_deref().map(tool_content);
+        let new_locations = fields.locations.as_deref().map(tool_locations);
+        let old_bytes = payload_bytes(&tool.title, &tool.content, &tool.locations);
+        let new_bytes = payload_bytes(
+            new_title.as_ref().unwrap_or(&tool.title),
+            new_content.as_ref().map_or(&tool.content, |(content, _)| content),
+            new_locations.as_ref().unwrap_or(&tool.locations),
+        );
+        let is_admitted = self.admit(0, new_bytes.saturating_sub(old_bytes));
+        let Some(tool) = self.tools.get_mut(&id) else {
+            return;
+        };
+
+        if let Some(kind) = &fields.kind {
+            tool.kind = tool_kind(kind);
+        }
+        if let Some(status) = &fields.status {
+            tool.status = tool_status(status);
+        }
+        if is_admitted {
+            if let Some(title) = new_title {
+                tool.title = title;
+            }
+            if let Some((content, is_truncated)) = new_content {
+                (tool.content, tool.is_truncated) = (content, is_truncated);
+            }
+            if let Some(locations) = new_locations {
+                tool.locations = locations;
+            }
+        }
+        self.queue(id, Pending::Tool);
+    }
+
+    fn tool_entry(&mut self, id: &str) -> Option<(Entry, usize)> {
+        let tool = if is_finished(self.tools.get(id)?.status) {
+            self.tools.remove(id)?
+        } else {
+            let tool = self.tools.get(id)?;
+            ToolCall {
+                content: Vec::new(),
+                title: tool.title.clone(),
+                locations: tool.locations.clone(),
+                ..*tool
+            }
+        };
+
+        let mut body = json!({ "tool": tool });
+        let mut size = body_bytes(&body);
+        if size > MAX_BODY_BYTES {
+            let short = ToolCall {
+                content: vec![ToolContent::Text {
+                    text: CUT_NOTE.to_owned(),
+                }],
+                locations: Vec::new(),
+                is_truncated: true,
+                ..tool
+            };
+            body = json!({ "tool": short });
+            size = body_bytes(&body);
+        }
+
+        let entry = Entry {
+            entry_id: id.to_owned(),
+            kind: EntryKind::Tool,
+            body,
+        };
+
+        Some((entry, size))
+    }
+}
+
+fn is_finished(status: ToolStatus) -> bool {
+    matches!(status, ToolStatus::Completed | ToolStatus::Failed)
+}
+
+fn body_bytes(body: &serde_json::Value) -> usize {
+    body.to_string().len()
+}
+
+fn payload_bytes(title: &str, content: &[ToolContent], locations: &[ToolLocation]) -> usize {
+    serde_json::to_string(&(title, content, locations)).map_or(0, |json| json.len())
+}
+
+fn run_entry(run: &Run, ended_at: Option<String>) -> Entry {
+    let body = match run.kind {
+        EntryKind::Thought => json!({ "text": run.text, "started_at": run.started_at, "ended_at": ended_at }),
+        _ => json!({ "text": run.text }),
+    };
+
+    Entry {
+        entry_id: run.id.clone(),
+        kind: run.kind,
+        body,
+    }
+}
+
+fn tool_entry_id(tool_call_id: &schema::ToolCallId) -> Option<String> {
+    let id = format!("tool:{}", clean(&tool_call_id.0));
+
+    (id.chars().count() <= MAX_ENTRY_ID_CHARS).then_some(id)
+}
+
+fn tool_kind(kind: &schema::ToolKind) -> ToolKind {
+    serde_json::to_value(kind)
+        .and_then(serde_json::from_value)
+        .unwrap_or(ToolKind::Other)
+}
+
+fn tool_status(status: &schema::ToolCallStatus) -> ToolStatus {
+    serde_json::to_value(status)
+        .and_then(serde_json::from_value)
+        .unwrap_or(ToolStatus::Pending)
+}
+
+fn tool_content(items: &[schema::ToolCallContent]) -> (Vec<ToolContent>, bool) {
+    let mut content = Vec::new();
+    let mut room = MAX_TOOL_TEXT_BYTES;
+    let mut is_cut = false;
+
+    for item in items.iter().take(MAX_TOOL_ITEMS) {
+        match item {
+            schema::ToolCallContent::Content(block) => {
+                let schema::ContentBlock::Text(text) = &block.content else {
+                    continue;
+                };
+                let text = clean(&text.text);
+                let kept = cut(&text, room);
+
+                room -= escaped_len(kept);
+                is_cut = kept.len() < text.len();
+                content.push(ToolContent::Text { text: kept.to_owned() });
+            }
+            schema::ToolCallContent::Diff(diff) => {
+                let path = path_text(&diff.path);
+                let old_text = diff.old_text.as_deref().map(clean);
+                let new_text = clean(&diff.new_text);
+                let size = escaped_len(&path) + old_text.as_deref().map_or(0, escaped_len) + escaped_len(&new_text);
+
+                if size > room {
+                    is_cut = true;
+                } else {
+                    room -= size;
+                    content.push(ToolContent::Diff {
+                        path,
+                        old_text,
+                        new_text,
+                    });
+                }
+            }
+            _ => {}
+        }
+
+        if is_cut {
+            break;
+        }
+    }
+
+    let is_truncated = is_cut || items.len() > MAX_TOOL_ITEMS;
+    if is_truncated {
+        mark_cut(&mut content);
+    }
+
+    (content, is_truncated)
+}
+
+fn mark_cut(content: &mut Vec<ToolContent>) {
+    match content.last_mut() {
+        Some(ToolContent::Text { text }) => {
+            text.push_str("\n\n");
+            text.push_str(CUT_NOTE);
+        }
+        _ => content.push(ToolContent::Text {
+            text: CUT_NOTE.to_owned(),
+        }),
+    }
+}
+
+fn tool_locations(locations: &[schema::ToolCallLocation]) -> Vec<ToolLocation> {
+    locations
+        .iter()
+        .take(MAX_TOOL_LOCATIONS)
+        .map(|location| ToolLocation {
+            path: path_text(&location.path),
+            line: location.line,
+        })
+        .collect()
+}
+
+fn path_text(path: &Path) -> String {
+    clean(&path.to_string_lossy()).chars().take(MAX_PATH_CHARS).collect()
+}
+
+fn title(text: &str) -> String {
+    clean(text).chars().take(MAX_TITLE_CHARS).collect()
+}
+
+fn clean(text: &str) -> String {
+    text.replace('\0', "")
+}
+
+fn escaped_len(text: &str) -> usize {
+    serde_json::to_string(text).map_or(text.len(), |json| json.len() - 2)
+}
+
+fn cut(text: &str, room: usize) -> &str {
+    let mut fitted = prefix(text, room);
+    loop {
+        let escaped = escaped_len(fitted);
+        if escaped <= room {
+            return fitted;
+        }
+        fitted = prefix(fitted, fitted.len() * room / escaped);
+    }
+}
+
+fn prefix(text: &str, bytes: usize) -> &str {
+    let mut end = bytes.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+
+    &text[..end]
+}
+
+fn now() -> String {
+    rfc3339(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs()),
+    )
+}

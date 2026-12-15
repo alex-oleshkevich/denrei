@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Child;
-use tokio::time::timeout;
+use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
@@ -28,11 +28,17 @@ const NAME: &str = "laptop";
 const FAR_FUTURE: i64 = i64::MAX;
 const LIMIT: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_millis(600);
+const SENDS_PER_SECOND: usize = 40;
+const WINDOW_TOLERANCE: Duration = Duration::from_millis(900);
+const BURST_SESSIONS: usize = 45;
+const POLL: Duration = Duration::from_millis(20);
 const UNAUTHORIZED: StatusCode = StatusCode::UNAUTHORIZED;
 const TOO_MANY_REQUESTS: StatusCode = StatusCode::TOO_MANY_REQUESTS;
 const IMAGE: &str = "denrei-agent-claude:0.117.1";
 const HELLO_ANSWER: &str = r#"{"jsonrpc":"2.0","id":1,"result":{"sessions":[]}}"#;
 const OVER_THE_LIMIT: usize = 6 * 1024 * 1024;
+const SESSION_ID: &str = "0192f0a0-1111-7000-8000-000000000001";
+const PROMPT_ID: &str = "0192f0a0-2222-7000-8000-000000000002";
 
 type HostSocket = WebSocketStream<TcpStream>;
 
@@ -168,6 +174,23 @@ async fn answer_refresh(listener: &TcpListener, accepted_refresh_token: &str) ->
     stream.shutdown().await.unwrap();
 
     received
+}
+
+async fn answer_me(listener: &TcpListener, name: &str) {
+    let (mut stream, _) = listener.accept().await.unwrap();
+    let mut received = String::new();
+    let mut chunk = [0; 1024];
+    while !received.contains("\r\n\r\n") {
+        let read = stream.read(&mut chunk).await.unwrap();
+        received.push_str(&String::from_utf8_lossy(&chunk[..read]));
+    }
+    let body = json!({ "name": name }).to_string();
+    let response = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(response.as_bytes()).await.unwrap();
+    stream.shutdown().await.unwrap();
 }
 
 async fn accept(listener: &TcpListener) -> (HostSocket, Request) {
@@ -471,6 +494,182 @@ async fn refreshes_while_connected() {
     assert_eq!(home.access_token(), "dr_at_new");
     close_with(&mut socket, 4403).await;
     assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
+}
+
+fn request(id: u64, method: &str, params: &Value) -> String {
+    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()
+}
+
+fn prompt_request(id: u64, session_id: &str) -> String {
+    let params = json!({ "session_id": session_id, "prompt_id": PROMPT_ID, "text": "hi", "files": [] });
+
+    request(id, "session/prompt", &params)
+}
+
+async fn answer_of(socket: &mut HostSocket) -> Value {
+    serde_json::from_str(&first_text(socket).await).unwrap()
+}
+
+async fn stop_runner(socket: &mut HostSocket, mut runner: Child) {
+    close_with(socket, 4403).await;
+
+    assert_eq!(timeout(LIMIT, runner.wait()).await.unwrap().unwrap().code(), Some(1));
+}
+
+fn docker_lines(scratch: &Scratch) -> Vec<String> {
+    std::fs::read_to_string(scratch.root.join("bin").join("docker.log"))
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn started_containers(scratch: &Scratch) -> usize {
+    docker_lines(scratch)
+        .iter()
+        .filter(|line| line.starts_with("run "))
+        .count()
+}
+
+async fn wait_for_stop(scratch: &Scratch) {
+    while !docker_lines(scratch).iter().any(|line| line.starts_with("stop ")) {
+        sleep(POLL).await;
+    }
+}
+
+// GIVEN a host that answers the hello, sends a session/prompt, and sends it again after the fake docker log shows the container stopped
+// WHEN the runner answers both
+// THEN both answers are {"jsonrpc":"2.0","id":<id>,"result":{}}
+// AND the runner asks /api/me only once
+// AND the fake docker log has exactly one line that starts with "run "
+#[tokio::test]
+async fn the_same_prompt_twice_starts_one_container() {
+    let (listener, options, home) = host().await;
+    let (runner, scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    let first = answer_of(&mut socket).await;
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    let state = answer_of(&mut socket).await;
+    timeout(LIMIT, wait_for_stop(&scratch)).await.unwrap();
+    socket
+        .send(Message::text(prompt_request(11, SESSION_ID)))
+        .await
+        .unwrap();
+    let second = answer_of(&mut socket).await;
+
+    assert_eq!(state["method"], "session/state");
+    assert_eq!(first, json!({ "jsonrpc": "2.0", "id": 10, "result": {} }));
+    assert_eq!(second, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
+    assert!(timeout(SETTLE, answer_me(&listener, "Builder")).await.is_err());
+    assert_eq!(started_containers(&scratch), 1);
+    stop_runner(&mut socket, runner).await;
+}
+
+// GIVEN a host that answers the hello
+// WHEN it sends a session/prompt with session_id "../x"
+// THEN the answer is -32602 "invalid prompt"
+// AND the fake docker log has no line that starts with "run "
+#[tokio::test]
+async fn a_prompt_with_a_bad_session_id_is_refused() {
+    let (listener, options, home) = host().await;
+    let (runner, scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket.send(Message::text(prompt_request(7, "../x"))).await.unwrap();
+    let answer = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(
+        answer,
+        json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32602, "message": "invalid prompt" } })
+    );
+    assert_eq!(started_containers(&scratch), 0);
+}
+
+// GIVEN a host that answers the hello
+// WHEN it sends a request "session/answer" with id 9
+// THEN the answer is -32601 "Method not found"
+#[tokio::test]
+async fn an_unknown_request_gets_method_not_found() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket
+        .send(Message::text(request(9, "session/answer", &json!({}))))
+        .await
+        .unwrap();
+    let answer = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(
+        answer,
+        json!({ "jsonrpc": "2.0", "id": 9, "error": { "code": -32601, "message": "Method not found" } })
+    );
+}
+
+fn burst_id(group: &str, number: usize) -> String {
+    format!("0192f0a0-{group}-7000-8000-{number:012}")
+}
+
+async fn arrival_times(socket: &mut HostSocket, count: usize) -> Vec<Instant> {
+    let mut times = Vec::new();
+    while times.len() < count {
+        first_text(socket).await;
+        times.push(Instant::now());
+    }
+
+    times
+}
+
+async fn serve_identities(listener: &TcpListener, count: usize) {
+    for _ in 0..count {
+        answer_me(listener, "Builder").await;
+    }
+}
+
+// GIVEN a host that answers the hello and then sends 45 session/prompt requests for 45 sessions at once
+// WHEN the runner answers each and each session ends with a session/state error
+// THEN the host receives 90 messages
+// AND any 41 messages in a row span at least 900 ms
+#[tokio::test]
+async fn the_runner_sends_at_most_40_messages_in_one_second() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+    for number in 0..BURST_SESSIONS {
+        let params = json!({
+            "session_id": burst_id("1111", number),
+            "prompt_id": burst_id("2222", number),
+            "text": "hi",
+            "files": [],
+        });
+        let frame = request(number as u64 + 10, "session/prompt", &params);
+        socket.send(Message::text(frame)).await.unwrap();
+    }
+
+    let (_, times) = timeout(LIMIT * 3, async {
+        tokio::join!(
+            serve_identities(&listener, BURST_SESSIONS),
+            arrival_times(&mut socket, 2 * BURST_SESSIONS)
+        )
+    })
+    .await
+    .unwrap();
+
+    for burst in times.windows(SENDS_PER_SECOND + 1) {
+        assert!(burst[SENDS_PER_SECOND] - burst[0] >= WINDOW_TOLERANCE);
+    }
+    stop_runner(&mut socket, runner).await;
 }
 
 async fn assert_sign_in_hint(runner: tokio::process::Child, options: &RunOptions) {
