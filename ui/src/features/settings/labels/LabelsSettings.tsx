@@ -41,7 +41,6 @@ export function LabelsSettings({ labels, groups, mergeTargets, onCreate, onUpdat
             onNewGroup: () => setDialog({ kind: "group" }),
             onEdit: (label: WorkspaceLabel) => setDialog({ kind: "label", label }),
             onMerge: (label: WorkspaceLabel) => setDialog({ kind: "merge", label }),
-            onRename: (label_id: string, name: string) => onUpdate(label_id, { name }),
             onArchive: (label_id: string) => void setArchivedAt(label_id, new Date().toISOString()),
             onUnarchive: (label_id: string) => void setArchivedAt(label_id, null),
         }

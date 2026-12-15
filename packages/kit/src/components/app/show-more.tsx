@@ -5,9 +5,13 @@ import { Collapsible, CollapsibleTrigger } from "../ui/collapsible"
 export type ShowMoreProps = {
     children: ReactNode
     className?: string
+    lines?: number
 }
 
-export function ShowMore({ children, className }: ShowMoreProps) {
+const DEFAULT_LINES = 12
+const CLAMP_CLASSES: Record<number, string> = { 3: "line-clamp-3", 12: "line-clamp-12" }
+
+export function ShowMore({ children, className, lines = DEFAULT_LINES }: ShowMoreProps) {
     const [isOpen, setIsOpen] = useState(false)
     const [isClamped, setIsClamped] = useState(false)
     const content = useRef<HTMLDivElement>(null)
@@ -24,7 +28,7 @@ export function ShowMore({ children, className }: ShowMoreProps) {
 
     return (
         <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-            <div ref={content} className={cn(!isOpen && "line-clamp-12", className)}>
+            <div ref={content} className={cn(!isOpen && CLAMP_CLASSES[lines], className)}>
                 {children}
             </div>
             {(isClamped || isOpen) && (

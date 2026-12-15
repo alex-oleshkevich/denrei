@@ -1,7 +1,7 @@
 import { expect, fn, screen } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { MemoryRow } from "./MemoryRow"
-import { sampleMemories } from "./memories-sample"
+import { LONG_MEMORY_TEXT, sampleMemories } from "./memories-sample"
 
 const [pinned, , replaced] = sampleMemories as [
     (typeof sampleMemories)[number],
@@ -28,6 +28,21 @@ export const Replaced = meta.story({
     args: { memory: replaced },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Replaced")).toBeVisible()
+    },
+})
+
+export const KindAndAuthor = meta.story({
+    args: { memory: sampleMemories[3] },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Constraint · Sam Rivera")).toBeVisible()
+    },
+})
+
+export const Long = meta.story({
+    args: { memory: { ...pinned, text: LONG_MEMORY_TEXT.repeat(8) } },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(await canvas.findByRole("button", { name: "Show more" }))
+        await userEvent.click(canvas.getByRole("button", { name: "Show less" }))
     },
 })
 

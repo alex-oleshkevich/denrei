@@ -1,8 +1,6 @@
 import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/test/perf"
-import { HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import type { WorkspaceLabel } from "@/features/issues"
-import { api } from "@/lib/api"
 import preview from "../../../../.storybook/preview"
 import { LabelsSection } from "./LabelsSection"
 
@@ -71,9 +69,8 @@ const sampleLabels: WorkspaceLabel[] = [
 ]
 
 const bug = sampleLabels[0] as WorkspaceLabel
-const duplicateName = "A label with this name already exists here or in the workspace."
 
-/** Workspace labels settings: filter, sort, groups, archived labels collapsed, inline rename and row menu. */
+/** Workspace labels settings: filter, sort, groups, archived labels collapsed, and row menu. */
 const meta = preview.meta({
     title: "Blocks/Labels/Labels",
     component: LabelsSection,
@@ -82,7 +79,6 @@ const meta = preview.meta({
         labels: sampleLabels,
         onNew: fn(),
         onNewGroup: fn(),
-        onRename: fn(async () => undefined),
         onEdit: fn(),
         onMerge: fn(),
         onArchive: fn(),
@@ -164,71 +160,11 @@ export const EmptyWithArchived = meta.story({
     },
 })
 
-/** Enter saves the new name; Escape leaves the label as it was. Both put focus back on the row's menu button. */
-export const Rename = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        const bugMenu = canvas.getByRole("button", { name: "Actions for Bug" })
-        await userEvent.click(bugMenu)
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
-        const input = await canvas.findByRole("textbox", { name: "Rename Bug" })
-        await waitFor(() => expect(input).toHaveFocus())
-        await userEvent.keyboard("Defect{Enter}")
-        await waitFor(() => expect(args.onRename).toHaveBeenCalledWith(bug.label_id, "Defect"))
-        await waitFor(() => expect(canvas.queryByRole("textbox", { name: "Rename Bug" })).toBeNull())
-        await expect(bugMenu).toHaveFocus()
-
-        const featureMenu = canvas.getByRole("button", { name: "Actions for Feature" })
-        await userEvent.click(featureMenu)
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
-        await userEvent.type(await canvas.findByRole("textbox", { name: "Rename Feature" }), "Epic{Escape}")
-        await expect(canvas.queryByRole("textbox", { name: "Rename Feature" })).toBeNull()
-        await expect(featureMenu).toHaveFocus()
-        await expect(args.onRename).toHaveBeenCalledTimes(1)
-    },
-})
-
-/** Leaving the field saves it, like Enter, and focus goes back to the row's menu button. */
-export const RenameOnBlur = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for Bug" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
-        await waitFor(() => expect(canvas.getByRole("textbox", { name: "Rename Bug" })).toHaveFocus())
-        await userEvent.keyboard("Defect")
-        await userEvent.click(canvas.getByRole("heading", { name: "Area" }))
-        await waitFor(() => expect(args.onRename).toHaveBeenCalledWith(bug.label_id, "Defect"))
-        await waitFor(() => expect(canvas.getByRole("button", { name: "Actions for Bug" })).toHaveFocus())
-    },
-})
-
-/** A second Enter while the save is in flight sends nothing. */
-export const RenamePending = meta.story({
-    args: { onRename: fn(() => new Promise(() => undefined)) },
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for Bug" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
-        await waitFor(() => expect(canvas.getByRole("textbox", { name: "Rename Bug" })).toHaveFocus())
-        await userEvent.keyboard("Defect{Enter}{Enter}")
-        await expect(args.onRename).toHaveBeenCalledTimes(1)
-    },
-})
-
-/** Right-click opens the same actions; Rename keeps focus in the field. */
-export const RightClickRename = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.pointer({ keys: "[MouseRight]", target: canvas.getByRole("button", { name: "Bug" }) })
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
-        const input = await canvas.findByRole("textbox", { name: "Rename Bug" })
-        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
-        await expect(input).toHaveFocus()
-    },
-})
-
-/** A click on the name opens Edit at once; renaming lives in the row menu. */
+/** A click on the name opens Edit at once. */
 export const NameClick = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Bug" }))
         await expect(args.onEdit).toHaveBeenCalledWith(bug)
-        await expect(canvas.queryByRole("textbox", { name: "Rename Bug" })).toBeNull()
     },
 })
 
@@ -236,32 +172,6 @@ export const NewGroup = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "New group" }))
         await expect(args.onNewGroup).toHaveBeenCalled()
-    },
-})
-
-/** The server refuses a duplicate name with 422; the message shows under the field and the field stays open. */
-export const RenameError = meta.story({
-    args: {
-        onRename: (label_id: string, name: string) => api("PATCH", `/api/workspaces/acme/labels/${label_id}`, { name }),
-    },
-    beforeEach({ msw }) {
-        msw.use(
-            http.patch("/api/workspaces/acme/labels/:label_id", () =>
-                HttpResponse.json(
-                    { message: "The given data was invalid.", errors: { name: [duplicateName] } },
-                    { status: 422 },
-                ),
-            ),
-        )
-    },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for Bug" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
-        const input = await canvas.findByRole("textbox", { name: "Rename Bug" })
-        await userEvent.clear(input)
-        await userEvent.type(input, "Feature{Enter}")
-        await expect(await canvas.findByRole("alert")).toHaveTextContent(duplicateName)
-        await expect(input).toHaveAttribute("aria-invalid", "true")
     },
 })
 

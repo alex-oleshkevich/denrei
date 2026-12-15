@@ -2,28 +2,14 @@ import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { SearchField } from "@denrei/kit/components/app/search-field"
-import { inputClass } from "@denrei/kit/components/app/settings/controls"
 import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { cn } from "@denrei/kit/lib/utils"
 import { ChevronRight, FolderPlus, ListFilter, Plus, Tag } from "lucide-react"
-import {
-    type ChangeEvent,
-    type ComponentProps,
-    type FocusEvent,
-    type KeyboardEvent,
-    useDeferredValue,
-    useId,
-    useMemo,
-    useRef,
-    useState,
-} from "react"
+import { type ComponentProps, useDeferredValue, useMemo, useState } from "react"
 import type { WorkspaceLabel } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
-import { apiErrorMessage } from "@/lib/api"
-
-const MAX_NAME_LENGTH = 64
 
 type Sort = "asc" | "desc"
 
@@ -36,18 +22,13 @@ export type LabelsSectionProps = {
     labels: readonly WorkspaceLabel[]
     onNew: () => void
     onNewGroup: () => void
-    /** Rejects with the server's error, which shows under the rename field. */
-    onRename: (label_id: string, name: string) => Promise<unknown>
     onEdit: (label: WorkspaceLabel) => void
     onMerge: (label: WorkspaceLabel) => void
     onArchive: (label_id: string) => void
     onUnarchive: (label_id: string) => void
 }
 
-type LabelActions = Omit<LabelsSectionProps, "labels" | "onNew" | "onNewGroup"> & {
-    startRename: (label_id: string) => void
-    stopRename: () => void
-}
+type LabelActions = Omit<LabelsSectionProps, "labels" | "onNew" | "onNewGroup">
 
 const matchesLabel = (q: string, label: WorkspaceLabel) =>
     !q || [label.name, label.group_name ?? "", label.description].some((text) => text.toLowerCase().includes(q))
@@ -56,7 +37,6 @@ export function LabelsSection({
     labels,
     onNew,
     onNewGroup,
-    onRename,
     onEdit,
     onMerge,
     onArchive,
@@ -64,21 +44,12 @@ export function LabelsSection({
 }: LabelsSectionProps) {
     const [query, setQuery] = useState("")
     const [sort, setSort] = useState<Sort>("asc")
-    const [renamingLabelId, setRenamingLabelId] = useState<string>()
     const [isArchivedOpen, setArchivedOpen] = useState(false)
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
     const actions = useMemo<LabelActions>(
-        () => ({
-            onRename,
-            onEdit,
-            onMerge,
-            onArchive,
-            onUnarchive,
-            startRename: setRenamingLabelId,
-            stopRename: () => setRenamingLabelId(undefined),
-        }),
-        [onRename, onEdit, onMerge, onArchive, onUnarchive],
+        () => ({ onEdit, onMerge, onArchive, onUnarchive }),
+        [onEdit, onMerge, onArchive, onUnarchive],
     )
 
     const { groups, archived } = useMemo(() => {
@@ -111,14 +82,7 @@ export function LabelsSection({
     const showArchived = isArchivedOpen || deferredQuery !== ""
 
     const rows = (shown: readonly WorkspaceLabel[]) =>
-        shown.map((label) => (
-            <LabelRow
-                key={label.label_id}
-                label={label}
-                isRenaming={label.label_id === renamingLabelId}
-                actions={actions}
-            />
-        ))
+        shown.map((label) => <LabelRow key={label.label_id} label={label} actions={actions} />)
 
     return (
         <div className="flex flex-col [&>section:first-of-type]:mt-0">
@@ -204,7 +168,6 @@ function labelActions(label: WorkspaceLabel, actions: LabelActions): RowMenuActi
         return [{ id: "unarchive", label: "Unarchive", onSelect: () => actions.onUnarchive(label.label_id) }]
     }
     return [
-        { id: "rename", label: "Rename", movesFocus: true, onSelect: () => actions.startRename(label.label_id) },
         { id: "edit", label: "Edit…", movesFocus: true, onSelect: () => actions.onEdit(label) },
         { id: "merge", label: "Merge…", movesFocus: true, onSelect: () => actions.onMerge(label) },
         { type: "separator", id: "separator" },
@@ -214,11 +177,10 @@ function labelActions(label: WorkspaceLabel, actions: LabelActions): RowMenuActi
 
 type LabelRowProps = Omit<ComponentProps<"div">, "title"> & {
     label: WorkspaceLabel
-    isRenaming: boolean
     actions: LabelActions
 }
 
-function LabelRowView({ label, isRenaming, actions, ...props }: LabelRowProps) {
+function LabelRowView({ label, actions, ...props }: LabelRowProps) {
     const handle = {
         edit() {
             actions.onEdit(label)
@@ -235,21 +197,17 @@ function LabelRowView({ label, isRenaming, actions, ...props }: LabelRowProps) {
                 </span>
             }
             title={
-                isRenaming ? (
-                    <RenameInput label={label} onRename={actions.onRename} onDone={actions.stopRename} />
-                ) : (
-                    <button
-                        type="button"
-                        disabled={Boolean(label.archived_at)}
-                        onClick={handle.edit}
-                        className={cn(
-                            "block max-w-full truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus",
-                            label.archived_at && "text-fg-secondary",
-                        )}
-                    >
-                        {label.name}
-                    </button>
-                )
+                <button
+                    type="button"
+                    disabled={Boolean(label.archived_at)}
+                    onClick={handle.edit}
+                    className={cn(
+                        "block max-w-full truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                        label.archived_at && "text-fg-secondary",
+                    )}
+                >
+                    {label.name}
+                </button>
             }
             description={
                 label.description && (
@@ -265,81 +223,3 @@ function LabelRowView({ label, isRenaming, actions, ...props }: LabelRowProps) {
 }
 
 const LabelRow = withContextMenu(LabelRowView, ({ label, actions }) => labelActions(label, actions))
-
-type RenameInputProps = {
-    label: WorkspaceLabel
-    onRename: LabelsSectionProps["onRename"]
-    onDone: () => void
-}
-
-function RenameInput({ label, onRename, onDone }: RenameInputProps) {
-    const [name, setName] = useState(label.name)
-    const [error, setError] = useState<string>()
-    const isClosing = useRef(false)
-    const errorId = useId()
-
-    const close = (input: HTMLInputElement, returnFocus: boolean) => {
-        const trigger = input
-            .closest("[data-label-row]")
-            ?.querySelector<HTMLElement>("[data-slot=dropdown-menu-trigger]")
-        isClosing.current = true
-        onDone()
-        if (returnFocus) trigger?.focus()
-    }
-
-    const save = async (input: HTMLInputElement, returnFocus: boolean) => {
-        if (isClosing.current) return
-        const next = name.trim()
-        if (next && next !== label.name) {
-            isClosing.current = true
-            try {
-                await onRename(label.label_id, next)
-            } catch (failure) {
-                isClosing.current = false
-                setError(apiErrorMessage(failure, "name"))
-                return
-            }
-        }
-        close(input, returnFocus)
-    }
-
-    const handle = {
-        change(event: ChangeEvent<HTMLInputElement>) {
-            setName(event.target.value)
-        },
-        keyDown(event: KeyboardEvent<HTMLInputElement>) {
-            if (event.key === "Enter") save(event.currentTarget, true)
-            if (event.key === "Escape" && !isClosing.current) close(event.currentTarget, true)
-        },
-        blur(event: FocusEvent<HTMLInputElement>) {
-            save(event.currentTarget, event.relatedTarget === null)
-        },
-        focus(event: FocusEvent<HTMLInputElement>) {
-            event.currentTarget.select()
-        },
-    }
-
-    return (
-        <span className="flex flex-col gap-1">
-            <input
-                // biome-ignore lint/a11y/noAutofocus: the person asked to rename this row
-                autoFocus
-                aria-label={`Rename ${label.name}`}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? errorId : undefined}
-                maxLength={MAX_NAME_LENGTH}
-                value={name}
-                onChange={handle.change}
-                onKeyDown={handle.keyDown}
-                onBlur={handle.blur}
-                onFocus={handle.focus}
-                className={inputClass}
-            />
-            {error && (
-                <span id={errorId} role="alert" className="text-error text-meta">
-                    {error}
-                </span>
-            )}
-        </span>
-    )
-}

@@ -121,6 +121,7 @@ export const Merge = meta.story({
         await expect(screen.getByRole("radio", { name: /Performance/ })).toHaveFocus()
         await userEvent.keyboard("{ArrowDown}")
         await expect(screen.getByRole("radio", { name: /Frontend/ })).toBeChecked()
+        await expect(screen.getByRole("radio", { name: /Frontend/ }).querySelector("svg")).not.toBeNull()
         await userEvent.tab()
         await userEvent.tab()
         await expect(screen.getByRole("button", { name: "Merge" })).toHaveFocus()

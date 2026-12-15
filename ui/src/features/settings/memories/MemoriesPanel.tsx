@@ -88,7 +88,7 @@ export function MemoriesPanel({ memories, search, onSearchChange, onDelete }: Me
 
     return (
         <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 px-4">
                 <SearchField
                     label="Search memories"
                     placeholder="Search memories"
@@ -115,7 +115,7 @@ export function MemoriesPanel({ memories, search, onSearchChange, onDelete }: Me
                 <List
                     ref={listRef}
                     aria-label="Memories"
-                    className="relative -mx-4"
+                    className="relative"
                     style={{ height: virtualizer.getTotalSize() }}
                 >
                     {virtualizer.getVirtualItems().map((virtualItem) => {

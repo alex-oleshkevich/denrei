@@ -9,6 +9,7 @@ import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { FieldError } from "@denrei/kit/components/ui/field"
 import { useStore } from "@tanstack/react-form"
+import { Check } from "lucide-react"
 import { useRef, useState } from "react"
 import type { LabelInput, WorkspaceLabel } from "@/features/issues"
 import { apiErrorMessage } from "@/lib/api"
@@ -146,6 +147,9 @@ export function MergeDialog({ source, candidates, onMerge, onClose }: MergeDialo
             {candidate.group_name && (
                 <span className="max-w-[40%] truncate text-fg-tertiary text-meta">{candidate.group_name}</span>
             )}
+            <Radio.Indicator keepMounted={false}>
+                <Check aria-hidden className="size-3.5 text-fg-primary" />
+            </Radio.Indicator>
         </Radio.Root>
     ))
 

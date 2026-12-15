@@ -32,3 +32,10 @@ export const Expanded = meta.story({
         await expect(canvas.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true")
     },
 })
+
+export const ThreeLines = meta.story({
+    args: { children: LONG_TEXT, lines: 3 },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("button", { name: "Show more" })).toHaveAttribute("aria-expanded", "false")
+    },
+})
