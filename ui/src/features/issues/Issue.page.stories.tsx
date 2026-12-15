@@ -37,7 +37,6 @@ const savesEcho = () =>
 const mobile = sampleProjects[1]
 const liveSocket = ws.link("ws://*/api/workspaces/*/ws")
 const SLOW_SAVE_MS = 500
-const SETTLE_MS = 300
 
 const issueAt = (slug: string, key: string) => () => (
     <AppAt
@@ -446,8 +445,10 @@ export const RichDescription = meta.story({
     play: async (context) => {
         await settled(context)
         const description = await context.canvas.findByRole("textbox", { name: "Description" })
-        await expect(description).toHaveTextContent(`@${sampleMembers[1]?.name}`)
-        await expect(description).toHaveTextContent(`${sampleIssues[1]?.title}`)
+        await waitFor(() => {
+            expect(description).toHaveTextContent(`@${sampleMembers[1]?.name}`)
+            expect(description).toHaveTextContent(`${sampleIssues[1]?.title}`)
+        })
         await expect(description).not.toHaveTextContent("[[")
     },
 })
@@ -774,14 +775,16 @@ export const PreviousAndNextFollowTheListOrder = meta.story({
     play: async (context) => {
         await settled(context)
         const { canvas } = context
-        await expect(await canvas.findByRole("link", { name: "Previous issue" })).toHaveAttribute(
-            "href",
-            "/issue-neighbors/issue/MOB-8",
-        )
-        await expect(canvas.getByRole("link", { name: "Next issue" })).toHaveAttribute(
-            "href",
-            "/issue-neighbors/issue/MOB-11",
-        )
+        await waitFor(() => {
+            expect(canvas.getByRole("link", { name: "Previous issue" })).toHaveAttribute(
+                "href",
+                "/issue-neighbors/issue/MOB-8",
+            )
+            expect(canvas.getByRole("link", { name: "Next issue" })).toHaveAttribute(
+                "href",
+                "/issue-neighbors/issue/MOB-11",
+            )
+        })
     },
 })
 
@@ -836,12 +839,18 @@ export const SubIssuesFollowTheListOrder = meta.story({
     play: async (context) => {
         await settled(context)
         const group = await context.canvas.findByRole("group", { name: "Sub-issues" })
-        await expect(
-            within(group)
-                .getAllByRole("link")
-                .map((link) => link.getAttribute("href")),
-        ).toEqual(["/issue-sub-issues/issue/MOB-11", "/issue-sub-issues/issue/MOB-10", "/issue-sub-issues/issue/MOB-9"])
-        await expect(context.canvas.getByRole("img", { name: "1 of 3" })).toBeVisible()
+        await waitFor(() =>
+            expect(
+                within(group)
+                    .getAllByRole("link")
+                    .map((link) => link.getAttribute("href")),
+            ).toEqual([
+                "/issue-sub-issues/issue/MOB-11",
+                "/issue-sub-issues/issue/MOB-10",
+                "/issue-sub-issues/issue/MOB-9",
+            ]),
+        )
+        await expect(await context.canvas.findByRole("img", { name: "1 of 3" })).toBeVisible()
     },
 })
 
@@ -1718,6 +1727,7 @@ export const CriteriaDeleteUndo = meta.story({
 export const CriteriaLive = meta.story({
     render: issueAt("criteria-live", "MOB-12"),
     beforeEach({ msw }) {
+        criteriaClient = undefined
         const api = criteriaApi()
         msw.use(...api.handlers)
         liveApi = api
@@ -1725,7 +1735,7 @@ export const CriteriaLive = meta.story({
     play: async (context) => {
         await settled(context)
         await criteriaLoaded(context)
-        await delay(SETTLE_MS)
+        await waitFor(() => expect(criteriaClient).toBeDefined())
         liveApi?.setStatus(openCriterion.criterion_id, "passed")
         criteriaClient?.send(
             JSON.stringify({
