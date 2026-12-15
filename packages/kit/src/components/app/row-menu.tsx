@@ -33,9 +33,9 @@ export type RowMenuAction =
           onSelect: () => void
       }
 
-type ActionItemsProps = { actions: readonly RowMenuAction[]; onChoose: (movesFocus: boolean) => void }
+type RowMenuItemsProps = { actions: readonly RowMenuAction[]; onChoose: (movesFocus: boolean) => void }
 
-function ActionItems({ actions, onChoose }: ActionItemsProps) {
+export function RowMenuItems({ actions, onChoose }: RowMenuItemsProps) {
     return actions.map((action) => {
         if (action.type === "separator") return <DropdownMenuSeparator key={action.id} />
         if (action.type === "submenu") {
@@ -46,7 +46,7 @@ function ActionItems({ actions, onChoose }: ActionItemsProps) {
                         <span className="truncate">{action.label}</span>
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent className="max-h-80">
-                        <ActionItems actions={action.items} onChoose={onChoose} />
+                        <RowMenuItems actions={action.items} onChoose={onChoose} />
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
             )
@@ -124,7 +124,7 @@ export const RowMenu = memo(function RowMenu({ getActions, label = "More actions
                     finalFocus={() => !actionMovedFocus.current}
                     className="w-auto min-w-56 max-w-80"
                 >
-                    <ActionItems actions={getActions()} onChoose={handle.choose} />
+                    <RowMenuItems actions={getActions()} onChoose={handle.choose} />
                 </DropdownMenuContent>
             )}
         </DropdownMenu>

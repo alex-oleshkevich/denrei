@@ -1,7 +1,7 @@
 import { FileTextIcon, XIcon } from "lucide-react"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady } from "../../test/perf"
+import { closeWithEscape, INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady } from "../../test/perf"
 import {
     Attachment,
     AttachmentAction,
@@ -15,11 +15,14 @@ import {
 import { Toaster } from "../ui/toast"
 import { Composer } from "./composer"
 import { Chip } from "./pills"
+import type { RowMenuAction } from "./row-menu"
 
 const PIXEL =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 const SPEECH_NAMES = ["SpeechRecognition", "webkitSpeechRecognition"] as const
 const KEYSTROKES = 5
+const SHORTCUT = "Ctrl+Shift+Enter"
+const MENU = '[role="menu"]'
 const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
 
 const commands = [
@@ -27,6 +30,27 @@ const commands = [
     { name: "compact", description: "Free context by summarizing the chat" },
     { name: "init", description: "Write project notes for the agent" },
 ]
+
+const onPick = fn()
+
+const sendMenu =
+    (checked: "queue" | "steer"): (() => RowMenuAction[]) =>
+    () => [
+        {
+            id: "queue",
+            label: "Send to queue",
+            checked: checked === "queue",
+            shortcut: checked === "steer" ? SHORTCUT : undefined,
+            onSelect: () => onPick("queue"),
+        },
+        {
+            id: "steer",
+            label: "Send as steer",
+            checked: checked === "steer",
+            shortcut: checked === "queue" ? SHORTCUT : undefined,
+            onSelect: () => onPick("steer"),
+        },
+    ]
 
 class FakeRecognition {
     static last: FakeRecognition | undefined
@@ -346,6 +370,158 @@ export const NoDictation = meta.story({
     },
 })
 
+export const WithSendMenu = meta.story({
+    args: { sendLabel: "Send to queue", sendMenu: sendMenu("queue") },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Send to queue" })).toBeDisabled()
+        await expect(canvas.queryByRole("button", { name: "Send" })).toBeNull()
+    },
+})
+
+export const WithSendMenuSteer = meta.story({
+    args: { sendLabel: "Send as steer", sendMenu: sendMenu("steer") },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Send as steer" })).toBeDisabled()
+    },
+})
+
+export const SendMenuOpen = meta.story({
+    args: { sendLabel: "Send as steer", sendMenu: sendMenu("steer") },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Use staging.")
+        canvas.getByRole("button", { name: "Send as steer" }).focus()
+        await userEvent.keyboard("{ArrowUp}")
+        const menu = within(await screen.findByRole("menu"))
+        await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+            "Send to queueCtrl+Shift+Enter",
+            "Send as steer",
+        ])
+        await expect(menu.getByRole("menuitem", { name: "Send as steer" }).querySelector("svg")).not.toBeNull()
+    },
+})
+
+export const Editing = meta.story({
+    args: { sendLabel: "Update message", showsSendLabel: true, onCancel: fn() },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Use the staging database.")
+        await expect(canvas.getByRole("button", { name: "Update message" })).toHaveTextContent("Update message")
+        await expect(canvas.getByRole("button", { name: "Update message" })).toBeEnabled()
+        await expect(canvas.getByRole("button", { name: "Cancel" })).toBeVisible()
+    },
+})
+
+export const EditingBlank = meta.story({
+    args: { sendLabel: "Update message", showsSendLabel: true, onCancel: fn() },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("button", { name: "Update message" })).toBeDisabled()
+        await expect(canvas.getByRole("button", { name: "Cancel" })).toBeEnabled()
+    },
+})
+
+export const EditingCancel = meta.story({
+    args: { sendLabel: "Update message", showsSendLabel: true, onCancel: fn() },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Changed text")
+        await userEvent.click(canvas.getByRole("button", { name: "Cancel" }))
+        await expect(args.onCancel).toHaveBeenCalledTimes(1)
+        await expect(args.onSubmit).not.toHaveBeenCalled()
+    },
+})
+
+export const EditingUpdates = meta.story({
+    args: { sendLabel: "Update message", showsSendLabel: true, onCancel: fn() },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Changed text")
+        await userEvent.click(canvas.getByRole("button", { name: "Update message" }))
+        await expect(args.onSubmit).toHaveBeenCalledWith("Changed text")
+    },
+})
+
+export const ClickSends = meta.story({
+    args: { sendLabel: "Send to queue", sendMenu: sendMenu("queue") },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Next")
+        await userEvent.click(canvas.getByRole("button", { name: "Send to queue" }))
+        await expect(args.onSubmit).toHaveBeenCalledTimes(1)
+        await expect(args.onSubmit).toHaveBeenCalledWith("Next")
+        await expect(screen.queryByRole("menu")).toBeNull()
+    },
+})
+
+export const ArrowOpensSendMenu = meta.story({
+    args: { sendLabel: "Send to queue", sendMenu: sendMenu("queue") },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Next")
+        const send = canvas.getByRole("button", { name: "Send to queue" })
+        send.focus()
+        await userEvent.keyboard("{ArrowUp}")
+        const first = await within(await screen.findByRole("menu")).findByRole("menuitem", { name: /^Send to queue/ })
+        await waitFor(() => expect(first).toHaveAttribute("data-highlighted"))
+        await userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+        await expect(send).toHaveFocus()
+    },
+})
+
+export const RightClickOpensSendMenu = meta.story({
+    args: { sendLabel: "Send to queue", sendMenu: sendMenu("queue") },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Next")
+        const send = canvas.getByRole("button", { name: "Send to queue" })
+        await userEvent.pointer({ keys: "[MouseRight]", target: send })
+        await expect(await screen.findByRole("menu")).toBeVisible()
+        await expect(args.onSubmit).not.toHaveBeenCalled()
+        await userEvent.keyboard("{Escape}")
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+        await expect(send).toHaveFocus()
+    },
+})
+
+export const PickSends = meta.story({
+    args: { sendLabel: "Send to queue", sendMenu: sendMenu("queue") },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Next")
+        canvas.getByRole("button", { name: "Send to queue" }).focus()
+        await userEvent.keyboard("{ArrowUp}")
+        await userEvent.click(
+            await within(await screen.findByRole("menu")).findByRole("menuitem", { name: /^Send as steer/ }),
+        )
+        await expect(onPick).toHaveBeenLastCalledWith("steer")
+    },
+})
+
+export const EscapeCancels = meta.story({
+    args: { onCancel: fn() },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Half typed{Escape}")
+        await expect(args.onCancel).toHaveBeenCalledTimes(1)
+        await expect(canvas.getByRole("textbox", { name: "Message" })).toHaveValue("Half typed")
+    },
+})
+
+export const ClearsAfterSend = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Next {Shift>}{Enter}{/Shift}")
+        await userEvent.click(canvas.getByRole("button", { name: "Send" }))
+        await expect(args.onSubmit).toHaveBeenCalledWith("Next")
+        await waitFor(() => expect(canvas.getByRole("textbox", { name: "Message" })).toHaveValue(""))
+    },
+})
+
+export const KeepsTextTypedWhileSending = meta.story({
+    args: {
+        onSubmit: fn(async () => {
+            const field = document.querySelector("textarea") as HTMLTextAreaElement
+            typeInto(field, `${field.value} and more`)
+        }),
+    },
+    play: async ({ canvas, userEvent }) => {
+        const field = canvas.getByRole("textbox", { name: "Message" })
+        await userEvent.type(field, "First{Enter}")
+        await waitFor(() => expect(field).toHaveValue("First and more"))
+    },
+})
+
 export const Dark = meta.story({ ...WithChips.input, globals: { theme: "dark" } })
 
 export const Mobile = meta.story({
@@ -382,6 +558,22 @@ export const PerfOpenSlashMenu = meta.story({
                 await waitFor(() => expect(canvas.queryByRole("listbox")).toBeNull())
             },
             run: () => typeInto(field, "/"),
+        })
+        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
+    },
+})
+
+export const PerfOpenSendMenu = meta.story({
+    tags: ["perf", "!dev"],
+    args: { sendLabel: "Send to queue", sendMenu: sendMenu("queue") },
+    play: async ({ canvas }) => {
+        const field = (await canvas.findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement
+        typeInto(field, "Next")
+        const send = await canvas.findByRole("button", { name: "Send to queue" })
+        await waitFor(() => expect(send).toBeEnabled())
+        const p95 = await p95ToFrameReady({
+            prepare: () => closeWithEscape(MENU),
+            run: () => send.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
         })
         await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
     },

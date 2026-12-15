@@ -85,7 +85,7 @@ function Thumbnail({ workspace, fileId }: ThumbnailProps) {
 
 type PromptFileProps = { file: AttachmentRef; workspace: string }
 
-function PromptFile({ file, workspace }: PromptFileProps) {
+export function PromptFile({ file, workspace }: PromptFileProps) {
     const isImage = attachmentKind({ name: file.name, type: file.mime }) === "image"
     return (
         <Attachment orientation={isImage ? "vertical" : "horizontal"}>
