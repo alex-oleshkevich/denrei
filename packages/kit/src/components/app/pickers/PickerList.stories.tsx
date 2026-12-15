@@ -67,6 +67,20 @@ export const SearchNarrows = meta.story({
     },
 })
 
+export const SearchSkipsHiddenValues = meta.story({
+    args: {
+        options: [
+            { value: "3f1c9a52-7d0e-4b8a-9c11-0e5a4f2b6d01", label: "Backlog" },
+            { value: "__none", label: "No assignee" },
+        ],
+        isSelected: () => false,
+    },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(canvas.getByPlaceholderText("Filter…"), "d0e")
+        await waitFor(() => expect(canvas.getByText("No results")).toBeVisible())
+    },
+})
+
 export const Empty = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.type(canvas.getByPlaceholderText("Filter…"), "zzz")

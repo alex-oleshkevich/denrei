@@ -14,6 +14,7 @@ import {
     useRef,
     useState,
 } from "react"
+import { commandScore } from "../../../lib/command-score"
 import { useAfterPaint } from "../../../lib/use-after-paint"
 import { cn } from "../../../lib/utils"
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "../../ui/command"
@@ -255,6 +256,7 @@ export const PickerList = memo(function PickerList({
             aria-label={searchable ? undefined : placeholder}
             loop
             shouldFilter={shouldFilter}
+            filter={(_value, search, keywords) => commandScore(keywords?.join(" ") ?? "", search)}
             defaultValue={options.find((option) => isSelected(option.value))?.value}
             onKeyDown={onKeyDown}
             className="rounded-none! bg-transparent p-0 outline-none"
