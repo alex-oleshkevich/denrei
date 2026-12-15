@@ -4,20 +4,28 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use denrei_client::protocol::MAX_ENTRIES;
-use denrei_client::protocol::{Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, Prompt, State, StopReason};
+use denrei_client::protocol::{Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, Prompt, State, SteerOutcome, StopReason};
 use denrei_runner::acp::{
     CUT_NOTE, Ending, MAX_RUN_BYTES, MAX_TOOL_ITEMS, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound,
-    drive,
+    Steer, drive,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::mpsc;
-use tokio::time::{sleep, timeout};
+use tokio::task::yield_now;
+use tokio::time::{Instant, sleep, timeout};
 
 const SESSION: &str = "0192f0a0-1111-7000-8000-000000000001";
 const AGENT_SESSION: &str = "9a29a1cf-9d60-48a1-9dec-7da925eb7af1";
 const CLAUDE: &str = include_str!("fixtures/claude.jsonl");
 const CODEX: &str = include_str!("fixtures/codex.jsonl");
+const CLAUDE_STEER: &str = include_str!("fixtures/claude-steer.jsonl");
+const CODEX_STEER_FROM_SOURCE: &str = include_str!("fixtures/codex-steer-from-source.jsonl");
+const STEER_AGENT_SESSION: &str = "5f66edee-5a5e-471a-ae8c-7c9b43416725";
+const CODEX_AGENT_SESSION: &str = "019a0000-0000-7000-8000-00000000c0de";
+const SECOND_TOOL: &str = "tool:toolu_018L54Mkuq88mqbE65bnvzV1";
+const SETTLE_MS: u64 = 50;
+const STEER_WAIT_SECONDS: u64 = 10;
 const PIPE_BYTES: usize = 8 * 1024 * 1024;
 const OUTBOUND_CAPACITY: usize = 1024;
 const LIMIT: Duration = Duration::from_secs(30);
@@ -41,6 +49,7 @@ const BATCHES_WAIT_MS: u64 = 1_200;
 struct Played {
     ending: Ending,
     outbound: Vec<Outbound>,
+    times: Vec<Instant>,
     requests: Vec<Value>,
 }
 
@@ -117,22 +126,35 @@ fn is_tool_or_status_update(line: &Value) -> bool {
         && line["params"]["update"]["sessionUpdate"] != "agent_message_chunk"
 }
 
-async fn replay(script: Vec<Value>, pipe: DuplexStream) -> Vec<Value> {
+struct Feeds {
+    steers: Vec<Option<Steer>>,
+    steer_sender: mpsc::UnboundedSender<Steer>,
+    turn_sender: mpsc::UnboundedSender<Prompt>,
+}
+
+async fn replay(script: Vec<Value>, pipe: DuplexStream, mut feeds: Feeds) -> Vec<Value> {
     let (reader, mut writer) = tokio::io::split(pipe);
-    let mut reader = BufReader::new(reader);
+    let (line_sender, mut lines) = mpsc::unbounded_channel();
+    let reading = tokio::spawn(async move {
+        let mut reader = BufReader::new(reader).lines();
+        while let Some(text) = reader.next_line().await.unwrap() {
+            if line_sender.send(serde_json::from_str::<Value>(&text).unwrap()).is_err() {
+                break;
+            }
+        }
+    });
     let mut real_ids: HashMap<String, Value> = HashMap::new();
     let mut requests = Vec::new();
 
     for mut line in script {
         if let Some(milliseconds) = line.get("wait_ms").and_then(Value::as_u64) {
             sleep(Duration::from_millis(milliseconds)).await;
+        } else if let Some(index) = line.get("release_steer").and_then(Value::as_u64) {
+            let steer = feeds.steers[usize::try_from(index).unwrap()].take().unwrap();
+            feeds.steer_sender.send(steer).unwrap();
         } else if line.get("method").is_some() && line.get("id").is_some() {
-            let mut text = String::new();
-            if reader.read_line(&mut text).await.unwrap() == 0 {
-                break;
-            }
+            let Some(request) = lines.recv().await else { break };
 
-            let request: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(request["method"], line["method"]);
             real_ids.insert(line["id"].to_string(), request["id"].clone());
             requests.push(request);
@@ -146,34 +168,71 @@ async fn replay(script: Vec<Value>, pipe: DuplexStream) -> Vec<Value> {
         }
     }
 
+    yield_now().await;
+    reading.abort();
+    let _ = reading.await;
+    while let Ok(request) = lines.try_recv() {
+        requests.push(request);
+    }
+    drop(feeds.turn_sender);
+
     requests
 }
 
 async fn play(script: Vec<Value>, prompts: Vec<Prompt>) -> Played {
-    let (drive_end, agent_end) = tokio::io::duplex(PIPE_BYTES);
-    let agent = tokio::spawn(replay(script, agent_end));
-    let (reader, writer) = tokio::io::split(drive_end);
+    play_steered(script, prompts, Vec::new()).await
+}
 
+async fn play_steered(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Steer>) -> Played {
+    let (drive_end, agent_end) = tokio::io::duplex(PIPE_BYTES);
+    let (steer_sender, mut steer_receiver) = mpsc::unbounded_channel();
     let (turn_sender, mut turns) = mpsc::unbounded_channel();
     for prompt in prompts {
         turn_sender.send(prompt).unwrap();
     }
-    drop(turn_sender);
+    let feeds = Feeds {
+        steers: steers.into_iter().map(Some).collect(),
+        steer_sender,
+        turn_sender,
+    };
+    let agent = tokio::spawn(replay(script, agent_end, feeds));
+    let (reader, writer) = tokio::io::split(drive_end);
 
     let (outbound_sender, mut outbound_receiver) = mpsc::channel(OUTBOUND_CAPACITY);
-    let ending = timeout(LIMIT, drive(reader, writer, SESSION, &mut turns, &outbound_sender))
+    let driving = async {
+        let ending = timeout(
+            LIMIT,
+            drive(
+                reader,
+                writer,
+                SESSION,
+                &mut turns,
+                &mut steer_receiver,
+                &outbound_sender,
+            ),
+        )
         .await
         .unwrap();
-    drop(outbound_sender);
+        drop(outbound_sender);
 
-    let mut outbound = Vec::new();
-    while let Some(message) = outbound_receiver.recv().await {
-        outbound.push(message);
-    }
+        ending
+    };
+    let collecting = async {
+        let mut outbound = Vec::new();
+        let mut times = Vec::new();
+        while let Some(message) = outbound_receiver.recv().await {
+            times.push(Instant::now());
+            outbound.push(message);
+        }
+
+        (outbound, times)
+    };
+    let (ending, (outbound, times)) = tokio::join!(driving, collecting);
 
     Played {
         ending,
         outbound,
+        times,
         requests: agent.await.unwrap(),
     }
 }
@@ -191,7 +250,7 @@ fn states(outbound: &[Outbound]) -> Vec<StateSummary> {
         .iter()
         .filter_map(|message| match message {
             Outbound::State(state) => Some((state.state, state.error_reason, state.stop_reason)),
-            Outbound::Entries(_) => None,
+            Outbound::Entries(_) | Outbound::Steered { .. } => None,
         })
         .collect()
 }
@@ -201,7 +260,7 @@ fn sent_entries(outbound: &[Outbound]) -> Vec<Vec<&Entry>> {
         .iter()
         .filter_map(|message| match message {
             Outbound::Entries(entries) => Some(entries.entries.iter().collect()),
-            Outbound::State(_) => None,
+            Outbound::State(_) | Outbound::Steered { .. } => None,
         })
         .collect()
 }
@@ -738,4 +797,378 @@ async fn a_reply_that_escapes_to_twice_its_size_splits_into_a_few_entries() {
         .map(|entry| entry.body["text"].as_str().unwrap().len())
         .sum();
     assert_eq!(kept, NEWLINE_CHUNK_BYTES);
+}
+
+fn steer(prompt_id: &str, text: &str) -> Steer {
+    Steer {
+        request_id: json!(7),
+        prompt: prompt(prompt_id, text),
+    }
+}
+
+fn release(index: usize) -> Value {
+    json!({ "release_steer": index })
+}
+
+fn steering_request() -> Value {
+    fixture(CLAUDE_STEER, 19, 19).remove(0)
+}
+
+fn steer_chunk(text: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+            "sessionId": STEER_AGENT_SESSION,
+            "update": { "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": text } },
+        },
+    })
+}
+
+fn steered(outbound: &[Outbound]) -> Vec<(&str, SteerOutcome)> {
+    outbound
+        .iter()
+        .filter_map(|message| match message {
+            Outbound::Steered { reply, .. } => Some((reply.prompt_id.as_str(), reply.outcome)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn steered_at(outbound: &[Outbound]) -> Vec<usize> {
+    (0..outbound.len())
+        .filter(|&at| matches!(outbound[at], Outbound::Steered { .. }))
+        .collect()
+}
+
+fn batches_with(outbound: &[Outbound], entry_id: &str) -> Vec<usize> {
+    (0..outbound.len())
+        .filter(|&at| match &outbound[at] {
+            Outbound::Entries(entries) => entries.entries.iter().any(|entry| entry.entry_id == entry_id),
+            _ => false,
+        })
+        .collect()
+}
+
+fn steering_params(text: &str) -> Value {
+    json!({
+        "sessionId": STEER_AGENT_SESSION,
+        "prompt": [{ "type": "text", "text": text }],
+        "_meta": { "steering": { "idleBehavior": "promptRequired" } },
+    })
+}
+
+// GIVEN the Claude steer recording where prompt "p1" runs a tool and steer "s1" with text "Stop and say done" is released
+// WHEN the agent answers injected, streams "Before the next tool.", then starts a second tool
+// THEN the agent got "_session/steering" with the session, that text and the "promptRequired" idle behavior
+// AND the steer is reported once as injected, after every message that holds the reply and before the one that first holds the second tool
+// AND the reply stays in one entry
+#[tokio::test(start_paused = true)]
+async fn an_injected_steer_is_reported_at_the_next_tool() {
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.push(release(0));
+    script.extend(fixture(CLAUDE_STEER, 19, 20));
+    script.push(wait(SETTLE_MS));
+    script.extend(fixture(CLAUDE_STEER, 21, 23));
+    script.extend([steer_chunk("Before the "), steer_chunk("next tool.")]);
+    script.extend(fixture(CLAUDE_STEER, 24, 46));
+
+    let steers = vec![steer("s1", "Stop and say done")];
+    let played = play_steered(script, vec![prompt("p1", "go")], steers).await;
+
+    assert_eq!(played.requests[4]["method"], "_session/steering");
+    assert_eq!(played.requests[4]["params"], steering_params("Stop and say done"));
+    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Injected)]);
+    let reported = steered_at(&played.outbound)[0];
+    let reply_batches = batches_with(&played.outbound, "p1:0");
+    assert!(!reply_batches.is_empty() && reply_batches.iter().all(|&at| at < reported));
+    assert!(batches_with(&played.outbound, SECOND_TOOL)[0] > reported);
+    assert_eq!(reply_text(&latest(&played.outbound), "p1:0"), "Before the next tool.");
+}
+
+// GIVEN the Claude steer recording where steer "s1" is released and the agent answers injected
+// WHEN the turn ends with no further update
+// THEN the steer is reported after the last entries and before the idle state
+#[tokio::test]
+async fn an_injected_steer_is_reported_before_the_turn_goes_idle() {
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.push(release(0));
+    script.extend(fixture(CLAUDE_STEER, 19, 20));
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+
+    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
+
+    let [reported] = steered_at(&played.outbound)[..] else {
+        panic!("one steer report expected");
+    };
+    let last = played.outbound.len() - 1;
+    assert!(matches!(&played.outbound[last], Outbound::State(state) if state.state == State::Idle));
+    assert!(matches!(&played.outbound[reported - 1], Outbound::Entries(_)));
+    assert_eq!(reported, last - 1);
+}
+
+// GIVEN steer "s1" was injected and reported at the next tool
+// WHEN the same steer "s1" is released again
+// THEN the agent got no second "_session/steering"
+// AND the steer is reported as injected a second time
+#[tokio::test(start_paused = true)]
+async fn the_same_steer_twice_reaches_the_agent_once() {
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.push(release(0));
+    script.extend(fixture(CLAUDE_STEER, 19, 20));
+    script.push(wait(SETTLE_MS));
+    script.extend(fixture(CLAUDE_STEER, 24, 24));
+    script.extend([release(1), wait(SETTLE_MS)]);
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+    script.push(wait(SETTLE_MS));
+
+    let steers = vec![steer("s1", "Stop"), steer("s1", "Stop")];
+    let played = play_steered(script, vec![prompt("p1", "go")], steers).await;
+
+    let steerings = methods(&played)
+        .iter()
+        .filter(|method| **method == "_session/steering")
+        .count();
+    assert_eq!(steerings, 1);
+    assert_eq!(
+        steered(&played.outbound),
+        [("s1", SteerOutcome::Injected), ("s1", SteerOutcome::Injected)]
+    );
+}
+
+// GIVEN steer "s1" was injected during prompt "p1"
+// WHEN prompt "s1" then arrives on the turn channel
+// THEN no "session/prompt" reaches the agent for it
+// AND the session runs one turn
+#[tokio::test(start_paused = true)]
+async fn an_injected_prompt_does_not_run_again_as_a_prompt() {
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.push(release(0));
+    script.extend(fixture(CLAUDE_STEER, 19, 20));
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+    script.push(wait(SETTLE_MS));
+
+    let prompts = vec![prompt("p1", "go"), prompt("s1", "Stop")];
+    let played = play_steered(script, prompts, vec![steer("s1", "Stop")]).await;
+
+    assert_eq!(
+        methods(&played),
+        [
+            "initialize",
+            "session/new",
+            "session/set_mode",
+            "session/prompt",
+            "_session/steering"
+        ]
+    );
+    assert_eq!(played.ending, Ending::TurnsClosed);
+    assert_eq!(
+        states(&played.outbound),
+        [
+            (State::Running, None, None),
+            (State::Idle, None, Some(StopReason::EndTurn))
+        ]
+    );
+}
+
+// GIVEN the agent never answers "_session/steering" and keeps its pipes open for 20 seconds
+// WHEN the turn ends
+// THEN exactly 10 seconds after the turn started the steer is reported as refused, and the session goes idle
+#[tokio::test(start_paused = true)]
+async fn a_steer_the_agent_never_answers_is_refused_after_the_turn_ends() {
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.extend([release(0), steering_request()]);
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+    script.push(wait(2 * STEER_WAIT_SECONDS * 1000));
+
+    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
+
+    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
+    let reported = steered_at(&played.outbound)[0];
+    assert_eq!(
+        played.times[reported] - played.times[0],
+        Duration::from_secs(STEER_WAIT_SECONDS)
+    );
+    assert!(matches!(played.outbound.last(), Some(Outbound::State(state)) if state.state == State::Idle));
+    assert_eq!(played.ending, Ending::TurnsClosed);
+}
+
+// GIVEN steer "s1" was injected and its turn has ended
+// WHEN "s1" is sent again, then steer "s2" is sent, both with no turn running
+// THEN "s1" is reported as injected again and "s2" as refused
+// AND the agent got one "_session/steering" in all
+#[tokio::test(start_paused = true)]
+async fn a_steer_between_turns_is_answered_without_the_agent() {
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.push(release(0));
+    script.extend(fixture(CLAUDE_STEER, 19, 20));
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+    script.extend([
+        wait(SETTLE_MS),
+        release(1),
+        wait(SETTLE_MS),
+        release(2),
+        wait(SETTLE_MS),
+    ]);
+
+    let steers = vec![steer("s1", "Stop"), steer("s1", "Stop"), steer("s2", "Other")];
+    let played = play_steered(script, vec![prompt("p1", "go")], steers).await;
+
+    assert_eq!(
+        steered(&played.outbound),
+        [
+            ("s1", SteerOutcome::Injected),
+            ("s1", SteerOutcome::Injected),
+            ("s2", SteerOutcome::Refused)
+        ]
+    );
+    assert_eq!(
+        methods(&played)
+            .iter()
+            .filter(|method| **method == "_session/steering")
+            .count(),
+        1
+    );
+}
+
+// GIVEN the agent answers "_session/steering" with the recorded "promptRequired" answer
+// WHEN the runner maps it
+// THEN the steer is reported as refused
+#[tokio::test]
+async fn a_prompt_required_answer_refuses_the_steer() {
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.push(release(0));
+    script.extend(fixture(CLAUDE_STEER, 47, 48));
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+
+    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
+
+    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
+}
+
+// GIVEN the agent answers "_session/steering" with a JSON-RPC error
+// WHEN the runner maps it
+// THEN the steer is reported as refused
+// AND the turn still ends idle with "end_turn"
+#[tokio::test]
+async fn an_error_answer_refuses_the_steer_and_the_turn_ends() {
+    let error = json!({
+        "jsonrpc": "2.0",
+        "id": steering_request()["id"],
+        "error": { "code": -32603, "message": "boom" },
+    });
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.extend([release(0), steering_request(), error]);
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+
+    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
+
+    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
+    assert_eq!(
+        states(&played.outbound).last(),
+        Some(&(State::Idle, None, Some(StopReason::EndTurn)))
+    );
+}
+
+// GIVEN an agent whose initialize answer has no steering capability
+// WHEN a steer arrives mid-turn
+// THEN the agent gets no "_session/steering"
+// AND the steer is reported as refused
+#[tokio::test(start_paused = true)]
+async fn an_agent_without_steering_refuses_the_steer() {
+    let mut script = fixture(CLAUDE_STEER, 0, 10);
+    script[1]["result"].as_object_mut().unwrap().remove("_meta");
+    script.extend([release(0), wait(SETTLE_MS)]);
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+
+    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
+
+    assert_eq!(
+        methods(&played),
+        ["initialize", "session/new", "session/set_mode", "session/prompt"]
+    );
+    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
+}
+
+// GIVEN a runner whose session has no running turn
+// WHEN a steer arrives
+// THEN the steer is reported as refused with the steer's request id
+// AND the agent is never started
+#[tokio::test]
+async fn a_steer_with_no_running_turn_is_refused() {
+    let (drive_end, _agent_end) = tokio::io::duplex(PIPE_BYTES);
+    let (reader, writer) = tokio::io::split(drive_end);
+    let (turn_sender, mut turns) = mpsc::unbounded_channel();
+    let (steer_sender, mut steers) = mpsc::unbounded_channel();
+    let (outbound_sender, mut outbound_receiver) = mpsc::channel(OUTBOUND_CAPACITY);
+    steer_sender.send(steer("s1", "Stop")).unwrap();
+
+    let driving = drive(reader, writer, SESSION, &mut turns, &mut steers, &outbound_sender);
+    let answering = async {
+        let answer = outbound_receiver.recv().await;
+        drop(turn_sender);
+        answer
+    };
+    let (ending, answer) = timeout(LIMIT, async { tokio::join!(driving, answering) })
+        .await
+        .unwrap();
+
+    assert_eq!(ending, Ending::TurnsClosed);
+    let Some(Outbound::Steered { request_id, reply }) = answer else {
+        panic!("a steer report expected");
+    };
+    assert_eq!(request_id, json!(7));
+    assert_eq!((reply.prompt_id.as_str(), reply.outcome), ("s1", SteerOutcome::Refused));
+}
+
+// GIVEN a steer whose text is "keep", a right-to-left override, "this" and a zero-width space
+// WHEN the runner sends it to the agent
+// THEN the text block the agent gets reads "keepthis"
+#[tokio::test]
+async fn a_steer_loses_hidden_characters_before_it_reaches_the_agent() {
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.push(release(0));
+    script.extend(fixture(CLAUDE_STEER, 19, 20));
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+
+    let steers = vec![steer("s1", "keep\u{202E}this\u{200B}")];
+    let played = play_steered(script, vec![prompt("p1", "go")], steers).await;
+
+    assert_eq!(played.requests[4]["params"]["prompt"][0]["text"], "keepthis");
+}
+
+// GIVEN the Codex steer transcript built from the codex-acp source, not recorded
+// WHEN steer "s1" is released mid-turn and the agent answers injected
+// THEN the agent got "_session/steering" for its session with the "promptRequired" idle behavior
+// AND the steer is reported as injected
+#[tokio::test]
+async fn a_codex_steer_is_injected_mid_turn() {
+    let mut script = fixture(CODEX_STEER_FROM_SOURCE, 0, 7);
+    script.push(release(0));
+    script.extend(fixture(CODEX_STEER_FROM_SOURCE, 8, 11));
+
+    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
+
+    assert_eq!(played.requests[4]["method"], "_session/steering");
+    assert_eq!(played.requests[4]["params"]["sessionId"], CODEX_AGENT_SESSION);
+    assert_eq!(
+        played.requests[4]["params"]["_meta"],
+        json!({ "steering": { "idleBehavior": "promptRequired" } })
+    );
+    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Injected)]);
+}
+
+// GIVEN the Codex steer transcript built from the codex-acp source, where the agent answers the steer with "failed"
+// WHEN the runner maps it
+// THEN the steer is reported as refused
+#[tokio::test]
+async fn a_failed_codex_steer_is_refused() {
+    let failed = json!({ "jsonrpc": "2.0", "id": "steer", "result": { "outcome": "failed" } });
+    let mut script = fixture(CODEX_STEER_FROM_SOURCE, 0, 7);
+    script.extend([release(0), fixture(CODEX_STEER_FROM_SOURCE, 8, 8).remove(0), failed]);
+    script.extend(fixture(CODEX_STEER_FROM_SOURCE, 11, 11));
+
+    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
+
+    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
 }

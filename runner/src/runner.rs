@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use denrei_client::login::{self as oauth, LoginError};
-use denrei_client::protocol::{self, ErrorReason, Hello, Incoming, Prompt, is_valid_id};
+use denrei_client::protocol::{self, ErrorReason, Hello, Incoming, Prompt, SteerOutcome, is_valid_id};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
@@ -24,7 +24,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_conf
 use tracing::{error, info, warn};
 use url::Url;
 
-use crate::acp::{self, Outbound};
+use crate::acp::{self, Outbound, Steer};
 use crate::options::{LoginOptions, RunOptions, base_url, credential_key, host_name};
 use crate::sandbox::{self, SandboxSpec};
 
@@ -176,9 +176,14 @@ struct Launch {
 }
 
 impl Launch {
-    async fn run(self, session_id: String, turns: mpsc::UnboundedReceiver<Prompt>) {
+    async fn run(
+        self,
+        session_id: String,
+        turns: mpsc::UnboundedReceiver<Prompt>,
+        steers: mpsc::UnboundedReceiver<Steer>,
+    ) {
         match self.spec(&session_id).await {
-            Ok(spec) => acp::run_session(self.options.workspace.clone(), spec, turns, self.outbound).await,
+            Ok(spec) => acp::run_session(self.options.workspace.clone(), spec, turns, steers, self.outbound).await,
             Err(error) => {
                 warn!(%session_id, error = ?capped(&error), "cannot start the session");
                 let state = acp::error_state(&session_id, ErrorReason::TurnFailed);
@@ -209,8 +214,13 @@ impl Launch {
     }
 }
 
+struct SessionChannels {
+    turns: mpsc::UnboundedSender<Prompt>,
+    steers: mpsc::UnboundedSender<Steer>,
+}
+
 struct Agents {
-    sessions: HashMap<String, mpsc::UnboundedSender<Prompt>>,
+    sessions: HashMap<String, SessionChannels>,
     seen_prompts: HashSet<String>,
     tasks: JoinSet<()>,
     launch: Launch,
@@ -223,32 +233,50 @@ impl Agents {
             return;
         }
 
-        if let Some(turns) = self.sessions.get(&prompt.session_id) {
-            match turns.send(prompt) {
+        if let Some(channels) = self.sessions.get(&prompt.session_id) {
+            match channels.turns.send(prompt) {
                 Ok(()) => return,
                 Err(returned) => prompt = returned.0,
             }
         }
 
-        let (turns, receiver) = mpsc::unbounded_channel();
+        let (turns, turn_receiver) = mpsc::unbounded_channel();
+        let (steers, steer_receiver) = mpsc::unbounded_channel();
         let session_id = prompt.session_id.clone();
         let _ = turns.send(prompt);
-        self.sessions.insert(session_id.clone(), turns);
+        self.sessions
+            .insert(session_id.clone(), SessionChannels { turns, steers });
         while self.tasks.try_join_next().is_some() {}
-        self.tasks.spawn(self.launch.clone().run(session_id, receiver));
+        self.tasks
+            .spawn(self.launch.clone().run(session_id, turn_receiver, steer_receiver));
+    }
+
+    fn steer(&mut self, steer: Steer) -> Option<String> {
+        let steer = match self.sessions.get(&steer.prompt.session_id) {
+            Some(channels) => match channels.steers.send(steer) {
+                Ok(()) => return None,
+                Err(returned) => returned.0,
+            },
+            None => steer,
+        };
+
+        Some(protocol::reply(&steer.request_id, &steer.reply(SteerOutcome::Refused)))
     }
 }
 
 fn handle_request(agents: &mut Agents, message: Incoming) -> Option<String> {
     let id = message.id.filter(is_valid_id)?;
     let method = message.method?;
-    if method != protocol::SESSION_PROMPT {
+    if method != protocol::SESSION_PROMPT && method != protocol::SESSION_STEER {
         return Some(protocol::error(&id, protocol::METHOD_NOT_FOUND, "Method not found"));
     }
 
     let Some(prompt) = checked_prompt(message.params) else {
         return Some(protocol::error(&id, protocol::INVALID_PARAMS, INVALID_PROMPT));
     };
+    if method == protocol::SESSION_STEER {
+        return agents.steer(Steer { request_id: id, prompt });
+    }
     agents.prompt(prompt);
 
     Some(protocol::reply(&id, &json!({})))
@@ -316,6 +344,7 @@ fn outbound_frame(message: &Outbound, next_id: &mut u64) -> String {
 
             protocol::request(id, protocol::SESSION_ENTRIES, entries)
         }
+        Outbound::Steered { request_id, reply } => protocol::reply(request_id, reply),
     }
 }
 

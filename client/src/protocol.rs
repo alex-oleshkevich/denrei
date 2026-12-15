@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 pub const HELLO: &str = "runner/hello";
 pub const SESSION_PROMPT: &str = "session/prompt";
+pub const SESSION_STEER: &str = "session/steer";
 pub const SESSION_STATE: &str = "session/state";
 pub const SESSION_ENTRIES: &str = "session/entries";
 pub const INVALID_PARAMS: i64 = -32602;
@@ -80,6 +81,20 @@ pub struct Prompt {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum SteerOutcome {
+    Injected,
+    Refused,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct SteerReply {
+    pub session_id: String,
+    pub prompt_id: String,
+    pub outcome: SteerOutcome,
 }
 
 #[derive(Serialize, Deserialize)]

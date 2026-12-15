@@ -1,5 +1,5 @@
-use std::collections::{HashMap, VecDeque};
-use std::future::pending;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::future::{Future, pending};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -9,16 +9,19 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::util::MatchDispatch;
 use agent_client_protocol::v1::schema;
 use agent_client_protocol::v1::{ActiveSession, ConnectionTo, Dispatch, SessionMessage, SessionSetup};
-use agent_client_protocol::{Agent, Client, Error, Lines, is_connection_terminated, is_incoming_transport_closed};
+use agent_client_protocol::{
+    Agent, Client, Error, Lines, UntypedMessage, is_connection_terminated, is_incoming_transport_closed,
+};
 use denrei_client::protocol::{
     Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_TITLE_CHARS, Prompt,
-    SessionState, State, StopReason, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
+    SessionState, State, SteerOutcome, SteerReply, StopReason, ToolCall, ToolContent, ToolKind, ToolLocation,
+    ToolStatus,
 };
 use futures_util::{Sink, Stream, sink, stream};
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
-use tokio::time::{Instant, sleep_until};
+use tokio::time::{Instant, sleep_until, timeout};
 use tracing::{info, warn};
 
 use crate::sandbox::{self, Sandbox, SandboxSpec};
@@ -38,13 +41,32 @@ const MAX_PATH_CHARS: usize = 1_000;
 const MAX_BATCH_BYTES: usize = 4 * 1024 * 1024;
 const PERMISSIVE_MODES: [&str; 2] = ["bypassPermissions", "agent-full-access"];
 const API_KEY_METHOD: &str = "api-key";
+const STEER_METHOD: &str = "_session/steering";
+const STEER_WAIT: Duration = Duration::from_secs(10);
 
 type LineSink = Pin<Box<dyn Sink<String, Error = io::Error> + Send>>;
 type LineStream = Pin<Box<dyn Stream<Item = io::Result<String>> + Send>>;
+type SteerFuture = Pin<Box<dyn Future<Output = SteerOutcome> + Send>>;
 
 pub enum Outbound {
     State(SessionState),
     Entries(Entries),
+    Steered { request_id: Value, reply: SteerReply },
+}
+
+pub struct Steer {
+    pub request_id: Value,
+    pub prompt: Prompt,
+}
+
+impl Steer {
+    pub fn reply(&self, outcome: SteerOutcome) -> SteerReply {
+        SteerReply {
+            session_id: self.prompt.session_id.clone(),
+            prompt_id: self.prompt.prompt_id.clone(),
+            outcome,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -65,6 +87,8 @@ enum Phase {
 struct Live {
     session: ActiveSession<'static, Agent>,
     options: Vec<schema::SessionConfigOption>,
+    can_steer: bool,
+    injected: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -99,6 +123,7 @@ pub async fn run_session(
     workspace: PathBuf,
     spec: SandboxSpec,
     mut turns: mpsc::UnboundedReceiver<Prompt>,
+    mut steers: mpsc::UnboundedReceiver<Steer>,
     outbound: mpsc::Sender<Outbound>,
 ) {
     let session_id = spec.session_id.clone();
@@ -125,16 +150,29 @@ pub async fn run_session(
         }
     };
 
-    let ending = drive(stdout, stdin, &session_id, &mut turns, &outbound).await;
+    let ending = drive(stdout, stdin, &session_id, &mut turns, &mut steers, &outbound).await;
     info!(%session_id, ?ending, "agent session ended");
 
     let _ = sandbox::stop(&sandbox::container_name(&spec.runner, &session_id)).await;
     let _ = child.kill().await;
 
+    fail_leftovers(&mut turns, &mut steers, &outbound).await;
+}
+
+async fn fail_leftovers(
+    turns: &mut mpsc::UnboundedReceiver<Prompt>,
+    steers: &mut mpsc::UnboundedReceiver<Steer>,
+    outbound: &mpsc::Sender<Outbound>,
+) {
     turns.close();
     while let Some(prompt) = turns.recv().await {
         let state = error_state(&prompt.session_id, ErrorReason::TurnFailed);
-        send(&outbound, Outbound::State(state)).await;
+        send(outbound, Outbound::State(state)).await;
+    }
+
+    steers.close();
+    while let Some(steer) = steers.recv().await {
+        send(outbound, steered(&steer, SteerOutcome::Refused)).await;
     }
 }
 
@@ -143,6 +181,7 @@ pub async fn drive<R, W>(
     writer: W,
     session_id: &str,
     turns: &mut mpsc::UnboundedReceiver<Prompt>,
+    steers: &mut mpsc::UnboundedReceiver<Steer>,
     outbound: &mpsc::Sender<Outbound>,
 ) -> Ending
 where
@@ -156,7 +195,7 @@ where
     let result = Client
         .v1()
         .connect_with(transport, async |cx: ConnectionTo<Agent>| {
-            run_turns(&cx, session_id, turns, outbound, &mut phase, &mut fold).await
+            run_turns(&cx, session_id, turns, steers, outbound, &mut phase, &mut fold).await
         })
         .await;
 
@@ -199,11 +238,12 @@ async fn run_turns(
     cx: &ConnectionTo<Agent>,
     session_id: &str,
     turns: &mut mpsc::UnboundedReceiver<Prompt>,
+    steers: &mut mpsc::UnboundedReceiver<Steer>,
     outbound: &mpsc::Sender<Outbound>,
     phase: &mut Phase,
     fold: &mut Fold,
 ) -> Result<Ending, Error> {
-    let mut prompt = match next_prompt(cx, turns).await {
+    let mut prompt = match next_prompt(cx, turns, steers, outbound, &HashSet::new()).await {
         Ok(prompt) => prompt,
         Err(ending) => return Ok(ending),
     };
@@ -212,22 +252,40 @@ async fn run_turns(
     let mut live = start_agent(cx).await?;
 
     loop {
-        *phase = Phase::Turn;
-        run_turn(cx, &mut live, &prompt, session_id, outbound, fold).await?;
+        if !live.injected.contains(&prompt.prompt_id) {
+            *phase = Phase::Turn;
+            run_turn(cx, &mut live, &prompt, session_id, steers, outbound, fold).await?;
+        }
 
         *phase = Phase::Waiting;
-        prompt = match next_prompt(cx, turns).await {
+        prompt = match next_prompt(cx, turns, steers, outbound, &live.injected).await {
             Ok(prompt) => prompt,
             Err(ending) => return Ok(ending),
         };
     }
 }
 
-async fn next_prompt(cx: &ConnectionTo<Agent>, turns: &mut mpsc::UnboundedReceiver<Prompt>) -> Result<Prompt, Ending> {
-    tokio::select! {
-        biased;
-        prompt = turns.recv() => prompt.ok_or(Ending::TurnsClosed),
-        () = cx.incoming_closed() => Err(Ending::Crashed),
+async fn next_prompt(
+    cx: &ConnectionTo<Agent>,
+    turns: &mut mpsc::UnboundedReceiver<Prompt>,
+    steers: &mut mpsc::UnboundedReceiver<Steer>,
+    outbound: &mpsc::Sender<Outbound>,
+    injected: &HashSet<String>,
+) -> Result<Prompt, Ending> {
+    loop {
+        tokio::select! {
+            biased;
+            prompt = turns.recv() => return prompt.ok_or(Ending::TurnsClosed),
+            Some(steer) = steers.recv() => {
+                let outcome = if injected.contains(&steer.prompt.prompt_id) {
+                    SteerOutcome::Injected
+                } else {
+                    SteerOutcome::Refused
+                };
+                send(outbound, steered(&steer, outcome)).await;
+            }
+            () = cx.incoming_closed() => return Err(Ending::Crashed),
+        }
     }
 }
 
@@ -236,6 +294,7 @@ async fn start_agent(cx: &ConnectionTo<Agent>) -> Result<Live, Error> {
         .send_request(schema::InitializeRequest::new(ProtocolVersion::V1))
         .block_task()
         .await?;
+    let can_steer = can_steer(&initialized);
     let accepts_api_key = initialized
         .auth_methods
         .iter()
@@ -270,7 +329,18 @@ async fn start_agent(cx: &ConnectionTo<Agent>) -> Result<Live, Error> {
     Ok(Live {
         session,
         options: response.config_options.unwrap_or_default(),
+        can_steer,
+        injected: HashSet::new(),
     })
+}
+
+fn can_steer(initialized: &schema::InitializeResponse) -> bool {
+    initialized
+        .meta
+        .as_ref()
+        .and_then(|meta| meta.get("steering"))
+        .and_then(|steering| steering.get("supported"))
+        == Some(&json!(true))
 }
 
 async fn new_session(
@@ -332,6 +402,7 @@ async fn run_turn(
     live: &mut Live,
     prompt: &Prompt,
     session_id: &str,
+    steers: &mut mpsc::UnboundedReceiver<Steer>,
     outbound: &mpsc::Sender<Outbound>,
     fold: &mut Fold,
 ) -> Result<(), Error> {
@@ -340,21 +411,49 @@ async fn run_turn(
     send(outbound, Outbound::State(session_state(session_id, State::Running))).await;
     live.session.send_prompt(strip_invisible(&prompt.text))?;
 
+    let agent_session = live.session.session_id().clone();
     let mut flush_at: Option<Instant> = None;
+    let mut asking: Option<(Steer, SteerFuture)> = None;
+    let mut held: Option<Steer> = None;
     loop {
         tokio::select! {
+            biased;
             message = live.session.read_update() => match message? {
                 SessionMessage::Message(dispatch) => {
-                    fold_dispatch(fold, dispatch).await;
+                    if let Some(update) = parse_update(dispatch).await {
+                        if fold.is_boundary(&update)
+                            && let Some(steer) = held.take()
+                        {
+                            release(&steer, session_id, outbound, fold).await;
+                        }
+                        fold.apply(update);
+                    }
                     if flush_at.is_none() && fold.is_dirty() {
                         flush_at = Some(Instant::now() + FLUSH_EVERY);
                     }
                 }
                 SessionMessage::PromptResponse(response) => {
-                    return finish_turn(response, session_id, outbound, fold).await;
+                    if let Some((steer, future)) = asking.take() {
+                        let outcome = timeout(STEER_WAIT, future).await.unwrap_or(SteerOutcome::Refused);
+                        settle(steer, outcome, &mut live.injected, &mut held, outbound).await;
+                    }
+                    return finish_turn(response, session_id, outbound, fold, held).await;
                 }
                 _ => {}
             },
+            (steer, outcome) = answered(&mut asking) => {
+                settle(steer, outcome, &mut live.injected, &mut held, outbound).await;
+            }
+            Some(steer) = steers.recv(), if asking.is_none() && held.is_none() => {
+                if live.injected.contains(&steer.prompt.prompt_id) {
+                    send(outbound, steered(&steer, SteerOutcome::Injected)).await;
+                } else if live.can_steer {
+                    let future = steer_request(cx, &agent_session, &strip_invisible(&steer.prompt.text));
+                    asking = Some((steer, future));
+                } else {
+                    send(outbound, steered(&steer, SteerOutcome::Refused)).await;
+                }
+            }
             () = async move {
                 match flush_at {
                     Some(at) => sleep_until(at).await,
@@ -368,19 +467,89 @@ async fn run_turn(
     }
 }
 
-async fn fold_dispatch(fold: &mut Fold, dispatch: Dispatch) {
-    let folded = MatchDispatch::new(dispatch.into_raw())
+async fn answered(asking: &mut Option<(Steer, SteerFuture)>) -> (Steer, SteerOutcome) {
+    let Some((_, future)) = asking.as_mut() else {
+        return pending().await;
+    };
+    let outcome = future.await;
+
+    match asking.take() {
+        Some((steer, _)) => (steer, outcome),
+        None => pending().await,
+    }
+}
+
+fn steer_request(cx: &ConnectionTo<Agent>, session_id: &schema::SessionId, text: &str) -> SteerFuture {
+    let cx = cx.clone();
+    let params = json!({
+        "sessionId": session_id,
+        "prompt": [{ "type": "text", "text": text }],
+        "_meta": { "steering": { "idleBehavior": "promptRequired" } },
+    });
+
+    Box::pin(async move {
+        let Ok(message) = UntypedMessage::new(STEER_METHOD, params) else {
+            return SteerOutcome::Refused;
+        };
+
+        match cx.send_request(message).block_task().await {
+            Ok(answer) if answer["outcome"] == "injected" => SteerOutcome::Injected,
+            Ok(_) => SteerOutcome::Refused,
+            Err(error) => {
+                warn!(error = %logged(&error), "the agent failed the steer");
+                SteerOutcome::Refused
+            }
+        }
+    })
+}
+
+async fn settle(
+    steer: Steer,
+    outcome: SteerOutcome,
+    injected: &mut HashSet<String>,
+    held: &mut Option<Steer>,
+    outbound: &mpsc::Sender<Outbound>,
+) {
+    info!(prompt_id = %steer.prompt.prompt_id, ?outcome, "the agent answered a steer");
+
+    match outcome {
+        SteerOutcome::Injected => {
+            injected.insert(steer.prompt.prompt_id.clone());
+            *held = Some(steer);
+        }
+        SteerOutcome::Refused => send(outbound, steered(&steer, outcome)).await,
+    }
+}
+
+async fn release(steer: &Steer, session_id: &str, outbound: &mpsc::Sender<Outbound>, fold: &mut Fold) {
+    fold.end_run();
+    send_batches(outbound, session_id, fold, true).await;
+    send(outbound, steered(steer, SteerOutcome::Injected)).await;
+}
+
+fn steered(steer: &Steer, outcome: SteerOutcome) -> Outbound {
+    Outbound::Steered {
+        request_id: steer.request_id.clone(),
+        reply: steer.reply(outcome),
+    }
+}
+
+async fn parse_update(dispatch: Dispatch) -> Option<schema::SessionUpdate> {
+    let mut update = None;
+    let parsed = MatchDispatch::new(dispatch.into_raw())
         .if_notification(async |notification: schema::SessionNotification| {
-            fold.apply(notification.update);
+            update = Some(notification.update);
             Ok(())
         })
         .await
         .otherwise(async |_| Ok(()))
         .await;
 
-    if let Err(error) = folded {
+    if let Err(error) = parsed {
         warn!(error = %logged(&error), "ignored an update that does not parse");
     }
+
+    update
 }
 
 async fn finish_turn(
@@ -388,6 +557,7 @@ async fn finish_turn(
     session_id: &str,
     outbound: &mpsc::Sender<Outbound>,
     fold: &mut Fold,
+    held: Option<Steer>,
 ) -> Result<(), Error> {
     let state = match response {
         Ok(response) => SessionState {
@@ -403,6 +573,9 @@ async fn finish_turn(
 
     fold.end_turn();
     send_batches(outbound, session_id, fold, true).await;
+    if let Some(steer) = held {
+        send(outbound, steered(&steer, SteerOutcome::Injected)).await;
+    }
     send(outbound, Outbound::State(state)).await;
 
     Ok(())
@@ -532,6 +705,17 @@ impl Fold {
             schema::SessionUpdate::ToolCall(call) => self.start_tool(&call),
             schema::SessionUpdate::ToolCallUpdate(update) => self.update_tool(&update),
             _ => {}
+        }
+    }
+
+    fn is_boundary(&self, update: &schema::SessionUpdate) -> bool {
+        let open = self.run.as_ref().map(|run| run.kind);
+
+        match update {
+            schema::SessionUpdate::ToolCall(_) => true,
+            schema::SessionUpdate::AgentMessageChunk(_) => open.is_some_and(|kind| kind != EntryKind::Reply),
+            schema::SessionUpdate::AgentThoughtChunk(_) => open.is_some_and(|kind| kind != EntryKind::Thought),
+            _ => false,
         }
     }
 
