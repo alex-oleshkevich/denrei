@@ -99,8 +99,8 @@ export function useIssueFeed(slug: string, project_id: string, issue_id: string)
             activityQuery.isLoadingError ||
             activityQuery.isSyncError,
         retry: () => {
-            void collections.comments.utils.refetch()
-            void collections.activity.utils.refetch()
+            void comments.utils.refetch()
+            void activity.utils.refetch()
         },
         ...actions,
     }
