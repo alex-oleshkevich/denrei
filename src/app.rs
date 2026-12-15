@@ -9,7 +9,9 @@ use crate::config::clerk;
 use crate::config::proxies::Proxies;
 use crate::console::Serve;
 use crate::http::handlers::spa;
-use crate::http::middleware::{api_requests_are_ajax, app_url_host_only, immutable_hashed_assets};
+use crate::http::middleware::{
+    api_errors_are_json, api_requests_are_ajax, app_url_host_only, browser_security_headers, immutable_hashed_assets,
+};
 use crate::mail::{self, Smtp, SmtpTransport};
 use crate::models::User;
 use crate::routes;
@@ -47,6 +49,10 @@ pub fn configure() -> ApplicationBuilder {
             middleware.append(app_url_host_only);
             middleware.append(api_requests_are_ajax);
             middleware.append(immutable_hashed_assets);
+            middleware.append(browser_security_headers);
+        })
+        .with_errors(|errors, _| {
+            errors.respond(api_errors_are_json);
         })
         .with_commands(|commands, _| {
             commands.add::<Serve>();

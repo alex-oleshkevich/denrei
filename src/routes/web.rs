@@ -1,5 +1,5 @@
 use laravel::auth::Authenticate;
-use laravel::http::middleware::{LimitUploads, PreventRequestForgery, Throttle};
+use laravel::http::middleware::{LimitUploads, PreventRequestForgery, Throttle, ValidateSignature};
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
@@ -185,6 +185,12 @@ fn consent_routes(route: &mut Router) {
         });
 }
 
+fn file_download_routes(route: &mut Router) {
+    route
+        .get("/files/{file_id}", files::download)
+        .middleware(ValidateSignature);
+}
+
 pub fn routes(route: &mut Router, auth: &Auth) {
     // The SPA's JSON endpoints live here, not in api.rs: password mode needs the web group's session cookie and CSRF check.
     route
@@ -295,6 +301,8 @@ pub fn routes(route: &mut Router, auth: &Auth) {
     route.get("/reset-password/{token}", password_resets::show);
 
     route.get("/invite/{token}", invitations::page);
+
+    file_download_routes(route);
 
     route.fallback(spa::show);
 }

@@ -288,3 +288,34 @@ async fn project_list_pages_by_key(app: Application) {
 
     assert_eq!(keys, ["ABC", "MID", "ZED"]);
 }
+
+// GIVEN a key that calls /mcp faster than 300 times a minute
+// WHEN it keeps calling, and another key calls
+// THEN the first gets 429 with Retry-After and the other is served
+#[laravel::test]
+async fn mcp_calls_are_rate_limited_per_key(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let busy = an_api_key(&app, &owner, "write").await;
+    let other = an_api_key(&app, &owner, "write").await;
+    let call = |token: String| {
+        app.post("/mcp")
+            .token(token)
+            .json(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+            .header("accept", ACCEPT)
+            .header("mcp-protocol-version", LEGACY_VERSION)
+    };
+
+    let mut limited = None;
+    for _ in 0..600 {
+        let response = call(busy.clone()).await;
+        if response.status() == 429 {
+            limited = Some(response);
+            break;
+        }
+    }
+
+    let limited = limited.expect("the key is limited");
+    assert!(limited.header("retry-after").is_some());
+    call(other).await.assert_ok();
+}

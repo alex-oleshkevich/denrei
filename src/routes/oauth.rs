@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::http::agent_skill;
 use crate::http::handlers::{oauth, runner};
 use crate::http::mcp;
-use crate::http::middleware::reject_nul_bytes;
+use crate::http::middleware::{reject_nul_bytes, throttle_mcp};
 use crate::http::principal::authenticate_token;
 
 const REGISTER_PER_MINUTE: u32 = 10;
@@ -37,6 +37,7 @@ pub fn routes(route: &mut Router) {
     route
         .middleware(LimitBody::bytes(MCP_BODY_LIMIT_BYTES))
         .middleware(authenticate_token)
+        .middleware(throttle_mcp)
         .middleware(reject_nul_bytes)
         .group(|route| {
             route.post("/mcp", mcp::serve);

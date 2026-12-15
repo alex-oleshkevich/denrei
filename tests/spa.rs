@@ -64,3 +64,40 @@ async fn an_unknown_page_serves_the_index_and_refuses_writes(app: Application) {
     app.get("/some/page").await.assert_ok().assert_see("<html");
     app.post("/some/page").await.assert_status(404);
 }
+
+// GIVEN every response carries the browser security headers
+// WHEN a page is requested
+// THEN HSTS, Referrer-Policy and Permissions-Policy are set
+#[laravel::test]
+async fn responses_carry_browser_security_headers(app: Application) {
+    let response = app.get("/api/nope").await;
+
+    assert_eq!(
+        response.header("strict-transport-security"),
+        Some("max-age=31536000; includeSubDomains")
+    );
+    assert_eq!(
+        response.header("referrer-policy"),
+        Some("strict-origin-when-cross-origin")
+    );
+    assert_eq!(
+        response.header("permissions-policy"),
+        Some("camera=(), microphone=(), geolocation=()")
+    );
+}
+
+// GIVEN an API route that accepts only POST
+// WHEN it is requested with GET, and with a body over the upload limit
+// THEN each reply is a JSON error, not an HTML page
+#[laravel::test]
+async fn api_method_and_size_errors_are_json(app: Application) {
+    app.get("/api/workspaces/acme/uploads")
+        .await
+        .assert_status(405)
+        .assert_json(json!({ "message": "Method Not Allowed" }));
+    app.post("/api/workspaces/acme/uploads")
+        .body("x".repeat(40_000_000))
+        .await
+        .assert_status(413)
+        .assert_json(json!({ "message": "Payload Too Large" }));
+}

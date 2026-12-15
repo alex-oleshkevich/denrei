@@ -1,7 +1,16 @@
-use laravel::http::{Next, Request, Response, header, middleware};
-use serde_json::Value;
+use laravel::http::middleware::Throttle;
+use laravel::http::{IntoResponse, Json, Next, Request, Response, header, middleware};
+use serde_json::{Value, json};
+
+use crate::http::principal::Principal;
 
 const API_PREFIX: &str = "/api/";
+const BROWSER_SECURITY_HEADERS: [(&str, &str); 3] = [
+    ("strict-transport-security", "max-age=31536000; includeSubDomains"),
+    ("referrer-policy", "strict-origin-when-cross-origin"),
+    ("permissions-policy", "camera=(), microphone=(), geolocation=()"),
+];
+const MCP_CALLS_PER_MINUTE: u32 = 300;
 const HASHED_ASSET_PREFIX: &str = "/vendor/app/assets/";
 
 /// Reset links are built from the Host, and in none mode DNS rebinding could reach us; the framework's own host check skips local and testing.
@@ -28,6 +37,53 @@ pub async fn immutable_hashed_assets(request: Request, next: Next) -> Response {
     } else {
         response
     }
+}
+
+#[middleware]
+pub async fn browser_security_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    for (name, value) in BROWSER_SECURITY_HEADERS {
+        response
+            .headers_mut()
+            .entry(name)
+            .or_insert(header::HeaderValue::from_static(value));
+    }
+
+    response
+}
+
+/// The framework renders 405 and 413 as HTML before the route's group is known, so an `/api` path gets its JSON shape here.
+pub fn api_errors_are_json(response: Response, _error: &laravel::Error, request: &Request) -> Response {
+    let is_html = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|content_type| content_type.as_bytes().starts_with(b"text/html"));
+    if !request.path().starts_with(API_PREFIX) || !is_html {
+        return response;
+    }
+
+    let status = response.status();
+    let message = status.canonical_reason().unwrap_or("Error");
+    let mut json = (status, Json(json!({ "message": message }))).into_response();
+    for (name, value) in response.headers() {
+        if name != header::CONTENT_TYPE && name != header::CONTENT_LENGTH {
+            json.headers_mut().insert(name.clone(), value.clone());
+        }
+    }
+
+    json
+}
+
+/// Runs after `authenticate_token`, so every call has a connection to count against.
+#[middleware]
+pub async fn throttle_mcp(request: Request, next: Next) -> laravel::Result<Response> {
+    let throttle = Throttle::per_minute(MCP_CALLS_PER_MINUTE).bucket("mcp");
+    let throttle = match request.extension::<Principal>() {
+        Some(principal) => throttle.by(format!("connection:{}", principal.connection.id)),
+        None => throttle,
+    };
+
+    throttle.handle(request, next).await
 }
 
 /// Global, so it runs before the session starts: an ajax request is not remembered as the previous URL, which would put a long query string in the session cookie, and a rejected request answers JSON instead of redirecting with its input flashed.

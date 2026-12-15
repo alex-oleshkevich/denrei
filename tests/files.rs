@@ -69,6 +69,7 @@ async fn an_upload_is_confirmed_with_its_real_size_and_downloads_from_a_signed_u
     download.assert_ok();
     download.assert_header("content-type", "image/png");
     assert_eq!(download.text().len(), THREE_MB);
+    download.assert_header("content-disposition", "inline; filename=\"photo.png\"");
     app.assert_database_count("files", 1).await;
 }
 

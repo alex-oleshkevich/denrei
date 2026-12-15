@@ -2,8 +2,9 @@ use laravel::db;
 use laravel::http::{Created, NoContent};
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::storage::{self, NotFound};
+use laravel::storage::{self, FileResponse, NotFound};
 use laravel::str::Uuid;
+use laravel::url;
 use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 
@@ -116,14 +117,20 @@ pub async fn show(
     let file = find_live_file(workspace.id, file_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let url = storage::disk(&file.disk)?
-        .temporary_url(&file.path, DOWNLOAD_URL_LIFETIME_MINUTES.minutes())
-        .await?;
+    let url = url::temporary_signed_route(download, DOWNLOAD_URL_LIFETIME_MINUTES.minutes(), file.id)?;
 
     Ok(Json(FileLink {
         url,
         file: FileView::from(&file),
     }))
+}
+
+pub async fn download(Params(file_id): Params<Uuid>) -> laravel::Result<FileResponse> {
+    let file = File::first_where(File::id.eq(file_id) & File::deleted_at.is_null())
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(storage::disk(&file.disk)?.response(&file.path)?.name(file.name))
 }
 
 pub async fn destroy(
