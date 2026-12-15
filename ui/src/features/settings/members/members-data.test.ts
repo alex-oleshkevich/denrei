@@ -11,6 +11,8 @@ const list = {
     invitations: [{ invitation_id: "i1", email: "x@acme.dev", role: "member", invited_at: "2026-12-01T00:00:00Z" }],
 }
 
+const created: ReturnType<typeof createMemberCollections>[] = []
+
 function setup(patch: () => Response) {
     vi.stubGlobal("document", { hidden: false, cookie: "" })
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback, 0))
@@ -20,6 +22,7 @@ function setup(patch: () => Response) {
     vi.stubGlobal("fetch", fetchMock)
     FakeSocket.instances = []
     const collections = createMemberCollections("acme", async () => null)
+    created.push(collections)
     liveSync.connect({
         slug: "acme",
         getToken: async () => null,
@@ -31,7 +34,10 @@ function setup(patch: () => Response) {
 }
 
 beforeEach(() => vi.useRealTimers())
-afterEach(() => {
+afterEach(async () => {
+    await Promise.all(
+        created.splice(0).flatMap(({ members, invitations }) => [members.cleanup(), invitations.cleanup()]),
+    )
     vi.unstubAllGlobals()
     queryClient.clear()
 })
