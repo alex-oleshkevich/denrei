@@ -162,9 +162,9 @@ pub async fn set_issue_labels(
     issue_id: Uuid,
     mut label_ids: Vec<Uuid>,
 ) -> laravel::Result<IssueView> {
-    ensure_label_cap("label_ids", &label_ids)?;
     label_ids.sort();
     label_ids.dedup();
+    ensure_label_cap("label_ids", &label_ids)?;
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;

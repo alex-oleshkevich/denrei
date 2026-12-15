@@ -10,9 +10,10 @@ mod http;
 #[path = "common/mcp.rs"]
 mod mcp;
 
-use app::models::Issue;
+use app::models::{Issue, Runner, User, UserKind};
 use http::{a_project, an_api_key, issue_url};
 use laravel::db;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use mcp::{failure_text, tool};
 use roster::{a_user, a_workspace};
@@ -581,4 +582,112 @@ async fn a_trashed_epic_cannot_be_attached(app: Application) {
         failure_text(&refused),
         "epic_id: This epic does not belong to the project."
     );
+}
+
+#[laravel::test]
+async fn titles_and_label_names_are_trimmed(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    a_label(&app, &token, "Bug").await;
+
+    let created = issue(&app, &token, json!({ "title": "  Padded  ", "labels": [" Bug "] })).await;
+    let updated = tool(
+        &app,
+        &token,
+        "issue_update",
+        json!({ "key": "DEN-1", "title": "  Renamed " }),
+    )
+    .await;
+
+    assert_eq!(created["title"], "Padded");
+    assert_eq!(created["labels"], json!(["Bug"]));
+    assert_eq!(updated["structuredContent"]["issue"]["title"], "Renamed");
+}
+
+#[laravel::test]
+async fn repeated_labels_count_once_toward_the_cap(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    a_label(&app, &token, "Bug").await;
+    let repeated: Vec<&str> = vec!["Bug"; 21];
+
+    let created = issue(&app, &token, json!({ "title": "One", "labels": repeated })).await;
+
+    assert_eq!(created["labels"], json!(["Bug"]));
+}
+
+#[laravel::test]
+async fn a_failed_label_change_leaves_the_issue_untouched(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    issue(&app, &token, json!({ "title": "One" })).await;
+
+    let refused = tool(
+        &app,
+        &token,
+        "issue_update",
+        json!({ "key": "DEN-1", "title": "Two", "labels": ["Missing"] }),
+    )
+    .await;
+    let listed = tool(&app, &token, "issue_list", json!({})).await;
+
+    assert!(failure_text(&refused).starts_with("Unknown label 'Missing'."));
+    assert_eq!(listed["structuredContent"]["issues"][0]["title"], "One");
+}
+
+#[laravel::test]
+async fn delegate_me_is_refused_for_a_human(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "read").await;
+
+    let refused = tool(&app, &token, "issue_list", json!({ "delegate": "me" })).await;
+
+    assert_eq!(
+        failure_text(&refused),
+        "delegate must be an agent id or none. Only an agent can be me."
+    );
+}
+
+#[laravel::test]
+async fn mentioning_an_offline_agent_says_so(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    issue(&app, &token, json!({ "title": "One" })).await;
+    let agent = create!(User {
+        name: "Builder",
+        email: "builder@agents.invalid",
+        kind: UserKind::Agent,
+    })
+    .await
+    .expect("an agent");
+    roster::join(&workspace, &agent, "member").await;
+    create!(Runner {
+        workspace_id: workspace.id,
+        user_id: agent.id,
+        name: "laptop",
+        status: "disconnected",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("a runner");
+
+    let refused = tool(
+        &app,
+        &token,
+        "comment_create",
+        json!({ "key": "DEN-1", "body": format!("[[user:{}]] hi", agent.id) }),
+    )
+    .await;
+
+    assert_eq!(failure_text(&refused), "Builder is offline.");
 }

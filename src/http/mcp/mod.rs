@@ -38,7 +38,7 @@ use crate::actions::oauth::app_url;
 use crate::actions::projects::{ProjectScope, find_project_by_key};
 use crate::http::middleware::authority;
 use crate::http::principal::Principal;
-use crate::models::{Issue, IssueType, Label, Project, Status};
+use crate::models::{Issue, IssueType, Label, Project, Status, UserKind};
 
 const DEFAULT_PAGE_LIMIT: u64 = 50;
 const MAX_PAGE_LIMIT: u64 = 100;
@@ -80,6 +80,7 @@ impl From<laravel::Error> for ToolError {
         match error.status() {
             StatusCode::NOT_FOUND => Self("Not found.".to_owned()),
             StatusCode::FORBIDDEN => Self("Forbidden.".to_owned()),
+            StatusCode::CONFLICT => Self(error.to_string()),
             _ => {
                 tracing::error!(%error, "mcp tool failed");
 
@@ -143,6 +144,7 @@ fn principal(context: &RequestContext<RoleServer>) -> Result<Principal, ErrorDat
 
 struct Caller {
     user_id: Uuid,
+    user_kind: UserKind,
     workspace_id: Uuid,
     projects: ProjectScope,
 }
@@ -163,6 +165,7 @@ impl<C: AsRequestContext> FromContextPart<C> for Caller {
 
         Ok(Self {
             user_id: principal.user.id,
+            user_kind: principal.user.kind,
             workspace_id: principal.connection.workspace_id,
             projects: principal.projects,
         })
@@ -177,6 +180,10 @@ fn parse_optional_id(field: &str, text: Option<&str>) -> Result<Option<Uuid>, To
     text.map(|text| parse_id(field, text)).transpose()
 }
 
+fn non_empty(text: Option<String>) -> Option<String> {
+    text.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty())
+}
+
 fn present<T>(value: Option<T>) -> Sometimes<T> {
     value.map_or(Sometimes::Missing, Sometimes::Present)
 }
@@ -184,7 +191,7 @@ fn present<T>(value: Option<T>) -> Sometimes<T> {
 async fn resolve_titles(caller: &Caller, field: &str, text: Option<String>) -> Result<Option<String>, ToolError> {
     match text {
         Some(text) => Ok(Some(
-            resolve_page_titles(caller.workspace_id, &text, field, &caller.projects).await?,
+            resolve_page_titles(caller.workspace_id, text.trim(), field, &caller.projects).await?,
         )),
         None => Ok(None),
     }
@@ -225,6 +232,8 @@ fn parse_type(text: &str) -> Result<IssueType, ToolError> {
 }
 
 fn pick<'a, T>(items: &'a [T], name: &str, kind: &str, name_of: impl Fn(&T) -> &str) -> Result<&'a T, ToolError> {
+    let name = name.trim();
+
     items
         .iter()
         .find(|item| name_of(item).eq_ignore_ascii_case(name))
@@ -272,10 +281,12 @@ async fn label_ids(
         return Ok(None);
     };
     let labels = usable_labels(caller.workspace_id, project_id).await?;
-    let ids = names
+    let mut ids = names
         .iter()
         .map(|name| pick(&labels, name, "label", |label: &Label| &label.name).map(|label| label.id))
         .collect::<Result<Vec<_>, _>>()?;
+    ids.sort();
+    ids.dedup();
     ensure_label_cap("labels", &ids)?;
 
     Ok(Some(ids))

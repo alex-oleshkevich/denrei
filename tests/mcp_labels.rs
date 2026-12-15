@@ -182,3 +182,27 @@ async fn a_created_label_can_be_put_on_an_issue(app: Application) {
 
     assert_eq!(created["structuredContent"]["issue"]["labels"], json!(["Bug"]));
 }
+
+#[laravel::test]
+async fn a_blank_group_is_stored_as_none_and_names_are_trimmed(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
+
+    let created = tool(
+        &app,
+        &token,
+        "label_create",
+        json!({ "name": " Bug ", "group": "  ", "description": "" }),
+    )
+    .await;
+    let duplicate = tool(&app, &token, "label_create", json!({ "name": "bug" })).await;
+
+    let label = &created["structuredContent"]["label"];
+    assert_eq!(label["name"], "Bug");
+    assert_eq!(label["group_name"], json!(null));
+    assert_eq!(
+        failure_text(&duplicate),
+        "name: A label with this name already exists here or in the workspace."
+    );
+}

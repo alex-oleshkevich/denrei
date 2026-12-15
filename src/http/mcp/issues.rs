@@ -10,9 +10,9 @@ use serde_json::json;
 
 use super::criteria::new_criteria;
 use super::{
-    Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, label_ids, not_found, page_limit, parse_id,
-    parse_member, parse_optional_id, parse_priority, parse_type, pick, present, project_named, reply, resolve_titles,
-    split_page, status_id,
+    CALLER, Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, label_ids, not_found, page_limit,
+    parse_id, parse_member, parse_optional_id, parse_priority, parse_type, pick, present, project_named, reply,
+    resolve_titles, split_page, status_id,
 };
 use crate::actions::comments::{NewComment, create_comment, issue_comments};
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view};
@@ -25,7 +25,7 @@ use crate::actions::links::resolve_page_titles;
 use crate::actions::members::{MemberView, member_views};
 use crate::actions::projects::{ProjectScope, ProjectView, list_projects};
 use crate::actions::relations::{contains_pattern, relations_view};
-use crate::models::{Issue, Label, Project, Status};
+use crate::models::{Issue, Label, Project, Status, UserKind};
 
 const OPEN_CATEGORIES: &[&str] = &["backlog", "unstarted", "started"];
 const UNSTARTED_CATEGORIES: &[&str] = &["backlog", "unstarted"];
@@ -317,6 +317,11 @@ impl Denrei {
             None => None,
         };
         let assignee_id = parse_member(&caller, "assignee", params.assignee.as_deref())?;
+        if params.delegate.as_deref() == Some(CALLER) && caller.user_kind == UserKind::Human {
+            return Err(invalid(
+                "delegate must be an agent id or none. Only an agent can be me.",
+            ));
+        }
         let delegate_id = parse_member(&caller, "delegate", params.delegate.as_deref())?;
         let epic_id = parse_epic(params.epic.as_deref())?;
         let parent_id = parse_parent(&caller, params.parent.as_deref()).await?;
@@ -410,7 +415,7 @@ impl Denrei {
         let labels = label_ids(&caller, project.id, params.labels.as_deref()).await?;
         let criteria = new_criteria(params.criteria.unwrap_or_default()).await?;
         let input = NewIssue {
-            title: params.title,
+            title: params.title.trim().to_owned(),
             description: resolve_titles(&caller, "description", params.description).await?,
             r#type: parse_type(&params.r#type)?,
             status_id,
@@ -423,31 +428,37 @@ impl Denrei {
         };
         input.validate().await?;
 
-        let created = create_issue(caller.workspace_id, caller.user_id, project.id, input, &caller.projects).await?;
-        if let Some(labels) = labels {
-            set_issue_labels(
-                caller.workspace_id,
-                caller.user_id,
-                project.id,
-                created.issue_id,
-                labels,
-            )
-            .await?;
-        }
-        if !criteria.is_empty() {
-            let changes = CriteriaChanges {
-                add: criteria,
-                ..Default::default()
-            };
-            change_criteria(
-                caller.workspace_id,
-                caller.user_id,
-                project.id,
-                created.issue_id,
-                changes,
-            )
-            .await?;
-        }
+        let created = db::transaction(async |_| {
+            let created =
+                create_issue(caller.workspace_id, caller.user_id, project.id, input, &caller.projects).await?;
+            if let Some(labels) = labels {
+                set_issue_labels(
+                    caller.workspace_id,
+                    caller.user_id,
+                    project.id,
+                    created.issue_id,
+                    labels,
+                )
+                .await?;
+            }
+            if !criteria.is_empty() {
+                let changes = CriteriaChanges {
+                    add: criteria,
+                    ..Default::default()
+                };
+                change_criteria(
+                    caller.workspace_id,
+                    caller.user_id,
+                    project.id,
+                    created.issue_id,
+                    changes,
+                )
+                .await?;
+            }
+
+            Ok(created)
+        })
+        .await?;
 
         issue_reply(created.issue_id, &caller).await
     }
@@ -458,7 +469,7 @@ impl Denrei {
         let status_id = status_id(issue.project_id, params.status.as_deref()).await?;
         let labels = label_ids(&caller, issue.project_id, params.labels.as_deref()).await?;
         let change = IssueChange {
-            title: present(params.title),
+            title: present(params.title.map(|title| title.trim().to_owned())),
             description: present(
                 resolve_titles(&caller, "description", params.description)
                     .await?
@@ -475,18 +486,23 @@ impl Denrei {
         };
         change.validate().await?;
 
-        update_issue(
-            caller.workspace_id,
-            caller.user_id,
-            issue.project_id,
-            issue.id,
-            change,
-            &caller.projects,
-        )
+        db::transaction(async |_| {
+            update_issue(
+                caller.workspace_id,
+                caller.user_id,
+                issue.project_id,
+                issue.id,
+                change,
+                &caller.projects,
+            )
+            .await?;
+            if let Some(labels) = labels {
+                set_issue_labels(caller.workspace_id, caller.user_id, issue.project_id, issue.id, labels).await?;
+            }
+
+            Ok(())
+        })
         .await?;
-        if let Some(labels) = labels {
-            set_issue_labels(caller.workspace_id, caller.user_id, issue.project_id, issue.id, labels).await?;
-        }
 
         issue_reply(issue.id, &caller).await
     }

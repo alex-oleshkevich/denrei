@@ -396,3 +396,63 @@ async fn an_edit_rolls_back_with_an_unknown_mark_and_a_read_key_cannot_edit(app:
     assert_eq!(failure_text(&read_refused), "This key is read-only.");
     assert_eq!(texts(&criteria_of(&app, &token, "DEN-1").await), ["A"]);
 }
+
+#[laravel::test]
+async fn too_long_or_repeating_lists_are_refused_before_any_write(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    an_issue(&app, "acme", &project, &owner, "First").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let id = "00000000-0000-0000-0000-000000000001";
+    let many: Vec<Value> = (0..=CRITERIA_PER_ISSUE)
+        .map(|_| json!({ "criterion_id": id, "status": "passed" }))
+        .collect();
+    let ids = vec![id; CRITERIA_PER_ISSUE + 1];
+
+    let marks = tool(&app, &token, "criteria_update", json!({ "key": "DEN-1", "mark": many })).await;
+    let removes = tool(
+        &app,
+        &token,
+        "criteria_update",
+        json!({ "key": "DEN-1", "remove": ids }),
+    )
+    .await;
+    let repeated = tool(
+        &app,
+        &token,
+        "criteria_update",
+        json!({ "key": "DEN-1", "remove": [id, id] }),
+    )
+    .await;
+
+    assert_eq!(failure_text(&marks), "mark can have at most 50 items.");
+    assert_eq!(failure_text(&removes), "remove can have at most 50 items.");
+    assert_eq!(failure_text(&repeated), "remove lists a criterion_id more than once.");
+}
+
+#[laravel::test]
+async fn changing_and_removing_one_criterion_is_refused(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    an_issue(&app, "acme", &project, &owner, "First").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    tool(&app, &token, "criteria_update", json!({ "key": "DEN-1", "add": ["A"] })).await;
+    let criteria = criteria_of(&app, &token, "DEN-1").await;
+    let id = id_of(&criteria[0]);
+
+    let refused = tool(
+        &app,
+        &token,
+        "criteria_update",
+        json!({ "key": "DEN-1", "edit": [{ "criterion_id": id, "text": "B" }], "remove": [id] }),
+    )
+    .await;
+
+    assert_eq!(
+        failure_text(&refused),
+        "criterion_id is both changed and removed in this call."
+    );
+    assert_eq!(texts(&criteria_of(&app, &token, "DEN-1").await), ["A"]);
+}

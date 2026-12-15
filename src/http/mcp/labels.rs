@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::epics::parse_hue;
-use super::{Caller, Denrei, ToolResult, invalid, project_named, reply};
+use super::{Caller, Denrei, ToolResult, invalid, non_empty, project_named, reply};
 use crate::actions::labels::{NewLabel, create_label};
 use crate::actions::projects::ProjectScope;
 use crate::models::Hue;
@@ -37,10 +37,10 @@ impl Denrei {
             None => None,
         };
         let input = NewLabel {
-            name: params.name,
+            name: params.name.trim().to_owned(),
             hue: params.hue.as_deref().map(parse_hue).transpose()?.unwrap_or(Hue::Indigo),
-            group_name: params.group,
-            description: params.description,
+            group_name: non_empty(params.group),
+            description: non_empty(params.description),
             project_id,
         };
         input.validate().await?;

@@ -1,10 +1,13 @@
+use std::collections::HashSet;
+
+use laravel::str::Uuid;
 use laravel::validation::Validate;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Caller, Denrei, ToolError, ToolResult, issue_keyed, parse_enum, parse_id, reply};
+use super::{Caller, Denrei, ToolError, ToolResult, invalid, issue_keyed, parse_enum, parse_id, reply};
 use crate::actions::criteria::{
     CRITERIA_PER_ISSUE, CriteriaChanges, CriterionChange, NewCriterion, change_criteria, too_many,
 };
@@ -59,6 +62,18 @@ pub(super) async fn new_criteria(texts: Vec<String>) -> Result<Vec<NewCriterion>
     Ok(criteria)
 }
 
+fn ensure_listed_once(field: &str, ids: &[Uuid]) -> Result<(), ToolError> {
+    if ids.len() > CRITERIA_PER_ISSUE {
+        return Err(invalid(format!("{field} can have at most {CRITERIA_PER_ISSUE} items.")));
+    }
+    let unique: HashSet<&Uuid> = ids.iter().collect();
+    if unique.len() != ids.len() {
+        return Err(invalid(format!("{field} lists a criterion_id more than once.")));
+    }
+
+    Ok(())
+}
+
 #[tool_router(router = criteria_router, vis = "pub(super)")]
 impl Denrei {
     #[tool(
@@ -70,25 +85,41 @@ impl Denrei {
         caller: Caller,
     ) -> ToolResult {
         let issue = issue_keyed(&caller, &params.key).await?;
+        let marks = params.mark.unwrap_or_default();
+        let edits = params.edit.unwrap_or_default();
+        let removed = params.remove.unwrap_or_default();
+        let mark_ids = marks
+            .iter()
+            .map(|mark| parse_id("criterion_id", &mark.criterion_id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let edit_ids = edits
+            .iter()
+            .map(|edit| parse_id("criterion_id", &edit.criterion_id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let remove_ids = removed
+            .iter()
+            .map(|id| parse_id("criterion_id", id))
+            .collect::<Result<Vec<_>, _>>()?;
+        ensure_listed_once("mark", &mark_ids)?;
+        ensure_listed_once("edit", &edit_ids)?;
+        ensure_listed_once("remove", &remove_ids)?;
+        if mark_ids.iter().chain(&edit_ids).any(|id| remove_ids.contains(id)) {
+            return Err(invalid("criterion_id is both changed and removed in this call."));
+        }
+
         let mut changes = CriteriaChanges {
             add: new_criteria(params.add.unwrap_or_default()).await?,
+            remove: remove_ids,
             ..Default::default()
         };
-        for mark in params.mark.unwrap_or_default() {
+        for (mark, id) in marks.into_iter().zip(mark_ids) {
             let status = parse_enum(&mark.status, "status must be open, passed or failed.")?;
-            changes.change.push((
-                parse_id("criterion_id", &mark.criterion_id)?,
-                CriterionChange::mark(status),
-            ));
+            changes.change.push((id, CriterionChange::mark(status)));
         }
-        for edit in params.edit.unwrap_or_default() {
-            changes.change.push((
-                parse_id("criterion_id", &edit.criterion_id)?,
-                CriterionChange::edit(new_criterion(edit.text).await?.text),
-            ));
-        }
-        for id in params.remove.unwrap_or_default() {
-            changes.remove.push(parse_id("criterion_id", &id)?);
+        for (edit, id) in edits.into_iter().zip(edit_ids) {
+            changes
+                .change
+                .push((id, CriterionChange::edit(new_criterion(edit.text).await?.text)));
         }
 
         let criteria =
