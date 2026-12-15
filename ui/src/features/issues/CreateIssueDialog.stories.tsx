@@ -1,3 +1,5 @@
+import { Toaster } from "@denrei/kit/components/ui/toast"
+import { useEffect, useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
 import {
@@ -120,6 +122,27 @@ export const CreateMoreKeepsTheDialogOpen = meta.story({
         await userEvent.click(await createButton())
         await expect(await screen.findByLabelText("Issue title")).toHaveValue("")
         await expect(args.onOpenChange).not.toHaveBeenCalled()
+    },
+})
+
+export const CreateMoreToastIsClickable = meta.story({
+    decorators: [
+        (Story) => {
+            const [dialogMounted, setDialogMounted] = useState(false)
+            useEffect(() => setDialogMounted(true), [])
+            return <Toaster>{dialogMounted && <Story />}</Toaster>
+        },
+    ],
+    play: async ({ args, userEvent }) => {
+        await dialog()
+        await userEvent.click(screen.getByRole("switch", { name: "Create more" }))
+        await userEvent.type(screen.getByLabelText("Issue title"), "One")
+        await userEvent.click(await createButton())
+        const open = await screen.findByRole("button", { name: "Open" })
+        const { x, y, width, height } = open.getBoundingClientRect()
+        await expect(open.contains(document.elementFromPoint(x + width / 2, y + height / 2))).toBe(true)
+        await userEvent.click(open)
+        await expect(args.onOpenIssue).toHaveBeenCalled()
     },
 })
 
