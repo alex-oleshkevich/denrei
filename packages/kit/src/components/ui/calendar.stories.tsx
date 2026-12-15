@@ -14,7 +14,7 @@ const meta = preview.meta({
 
 export const NoSelection = meta.story({
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: /^15 December 2026, Tuesday$/ })).toBeVisible()
+        await expect(canvas.getByRole("button", { name: /^15 December 2026, Tuesday/ })).toBeVisible()
     },
 })
 
