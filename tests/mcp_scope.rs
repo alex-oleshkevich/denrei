@@ -247,6 +247,32 @@ fn page_outside_calls(page_id: &str) -> Vec<(&'static str, Value, &'static str)>
     ]
 }
 
+fn label_outside_calls() -> Vec<(&'static str, Value, &'static str)> {
+    vec![
+        (
+            "label_create",
+            json!({ "name": "Web label", "project": "WEB" }),
+            "Unknown project 'WEB'.",
+        ),
+        ("label_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        (
+            "label_update",
+            json!({ "label_id": "00000000-0000-4000-8000-000000000000", "name": "Changed" }),
+            "Not found.",
+        ),
+        (
+            "label_delete",
+            json!({ "label_id": "00000000-0000-4000-8000-000000000000" }),
+            "Not found.",
+        ),
+        (
+            "label_restore",
+            json!({ "label_id": "00000000-0000-4000-8000-000000000000" }),
+            "Not found.",
+        ),
+    ]
+}
+
 fn outside_calls(
     epic_id: &str,
     page_id: &str,
@@ -254,6 +280,7 @@ fn outside_calls(
     comment_id: &str,
 ) -> Vec<(&'static str, Value, &'static str)> {
     let mut calls = page_outside_calls(page_id);
+    calls.extend(label_outside_calls());
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
@@ -301,27 +328,6 @@ fn outside_calls(
         (
             "relation_add",
             json!({ "key": "PAY-1", "kind": "blocks", "other": "WEB-1" }),
-            "Not found.",
-        ),
-        (
-            "label_create",
-            json!({ "name": "Web label", "project": "WEB" }),
-            "Unknown project 'WEB'.",
-        ),
-        ("label_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
-        (
-            "label_update",
-            json!({ "label_id": "00000000-0000-4000-8000-000000000000", "name": "Changed" }),
-            "Not found.",
-        ),
-        (
-            "label_delete",
-            json!({ "label_id": "00000000-0000-4000-8000-000000000000" }),
-            "Not found.",
-        ),
-        (
-            "label_restore",
-            json!({ "label_id": "00000000-0000-4000-8000-000000000000" }),
             "Not found.",
         ),
         (
