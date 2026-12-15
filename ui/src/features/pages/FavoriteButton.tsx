@@ -7,7 +7,7 @@ export type FavoriteButtonProps = { isFavorite: boolean; onToggle: () => void }
 export function FavoriteButton({ isFavorite, onToggle }: FavoriteButtonProps) {
     return (
         <Button variant="ghost" aria-pressed={isFavorite} onClick={onToggle}>
-            <Star className={isFavorite ? "fill-current text-warning" : undefined} />
+            <Star className={isFavorite ? "fill-current text-hue-amber-solid" : undefined} />
             <CollapsibleLabel>Favorite</CollapsibleLabel>
         </Button>
     )

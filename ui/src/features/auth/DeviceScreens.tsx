@@ -18,7 +18,9 @@ export function DeviceCodeScreen({ onSubmit }: DeviceCodeScreenProps) {
 
     return (
         <AuthLayout title="Connect a device" description="Enter the code your terminal shows.">
-            <Pill icon={<TriangleAlert className="text-warning" />}>Only enter a code you started yourself</Pill>
+            <Pill icon={<TriangleAlert className="text-hue-amber-solid" />}>
+                Only enter a code you started yourself
+            </Pill>
             <form.AppForm>
                 <form.Form>
                     <form.AppField name="user_code">

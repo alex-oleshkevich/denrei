@@ -105,7 +105,7 @@ export const PageDocument = memo(function PageDocument({
                         role="alert"
                         className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-band px-3 py-2 text-fg-secondary text-ui"
                     >
-                        <TriangleAlert aria-hidden className="size-4 text-warning" />
+                        <TriangleAlert aria-hidden className="size-4 text-hue-amber-solid" />
                         <span className="min-w-0 flex-1">This page changed since you opened it.</span>
                         <div className="flex w-full gap-2 @md/main:ml-auto @md/main:w-auto">
                             <Button variant="outline" size="sm" onClick={onCopyMine}>
