@@ -15,7 +15,7 @@ import { useTheme } from "@denrei/kit/theme"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Check, ChevronDown, LogOut, Moon, PanelLeftClose, Plug, Settings, Sun, UserRound } from "lucide-react"
 import { memo, type ReactNode } from "react"
-import { navItemClass, primaryLinks } from "./sidebar-nav"
+import { NavLink, navItemClass, primaryLinks } from "./sidebar-nav"
 
 const iconButtonClass = "size-control text-fg-tertiary hover:text-fg-primary"
 
@@ -77,10 +77,10 @@ export function WorkspaceNav({ workspace, children }: WorkspaceNavProps) {
         <nav aria-label="Workspace" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="flex flex-col gap-px">
                 {primaryLinks.map((l) => (
-                    <Link key={l.to} to={l.to} params={{ workspace }} className={navItemClass}>
+                    <NavLink key={l.to} to={l.to} params={{ workspace }}>
                         <l.icon />
                         <span className="truncate">{l.label}</span>
-                    </Link>
+                    </NavLink>
                 ))}
             </div>
             {children}

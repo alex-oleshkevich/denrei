@@ -2,6 +2,7 @@ import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from
 import { expect, fn, userEvent, waitFor, within } from "storybook/test"
 import preview from "../../.storybook/preview"
 import { Sidebar, WorkspaceNav } from "./Sidebar"
+import { NavLink } from "./sidebar-nav"
 
 const meta = preview.meta({
     component: Sidebar,
@@ -111,5 +112,22 @@ export const PerfThemeToggle = meta.story({
             run: () => press(themeItem),
         })
         await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
+    },
+})
+
+export const NavLinkFollowsTheRoute = meta.story({
+    args: {
+        children: (
+            <>
+                <NavLink to="/">Home</NavLink>
+                <NavLink to="/$workspace/sessions" params={{ workspace: "acme" }}>
+                    Sessions
+                </NavLink>
+            </>
+        ),
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page")
+        await expect(canvas.getByRole("link", { name: "Sessions" })).not.toHaveAttribute("aria-current")
     },
 })
