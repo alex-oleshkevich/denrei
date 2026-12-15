@@ -28,6 +28,10 @@ fn epic_routes(route: &mut Router) {
     route.post(epics_path, epics::store);
     route.patch(epic_path, epics::update);
     route.delete(epic_path, epics::destroy);
+    route.post(
+        "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}/restore",
+        epics::restore,
+    );
     route.get(
         "/workspaces/{slug}/projects/{project_id}/epics/{epic_id}/activity",
         epic_activity::index,

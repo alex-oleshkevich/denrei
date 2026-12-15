@@ -3,7 +3,9 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Deserialize;
 
-use crate::actions::epics::{EpicChange, EpicView, NewEpic, create_epic, delete_epic, project_epics, update_epic};
+use crate::actions::epics::{
+    EpicChange, EpicTrash, EpicView, NewEpic, create_epic, project_epics, set_epic_deleted_at, update_epic,
+};
 use crate::actions::projects::find_project;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
@@ -21,12 +23,19 @@ pub struct EpicParams {
     pub epic_id: Uuid,
 }
 
+#[laravel::query]
+pub struct EpicListFilters {
+    #[default]
+    trashed: EpicTrash,
+}
+
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(ProjectParams {
         slug: SlugParam(slug),
         project_id,
     }): Params<ProjectParams>,
+    Query(filters): Query<EpicListFilters>,
 ) -> laravel::Result<Json<Vec<EpicView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
@@ -35,7 +44,7 @@ pub async fn index(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(project_epics(workspace.id, project.id).await?))
+    Ok(Json(project_epics(workspace.id, project.id, filters.trashed).await?))
 }
 
 pub async fn store(
@@ -82,7 +91,24 @@ pub async fn destroy(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    delete_epic(workspace.id, project_id, epic_id).await?;
+    set_epic_deleted_at(workspace.id, user.id, project_id, epic_id, Some(laravel::now().into())).await?;
 
     Ok(NoContent)
+}
+
+pub async fn restore(
+    Authenticated(user): Authenticated<User>,
+    Params(EpicParams {
+        slug: SlugParam(slug),
+        project_id,
+        epic_id,
+    }): Params<EpicParams>,
+) -> laravel::Result<Json<EpicView>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(Json(
+        set_epic_deleted_at(workspace.id, user.id, project_id, epic_id, None).await?,
+    ))
 }

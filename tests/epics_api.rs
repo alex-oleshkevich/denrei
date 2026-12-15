@@ -322,12 +322,57 @@ async fn deleting_an_epic_keeps_its_issues(app: Application) {
     assert_eq!(the_epics(&app, &member, &project).await, json!([]));
     app.assert_database_count("issues", 3).await;
     let kept = Issue::query()
-        .filter(Issue::project_id.eq(project_id) & Issue::epic_id.is_null())
+        .filter(Issue::project_id.eq(project_id) & Issue::epic_id.eq(epic_id))
         .count()
         .await
         .expect("a count");
     assert_eq!(kept, 3);
     assert_eq!(last_sync_id(&workspace).await, before + 1);
+}
+
+// GIVEN an epic
+// WHEN a member deletes it twice, lists with ?trashed=only, then posts to restore
+// THEN the row stays with deleted_at set to the first delete, the trash list holds it, and restore clears it
+#[laravel::test]
+async fn a_deleted_epic_is_trashed_and_restorable(app: Application) {
+    let (_workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "MOB").await;
+    let epic = an_epic(
+        &app,
+        &member,
+        &project,
+        json!({ "title": "Offline sync", "hue": "teal" }),
+    )
+    .await;
+    let trash_url = format!("{}?trashed=only", epics_url("acme", &project));
+
+    app.delete(epic_url("acme", &project, &epic))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+    let first: Value = app.get(&trash_url).acting_as(&member).await.assert_ok().json();
+    app.delete(epic_url("acme", &project, &epic))
+        .acting_as(&member)
+        .await
+        .assert_no_content();
+    let second: Value = app.get(&trash_url).acting_as(&member).await.assert_ok().json();
+
+    app.assert_database_count("epics", 1).await;
+    assert!(first[0]["deleted_at"].is_string());
+    assert_eq!(first[0]["deleted_at"], second[0]["deleted_at"]);
+    assert_eq!(the_epics(&app, &member, &project).await, json!([]));
+
+    let restored: Value = app
+        .post(format!("{}/restore", epic_url("acme", &project, &epic)))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+
+    assert!(restored["deleted_at"].is_null());
+    assert_eq!(the_epics(&app, &member, &project).await[0]["epic_id"], epic["epic_id"]);
+    let trashed: Value = app.get(&trash_url).acting_as(&member).await.assert_ok().json();
+    assert_eq!(trashed, json!([]));
 }
 
 // AC-15

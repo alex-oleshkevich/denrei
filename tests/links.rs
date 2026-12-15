@@ -790,7 +790,7 @@ async fn an_epic_description_shows_in_linked_from_until_the_link_is_edited_away(
 // WHEN the epic is deleted
 // THEN its link rows are gone and P is linked from nothing
 #[laravel::test]
-async fn deleting_an_epic_removes_its_links(app: Application) {
+async fn deleting_an_epic_keeps_its_links_for_restore(app: Application) {
     let (workspace, member) = a_workspace_with_member().await;
     let project = a_project(&app, "acme", &member, "MOB").await;
     let p = a_page(&workspace, &member, None, "P", "").await;
@@ -806,7 +806,7 @@ async fn deleting_an_epic_removes_its_links(app: Application) {
     .await
     .assert_no_content();
 
-    assert!(link_rows().await.is_empty());
+    assert_eq!(link_rows().await.len(), 1);
 }
 
 // GIVEN a page of "globex"

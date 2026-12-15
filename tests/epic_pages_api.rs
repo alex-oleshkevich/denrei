@@ -170,7 +170,7 @@ async fn detaching_keeps_the_page_and_deleting_the_epic_clears_its_pages(app: Ap
     .assert_no_content();
 
     assert!(page_epic_titles(&app, &member, &mobile_page).await.is_empty());
-    app.assert_database_count("epic_pages", 0).await;
+    app.assert_database_count("epic_pages", 1).await;
     app.assert_database_count("pages", 2).await;
     assert_eq!(last_sync_id(&workspace).await, before + 1);
 }

@@ -280,6 +280,9 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
             json!({ "epic_id": epic_id, "title": "Changed" }),
             "Not found.",
         ),
+        ("epic_delete", json!({ "epic_id": epic_id }), "Not found."),
+        ("epic_restore", json!({ "epic_id": epic_id }), "Not found."),
+        ("epic_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         ("page_get", json!({ "page": page_id }), "Not found."),
         ("memory_forget", json!({ "memory_id": memory_id }), "Not found."),
         (

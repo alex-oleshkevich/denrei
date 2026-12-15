@@ -3,8 +3,8 @@
 mod roster;
 
 use app::actions::epics::{
-    EpicChange, EpicState, IssueCounts, NewEpic, create_epic, delete_epic, epic_changes, epic_state,
-    epic_write_changes, project_epics, update_epic,
+    EpicChange, EpicState, EpicTrash, IssueCounts, NewEpic, create_epic, epic_changes, epic_state, epic_write_changes,
+    project_epics, set_epic_deleted_at, update_epic,
 };
 use app::models::{Hue, Issue, IssueType, Project, Status, StatusCategory, User, UserKind, Workspace};
 use app::sync::Change;
@@ -119,7 +119,7 @@ impl Board {
     }
 
     async fn epics(&self) -> Vec<Value> {
-        project_epics(self.workspace.id, self.project.id)
+        project_epics(self.workspace.id, self.project.id, EpicTrash::Live)
             .await
             .expect("epics")
             .iter()
@@ -427,14 +427,24 @@ async fn deleting_an_epic_keeps_its_issues(app: Application) {
     let epic_id = board.epic("Launch", None, &[Unstarted, Unstarted]).await;
     let (workspace_id, project_id) = (board.workspace.id, board.project.id);
 
-    assert!(delete_epic(workspace_id, uuid(), epic_id).await.is_err());
-    app.assert_database_count("epics", 1).await;
-    delete_epic(workspace_id, project_id, epic_id).await.expect("a delete");
+    let trashed_at = Some(laravel::now().into());
+    let member_id = board.member.id;
 
-    app.assert_database_empty("epics").await;
+    assert!(
+        set_epic_deleted_at(workspace_id, member_id, uuid(), epic_id, trashed_at)
+            .await
+            .is_err()
+    );
+    assert_eq!(board.epics().await.len(), 1);
+    set_epic_deleted_at(workspace_id, member_id, project_id, epic_id, trashed_at)
+        .await
+        .expect("a delete");
+
+    app.assert_database_count("epics", 1).await;
+    assert!(board.epics().await.is_empty());
     app.assert_database_count("issues", 2).await;
     let kept = Issue::query()
-        .filter(Issue::project_id.eq(project_id) & Issue::epic_id.is_null())
+        .filter(Issue::project_id.eq(project_id) & Issue::epic_id.eq(epic_id))
         .count()
         .await
         .expect("a count");

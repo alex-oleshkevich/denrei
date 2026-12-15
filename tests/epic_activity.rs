@@ -178,7 +178,7 @@ async fn the_feed_is_invisible_outside_its_workspace_and_project(app: Applicatio
 // WHEN the epic is deleted
 // THEN its activity rows are gone
 #[laravel::test]
-async fn deleting_the_epic_deletes_its_activity(app: Application) {
+async fn deleting_the_epic_keeps_its_activity_and_records_the_delete(app: Application) {
     let (_, member) = a_workspace_with_member().await;
     let project = a_project(&app, "acme", &member, "MOB").await;
     let epic = an_epic(&app, "acme", &project, &member, "Offline sync").await;
@@ -189,7 +189,7 @@ async fn deleting_the_epic_deletes_its_activity(app: Application) {
         .await
         .assert_no_content();
 
-    app.assert_database_empty("activity").await;
+    app.assert_database_count("activity", 2).await;
 }
 
 // AC-3

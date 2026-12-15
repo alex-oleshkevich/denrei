@@ -17,7 +17,7 @@ use super::{
 };
 use crate::actions::comments::{NewComment, create_comment, issue_comments};
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view};
-use crate::actions::epics::project_epics;
+use crate::actions::epics::{EpicTrash, project_epics};
 use crate::actions::issues::{
     IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, set_deleted_at,
     update_issue,
@@ -295,7 +295,7 @@ impl Denrei {
             "statuses": statuses.iter().map(|status| json!({ "name": status.name, "category": status.category })).collect::<Vec<_>>(),
             "labels": labels.iter().map(|label| &label.name).collect::<Vec<_>>(),
             "members": members,
-            "epics": project_epics(caller.workspace_id, project.id).await?,
+            "epics": project_epics(caller.workspace_id, project.id, EpicTrash::Live).await?,
         }))
     }
 

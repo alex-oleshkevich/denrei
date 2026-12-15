@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use laravel::validation::{Sometimes, Validate};
@@ -7,12 +8,15 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    Caller, Denrei, ToolError, ToolResult, clearable, invalid, not_found, parse_enum, parse_id, parse_member, present,
-    project_named, reply, resolve_titles,
+    Caller, Denrei, ToolError, ToolResult, clearable, invalid, not_found, page_limit, parse_enum, parse_id,
+    parse_member, present, project_named, reply, resolve_titles, split_page,
 };
-use crate::actions::epics::{EpicChange, NewEpic, create_epic, epic_view, update_epic};
+use crate::actions::epics::{
+    EpicChange, NewEpic, create_epic, epic_view, epic_views, set_epic_deleted_at, update_epic,
+};
 use crate::actions::issues::issue_summaries;
 use crate::actions::pages::{attach_epic_page, detach_epic_page, epic_pages};
+use crate::actions::relations::contains_pattern;
 use crate::models::{Epic, Hue, Issue};
 
 const EPIC_ISSUE_LIMIT: u64 = 100;
@@ -30,12 +34,16 @@ fn parse_date(field: &str, text: &str) -> Result<Date, ToolError> {
 }
 
 async fn epic_in_scope(caller: &Caller, epic_id: &str) -> Result<Epic, ToolError> {
+    Some(epic_in_scope_any(caller, epic_id).await?)
+        .filter(|epic| epic.deleted_at.is_none())
+        .ok_or_else(not_found)
+}
+
+async fn epic_in_scope_any(caller: &Caller, epic_id: &str) -> Result<Epic, ToolError> {
     let epic_id = parse_id("epic_id", epic_id)?;
-    let epic = Epic::first_where(
-        Epic::workspace_id.eq(caller.workspace_id) & Epic::id.eq(epic_id) & Epic::deleted_at.is_null(),
-    )
-    .await?
-    .ok_or_else(not_found)?;
+    let epic = Epic::first_where(Epic::workspace_id.eq(caller.workspace_id) & Epic::id.eq(epic_id))
+        .await?
+        .ok_or_else(not_found)?;
     caller.check(Some(epic.project_id))?;
 
     Ok(epic)
@@ -63,6 +71,22 @@ struct EpicPageParams {
     epic_id: String,
     /// A page id: the last 36 characters of a page URL.
     page: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct EpicListParams {
+    /// A project key.
+    project: String,
+    /// Matches the title; at most 200 characters are used.
+    query: Option<String>,
+    /// A member id, `me` or `none`.
+    lead: Option<String>,
+    /// `include` lists live and trashed epics; `only` lists trashed ones. Omit it for live epics.
+    trashed: Option<String>,
+    /// How many epics to return; default 50, at most 50.
+    limit: Option<u64>,
+    /// The `next_cursor` of the previous reply.
+    cursor: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -123,6 +147,39 @@ impl Denrei {
             "issues": issue_summaries(&issues).await?,
             "pages": epic_pages(caller.workspace_id, epic.id, &caller.projects).await?,
         }))
+    }
+
+    #[tool(
+        description = "List a project's epics, most recently updated first; pass next_cursor as cursor for the next page.",
+        annotations(read_only_hint = true)
+    )]
+    async fn epic_list(&self, Parameters(params): Parameters<EpicListParams>, caller: Caller) -> ToolResult {
+        let project = project_named(&caller, &params.project).await?;
+        let lead = parse_member(&caller, "lead", params.lead.as_deref())?;
+        let trashed = match params.trashed.as_deref() {
+            None => Some(Epic::deleted_at.is_null()),
+            Some("include") => None,
+            Some("only") => Some(Epic::deleted_at.is_not_null()),
+            Some(_) => return Err(invalid("trashed must be include or only.")),
+        };
+        let pattern = params.query.as_deref().map(contains_pattern);
+        let page = Epic::query()
+            .filter(Epic::workspace_id.eq(caller.workspace_id) & Epic::project_id.eq(project.id))
+            .filter(trashed)
+            .filter(lead.map(|lead| match lead {
+                Some(id) => Epic::lead_id.eq(id),
+                None => Epic::lead_id.is_null(),
+            }))
+            .filter(pattern.map(|pattern| db::Condition::from(db::raw!("epics.title ILIKE {pattern}"))))
+            .order_by(Epic::updated_at.desc())
+            .order_by(Epic::id.desc())
+            .cursor_paginate(page_limit(params.limit))
+            .cursor(&params.cursor)
+            .await?;
+        let (epics, next_cursor) = split_page(page, params.cursor.as_deref())?;
+        let epic_ids: Vec<Uuid> = epics.iter().map(|epic| epic.id).collect();
+
+        reply(json!({ "epics": epic_views(caller.workspace_id, &epic_ids).await?, "next_cursor": next_cursor }))
     }
 
     #[tool(description = "Create an epic in a project.")]
@@ -200,5 +257,28 @@ impl Denrei {
         detach_epic_page(caller.workspace_id, epic.project_id, epic.id, page_id, &caller.projects).await?;
 
         epic_pages_reply(&caller, epic.id).await
+    }
+
+    #[tool(description = "Move an epic to the trash. Its issues keep it and it stays restorable for 30 days.")]
+    async fn epic_delete(&self, Parameters(params): Parameters<EpicIdParams>, caller: Caller) -> ToolResult {
+        let epic = epic_in_scope_any(&caller, &params.epic_id).await?;
+        let epic = set_epic_deleted_at(
+            caller.workspace_id,
+            caller.user_id,
+            epic.project_id,
+            epic.id,
+            Some(laravel::now().into()),
+        )
+        .await?;
+
+        reply(json!({ "epic": epic }))
+    }
+
+    #[tool(description = "Restore an epic from the trash with its issues.")]
+    async fn epic_restore(&self, Parameters(params): Parameters<EpicIdParams>, caller: Caller) -> ToolResult {
+        let epic = epic_in_scope_any(&caller, &params.epic_id).await?;
+        let epic = set_epic_deleted_at(caller.workspace_id, caller.user_id, epic.project_id, epic.id, None).await?;
+
+        reply(json!({ "epic": epic }))
     }
 }

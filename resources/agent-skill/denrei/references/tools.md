@@ -23,7 +23,7 @@ Parameters, enums, limits, return shapes and errors for all 30 tools. A `?` mark
 - **`none`** clears a field. It works where a parameter says so.
 - **Omitted fields** stay as they are in every `*_update` tool.
 - **Limits** hold for text fields: titles 255 characters, descriptions, bodies and comments 100,000 characters.
-- **Read-only API keys** list and run only the read tools: `project_list`, `project_get`, `issue_list`, `issue_get`, `epic_get`, `page_search`, `page_get`, `memory_list`.
+- **Read-only API keys** list and run only the read tools: `project_list`, `project_get`, `issue_list`, `issue_get`, `epic_list`, `epic_get`, `page_search`, `page_get`, `memory_list`.
 - **Replies** are structured JSON. Ids appear as `<entity>_id` fields, as `superseded_by` on a memory, and as `forgotten` in a `memory_forget` reply.
 - **Scoped API keys** reach only the projects the API key was given. Other projects answer "Unknown project" or "Not found."
 - **Paging** works on `project_list`, `issue_list`, `page_search` and `memory_list`. Send `limit` (1 to 100, default 50). Pass the reply's `next_cursor` as `cursor` for the next page. A null `next_cursor` ends the list.
@@ -161,12 +161,15 @@ criteria_update {key: "ABC-12", mark: [{criterion_id: "<id>", status: "passed"}]
 
 An epic's `state` comes from its issues. No tool sets it.
 
-- **`epic_get {epic_id}`** returns `{epic, issues, pages}`. `issues` holds the 100 newest by update. Use `issue_list {epic}` for more. `epic` has `epic_id`, `project_id`, `title`, `description`, `lead_id`, `start_date`, `target_date`, `hue`, `state`, `counted_issues` and `completed_issues`.
+- **`epic_get {epic_id}`** returns `{epic, issues, pages}`. `issues` holds the 100 newest by update. Use `issue_list {epic}` for more. `epic` has `epic_id`, `project_id`, `title`, `description`, `lead_id`, `start_date`, `target_date`, `hue`, `state`, `counted_issues`, `completed_issues` and `deleted_at`.
+- **`epic_list {project, query?, lead?, trashed?, limit?, cursor?}`** returns `{epics, next_cursor}`, most recently updated first. `query` matches the title. `lead` is a member id, `me` or `none`. `trashed` is `include` or `only`. Pass `next_cursor` as `cursor` for the next page.
 - **`epic_create {project, title, description?, lead?, start_date?, target_date?, hue?}`** returns `{epic}`.
   - `lead`: the id of a person, or `me` with a person's API key.
   - Dates use `YYYY-MM-DD`.
   - `hue`: `red`, `orange`, `amber`, `green`, `teal`, `blue`, `indigo`, `purple` or `pink`. The default is `indigo`.
 - **`epic_update {epic_id, title?, description?, lead?, start_date?, target_date?, hue?}`** returns `{epic}`. `lead`, `start_date` and `target_date` accept `none`.
+- **`epic_delete {epic_id}`** moves the epic to the trash and returns `{epic}`. Its issues keep it, but no read shows it. It stays restorable for 30 days. `epic_get` and `epic_update` on a trashed epic fail with "Not found.".
+- **`epic_restore {epic_id}`** brings a trashed epic back with its issues and returns `{epic}`.
 - **`epic_page_add {epic_id, page}`** attaches a page. If the page is attached, the call changes nothing. It returns `{pages}`.
 - **`epic_page_remove {epic_id, page}`** detaches the page. The page stays. It returns `{pages}`.
 

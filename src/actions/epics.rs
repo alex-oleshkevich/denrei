@@ -1,10 +1,11 @@
 use laravel::db;
 use laravel::model::{create, update};
+use laravel::prelude::Enum;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use laravel::validation::{InvalidInput, Sometimes};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::actions::activity::record_epic_activity;
@@ -17,6 +18,15 @@ use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 const EPICS_PER_PROJECT: i64 = 200;
+
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum EpicTrash {
+    #[default]
+    Live,
+    Include,
+    Only,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,6 +65,7 @@ struct EpicRow {
     hue: Hue,
     created_at: Timestamp,
     updated_at: Timestamp,
+    deleted_at: Option<Timestamp>,
     issue_count: i64,
     open_count: i64,
     started_count: i64,
@@ -76,6 +87,7 @@ pub struct EpicView {
     completed_issues: i64,
     created_at: Timestamp,
     updated_at: Timestamp,
+    deleted_at: Option<Timestamp>,
 }
 
 impl From<EpicRow> for EpicView {
@@ -101,6 +113,7 @@ impl From<EpicRow> for EpicView {
             completed_issues: row.completed_count,
             created_at: row.created_at,
             updated_at: row.updated_at,
+            deleted_at: row.deleted_at,
         }
     }
 }
@@ -134,13 +147,17 @@ pub struct EpicChange {
 async fn epic_rows(
     workspace_id: Uuid,
     project_id: Option<Uuid>,
-    epic_id: Option<Uuid>,
+    epic_ids: Option<&[Uuid]>,
+    trash: EpicTrash,
 ) -> laravel::Result<Vec<EpicRow>> {
     let limit = EPICS_PER_PROJECT;
+    let epic_ids = epic_ids.map(|ids| ids.iter().map(Uuid::to_string).collect::<Vec<_>>().join(","));
+    let is_live = trash != EpicTrash::Only;
+    let is_trashed = trash != EpicTrash::Live;
 
     db::query!(
         "SELECT e.id AS epic_id, e.project_id, e.title, e.description, e.lead_id, e.start_date, e.target_date, e.hue, \
-                e.created_at, e.updated_at, \
+                e.created_at, e.updated_at, e.deleted_at, \
                 count(i.id) AS issue_count, \
                 count(i.id) FILTER (WHERE s.category IN ('backlog', 'unstarted', 'started')) AS open_count, \
                 count(i.id) FILTER (WHERE s.category = 'started') AS started_count, \
@@ -148,9 +165,10 @@ async fn epic_rows(
          FROM epics e \
          LEFT JOIN issues i ON i.epic_id = e.id AND i.deleted_at IS NULL \
          LEFT JOIN statuses s ON s.id = i.status_id \
-         WHERE e.workspace_id = {workspace_id} AND e.deleted_at IS NULL \
+         WHERE e.workspace_id = {workspace_id} \
+           AND (({is_live} AND e.deleted_at IS NULL) OR ({is_trashed} AND e.deleted_at IS NOT NULL)) \
            AND ({project_id}::uuid IS NULL OR e.project_id = {project_id}) \
-           AND ({epic_id}::uuid IS NULL OR e.id = {epic_id}) \
+           AND ({epic_ids}::text IS NULL OR e.id = ANY(string_to_array({epic_ids}, ',')::uuid[])) \
          GROUP BY e.id \
          ORDER BY e.target_date NULLS LAST, e.title, e.id \
          LIMIT {limit}"
@@ -159,16 +177,23 @@ async fn epic_rows(
     .await
 }
 
-pub async fn project_epics(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<Vec<EpicView>> {
-    let rows = epic_rows(workspace_id, Some(project_id), None).await?;
+pub async fn project_epics(workspace_id: Uuid, project_id: Uuid, trash: EpicTrash) -> laravel::Result<Vec<EpicView>> {
+    let rows = epic_rows(workspace_id, Some(project_id), None, trash).await?;
 
     Ok(rows.into_iter().map(EpicView::from).collect())
 }
 
 pub async fn epic_view(workspace_id: Uuid, epic_id: Uuid) -> laravel::Result<Option<EpicView>> {
-    let rows = epic_rows(workspace_id, None, Some(epic_id)).await?;
+    let rows = epic_rows(workspace_id, None, Some(&[epic_id]), EpicTrash::Live).await?;
 
     Ok(rows.into_iter().next().map(EpicView::from))
+}
+
+pub async fn epic_views(workspace_id: Uuid, epic_ids: &[Uuid]) -> laravel::Result<Vec<EpicView>> {
+    let mut rows = epic_rows(workspace_id, None, Some(epic_ids), EpicTrash::Include).await?;
+    rows.sort_by_key(|row| epic_ids.iter().position(|id| *id == row.epic_id));
+
+    Ok(rows.into_iter().map(EpicView::from).collect())
 }
 
 pub async fn find_epic_in_project(workspace_id: Uuid, project_id: Uuid, epic_id: Uuid) -> laravel::Result<Epic> {
@@ -309,34 +334,48 @@ pub async fn update_epic(
     .await
 }
 
-pub async fn delete_epic(workspace_id: Uuid, project_id: Uuid, epic_id: Uuid) -> laravel::Result<()> {
+pub async fn set_epic_deleted_at(
+    workspace_id: Uuid,
+    actor_id: Uuid,
+    project_id: Uuid,
+    epic_id: Uuid,
+    deleted_at: Option<Timestamp>,
+) -> laravel::Result<EpicView> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let epic = find_epic_in_project(workspace_id, project_id, epic_id).await?;
-        let issue_ids: Vec<Uuid> = Issue::query()
-            .filter(Issue::epic_id.eq(epic.id))
-            .pluck(Issue::id)
-            .await?;
-        Epic::query().filter(Epic::id.eq(epic.id)).delete().await?;
+        let mut epic = Epic::first_where(
+            Epic::workspace_id.eq(workspace_id) & Epic::project_id.eq(project_id) & Epic::id.eq(epic_id),
+        )
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+        let is_change = epic.deleted_at.is_some() != deleted_at.is_some();
+        if is_change {
+            update!(epic { deleted_at }).await?;
+            let kind = if deleted_at.is_some() {
+                "epic.deleted"
+            } else {
+                "epic.restored"
+            };
+            let issue_ids: Vec<Uuid> = Issue::query()
+                .filter(Issue::epic_id.eq(epic.id))
+                .pluck(Issue::id)
+                .await?;
+            let mut changes = epic_changes(Some(epic.id), None);
+            changes.push(record_epic_activity(workspace_id, epic.id, actor_id, kind, json!({})).await?);
+            changes.extend(issue_ids.into_iter().map(|id| Change {
+                model: "issues",
+                id,
+                action: Action::Update,
+            }));
+            record_change(tx, workspace_id, &changes).await?;
+        }
 
-        let mut changes = vec![Change {
-            model: "epics",
-            id: epic.id,
-            action: Action::Delete,
-        }];
-        changes.push(Change {
-            model: "epic_pages",
-            id: epic.id,
-            action: Action::Delete,
-        });
-        changes.extend(issue_ids.into_iter().map(|id| Change {
-            model: "issues",
-            id,
-            action: Action::Update,
-        }));
-        record_change(tx, workspace_id, &changes).await?;
+        let rows = epic_rows(workspace_id, None, Some(&[epic.id]), EpicTrash::Include).await?;
 
-        Ok(())
+        rows.into_iter()
+            .next()
+            .map(EpicView::from)
+            .ok_or_else(|| laravel::abort(404))
     })
     .await
 }

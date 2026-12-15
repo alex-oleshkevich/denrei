@@ -228,7 +228,7 @@ async fn ids_from_another_epic_project_or_workspace_get_404(app: Application) {
 // WHEN the epic is deleted
 // THEN its comments are gone
 #[laravel::test]
-async fn deleting_the_epic_deletes_its_comments(app: Application) {
+async fn deleting_the_epic_keeps_its_comments(app: Application) {
     let (_, member) = a_workspace_with_member().await;
     let project = a_project(&app, "acme", &member, "MOB").await;
     let epic = an_epic(&app, "acme", &project, &member).await;
@@ -239,7 +239,7 @@ async fn deleting_the_epic_deletes_its_comments(app: Application) {
         .await
         .assert_no_content();
 
-    app.assert_database_empty("epic_comments").await;
+    app.assert_database_count("epic_comments", 1).await;
 }
 
 // AC-4
