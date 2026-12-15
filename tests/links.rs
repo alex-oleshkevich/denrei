@@ -788,7 +788,7 @@ async fn an_epic_description_shows_in_linked_from_until_the_link_is_edited_away(
 
 // GIVEN an epic whose description links page P
 // WHEN the epic is deleted
-// THEN its link rows are gone and P is linked from nothing
+// THEN its link rows stay for a restore
 #[laravel::test]
 async fn deleting_an_epic_keeps_its_links_for_restore(app: Application) {
     let (workspace, member) = a_workspace_with_member().await;

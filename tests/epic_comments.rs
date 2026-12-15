@@ -278,7 +278,7 @@ async fn ids_from_another_epic_project_or_workspace_get_404(app: Application) {
 // AC-5
 // GIVEN an epic with comments
 // WHEN the epic is deleted
-// THEN its comments are gone
+// THEN its comments stay
 #[laravel::test]
 async fn deleting_the_epic_keeps_its_comments(app: Application) {
     let (_, member) = a_workspace_with_member().await;

@@ -176,7 +176,7 @@ async fn the_feed_is_invisible_outside_its_workspace_and_project(app: Applicatio
 // AC-5
 // GIVEN an epic with activity
 // WHEN the epic is deleted
-// THEN its activity rows are gone
+// THEN its activity rows stay and the delete adds one
 #[laravel::test]
 async fn deleting_the_epic_keeps_its_activity_and_records_the_delete(app: Application) {
     let (_, member) = a_workspace_with_member().await;
