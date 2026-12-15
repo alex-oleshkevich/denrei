@@ -13,12 +13,27 @@ const search = {
     code_challenge_method: "S256",
 }
 
+const agentMembers = [
+    {
+        user_id: "a-builder",
+        name: "Builder",
+        email: "builder@agents.invalid",
+        kind: "agent",
+        role: "member",
+        status: "active",
+        joined_at: "2026-12-01T09:00:00Z",
+    },
+]
+
 const meta = preview.meta({
     title: "Pages/Auth/OAuthAuthorize",
     parameters: screen,
     render: () => <AppAt to={Route.to} search={search} user={sampleUser} />,
     beforeEach({ msw }) {
-        msw.use(http.get("/api/oauth/clients/client-1", () => HttpResponse.json({ name: "Claude Code" })))
+        msw.use(
+            http.get("/api/oauth/clients/client-1", () => HttpResponse.json({ name: "Claude Code", runner: false })),
+        )
+        msw.use(http.get("/api/workspaces/acme/members", () => HttpResponse.json({ members: [], invitations: [] })))
     },
 })
 
@@ -26,6 +41,22 @@ export const Consent = meta.story({
     play: async ({ canvas }) => {
         await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Claude Code" })).toBeVisible())
         await expect(canvas.getByRole("button", { name: "Allow" })).toBeVisible()
+    },
+})
+
+export const RunnerSignIn = meta.story({
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/oauth/clients/client-1", () => HttpResponse.json({ name: "Denrei Runner", runner: true })),
+            http.get("/api/workspaces/acme/members", () =>
+                HttpResponse.json({ members: agentMembers, invitations: [] }),
+            ),
+        )
+    },
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Denrei Runner" })).toBeVisible())
+        await waitFor(() => expect(canvas.getByRole("button", { name: "Act as: Builder" })).toBeVisible())
+        await expect(canvas.queryByRole("switch", { name: "Can make changes" })).toBeNull()
     },
 })
 

@@ -1,5 +1,6 @@
 import { RichTextView } from "@denrei/editor"
 import { AnswerCard } from "@denrei/kit/components/app/answer-card"
+import { hueFor } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import { ShowMore } from "@denrei/kit/components/app/show-more"
 import {
@@ -111,7 +112,7 @@ function PromptRow({ entry, runner, agentName, workspace }: PromptRowProps) {
         <Message className="my-2" align="end">
             <MessageContent>
                 <MessageHeader className="justify-end gap-2">
-                    <Person person={{ name: entry.author.name, hue: "indigo" }} size={16} />
+                    <Person person={{ name: entry.author.name, hue: hueFor(entry.author.user_id) }} size={16} />
                     {entry.author.name}
                     <span className="font-normal">{ago(entry.at)}</span>
                 </MessageHeader>

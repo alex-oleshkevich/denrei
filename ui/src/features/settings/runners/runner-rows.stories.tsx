@@ -39,14 +39,21 @@ const meta = preview.meta({
 export const Starting = meta.story({ args: { runner: { ...runner, state: "starting" } } })
 
 export const Idle = meta.story({
-    play: async ({ canvas, userEvent }) => {
+    play: async ({ canvas }) => {
         await expect(canvas.getByText("Claude Code 0.115.1")).toBeVisible()
         await expect(canvas.getByRole("img", { name: "Builder · agent" })).toBeVisible()
         await expect(canvas.getByText("Idle")).toBeVisible()
+    },
+})
+
+export const Online = meta.story({
+    args: { runner: { ...runner, state: "working" } },
+    play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Actions for laptop" }))
-        const menu = within(document.body)
-        await expect(await menu.findByRole("menuitem", { name: "View" })).toHaveAttribute("aria-disabled", "true")
-        await expect(menu.getByRole("menuitem", { name: "Delete" })).toHaveAttribute("aria-disabled", "true")
+        await expect(await within(document.body).findByRole("menuitem", { name: "Delete" })).not.toHaveAttribute(
+            "aria-disabled",
+            "true",
+        )
     },
 })
 
@@ -67,16 +74,15 @@ export const Disconnected = meta.story({
 
 export const NotDeletable = meta.story({
     args: { runner: { ...runner, state: "disconnected" }, canDelete: false },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for laptop" }))
-        await expect(await within(document.body).findByRole("menuitem", { name: "View" })).toBeInTheDocument()
-        await expect(within(document.body).queryByRole("menuitem", { name: "Delete" })).toBeNull()
+    play: async ({ canvas }) => {
+        await expect(canvas.queryByRole("button", { name: "Actions for laptop" })).toBeNull()
     },
 })
 
 export const NoAgentInfo = meta.story({ args: { runner: { ...runner, agent_info: null } } })
 
 export const LongText = meta.story({
+    globals: { viewport: { value: "mobile1", isRotated: false } },
     args: {
         runner: { ...runner, name: longName, labels: { ...runner.labels, note: longValue }, state: "disconnected" },
     },

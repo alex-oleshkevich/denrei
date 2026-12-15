@@ -2,21 +2,23 @@ use std::collections::{BTreeMap, HashMap};
 
 use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
-use laravel::str::{self, Uuid};
+use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::actions::agent_sessions::close_agent_sessions;
 use crate::actions::agents::find_active_agent;
+use crate::actions::connections::revoke;
 use crate::actions::members::lock_workspace;
-use crate::models::{Runner, User, UserKind, WorkspaceMember};
+use crate::actions::oauth::RUNNER_CLIENT_ID;
+use crate::models::{Connection, Runner, User, UserKind};
 use crate::runner::{
-    AgentChoice, AgentOptions, AgentState, CLOSE_TOO_MANY, Close, RunnerHello, RunnerKey, RunnerRegistry,
+    AgentChoice, AgentOptions, AgentState, CLOSE_AGENT_REMOVED, CLOSE_UNAUTHENTICATED, Close, RunnerHello, RunnerKey,
+    RunnerRegistry,
 };
 use crate::sync::{Action, Change, record_change};
 
-const MAX_RUNNERS_PER_WORKSPACE: u64 = 200;
 const MAX_INFO_CHARS: usize = 100;
 const MAX_CHOICES: usize = 50;
 
@@ -182,30 +184,37 @@ pub async fn delete_agent_runners(
 }
 
 pub async fn delete_runner(workspace_id: Uuid, runner_id: Uuid) -> laravel::Result<i64> {
-    db::transaction(async |tx| {
+    let (sync_id, key) = db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let runner = Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::id.eq(runner_id))
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        let key = RunnerKey {
-            workspace_id,
-            user_id: runner.user_id,
-        };
-        let registry = laravel::resolve::<RunnerRegistry>().await?;
-        if runner.status != "disconnected" || registry.state(&key) != AgentState::Disconnected {
-            return Err(laravel::abort(409));
-        }
         Runner::query().filter(Runner::id.eq(runner_id)).delete().await?;
+        revoke(
+            Connection::workspace_id.eq(workspace_id)
+                & Connection::user_id.eq(runner.user_id)
+                & Connection::client_id.eq(RUNNER_CLIENT_ID),
+        )
+        .await?;
         let mut changes = close_agent_sessions(tx, workspace_id, runner.user_id).await?;
         changes.push(Change {
             model: "runners",
             id: runner_id,
             action: Action::Delete,
         });
+        let key = RunnerKey {
+            workspace_id,
+            user_id: runner.user_id,
+        };
 
-        record_change(tx, workspace_id, &changes).await
+        Ok((record_change(tx, workspace_id, &changes).await?, key))
     })
-    .await
+    .await?;
+    laravel::resolve::<RunnerRegistry>()
+        .await?
+        .close(&key, Close::new(CLOSE_UNAUTHENTICATED, "runner deleted"));
+
+    Ok(sync_id)
 }
 
 pub fn agent_info(result: &Value) -> Option<AgentInfo> {
@@ -273,102 +282,62 @@ async fn find_runner(key: &RunnerKey) -> laravel::Result<Option<Runner>> {
     Runner::first_where(Runner::workspace_id.eq(key.workspace_id) & Runner::user_id.eq(key.user_id)).await
 }
 
-async fn has_room(workspace_id: Uuid) -> laravel::Result<bool> {
-    let in_workspace = Runner::query()
-        .filter(Runner::workspace_id.eq(workspace_id))
-        .count()
-        .await?;
-
-    Ok(in_workspace < MAX_RUNNERS_PER_WORKSPACE)
-}
-
-pub async fn connect(workspace_id: Uuid, hello: &RunnerHello) -> laravel::Result<Result<RunnerKey, Close>> {
+pub async fn connect(
+    workspace_id: Uuid,
+    agent: &User,
+    hello: &RunnerHello,
+) -> laravel::Result<Result<RunnerKey, Close>> {
+    if agent.kind != UserKind::Agent {
+        return Ok(Err(Close::new(CLOSE_AGENT_REMOVED, "not an agent")));
+    }
     let registry = laravel::resolve::<RunnerRegistry>().await?;
+    let key = RunnerKey {
+        workspace_id,
+        user_id: agent.id,
+    };
 
-    let connected = db::transaction(async |tx| {
+    db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let name = hello.agent.as_str();
-        let agent_id = db::query!(
-            "SELECT u.id FROM users u JOIN workspace_members m ON m.user_id = u.id WHERE m.workspace_id = {workspace_id} AND m.removed_at IS NULL AND u.kind = 'agent' AND u.name = {name}"
-        )
-        .scalar::<Uuid>()
-        .await?;
-        let existing = match agent_id {
-            Some(user_id) => {
-                let key = RunnerKey { workspace_id, user_id };
-                find_runner(&key).await?
-            }
-            None => None,
-        };
-        if existing.is_none() && !has_room(workspace_id).await? {
-            return Ok(Err(Close::new(CLOSE_TOO_MANY, "too many runners")));
-        }
-
-        let mut changes = Vec::new();
-        let user_id = match agent_id {
-            Some(user_id) => user_id,
-            None => {
-                let agent = create!(User {
-                    name,
-                    email: format!("agent-{}@agents.invalid", str::uuid()),
-                    kind: UserKind::Agent,
-                })
-                .await?;
-                create!(WorkspaceMember {
-                    workspace_id,
-                    user_id: agent.id,
-                    role: "member",
-                })
-                .await?;
-                changes.push(Change {
-                    model: "workspace_members",
-                    id: agent.id,
-                    action: Action::Insert,
-                });
-
-                agent.id
-            }
-        };
-        let key = RunnerKey { workspace_id, user_id };
-        if let Some(mut runner) = existing {
-            if runner.name != hello.name {
+        let change = match find_runner(&key).await? {
+            Some(mut runner) if runner.name != hello.name => {
                 update!(runner {
                     name: hello.name.as_str(),
                 })
                 .await?;
-                changes.push(Change {
+
+                Some(Change {
                     model: "runners",
                     id: runner.id,
                     action: Action::Update,
-                });
+                })
             }
-        } else {
-            let runner = create!(Runner {
-                workspace_id,
-                user_id,
-                name: hello.name.as_str(),
-                labels: json!(hello.label_map()),
-                status: "disconnected",
-                status_changed_at: laravel::now(),
-            })
-            .await?;
-            changes.push(Change {
-                model: "runners",
-                id: runner.id,
-                action: Action::Insert,
-            });
-        }
-        record_change(tx, workspace_id, &changes).await?;
+            Some(_) => None,
+            None => {
+                let runner = create!(Runner {
+                    workspace_id,
+                    user_id: agent.id,
+                    name: hello.name.as_str(),
+                    labels: json!(hello.label_map()),
+                    status: "disconnected",
+                    status_changed_at: laravel::now(),
+                })
+                .await?;
 
-        Ok(Ok(key))
+                Some(Change {
+                    model: "runners",
+                    id: runner.id,
+                    action: Action::Insert,
+                })
+            }
+        };
+        record_change(tx, workspace_id, change.as_slice()).await?;
+
+        Ok(())
     })
     .await?;
+    registry.start(key.clone());
 
-    if let Ok(key) = &connected {
-        registry.start(key.clone());
-    }
-
-    Ok(connected)
+    Ok(Ok(key))
 }
 
 pub async fn register(

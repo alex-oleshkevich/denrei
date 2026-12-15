@@ -804,12 +804,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "denrei-client",
  "flate2",
  "jsonwebtoken",
  "laravel-rust",
  "lettre",
  "mimalloc",
- "reqwest",
  "rmcp",
  "rustls",
  "serde",
@@ -825,11 +825,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "denrei-client"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "denrei-runner"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "clap",
+ "denrei-client",
  "futures-util",
  "rustls",
  "serde_json",

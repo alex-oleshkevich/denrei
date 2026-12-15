@@ -1,5 +1,6 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import type { AvatarHue, PersonData } from "@denrei/kit/components/app/people"
+import { hueFor } from "@denrei/kit/components/app/initial-mark"
+import type { PersonData } from "@denrei/kit/components/app/people"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
@@ -15,7 +16,6 @@ import { MemberRow, MembersGroup, MembersToolbar, matchesMember } from "./member
 import type { MemberSearch } from "./member-search"
 import { type InviteRole, type MemberRole, type MemberStatus, ROLES } from "./roles"
 
-const AVATAR_HUE: AvatarHue = "indigo"
 const SKELETON_ROW_IDS = ["first", "second", "third"]
 
 export type { InviteRole, MemberRole, MemberStatus }
@@ -87,9 +87,9 @@ export function MembersSection({
     usePageCommandContext({ members: canManage ? { invite: () => setInviteOpen(true) } : undefined })
     const { name: overlayName } = useOverlayRequest()
     useEffect(() => {
-        if (overlayName !== "inviteMembers" || !canManage) return
+        if (overlayName !== "inviteMembers") return
         closeOverlay()
-        setInviteOpen(true)
+        if (canManage) setInviteOpen(true)
     }, [overlayName, canManage])
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
 
@@ -289,7 +289,7 @@ const WorkspaceMemberRow = memo(function WorkspaceMemberRow({
     onDisable,
     onEnable,
 }: WorkspaceMemberRowProps) {
-    const person: PersonData = { name: member.name, hue: AVATAR_HUE }
+    const person: PersonData = { name: member.name, hue: hueFor(member.user_id) }
 
     const getActions = useCallback((): RowMenuAction[] => {
         const copyEmail = copyEmailAction(member.email)

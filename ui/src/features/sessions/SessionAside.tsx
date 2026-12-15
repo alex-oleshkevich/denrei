@@ -201,7 +201,11 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
                     {issue.key} {issue.title}
                 </PropRow>
             )}
-            <PropRow render={<div />} icon={<Person person={agentPerson(agentName)} size={16} />} className={staticRow}>
+            <PropRow
+                render={<div />}
+                icon={<Person person={agentPerson(session.agent?.user_id ?? "", agentName)} size={16} />}
+                className={staticRow}
+            >
                 {agentName}
             </PropRow>
             <PropRow render={<div />} icon={<Server />} className={staticRow}>

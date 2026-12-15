@@ -8,15 +8,17 @@ use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::actions::agents::find_active_agent;
 use crate::actions::oauth::{
-    AuthorizeParams, CLI_CLIENT_ID, DEVICE_GRANT_TYPE, INVALID_TARGET, app_url, decide_device, exchange_code,
-    exchange_device, find_pending_device, is_registration_valid, is_valid_resource, normalize_user_code,
-    project_key_of, refresh, register_client, registered_client, revoke_token, start_device,
+    AuthorizeParams, CLI_CLIENT_ID, DEVICE_GRANT_TYPE, INVALID_TARGET, RUNNER_CLIENT_ID, app_url, decide_device,
+    exchange_code, exchange_device, find_pending_device, is_registration_valid, is_valid_resource, live_runner,
+    normalize_user_code, project_key_of, refresh, register_client, registered_client, revoke_token, runner_refusal,
+    start_device,
 };
 use crate::actions::projects::checked_project_ids;
 use crate::http::handlers::spa;
 use crate::http::handlers::workspaces::active_membership;
-use crate::models::{OauthClient, OauthCode, User};
+use crate::models::{OauthClient, OauthCode, User, UserKind};
 
 const REGISTERED_GRANT_TYPES: [&str; 2] = ["authorization_code", "refresh_token"];
 const DEFAULT_CLIENT_NAME: &str = "MCP client";
@@ -64,6 +66,7 @@ pub struct DeviceDecision {
     workspace: String,
     scope: String,
     project_ids: Option<Vec<Uuid>>,
+    agent_id: Option<Uuid>,
     allow: bool,
 }
 
@@ -79,18 +82,21 @@ pub struct Consent {
     workspace: String,
     scope: String,
     project_ids: Option<Vec<Uuid>>,
+    agent_id: Option<Uuid>,
     allow: bool,
 }
 
 #[derive(Serialize)]
 pub struct ClientView {
     name: String,
+    runner: bool,
 }
 
 #[derive(Serialize)]
 pub struct DeviceView {
     name: String,
     first_party: bool,
+    runner: bool,
     created_at: Timestamp,
 }
 
@@ -126,6 +132,29 @@ fn check_scope(scope: &str, asked: Option<&str>) -> laravel::Result<()> {
     Err(InvalidInput::new()
         .with("scope", "Choose a scope the app asked for.")
         .into())
+}
+
+fn ensure_human(user: &User) -> laravel::Result<()> {
+    if user.kind != UserKind::Human {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(())
+}
+
+async fn runner_agent(workspace_id: Uuid, agent_id: Option<Uuid>) -> laravel::Result<User> {
+    let agent = match agent_id {
+        Some(agent_id) => find_active_agent(workspace_id, agent_id).await?,
+        None => None,
+    }
+    .ok_or_else(|| InvalidInput::new().with("agent_id", "Choose an agent."))?;
+    if let Some(live) = live_runner(workspace_id, agent.id).await? {
+        return Err(InvalidInput::new()
+            .with("agent_id", runner_refusal(&agent.name, &live))
+            .into());
+    }
+
+    Ok(agent)
 }
 
 fn no_store(response: Response) -> Response {
@@ -270,12 +299,14 @@ async fn pending_device_for(
 }
 
 pub async fn device_lookup(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
+    ensure_human(&user)?;
     let body: DeviceCode = request.parse()?;
     let (code, client) = pending_device_for(&user, request.ip(), "lookup", &body.user_code).await?;
 
     Ok(no_store(
         Json(DeviceView {
-            first_party: client.id == CLI_CLIENT_ID,
+            first_party: [CLI_CLIENT_ID, RUNNER_CLIENT_ID].contains(&client.id.as_str()),
+            runner: client.id == RUNNER_CLIENT_ID,
             name: client.name,
             created_at: code.created_at,
         })
@@ -287,23 +318,37 @@ pub async fn device_decision(
     Authenticated(user): Authenticated<User>,
     request: Request,
 ) -> laravel::Result<StatusCode> {
+    ensure_human(&user)?;
     let body: DeviceDecision = request.parse()?;
-    pending_device_for(&user, request.ip(), "decision", &body.user_code).await?;
+    let (_, client) = pending_device_for(&user, request.ip(), "decision", &body.user_code).await?;
     let (workspace, _) = active_membership(&body.workspace, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    check_scope(&body.scope, None)?;
-    let project_ids = if body.allow {
-        checked_project_ids(workspace.id, body.project_ids).await?
+    let (user_id, granted_by, scope, project_ids) = if client.id == RUNNER_CLIENT_ID {
+        let agent_id = if body.allow {
+            runner_agent(workspace.id, body.agent_id).await?.id
+        } else {
+            user.id
+        };
+
+        (agent_id, body.allow.then_some(user.id), "write", None)
     } else {
-        None
+        check_scope(&body.scope, None)?;
+        let project_ids = if body.allow {
+            checked_project_ids(workspace.id, body.project_ids).await?
+        } else {
+            None
+        };
+
+        (user.id, None, body.scope.as_str(), project_ids)
     };
 
     if !decide_device(
         &normalize_user_code(&body.user_code),
         workspace.id,
-        user.id,
-        &body.scope,
+        user_id,
+        granted_by,
+        scope,
         project_ids,
         body.allow,
     )
@@ -323,13 +368,17 @@ pub async fn client(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(ClientView { name: client.name }))
+    Ok(Json(ClientView {
+        runner: client.id == RUNNER_CLIENT_ID,
+        name: client.name,
+    }))
 }
 
 pub async fn consent(
     Authenticated(user): Authenticated<User>,
     request: Request,
 ) -> laravel::Result<Json<ConsentRedirect>> {
+    ensure_human(&user)?;
     let consent: Consent = request.parse()?;
     let params = consent.request;
     registered_client(&params.client_id, Some(&params.redirect_uri))
@@ -338,14 +387,23 @@ pub async fn consent(
     let (workspace, _) = active_membership(&consent.workspace, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    check_scope(&consent.scope, params.scope.as_deref())?;
+    let is_runner = params.client_id == RUNNER_CLIENT_ID;
+    if !is_runner {
+        check_scope(&consent.scope, params.scope.as_deref())?;
+    }
 
     let redirect_url = if let Some(error) = params.error() {
         params.redirect(&[("error", error)])
+    } else if consent.allow && is_runner {
+        let agent = runner_agent(workspace.id, consent.agent_id).await?;
+        let code = params
+            .issue_code(workspace.id, agent.id, Some(user.id), "write", None)
+            .await?;
+        params.redirect(&[("code", &code)])
     } else if consent.allow {
         let project_ids = checked_project_ids(workspace.id, consent.project_ids).await?;
         let code = params
-            .issue_code(workspace.id, user.id, &consent.scope, project_ids)
+            .issue_code(workspace.id, user.id, None, &consent.scope, project_ids)
             .await?;
         params.redirect(&[("code", &code)])
     } else {

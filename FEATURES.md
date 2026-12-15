@@ -73,12 +73,14 @@
 - ✅ MCP list tools take a limit and a cursor and return `next_cursor`
 - ✅ Device login and `denrei token` for CLI agents
 - 🚧 Runner: spawn an ACP agent, live agent state on Settings -> Runners
+- ✅ Runner sign-in: add agents in Settings → Agents, `denrei-runner login` with OAuth and "Act as", one runner per agent, delete or revoke stops it at once
+- ✅ Agent images: Dockerfiles for Claude Code and Codex in `images/`, built with `just agent-image <agent> <adapter version>`
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent
 - ✅ Connection project limits: a key, OAuth or device login can be limited to chosen projects, set on the consent screens and the New API key dialog and edited in Settings (plan `docs/plans/connection-projects.md`); one project picker and a "Can make changes" switch
 - ✅ Per-project MCP URL: `/mcp/<KEY>` limits every call to that project and gets its own sign-in, so agents on one machine keep separate projects
 - ✅ Agent memories: project decisions agents record through MCP tools; people read, filter and delete them on a settings page
 - ✅ Denrei agent skill: `resources/agent-skill/denrei`, installable with apm (plan `docs/plans/agent-skill.md`)
-- 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 20 MiB), session page with chat, aside and dock, mentions that start sessions, close after idle days, live updates. Agents cannot run sessions yet: the runner does not forward updates, so prompts stay queued (plan `docs/plans/session-mockups.md`)
+- 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, aside and dock, mentions that start sessions, close after idle days, live updates. Agents cannot run sessions yet: the runner does not forward updates, so prompts stay queued (plan `docs/plans/session-mockups.md`)
 - 📋 Serve the agent skill from each instance: MCP instructions, skills over MCP and a `/.well-known/agent-skills` index
 - 📋 Redesigned Connect an agent page with steps for each client
 

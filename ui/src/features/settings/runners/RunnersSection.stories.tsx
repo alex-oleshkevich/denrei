@@ -59,11 +59,15 @@ export const Empty = meta.story({
     args: { runners: [] },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("No runners yet")).toBeVisible()
-        await expect(canvas.getByRole("link", { name: "Create an API key" })).toHaveAttribute(
+        await expect(canvas.getByRole("link", { name: "Add an agent" })).toHaveAttribute(
             "href",
-            "/acme/settings/api-keys",
+            "/acme/settings/agents",
         )
-        await expect(canvas.getByText(/--agent Builder/)).toBeVisible()
+        await expect(
+            canvas.getByText(
+                "denrei-runner login --url https://denrei.dev && denrei-runner run --url https://denrei.dev -- npx -y @agentclientprotocol/claude-agent-acp",
+            ),
+        ).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Copy command" })).toBeVisible()
     },
 })
@@ -91,9 +95,8 @@ export const LongNames = meta.story({
 
 export const NonAdmin = meta.story({
     args: { canManage: false },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for ci-box-3" }))
-        await expect(within(document.body).queryByRole("menuitem", { name: "Delete" })).toBeNull()
+    play: async ({ canvas }) => {
+        await expect(canvas.queryByRole("button", { name: "Actions for ci-box-3" })).toBeNull()
     },
 })
 

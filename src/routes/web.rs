@@ -150,6 +150,7 @@ fn file_routes(route: &mut Router) {
 fn workspace_routes(route: &mut Router) {
     route.get("/workspaces/{slug}", workspaces::show);
     route.patch("/workspaces/{slug}", workspaces::update);
+    route.post("/workspaces/{slug}/agents", agents::store);
     route.delete("/workspaces/{slug}/agents/{agent_id}", agents::destroy);
     route.get("/workspaces/{slug}/runners", runners::index);
     route.delete("/workspaces/{slug}/runners/{runner_id}", runners::destroy);

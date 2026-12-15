@@ -14,10 +14,12 @@ const meta = preview.meta({
             http.post("/api/oauth/device/lookup", () =>
                 HttpResponse.json({
                     name: "Denrei CLI",
+                    runner: false,
                     created_at: new Date(Date.now() - 90_000).toISOString(),
                 }),
             ),
             http.post("/api/oauth/device", () => new HttpResponse(null, { status: 204 })),
+            http.get("/api/workspaces/acme/members", () => HttpResponse.json({ members: [], invitations: [] })),
         )
     },
 })
@@ -68,6 +70,39 @@ export const Consent = meta.story({
         await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Denrei CLI" })).toBeVisible())
         await expect(canvas.getByText(/Only allow this if you just ran/)).toBeVisible()
         await expect(canvas.getByText(/Requested 1 minute ago/)).toBeVisible()
+    },
+})
+
+export const RunnerConsent = meta.story({
+    beforeEach({ msw }) {
+        msw.use(
+            http.post("/api/oauth/device/lookup", () =>
+                HttpResponse.json({ name: "Denrei Runner", runner: true, created_at: new Date().toISOString() }),
+            ),
+            http.get("/api/workspaces/acme/members", () =>
+                HttpResponse.json({
+                    members: [
+                        {
+                            user_id: "a-builder",
+                            name: "Builder",
+                            email: "builder@agents.invalid",
+                            kind: "agent",
+                            role: "member",
+                            status: "active",
+                            joined_at: "2026-12-01T09:00:00Z",
+                        },
+                    ],
+                    invitations: [],
+                }),
+            ),
+        )
+    },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.type(await canvas.findByLabelText("Code"), "BCDF-GHJK")
+        await userEvent.click(canvas.getByRole("button", { name: "Continue" }))
+        await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Denrei Runner" })).toBeVisible())
+        await expect(await canvas.findByRole("button", { name: "Act as: Builder" })).toBeVisible()
+        await expect(canvas.getByText(/denrei-runner login/)).toBeVisible()
     },
 })
 

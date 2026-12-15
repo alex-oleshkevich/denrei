@@ -1,6 +1,7 @@
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { useDropOverlayRequest } from "@/commands"
 import { AgentsSection, useAgents } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
@@ -17,6 +18,7 @@ function AgentsRoute() {
     const hasAccess = useWorkspaceAccess(workspace)
     const agents = useAgents(workspace)
     const role = user.workspaces.find((membership) => membership.slug === workspace)?.role ?? ""
+    useDropOverlayRequest("createAgent", !hasAccess)
 
     if (!hasAccess) {
         return (

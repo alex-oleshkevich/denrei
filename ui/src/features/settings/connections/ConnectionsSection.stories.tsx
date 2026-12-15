@@ -60,6 +60,16 @@ const sampleConnections: ConnectionData[] = [
         expires_at: null,
         created_at: "2026-12-04T09:00:00Z",
     },
+    {
+        connection_id: "c-runner",
+        project_ids: null,
+        name: null,
+        client_name: "Denrei Runner",
+        agent_name: "Builder",
+        scope: "write",
+        expires_at: null,
+        created_at: "2026-12-05T09:00:00Z",
+    },
 ]
 
 const longProjects = ["one", "two", "three"].map((word, index) => ({
@@ -99,6 +109,17 @@ export const Default = meta.story({
         await expect(canvas.getByText(/Expired/)).toBeVisible()
         await expect(canvas.getByText("LT client")).toBeVisible()
         await expect(canvas.getByText(longClientName)).toBeVisible()
+    },
+})
+
+export const RunnerRow = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await expect(canvas.getByText("Denrei Runner")).toBeVisible()
+        await expect(canvas.getByText("Acts as Builder")).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "Actions for Denrei Runner (Builder)" }))
+        const menu = within(document.body)
+        await expect(await menu.findByRole("menuitem", { name: "Revoke" })).toBeVisible()
+        await expect(menu.queryByRole("menuitem", { name: "Edit projects" })).toBeNull()
     },
 })
 

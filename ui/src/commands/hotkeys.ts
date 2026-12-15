@@ -1,5 +1,5 @@
 import { useHotkeys } from "@tanstack/react-hotkeys"
-import { isOverlayActive } from "./overlay-store"
+import { isOverlayActive, isOverlayRequestPending } from "./overlay-store"
 import type { CommandEnv } from "./registry"
 import { boundCommands, getCommandContext, runCommand, useMountedPagesVersion } from "./use-commands"
 
@@ -17,7 +17,10 @@ export function useCommandHotkeys(env: CommandEnv) {
                       {
                           hotkey: command.hotkey,
                           callback: () => {
-                              if (!isOverlayOpen() || (command.inOverlay && isOverlayActive("command")))
+                              if (
+                                  (!isOverlayOpen() && !isOverlayRequestPending()) ||
+                                  (command.inOverlay && isOverlayActive("command"))
+                              )
                                   runCommand(command, env)
                           },
                       },

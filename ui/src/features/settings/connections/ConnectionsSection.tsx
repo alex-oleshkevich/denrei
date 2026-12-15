@@ -33,6 +33,7 @@ export type ConnectionData = {
     connection_id: string
     name: string | null
     client_name: string | null
+    agent_name?: string | null
     scope: "read" | "write"
     project_ids: string[] | null
     expires_at: string | null
@@ -219,7 +220,7 @@ export function ConnectionsSection({
                 <EmptyState
                     icon={<KeyRound />}
                     title="No API keys yet"
-                    description="Create the first API key to connect a runner or an app."
+                    description="Create the first API key to connect an app."
                     action={
                         <Button onClick={() => setCreateOpen(true)}>
                             <Plus /> New API key
@@ -242,23 +243,31 @@ export function ConnectionsSection({
                                 icon={connection.client_name ? <Plug /> : <KeyRound />}
                                 title={<span className="block truncate">{name}</span>}
                                 description={
-                                    <span className="flex gap-1">
-                                        <span className="shrink-0">{scope} ·</span>
-                                        <span title={projectNames} className="truncate">
-                                            {projectNames}
+                                    connection.agent_name ? (
+                                        `Acts as ${connection.agent_name}`
+                                    ) : (
+                                        <span className="flex gap-1">
+                                            <span className="shrink-0">{scope} ·</span>
+                                            <span title={projectNames} className="truncate">
+                                                {projectNames}
+                                            </span>
+                                            <span className="shrink-0">· {expiry}</span>
                                         </span>
-                                        <span className="shrink-0">· {expiry}</span>
-                                    </span>
+                                    )
                                 }
                                 control={
                                     <RowMenu
-                                        label={`Actions for ${name}`}
+                                        label={`Actions for ${connection.agent_name ? `${name} (${connection.agent_name})` : name}`}
                                         getActions={() => [
-                                            {
-                                                id: "edit-projects",
-                                                label: "Edit projects",
-                                                onSelect: () => setEditing(connection),
-                                            },
+                                            ...(connection.agent_name
+                                                ? []
+                                                : [
+                                                      {
+                                                          id: "edit-projects",
+                                                          label: "Edit projects",
+                                                          onSelect: () => setEditing(connection),
+                                                      },
+                                                  ]),
                                             {
                                                 id: "revoke",
                                                 label: "Revoke",

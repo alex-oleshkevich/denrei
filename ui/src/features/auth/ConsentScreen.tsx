@@ -13,16 +13,20 @@ import { ApiError } from "@/lib/api"
 
 const NETWORK_ERROR_MESSAGE = "Could not reach the server. Try again."
 const PROJECTS_ERROR_MESSAGE = "Could not load projects. Try again."
+const AGENTS_ERROR_MESSAGE = "Could not load agents. Try again."
 export type ConsentScope = "read" | "write"
 
 export type ConsentDecision = {
     workspace: string
     scope: ConsentScope
     project_ids: ProjectAccess
+    agent_id?: string
     allow: boolean
 }
 
-type ConsentScreenProps = {
+export type ConsentAgent = { user_id: string; name: string }
+
+export type ConsentScreenProps = {
     clientName: string
     notice?: ReactNode
     canWrite: boolean
@@ -33,6 +37,9 @@ type ConsentScreenProps = {
     projects: readonly ProjectData[]
     isLoadingProjects?: boolean
     isProjectsError?: boolean
+    agents?: readonly ConsentAgent[]
+    isLoadingAgents?: boolean
+    isAgentsError?: boolean
     onDecide: (decision: ConsentDecision) => Promise<void>
 }
 
@@ -47,36 +54,47 @@ export function ConsentScreen({
     projects,
     isLoadingProjects,
     isProjectsError,
+    agents,
+    isLoadingAgents,
+    isAgentsError,
     onDecide,
 }: ConsentScreenProps) {
     const [canChange, setCanChange] = useState(true)
     const [projectAccess, setProjectAccess] = useState<ProjectAccess>(null)
+    const [chosenAgentId, setChosenAgentId] = useState<string>()
     const [error, setError] = useState<string>()
+    const [agentError, setAgentError] = useState<string>()
     const [pending, setPending] = useState(false)
 
     const scopedProject = projectKey ? projects.find((project) => project.key === projectKey) : undefined
     const projectMissing = Boolean(projectKey) && !isLoadingProjects && !isProjectsError && !scopedProject
-    const scope: ConsentScope = canWrite && canChange ? "write" : "read"
+    const agent = agents && (agents.find((option) => option.user_id === chosenAgentId) ?? agents[0])
+    const scope: ConsentScope = agents || (canWrite && canChange) ? "write" : "read"
     const workspaceName = workspaces.find((option) => option.slug === workspace)?.name
 
     const decide = async (allow: boolean) => {
         setPending(true)
         setError(undefined)
+        setAgentError(undefined)
         try {
             await onDecide({
                 workspace,
                 scope,
-                project_ids: allow ? (projectKey ? [scopedProject?.project_id ?? ""] : projectAccess) : null,
+                project_ids: allow && !agents ? (projectKey ? [scopedProject?.project_id ?? ""] : projectAccess) : null,
+                ...(agent && { agent_id: agent.user_id }),
                 allow,
             })
         } catch (failure) {
-            setError(failure instanceof ApiError ? failure.message : NETWORK_ERROR_MESSAGE)
+            if (failure instanceof ApiError && failure.fields.agent_id) setAgentError(failure.fields.agent_id)
+            else setError(failure instanceof ApiError ? failure.message : NETWORK_ERROR_MESSAGE)
             setPending(false)
         }
     }
 
     const changeWorkspace = (slug: string) => {
         setProjectAccess(null)
+        setChosenAgentId(undefined)
+        setAgentError(undefined)
         onWorkspaceChange(slug)
     }
 
@@ -86,11 +104,11 @@ export function ConsentScreen({
             description={`It wants to work in ${workspaces.length === 1 ? workspaceName : "Denrei"} for you.`}
             footer="Disconnect it any time in Settings › API keys."
         >
-            {notice && (
-                <p className="flex gap-2 rounded-md bg-band px-3 py-2 text-fg-secondary text-ui">
-                    <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-hue-amber-solid" />
-                    <span>{notice}</span>
-                </p>
+            {notice && <ConsentNotice>{notice}</ConsentNotice>}
+            {agent && (
+                <ConsentNotice>
+                    Members of {workspaceName} can run {agent.name} on this machine.
+                </ConsentNotice>
             )}
             <div className="flex flex-col divide-y divide-line-primary">
                 {workspaces.length > 1 && (
@@ -104,7 +122,29 @@ export function ConsentScreen({
                         />
                     </ConsentSection>
                 )}
-                {projectKey ? (
+                {agents ? (
+                    <ConsentSection title="Act as">
+                        {isLoadingAgents ? (
+                            <Skeleton className="h-8 w-full" />
+                        ) : isAgentsError ? (
+                            <FieldError>{AGENTS_ERROR_MESSAGE}</FieldError>
+                        ) : agent ? (
+                            <OptionSelect
+                                label="Act as"
+                                value={agent.user_id}
+                                options={agents.map((option) => ({ value: option.user_id, label: option.name }))}
+                                onChange={(next) => {
+                                    setChosenAgentId(next)
+                                    setAgentError(undefined)
+                                }}
+                                className="w-full"
+                            />
+                        ) : (
+                            <p className="text-fg-tertiary text-ui">No agents yet. Add one in Settings → Agents.</p>
+                        )}
+                        {agentError && <FieldError>{agentError}</FieldError>}
+                    </ConsentSection>
+                ) : projectKey ? (
                     <ConsentSection title="Project">
                         {isLoadingProjects && <Skeleton className="h-5 w-full" />}
                         {scopedProject && (
@@ -134,7 +174,12 @@ export function ConsentScreen({
                             <Check aria-hidden className="size-4 shrink-0 text-brand" />
                             Can read issues, epics and pages
                         </li>
-                        {canWrite ? (
+                        {agents ? (
+                            <li className="flex items-center gap-2 text-fg-primary">
+                                <Check aria-hidden className="size-4 shrink-0 text-brand" />
+                                Can make changes
+                            </li>
+                        ) : canWrite ? (
                             <li className="flex items-center gap-2">
                                 {canChange ? (
                                     <Check aria-hidden className="size-4 shrink-0 text-brand" />
@@ -169,13 +214,26 @@ export function ConsentScreen({
                 <Button
                     size="lg"
                     className="flex-1"
-                    disabled={pending || (projectKey ? !scopedProject : projectAccess?.length === 0)}
+                    disabled={pending || (agents ? !agent : projectKey ? !scopedProject : projectAccess?.length === 0)}
                     onClick={() => decide(true)}
                 >
                     Allow
                 </Button>
             </div>
         </AuthLayout>
+    )
+}
+
+type ConsentNoticeProps = {
+    children: ReactNode
+}
+
+function ConsentNotice({ children }: ConsentNoticeProps) {
+    return (
+        <p className="flex gap-2 rounded-md bg-band px-3 py-2 text-fg-secondary text-ui">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-hue-amber-solid" />
+            <span>{children}</span>
+        </p>
     )
 }
 

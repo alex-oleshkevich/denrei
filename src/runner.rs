@@ -18,6 +18,8 @@ const MAX_SOCKETS_PER_CONNECTION: usize = 20;
 const MAX_LABELS: usize = 16;
 const MAX_HELLO_BYTES: usize = 2048;
 const MAX_RESPONSE_ID_BYTES: usize = 128;
+pub const CLOSE_UNAUTHENTICATED: u16 = 4401;
+pub const CLOSE_AGENT_REMOVED: u16 = 4403;
 pub const CLOSE_REPLACED: u16 = 4409;
 pub const CLOSE_TOO_MANY: u16 = 4429;
 const MAX_NAME_CHARS: usize = 64;
@@ -151,6 +153,12 @@ impl RunnerRegistry {
         generation
     }
 
+    pub fn close(&self, key: &RunnerKey, close: Close) {
+        if let Some(handle) = lock(&self.active).get(key) {
+            let _ = handle.close.try_send(close);
+        }
+    }
+
     pub fn unregister(&self, key: &RunnerKey, generation: u64) -> bool {
         let mut active = lock(&self.active);
         if active.get(key).is_none_or(|handle| handle.generation != generation) {
@@ -264,7 +272,6 @@ pub fn request_id(message: &Value) -> Option<String> {
 
 #[derive(Deserialize)]
 pub struct RunnerHello {
-    pub agent: String,
     pub name: String,
     pub labels: Vec<String>,
 }
@@ -278,9 +285,6 @@ impl RunnerHello {
         let json = URL_SAFE_NO_PAD.decode(header).map_err(|_| "hello is not base64url")?;
         let hello: Self = serde_json::from_slice(&json).map_err(|_| "hello is not the expected JSON")?;
 
-        if !is_name(&hello.agent) {
-            return Err("bad agent name");
-        }
         if !is_name(&hello.name) {
             return Err("bad runner name");
         }

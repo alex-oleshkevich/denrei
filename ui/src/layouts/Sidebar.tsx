@@ -1,3 +1,4 @@
+import { hueFor } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import {
@@ -23,7 +24,7 @@ type WorkspaceSummary = { name: string; slug: string }
 export type SidebarProps = {
     workspace: WorkspaceSummary
     workspaces: readonly WorkspaceSummary[]
-    user: { name: string }
+    user: { user_id: string; name: string }
     onSignOut?: () => void
     onCollapse?: () => void
     drawer?: boolean
@@ -167,7 +168,7 @@ function SidebarFooter({ workspace, user, onSignOut, onCollapse }: SidebarFooter
                         />
                     }
                 >
-                    <Person person={{ name: user.name, hue: "indigo" }} size={20} />
+                    <Person person={{ name: user.name, hue: hueFor(user.user_id) }} size={20} />
                     <span className="truncate font-medium text-fg-tertiary text-ui">{user.name.split(" ")[0]}</span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top">

@@ -19,7 +19,7 @@ const meta = preview.meta({
     args: {
         workspace: { name: "Acme Studio", slug: "acme" },
         workspaces: [{ name: "Acme Studio", slug: "acme" }],
-        user: { name: "Alex Rivera" },
+        user: { user_id: "user-alex", name: "Alex Rivera" },
         panelClassName: "bg-settings-panel",
         sidebarNav: <SettingsNav workspace="acme" projectLinks={() => []} />,
         children: page,

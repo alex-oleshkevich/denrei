@@ -1,10 +1,10 @@
 // Person: the one avatar for members and agents, with an optional reason badge.
 import { type CSSProperties, memo, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
+import type { Hue } from "./initial-mark"
 
 /** Anything shaped like a person or agent; `initials` default to the first letters of the name. */
-/** The hues `index.css` defines a `--hue-*-solid` colour for. */
-export type AvatarHue = "indigo" | "green" | "orange"
+export type AvatarHue = Hue
 export type PersonData = { name: string; hue: AvatarHue; initials?: string; agent?: boolean; icon?: ReactNode }
 export type AvatarSize = 16 | 18 | 20 | 24 | 28 | 32 | 40
 

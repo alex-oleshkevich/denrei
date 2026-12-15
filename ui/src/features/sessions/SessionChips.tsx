@@ -122,7 +122,7 @@ export const AgentChip = memo(function AgentChip({ agents, value, onChange }: Ag
             mark={
                 selected && (
                     <span aria-hidden className="flex @max-sm/panel:hidden">
-                        <Person person={agentPerson(selected.name)} size={16} />
+                        <Person person={agentPerson(selected.id, selected.name)} size={16} />
                     </span>
                 )
             }

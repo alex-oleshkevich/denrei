@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw"
 import { expect, screen, waitFor } from "storybook/test"
-import { openOverlay } from "@/commands"
+import { isOverlayRequestPending, openOverlay } from "@/commands"
 import type { WorkspaceLabel } from "@/features/issues"
 import { Route } from "@/routes/$workspace/settings/labels"
 import { sampleLabels, sampleUser } from "@/test/sample-data"
@@ -155,6 +155,21 @@ export const LoadError = meta.story({
     },
     play: async ({ canvas }) => {
         await waitFor(() => expect(canvas.getByText("Could not load labels.")).toBeVisible())
+    },
+})
+
+export const LoadErrorDropsTheCreateRequest = meta.story({
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/acme/labels", () =>
+                HttpResponse.json({ message: "Server error" }, { status: 500 }),
+            ),
+        )
+        openOverlay("createLabel")
+    },
+    play: async ({ canvas }) => {
+        await waitFor(() => expect(canvas.getByText("Could not load labels.")).toBeVisible())
+        await waitFor(() => expect(isOverlayRequestPending()).toBe(false))
     },
 })
 

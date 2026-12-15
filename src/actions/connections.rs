@@ -7,8 +7,10 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::projects::checked_project_ids;
 use crate::models::{Connection, OauthClient, User};
+use crate::runner::{CLOSE_UNAUTHENTICATED, Close, RunnerKey, RunnerRegistry};
 
 pub const TOKEN_PREFIX: &str = "dr_";
 pub const SECRET_LENGTH: usize = 43;
@@ -19,6 +21,7 @@ pub struct ConnectionView {
     connection_id: Uuid,
     name: Option<String>,
     client_name: Option<String>,
+    agent_name: Option<String>,
     scope: String,
     project_ids: Option<Vec<Uuid>>,
     expires_at: Option<Timestamp>,
@@ -31,6 +34,7 @@ impl From<&Connection> for ConnectionView {
             connection_id: connection.id,
             name: connection.name.clone(),
             client_name: None,
+            agent_name: None,
             scope: connection.scope.clone(),
             project_ids: connection.project_ids.as_ref().map(|ids| ids.0.clone()),
             expires_at: connection.expires_at,
@@ -108,7 +112,9 @@ pub async fn create_api_key(
 }
 
 fn visible_to(workspace_id: Uuid, user: &User) -> laravel::db::Condition {
-    Connection::workspace_id.eq(workspace_id) & Connection::revoked_at.is_null() & Connection::user_id.eq(user.id)
+    Connection::workspace_id.eq(workspace_id)
+        & Connection::revoked_at.is_null()
+        & (Connection::user_id.eq(user.id) | Connection::granted_by.eq(user.id))
 }
 
 pub async fn visible_connections(workspace_id: Uuid, user: &User) -> laravel::Result<Vec<ConnectionView>> {
@@ -130,6 +136,18 @@ pub async fn visible_connections(workspace_id: Uuid, user: &User) -> laravel::Re
         .into_iter()
         .map(|client| (client.id, client.name))
         .collect();
+    let agent_ids: Vec<Uuid> = connections
+        .iter()
+        .filter(|connection| connection.granted_by == Some(user.id))
+        .map(|connection| connection.user_id)
+        .collect();
+    let agent_names: HashMap<Uuid, String> = User::query()
+        .filter(User::id.is_in(agent_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|agent| (agent.id, agent.name))
+        .collect();
 
     Ok(connections
         .iter()
@@ -138,6 +156,9 @@ pub async fn visible_connections(workspace_id: Uuid, user: &User) -> laravel::Re
                 .client_id
                 .as_ref()
                 .and_then(|id| client_names.get(id).cloned()),
+            agent_name: connection
+                .granted_by
+                .and_then(|_| agent_names.get(&connection.user_id).cloned()),
             ..ConnectionView::from(connection)
         })
         .collect())
@@ -150,7 +171,7 @@ pub async fn set_connection_projects(
     project_ids: Option<Vec<Uuid>>,
 ) -> laravel::Result<ConnectionView> {
     let connection = Connection::query()
-        .filter(visible_to(workspace_id, user) & Connection::id.eq(connection_id))
+        .filter(visible_to(workspace_id, user) & Connection::granted_by.is_null() & Connection::id.eq(connection_id))
         .first()
         .await?
         .ok_or_else(|| laravel::abort(404))?;
@@ -173,7 +194,47 @@ pub async fn revoke_visible(workspace_id: Uuid, user: &User, connection_id: Uuid
         .first()
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    revoke(Connection::id.eq(connection.id)).await
+    revoke(Connection::id.eq(connection.id)).await?;
+    if connection.client_id.as_deref() == Some(RUNNER_CLIENT_ID) {
+        close_runners(&[RunnerKey {
+            workspace_id,
+            user_id: connection.user_id,
+        }])
+        .await?;
+    }
+
+    Ok(())
+}
+
+pub async fn revoke_granted_runners(workspace_id: Uuid, granter_id: Uuid) -> laravel::Result<Vec<RunnerKey>> {
+    let granted = || {
+        Connection::workspace_id.eq(workspace_id)
+            & Connection::granted_by.eq(granter_id)
+            & Connection::client_id.eq(RUNNER_CLIENT_ID)
+            & Connection::revoked_at.is_null()
+    };
+    let keys = Connection::query()
+        .filter(granted())
+        .get()
+        .await?
+        .into_iter()
+        .map(|connection| RunnerKey {
+            workspace_id,
+            user_id: connection.user_id,
+        })
+        .collect();
+    revoke(granted()).await?;
+
+    Ok(keys)
+}
+
+pub async fn close_runners(keys: &[RunnerKey]) -> laravel::Result<()> {
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+    for key in keys {
+        registry.close(key, Close::new(CLOSE_UNAUTHENTICATED, "connection revoked"));
+    }
+
+    Ok(())
 }
 
 pub async fn revoke(condition: laravel::db::Condition) -> laravel::Result<()> {

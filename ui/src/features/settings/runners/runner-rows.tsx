@@ -1,3 +1,4 @@
+import { hueFor } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import { PillList } from "@denrei/kit/components/app/pills"
 import { PresenceLabel } from "@denrei/kit/components/app/presence"
@@ -22,23 +23,17 @@ export const RunnerRow = memo(function RunnerRow({ runner, canDelete, onDelete }
         .map(([key, value]) => `${key}=${value}`)
         .sort()
     const getActions = (): RowMenuAction[] => [
-        { id: "view", label: "View", disabled: true, onSelect: () => {} },
-        ...(canDelete
-            ? [
-                  {
-                      id: "delete",
-                      label: "Delete",
-                      destructive: true,
-                      disabled: state !== "disconnected",
-                      onSelect: () => onDelete(runner),
-                  },
-              ]
-            : []),
+        { id: "delete", label: "Delete", destructive: true, onSelect: () => onDelete(runner) },
     ]
 
     return (
         <SettingsRow
-            icon={<Person person={{ name: agent_name, hue: "indigo", agent: true }} size={AVATAR_SIZE} />}
+            icon={
+                <Person
+                    person={{ name: agent_name, hue: hueFor(runner.agent_user_id), agent: true }}
+                    size={AVATAR_SIZE}
+                />
+            }
             title={
                 <span className="flex min-w-0 gap-2">
                     <span className="truncate" title={runner.name}>
@@ -65,9 +60,7 @@ export const RunnerRow = memo(function RunnerRow({ runner, canDelete, onDelete }
                         state={state}
                         since={state === "disconnected" ? ago(runner.status_changed_at) : undefined}
                     />
-                    <span className="ml-auto @md/card:ml-0">
-                        <RowMenu label={`Actions for ${runner.name}`} getActions={getActions} />
-                    </span>
+                    {canDelete && <RowMenu label={`Actions for ${runner.name}`} getActions={getActions} />}
                 </>
             }
         />

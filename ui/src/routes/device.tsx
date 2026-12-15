@@ -2,11 +2,17 @@ import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { homeRedirect, requireUser } from "@/auth/guards"
-import { type ConsentDecision, ConsentScreen, DeviceCodeScreen, DeviceDoneScreen } from "@/features/auth"
+import {
+    type ConsentDecision,
+    ConsentScreen,
+    DeviceCodeScreen,
+    DeviceDoneScreen,
+    RunnerConsentScreen,
+} from "@/features/auth"
 import { useWorkspaceProjects } from "@/features/projects"
 import { api } from "@/lib/api"
 
-type DeviceRequest = { name: string; created_at: string }
+type DeviceRequest = { name: string; runner: boolean; created_at: string }
 
 type Step =
     | { name: "code" }
@@ -45,12 +51,15 @@ function DeviceRoute() {
             setStep({ name: "done", allowed: decision.allow })
         }
 
+        const Screen = client.runner ? RunnerConsentScreen : ConsentScreen
+
         return (
-            <ConsentScreen
+            <Screen
                 clientName={client.name}
                 notice={
                     <>
-                        Only allow this if you just ran <code>denrei login</code> yourself.{" "}
+                        Only allow this if you just ran{" "}
+                        <code>{client.runner ? "denrei-runner login" : "denrei login"}</code> yourself.{" "}
                         {requestedAgo(client.created_at)}.
                     </>
                 }

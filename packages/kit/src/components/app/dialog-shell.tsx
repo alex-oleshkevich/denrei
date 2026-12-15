@@ -1,5 +1,5 @@
 import { X } from "lucide-react"
-import { type FormEvent, memo, type ReactNode, type RefObject, useCallback, useState } from "react"
+import { type FormEvent, memo, type ReactNode, type RefObject, useCallback, useLayoutEffect, useState } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog"
@@ -48,6 +48,12 @@ function useKeyboardScrollable() {
         return () => observer.disconnect()
     }, [])
     return { ref, scrollable }
+}
+
+// Base UI focuses only after the open animation; the microtask lets it note the previous focus first, so closing restores it.
+function FocusOnMount({ target }: { target?: RefObject<HTMLElement | null> }) {
+    useLayoutEffect(() => queueMicrotask(() => target?.current?.focus({ preventScroll: true })), [target])
+    return null
 }
 
 const solidDangerClass = (primary: NonNullable<DialogShellProps["primary"]>) =>
@@ -104,6 +110,7 @@ export const DialogShell = memo(function DialogShell({
                     </DialogDescription>
                 )}
                 {children}
+                <FocusOnMount target={initialFocus} />
             </div>
             {hasFooter && (
                 <footer className="flex shrink-0 items-center gap-2 border-line-secondary border-t px-5 py-4">
@@ -166,7 +173,7 @@ export const DialogShell = memo(function DialogShell({
                 )}
             >
                 {onSubmit ? (
-                    <form onSubmit={submit} className="flex min-h-0 flex-col">
+                    <form noValidate onSubmit={submit} className="flex min-h-0 flex-col">
                         {inner}
                     </form>
                 ) : (

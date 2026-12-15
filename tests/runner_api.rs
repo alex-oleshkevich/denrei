@@ -2,8 +2,10 @@
 #[path = "common/roster.rs"]
 mod roster;
 
+use app::actions::connections::{TokenKind, format_token, hash_secret};
+use app::actions::oauth::RUNNER_CLIENT_ID;
 use app::actions::runners::sweep_runners;
-use app::models::{Runner, User, UserKind, Workspace};
+use app::models::{Connection, Runner, User, UserKind, Workspace};
 use app::runner::{AgentState, RunnerKey, RunnerRegistry};
 use laravel::model::create;
 use laravel::str::Uuid;
@@ -167,12 +169,12 @@ async fn a_list_never_shows_another_workspaces_runner(app: Application) {
     app.get(url("acme")).acting_as(&bob).await.assert_not_found();
 }
 
-// AC-15
-// GIVEN a disconnected and an online runner in "acme"
-// WHEN a member, an outsider and then the owner delete the disconnected one, and the owner the online one
-// THEN only the owner deletes it, with the next sync id, and the online one is 409 and stays
+// AC-35
+// GIVEN an online, a starting and a disconnected runner in "acme"
+// WHEN a member, an outsider and then the owner delete the online one, and the owner the other two
+// THEN only the owner deletes them, each with the next sync id, and every row is gone
 #[laravel::test]
-async fn an_admin_deletes_a_disconnected_runner(app: Application) {
+async fn an_admin_deletes_a_runner_in_any_state(app: Application) {
     let (owner, member, outsider) = (
         a_user("owner@example.com").await,
         a_user("member@example.com").await,
@@ -180,20 +182,27 @@ async fn an_admin_deletes_a_disconnected_runner(app: Application) {
     );
     let acme = a_workspace(&owner, "acme").await;
     join(&acme, &member, "member").await;
-    let builder = an_agent(&acme, "Builder", true).await;
-    let dead = a_runner(&acme, &builder, "dead", "disconnected").await;
-    let live_agent = an_agent(&acme, "Live", true).await;
-    let live = a_runner(&acme, &live_agent, "live", "online").await;
+    let live = a_new_agents_runner(&acme, "Live", "live", "online").await;
+    let starting = a_new_agents_runner(&acme, "Starter", "starting", "disconnected").await;
+    let dead = a_new_agents_runner(&acme, "Builder", "dead", "disconnected").await;
+    laravel::resolve::<RunnerRegistry>()
+        .await
+        .expect("a registry")
+        .start(key(&starting));
     let before = last_sync_id(&acme).await;
 
-    app.delete(target(&dead)).acting_as(&member).await.assert_forbidden();
-    app.delete(target(&dead)).acting_as(&outsider).await.assert_not_found();
-    app.delete(target(&live)).acting_as(&owner).await.assert_status(409);
-    let deleted = app.delete(target(&dead)).acting_as(&owner).await.assert_ok().json();
+    app.delete(target(&live)).acting_as(&member).await.assert_forbidden();
+    app.delete(target(&live)).acting_as(&outsider).await.assert_not_found();
+    let deleted = app.delete(target(&live)).acting_as(&owner).await.assert_ok().json();
+    for runner in [&starting, &dead] {
+        app.delete(target(runner)).acting_as(&owner).await.assert_ok();
+    }
 
     assert_eq!(deleted["sync_id"], before + 1);
-    assert!(Runner::find(dead.id).await.expect("a query").is_none());
-    assert!(Runner::find(live.id).await.expect("a query").is_some());
+    assert_eq!(last_sync_id(&acme).await, before + 3);
+    for runner in [&live, &starting, &dead] {
+        assert!(Runner::find(runner.id).await.expect("a query").is_none());
+    }
 }
 
 // AC-16
@@ -271,22 +280,167 @@ async fn the_sweep_deletes_runners_of_removed_agents(_app: Application) {
     assert_eq!(last_sync_id(&acme).await, before + 1);
 }
 
-// AC-15
-// GIVEN a disconnected row whose key is starting
-// WHEN an admin deletes it
-// THEN it is 409 and the row stays
+// AC-31
+// GIVEN an agent whose runner was signed in by a member, and one signed in by the owner
+// WHEN an admin disables that member
+// THEN the member's runner connection is revoked and its socket is told 4401 "connection revoked"
+// AND the owner's runner connection stays live
 #[laravel::test]
-async fn a_starting_runner_cannot_be_deleted(app: Application) {
+async fn disabling_a_member_revokes_the_runners_they_signed_in(app: Application) {
     let owner = a_user("owner@example.com").await;
+    let sam = a_user("sam@example.com").await;
     let acme = a_workspace(&owner, "acme").await;
-    let builder = an_agent(&acme, "Builder", true).await;
-    let starting = a_runner(&acme, &builder, "laptop", "disconnected").await;
+    join(&acme, &sam, "member").await;
+    let (builder, reviewer) = (
+        an_agent(&acme, "Builder", true).await,
+        an_agent(&acme, "Reviewer", true).await,
+    );
+    let signed_in_by = async |agent: &User, granter: &User| {
+        create!(Connection {
+            workspace_id: acme.id,
+            user_id: agent.id,
+            client_id: RUNNER_CLIENT_ID,
+            scope: "write",
+            secret_hash: vec![1],
+            expires_at: laravel::now().plus(30.days()).timestamp(),
+            granted_by: granter.id,
+        })
+        .await
+        .expect("a runner connection")
+    };
+    let (sams, owners) = (
+        signed_in_by(&builder, &sam).await,
+        signed_in_by(&reviewer, &owner).await,
+    );
+    let (sender, mut closed) = tokio::sync::mpsc::channel(1);
     laravel::resolve::<RunnerRegistry>()
         .await
         .expect("a registry")
-        .start(key(&starting));
+        .register(
+            RunnerKey {
+                workspace_id: acme.id,
+                user_id: builder.id,
+            },
+            sender,
+        );
 
-    app.delete(target(&starting)).acting_as(&owner).await.assert_status(409);
+    app.patch(format!("/api/workspaces/acme/members/{}", sam.id))
+        .json(json!({ "status": "disabled" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
 
-    assert!(Runner::find(starting.id).await.expect("a query").is_some());
+    let close = closed.recv().await.expect("a close");
+    assert_eq!((close.code, close.reason.as_str()), (4401, "connection revoked"));
+    assert!(
+        Connection::find_or_fail(sams.id)
+            .await
+            .expect("a connection")
+            .revoked_at
+            .is_some()
+    );
+    assert!(
+        Connection::find_or_fail(owners.id)
+            .await
+            .expect("a connection")
+            .revoked_at
+            .is_none()
+    );
+}
+
+// GIVEN an agent with a live runner connection and an open runner socket
+// WHEN an admin disables the agent and enables it again
+// THEN the socket is told 4401 "connection revoked" and the old runner token gets 401 on /api/me
+#[laravel::test]
+async fn disabling_an_agent_revokes_its_own_runner_connection(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let acme = a_workspace(&owner, "acme").await;
+    let agent = an_agent(&acme, "Builder", true).await;
+    let secret = laravel::str::random(43);
+    let connection = create!(Connection {
+        id: laravel::str::uuid7(),
+        workspace_id: acme.id,
+        user_id: agent.id,
+        client_id: RUNNER_CLIENT_ID,
+        scope: "write",
+        granted_by: owner.id,
+        secret_hash: hash_secret("refresh"),
+        access_token_hash: hash_secret(&secret),
+        access_expires_at: laravel::now().plus(1.hours()).timestamp(),
+        expires_at: laravel::now().plus(30.days()).timestamp(),
+    })
+    .await
+    .expect("a runner connection");
+    let token = format_token(TokenKind::Access, connection.id, &secret);
+    app.get("/api/me").token(&token).await.assert_ok();
+    let (sender, mut closed) = tokio::sync::mpsc::channel(1);
+    laravel::resolve::<RunnerRegistry>()
+        .await
+        .expect("a registry")
+        .register(
+            RunnerKey {
+                workspace_id: acme.id,
+                user_id: agent.id,
+            },
+            sender,
+        );
+
+    for status in ["disabled", "active"] {
+        app.patch(format!("/api/workspaces/acme/members/{}", agent.id))
+            .json(json!({ "status": status }))
+            .acting_as(&owner)
+            .await
+            .assert_ok();
+    }
+
+    let close = closed.recv().await.expect("a close");
+    assert_eq!((close.code, close.reason.as_str()), (4401, "connection revoked"));
+    app.get("/api/me").token(&token).await.assert_unauthorized();
+}
+
+// GIVEN an agent with a live runner connection and socket
+// WHEN an admin removes the agent
+// THEN its runner connection is revoked and its socket is told 4401 "connection revoked"
+#[laravel::test]
+async fn removing_an_agent_revokes_its_runner_connection(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let acme = a_workspace(&owner, "acme").await;
+    let builder = an_agent(&acme, "Builder", true).await;
+    let connection = create!(Connection {
+        workspace_id: acme.id,
+        user_id: builder.id,
+        client_id: RUNNER_CLIENT_ID,
+        scope: "write",
+        secret_hash: vec![1],
+        expires_at: laravel::now().plus(30.days()).timestamp(),
+        granted_by: owner.id,
+    })
+    .await
+    .expect("a runner connection");
+    let (sender, mut closed) = tokio::sync::mpsc::channel(1);
+    laravel::resolve::<RunnerRegistry>()
+        .await
+        .expect("a registry")
+        .register(
+            RunnerKey {
+                workspace_id: acme.id,
+                user_id: builder.id,
+            },
+            sender,
+        );
+
+    app.delete(format!("/api/workspaces/acme/agents/{}", builder.id))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+
+    let close = closed.recv().await.expect("a close");
+    assert_eq!((close.code, close.reason.as_str()), (4401, "connection revoked"));
+    assert!(
+        Connection::find_or_fail(connection.id)
+            .await
+            .expect("a connection")
+            .revoked_at
+            .is_some()
+    );
 }

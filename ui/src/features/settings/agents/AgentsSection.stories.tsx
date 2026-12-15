@@ -1,10 +1,11 @@
-import { expect, fn, within } from "storybook/test"
+import { expect, fn, screen, within } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { AgentsSection } from "./AgentsSection"
 
 const longName = "Nightly dependency upgrade runner for the staging cluster in the eu-central region with a long name"
 const fleetLabels = ["arch=arm64", "arch=x86_64", "gpu=a100", "os=linux", "os=macos", "team=infra", "team=web"]
 const onRemove = fn()
+const onCreate = fn(async (_name: string) => undefined)
 
 const meta = preview.meta({
     title: "Blocks/Settings/Agents",
@@ -26,6 +27,7 @@ const meta = preview.meta({
         ],
         canManage: true,
         onRemove,
+        onCreate,
     },
     decorators: [
         (Story) => (
@@ -49,7 +51,25 @@ export const Empty = meta.story({
     args: { agents: [] },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("No agents yet")).toBeVisible()
-        await expect(canvas.getByText("Agents appear here when a runner connects.")).toBeVisible()
+        await expect(canvas.getByText("Add an agent, then sign a runner in as it.")).toBeVisible()
+        await expect(canvas.getAllByRole("button", { name: "New agent" })).toHaveLength(2)
+    },
+})
+
+export const NewAgent = meta.story({
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "New agent" }))
+        await userEvent.type(await screen.findByLabelText("Name"), "Reviewer two")
+        await userEvent.click(screen.getByRole("button", { name: "Create agent" }))
+        await expect(onCreate).toHaveBeenCalledWith("Reviewer two")
+    },
+})
+
+export const NewAgentFromEmptyState = meta.story({
+    args: { agents: [] },
+    play: async ({ canvas, userEvent }) => {
+        await userEvent.click(canvas.getAllByRole("button", { name: "New agent" })[1] as HTMLElement)
+        await expect(await screen.findByRole("dialog", { name: "New agent" })).toBeVisible()
     },
 })
 

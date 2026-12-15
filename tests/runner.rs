@@ -47,9 +47,23 @@ fn response(id: Value) -> Value {
 fn a_valid_hello_parses() {
     let parsed = hello(json!({ "agent": "Builder", "name": "laptop", "labels": ["os=macos", "team=infra"] })).unwrap();
 
-    assert_eq!(parsed.agent, "Builder");
     assert_eq!(parsed.name, "laptop");
     assert_eq!(parsed.label_map()["team"], "infra");
+}
+
+// AC-45
+// GIVEN a hello without an agent and one with an agent from an old runner
+// WHEN each is parsed
+// THEN both parse
+#[test]
+fn a_hello_parses_with_or_without_an_agent() {
+    assert_eq!(hello(json!({ "name": "laptop", "labels": [] })).unwrap().name, "laptop");
+    assert_eq!(
+        hello(json!({ "agent": "Builder", "name": "laptop", "labels": [] }))
+            .unwrap()
+            .name,
+        "laptop"
+    );
 }
 
 // AC-10
@@ -60,7 +74,6 @@ fn a_valid_hello_parses() {
 fn a_bad_hello_is_refused() {
     let labels = |count: usize| (0..count).map(|index| format!("k{index}=v")).collect::<Vec<_>>();
     let bad = [
-        json!({ "agent": "-Builder", "name": "laptop", "labels": [] }),
         json!({ "agent": "Builder", "name": "lap top", "labels": [] }),
         json!({ "agent": "Builder", "name": "a".repeat(65), "labels": [] }),
         json!({ "agent": "Builder", "name": "laptop", "labels": ["Os=macos"] }),

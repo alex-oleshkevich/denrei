@@ -1,5 +1,5 @@
 import type { Hue } from "@denrei/kit/components/app/initial-mark"
-import { useSyncExternalStore } from "react"
+import { useEffect, useSyncExternalStore } from "react"
 
 export type OverlayName =
     | "command"
@@ -9,9 +9,12 @@ export type OverlayName =
     | "createEpic"
     | "createLabel"
     | "inviteMembers"
+    | "createAgent"
 export type CreateIssueParent = { issue_id: string; key: string; project_id: string }
 export type CreateIssueEpic = { epic_id: string; project_id: string; title: string; hue: Hue }
 export type CreateIssueDefaults = { statusId?: string; parent?: CreateIssueParent; epic?: CreateIssueEpic }
+
+const PAGE_HOSTED_OVERLAYS: readonly OverlayName[] = ["createLabel", "inviteMembers", "createAgent"]
 
 type ActiveOverlay = { name: OverlayName | null; seq: number; defaults?: CreateIssueDefaults }
 
@@ -31,6 +34,7 @@ function subscribe(listener: () => void) {
 export const openOverlay = (name: OverlayName, defaults?: CreateIssueDefaults) => setActive(name, defaults)
 export const closeOverlay = () => setActive(null)
 export const isOverlayActive = (name: OverlayName) => active.name === name
+export const isOverlayRequestPending = () => active.name !== null && PAGE_HOSTED_OVERLAYS.includes(active.name)
 export const toggleOverlay = (name: OverlayName) => (active.name === name ? setActive(null) : setActive(name))
 
 export function useActiveOverlay(): OverlayName | null {
@@ -39,4 +43,11 @@ export function useActiveOverlay(): OverlayName | null {
 
 export function useOverlayRequest(): ActiveOverlay {
     return useSyncExternalStore(subscribe, () => active)
+}
+
+export function useDropOverlayRequest(name: OverlayName, isPageBlocked: boolean) {
+    const { name: requested } = useOverlayRequest()
+    useEffect(() => {
+        if (isPageBlocked && requested === name) closeOverlay()
+    }, [isPageBlocked, requested, name])
 }

@@ -3,7 +3,13 @@ import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { homeRedirect, requireUser } from "@/auth/guards"
-import { type ConsentDecision, ConsentInvalidScreen, ConsentLoadingScreen, ConsentScreen } from "@/features/auth"
+import {
+    type ConsentDecision,
+    ConsentInvalidScreen,
+    ConsentLoadingScreen,
+    ConsentScreen,
+    RunnerConsentScreen,
+} from "@/features/auth"
 import { useWorkspaceProjects } from "@/features/projects"
 import { api } from "@/lib/api"
 
@@ -50,7 +56,12 @@ function AuthorizeRoute() {
     const client = useQuery({
         queryKey: ["oauth-client", clientId],
         queryFn: () =>
-            api<{ name: string }>("GET", `/api/oauth/clients/${encodeURIComponent(clientId)}`, undefined, getToken),
+            api<{ name: string; runner: boolean }>(
+                "GET",
+                `/api/oauth/clients/${encodeURIComponent(clientId)}`,
+                undefined,
+                getToken,
+            ),
         enabled: clientId !== "",
         retry: false,
     })
@@ -68,8 +79,10 @@ function AuthorizeRoute() {
         window.location.assign(redirect_url)
     }
 
+    const Screen = client.data.runner ? RunnerConsentScreen : ConsentScreen
+
     return (
-        <ConsentScreen
+        <Screen
             clientName={client.data.name}
             projectKey={projectKeyOf(search.resource)}
             canWrite={search.scope === undefined || search.scope.includes("write")}

@@ -1,7 +1,8 @@
 use std::process::ExitCode;
 
 use clap::Parser;
-use denrei_runner::options::Options;
+use denrei_client::login::credentials_path;
+use denrei_runner::options::{Cli, Command};
 use denrei_runner::runner::{self, Timing};
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
@@ -33,16 +34,24 @@ fn init_logging() {
 async fn main() -> ExitCode {
     init_logging();
     install_crypto_provider();
-    let options = Options::parse();
+    let cli = Cli::parse();
 
-    let Ok(token) = std::env::var("DENREI_TOKEN") else {
-        error!("set DENREI_TOKEN to an API key");
-        return ExitCode::from(2);
+    let credentials = match credentials_path("runners.json") {
+        Ok(path) => path,
+        Err(error) => {
+            error!(%error, "cannot find the credentials file");
+            return ExitCode::from(2);
+        }
     };
 
-    let code = runner::run(&options, &token, &Timing::default()).await;
-
-    info!(exit_code = code, "runner exited");
+    let code = match cli.command {
+        Command::Login(options) => runner::login(&options, &credentials).await,
+        Command::Run(options) => {
+            let code = runner::run(&options, &credentials, &Timing::default()).await;
+            info!(exit_code = code, "runner exited");
+            code
+        }
+    };
 
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }

@@ -17,6 +17,7 @@ export type CommandSection =
 export type CommandScope =
     | "global"
     | "members"
+    | "agents"
     | "projects"
     | "issues"
     | "issue"
@@ -58,6 +59,7 @@ export type PaletteProject = { key: string; name: string }
 
 export type CommandContext = {
     members?: { invite(): void }
+    agents?: { create(): void }
     projects?: { create(): void; list: readonly PaletteProject[] }
     issues?: { create(): void }
     epics?: { create(): void }
@@ -286,6 +288,14 @@ export const commands: readonly Command[] = [
         keywords: ["create", "initiative"],
         scope: "epics",
         run: ({ epics }) => epics.create(),
+    },
+    {
+        id: "new-agent",
+        title: "New agent",
+        section: "General",
+        keywords: ["create", "bot", "runner"],
+        scope: "agents",
+        run: ({ agents }) => agents.create(),
     },
     {
         id: "new-label",

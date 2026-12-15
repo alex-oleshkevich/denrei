@@ -33,6 +33,7 @@ pub struct Connection {
     pub created_at: Timestamp,
     pub revoked_at: Option<Timestamp>,
     pub project_ids: Option<Json<Vec<Uuid>>>,
+    pub granted_by: Option<Uuid>,
 }
 
 #[model]
@@ -58,4 +59,5 @@ pub struct OauthCode {
     pub connection_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub project_ids: Option<Json<Vec<Uuid>>>,
+    pub granted_by: Option<Uuid>,
 }

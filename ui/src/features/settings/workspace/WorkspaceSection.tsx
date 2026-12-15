@@ -44,6 +44,7 @@ export function WorkspaceSection({
         <SettingsGroup title="Sessions">
             <SettingsBox>
                 <SettingsRow
+                    columns
                     title="Close inactive sessions after"
                     description="A closed session is read-only."
                     control={

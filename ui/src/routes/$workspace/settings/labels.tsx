@@ -2,6 +2,7 @@ import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { useDropOverlayRequest } from "@/commands"
 import { useLabelSettings } from "@/features/issues"
 import { LabelsSettings } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
@@ -20,6 +21,7 @@ function LabelsRoute() {
         null,
     )
     const home = <Link to="/" />
+    useDropOverlayRequest("createLabel", !hasAccess || Boolean(error))
 
     if (!hasAccess) {
         return (

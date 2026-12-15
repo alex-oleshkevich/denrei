@@ -44,7 +44,7 @@ export function RunnersSection({
         [runners, selected],
     )
     const clear = () => setSelected([])
-    const command = `DENREI_TOKEN=dr_key_… denrei-runner --url ${appUrl} --agent Builder --name my-laptop -- npx -y @agentclientprotocol/claude-agent-acp`
+    const command = `denrei-runner login --url ${appUrl} && denrei-runner run --url ${appUrl} -- npx -y @agentclientprotocol/claude-agent-acp`
 
     return (
         <div className="@container/panel flex flex-col gap-4">
@@ -85,13 +85,13 @@ export function RunnersSection({
                     description={
                         <>
                             <Link
-                                to="/$workspace/settings/api-keys"
+                                to="/$workspace/settings/agents"
                                 params={{ workspace }}
                                 className="text-fg-secondary underline underline-offset-2 hover:text-fg-primary"
                             >
-                                Create an API key
+                                Add an agent
                             </Link>{" "}
-                            in Settings, then start a runner on your machine.
+                            in Settings, then sign a runner in as it on your machine.
                         </>
                     }
                     action={
@@ -132,7 +132,7 @@ export function RunnersSection({
                 open={Boolean(deleting)}
                 onOpenChange={(next) => !next && setDeleting(undefined)}
                 title={`Delete ${deleting?.name}?`}
-                description="The row goes away. It comes back if the runner connects again."
+                description="The runner is signed out and disconnected at once. Sign it in again to bring it back."
                 confirmLabel="Delete"
                 onConfirm={() => deleting && onDelete(deleting.runner_id)}
             />

@@ -12,7 +12,7 @@ const meta = preview.meta({
             { name: "Acme Studio", slug: "acme" },
             { name: "Globex", slug: "globex" },
         ],
-        user: { name: "Alex Rivera" },
+        user: { user_id: "user-alex", name: "Alex Rivera" },
         onSignOut: fn(),
         onCollapse: fn(),
         children: <WorkspaceNav workspace="acme" />,
@@ -63,7 +63,7 @@ export const CollapseButton = meta.story({
 export const LongNames = meta.story({
     args: {
         workspace: { name: "A workspace with a name far longer than the sidebar can hold", slug: "long" },
-        user: { name: "Alexandria Montgomery-Featherstonehaugh" },
+        user: { user_id: "user-alexandria", name: "Alexandria Montgomery-Featherstonehaugh" },
     },
 })
 

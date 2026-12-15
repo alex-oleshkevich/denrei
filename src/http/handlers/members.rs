@@ -7,13 +7,16 @@ use laravel::time::Timestamp;
 use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 
+use crate::actions::connections::{close_runners, revoke, revoke_granted_runners};
 use crate::actions::members::{
     InvitationView, MemberView, issue, lock_workspace, manager, member_view, member_views, take_invitation_quota,
 };
+use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::projects::ProjectScope;
 use crate::actions::runners::delete_agent_runners;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{User, UserKind, WorkspaceInvitation, WorkspaceMember};
+use crate::models::{Connection, User, UserKind, WorkspaceInvitation, WorkspaceMember};
+use crate::runner::RunnerKey;
 use crate::sync::{Action, Change, record_change};
 
 #[derive(Serialize)]
@@ -190,7 +193,7 @@ pub async fn update(
             .into());
     }
 
-    let changed = db::transaction(async |tx| {
+    let (changed, closed_runners) = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
         // The key is user_id alone, and a user is in many workspaces, so every write names the workspace.
         let target_row = || {
@@ -214,14 +217,29 @@ pub async fn update(
             id: user_id,
             action: Action::Update,
         }];
-        if is_agent && change.status.as_deref() == Some("disabled") {
-            changes.extend(delete_agent_runners(tx, workspace.id, user_id).await?);
+        let mut closed_runners = Vec::new();
+        if change.status.as_deref() == Some("disabled") {
+            if is_agent {
+                changes.extend(delete_agent_runners(tx, workspace.id, user_id).await?);
+                revoke(
+                    Connection::workspace_id.eq(workspace.id)
+                        & Connection::user_id.eq(user_id)
+                        & Connection::client_id.eq(RUNNER_CLIENT_ID),
+                )
+                .await?;
+                closed_runners.push(RunnerKey {
+                    workspace_id: workspace.id,
+                    user_id,
+                });
+            }
+            closed_runners.extend(revoke_granted_runners(workspace.id, user_id).await?);
         }
         let sync_id = record_change(tx, workspace.id, &changes).await?;
 
-        Ok(MemberChanged { member, sync_id })
+        Ok((MemberChanged { member, sync_id }, closed_runners))
     })
     .await?;
+    close_runners(&closed_runners).await?;
 
     Ok(Json(changed))
 }

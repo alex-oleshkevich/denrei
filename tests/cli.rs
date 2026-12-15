@@ -2,7 +2,11 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
+#[path = "../client/tests/common/fake_http.rs"]
+mod fake_http;
+
 use app::cli::{Credentials, lock_credentials, prepare_directory, render_token, token_at, write_credentials};
+use fake_http::{fake_http, install_crypto_provider};
 use serde_json::json;
 
 // GIVEN an access token
@@ -89,6 +93,41 @@ async fn token_reads_a_stored_credential_under_the_lock() {
             .mode()
             & 0o777,
         0o600
+    );
+    fs::remove_dir_all(root).expect("cleanup");
+}
+
+// GIVEN a stored credential that has expired and a server that refuses its refresh token
+// WHEN the token command runs
+// THEN it asks the person to sign in again
+#[tokio::test]
+async fn a_refused_refresh_asks_to_sign_in_again() {
+    install_crypto_provider();
+    let mut fake = fake_http(vec![(400, json!({ "error": "invalid_grant" }))]).await;
+    let root = std::env::temp_dir().join(format!("denrei-cli-refused-{}", std::process::id()));
+    let path = root.join("denrei").join("credentials.json");
+    prepare_directory(&path).expect("a directory");
+    fs::write(
+        &path,
+        json!({ fake.url.clone(): { "access_token": "dr_at_old", "refresh_token": "dr_rt_old", "expires_at": 0 } })
+            .to_string(),
+    )
+    .expect("credentials");
+
+    let error = token_at(&path, Some(fake.url.clone()), false)
+        .await
+        .expect_err("a refused refresh");
+
+    assert_eq!(
+        error.to_string(),
+        format!("Not signed in. Run `denrei login --device {}`.", fake.url)
+    );
+    assert!(
+        fake.requests
+            .recv()
+            .await
+            .expect("a request")
+            .contains("grant_type=refresh_token")
     );
     fs::remove_dir_all(root).expect("cleanup");
 }

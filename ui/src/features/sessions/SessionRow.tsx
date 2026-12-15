@@ -42,7 +42,7 @@ export const SessionRow = memo(function SessionRow({
             >
                 <span title={session.title}>{session.title}</span>
             </RowTitleLink>
-            <Person person={agentPerson(agentName)} size={AGENT_AVATAR_SIZE} />
+            <Person person={agentPerson(session.agent?.user_id ?? "", agentName)} size={AGENT_AVATAR_SIZE} />
             <RowColumn priority={2}>
                 <span className="w-[14ch] shrink-0 truncate text-fg-secondary">{agentName}</span>
             </RowColumn>

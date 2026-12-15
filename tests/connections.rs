@@ -7,7 +7,8 @@ mod roster;
 mod http;
 
 use app::actions::connections::hash_secret;
-use app::models::{Connection, OauthClient, User, WorkspaceMember};
+use app::actions::oauth::RUNNER_CLIENT_ID;
+use app::models::{Connection, OauthClient, User, UserKind, WorkspaceMember};
 use http::{an_api_key, app_in_password_mode};
 use laravel::db::Json;
 use laravel::http::Method;
@@ -224,6 +225,48 @@ async fn an_oauth_connection_lists_its_client_name(app: Application) {
         .collect();
 
     assert!(names.contains(&Some("LT client")) && names.contains(&None));
+}
+
+// AC-33
+// GIVEN the owner granted a denrei-runner connection that acts as Builder
+// WHEN the owner lists connections, edits its projects and then revokes it
+// THEN the row carries client_name "Denrei Runner" and agent_name "Builder", the edit is 404, and the revoke is 204 with revoked_at set
+#[laravel::test]
+async fn the_granter_sees_and_revokes_a_runner_connection(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let agent = create!(User {
+        name: "Builder",
+        email: "builder@agents.invalid",
+        kind: UserKind::Agent
+    })
+    .await
+    .expect("an agent");
+    join(&workspace, &agent, "member").await;
+    let connection = create!(Connection {
+        workspace_id: workspace.id,
+        user_id: agent.id,
+        client_id: RUNNER_CLIENT_ID,
+        scope: "write",
+        granted_by: owner.id,
+        secret_hash: hash_secret("secret")
+    })
+    .await
+    .expect("a connection");
+    let target = format!("{CONNECTIONS_URL}/{}", connection.id);
+
+    let listed = app.get(CONNECTIONS_URL).acting_as(&owner).await.assert_ok().json();
+    app.patch(&target)
+        .json(json!({ "project_ids": null }))
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+    app.delete(&target).acting_as(&owner).await.assert_status(204);
+
+    assert_eq!(listed[0]["client_name"], "Denrei Runner");
+    assert_eq!(listed[0]["agent_name"], "Builder");
+    let revoked = Connection::find_or_fail(connection.id).await.expect("a connection");
+    assert!(revoked.revoked_at.is_some());
 }
 
 // GIVEN a token and a session cookie on a cross-site write

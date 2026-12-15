@@ -1,13 +1,17 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
+import { hueFor } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import { Pill } from "@denrei/kit/components/app/pills"
 import { type AgentState, PresenceLabel } from "@denrei/kit/components/app/presence"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
-import { Bot } from "lucide-react"
-import { useState } from "react"
+import { Bot, Plus } from "lucide-react"
+import { useEffect, useState } from "react"
+import { closeOverlay, useOverlayRequest, usePageCommandContext } from "@/commands"
+import { NewAgentDialog } from "./NewAgentDialog"
 
 const SKELETON_ROW_IDS = ["first", "second"]
 const AVATAR_SIZE = 20
@@ -20,13 +24,28 @@ export type AgentsSectionProps = {
     isLoading?: boolean
     error?: string
     onRemove: (user_id: string) => void
+    onCreate: (name: string) => Promise<unknown>
 }
 
-export function AgentsSection({ agents, canManage, isLoading = false, error, onRemove }: AgentsSectionProps) {
+export function AgentsSection({ agents, canManage, isLoading = false, error, onRemove, onCreate }: AgentsSectionProps) {
     const [removing, setRemoving] = useState<AgentData>()
+    const [isCreating, setCreating] = useState(false)
+    usePageCommandContext({ agents: { create: () => setCreating(true) } })
+    const { name: overlayName } = useOverlayRequest()
+    useEffect(() => {
+        if (overlayName !== "createAgent") return
+        closeOverlay()
+        setCreating(true)
+    }, [overlayName])
 
     return (
         <div className="@container/panel flex flex-col gap-4">
+            <div className="flex">
+                <Button className="ml-auto" onClick={() => setCreating(true)}>
+                    <Plus />
+                    New agent
+                </Button>
+            </div>
             {error && (
                 <p role="alert" className="py-10 text-center text-error text-ui">
                     {error}
@@ -46,7 +65,12 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                 <EmptyState
                     icon={<Bot />}
                     title="No agents yet"
-                    description="Agents appear here when a runner connects."
+                    description="Add an agent, then sign a runner in as it."
+                    action={
+                        <Button onClick={() => setCreating(true)}>
+                            <Plus /> New agent
+                        </Button>
+                    }
                 />
             )}
             {agents.length > 0 && (
@@ -54,8 +78,12 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                     {agents.map((agent) => (
                         <SettingsRow
                             key={agent.user_id}
+                            columns
                             icon={
-                                <Person person={{ name: agent.name, hue: "indigo", agent: true }} size={AVATAR_SIZE} />
+                                <Person
+                                    person={{ name: agent.name, hue: hueFor(agent.user_id), agent: true }}
+                                    size={AVATAR_SIZE}
+                                />
                             }
                             title={
                                 <span className="block truncate" title={agent.name}>
@@ -95,6 +123,7 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                     ))}
                 </SettingsBox>
             )}
+            <NewAgentDialog open={isCreating} onOpenChange={setCreating} onCreate={onCreate} />
             <ConfirmDialog
                 open={Boolean(removing)}
                 onOpenChange={(next) => !next && setRemoving(undefined)}

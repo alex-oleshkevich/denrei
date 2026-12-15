@@ -2,7 +2,7 @@ import { createFileRoute, Outlet, useMatch, useParams, useRouter } from "@tansta
 import { useState } from "react"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
-import { openOverlay, usePageCommandContext } from "@/commands"
+import { closeOverlay, openOverlay, usePageCommandContext } from "@/commands"
 import { CreateEpicHost } from "@/features/epics"
 import { CreateIssueHost } from "@/features/issues"
 import { FavoritePages, useFavoritePages, useNewPage } from "@/features/pages"
@@ -44,7 +44,7 @@ function WorkspaceShell() {
     const routeProjectKey = issueMatch ? key?.slice(0, key.lastIndexOf("-")).toUpperCase() : key
     const routeProject = projects.find((project) => project.key === routeProjectKey)
     const newPage = useNewPage(workspace.slug, routeProject?.project_id ?? null)
-    const goToSettings = (section: "labels" | "members") =>
+    const goToSettings = (section: "agents" | "labels" | "members") =>
         router.navigate({ to: `/$workspace/settings/${section}`, params: { workspace: workspace.slug } })
     const projectsContext = { create: () => setIsCreatingProject(true), list: projects }
     const issues = { create: () => openOverlay("createIssue") }
@@ -53,18 +53,24 @@ function WorkspaceShell() {
     const labels = {
         create: () => {
             openOverlay("createLabel")
-            void goToSettings("labels")
+            void goToSettings("labels").catch(closeOverlay)
+        },
+    }
+    const agents = {
+        create: () => {
+            openOverlay("createAgent")
+            void goToSettings("agents").catch(closeOverlay)
         },
     }
     const members = MANAGER_ROLES.includes(workspace.role)
         ? {
               invite: () => {
                   openOverlay("inviteMembers")
-                  void goToSettings("members")
+                  void goToSettings("members").catch(closeOverlay)
               },
           }
         : undefined
-    usePageCommandContext({ projects: projectsContext, issues, epics, pages, labels, members }, "shell")
+    usePageCommandContext({ projects: projectsContext, issues, epics, pages, labels, agents, members }, "shell")
 
     const create = async (input: Parameters<typeof createProject>[0]) => {
         const project = await createProject(input)

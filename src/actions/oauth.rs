@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use crate::actions::connections::{
     SECRET_LENGTH, TokenKind, constant_time_eq, format_token, hash_secret, parse_token, revoke, secret_matches,
 };
+use crate::actions::members::lock_workspace;
 use crate::models::{Connection, OauthClient, OauthCode};
 
 const CODE_SECONDS: i64 = 60;
@@ -27,12 +28,14 @@ const MIN_VERIFIER_LENGTH: usize = 43;
 const MAX_VERIFIER_LENGTH: usize = 128;
 const UNUSED_CLIENT_HOURS: i64 = 24;
 pub const CLI_CLIENT_ID: &str = "denrei-cli";
+pub const RUNNER_CLIENT_ID: &str = "denrei-runner";
 const DEVICE_SECONDS: i64 = 600;
 const SLOW_DOWN_STEP_SECONDS: i32 = 5;
 const USER_CODE_LENGTH: usize = 8;
 const USER_CODE_GROUP_LENGTH: usize = 4;
 const USER_CODE_ALPHABET: &str = "BCDFGHJKLMNPQRSTVWXZ";
 const LOOPBACK_HOSTS: [&str; 3] = ["127.0.0.1", "[::1]", "localhost"];
+const PORT_FREE_HOSTS: [&str; 2] = ["127.0.0.1", "[::1]"];
 const BASE64_URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 pub const INVALID_GRANT: &str = "invalid_grant";
@@ -40,6 +43,12 @@ pub const INVALID_TARGET: &str = "invalid_target";
 pub const DEVICE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 pub type Grant = Result<Value, &'static str>;
+
+#[derive(db::FromRow)]
+pub struct LiveRunner {
+    pub runner_name: Option<String>,
+    pub granter_name: String,
+}
 
 #[laravel::query]
 pub struct AuthorizeParams {
@@ -76,6 +85,47 @@ pub fn project_key_of(mcp_path: &str) -> Option<&str> {
         && characters.all(|character| character.is_ascii_alphanumeric());
 
     is_key.then_some(key)
+}
+
+pub async fn live_runner(workspace_id: Uuid, agent_id: Uuid) -> laravel::Result<Option<LiveRunner>> {
+    let client_id = RUNNER_CLIENT_ID;
+
+    db::query!(
+        "SELECT r.name AS runner_name, g.name AS granter_name FROM connections c JOIN workspace_members gm ON gm.workspace_id = c.workspace_id AND gm.user_id = c.granted_by AND gm.removed_at IS NULL JOIN users g ON g.id = c.granted_by LEFT JOIN runners r ON r.workspace_id = c.workspace_id AND r.user_id = c.user_id WHERE c.workspace_id = {workspace_id} AND c.user_id = {agent_id} AND c.client_id = {client_id} AND c.revoked_at IS NULL AND c.expires_at > now() LIMIT 1"
+    )
+    .select_one_as::<LiveRunner>()
+    .await
+}
+
+pub fn runner_refusal(agent_name: &str, live: &LiveRunner) -> String {
+    if let Some(runner_name) = &live.runner_name {
+        return format!("{agent_name} already has a runner ({runner_name}). Delete it in Settings → Runners first.");
+    }
+    let granter = &live.granter_name;
+
+    format!(
+        "{agent_name} is already signed in on a runner by {granter} that has not connected yet. {granter} can revoke it in Settings → API keys."
+    )
+}
+
+fn redirect_matches(registered: &str, requested: &str) -> bool {
+    if registered == requested {
+        return true;
+    }
+    let (Ok(registered), Ok(requested)) = (registered.parse::<Uri>(), requested.parse::<Uri>()) else {
+        return false;
+    };
+    let has_userinfo = requested
+        .authority()
+        .is_some_and(|authority| authority.as_str().contains('@'));
+
+    registered.scheme_str() == Some("http")
+        && requested.scheme_str() == Some("http")
+        && registered.port().is_none()
+        && !has_userinfo
+        && registered.host() == requested.host()
+        && registered.host().is_some_and(|host| PORT_FREE_HOSTS.contains(&host))
+        && registered.path_and_query() == requested.path_and_query()
 }
 
 fn base64_url(bytes: &[u8]) -> String {
@@ -152,6 +202,7 @@ pub async fn sweep_oauth() -> laravel::Result<()> {
         .filter(
             OauthClient::created_at.lt(cutoff)
                 & OauthClient::id.ne(CLI_CLIENT_ID)
+                & OauthClient::id.ne(RUNNER_CLIENT_ID)
                 & !db::exists(
                     db::table("connections").filter(col("connections.client_id").eq(col("oauth_clients.id"))),
                 ),
@@ -174,7 +225,9 @@ pub async fn registered_client(client_id: &str, redirect_uri: Option<&str>) -> l
     }
     let client = OauthClient::find(client_id.to_owned()).await?;
 
-    Ok(client.filter(|client| redirect_uri.is_none_or(|uri| client.redirect_uris.0.iter().any(|known| known == uri))))
+    Ok(client.filter(|client| {
+        redirect_uri.is_none_or(|uri| client.redirect_uris.0.iter().any(|known| redirect_matches(known, uri)))
+    }))
 }
 
 impl AuthorizeParams {
@@ -212,6 +265,7 @@ impl AuthorizeParams {
         &self,
         workspace_id: Uuid,
         user_id: Uuid,
+        granted_by: Option<Uuid>,
         scope: &str,
         project_ids: Option<Json<Vec<Uuid>>>,
     ) -> laravel::Result<String> {
@@ -225,6 +279,7 @@ impl AuthorizeParams {
             scope,
             workspace_id,
             user_id,
+            granted_by,
             project_ids,
             status: "approved",
             expires_at: laravel::now().plus(CODE_SECONDS.seconds()).timestamp(),
@@ -293,12 +348,21 @@ pub async fn exchange_code(client_id: &str, code: &str, verifier: &str, redirect
             return Ok(Err(INVALID_GRANT));
         }
 
-        issue_connection(&row, workspace_id, user_id, scope).await.map(Ok)
+        issue_connection(&row, workspace_id, user_id, scope).await
     })
     .await
 }
 
-async fn issue_connection(code: &OauthCode, workspace_id: Uuid, user_id: Uuid, scope: &str) -> laravel::Result<Value> {
+async fn issue_connection(code: &OauthCode, workspace_id: Uuid, user_id: Uuid, scope: &str) -> laravel::Result<Grant> {
+    if code.client_id == RUNNER_CLIENT_ID {
+        if code.granted_by.is_none() {
+            return Ok(Err(INVALID_GRANT));
+        }
+        lock_workspace(workspace_id).await?;
+        if live_runner(workspace_id, user_id).await?.is_some() {
+            return Ok(Err(INVALID_GRANT));
+        }
+    }
     let (access_secret, refresh_secret) = (str::random(SECRET_LENGTH), str::random(SECRET_LENGTH));
     let connection = create!(Connection {
         id: str::uuid7(),
@@ -307,6 +371,7 @@ async fn issue_connection(code: &OauthCode, workspace_id: Uuid, user_id: Uuid, s
         client_id: &code.client_id,
         scope,
         project_ids: code.project_ids.clone(),
+        granted_by: code.granted_by,
         secret_hash: hash_secret(&refresh_secret),
         access_token_hash: hash_secret(&access_secret),
         access_expires_at: laravel::now().plus(ACCESS_TOKEN_SECONDS.seconds()).timestamp(),
@@ -319,11 +384,11 @@ async fn issue_connection(code: &OauthCode, workspace_id: Uuid, user_id: Uuid, s
     })
     .await?;
 
-    Ok(tokens(&connection, &access_secret, &refresh_secret))
+    Ok(Ok(tokens(&connection, &access_secret, &refresh_secret)))
 }
 
 pub async fn start_device(client_id: &str) -> laravel::Result<Option<Value>> {
-    if client_id != CLI_CLIENT_ID {
+    if ![CLI_CLIENT_ID, RUNNER_CLIENT_ID].contains(&client_id) {
         return Ok(None);
     }
     let device_code = str::random(SECRET_LENGTH);
@@ -380,6 +445,7 @@ pub async fn decide_device(
     user_code: &str,
     workspace_id: Uuid,
     user_id: Uuid,
+    granted_by: Option<Uuid>,
     scope: &str,
     project_ids: Option<Json<Vec<Uuid>>>,
     allow: bool,
@@ -389,6 +455,7 @@ pub async fn decide_device(
         status: if allow { "approved" } else { "denied" },
         workspace_id,
         user_id,
+        granted_by,
         scope,
         project_ids,
     })
@@ -442,7 +509,7 @@ pub async fn exchange_device(client_id: &str, device_code: &str) -> laravel::Res
                 })
                 .await?;
 
-                issue_connection(&row, workspace_id, user_id, scope).await.map(Ok)
+                issue_connection(&row, workspace_id, user_id, scope).await
             }
             ("denied", ..) => Ok(Err("access_denied")),
             _ => Ok(Err("authorization_pending")),

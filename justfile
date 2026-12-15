@@ -58,9 +58,14 @@ run *args:
     cargo run -- "$@"
 
 [group("server")]
-[doc("Run the agent runner; arguments pass through, e.g. just runner --url https://denrei.dev --agent Builder --name laptop -- <agent command>")]
+[doc("Run the agent runner; arguments pass through, e.g. just runner run --url https://denrei.dev -- <agent command>")]
 runner *args:
     cargo run --quiet -p denrei-runner -- "$@"
+
+[group("server")]
+[doc("Build an agent image from images/<agent>, e.g. just agent-image claude 0.117.1")]
+agent-image agent version:
+    docker build --build-arg ADAPTER_VERSION="$2" --tag "denrei-agent-$1:$2" "images/$1"
 
 # ---------------------------------------------------------------------------- #
 #                                    VERIFY                                    #

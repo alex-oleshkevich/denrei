@@ -4,6 +4,15 @@ import { cn } from "../../lib/utils"
 export const HUES = ["red", "orange", "amber", "green", "teal", "blue", "indigo", "purple", "pink"] as const
 export type Hue = (typeof HUES)[number]
 
+const FNV_OFFSET_BASIS = 0x811c9dc5
+const FNV_PRIME = 0x01000193
+
+export function hueFor(id: string): Hue {
+    let hash = FNV_OFFSET_BASIS
+    for (let index = 0; index < id.length; index++) hash = Math.imul(hash ^ id.charCodeAt(index), FNV_PRIME)
+    return HUES[(hash >>> 0) % HUES.length] as Hue
+}
+
 export const hueSolidClass: Record<Hue, string> = {
     red: "bg-hue-red-solid",
     orange: "bg-hue-orange-solid",

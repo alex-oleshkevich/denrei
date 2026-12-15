@@ -18,6 +18,7 @@ export function AppearanceSection({ theme, onChangeTheme }: AppearanceSectionPro
         <SettingsGroup title="Appearance">
             <SettingsBox>
                 <SettingsRow
+                    columns
                     title="Theme"
                     description="Light, dark, or follow the system."
                     control={

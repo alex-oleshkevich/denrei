@@ -1,6 +1,6 @@
 use app::models::{
     Activity, AgentMemory, AgentMemoryKind, Connection, Epic, File, Hue, Issue, IssueRelation, IssueType, Label,
-    OauthClient, Page, Project, RelationKind, Runner, Status, StatusCategory, User, UserKind, Workspace,
+    OauthClient, OauthCode, Page, Project, RelationKind, Runner, Status, StatusCategory, User, UserKind, Workspace,
     WorkspaceMember,
 };
 use laravel::db::{self, Json};
@@ -1275,4 +1275,52 @@ async fn a_session_is_closed_exactly_when_it_has_a_close_time(_app: Application)
     assert!(a_session(&workspace, &agent, "idle", true).await.is_err());
     assert!(a_session(&workspace, &agent, "closed", true).await.is_ok());
     assert!(a_session(&workspace, &agent, "idle", false).await.is_ok());
+}
+
+// Removing the person who granted a sign-in keeps what it created.
+// GIVEN a connection and an OAuth code granted by a person
+// WHEN that person is deleted
+// THEN both rows stay with no granter
+#[laravel::test]
+async fn granted_by_is_set_null_when_the_granter_is_deleted(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let agent = an_agent_member(&workspace, "bot@example.com").await;
+    let granter = a_user("granter@example.com").await;
+    an_oauth_client("runner", vec![]).await.expect("a client");
+    let connection = create!(Connection {
+        workspace_id: workspace.id,
+        user_id: agent.id,
+        client_id: "runner",
+        scope: "write",
+        secret_hash: vec![1],
+        granted_by: granter.id
+    })
+    .await
+    .expect("a connection");
+    let code = create!(OauthCode {
+        kind: "authorization",
+        code_hash: vec![1],
+        client_id: "runner",
+        granted_by: granter.id,
+        expires_at: laravel::now().plus(1.minutes()).timestamp()
+    })
+    .await
+    .expect("a code");
+    let granter_id = granter.id;
+
+    db::query!("DELETE FROM users WHERE id = {granter_id}")
+        .statement()
+        .await
+        .expect("the granter is deleted");
+
+    let connection = Connection::find(connection.id)
+        .await
+        .expect("a query")
+        .expect("the connection stays");
+    let code = OauthCode::find(code.id)
+        .await
+        .expect("a query")
+        .expect("the code stays");
+    assert_eq!(connection.granted_by, None);
+    assert_eq!(code.granted_by, None);
 }

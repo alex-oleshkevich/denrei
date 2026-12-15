@@ -12,11 +12,13 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, interval_at, sleep, timeout};
 
 use crate::actions::agents::find_active_agent;
-use crate::actions::connections::{TokenKind, parse_token};
+use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runners::{agent_info, connect, disconnect, publish_state, register};
-use crate::http::principal::{Principal, principal, unauthorized};
+use crate::http::principal::{Principal, is_active_member, principal, unauthorized};
+use crate::models::Connection;
 use crate::runner::{
-    AcpTraffic, AgentState, CLOSE_TOO_MANY, Close, RunnerConfig, RunnerHello, RunnerKey, RunnerRegistry, request_id,
+    AcpTraffic, AgentState, CLOSE_AGENT_REMOVED, CLOSE_TOO_MANY, CLOSE_UNAUTHENTICATED, Close, RunnerConfig,
+    RunnerHello, RunnerKey, RunnerRegistry, request_id,
 };
 
 const MAX_RUNNER_FRAME_BYTES: usize = 256 * 1024;
@@ -30,13 +32,10 @@ const CLOSE_NORMAL: u16 = 1000;
 const CLOSE_UNSUPPORTED: u16 = 1003;
 const CLOSE_TOO_BIG: u16 = 1009;
 const CLOSE_SERVER_ERROR: u16 = 1011;
-const CLOSE_UNAUTHENTICATED: u16 = 4401;
-const CLOSE_AGENT_REMOVED: u16 = 4403;
 const CLOSE_NOT_INITIALIZED: u16 = 4422;
 
 struct Session {
     principal: Principal,
-    token: String,
     hello: RunnerHello,
     config: Inject<RunnerConfig>,
     registry: Inject<RunnerRegistry>,
@@ -68,16 +67,10 @@ pub async fn show(socket: WebSocketUpgrade, request: Request) -> laravel::Result
     let Some(token) = request.bearer_token().map(str::to_owned) else {
         return Ok(unauthorized(true).into_response());
     };
-    let Some((kind, _, _)) = parse_token(&token) else {
-        return Ok(unauthorized(true).into_response());
-    };
-    if !matches!(kind, TokenKind::Key) {
-        return Err(laravel::abort(403));
-    }
     let Some(principal) = principal(&token).await? else {
         return Ok(unauthorized(true).into_response());
     };
-    if !principal.can_write() {
+    if principal.connection.client_id.as_deref() != Some(RUNNER_CLIENT_ID) {
         return Err(laravel::abort(403));
     }
 
@@ -97,7 +90,6 @@ pub async fn show(socket: WebSocketUpgrade, request: Request) -> laravel::Result
     };
     let session = Session {
         principal,
-        token,
         hello,
         config: laravel::resolve::<RunnerConfig>().await?,
         registry,
@@ -112,7 +104,7 @@ pub async fn show(socket: WebSocketUpgrade, request: Request) -> laravel::Result
 
 async fn serve(mut socket: WebSocket, session: Session, _slot: SocketSlot) {
     let workspace_id = session.principal.connection.workspace_id;
-    let close = match connect(workspace_id, &session.hello).await {
+    let close = match connect(workspace_id, &session.principal.user, &session.hello).await {
         Err(error) => server_error(&error),
         Ok(Err(close)) => close,
         Ok(Ok(key)) => {
@@ -273,9 +265,9 @@ async fn publish_change(session: &Session, key: &RunnerKey, registered: &mut Opt
 }
 
 async fn check_credentials(session: &Session, key: &RunnerKey) -> Result<(), Close> {
-    match principal(&session.token).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return Err(Close::new(CLOSE_UNAUTHENTICATED, "token revoked or expired")),
+    match connection_is_live(&session.principal.connection).await {
+        Ok(true) => {}
+        Ok(false) => return Err(Close::new(CLOSE_UNAUTHENTICATED, "token revoked or expired")),
         Err(error) => tracing::error!(%error, "could not re-check a runner token"),
     }
 
@@ -286,6 +278,24 @@ async fn check_credentials(session: &Session, key: &RunnerKey) -> Result<(), Clo
     }
 
     Ok(())
+}
+
+async fn connection_is_live(held: &Connection) -> laravel::Result<bool> {
+    let Some(connection) = Connection::find(held.id).await? else {
+        return Ok(false);
+    };
+    let is_open = connection.revoked_at.is_none()
+        && connection
+            .expires_at
+            .is_none_or(|expires_at| expires_at > laravel::now().timestamp());
+    if !is_open {
+        return Ok(false);
+    }
+
+    match connection.granted_by {
+        Some(granter) => is_active_member(connection.workspace_id, granter).await,
+        None => Ok(false),
+    }
 }
 
 fn within_rate(recent: &mut VecDeque<Instant>) -> bool {

@@ -16,6 +16,7 @@ export function ProjectDangerZone({ projectName, onDelete }: ProjectDangerZonePr
         <SettingsGroup title="Danger zone">
             <SettingsBox>
                 <SettingsRow
+                    columns
                     icon={<Trash2 />}
                     title="Delete project"
                     description="Delete this project and everything in it"

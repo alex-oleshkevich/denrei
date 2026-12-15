@@ -4,9 +4,11 @@ export {
     type CreateIssueEpic,
     type CreateIssueParent,
     closeOverlay,
+    isOverlayRequestPending,
     type OverlayName,
     openOverlay,
     useActiveOverlay,
+    useDropOverlayRequest,
     useOverlayRequest,
 } from "./overlay-store"
 export {

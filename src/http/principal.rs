@@ -8,7 +8,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
-use crate::actions::oauth::{app_url, project_key_of};
+use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url, project_key_of};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
 use crate::models::{Connection, User, Workspace, WorkspaceMember};
 
@@ -40,6 +40,17 @@ impl Principal {
     }
 }
 
+pub async fn is_active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result<bool> {
+    let membership = WorkspaceMember::first_where(
+        WorkspaceMember::workspace_id.eq(workspace_id)
+            & WorkspaceMember::user_id.eq(user_id)
+            & WorkspaceMember::removed_at.is_null(),
+    )
+    .await?;
+
+    Ok(membership.is_some())
+}
+
 pub async fn principal(token: &str) -> laravel::Result<Option<Principal>> {
     let Some((kind, connection_id, secret)) = parse_token(token) else {
         return Ok(None);
@@ -62,15 +73,13 @@ pub async fn principal(token: &str) -> laravel::Result<Option<Principal>> {
         return Ok(None);
     }
 
-    let is_member = WorkspaceMember::first_where(
-        WorkspaceMember::workspace_id.eq(connection.workspace_id)
-            & WorkspaceMember::user_id.eq(connection.user_id)
-            & WorkspaceMember::removed_at.is_null(),
-    )
-    .await?
-    .is_some();
-    if !is_member {
+    if !is_active_member(connection.workspace_id, connection.user_id).await? {
         return Ok(None);
+    }
+    match connection.granted_by {
+        Some(granted_by) if !is_active_member(connection.workspace_id, granted_by).await? => return Ok(None),
+        None if connection.client_id.as_deref() == Some(RUNNER_CLIENT_ID) => return Ok(None),
+        _ => {}
     }
 
     let Some(user) = User::find(connection.user_id).await? else {

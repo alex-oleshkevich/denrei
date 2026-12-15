@@ -1,6 +1,7 @@
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { useDropOverlayRequest } from "@/commands"
 import { MembersSection, parseMemberSearch, useWorkspaceMembers } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
@@ -24,6 +25,7 @@ function MembersRoute() {
     const { members, invitations, isLoading, error, handlers } = useWorkspaceMembers(workspace)
     const role = user.workspaces.find((membership) => membership.slug === workspace)?.role ?? ""
     const home = <Link to="/" />
+    useDropOverlayRequest("inviteMembers", !hasAccess || (error instanceof ApiError && error.status === HTTP_NOT_FOUND))
 
     if (!hasAccess) {
         return (

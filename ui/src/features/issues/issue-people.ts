@@ -1,3 +1,4 @@
+import { hueFor } from "@denrei/kit/components/app/initial-mark"
 import { useMemo } from "react"
 import { useAgentPresence, useWorkspaceMembers } from "@/features/settings"
 
@@ -10,7 +11,7 @@ export function useWorkspacePeople(slug: string) {
                 id: member.user_id,
                 name: member.name,
                 email: member.email,
-                hue: "indigo" as const,
+                hue: hueFor(member.user_id),
                 agent: member.kind === "agent",
             },
             isActive: member.status === "active",

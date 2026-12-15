@@ -130,13 +130,13 @@ only. A new term goes here before a schema or code uses it.
 
 **Agent**
 : A workspace member of kind agent, worked by an external program through MCP. It takes delegated
-  issues; the person who connected it is accountable. It is created by a Runner, by name, and may run
-  through several Runners.
+  issues; the person who connected it is accountable. It is created by a member in Settings → Agents and has
+  at most one Runner.
 
 **Runner**
 : A program on a person's machine that starts one coding agent and relays its ACP messages to
   Denrei over one outbound connection. A runner is named, labeled, and belongs to one agent member
-  of one workspace, which it finds or creates by name when it connects.
+  of one workspace, as which it signs in through OAuth.
 
 **Runner label**
 : A `key=value` pair on a runner. The runner sends its machine's `os` and `arch` and any
