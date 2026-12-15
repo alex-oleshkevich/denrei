@@ -748,7 +748,7 @@ async fn a_persons_token_closes_4403(app: Application) {
 // GIVEN an online runner
 // WHEN its runner is deleted
 // THEN the socket closes 4401 "runner deleted" within a second, the agent's runner connection is revoked and the row is gone
-#[laravel::test(app = app_with_fast_timings)]
+#[laravel::test(app = app_with_slow_pings)]
 async fn deleting_a_runner_closes_its_socket_4401(app: Application) {
     let world = world(app).await;
     let token = world.agent_token("Builder").await;
@@ -771,7 +771,7 @@ async fn deleting_a_runner_closes_its_socket_4401(app: Application) {
 // GIVEN an online runner signed in by the owner
 // WHEN the owner revokes its connection
 // THEN the socket closes 4401 "connection revoked" within a second and the row reads disconnected with that reason
-#[laravel::test(app = app_with_fast_timings)]
+#[laravel::test(app = app_with_slow_pings)]
 async fn revoking_the_connection_closes_the_socket_4401(app: Application) {
     let world = world(app).await;
     let token = world.agent_token("Builder").await;
