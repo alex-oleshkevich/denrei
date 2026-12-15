@@ -35,6 +35,7 @@ import {
     NO_ANSWER_AFTER_MS,
     type RunnerRef,
     type SessionEntry,
+    type StopReason,
 } from "./sessions-data"
 import { detailClass, lineClass, ToolRow } from "./tool-views"
 import { resetTime } from "./usage-format"
@@ -129,9 +130,7 @@ function PromptRow({ entry, runner, agentName, workspace }: PromptRowProps) {
                     </AttachmentGroup>
                 )}
                 {entry.is_queued && !isRunnerOnline(runner) && (
-                    <p className="text-right text-fg-secondary text-ui">
-                        Not sent yet. {agentName} is offline. This prompt goes when it connects.
-                    </p>
+                    <p className="text-right text-fg-secondary text-ui">Waiting for {agentName}'s runner.</p>
                 )}
             </MessageContent>
         </Message>
@@ -153,12 +152,20 @@ function Divider({ children, className }: DividerProps) {
 
 type ErrorRowProps = { entry: Extract<SessionEntry, { kind: "error" }>; agentName: string }
 
+function stopReasonText(stopReason: StopReason, agentName: string): string {
+    if (stopReason === "max_tokens") return "The turn hit the agent's token limit."
+    if (stopReason === "max_turn_requests") return "The turn hit the agent's request limit."
+    if (stopReason === "refusal") return `${agentName} refused the prompt.`
+    return "The turn was interrupted. Send the prompt again."
+}
+
 function errorText({ entry, agentName }: ErrorRowProps): string {
     if (entry.reason === "context_full") return "The context window is full. Send /compact or start a new session."
     if (entry.reason === "usage_limit")
         return entry.resets_at
             ? `Usage limit reached. It resets at ${resetTime(entry.resets_at)}.`
             : "Usage limit reached."
+    if (entry.reason === "turn_failed" && entry.stop_reason) return stopReasonText(entry.stop_reason, agentName)
     return entry.reason === "agent_crashed"
         ? `${agentName} stopped unexpectedly. Send the prompt again.`
         : `${agentName} could not finish the prompt. Send the prompt again.`

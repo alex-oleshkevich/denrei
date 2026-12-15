@@ -14,7 +14,7 @@ use crate::actions::connections::revoke;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::http::principal::is_active_member;
-use crate::models::{Connection, Runner};
+use crate::models::{AgentSession, Connection, Runner, SessionStatus};
 use crate::runner::{AgentOptions, AgentState, CLOSE_UNAUTHENTICATED, Close, RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
 
@@ -362,6 +362,34 @@ pub async fn disconnect(key: &RunnerKey, generation: u64, reason: &str, is_remov
         Ok(())
     })
     .await
+}
+
+pub async fn running_count(key: &RunnerKey) -> laravel::Result<u64> {
+    AgentSession::query()
+        .filter(
+            AgentSession::workspace_id.eq(key.workspace_id)
+                & AgentSession::agent_id.eq(key.user_id)
+                & AgentSession::status.is_in([SessionStatus::Running, SessionStatus::Asking]),
+        )
+        .count()
+        .await
+}
+
+pub async fn refresh_state(key: &RunnerKey, generation: u64) -> laravel::Result<()> {
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+    let state = if running_count(key).await? > 0 {
+        AgentState::Working
+    } else {
+        AgentState::Idle
+    };
+    if registry.state(key) == state || !registry.set_state(key, generation, state) {
+        return Ok(());
+    }
+
+    match find_runner(key).await? {
+        Some(runner) => publish_state(key.workspace_id, runner.id).await,
+        None => Ok(()),
+    }
 }
 
 pub async fn publish_state(workspace_id: Uuid, runner_id: Uuid) -> laravel::Result<()> {

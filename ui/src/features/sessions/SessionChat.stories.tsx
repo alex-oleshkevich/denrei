@@ -106,9 +106,7 @@ export const Asking = meta.story({
 export const RunnerOffline = meta.story({
     args: { session: sessionNamed("session-3") },
     play: async ({ canvas }) => {
-        await expect(
-            await canvas.findByText("Not sent yet. Codex is offline. This prompt goes when it connects."),
-        ).toBeVisible()
+        await expect(await canvas.findByText("Waiting for Codex's runner.")).toBeVisible()
     },
 })
 

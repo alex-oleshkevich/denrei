@@ -120,6 +120,7 @@ export type PermissionOption = {
     name: string
     kind: "allow_once" | "allow_always" | "reject_once" | "reject_always"
 }
+export type StopReason = "max_tokens" | "max_turn_requests" | "refusal" | "interrupted"
 export type ErrorReason = "turn_failed" | "agent_crashed" | "usage_limit" | "context_full"
 
 export type SessionEntry =
@@ -143,7 +144,14 @@ export type SessionEntry =
           answer: { option_id: string; by: MemberRef } | null
           at: string
       }
-    | { kind: "error"; entry_id: string; reason: ErrorReason; resets_at: string | null; at: string }
+    | {
+          kind: "error"
+          entry_id: string
+          reason: ErrorReason
+          resets_at: string | null
+          stop_reason?: StopReason
+          at: string
+      }
     | { kind: "options"; entry_id: string; by: MemberRef; before: string; after: string; at: string }
     | { kind: "stop"; entry_id: string; by: MemberRef; at: string }
 
