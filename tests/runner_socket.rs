@@ -7,15 +7,14 @@ use std::time::Duration;
 
 use app::actions::agents::create_agent;
 use app::actions::connections::{
-    SECRET_LENGTH, TokenKind, create_api_key, format_token, hash_secret, parse_token, revoke, revoke_visible,
+    SECRET_LENGTH, TokenKind, close_runners, create_api_key, format_token, hash_secret, parse_token, revoke,
+    revoke_granted_runners, revoke_visible,
 };
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
 use app::actions::runners::{delete_runner, publish_state, runner_view};
-use app::models::{Connection, Runner, User, Workspace, WorkspaceMember};
+use app::models::{AgentSession, Connection, Runner, SessionStatus, User, Workspace, WorkspaceMember};
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -32,7 +31,9 @@ use tokio_tungstenite::{WebSocketStream, client_async};
 
 const WAIT: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(300);
-const FRAME_LIMIT: usize = 256 * 1024;
+const FRAME_LIMIT: usize = 5 * 1024 * 1024;
+const SLOW_PING: Duration = Duration::from_secs(60);
+const MESSAGE_CAP: usize = 50;
 const FIN_BIT: u8 = 0x80;
 const MASK_BIT: u8 = 0x80;
 const TEXT_OPCODE: u8 = 1;
@@ -50,7 +51,19 @@ fn app_with_fast_timings() -> Application {
             app.instance(RunnerConfig {
                 ping_every: Duration::from_millis(200),
                 heartbeat_timeout: Duration::from_secs(2),
-                initialize_timeout: Duration::from_secs(1),
+                hello_timeout: Duration::from_secs(1),
+            });
+        })
+        .create()
+}
+
+fn app_with_slow_pings() -> Application {
+    app::testing::configure()
+        .with_services(|app| {
+            app.instance(RunnerConfig {
+                ping_every: SLOW_PING,
+                heartbeat_timeout: SLOW_PING * 2,
+                hello_timeout: SLOW_PING,
             });
         })
         .create()
@@ -119,18 +132,20 @@ impl World {
             .1
     }
 
-    async fn runner(&self, token: &str, name: &str) -> Result<Socket, u16> {
-        let hello = serde_json::json!({ "name": name, "labels": ["os=linux"] }).to_string();
+    async fn agent_connection(&self, name: &str, granted_by: Uuid) -> (User, Connection, String) {
+        let agent = self.an_agent(name).await;
+        let (connection, token) = self.access_token(RUNNER_CLIENT_ID, agent.id, Some(granted_by)).await;
+
+        (agent, connection, token)
+    }
+
+    async fn runner(&self, token: &str) -> Result<Socket, u16> {
         let mut request = "ws://localhost:8040/runner/ws"
             .into_client_request()
             .expect("a request");
         request
             .headers_mut()
             .insert("authorization", format!("Bearer {token}").parse().expect("a header"));
-        request.headers_mut().insert(
-            "denrei-runner",
-            URL_SAFE_NO_PAD.encode(hello).parse().expect("a header"),
-        );
         let stream = TcpStream::connect(self.address).await.expect("a connection");
 
         match client_async(request, stream).await {
@@ -140,16 +155,29 @@ impl World {
         }
     }
 
-    async fn agent_count(&self) -> i64 {
-        let workspace_id = self.workspace.id;
+    async fn online(&self, token: &str, name: &str) -> Socket {
+        let mut socket = self.runner(token).await.expect("an upgrade");
+        let reply = say_hello(&mut socket, name).await;
+        assert!(reply["result"].is_object(), "{reply}");
 
-        db::query!(
-            "SELECT count(*) FROM users u JOIN workspace_members m ON m.user_id = u.id WHERE m.workspace_id = {workspace_id} AND u.kind = 'agent'"
-        )
-        .scalar::<i64>()
+        socket
+    }
+
+    async fn a_session(&self, agent_id: Uuid, hours_ago: i64) -> AgentSession {
+        let started = laravel::now().minus(hours_ago.hours());
+        let now = laravel::now();
+
+        create!(AgentSession {
+            workspace_id: self.workspace.id,
+            agent_id,
+            started_by_id: self.owner_id,
+            title: "A session",
+            status: SessionStatus::Idle,
+            last_activity_at: &now,
+            started_at: &started,
+        })
         .await
-        .expect("a count")
-        .unwrap_or(0)
+        .expect("a session")
     }
 
     async fn runner_row(&self, name: &str) -> Option<Runner> {
@@ -209,7 +237,7 @@ async fn next_close(socket: &mut Socket) -> (u16, String) {
     }
 }
 
-async fn send_frame(socket: &mut Socket, opcode: u8, payload: &[u8]) {
+async fn write_frame(socket: &mut Socket, opcode: u8, payload: &[u8]) -> std::io::Result<()> {
     let mut frame = vec![FIN_BIT | opcode];
     match payload.len() {
         length if length < usize::from(SIXTEEN_BIT_LENGTH) => frame.push(MASK_BIT | length as u8),
@@ -225,39 +253,78 @@ async fn send_frame(socket: &mut Socket, opcode: u8, payload: &[u8]) {
     frame.extend(ZERO_MASK_KEY);
     frame.extend(payload);
 
-    socket.get_mut().write_all(&frame).await.expect("a written frame");
+    socket.get_mut().write_all(&frame).await
+}
+
+async fn send_frame(socket: &mut Socket, opcode: u8, payload: &[u8]) {
+    write_frame(socket, opcode, payload).await.expect("a written frame");
 }
 
 async fn send_text(socket: &mut Socket, text: String) {
     send_frame(socket, TEXT_OPCODE, text.as_bytes()).await;
 }
 
-async fn initialize(runner: &mut Socket, mut reply: Value) {
-    let request = next_json(runner).await;
-    assert_eq!(request["method"], "initialize");
-    assert_eq!(request["params"]["protocolVersion"], 1);
-    reply["jsonrpc"] = "2.0".into();
-    reply["id"] = request["id"].clone();
-    send_text(runner, reply.to_string()).await;
+fn hello_params(name: &str) -> Value {
+    json!({ "name": name, "labels": ["os=linux"], "runner_version": "0.2.0", "max_running": 2 })
 }
 
-fn initialized() -> Value {
-    json!({ "result": { "protocolVersion": 1, "agentInfo": { "name": "fake", "version": "1.0" } } })
+async fn send_hello(socket: &mut Socket, params: Value) {
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "runner/hello", "params": params });
+    send_text(socket, request.to_string()).await;
 }
 
-// AC-1, AC-2, AC-3, AC-20, AC-21
-// GIVEN a write key
-// WHEN a runner connects, answers initialize, then closes
-// THEN the agent exists and the row reads starting, idle with its agent info, then disconnected
+async fn probe(socket: &mut Socket) {
+    let request = json!({ "jsonrpc": "2.0", "id": 2, "method": "probe", "params": {} });
+    send_text(socket, request.to_string()).await;
+
+    let reply = next_json(socket).await;
+    assert_eq!(reply["error"]["code"], -32601, "{reply}");
+}
+
+async fn say_hello(socket: &mut Socket, name: &str) -> Value {
+    send_hello(socket, hello_params(name)).await;
+
+    next_json(socket).await
+}
+
+// GIVEN an agent with open sessions A (started first) and B, a closed session C, and a runner row with agent info
+// from an old runner
+// WHEN a runner of that agent says hello
+// THEN the reply lists B then A and not C
+// AND the row reads online, the view reads idle and the old agent info is gone
 #[laravel::test(app = app_with_fast_timings)]
-async fn a_runner_goes_from_starting_to_idle_to_disconnected(app: Application) {
+async fn a_hello_registers_the_runner_idle_and_lists_open_sessions(app: Application) {
     let world = world(app).await;
-    let key = world.agent_token("Builder").await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    create!(Runner {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+        name: "laptop",
+        agent_info: Some(json!({ "name": "Claude Code", "version": "0.115.1" })),
+        status: "disconnected",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("a runner");
+    let first = world.a_session(agent.id, 2).await;
+    let second = world.a_session(agent.id, 1).await;
+    let closed = world.a_session(agent.id, 3).await.id;
+    db::query!("UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE id = {closed}")
+        .statement()
+        .await
+        .expect("a closed session");
 
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    let row = world.when_row("laptop", "disconnected").await;
-    assert_eq!(world.state(&row).await, AgentState::Starting);
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    let reply = say_hello(&mut runner, "laptop").await;
+
+    assert_eq!(reply["id"], 1);
+    assert_eq!(
+        reply["result"],
+        json!({ "sessions": [
+            { "session_id": second.id },
+            { "session_id": first.id },
+        ] })
+    );
     let row = world.when_row("laptop", "online").await;
     assert_eq!(world.state(&row).await, AgentState::Idle);
     let view = runner_view(world.workspace.id, row.id)
@@ -265,40 +332,39 @@ async fn a_runner_goes_from_starting_to_idle_to_disconnected(app: Application) {
         .expect("a view")
         .expect("a runner");
     let view = serde_json::to_value(view).expect("JSON");
-    assert_eq!(
-        (view["state"].as_str(), view["agent_name"].as_str()),
-        (Some("idle"), Some("Builder"))
-    );
-    assert_eq!(view["agent_info"]["name"], "fake");
+    assert_eq!(view["state"], "idle");
+    assert_eq!(view["agent_info"], Value::Null);
     assert_eq!(view["labels"]["os"], "linux");
+}
 
-    let _other = world
-        .runner(&world.agent_token("Reviewer").await, "desktop")
-        .await
-        .expect("an upgrade");
-    world.when_row("desktop", "disconnected").await;
-    assert_eq!(world.agent_count().await, 2);
+// GIVEN an online runner
+// WHEN it closes the socket
+// THEN the row reads disconnected with "runner closed"
+#[laravel::test(app = app_with_fast_timings)]
+async fn a_closed_runner_reads_disconnected(app: Application) {
+    let world = world(app).await;
+    let key = world.agent_token("Builder").await;
+    let mut runner = world.online(&key, "laptop").await;
+    world.when_row("laptop", "online").await;
 
     send_frame(&mut runner, CLOSE_OPCODE, &1000_u16.to_be_bytes()).await;
+
     let row = world.when_row("laptop", "disconnected").await;
     assert_eq!(row.status_reason.as_deref(), Some("runner closed"));
     assert_eq!(world.state(&row).await, AgentState::Disconnected);
 }
 
-// AC-9
 // GIVEN runner "laptop" online
-// WHEN a second "laptop" of the same agent initializes
-// THEN the first closes 4409 and the row stays online
+// WHEN a second socket of the same agent says hello as "laptop"
+// THEN the first closes 4409 and the row stays online and idle
 #[laravel::test(app = app_with_fast_timings)]
-async fn a_second_connection_replaces_the_first(app: Application) {
+async fn a_second_hello_replaces_the_first_socket(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut first = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut first, initialized()).await;
+    let mut first = world.online(&key, "laptop").await;
     world.when_row("laptop", "online").await;
 
-    let mut second = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut second, initialized()).await;
+    let _second = world.online(&key, "laptop").await;
 
     assert_eq!(
         next_close(&mut first).await,
@@ -309,76 +375,206 @@ async fn a_second_connection_replaces_the_first(app: Application) {
     assert_eq!(world.state(&row).await, AgentState::Idle);
 }
 
-// AC-12
-// GIVEN a runner whose agent answers protocolVersion 2, and one that never answers
-// WHEN initialize completes or times out
-// THEN each socket closes 4422 with its reason, the row reads disconnected and one agent stays
+// GIVEN a socket that sends no hello
+// WHEN the hello timeout of 1 second passes
+// THEN the socket closes 4422 "no hello in time" and no runner row exists
 #[laravel::test(app = app_with_fast_timings)]
-async fn a_failed_initialize_closes_4422(app: Application) {
+async fn no_hello_in_time_closes_4422(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
+    let mut socket = world.runner(&key).await.expect("an upgrade");
 
-    let mut wrong = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut wrong, json!({ "result": { "protocolVersion": 2 } })).await;
-    assert_eq!(
-        next_close(&mut wrong).await,
-        (4422, "unsupported protocol version 2".to_owned())
-    );
-    let row = world.when_row("laptop", "disconnected").await;
-    assert_eq!(row.status_reason.as_deref(), Some("unsupported protocol version 2"));
-    assert_eq!(world.state(&row).await, AgentState::Disconnected);
-
-    let mut silent = world
-        .runner(&world.agent_token("Reviewer").await, "desktop")
-        .await
-        .expect("an upgrade");
-    assert_eq!(next_json(&mut silent).await["method"], "initialize");
-    assert_eq!(
-        next_close(&mut silent).await,
-        (4422, "agent did not initialize".to_owned())
-    );
-    assert_eq!(world.agent_count().await, 2);
+    assert_eq!(next_close(&mut socket).await, (4422, "no hello in time".to_owned()));
+    assert!(world.runner_row("laptop").await.is_none());
 }
 
-// AC-11, AC-13
-// GIVEN an initialized runner
-// WHEN it sends noise, a request, a binary frame and an oversized frame
-// THEN noise is dropped, the request gets -32601, the binary frame closes 1003 and the big one 1009
+// GIVEN a socket
+// WHEN it sends a hello with 17 labels, then a good hello, then a second good hello
+// THEN the first gets -32602 "too many labels" and the socket stays open
+// AND the good one registers the runner
+// AND the second good one gets -32602 "hello already received"
 #[laravel::test(app = app_with_fast_timings)]
-async fn bad_frames_are_dropped_or_closed(app: Application) {
+async fn a_bad_hello_gets_32602_and_a_second_hello_too(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
-    for noise in [
-        "npx: warming up",
-        "[]",
-        r#"{"id":4,"method":"x"}"#,
-        r#"{"jsonrpc":"2.0","method":"note"}"#,
-    ] {
-        send_text(&mut runner, noise.to_owned()).await;
+    let mut runner = world.runner(&key).await.expect("an upgrade");
+
+    let labels: Vec<String> = (0..17).map(|index| format!("k{index}=v")).collect();
+    send_hello(
+        &mut runner,
+        json!({ "name": "laptop", "labels": labels, "runner_version": "0.2.0", "max_running": 2 }),
+    )
+    .await;
+    let refused = next_json(&mut runner).await;
+    assert_eq!(refused["id"], 1);
+    assert_eq!(refused["error"]["code"], -32602);
+    assert_eq!(refused["error"]["message"], "too many labels");
+    assert!(world.runner_row("laptop").await.is_none());
+
+    let accepted = say_hello(&mut runner, "laptop").await;
+    assert!(accepted["result"].is_object());
+    world.when_row("laptop", "online").await;
+
+    let again = say_hello(&mut runner, "laptop").await;
+    assert_eq!(again["error"]["code"], -32602);
+    assert_eq!(again["error"]["message"], "hello already received");
+}
+
+// GIVEN a socket
+// WHEN it says hello with runner_version "0.1.9"
+// THEN the socket closes 4426 "upgrade denrei-runner" and no runner row is written
+#[laravel::test(app = app_with_fast_timings)]
+async fn an_old_runner_closes_4426(app: Application) {
+    let world = world(app).await;
+    let key = world.agent_token("Builder").await;
+    let mut runner = world.runner(&key).await.expect("an upgrade");
+
+    send_hello(
+        &mut runner,
+        json!({ "name": "laptop", "labels": [], "runner_version": "0.1.9", "max_running": 2 }),
+    )
+    .await;
+
+    assert_eq!(
+        next_close(&mut runner).await,
+        (4426, "upgrade denrei-runner".to_owned())
+    );
+    assert!(world.runner_row("laptop").await.is_none());
+}
+
+// GIVEN a registered runner
+// WHEN it sends 51 text messages at once
+// THEN the socket closes 4429 "too many messages"
+#[laravel::test(app = app_with_slow_pings)]
+async fn fifty_one_messages_in_a_second_close_4429(app: Application) {
+    let world = world(app).await;
+    let key = world.agent_token("Builder").await;
+    let mut runner = world.online(&key, "laptop").await;
+
+    for _ in 1..MESSAGE_CAP {
+        send_text(&mut runner, "{}".to_owned()).await;
     }
+    assert!(tokio::time::timeout(QUIET, next_close(&mut runner)).await.is_err());
+    send_text(&mut runner, "{}".to_owned()).await;
+
+    assert_eq!(next_close(&mut runner).await, (4429, "too many messages".to_owned()));
+}
+
+// GIVEN a registered runner and a second registered runner
+// WHEN the first sends "not json", a binary frame and a request for the unknown method "runner/nothing" with id 7
+// THEN "not json" gets nothing, the binary frame is ignored and the socket stays open
+// AND the request gets -32601 "Method not found" with id 7
+// AND a text frame over 5 MiB from the second closes 1009 "frame too large"
+#[laravel::test(app = app_with_fast_timings)]
+async fn bad_frames_after_hello_are_answered_ignored_or_closed(app: Application) {
+    let world = world(app).await;
+    let key = world.agent_token("Builder").await;
+    let mut runner = world.online(&key, "laptop").await;
+
+    send_text(&mut runner, "not json".to_owned()).await;
+    send_frame(&mut runner, BINARY_OPCODE, &[1]).await;
     send_text(
         &mut runner,
-        json!({ "jsonrpc": "2.0", "id": "p1", "method": "fs/read" }).to_string(),
+        json!({ "jsonrpc": "2.0", "id": 7, "method": "runner/nothing", "params": {} }).to_string(),
     )
     .await;
 
     let reply = next_json(&mut runner).await;
-    assert_eq!(reply["id"], "p1");
+    assert_eq!(reply["id"], 7);
     assert_eq!(reply["error"]["code"], -32601);
+    assert_eq!(reply["error"]["message"], "Method not found");
     assert!(tokio::time::timeout(QUIET, next_json(&mut runner)).await.is_err());
 
-    send_frame(&mut runner, BINARY_OPCODE, &[1]).await;
-    assert_eq!(next_close(&mut runner).await.0, 1003);
+    let mut big = world.online(&world.agent_token("Reviewer").await, "desktop").await;
+    let _ = write_frame(&mut big, TEXT_OPCODE, "x".repeat(FRAME_LIMIT + 1).as_bytes()).await;
+    assert_eq!(next_close(&mut big).await, (1009, "frame too large".to_owned()));
+}
 
-    let mut big = world
-        .runner(&world.agent_token("Reviewer").await, "desktop")
+// GIVEN four agents with one socket each that have not said hello, one with a runner row and one whose key a member granted
+// WHEN the runner is deleted, a connection is revoked, an agent is removed and the granter is disabled
+// THEN each socket closes 4401 within a second, "runner deleted" for the first and "connection revoked" for the others
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_socket_before_its_hello_closes_4401_at_once(app: Application) {
+    let world = world(app).await;
+    let owner = User::find(world.owner_id).await.expect("a query").expect("an owner");
+    let granter = a_user("granter@example.com").await;
+    join(&world.workspace, &granter, "member").await;
+    let (first, _, first_token) = world.agent_connection("First", world.owner_id).await;
+    let (_, second_connection, second_token) = world.agent_connection("Second", world.owner_id).await;
+    let (third, _, third_token) = world.agent_connection("Third", world.owner_id).await;
+    let (_, _, fourth_token) = world.agent_connection("Fourth", granter.id).await;
+    let row = create!(Runner {
+        workspace_id: world.workspace.id,
+        user_id: first.id,
+        name: "laptop",
+        status: "disconnected",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("a runner");
+    let key = |agent: &User| RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+    let mut sockets = Vec::new();
+    for token in [&first_token, &second_token, &third_token, &fourth_token] {
+        let mut socket = world.runner(token).await.expect("an upgrade");
+        probe(&mut socket).await;
+        sockets.push(socket);
+    }
+
+    delete_runner(world.workspace.id, row.id).await.expect("a delete");
+    revoke_visible(world.workspace.id, &owner, second_connection.id)
         .await
-        .expect("an upgrade");
-    initialize(&mut big, initialized()).await;
-    send_text(&mut big, "x".repeat(FRAME_LIMIT + 1)).await;
-    assert_eq!(next_close(&mut big).await.0, 1009);
+        .expect("a revoked connection");
+    revoke(Connection::user_id.eq(third.id) & Connection::client_id.eq(RUNNER_CLIENT_ID))
+        .await
+        .expect("a revoked key");
+    close_runners(&[key(&third)]).await.expect("a push");
+    let membership = WorkspaceMember::query().filter(WorkspaceMember::user_id.eq(granter.id));
+    update!(membership {
+        removed_at: laravel::now()
+    })
+    .await
+    .expect("a removed granter");
+    let granted = revoke_granted_runners(world.workspace.id, granter.id)
+        .await
+        .expect("granted runners");
+    close_runners(&granted).await.expect("a push");
+
+    let reasons = [
+        "runner deleted",
+        "connection revoked",
+        "connection revoked",
+        "connection revoked",
+    ];
+    for (socket, reason) in sockets.iter_mut().zip(reasons) {
+        let closed = tokio::time::timeout(Duration::from_secs(1), next_close(socket))
+            .await
+            .expect("a close within a second");
+        assert_eq!(closed, (4401, reason.to_owned()));
+    }
+}
+
+// GIVEN a socket whose connection is revoked without any push
+// WHEN it then says hello
+// THEN the socket closes 4401 "token revoked or expired" and no runner row is written
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_after_a_revoke_writes_no_row(app: Application) {
+    let world = world(app).await;
+    let token = world.agent_token("Builder").await;
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    probe(&mut runner).await;
+    let (_, connection_id, _) = parse_token(&token).expect("a token");
+    revoke(Connection::id.eq(connection_id)).await.expect("a revoked key");
+
+    send_hello(&mut runner, hello_params("laptop")).await;
+
+    assert_eq!(
+        next_close(&mut runner).await,
+        (4401, "token revoked or expired".to_owned())
+    );
+    assert!(world.runner_row("laptop").await.is_none());
 }
 
 // AC-7
@@ -389,8 +585,7 @@ async fn bad_frames_are_dropped_or_closed(app: Application) {
 async fn a_revoked_key_closes_4401(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&key, "laptop").await;
     world.when_row("laptop", "online").await;
 
     let (_, connection_id, _) = parse_token(&key).expect("a key");
@@ -412,8 +607,7 @@ async fn a_revoked_key_closes_4401(app: Application) {
 async fn a_removed_agent_closes_4403_and_loses_its_row(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&key, "laptop").await;
     let row = world.when_row("laptop", "online").await;
 
     let membership = WorkspaceMember::query().filter(WorkspaceMember::user_id.eq(row.user_id));
@@ -440,12 +634,10 @@ async fn a_removed_agent_closes_4403_and_loses_its_row(app: Application) {
 async fn a_second_hello_renames_the_agents_one_runner(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut first = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut first, initialized()).await;
+    let mut first = world.online(&key, "laptop").await;
     world.when_row("laptop", "online").await;
 
-    let mut second = world.runner(&key, "desktop").await.expect("an upgrade");
-    initialize(&mut second, initialized()).await;
+    let _second = world.online(&key, "desktop").await;
 
     assert_eq!(
         next_close(&mut first).await,
@@ -464,8 +656,7 @@ async fn a_second_hello_renames_the_agents_one_runner(app: Application) {
 async fn a_state_change_is_published(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let _runner = world.online(&key, "laptop").await;
     let row = world.when_row("laptop", "online").await;
     let runner_key = RunnerKey {
         workspace_id: world.workspace.id,
@@ -497,35 +688,12 @@ async fn a_state_change_is_published(app: Application) {
 async fn a_silent_runner_is_disconnected(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let _runner = world.online(&key, "laptop").await;
     world.when_row("laptop", "online").await;
 
     let row = world.when_row("laptop", "disconnected").await;
 
     assert_eq!(row.status_reason.as_deref(), Some("heartbeat timed out"));
-}
-
-// AC-15
-// GIVEN a runner whose row is deleted while it is Starting
-// WHEN its initialize succeeds
-// THEN the socket closes 4403 and no row exists
-#[laravel::test(app = app_with_fast_timings)]
-async fn a_row_deleted_while_starting_closes_4403(app: Application) {
-    let world = world(app).await;
-    let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    let row = world.when_row("laptop", "disconnected").await;
-    Runner::query()
-        .filter(Runner::id.eq(row.id))
-        .delete()
-        .await
-        .expect("a deleted row");
-
-    initialize(&mut runner, initialized()).await;
-
-    assert_eq!(next_close(&mut runner).await, (4403, "agent removed".to_owned()));
-    assert!(world.runner_row("laptop").await.is_none());
 }
 
 // AC-37
@@ -542,15 +710,15 @@ async fn only_a_runner_token_connects(app: Application) {
     let (_, cli) = world.access_token(CLI_CLIENT_ID, agent.id, None).await;
 
     for token in [key, cli] {
-        assert_eq!(world.runner(&token, "laptop").await.err(), Some(403));
+        assert_eq!(world.runner(&token).await.err(), Some(403));
     }
-    assert_eq!(world.runner("dr_key_nope", "laptop").await.err(), Some(401));
+    assert_eq!(world.runner("dr_key_nope").await.err(), Some(401));
     assert!(world.runner_row("laptop").await.is_none());
 
     let (_, token) = world
         .access_token(RUNNER_CLIENT_ID, agent.id, Some(world.owner_id))
         .await;
-    assert!(world.runner(&token, "laptop").await.is_ok());
+    assert!(world.runner(&token).await.is_ok());
 }
 
 // AC-39
@@ -564,7 +732,7 @@ async fn a_persons_token_closes_4403(app: Application) {
         .access_token(RUNNER_CLIENT_ID, world.owner_id, Some(world.owner_id))
         .await;
 
-    let mut socket = world.runner(&token, "laptop").await.expect("an upgrade");
+    let mut socket = world.runner(&token).await.expect("an upgrade");
 
     assert_eq!(next_close(&mut socket).await, (4403, "not an agent".to_owned()));
     assert!(world.runner_row("laptop").await.is_none());
@@ -578,8 +746,7 @@ async fn a_persons_token_closes_4403(app: Application) {
 async fn deleting_a_runner_closes_its_socket_4401(app: Application) {
     let world = world(app).await;
     let token = world.agent_token("Builder").await;
-    let mut runner = world.runner(&token, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&token, "laptop").await;
     let row = world.when_row("laptop", "online").await;
     let (_, connection_id, _) = parse_token(&token).expect("a token");
 
@@ -602,8 +769,7 @@ async fn deleting_a_runner_closes_its_socket_4401(app: Application) {
 async fn revoking_the_connection_closes_the_socket_4401(app: Application) {
     let world = world(app).await;
     let token = world.agent_token("Builder").await;
-    let mut runner = world.runner(&token, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&token, "laptop").await;
     world.when_row("laptop", "online").await;
     let (_, connection_id, _) = parse_token(&token).expect("a token");
     let owner = User::find(world.owner_id).await.expect("a query").expect("an owner");
@@ -632,10 +798,8 @@ async fn a_granter_who_left_or_an_expired_window_closes_4401(app: Application) {
     let builder = world.an_agent("Builder").await;
     let (_, granted) = world.access_token(RUNNER_CLIENT_ID, builder.id, Some(granter.id)).await;
     let expiring = world.agent_token("Reviewer").await;
-    let mut first = world.runner(&granted, "laptop").await.expect("an upgrade");
-    let mut second = world.runner(&expiring, "desktop").await.expect("an upgrade");
-    initialize(&mut first, initialized()).await;
-    initialize(&mut second, initialized()).await;
+    let mut first = world.online(&granted, "laptop").await;
+    let mut second = world.online(&expiring, "desktop").await;
     world.when_row("laptop", "online").await;
     world.when_row("desktop", "online").await;
 
@@ -668,8 +832,7 @@ async fn a_delete_from_another_workspace_sends_no_close(app: Application) {
     let globex_owner = a_user("globex@example.com").await;
     let globex = a_workspace(&globex_owner, "globex").await;
     let token = world.agent_token("Builder").await;
-    let mut runner = world.runner(&token, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&token, "laptop").await;
     let row = world.when_row("laptop", "online").await;
 
     assert!(delete_runner(globex.id, row.id).await.is_err());

@@ -1,9 +1,11 @@
+use std::path::Path;
 use std::process::ExitCode;
 
 use clap::Parser;
 use denrei_client::login::credentials_path;
-use denrei_runner::options::{Cli, Command};
+use denrei_runner::options::{Cli, Command, RunOptions};
 use denrei_runner::runner::{self, Timing};
+use denrei_runner::sandbox;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
@@ -30,6 +32,24 @@ fn init_logging() {
     }
 }
 
+async fn check_host(options: &mut RunOptions) -> Result<(), String> {
+    runner::check_labels(options)?;
+    let name = runner::name_or_host(options.name.as_deref()).await?;
+    sandbox::prepare_host(options, &name).await?;
+    options.name = Some(name);
+
+    Ok(())
+}
+
+async fn start(mut options: RunOptions, credentials: &Path) -> i32 {
+    if let Err(error) = check_host(&mut options).await {
+        error!("{error}");
+        return 2;
+    }
+
+    runner::run(&options, credentials, &Timing::default()).await
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     init_logging();
@@ -47,7 +67,7 @@ async fn main() -> ExitCode {
     let code = match cli.command {
         Command::Login(options) => runner::login(&options, &credentials).await,
         Command::Run(options) => {
-            let code = runner::run(&options, &credentials, &Timing::default()).await;
+            let code = start(options, &credentials).await;
             info!(exit_code = code, "runner exited");
             code
         }
