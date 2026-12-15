@@ -41,19 +41,19 @@ export const IssueRelationsPicker = memo(function IssueRelationsPicker({
     const list = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
-        if (options.length === 0) return
+        if (found.length === 0) return
         list.current?.querySelector("[cmdk-item]")?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }))
-    }, [options])
+    }, [found])
 
-    const changeOpen = (next: boolean) => {
-        if (!next) setSearch("")
-        setOpen(next)
-    }
+    useEffect(() => {
+        if (!isOpen) setSearch("")
+    }, [isOpen])
+
     return (
         <PickerPopover
             trigger={children}
             open={isOpen}
-            onOpenChange={changeOpen}
+            onOpenChange={setOpen}
             align={align}
             side={side}
             className="w-[360px]"
@@ -68,7 +68,7 @@ export const IssueRelationsPicker = memo(function IssueRelationsPicker({
                     options={options}
                     isSelected={() => false}
                     onSelect={(issue_id) => {
-                        changeOpen(false)
+                        setOpen(false)
                         onSelect(issue_id)
                     }}
                     placeholder={placeholder}

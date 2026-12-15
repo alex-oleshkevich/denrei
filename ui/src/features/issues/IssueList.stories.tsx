@@ -311,6 +311,32 @@ export const KeyboardInAnyGrouping = meta.story({
     },
 })
 
+/** GIVEN grouping by label and an issue with two labels WHEN J then K walk the list THEN each copy of it is its own stop. */
+export const KeyboardWalksMultiLabelCopies = meta.story({
+    args: {
+        search: { groupBy: "label" },
+        issues: [
+            {
+                ...sampleIssues[0],
+                priority: 2,
+                updated_at: "2026-02-02T00:00:00Z",
+                label_ids: sampleLabels.slice(0, 2).map((label) => label.label_id),
+            },
+            {
+                ...sampleIssues[1],
+                priority: 2,
+                updated_at: "2026-01-01T00:00:00Z",
+                label_ids: sampleLabels.slice(0, 2).map((label) => label.label_id),
+            },
+        ] as IssueData[],
+    },
+    play: async ({ args, canvas, userEvent }) => {
+        await canvas.findByRole("group", { name: "Issues" })
+        for (const key of ["j", "j", "j", "k", " "]) await userEvent.keyboard(key)
+        await expect(args.onPeek).toHaveBeenCalledWith(expect.objectContaining({ issue_id: sampleIssues[1]?.issue_id }))
+    },
+})
+
 export const HiddenUpdated = meta.story({
     args: { search: { hide: ["updated"] } },
     play: async ({ canvas }) => {

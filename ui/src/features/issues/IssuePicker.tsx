@@ -17,6 +17,7 @@ export type IssuePickerProps = PickerBaseProps & {
     excludedIds: readonly string[]
     placeholder: string
     noneLabel?: string
+    selectedId?: string | null
     onSelect: (issue_id: string | null) => void
 }
 
@@ -26,6 +27,7 @@ export const IssuePicker = memo(function IssuePicker({
     excludedIds,
     placeholder,
     noneLabel,
+    selectedId,
     onSelect,
     children,
     open,
@@ -57,7 +59,7 @@ export const IssuePicker = memo(function IssuePicker({
         >
             <PickerList
                 options={options}
-                isSelected={() => false}
+                isSelected={(value) => value === selectedId}
                 onSelect={(issue_id) => {
                     setOpen(false)
                     onSelect(issue_id === NONE ? null : issue_id)

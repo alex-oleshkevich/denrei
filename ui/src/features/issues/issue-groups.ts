@@ -74,7 +74,9 @@ export function groupIssues(
             else buckets.set(id, [issue])
         }
     }
-    return groupOrder(groupBy, statuses, assigneeIds, labelIds, epicIds).flatMap((group_id) => {
+    const order = groupOrder(groupBy, statuses, assigneeIds, labelIds, epicIds)
+    const unlisted = [...buckets.keys()].filter((group_id) => !order.includes(group_id))
+    return [...order, ...unlisted].flatMap((group_id) => {
         const bucket = buckets.get(group_id)
         if (bucket) return [{ group_id, issues: bucket }]
         return keepEmpty ? [{ group_id, issues: [] }] : []

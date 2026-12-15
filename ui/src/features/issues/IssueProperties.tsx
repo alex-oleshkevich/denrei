@@ -55,13 +55,13 @@ export const IssueProperties = memo(function IssueProperties({
     const onCreateLabel = useCreateLabel(workspace, offered, issue.label_ids, onChangeLabels)
     const parent = issues.find((candidate) => candidate.issue_id === issue.parent_id)
     const epic = epics.find((candidate) => candidate.epic_id === issue.epic_id)
-    const unavailableParents = useMemo(
-        () => [
-            issue.issue_id,
-            ...issues.filter((candidate) => candidate.parent_id === issue.issue_id).map((child) => child.issue_id),
-        ],
-        [issues, issue.issue_id],
-    )
+    const unavailableParents = useMemo(() => {
+        const unavailable = [issue.issue_id]
+        for (const id of unavailable) {
+            for (const candidate of issues) if (candidate.parent_id === id) unavailable.push(candidate.issue_id)
+        }
+        return unavailable
+    }, [issues, issue.issue_id])
 
     return (
         <>
@@ -118,6 +118,7 @@ export const IssueProperties = memo(function IssueProperties({
                     projectKey={projectKey}
                     issues={issues}
                     excludedIds={unavailableParents}
+                    selectedId={issue.parent_id}
                     placeholder="Set parent…"
                     noneLabel="No parent"
                     onSelect={(parent_id) => onChange({ parent_id })}

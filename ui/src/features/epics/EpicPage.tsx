@@ -206,6 +206,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
                     >
                         <div className="mt-6 flex min-h-0 flex-col">
                             <ProjectIssues
+                                key={project.project_id}
                                 workspace={workspace}
                                 project={project}
                                 epicId={epic_id}

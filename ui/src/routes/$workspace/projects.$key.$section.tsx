@@ -4,6 +4,7 @@ import { NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { ListFilter, Plus } from "lucide-react"
+import { useMemo } from "react"
 import { openOverlay } from "@/commands"
 import {
     clearIssueFilters,
@@ -12,6 +13,7 @@ import {
     IssueToolbar,
     ProjectIssues,
     parseIssueViewSearch,
+    projectLabels,
     useWorkspaceLabels,
     useWorkspacePeople,
 } from "@/features/issues"
@@ -28,9 +30,13 @@ function ProjectSectionRoute() {
     const search = Route.useSearch()
     const navigate = Route.useNavigate()
     const { projects, isLoading } = useWorkspaceProjects(workspace)
-    const { people } = useWorkspacePeople(workspace)
+    const { assignable } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const project = projects.find((candidate) => candidate.key === key)
+    const offeredLabels = useMemo(
+        () => (project ? projectLabels(labels, project.project_id) : labels),
+        [labels, project],
+    )
     const section = projectSections.find((candidate) => candidate.id === sectionId)
     useDocumentTitle([section?.label, key])
 
@@ -58,10 +64,16 @@ function ProjectSectionRoute() {
                         </Button>
                     }
                     toolbar={
-                        <IssueToolbar search={search} onSearchChange={onSearchChange} people={people} labels={labels} />
+                        <IssueToolbar
+                            search={search}
+                            onSearchChange={onSearchChange}
+                            people={assignable}
+                            labels={offeredLabels}
+                        />
                     }
                 />
                 <ProjectIssues
+                    key={project.project_id}
                     workspace={workspace}
                     project={project}
                     search={search}

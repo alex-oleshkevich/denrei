@@ -21,12 +21,15 @@ import {
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot, Plus } from "lucide-react"
-import { type ComponentProps, type CSSProperties, memo, useCallback, useMemo, useState } from "react"
+import { type ComponentProps, type CSSProperties, memo, type ReactNode, useCallback, useMemo, useState } from "react"
+import type { IssuePickerKind } from "@/commands"
 import { compactAgo } from "@/lib/dates"
 import type { EpicData } from "./epics-data"
+import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
 import { groupDisplayOf } from "./group-display"
 import { IssueCard } from "./IssueCard"
 import { IssueListError, IssueListLoading } from "./IssueList"
+import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
 import { groupIssues, NO_EPIC, NO_LABEL, UNASSIGNED } from "./issue-groups"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
@@ -94,7 +97,7 @@ type BoardCardProps = Omit<ComponentProps<"div">, "title" | "children"> & { issu
 const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardProps) {
     const key = issueKey({ key: board.projectKey }, issue)
     const link = useMemo(
-        () => <Link to="/$workspace/issue/$key" params={{ workspace: board.workspace, key }} />,
+        () => <Link to="/$workspace/issue/$key" params={{ workspace: board.workspace, key }} tabIndex={-1} />,
         [board.workspace, key],
     )
     const labels = useMemo(() => labelsOf(issue.label_ids, board.labelById), [issue.label_ids, board.labelById])
@@ -103,6 +106,7 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
             {...props}
             issueKey={key}
             title={issue.title}
+            type={issue.type}
             status={board.statusById.get(issue.status_id)}
             priority={issue.priority}
             assignee={issue.assignee_id ? board.peopleById.get(issue.assignee_id) : undefined}
@@ -120,6 +124,7 @@ type DraggableCardProps = BoardCardProps & {
     isDraggable: boolean
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
+    onFocusCard: (issue: IssueData) => void
 }
 
 const cardStyles = new Map<number, CSSProperties>()
@@ -140,6 +145,7 @@ const DraggableCard = memo(function DraggableCard({
     isDraggable,
     onOpen,
     onPeek,
+    onFocusCard,
     ref,
     ...props
 }: DraggableCardProps & { ref: (node: HTMLDivElement | null) => void }) {
@@ -161,6 +167,7 @@ const DraggableCard = memo(function DraggableCard({
             {...props}
             {...attributes}
             {...listeners}
+            onFocus={() => onFocusCard(issue)}
             onKeyDown={(event) => {
                 listeners?.onKeyDown?.(event)
                 if (isDragging || event.target !== event.currentTarget) return
@@ -187,6 +194,7 @@ type BoardLaneProps = {
     onCollapsedChange: (group_id: string, collapsed: boolean) => void
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
+    onFocusCard: (issue: IssueData) => void
 }
 
 const BoardLane = memo(function BoardLane({
@@ -198,6 +206,7 @@ const BoardLane = memo(function BoardLane({
     onCollapsedChange,
     onOpen,
     onPeek,
+    onFocusCard,
 }: BoardLaneProps) {
     const display = groupDisplayOf(
         groupBy,
@@ -245,6 +254,7 @@ const BoardLane = memo(function BoardLane({
                                     isDraggable={groupBy !== "none"}
                                     onOpen={onOpen}
                                     onPeek={onPeek}
+                                    onFocusCard={onFocusCard}
                                 />
                             )
                         )
@@ -261,14 +271,18 @@ export type IssueBoardProps = {
     issues: readonly IssueData[]
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
+    assignable: readonly PersonOption[]
+    agents: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
     epics: readonly EpicData[]
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
-    onChange: (issue_id: string, change: IssueChange) => void
+    onChange: (issue_id: string, change: IssueChange) => Promise<boolean>
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
+    onDelete?: (issue: IssueData) => void
+    empty?: ReactNode
     onCreate?: () => void
 }
 
@@ -278,6 +292,8 @@ export function IssueBoard({
     issues,
     statuses,
     people,
+    assignable,
+    agents,
     labels,
     epics,
     search = NO_SEARCH,
@@ -286,11 +302,18 @@ export function IssueBoard({
     onChange,
     onOpen,
     onPeek,
+    onDelete,
+    empty,
     onCreate,
 }: IssueBoardProps) {
     const { groupBy = "status", orderBy, completed, hide } = search
     const [collapsedByUser, setCollapsedByUser] = useState<ReadonlyMap<string, boolean>>(new Map())
     const [dragged, setDragged] = useState<IssueData>()
+    const [focusedId, setFocusedId] = useState<string>()
+    const [keyPicker, setKeyPicker] = useState<{ issueId: string; kind: IssuePickerKind }>()
+    const focusedIssue = issues.find((issue) => issue.issue_id === focusedId)
+    const keyPickerIssue = keyPicker && issues.find((issue) => issue.issue_id === keyPicker.issueId)
+    const focusCard = useCallback((issue: IssueData) => setFocusedId(issue.issue_id), [])
 
     const labelIds = useMemo(
         () => labels.filter((label) => !label.archived_at).map((label) => label.label_id),
@@ -302,10 +325,10 @@ export function IssueBoard({
             groupIssues(
                 issues,
                 statuses,
-                people.map((person) => person.id),
+                assignable.map((person) => person.id),
                 { groupBy, orderBy, completed, keepEmpty: groupBy !== "none", labelIds, epicIds },
             ),
-        [issues, statuses, people, groupBy, orderBy, completed, labelIds, epicIds],
+        [issues, statuses, assignable, groupBy, orderBy, completed, labelIds, epicIds],
     )
     const board = useMemo<BoardContext>(
         () => ({
@@ -359,10 +382,12 @@ export function IssueBoard({
 
         const change = groupChange(groupBy, issue, source, target)
         const undo = undoChange(issue, change)
-        onChange(issue.issue_id, change)
-        toast.add({
-            title: `${issueKey({ key: projectKey }, issue)} moved to ${groupDisplayOf(groupBy, board.statusById, board.peopleById, target, board.labelById, board.epicById).label}`,
-            actionProps: { children: "Undo", onClick: () => onChange(issue.issue_id, undo) },
+        onChange(issue.issue_id, change).then((saved) => {
+            if (!saved) return
+            toast.add({
+                title: `${issueKey({ key: projectKey }, issue)} moved to ${groupDisplayOf(groupBy, board.statusById, board.peopleById, target, board.labelById, board.epicById).label}`,
+                actionProps: { children: "Undo", onClick: () => onChange(issue.issue_id, undo) },
+            })
         })
     }
 
@@ -370,18 +395,20 @@ export function IssueBoard({
     if (isLoading) return <IssueListLoading />
     if (issues.length === 0) {
         return (
-            <EmptyState
-                icon={<CircleDot />}
-                title="No issues yet"
-                description="Create the first issue for this project."
-                action={
-                    onCreate && (
-                        <Button onClick={onCreate}>
-                            <Plus /> New issue
-                        </Button>
-                    )
-                }
-            />
+            empty ?? (
+                <EmptyState
+                    icon={<CircleDot />}
+                    title="No issues yet"
+                    description="Create the first issue for this project."
+                    action={
+                        onCreate && (
+                            <Button onClick={onCreate}>
+                                <Plus /> New issue
+                            </Button>
+                        )
+                    }
+                />
+            )
         )
     }
 
@@ -405,6 +432,7 @@ export function IssueBoard({
                         onCollapsedChange={setCollapsed}
                         onOpen={onOpen}
                         onPeek={onPeek}
+                        onFocusCard={focusCard}
                     />
                 ))}
             </div>
@@ -413,6 +441,34 @@ export function IssueBoard({
                     <BoardCard issue={dragged} board={board} className="w-76 rotate-1 cursor-grabbing shadow-medium" />
                 )}
             </DragOverlay>
+            {focusedIssue && (
+                <FocusedIssueCommands
+                    context={issueCommandContext({
+                        issue: focusedIssue,
+                        key: issueKey({ key: projectKey }, focusedIssue),
+                        pickers: FOCUSED_ISSUE_PICKERS,
+                        openPicker: (kind) => setKeyPicker({ issueId: focusedIssue.issue_id, kind }),
+                        onDelete: onDelete && (() => onDelete(focusedIssue)),
+                    })}
+                />
+            )}
+            {keyPicker && keyPickerIssue && (
+                <KeyboardPicker
+                    workspace={workspace}
+                    projectKey={projectKey}
+                    issue={keyPickerIssue}
+                    kind={keyPicker.kind}
+                    issues={issues}
+                    epics={epics}
+                    statuses={statuses}
+                    people={people}
+                    assignable={assignable}
+                    agents={agents}
+                    labels={labels}
+                    onChange={onChange}
+                    onClose={(kind) => setKeyPicker((current) => (current?.kind === kind ? undefined : current))}
+                />
+            )}
         </DndContext>
     )
 }

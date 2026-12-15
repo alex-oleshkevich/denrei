@@ -6,7 +6,11 @@ export type PropertyPicker = IssuePickerKind
 
 export function useIssueProperties() {
     const [open, setOpen] = useState<PropertyPicker | null>(null)
-    const openChange = useCallback((picker: PropertyPicker) => (next: boolean) => setOpen(next ? picker : null), [])
+    const openChange = useCallback(
+        (picker: PropertyPicker) => (next: boolean) =>
+            setOpen((current) => (next ? picker : current === picker ? null : current)),
+        [],
+    )
 
     return { open, setOpen, openChange }
 }
@@ -39,7 +43,11 @@ export const createPickerStore: { <Kind extends string>(): PickerStore<Kind>; ()
 
 export function usePickerOpen<Kind extends string>(store: PickerStore<Kind>) {
     const open = useSyncExternalStore(store.subscribe, store.getOpen)
-    const openChange = useCallback((picker: Kind) => (next: boolean) => store.setOpen(next ? picker : null), [store])
+    const openChange = useCallback(
+        (picker: Kind) => (next: boolean) =>
+            store.setOpen(next ? picker : store.getOpen() === picker ? null : store.getOpen()),
+        [store],
+    )
 
     return { open, openChange }
 }

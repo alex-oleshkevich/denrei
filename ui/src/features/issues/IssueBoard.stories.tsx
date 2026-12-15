@@ -1,5 +1,7 @@
+import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { Toaster } from "@denrei/kit/components/ui/toast"
 import { INTERACTION_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
+import { ListFilter } from "lucide-react"
 import { expect, fn, mocked, screen, waitFor, within } from "storybook/test"
 import {
     sampleEpics,
@@ -32,10 +34,12 @@ const meta = preview.meta({
         issues: sampleIssues,
         statuses: sampleStatuses,
         people,
+        assignable: people,
+        agents: [],
         labels: sampleLabels,
         epics: sampleEpics,
         search: { layout: "board" },
-        onChange: fn(),
+        onChange: fn(async () => true),
         onOpen: fn(),
         onPeek: fn(),
         onCreate: fn(),
@@ -215,6 +219,37 @@ export const DragToDoneOffersUndo = meta.story({
         const issue_id = mocked(args.onChange).mock.calls[0]?.[0]
         await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
         await expect(args.onChange).toHaveBeenLastCalledWith(issue_id, { status_id: backlog?.status_id })
+    },
+})
+
+/** GIVEN a drop the server rejects WHEN a card is dragged to Done THEN no moved toast appears. */
+export const FailedDropShowsNoMovedToast = meta.story({
+    args: { onChange: fn(async () => false) },
+    play: async ({ canvas, args, userEvent }) => {
+        await dragToDone(canvas, userEvent)
+
+        await waitFor(() => expect(args.onChange).toHaveBeenCalled())
+        await expect(screen.queryByText(/moved to/)).not.toBeInTheDocument()
+    },
+})
+
+/** GIVEN grouping by assignee WHEN only one member is assignable THEN agents and disabled members get no empty column. */
+export const ByAssigneeOffersOnlyAssignable = meta.story({
+    args: {
+        search: { layout: "board", groupBy: "assignee" },
+        issues: sampleIssues.map((issue) => ({ ...issue, assignee_id: null })),
+        assignable: people.slice(0, 1),
+    },
+    play: async ({ canvas }) => {
+        await expect(columnNames(canvas)).toEqual([people[0]?.name, "Unassigned"])
+    },
+})
+
+/** GIVEN filters that match no issue THEN the board shows the filtered empty state. */
+export const FilteredEmpty = meta.story({
+    args: { issues: [], empty: <EmptyState icon={<ListFilter />} title="No issues match these filters." /> },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("No issues match these filters.")).toBeVisible()
     },
 })
 

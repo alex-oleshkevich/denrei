@@ -75,3 +75,17 @@ describe("groupIssues", () => {
         expect(groups.map((group) => group.group_id)).toEqual(["a", NO_EPIC])
     })
 })
+
+describe("groupIssues with unlisted groups", () => {
+    it("keeps issues of an unknown assignee and an unknown status", () => {
+        const [first, second] = sampleIssues as IssueData[]
+        const issues = [
+            { ...first, assignee_id: "former-member" },
+            { ...second, status_id: "gone-status" },
+        ] as IssueData[]
+        const byAssignee = groupIssues(issues, sampleStatuses, [], { groupBy: "assignee" })
+        expect(byAssignee.flatMap((group) => group.issues)).toContain(issues[0])
+        const byStatus = groupIssues(issues, sampleStatuses, [])
+        expect(byStatus.flatMap((group) => group.issues)).toContain(issues[1])
+    })
+})

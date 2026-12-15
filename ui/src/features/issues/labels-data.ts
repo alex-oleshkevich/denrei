@@ -105,6 +105,9 @@ export function offeredLabels(labels: readonly WorkspaceLabel[], project_id: str
         .map((label) => ({ ...label, group: label.group_name ?? undefined }))
 }
 
+export const projectLabels = (labels: readonly WorkspaceLabel[], project_id: string) =>
+    labels.filter((label) => label.project_id === null || label.project_id === project_id)
+
 export const labelMap = (labels: readonly WorkspaceLabel[]) => new Map(labels.map((label) => [label.label_id, label]))
 
 export function labelsOf(

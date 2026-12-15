@@ -4,7 +4,8 @@ import { cn } from "@denrei/kit/lib/utils"
 import type { ComponentProps, ReactElement } from "react"
 import { memo } from "react"
 import { RowTitleLink } from "./IssueRow"
-import { PriorityIcon, StatusIcon, type StatusIconData } from "./issue-icons"
+import { PriorityIcon, StatusIcon, type StatusIconData, TypeIcon } from "./issue-icons"
+import type { IssueType } from "./issues-data"
 import type { IssueViewSearch } from "./view-search"
 
 const CARD_LABELS = 2
@@ -12,6 +13,7 @@ const CARD_LABELS = 2
 export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     issueKey: string
     title: string
+    type?: IssueType
     status: StatusIconData | undefined
     priority: number
     assignee?: PersonData
@@ -25,6 +27,7 @@ export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> &
 export const IssueCard = memo(function IssueCard({
     issueKey,
     title,
+    type,
     status,
     priority,
     assignee,
@@ -48,6 +51,11 @@ export const IssueCard = memo(function IssueCard({
                 <span className="tabular shrink-0 whitespace-nowrap text-fg-tertiary text-meta tracking-[-0.02em]">
                     {issueKey}
                 </span>
+                {type === "bug" && (
+                    <span className="ml-1.5 grid place-items-center">
+                        <TypeIcon type="bug" />
+                    </span>
+                )}
                 <span className="ml-auto flex items-center -space-x-1">
                     {delegate && <Person person={delegate} />}
                     <Person person={assignee} />

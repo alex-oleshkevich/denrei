@@ -15,6 +15,7 @@ export { type IssueData, type StatusData, useProjectIssues, withStartedFill } fr
 export {
     type LabelChange,
     type LabelInput,
+    projectLabels,
     useLabelSettings,
     useWorkspaceLabels,
     type WorkspaceLabel,

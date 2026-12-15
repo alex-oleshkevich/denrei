@@ -2,6 +2,7 @@ import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { HueDot, type LabelData } from "@denrei/kit/components/app/pills"
 import type { ReactNode } from "react"
 import type { EpicData } from "./epics-data"
+import { UNASSIGNED } from "./issue-groups"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon } from "./issue-icons"
 import type { StatusData } from "./issues-data"
 import type { GroupBy } from "./view-search"
@@ -21,7 +22,10 @@ export function groupDisplayOf(
     }
     if (groupBy === "assignee") {
         const person = people.get(groupId)
-        return { icon: <Person person={person} />, label: person?.name ?? "Unassigned" }
+        return {
+            icon: <Person person={person} />,
+            label: person?.name ?? (groupId === UNASSIGNED ? "Unassigned" : "Former member"),
+        }
     }
     if (groupBy === "label") {
         const label = labels.get(groupId)
@@ -33,5 +37,5 @@ export function groupDisplayOf(
     }
     if (groupBy === "none") return { icon: null, label: "All issues" }
     const status = statuses.get(groupId)
-    return { icon: <StatusIcon status={status} />, label: status?.name ?? "" }
+    return { icon: <StatusIcon status={status} />, label: status?.name ?? "Unknown status" }
 }
