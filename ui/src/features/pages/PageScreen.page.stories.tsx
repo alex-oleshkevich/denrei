@@ -621,8 +621,11 @@ export const TitleTypedWhileTheSubpageOpensIsKept = meta.story({
     play: async (context) => {
         await settled(context)
         await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add subpage" }))
+        await waitFor(() => expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveFocus(), {
+            timeout: SAVE_WAIT_MS,
+        })
         await context.userEvent.keyboard("Plan")
-        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ title: "Plan" }))
+        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ title: "Plan" }), { timeout: SAVE_WAIT_MS })
         history.current?.back()
         await waitFor(() =>
             expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("SSO rollout"),
@@ -659,6 +662,9 @@ export const RenamedSubpageNeverShowsUntitled = meta.story({
     play: async (context) => {
         await settled(context)
         await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add subpage" }))
+        await waitFor(() => expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveFocus(), {
+            timeout: SAVE_WAIT_MS,
+        })
         await context.userEvent.keyboard("Plan")
         await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ title: "Plan" }), { timeout: SAVE_WAIT_MS })
         history.current?.back()
