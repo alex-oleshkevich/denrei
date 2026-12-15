@@ -303,7 +303,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "List issues, most recently updated first; pass next_cursor as cursor for the next page.",
+        description = "List issues, newest created first; pass next_cursor as cursor for the next page.",
         annotations(read_only_hint = true)
     )]
     async fn issue_list(&self, Parameters(params): Parameters<IssueListParams>, caller: Caller) -> ToolResult {
@@ -397,7 +397,6 @@ impl Denrei {
                 .order_by("ready_rank");
         }
         let page = query
-            .order_by(Issue::updated_at.desc())
             .order_by(Issue::id.desc())
             .cursor_paginate::<Issue>(page_limit(params.limit))
             .cursor(&params.cursor)

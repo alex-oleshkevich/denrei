@@ -64,7 +64,7 @@ project_get {project: "ABC"}
 - **`trashed`**: `include` lists live and trashed issues, and `only` lists trashed ones. Without it, only live issues come back. `issue_get` still answers "Not found." for a trashed issue.
 - **`updated_since`**: an RFC 3339 time, or a `YYYY-MM-DD` date that means the start of that day in UTC.
 
-Results come newest-updated first, except `ready`, which sorts by priority first. A reply is `{issues, next_cursor}`.
+Results come newest-created first, except `ready`, which sorts by priority first. An update never moves an issue in the list, so a walk by `next_cursor` skips none. To find recent changes, send `updated_since`. A reply is `{issues, next_cursor}`.
 
 Each issue summary has `key`, `title`, `type`, `status`, `priority`, `assignee {user_id, name}`, `delegate {user_id, name}`, `labels`, `epic`, `parent`, `updated_at` and `deleted_at`.
 

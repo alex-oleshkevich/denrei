@@ -417,6 +417,40 @@ async fn an_issue_updated_between_pages_does_not_repeat(app: Application) {
     assert_eq!((all.len(), unique.len()), (25, 25));
 }
 
+// GIVEN 25 issues and a first page of 10
+// WHEN an issue from the second page is updated before that page is read
+// THEN the two pages and the rest hold all 25 issues
+#[laravel::test]
+async fn an_issue_updated_before_its_page_is_still_listed(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    for number in 0..25 {
+        issue(&app, &token, json!({ "title": format!("Issue {number}") })).await;
+    }
+    let first = tool(&app, &token, "issue_list", json!({ "limit": 10 })).await;
+    let mut all: Vec<String> = keys(&first).into_iter().map(str::to_owned).collect();
+
+    tool(
+        &app,
+        &token,
+        "issue_update",
+        json!({ "key": "DEN-3", "title": "Touched" }),
+    )
+    .await;
+    let mut cursor = first["structuredContent"]["next_cursor"].clone();
+    while !cursor.is_null() {
+        let next = tool(&app, &token, "issue_list", json!({ "limit": 10, "cursor": cursor })).await;
+        all.extend(keys(&next).into_iter().map(str::to_owned));
+        cursor = next["structuredContent"]["next_cursor"].clone();
+    }
+
+    all.sort();
+    all.dedup();
+    assert_eq!(all.len(), 25);
+}
+
 // GIVEN five unblocked issues with priorities urgent, low, none, high and high
 // WHEN I page through issue_list {filter: "ready"} two at a time
 // THEN the pages run by priority across the cursors, with none last, and equal priorities newest update first
