@@ -13,6 +13,10 @@ setOnSessionEnded(() => void router.invalidate())
 focusManager.subscribe((focused) => {
     if (focused) void router.invalidate()
 })
+// Sign-out leaves by a full page load, so Back restores the old document from the back/forward cache, frozen mid-navigation and still showing the signed-out user's data.
+window.addEventListener("pageshow", (event) => {
+    if (event.persisted) location.reload()
+})
 
 function App() {
     return <RouterProvider router={router} context={{ auth: useAuthAdapter() }} />
