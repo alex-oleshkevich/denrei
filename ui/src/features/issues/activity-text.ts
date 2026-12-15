@@ -1,7 +1,7 @@
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import type { ActivityData } from "./issue-feed-data"
-import { PRIORITY_LABELS } from "./issue-icons"
-import type { StatusData } from "./issues-data"
+import { PRIORITY_LABELS, TYPE_LABELS } from "./issue-icons"
+import type { IssueType, StatusData } from "./issues-data"
 import type { WorkspaceLabel } from "./labels-data"
 import { RELATION_GROUPS } from "./relations-data"
 
@@ -14,7 +14,6 @@ export type ActivityLookups = {
 const FIELD_NAMES: Record<string, string> = {
     title: "the title",
     description: "the description",
-    type: "the type",
     reporter_id: "the reporter",
     parent_id: "the parent issue",
     epic_id: "the epic",
@@ -54,6 +53,7 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
             if (field === "status_id")
                 return `moved to ${statuses.find((status) => status.status_id === data.to)?.name ?? "another status"}`
             if (field === "priority") return `set priority to ${PRIORITY_LABELS[Number(data.to)] ?? "none"}`
+            if (field === "type") return `changed the type to ${TYPE_LABELS[data.to as IssueType] ?? String(data.to)}`
             if (field === "assignee_id") {
                 if (data.to == null) return "removed the assignee"
                 const assignee = people.find((person) => person.id === data.to)

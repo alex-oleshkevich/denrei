@@ -32,6 +32,12 @@ describe("describeActivity", () => {
         expect(describeActivity(change, lookups)).toBe("changed the epic")
     })
 
+    it("names the new type", () => {
+        const change = { kind: "issue.changed", data: { field: "type", to: "bug" } }
+
+        expect(describeActivity(change, lookups)).toBe("changed the type to Bug")
+    })
+
     it("names the agent an issue was delegated to, and the removal", () => {
         const people = [{ id: "agent-1", name: "Builder", hue: "indigo" as const }]
         const change = (to: string | null) => ({ kind: "issue.changed", data: { field: "delegate_id", to } })
