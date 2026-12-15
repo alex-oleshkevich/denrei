@@ -86,6 +86,17 @@ export const SavesDescriptionOnBlur = meta.story({
     },
 })
 
+export const EscapeCancelsTitleEdit = meta.story({
+    play: async ({ args, canvas, userEvent }) => {
+        const title = canvas.getByRole("textbox", { name: "Issue title" })
+        const saved = (title as HTMLTextAreaElement).value
+        await userEvent.type(title, " sp{Escape}")
+        await userEvent.click(document.body)
+        await expect(title).toHaveValue(saved)
+        await expect(args.onChange).not.toHaveBeenCalled()
+    },
+})
+
 export const UnchangedTitleSavesNothing = meta.story({
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.click(canvas.getByRole("textbox", { name: "Issue title" }))

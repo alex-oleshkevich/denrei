@@ -101,6 +101,11 @@ export const IssueMain = memo(function IssueMain({
                 maxLength={TITLE_MAX_LENGTH}
                 onBlur={(event) => saveTitle(event.target)}
                 onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                        event.currentTarget.value = sentTitle.current
+                        event.currentTarget.blur()
+                        return
+                    }
                     if (event.key !== "Enter" || event.nativeEvent.isComposing) return
                     event.preventDefault()
                     event.currentTarget.blur()
