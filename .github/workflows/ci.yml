@@ -13,8 +13,8 @@ concurrency:
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-    rust:
-        name: Rust
+    verify:
+        name: Verify
         runs-on: ubuntu-latest
         services:
             postgres:
@@ -32,48 +32,32 @@ jobs:
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
-            # Override .cargo/config.toml's shared local build-dir for rust-cache...
+            # Override .cargo/config.toml's shared local build-dir for rust-cache.
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
         steps:
             - uses: actions/checkout@v7
 
-            - uses: dtolnay/rust-toolchain@stable
-              with:
-                  components: rustfmt, clippy
+            - uses: extractions/setup-just@v4
 
-            - name: Check formatting
-              run: cargo fmt --check
+            - uses: pnpm/action-setup@v6
+              with:
+                  version: 12.23.0
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: pnpm
 
             - uses: Swatinem/rust-cache@v2
               with:
                   cache-on-failure: true
 
-            - name: Lint
-              run: cargo clippy --all-targets -- -D warnings
-
-            - name: Test
-              run: cargo test
-
-    frontend:
-        name: Frontend
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v7
-
-            - uses: actions/setup-node@v7
-              with:
-                  node-version: 24
-                  cache: npm
-
             - name: Install dependencies
-              run: npm ci
+              run: just ui-install --frozen-lockfile
 
-            - name: Typecheck
-              run: npm run types:check
+            - name: Install the story-test browser
+              run: just ui-browsers
 
-            - name: Lint and format
-              run: npm run check
-
-            - name: Build assets
-              run: npm run build
+            - name: Verify
+              run: just verify

@@ -73,7 +73,7 @@ async fn a_line_break_in_a_display_name_never_reaches_the_transport(app: Applica
 #[test]
 fn smtp_mode_without_a_host_stops_startup() {
     let error = app::testing::configure()
-        .with_envs([("MAIL_MAILER", "smtp"), ("MAIL_PORT", "1025")])
+        .with_envs([("MAIL_MAILER", "smtp"), ("MAIL_HOST", ""), ("MAIL_PORT", "1025")])
         .try_create()
         .unwrap_err()
         .to_string();
