@@ -1,4 +1,4 @@
-import { delay, HttpResponse, http, ws } from "msw"
+import { HttpResponse, http, ws } from "msw"
 import { expect, screen, waitFor, within } from "storybook/test"
 import { Route } from "@/routes/$workspace/issue.$key"
 import { sampleComments, sampleIssue, sampleIssues, sampleMembers, sampleUser } from "@/test/sample-data"
@@ -10,7 +10,6 @@ const issue = sampleIssue
 const ISSUE_PATH = "/api/workspaces/:slug/projects/:projectId/issues/:issueId"
 const STORAGE_URL = "https://storage.test/put"
 const liveSocket = ws.link("ws://*/api/workspaces/*/ws")
-const SETTLE_MS = 300
 const GRACE = sampleMembers[1]
 const sampleAgent = {
     user_id: "01900000-0000-7000-8000-0000000000a5",
@@ -135,6 +134,7 @@ const meta = preview.meta({
     title: "Pages/Issues/Issue references",
     parameters: screenParameters,
     beforeEach({ msw }) {
+        liveClient = undefined
         msw.use(
             liveSocket.addEventListener("connection", ({ client }) => {
                 liveClient = client
@@ -283,7 +283,7 @@ export const LiveDeltaRefreshesReferences = meta.story({
         await settled(context)
         const { canvas } = context
         await canvas.findByRole("button", { name: "Add link or file" })
-        await delay(SETTLE_MS)
+        await waitFor(() => expect(liveClient).toBeDefined())
         const state = current
         if (state) state.references = [guide]
         push(1, "references", issue.issue_id)
@@ -307,7 +307,7 @@ export const MentionedInGainsAnIssueLive = meta.story({
         const { canvas } = context
         await canvas.findByRole("button", { name: "Add link or file" })
         await expect(canvas.queryByRole("region", { name: "Mentioned in" })).toBeNull()
-        await delay(SETTLE_MS)
+        await waitFor(() => expect(liveClient).toBeDefined())
 
         mentions = [{ issue_id: sampleIssues[3]?.issue_id, key: "MOB-9", title: "Retry double charge" }]
         push(1, "issues", sampleIssues[3]?.issue_id ?? "")

@@ -31,13 +31,15 @@ const searchResults = (slug: string) =>
     )
 
 const withRelations = (slug: string, relations: RelationsData["relations"]) => ({
-    beforeEach: ({ msw }: { msw: { use: (...handlers: never[]) => void } }) =>
+    beforeEach: ({ msw }: { msw: { use: (...handlers: never[]) => void } }) => {
+        liveClient = undefined
         msw.use(
             http.get(relationsUrl(slug), () => HttpResponse.json(viewOf(relations))) as never,
             liveSocket.addEventListener("connection", ({ client }) => {
                 liveClient = client
             }) as never,
-        ),
+        )
+    },
 })
 
 const pushDelta = (sync_id: number, ...changes: object[]) =>
@@ -173,6 +175,7 @@ export const RelationAddedElsewhereShowsLive = meta.story({
         await settled(context)
         await openProperties(context)
         await expect(await context.canvas.findByRole("button", { name: "Add blocker" })).toBeVisible()
+        await waitFor(() => expect(liveClient).toBeDefined())
         pushDelta(1, {
             model: "issue_relations",
             id: issue.issue_id,
