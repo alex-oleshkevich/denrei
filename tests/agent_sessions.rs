@@ -9,7 +9,9 @@ mod http;
 use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
-use app::models::{AgentSession, File, SessionEntry, SessionStatus, User, UserKind, Workspace};
+use app::models::{
+    AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionStatus, User, UserKind, Workspace,
+};
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
 use http::{a_project, an_issue, an_uploaded_file, confirm, issue_url, put_bytes, request_upload};
 use laravel::db;
@@ -1015,4 +1017,46 @@ async fn a_message_answers_with_the_queued_entry(app: Application) {
     assert_eq!(entry["is_queued"], true);
     assert_eq!(entry["text"], "More");
     assert_eq!(entry["kind"], "prompt");
+}
+
+// GIVEN a png attached to a session prompt
+// WHEN a member claims it as an issue reference, and a reference row is left on it past the sweep window
+// THEN the claim is 422 on file_id, and the sweep deletes the row but keeps the file live
+#[laravel::test]
+async fn a_session_attachment_is_never_claimed_or_swept_as_a_reference(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Pay").await;
+    let file = a_file(&acme, &ada, "image/png", 10).await;
+    start_with_files(&app, &ada, &builder, &[file.id])
+        .await
+        .assert_status(201);
+
+    app.post(format!(
+        "/api/workspaces/acme/projects/{}/issues/{}/references",
+        issue["project_id"].as_str().expect("a project id"),
+        issue["issue_id"].as_str().expect("an issue id")
+    ))
+    .json(json!({ "file_id": file.id }))
+    .acting_as(&ada)
+    .await
+    .assert_unprocessable()
+    .assert_invalid(&["file_id"]);
+
+    create!(Reference {
+        workspace_id: acme.id,
+        file_id: Some(file.id),
+        name: "shot.png",
+        kind: ReferenceKind::Image,
+        added_by: ada.id,
+    })
+    .await
+    .expect("a reference row");
+    app.travel(2.days());
+    sweep_files().await.expect("a sweep");
+
+    let row = File::find(file.id).await.expect("a query").expect("a file row");
+    assert!(row.deleted_at.is_none());
 }

@@ -270,7 +270,8 @@ async fn file_reference(
             & File::uploader_id.eq(user_id)
             & File::issue_id.is_null()
             & File::comment_id.is_null()
-            & File::page_id.is_null(),
+            & File::page_id.is_null()
+            & File::session_entry_id.is_null(),
     )
     .await?
     .ok_or_else(unusable)?;

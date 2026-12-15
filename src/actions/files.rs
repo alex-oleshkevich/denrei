@@ -200,6 +200,7 @@ pub async fn drop_orphaned_references(reference_ids: &[Uuid], marked_at: Timesta
             & File::issue_id.is_null()
             & File::comment_id.is_null()
             & File::page_id.is_null()
+            & File::session_entry_id.is_null()
             & !is_referenced(),
         marked_at,
     )
@@ -435,6 +436,7 @@ pub async fn delete_orphan_reference(reference: &Reference, cutoff: Timestamp) -
                         & File::issue_id.is_null()
                         & File::comment_id.is_null()
                         & File::page_id.is_null()
+                        & File::session_entry_id.is_null()
                         & File::deleted_at.is_null()
                         & !is_referenced(),
                 )
