@@ -9,10 +9,11 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::criteria::new_criteria;
+use super::epics::parse_hue;
 use super::{
     CALLER, Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, issue_keyed_or_trashed, label_ids,
-    not_found, page_limit, parse_id, parse_member, parse_optional_id, parse_priority, parse_type, pick, present,
-    project_named, reply, resolve_titles, split_page, status_id,
+    non_empty, not_found, page_limit, parse_id, parse_member, parse_optional_id, parse_priority, parse_type, pick,
+    present, project_named, reply, resolve_titles, split_page, status_id,
 };
 use crate::actions::comments::{NewComment, create_comment, issue_comments};
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view};
@@ -24,7 +25,7 @@ use crate::actions::issues::{
 use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::links::resolve_page_titles;
 use crate::actions::members::{MemberView, member_views};
-use crate::actions::projects::{ProjectScope, ProjectView, list_projects};
+use crate::actions::projects::{ProjectChange, ProjectScope, ProjectView, list_projects, update_project};
 use crate::actions::relations::{contains_pattern, relations_view};
 use crate::models::{Issue, Label, Project, Status, UserKind};
 
@@ -179,6 +180,17 @@ struct ProjectListParams {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+struct ProjectUpdateParams {
+    /// The project key, such as ENG.
+    project: String,
+    name: Option<String>,
+    /// The new key: 2 to 5 capital letters or digits, starting with a letter.
+    key: Option<String>,
+    /// A color name such as blue.
+    hue: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
 struct IssueKeyParams {
     /// The issue key, such as ENG-12.
     key: String,
@@ -285,6 +297,21 @@ impl Denrei {
             "members": members,
             "epics": project_epics(caller.workspace_id, project.id).await?,
         }))
+    }
+
+    #[tool(description = "Rename a project, change its key or its color. Needs a workspace owner or admin.")]
+    async fn project_update(&self, Parameters(params): Parameters<ProjectUpdateParams>, caller: Caller) -> ToolResult {
+        let project = project_named(&caller, &params.project).await?;
+        caller.ensure_manager().await?;
+        let change = ProjectChange {
+            name: present(non_empty(params.name)),
+            key: present(non_empty(params.key)),
+            hue: present(params.hue.as_deref().map(parse_hue).transpose()?),
+        };
+        change.validate().await?;
+        let view = update_project(caller.workspace_id, project.id, &change).await?;
+
+        reply(json!({ "project": view }))
     }
 
     #[tool(

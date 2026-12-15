@@ -1,14 +1,13 @@
 use laravel::db;
 use laravel::http::{Created, NoContent};
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::Sometimes;
 use serde::Deserialize;
 
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{
-    ProjectScope, ProjectView, delete_project, ensure_key_is_free, find_project, list_projects,
+    ProjectChange, ProjectScope, ProjectView, delete_project, ensure_key_is_free, list_projects, update_project,
 };
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::http::principal::Principal;
@@ -34,16 +33,6 @@ pub struct NewProject {
     #[validate(required, regex(r"\A[A-Z][A-Z0-9]{1,4}\z"))]
     key: String,
     hue: Hue,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct ProjectChange {
-    #[validate(required, max_length(64))]
-    name: Sometimes<String>,
-    #[validate(required, regex(r"\A[A-Z][A-Z0-9]{1,4}\z"))]
-    key: Sometimes<String>,
-    hue: Sometimes<Hue>,
 }
 
 #[derive(Deserialize)]
@@ -120,28 +109,7 @@ pub async fn update(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let project = db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let mut project = find_project(workspace.id, project_id)
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        let key = change.key.present().unwrap_or(&project.key).clone();
-        let name = change.name.present().unwrap_or(&project.name).clone();
-        let hue = change.hue.present().copied().unwrap_or(project.hue);
-        ensure_key_is_free(workspace.id, &key, Some(project.id)).await?;
-        update!(project { name, key, hue }).await?;
-        let change = Change {
-            model: "projects",
-            id: project.id,
-            action: Action::Update,
-        };
-        record_change(tx, workspace.id, &[change]).await?;
-
-        Ok(ProjectView::from(&project))
-    })
-    .await?;
-
-    Ok(Json(project))
+    Ok(Json(update_project(workspace.id, project_id, &change).await?))
 }
 
 pub async fn destroy(

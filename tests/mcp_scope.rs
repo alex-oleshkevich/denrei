@@ -251,6 +251,11 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
     let mut calls = page_outside_calls(page_id);
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        (
+            "project_update",
+            json!({ "project": "WEB", "name": "Changed" }),
+            "Unknown project 'WEB'.",
+        ),
         ("issue_get", json!({ "key": "WEB-1" }), "Not found."),
         (
             "issue_update",

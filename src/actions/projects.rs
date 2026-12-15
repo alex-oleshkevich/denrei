@@ -1,7 +1,8 @@
 use laravel::db::{self, Json};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::InvalidInput;
+use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
 use tracing::error;
 
@@ -14,6 +15,16 @@ pub const MAX_CONNECTION_PROJECTS: usize = 100;
 
 // purge_file re-checks deleted_at < cutoff, so the cutoff must sit after the mark.
 const PURGE_AFTER_MARK_SECONDS: i64 = 1;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ProjectChange {
+    #[validate(required, max_length(64))]
+    pub name: Sometimes<String>,
+    #[validate(required, regex(r"\A[A-Z][A-Z0-9]{1,4}\z"))]
+    pub key: Sometimes<String>,
+    pub hue: Sometimes<Hue>,
+}
 
 #[derive(Serialize)]
 pub struct ProjectView {
@@ -125,6 +136,33 @@ pub async fn ensure_key_is_free(workspace_id: Uuid, key: &str, except: Option<Uu
     }
 
     Ok(())
+}
+
+pub async fn update_project(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    change: &ProjectChange,
+) -> laravel::Result<ProjectView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut project = find_project(workspace_id, project_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let key = change.key.present().unwrap_or(&project.key).clone();
+        let name = change.name.present().unwrap_or(&project.name).clone();
+        let hue = change.hue.present().copied().unwrap_or(project.hue);
+        ensure_key_is_free(workspace_id, &key, Some(project.id)).await?;
+        update!(project { name, key, hue }).await?;
+        let change = Change {
+            model: "projects",
+            id: project.id,
+            action: Action::Update,
+        };
+        record_change(tx, workspace_id, &[change]).await?;
+
+        Ok(ProjectView::from(&project))
+    })
+    .await
 }
 
 pub async fn delete_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<()> {

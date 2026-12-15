@@ -11,6 +11,7 @@ use std::sync::{Arc, OnceLock};
 
 use axum::body::Body;
 use axum::http::request::Parts;
+use laravel::auth::Authorizable;
 use laravel::context::Context;
 use laravel::http::{Request, Response, StatusCode};
 use laravel::pagination::CursorPaginator;
@@ -38,7 +39,7 @@ use crate::actions::oauth::app_url;
 use crate::actions::projects::{ProjectScope, find_project_by_key};
 use crate::http::middleware::authority;
 use crate::http::principal::Principal;
-use crate::models::{Issue, IssueType, Label, Project, Status, UserKind};
+use crate::models::{Issue, IssueType, Label, MemberPolicy, Project, Status, User, UserKind, WorkspaceMember};
 
 const DEFAULT_PAGE_LIMIT: u64 = 50;
 const MAX_PAGE_LIMIT: u64 = 100;
@@ -156,6 +157,20 @@ impl Caller {
         } else {
             Err(not_found())
         }
+    }
+
+    async fn ensure_manager(&self) -> Result<(), ToolError> {
+        let member = WorkspaceMember::first_where(
+            WorkspaceMember::workspace_id.eq(self.workspace_id)
+                & WorkspaceMember::user_id.eq(self.user_id)
+                & WorkspaceMember::removed_at.is_null(),
+        )
+        .await?
+        .ok_or_else(not_found)?;
+        let user = User::find(self.user_id).await?.ok_or_else(not_found)?;
+        user.authorize(MemberPolicy::manage, &member).await?;
+
+        Ok(())
     }
 }
 
