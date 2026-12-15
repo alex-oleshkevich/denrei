@@ -215,7 +215,7 @@ pub async fn edit_comment(
         )
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-        let body = link_page_titles(workspace_id, body, scope).await?;
+        let body = link_page_titles(workspace_id, body, scope, "body").await?;
         update!(comment { body }).await?;
         write_links(workspace_id, LinkSource::Comment(comment.id), &comment.body).await?;
         let changes = [Change {

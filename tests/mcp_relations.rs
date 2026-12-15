@@ -16,7 +16,7 @@ use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
 use roster::{a_user, a_workspace};
 use serde_json::Value;
 
-const WRITE_TOOLS: [&str; 7] = [
+const WRITE_TOOLS: [&str; 10] = [
     "relation_add",
     "relation_remove",
     "issue_delete",
