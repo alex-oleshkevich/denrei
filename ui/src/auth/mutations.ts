@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/lib/api"
-import { clearCollectionCaches } from "@/lib/live"
 import { useAuthAdapter } from "./adapter"
+import { clearCachedData } from "./clear-cached-data"
 import { meQuery, type WorkspaceMembership } from "./queries"
 
 type Credentials = { email: string; password: string }
@@ -84,9 +84,6 @@ export function useSignOut() {
     const { signOut } = useAuthAdapter()
     return useMutation({
         mutationFn: signOut,
-        onSuccess: async () => {
-            await clearCollectionCaches()
-            queryClient.clear()
-        },
+        onSuccess: () => clearCachedData(queryClient),
     })
 }
