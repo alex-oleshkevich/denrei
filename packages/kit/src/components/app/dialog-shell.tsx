@@ -113,7 +113,7 @@ export const DialogShell = memo(function DialogShell({
                 <FocusOnMount target={initialFocus} />
             </div>
             {hasFooter && (
-                <footer className="flex shrink-0 items-center gap-2 border-line-secondary border-t px-5 py-4">
+                <footer className="flex shrink-0 flex-wrap items-center gap-2 border-line-secondary border-t px-5 py-4">
                     {footerStart}
                     {createMore && (
                         // biome-ignore lint/a11y/noLabelWithoutControl: Base UI Switch renders the control inside the label

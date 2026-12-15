@@ -178,6 +178,18 @@ export const FallbackStatusFromTab = meta.story({
 
 export const Narrow = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
 
+export const NarrowCreateFailed = meta.story({
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    args: { onCreate: fn(async () => Promise.reject(new Error("Simulated failure"))) },
+    play: async ({ userEvent }) => {
+        await dialog()
+        await userEvent.type(screen.getByLabelText("Issue title"), "Fix login")
+        await userEvent.click(await createButton())
+        const alert = await screen.findByRole("alert")
+        await expect(alert.getBoundingClientRect().width).toBeGreaterThan(100)
+    },
+})
+
 export const StatusesFailedToLoad = meta.story({
     args: { statuses: [], hasStatusesError: true, onRetryStatuses: fn() },
     play: async ({ args, userEvent }) => {
