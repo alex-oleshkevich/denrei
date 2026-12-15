@@ -1,4 +1,3 @@
-import { openOverlay } from "./overlay-store"
 import type { Command, CommandRun, CommandRunContext } from "./registry"
 
 type WorkspaceRoute =
@@ -12,7 +11,7 @@ type WorkspaceRoute =
 
 type ProjectSection = "issues" | "epics" | "pages" | "sessions"
 
-const hasWorkspace = (ctx: CommandRunContext) => ctx.workspace !== undefined
+export const hasWorkspace = (ctx: CommandRunContext) => ctx.workspace !== undefined
 const hasProject = (ctx: CommandRunContext) => ctx.projectKey !== undefined
 
 const goTo =
@@ -127,14 +126,5 @@ export const navigationCommands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace/settings/members"),
-    },
-    {
-        id: "go-page",
-        title: "Go to page…",
-        section: "Navigation",
-        keywords: ["find", "search"],
-        scope: "global",
-        when: hasWorkspace,
-        run: () => openOverlay("goToPage"),
     },
 ]

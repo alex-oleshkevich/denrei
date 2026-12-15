@@ -21,14 +21,13 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     session: 0,
     sessionOptions: 0,
     issueList: 1,
-    sessions: 1,
+    shell: 1,
     pages: 1,
     members: 1,
     agents: 1,
     projects: 1,
     epics: 1,
     labels: 1,
-    issues: 2,
     global: 3,
 }
 

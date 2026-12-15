@@ -90,15 +90,16 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
     const newIssue = () => openOverlay("createIssue", preset && { epic: preset })
     const ordered = visibleEpics(epics, {})
     const position = ordered.findIndex((candidate) => candidate.epic_id === epic_id)
-    const epicCommands: CommandContext["epic"] = epic && {
+    const epicCommands: CommandContext["epic"] = preset && {
         epic_id,
         projectKey: project.key,
+        issuePreset: preset,
         previousId: ordered[position - 1]?.epic_id,
         nextId: ordered[position + 1]?.epic_id,
         openPicker: pickers.setOpen,
         remove: () => setConfirmingDelete(true),
     }
-    usePageCommandContext({ issues: { create: newIssue }, epic: epicCommands })
+    usePageCommandContext({ epic: epicCommands })
 
     if (!epic) {
         if (isLoading) return <EpicLoading />

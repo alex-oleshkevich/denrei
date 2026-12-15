@@ -8,7 +8,6 @@ const PAGE_MENU_IDS = [
     "duplicate-page",
     "page-move-to",
     "copy-page-link",
-    "go-page",
     "page-full-width",
     "page-trash",
 ]

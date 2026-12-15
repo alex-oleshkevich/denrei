@@ -1,5 +1,4 @@
 export { FavoritePages } from "./FavoritePages"
-export { GoToPageHost } from "./GoToPageHost"
 export { HomePages } from "./HomePages"
 export { PagePicker } from "./PagePicker"
 export { PageReferenceChip } from "./PageReferenceChip"

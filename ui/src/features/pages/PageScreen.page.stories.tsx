@@ -452,8 +452,30 @@ export const CommandMenuPageGroupFirst = meta.story({
             "Move to…",
             "Copy link",
             "Full width",
+            "Favorite",
             "Move to trash",
         ])
+    },
+})
+
+export const FavoriteFromTheCommandMenu = meta.story({
+    render: pageAt(`release-checklist-${page.page_id}`),
+    beforeEach: ({ msw }) => {
+        onFavorite.mockClear()
+        msw.use(
+            getPage(),
+            http.put("/api/workspaces/acme/pages/:pageId/favorite", () => {
+                onFavorite()
+                return new HttpResponse(null, { status: 204 })
+            }),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("textbox", { name: "Page title" })
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.click(await within(document.body).findByRole("option", { name: "Favorite" }))
+        await waitFor(() => expect(onFavorite).toHaveBeenCalledTimes(1))
     },
 })
 

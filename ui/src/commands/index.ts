@@ -22,6 +22,7 @@ export {
     type IssuePickerKind,
     type PagePickerKind,
     type PaletteProject,
+    type PaletteWorkspace,
     type SessionPickerKind,
 } from "./registry"
 export {

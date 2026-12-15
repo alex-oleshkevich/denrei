@@ -3,10 +3,9 @@ import { CollapsibleLabel, ResponsiveTabs } from "@denrei/kit/components/app/res
 import { NotFoundState } from "@denrei/kit/components/app/route-states"
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { Button } from "@denrei/kit/components/ui/button"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useState } from "react"
-import { usePageCommandContext } from "@/commands"
 import { ProjectHeader, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader, type ShellHeaderProps } from "@/layouts/PanelLayout"
 import { NewSessionComposer } from "./NewSessionComposer"
@@ -40,13 +39,6 @@ export function SessionsPage({ workspace, projectKey, search, onSearchChange }: 
     const [query, setQuery] = useState("")
     const { sessions, isLoading, error, retry } = useSessions(workspace, projectKey)
     const { projects, isLoading: isLoadingProjects } = useWorkspaceProjects(workspace)
-    const navigate = useNavigate()
-    usePageCommandContext({
-        sessions: {
-            create: () =>
-                navigate({ to: "/$workspace/sessions/new", params: { workspace }, search: { project: projectKey } }),
-        },
-    })
 
     if (projectKey && !isLoadingProjects && !projects.some((project) => project.key === projectKey)) {
         return (

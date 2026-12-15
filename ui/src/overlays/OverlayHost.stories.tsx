@@ -4,13 +4,10 @@ import { expect, screen, waitFor, within } from "storybook/test"
 import { closeOverlay } from "@/commands"
 import { Route as HomeRoute } from "@/routes/$workspace/index"
 import { Route as ProjectSectionRoute } from "@/routes/$workspace/projects.$key.$section"
-import { Route as SessionsRoute } from "@/routes/$workspace/sessions.index"
 import { Route as MembersRoute } from "@/routes/$workspace/settings/members"
 import { Route as ProfileRoute } from "@/routes/$workspace/settings/profile"
 import { sampleEpics, sampleProjects, sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
-import { mockAgentChoices, mockSessions } from "@/test/session-handlers"
-import { sampleSessionSummaries } from "@/test/session-samples"
 import preview from "../../.storybook/preview"
 import { OverlayHost } from "./OverlayHost"
 import type { SearchResults } from "./palette-items"
@@ -48,17 +45,6 @@ const meta = preview.meta({
     },
 })
 
-const pages = [
-    { page_id: "01900000-0000-7000-8000-000000000002", home: "wiki", parent_id: null, title: "Onboarding", icon: "👋" },
-    {
-        page_id: "01900000-0000-7000-8000-000000000001",
-        home: "wiki",
-        parent_id: null,
-        title: "Release checklist",
-        icon: "📦",
-    },
-]
-
 const MembersPage = () => <AppAt to={MembersRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
 const historyRef: { current?: RouterHistory } = {}
 const HomePage = () => (
@@ -71,7 +57,6 @@ const ProjectIssuesPage = () => (
         user={sampleUser}
     />
 )
-const SessionsListPage = () => <AppAt to={SessionsRoute.to} params={{ workspace: "acme" }} user={sampleUser} />
 const memberUser = { ...sampleUser, workspaces: [{ ...sampleWorkspaces[0], role: "member" }] } as typeof sampleUser
 const MemberProfilePage = () => <AppAt to={ProfileRoute.to} params={{ workspace: "acme" }} user={memberUser} />
 const ProfilePage = () => (
@@ -88,59 +73,6 @@ export const CommandMenuFlow = meta.story({
         await context.userEvent.keyboard("{Enter}")
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
         await expect(await context.canvas.findByRole("heading", { name: "Workspace" })).toBeVisible()
-    },
-})
-
-export const GoToPageFlow = meta.story({
-    render: MembersPage,
-    beforeEach({ msw }) {
-        msw.use(
-            http.get("/api/workspaces/acme/pages/search", ({ request }) =>
-                HttpResponse.json(
-                    pages.filter((page) =>
-                        page.title.toLowerCase().includes(new URL(request.url).searchParams.get("q") ?? ""),
-                    ),
-                ),
-            ),
-        )
-    },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.type(await screen.findByRole("combobox"), "go to page")
-        await context.userEvent.keyboard("{Enter}")
-        await context.userEvent.type(await screen.findByRole("combobox"), "rel")
-        const option = await screen.findByRole("option", { name: /Release checklist/ })
-        await waitFor(() => expect(option).toHaveAttribute("aria-selected", "true"))
-        await context.userEvent.keyboard("{Enter}")
-        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    },
-})
-
-export const GoToPageEnterOnSingleResult = meta.story({
-    render: MembersPage,
-    beforeEach({ msw }) {
-        msw.use(
-            http.get("/api/workspaces/acme/pages/search", async ({ request }) => {
-                await delay(300)
-                return HttpResponse.json(
-                    pages.filter((page) =>
-                        page.title.toLowerCase().includes(new URL(request.url).searchParams.get("q") ?? ""),
-                    ),
-                )
-            }),
-        )
-    },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.type(await screen.findByRole("combobox"), "go to page")
-        await context.userEvent.keyboard("{Enter}")
-        await context.userEvent.type(await screen.findByRole("combobox"), "rel")
-        await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1))
-        await screen.findByRole("option", { name: /Release checklist/ })
-        await context.userEvent.keyboard("{Enter}")
-        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     },
 })
 
@@ -390,19 +322,14 @@ export const ShortcutSheetOnHome = meta.story({
     },
 })
 
-// GIVEN the sessions page WHEN C is pressed THEN only the new session page opens
-export const CStartsASessionOnTheSessionsPage = meta.story({
-    render: SessionsListPage,
-    beforeEach({ msw }) {
-        msw.use(...mockSessions(sampleSessionSummaries), ...mockAgentChoices())
-    },
+export const SwitchWorkspaceFromTheCommandMenu = meta.story({
+    render: HomePage,
     play: async (context) => {
         await settled(context)
-        await context.userEvent.keyboard("c")
-        await expect(
-            await context.canvas.findByRole("heading", { name: "Start a session" }, { timeout: 5000 }),
-        ).toBeVisible()
-        await expect(screen.queryByRole("dialog")).toBeNull()
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "switch")
+        await context.userEvent.click(await screen.findByRole("option", { name: /Switch to Globex/ }))
+        await waitFor(() => expect(historyRef.current?.location.pathname).toBe("/globex"))
     },
 })
 
@@ -413,22 +340,6 @@ export const CStartsAnIssueOnHome = meta.story({
         await settled(context)
         await context.userEvent.keyboard("c")
         await expect(await screen.findByRole("dialog", { name: /New issue/ })).toBeVisible()
-    },
-})
-
-// GIVEN the sessions page WHEN the shortcut sheet opens THEN C reads New session and New issue is not listed
-export const ShortcutSheetOnTheSessionsPage = meta.story({
-    render: SessionsListPage,
-    beforeEach({ msw }) {
-        msw.use(...mockSessions(sampleSessionSummaries), ...mockAgentChoices())
-    },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.keyboard("?")
-        const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
-        await waitFor(() => expect(within(sheet).getAllByText("New session")).toHaveLength(1))
-        await expect(within(sheet).queryByText("New issue")).toBeNull()
-        await expect(within(sheet).getAllByText("C")).toHaveLength(1)
     },
 })
 

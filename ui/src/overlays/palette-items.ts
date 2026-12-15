@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useAuthAdapter } from "@/auth/adapter"
-import type { CommandEnv, PaletteProject } from "@/commands"
+import type { CommandEnv, PaletteProject, PaletteWorkspace } from "@/commands"
 import { settingsGroups } from "@/layouts/settings-sections"
 import { api } from "@/lib/api"
 import { pageLink } from "@/lib/page-path"
@@ -91,7 +91,23 @@ export function resourceItems(results: SearchResults, workspace: string, navigat
     ]
 }
 
-export function placeItems(projects: readonly PaletteProject[], workspace: string, navigate: Navigate): PaletteLink[] {
+export function placeItems(
+    projects: readonly PaletteProject[],
+    workspaces: readonly PaletteWorkspace[],
+    workspace: string,
+    navigate: Navigate,
+): PaletteLink[] {
+    const workspaceRows = workspaces
+        .filter((other) => other.slug !== workspace)
+        .map((other) => ({
+            id: `workspace:${other.slug}`,
+            title: `Switch to ${other.name}`,
+            section: "Workspaces",
+            detail: "Workspace",
+            keywords: ["switch", "workspace", other.slug],
+            open: () => navigate({ to: "/$workspace", params: { workspace: other.slug } }),
+        }))
+
     const projectRows = projects.map((project) => ({
         id: `project:${project.key}`,
         title: project.name,
@@ -146,5 +162,5 @@ export function placeItems(projects: readonly PaletteProject[], workspace: strin
         })),
     )
 
-    return [...projectRows, ...settingsRows, ...projectSettingsRows]
+    return [...workspaceRows, ...projectRows, ...settingsRows, ...projectSettingsRows]
 }

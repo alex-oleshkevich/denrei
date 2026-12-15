@@ -46,7 +46,6 @@ function WorkspaceShell() {
     const goToSettings = (section: "agents" | "labels" | "members") =>
         router.navigate({ to: `/$workspace/settings/${section}`, params: { workspace: workspace.slug } })
     const projectsContext = { create: () => setIsCreatingProject(true), list: projects }
-    const issues = { create: () => openOverlay("createIssue") }
     const epics = { create: () => openOverlay("createEpic") }
     const pages = { create: () => void newPage() }
     const labels = {
@@ -69,7 +68,7 @@ function WorkspaceShell() {
               },
           }
         : undefined
-    usePageCommandContext({ projects: projectsContext, issues, epics, pages, labels, agents, members }, "shell")
+    usePageCommandContext({ projects: projectsContext, epics, pages, labels, agents, members }, "shell")
 
     const create = async (input: Parameters<typeof createProject>[0]) => {
         const project = await createProject(input)

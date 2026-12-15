@@ -252,6 +252,18 @@ export const InTheApp = meta.story({
     },
 })
 
+export const NewSessionFromTheCommandMenu = meta.story({
+    render: routed(),
+    play: async (context) => {
+        await settled(context)
+        await screen.findByRole("link", { name: "Login button does nothing on Safari" }, WAIT)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "new session")
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(routeHistory.current?.location.pathname).toBe("/acme/sessions/new"))
+    },
+})
+
 export const InAProject = meta.story({
     render: () => (
         <AppAt

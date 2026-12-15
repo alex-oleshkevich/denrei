@@ -3,6 +3,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { useLocation } from "@tanstack/react-router"
 import { PanelLeftOpen } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import { rememberAppHref } from "./app-return"
 import { Sidebar, type SidebarProps } from "./Sidebar"
 import { ShellDrawerProvider } from "./shell-drawer"
@@ -50,6 +51,7 @@ export function AppShell({
 }: AppShellProps) {
     const [collapsed, setCollapsed] = useState(false)
     const toggleSidebar = useCallback(() => setCollapsed((c) => !c), [])
+    usePageCommandContext({ shell: { workspaces, toggleSidebar } }, "shell")
     const sidebarProps = { workspace, workspaces, user, onSignOut, showWorkspaceMenu, children: sidebarNav }
     return (
         <AppFrame

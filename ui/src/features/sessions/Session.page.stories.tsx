@@ -210,6 +210,18 @@ export const Stop = meta.story({
     },
 })
 
+export const StopFromTheCommandMenu = meta.story({
+    render: () => <AppAt to={Route.to} params={{ workspace: "acme", session_id: "session-1" }} user={sampleUser} />,
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("button", { name: "Stop" }, WAIT)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "stop")
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("stop", null))
+    },
+})
+
 export const ChangeModel = meta.story({
     play: async (context) => {
         await settled(context)

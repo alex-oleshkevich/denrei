@@ -36,7 +36,7 @@ export const Default = meta.story({
         await userEvent.click(canvas.getByRole("button", { name: "Page actions" }))
 
         // THEN it lists the page commands in order, with the destructive one after a separator
-        await waitFor(() => expect(screen.getAllByRole("menuitem")).toHaveLength(8))
+        await waitFor(() => expect(screen.getAllByRole("menuitem")).toHaveLength(7))
         const items = screen.getAllByRole("menuitem")
         await expect(items.map((item) => item.textContent)).toEqual([
             expect.stringMatching(/^Rename/),
@@ -44,7 +44,6 @@ export const Default = meta.story({
             "Duplicate",
             "Move to…",
             "Copy link",
-            "Go to page…",
             "Full width",
             "Move to trash",
         ])

@@ -2,10 +2,9 @@ import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 import { useState } from "react"
-import { usePageCommandContext } from "@/commands"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { apiErrorMessage } from "@/lib/api"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
@@ -27,10 +26,6 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
     )
     const { agents } = useAgentChoices(workspace)
     const [now] = useState(Date.now)
-    const navigate = useNavigate()
-    usePageCommandContext({
-        sessions: { create: () => navigate({ to: "/$workspace/sessions/new", params: { workspace } }) },
-    })
 
     const home = <Link to="/$workspace/sessions" params={{ workspace }} />
 

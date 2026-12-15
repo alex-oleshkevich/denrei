@@ -6,7 +6,7 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
 import { Layers, ListFilter, Plus, TriangleAlert } from "lucide-react"
 import { useCallback, useMemo } from "react"
-import { commandActions, commandIdsOf, openOverlay } from "@/commands"
+import { commandActions, commandIdsOf } from "@/commands"
 import type { EpicData } from "@/features/issues"
 import { EpicColumnsHeader } from "./EpicColumnsHeader"
 import { EpicRow } from "./EpicRow"
@@ -49,13 +49,17 @@ export function EpicList({
         (epic: EpicData) =>
             commandActions(EPIC_ROW_COMMAND_IDS, {
                 workspace,
-                issues: {
-                    create: () => {
-                        const { epic_id, project_id, title, hue } = epic
-                        openOverlay("createIssue", { epic: { epic_id, project_id, title, hue } })
+                epic: {
+                    epic_id: epic.epic_id,
+                    projectKey,
+                    issuePreset: {
+                        epic_id: epic.epic_id,
+                        project_id: epic.project_id,
+                        title: epic.title,
+                        hue: epic.hue,
                     },
+                    remove: () => onDelete(epic),
                 },
-                epic: { epic_id: epic.epic_id, projectKey, remove: () => onDelete(epic) },
             }),
         [workspace, projectKey, onDelete],
     )

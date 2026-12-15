@@ -37,7 +37,6 @@ const MENU_ONLY = [
     "../features/issues/IssuePicker.tsx",
     "../features/issues/IssueRelationsPicker.tsx",
     "../features/pages/PagePicker.tsx",
-    "../features/pages/GoToPageDialog.tsx",
 
     "../features/issues/IssueSubIssues.tsx",
 ]

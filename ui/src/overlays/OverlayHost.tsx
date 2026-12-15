@@ -14,7 +14,6 @@ import {
     useCommandEnv,
     useCommandHotkeys,
 } from "@/commands"
-import { GoToPageHost } from "@/features/pages"
 import { CommandMenu } from "./CommandMenu"
 import { type PaletteLink, placeItems, resourceItems, useWorkspaceSearch } from "./palette-items"
 import { ShortcutSheet } from "./ShortcutSheet"
@@ -70,9 +69,10 @@ export function OverlayHost() {
     if (active !== "command" && query !== "") setQuery("")
     const { results, status } = useWorkspaceSearch(env.workspace, query, env.projectKey)
     const projects = getCommandContext(env).projects?.list
+    const workspaces = getCommandContext(env).shell?.workspaces
     const places = useMemo(
-        () => (env.workspace ? placeItems(projects ?? [], env.workspace, env.navigate) : NO_ITEMS),
-        [projects, env.workspace, env.navigate],
+        () => (env.workspace ? placeItems(projects ?? [], workspaces ?? [], env.workspace, env.navigate) : NO_ITEMS),
+        [projects, workspaces, env.workspace, env.navigate],
     )
     const resources = useMemo(
         () => (results && env.workspace ? resourceItems(results, env.workspace, env.navigate) : NO_ITEMS),
@@ -101,7 +101,6 @@ export function OverlayHost() {
                     onSelect={selectItem}
                 />
             )}
-            {env.workspace && <GoToPageHost workspace={env.workspace} />}
             <ShortcutSheet open={active === "shortcuts"} onOpenChange={setShortcutSheetOpen} shortcuts={shortcuts} />
         </>
     )

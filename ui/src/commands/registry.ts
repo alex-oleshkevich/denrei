@@ -1,8 +1,8 @@
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
-import { navigationCommands } from "./navigation"
-import { openOverlay, toggleOverlay } from "./overlay-store"
+import { hasWorkspace, navigationCommands } from "./navigation"
+import { type CreateIssueEpic, openOverlay, toggleOverlay } from "./overlay-store"
 
 export type CommandSection =
     | "Navigation"
@@ -19,18 +19,17 @@ export type CommandScope =
     | "members"
     | "agents"
     | "projects"
-    | "issues"
     | "issue"
     | "criterion"
     | "issueList"
     | "pages"
     | "page"
-    | "sessions"
     | "session"
     | "sessionOptions"
     | "epics"
     | "epic"
     | "labels"
+    | "shell"
 
 export type SessionPickerKind = "model" | "effort"
 
@@ -57,14 +56,15 @@ export type CriterionStatus = "open" | "passed" | "failed"
 
 export type PaletteProject = { key: string; name: string }
 
+export type PaletteWorkspace = { slug: string; name: string }
+
 export type CommandContext = {
     members?: { invite(): void }
     agents?: { create(): void }
     projects?: { create(): void; list: readonly PaletteProject[] }
-    issues?: { create(): void }
     epics?: { create(): void }
     labels?: { create(): void }
-    sessions?: { create(): void }
+    shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
     session?: { canStop: boolean; stop(): void }
     sessionOptions?: { openPicker(kind: SessionPickerKind): void }
     issueList?: { moveCursor(step: 1 | -1): void; openFocused(): void; peekFocused(): void }
@@ -93,6 +93,7 @@ export type CommandContext = {
     epic?: {
         epic_id: string
         projectKey: string
+        issuePreset: CreateIssueEpic
         previousId?: string
         nextId?: string
         openPicker?(kind: EpicPickerKind): void
@@ -101,6 +102,9 @@ export type CommandContext = {
     page?: {
         isTrashed: boolean
         isFullWidth?: boolean
+        isFavorite?: boolean
+        toggleFavorite?(): void
+        restore?(): void
         rename?(): void
         newSubpage(): void
         duplicate(): void
@@ -278,8 +282,8 @@ export const commands: readonly Command[] = [
         section: "General",
         keywords: ["create", "task", "bug"],
         hotkey: "C",
-        scope: "issues",
-        run: ({ issues }) => issues.create(),
+        scope: "global",
+        run: ({ epic }: CommandRunContext) => openOverlay("createIssue", epic && { epic: epic.issuePreset }),
     },
     {
         id: "new-epic",
@@ -298,6 +302,22 @@ export const commands: readonly Command[] = [
         run: ({ agents }) => agents.create(),
     },
     {
+        id: "toggle-sidebar",
+        title: "Toggle sidebar",
+        section: "General",
+        keywords: ["collapse", "expand", "navigation"],
+        scope: "shell",
+        run: ({ shell }) => shell.toggleSidebar(),
+    },
+    {
+        id: "create-workspace",
+        title: "Create workspace",
+        section: "General",
+        keywords: ["new"],
+        scope: "shell",
+        run: ({ navigate }) => navigate({ to: "/new" }),
+    },
+    {
         id: "new-label",
         title: "New label",
         section: "General",
@@ -310,9 +330,10 @@ export const commands: readonly Command[] = [
         title: "New session",
         section: "General",
         keywords: ["create", "start", "agent"],
-        hotkey: "C",
-        scope: "sessions",
-        run: ({ sessions }) => sessions.create(),
+        scope: "global",
+        when: hasWorkspace,
+        run: ({ navigate, workspace, projectKey }) =>
+            navigate({ to: "/$workspace/sessions/new", params: { workspace }, search: { project: projectKey } }),
     },
     {
         id: "session-stop",
@@ -584,6 +605,25 @@ export const commands: readonly Command[] = [
         checked: ({ page }) => page?.isFullWidth === true,
         when: (ctx) => isLivePage(ctx) && ctx.page?.toggleFullWidth !== undefined,
         run: ({ page }) => page.toggleFullWidth?.(),
+    },
+    {
+        id: "page-favorite",
+        title: "Favorite",
+        section: "Page",
+        keywords: ["star", "pin"],
+        scope: "page",
+        checked: ({ page }) => page?.isFavorite === true,
+        when: (ctx) => isLivePage(ctx) && ctx.page?.toggleFavorite !== undefined,
+        run: ({ page }) => page.toggleFavorite?.(),
+    },
+    {
+        id: "page-restore",
+        title: "Restore",
+        section: "Page",
+        keywords: ["undelete", "untrash"],
+        scope: "page",
+        when: ({ page }) => page?.isTrashed === true && page.restore !== undefined,
+        run: ({ page }) => page.restore?.(),
     },
     {
         id: "page-move-up",

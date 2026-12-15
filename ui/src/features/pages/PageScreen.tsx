@@ -1,15 +1,15 @@
 import type { ReferenceSource, RenderReference } from "@denrei/editor"
 import type { BreadcrumbItem } from "@denrei/kit/components/app/chrome"
-import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsive"
+import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, linkOptions, useLocation, useNavigate, useRouter } from "@tanstack/react-router"
-import { FileSearch, Trash2 } from "lucide-react"
+import { Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { type CommandContext, openOverlay, usePageCommandContext } from "@/commands"
+import { type CommandContext, usePageCommandContext } from "@/commands"
 import {
     type IssueData,
     type StatusData,
@@ -264,6 +264,10 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             }))
     }, [homePages, page_id])
 
+    const isFavorite = useFavoritePages(workspace).some((favorite) => favorite.page_id === page_id)
+    const toggleFavorite = () =>
+        actions.setFavorite(page_id, !isFavorite).catch(reportFailure("Could not change the favorite"))
+
     const url = new URL(router.buildLocation(link).href, location.origin).href
     // an open menu makes the page inert, so focus waits until it closes
     const commands: NonNullable<CommandContext["page"]> = {
@@ -275,10 +279,12 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
         toggleFullWidth,
         trash,
         isFullWidth: page.full_width,
+        isFavorite,
+        toggleFavorite,
+        restore,
         isTrashed,
     }
     usePageCommandContext({ pages: { create: newPage }, page: commands })
-    const isFavorite = useFavoritePages(workspace).some((favorite) => favorite.page_id === page_id)
     const linkedFrom = useLinkedFrom(workspace, `pages/${page_id}/linked-from`, `linked-from:${page_id}`)
     const author = useMemo(() => people.find((person) => person.id === page.author_id), [people, page.author_id])
 
@@ -324,18 +330,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
             actions={
                 isTrashed ? undefined : (
                     <>
-                        <FavoriteButton
-                            isFavorite={isFavorite}
-                            onToggle={() =>
-                                actions
-                                    .setFavorite(page_id, !isFavorite)
-                                    .catch(reportFailure("Could not change the favorite"))
-                            }
-                        />
-                        <Button variant="ghost" onClick={() => openOverlay("goToPage")}>
-                            <FileSearch aria-hidden />
-                            <CollapsibleLabel>Go to page</CollapsibleLabel>
-                        </Button>
+                        <FavoriteButton isFavorite={isFavorite} onToggle={toggleFavorite} />
                         <PageMenu workspace={workspace} commands={commands} />
                         <MoveToPicker
                             homes={homes}
