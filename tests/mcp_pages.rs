@@ -15,7 +15,14 @@ use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
 use roster::{a_user, a_workspace};
 use serde_json::{Value, json};
 
-const WRITE_TOOLS: [&str; 4] = ["page_create", "page_update", "page_move", "page_duplicate"];
+const WRITE_TOOLS: [&str; 6] = [
+    "page_create",
+    "page_update",
+    "page_move",
+    "page_duplicate",
+    "page_delete",
+    "page_restore",
+];
 
 async fn a_stranger_key(app: &Application) -> String {
     let stranger = a_user("stranger@example.com").await;
@@ -368,6 +375,8 @@ async fn another_workspaces_page_is_not_found(app: Application) {
     )
     .await;
     let duplicated = tool(&app, &other_token, "page_duplicate", json!({ "page": page_id })).await;
+    let deleted = tool(&app, &other_token, "page_delete", json!({ "page": page_id })).await;
+    let restored = tool(&app, &other_token, "page_restore", json!({ "page": page_id })).await;
     let found = tool(&app, &other_token, "page_search", json!({ "query": "Secret" })).await;
     let intruded = tool(
         &app,
@@ -381,6 +390,8 @@ async fn another_workspaces_page_is_not_found(app: Application) {
     assert_eq!(failure_text(&changed), "Not found.");
     assert_eq!(failure_text(&moved), "Not found.");
     assert_eq!(failure_text(&duplicated), "Not found.");
+    assert_eq!(failure_text(&deleted), "Not found.");
+    assert_eq!(failure_text(&restored), "Not found.");
     assert_eq!(found["structuredContent"]["pages"], json!([]));
     assert_eq!(failure_text(&intruded), "Unknown project 'DEN'.");
     let kept = tool(&app, &acme_token, "page_get", json!({ "page": page_id })).await;
@@ -620,4 +631,39 @@ async fn page_search_pages_with_a_cursor(app: Application) {
         1
     );
     assert_eq!(recent_rest["structuredContent"]["next_cursor"], Value::Null);
+}
+
+// GIVEN a page with a subpage
+// WHEN I call page_delete, twice, then page_restore
+// THEN both pages leave page_search and show under trashed "only" with deleted_at, and page_get still reads them
+// AND the restore brings both back
+#[laravel::test]
+async fn a_page_is_trashed_and_restored_with_its_subpages(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let parent = a_page(&app, &token, json!({ "home": "wiki", "title": "Parent" })).await;
+    a_page(&app, &token, json!({ "parent": parent, "title": "Child" })).await;
+    let titles = async |arguments: Value| -> Vec<String> {
+        tool(&app, &token, "page_search", arguments).await["structuredContent"]["pages"]
+            .as_array()
+            .expect("pages")
+            .iter()
+            .map(|page| page["title"].as_str().expect("a title").to_owned())
+            .collect()
+    };
+
+    let deleted = tool(&app, &token, "page_delete", json!({ "page": parent })).await;
+    tool(&app, &token, "page_delete", json!({ "page": parent })).await;
+
+    assert!(deleted["structuredContent"]["page"]["deleted_at"].is_string());
+    assert!(titles(json!({ "query": "" })).await.is_empty());
+    assert_eq!(titles(json!({ "query": "", "trashed": "only" })).await.len(), 2);
+    let fetched = tool(&app, &token, "page_get", json!({ "page": parent })).await;
+    assert!(fetched["structuredContent"]["page"]["deleted_at"].is_string());
+
+    tool(&app, &token, "page_restore", json!({ "page": parent })).await;
+
+    assert_eq!(titles(json!({ "query": "" })).await.len(), 2);
+    assert!(titles(json!({ "query": "", "trashed": "only" })).await.is_empty());
 }

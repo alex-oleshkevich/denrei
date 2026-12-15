@@ -1,6 +1,6 @@
 # Denrei tools reference
 
-Parameters, enums, limits, return shapes and errors for all 27 tools. A `?` marks an optional parameter.
+Parameters, enums, limits, return shapes and errors for all 29 tools. A `?` marks an optional parameter.
 
 ## Contents
 
@@ -184,7 +184,7 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 
 A page reply is `{page, body, full_width, children}`. `page` has `page_id`, `parent_id`, `home`, `title`, `icon` and `version`. `home` is a project key or `wiki`. `children` lists the subpages in order.
 
-- **`page_search {query, home?, limit?, cursor?}`** returns `{pages, next_cursor}`. Each hit has `page_id`, `parent_id`, `title`, `home` and `version`, with no body. An empty `query` lists the newest edited pages. `home` is a project key or `wiki`. A non-empty query ranks only the 200 most recently updated matches. Before you conclude a page does not exist, narrow a broad query with `home` or more words.
+- **`page_search {query, home?, trashed?, limit?, cursor?}`** returns `{pages, next_cursor}`. Each hit has `page_id`, `parent_id`, `title`, `home`, `version` and `deleted_at`, with no body. An empty `query` lists the newest edited pages. `home` is a project key or `wiki`. `trashed`: `include` adds trashed pages and `only` lists them, newest deleted first when `query` is empty. A non-empty query ranks only the 200 most recently updated matches. Before you conclude a page does not exist, narrow a broad query with `home` or more words.
 - **`page_get {page}`** returns the page reply.
 - **`page_create {home?, parent?, title, body?, icon?}`**
   - Give `home` (a project key or `wiki`) or `parent` (a page id). With `parent`, the page goes last under it and stays in the parent's home.
@@ -198,6 +198,7 @@ A page reply is `{page, body, full_width, children}`. `page` has `page_id`, `par
   - `home` moves the page to a project or `wiki`. Without `parent`, it becomes top-level there.
   - `parent` is a page id in the target home, or `none` for the top level.
   - `after` is the id of the sibling to follow, or `none` to go first.
+- **`page_delete {page}`** moves the page and its subpages to the trash and returns `{page}`. **`page_restore {page}`** brings back the page, its subpages and its trashed parents, and returns the page reply. A trashed page is purged after 30 days.
 - **`page_duplicate {page}`** copies the title, icon, body and width into a new page right after the original, titled "<title> (copy)". Subpages are not copied.
 
 Page conflict: when the page changed since `base_version`, `page_update` returns an error with `{message, version, body}`. The message reads "This page changed since version N." Merge your edit into the returned `body`. Then retry with the returned `version`.

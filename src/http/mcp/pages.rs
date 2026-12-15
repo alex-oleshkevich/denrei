@@ -11,8 +11,8 @@ use super::{
     parse_optional_id, present, project_named, reply, resolve_titles,
 };
 use crate::actions::pages::{
-    NewPage, PageChange, PageWrite, create_page, duplicate_page, find_page, page_children, page_summary,
-    search_pages_from, update_page,
+    NewPage, PageChange, PageTrash, PageWrite, create_page, duplicate_page, find_page, page_children, page_summary,
+    restore_page, search_pages_from, trash_page, update_page,
 };
 use crate::actions::projects::ProjectScope;
 use crate::models::Page;
@@ -87,6 +87,8 @@ struct PageSearchParams {
     query: String,
     /// A project key or `wiki`; omit to search every home.
     home: Option<String>,
+    /// `include` lists live and trashed pages; `only` lists trashed ones. Omit it for live pages.
+    trashed: Option<String>,
     /// At most 100; default 50.
     limit: Option<u64>,
     /// The `next_cursor` of the previous reply.
@@ -150,6 +152,12 @@ impl Denrei {
             Some(home) => Some(home_project_id(&caller, home).await?),
             None => None,
         };
+        let trash = match params.trashed.as_deref() {
+            None => PageTrash::Live,
+            Some("include") => PageTrash::Include,
+            Some("only") => PageTrash::Only,
+            Some(_) => return Err(invalid("trashed must be include or only.")),
+        };
         let limit = page_limit(params.limit) as i64;
         let offset = match params.cursor.as_deref() {
             None => 0,
@@ -164,6 +172,7 @@ impl Denrei {
             &params.query,
             home,
             &caller.projects,
+            trash,
             limit + 1,
             offset,
         )
@@ -179,6 +188,7 @@ impl Denrei {
                     "title": page.title,
                     "home": page.home,
                     "version": page.version,
+                    "deleted_at": page.deleted_at,
                 })
             })
             .collect();
@@ -192,6 +202,25 @@ impl Denrei {
     )]
     async fn page_get(&self, Parameters(params): Parameters<PageIdParams>, caller: Caller) -> ToolResult {
         let page = page_in_scope(&caller, parse_id("page", &params.page)?).await?;
+
+        page_reply(&caller, &page).await
+    }
+
+    #[tool(description = "Move a page and its subpages to the trash. They stay restorable for 30 days.")]
+    async fn page_delete(&self, Parameters(params): Parameters<PageIdParams>, caller: Caller) -> ToolResult {
+        let page_id = parse_id("page", &params.page)?;
+        ensure_pages_in_scope(&caller, [page_id]).await?;
+        trash_page(caller.workspace_id, page_id).await?;
+        let page = page_in_scope(&caller, page_id).await?;
+
+        reply(json!({ "page": page_summary(caller.workspace_id, &page).await? }))
+    }
+
+    #[tool(description = "Restore a page from the trash with its subpages and trashed parents.")]
+    async fn page_restore(&self, Parameters(params): Parameters<PageIdParams>, caller: Caller) -> ToolResult {
+        let page_id = parse_id("page", &params.page)?;
+        ensure_pages_in_scope(&caller, [page_id]).await?;
+        let page = restore_page(caller.workspace_id, page_id).await?;
 
         page_reply(&caller, &page).await
     }

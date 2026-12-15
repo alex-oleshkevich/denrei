@@ -222,6 +222,8 @@ fn page_outside_calls(page_id: &str) -> Vec<(&'static str, Value, &'static str)>
         ),
         ("page_move", json!({ "page": page_id, "home": "PAY" }), "Not found."),
         ("page_duplicate", json!({ "page": page_id }), "Not found."),
+        ("page_delete", json!({ "page": page_id }), "Not found."),
+        ("page_restore", json!({ "page": page_id }), "Not found."),
         (
             "page_create",
             json!({ "home": "WEB", "title": "New" }),

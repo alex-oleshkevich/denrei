@@ -41,7 +41,7 @@ pub struct PageSummary {
     author_id: Uuid,
     created_at: Timestamp,
     updated_at: Timestamp,
-    deleted_at: Option<Timestamp>,
+    pub deleted_at: Option<Timestamp>,
 }
 
 #[derive(db::FromRow, Serialize)]
@@ -912,13 +912,29 @@ fn search_tsquery(query: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" & "))
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum PageTrash {
+    Live,
+    Include,
+    Only,
+}
+
 pub async fn search_pages(
     workspace_id: Uuid,
     query: &str,
     home: Option<Option<Uuid>>,
     scope: &ProjectScope,
 ) -> laravel::Result<Vec<PageSummary>> {
-    search_pages_from(workspace_id, query, home, scope, PAGE_SEARCH_RESULTS, 0).await
+    search_pages_from(
+        workspace_id,
+        query,
+        home,
+        scope,
+        PageTrash::Live,
+        PAGE_SEARCH_RESULTS,
+        0,
+    )
+    .await
 }
 
 pub async fn search_pages_from(
@@ -926,10 +942,14 @@ pub async fn search_pages_from(
     query: &str,
     home: Option<Option<Uuid>>,
     scope: &ProjectScope,
+    trash: PageTrash,
     limit: i64,
     offset: i64,
 ) -> laravel::Result<Vec<PageSummary>> {
     let (is_all, project_ids) = scope.sql_args();
+    let is_live = trash != PageTrash::Only;
+    let is_trashed = trash != PageTrash::Live;
+    let is_trash_only = trash == PageTrash::Only;
     let is_home_filtered = home.is_some();
     let project_id = home.flatten();
 
@@ -939,10 +959,11 @@ pub async fn search_pages_from(
                     p.version, p.author_id, p.created_at, p.updated_at, p.deleted_at \
              FROM pages p \
              LEFT JOIN projects pr ON pr.id = p.project_id \
-             WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL \
+             WHERE p.workspace_id = {workspace_id} \
+               AND (({is_live} AND p.deleted_at IS NULL) OR ({is_trashed} AND p.deleted_at IS NOT NULL)) \
                AND (NOT {is_home_filtered} OR p.project_id IS NOT DISTINCT FROM {project_id}::uuid) \
                AND ({is_all} OR p.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
-             ORDER BY p.updated_at DESC, p.id \
+             ORDER BY CASE WHEN {is_trash_only} THEN p.deleted_at END DESC, p.updated_at DESC, p.id \
              LIMIT {limit} OFFSET {offset}"
         )
         .select_as::<PageSummary>()
@@ -955,7 +976,8 @@ pub async fn search_pages_from(
              SELECT p.id, p.project_id, p.parent_id, p.sort_order, p.title, p.body, p.icon, p.version, p.author_id, p.created_at, \
                     p.updated_at, p.deleted_at \
              FROM pages p \
-             WHERE p.workspace_id = {workspace_id} AND p.deleted_at IS NULL \
+             WHERE p.workspace_id = {workspace_id} \
+               AND (({is_live} AND p.deleted_at IS NULL) OR ({is_trashed} AND p.deleted_at IS NOT NULL)) \
                AND (NOT {is_home_filtered} OR p.project_id IS NOT DISTINCT FROM {project_id}::uuid) \
                AND ({is_all} OR p.project_id = ANY(string_to_array({project_ids}, ',')::uuid[])) \
                AND (setweight(to_tsvector('simple', p.title), 'A') || setweight(to_tsvector('simple', p.body), 'B')) \
