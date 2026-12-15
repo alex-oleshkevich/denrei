@@ -71,6 +71,11 @@ export const calloutTokenizer = {
 const DETAILS_OPEN = /^<details>\n<summary>([^<\n]*)<\/summary>\n/
 const HTML_ESCAPES: Record<string, string> = { "&lt;": "<", "&amp;": "&" }
 
+const TEXT_ENTITIES: Record<string, string> = { "&lt;": "<", "&gt;": ">", "&amp;": "&" }
+
+export const decodeTextEntities = (text: string) =>
+    text.replace(/&(?:lt|gt|amp);/g, (entity) => TEXT_ENTITIES[entity] ?? entity)
+
 export const escapeSummary = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
 
 export const detailsTokenizer = {

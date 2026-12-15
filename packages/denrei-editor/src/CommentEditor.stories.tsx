@@ -130,6 +130,24 @@ export const TouchEnter = meta.story({
     },
 })
 
+export const TypedMarkdownLink = meta.story({
+    name: "Typed markdown link",
+    play: async ({ args, canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Comment" })
+        await userEvent.type(editor, "[[link](https://example.com){Enter}")
+        await expect(args.onSubmit).toHaveBeenCalledWith("[link](https://example.com)")
+    },
+})
+
+export const TypedUnsafeLink = meta.story({
+    name: "Typed unsafe link",
+    play: async ({ args, canvas, userEvent }) => {
+        const editor = await canvas.findByRole("textbox", { name: "Comment" })
+        await userEvent.type(editor, "[[x](javascript:alert(1)){Enter}")
+        await expect(args.onSubmit).toHaveBeenCalledWith(String.raw`\[x\](javascript:alert(1))`)
+    },
+})
+
 export const PickerEnter = meta.story({
     name: "Picker enter",
     play: async ({ args, canvas, userEvent }) => {

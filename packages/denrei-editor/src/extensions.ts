@@ -1,4 +1,4 @@
-import { Extension } from "@tiptap/core"
+import { Extension, InputRule } from "@tiptap/core"
 import { TaskItem, TaskList } from "@tiptap/extension-list"
 import { Placeholder } from "@tiptap/extensions"
 import { Markdown } from "@tiptap/markdown"
@@ -30,6 +30,25 @@ const SlashMenu = Extension.create<{ files: RefObject<MediaFiles> }>({
     },
 })
 
+const MARKDOWN_LINK = /\[([^\][]+)\]\(([^\s()]+)\)$/
+
+const MarkdownLink = Extension.create({
+    name: "markdownLink",
+    addInputRules() {
+        return [
+            new InputRule({
+                find: MARKDOWN_LINK,
+                handler: ({ state, range, match }) => {
+                    const [, label = "", href = ""] = match
+                    const link = state.schema.marks.link
+                    if (!link || !SAFE_LINK.test(href)) return null
+                    state.tr.replaceWith(range.from, range.to, state.schema.text(label, [link.create({ href })]))
+                },
+            }),
+        ]
+    },
+})
+
 export function documentExtensions(
     placeholder: string,
     references: RefObject<readonly ReferenceSource[]>,
@@ -47,6 +66,7 @@ export function documentExtensions(
         TaskItem.configure({ nested: false }),
         Placeholder.configure({ placeholder }),
         Markdown,
+        MarkdownLink,
         SlashMenu.configure({ files }),
         ...mediaExtensions(files),
         embed,

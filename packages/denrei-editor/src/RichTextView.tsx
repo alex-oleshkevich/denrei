@@ -14,6 +14,7 @@ import { referenceElement } from "./ReferenceChip"
 import {
     type BlockLexer,
     calloutTokenizer,
+    decodeTextEntities,
     detailsTokenizer,
     embedTokenizer,
     isTooNested,
@@ -131,7 +132,7 @@ function inline(tokens: Token[], renderReference: RenderReference | undefined, d
             case "html":
                 return null
             case "text":
-                return token.tokens ? inline(token.tokens, renderReference, depth + 1) : token.text
+                return token.tokens ? inline(token.tokens, renderReference, depth + 1) : decodeTextEntities(token.text)
             default:
                 return token.raw
         }

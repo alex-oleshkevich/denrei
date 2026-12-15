@@ -279,3 +279,34 @@ test("a reference the host cannot resolve renders a fallback label", () => {
 
     expect(html).toContain("abc")
 })
+
+const typedDoc = (text: string) => ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+})
+
+test("typed angle brackets survive save and render as text, never as HTML", () => {
+    const typed = "<script>alert(1)</script> <img src=x onerror=alert(1)>"
+    const html = renderToStaticMarkup(createElement(RichTextView, { markdown: markdown.serialize(typedDoc(typed)) }))
+
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt; &lt;img src=x onerror=alert(1)&gt;")
+    expect(html).not.toContain("&amp;")
+    expect(html).not.toMatch(/<(img|script)\b/)
+})
+
+test("a markdown link saves and renders as a link, and javascript: stays inert", () => {
+    const linked = (href: string) => ({
+        type: "doc",
+        content: [
+            {
+                type: "paragraph",
+                content: [{ type: "text", text: "link", marks: [{ type: "link", attrs: { href } }] }],
+            },
+        ],
+    })
+    const render = (href: string) =>
+        renderToStaticMarkup(createElement(RichTextView, { markdown: markdown.serialize(linked(href)) }))
+
+    expect(render("https://example.com")).toContain('<a href="https://example.com"')
+    expect(render("javascript:alert(1)")).not.toContain("<a ")
+})
