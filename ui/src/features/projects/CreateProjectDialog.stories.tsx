@@ -1,4 +1,5 @@
 import { Button } from "@denrei/kit/components/ui/button"
+import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/test/perf"
 import { useState } from "react"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { ApiError } from "@/lib/api"
@@ -95,5 +96,15 @@ export const Opens = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "New project" }))
         await screen.findByRole("dialog", { name: "New project" })
+    },
+})
+
+export const PerfTypeName = meta.story({
+    tags: ["perf", "!dev"],
+    args: { open: true },
+    play: async () => {
+        const name = await screen.findByLabelText<HTMLInputElement>("Name")
+        const p95 = await p95ToFrameReady({ run: () => typeInto(name, "a") })
+        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
     },
 })

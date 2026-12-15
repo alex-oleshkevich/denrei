@@ -41,7 +41,7 @@ function CreateProjectForm({ onClose, onCreate }: CreateProjectFormProps) {
         >
             <ProjectFields
                 form={form}
-                keyHint="Prefix of issue keys, such as PAY-123"
+                keyHint="Prefix of issue keys, such as PAY-123."
                 deriveKeyFromName
                 nameRef={nameRef}
             />

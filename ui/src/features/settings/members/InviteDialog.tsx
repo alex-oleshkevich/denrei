@@ -41,16 +41,18 @@ export function InviteDialog({ open, onOpenChange, onInvite, onCreateLink }: Inv
 type EmailsFieldProps = {
     error?: string
     onEmailsChange: (emails: string[]) => void
+    onTextChange: () => void
     textareaRef: RefObject<HTMLTextAreaElement | null>
 }
 
 /** Owns the typed text so a keystroke re-renders only this field; the form hears about changes in the address list. */
-function EmailsField({ error, onEmailsChange, textareaRef }: EmailsFieldProps) {
+function EmailsField({ error, onEmailsChange, onTextChange, textareaRef }: EmailsFieldProps) {
     const [text, setText] = useState("")
     const invalid = parseEmails(text).filter((email) => !EMAIL.test(email))
 
     const change = (next: string) => {
         setText(next)
+        onTextChange()
         onEmailsChange(parseEmails(next))
     }
 
@@ -139,6 +141,7 @@ function InviteForm({ onClose, onInvite, onCreateLink }: InviteFormProps) {
             <EmailsField
                 textareaRef={emailsRef}
                 error={error}
+                onTextChange={() => setError(undefined)}
                 onEmailsChange={(next) => setEmails((prev) => (prev.join() === next.join() ? prev : next))}
             />
             <Field group label="Role">

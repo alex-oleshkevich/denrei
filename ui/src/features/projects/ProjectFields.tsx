@@ -3,7 +3,7 @@ import { HuePicker } from "@denrei/kit/components/app/hue-picker"
 import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Field } from "@denrei/kit/components/app/settings/controls"
 import { type RefObject, useRef } from "react"
-import { KEY_PATTERN, MAX_NAME_LENGTH, sanitizeKey, suggestKey } from "./project-key"
+import { KEY_PATTERN, MAX_KEY_LENGTH, MAX_NAME_LENGTH, sanitizeKey, suggestKey } from "./project-key"
 import type { ProjectInput } from "./projects-data"
 
 export type ProjectForm = ReturnType<typeof useApiForm<ProjectInput>>
@@ -58,7 +58,13 @@ export function ProjectFields({ form, keyHint, deriveKeyFromName, nameRef }: Pro
                     },
                 }}
             >
-                {(field) => <field.TextField label="Key" spellCheck={false} description={keyHint} />}
+                {(field) => (
+                    <field.TextField
+                        label="Key"
+                        spellCheck={false}
+                        description={`${keyHint} Up to ${MAX_KEY_LENGTH} letters or digits.`}
+                    />
+                )}
             </form.AppField>
             <form.AppField name="hue">
                 {(field) => (

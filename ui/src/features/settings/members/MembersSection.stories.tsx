@@ -200,6 +200,8 @@ export const RevokeInvitation = meta.story({
         const items = await screen.findAllByRole("menuitem")
         for (const item of items) await expect(item.querySelector("svg")).toBeNull()
         await userEvent.click(await screen.findByRole("menuitem", { name: "Revoke invite" }))
+        await expect(onRevokeInvite).not.toHaveBeenCalled()
+        await userEvent.click(await screen.findByRole("button", { name: "Revoke" }))
         await waitFor(() => expect(onRevokeInvite).toHaveBeenCalledWith("inv-omar"))
     },
 })

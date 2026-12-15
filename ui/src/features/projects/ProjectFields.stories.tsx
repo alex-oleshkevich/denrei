@@ -22,7 +22,7 @@ const meta = preview.meta({
     title: "Blocks/Projects/Fields",
     args: {
         defaultValues: { name: "", key: "", hue: "indigo" },
-        keyHint: "Prefix of issue keys, such as PAY-123",
+        keyHint: "Prefix of issue keys, such as PAY-123.",
         deriveKeyFromName: true,
     },
     decorators: [

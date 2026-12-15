@@ -1,4 +1,5 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
+import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { hueFor } from "@denrei/kit/components/app/initial-mark"
 import type { PersonData } from "@denrei/kit/components/app/people"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
@@ -84,6 +85,7 @@ export function MembersSection({
 }: MembersSectionProps) {
     const [query, setQuery] = useState("")
     const [inviteOpen, setInviteOpen] = useState(false)
+    const [revokingId, setRevokingId] = useState<string>()
     usePageCommandContext({ members: canManage ? { invite: () => setInviteOpen(true) } : undefined })
     const { name: overlayName } = useOverlayRequest()
     useEffect(() => {
@@ -203,11 +205,20 @@ export function MembersSection({
                             invitation={invitation}
                             canManage={canManage}
                             onResendInvite={onResendInvite}
-                            onRevokeInvite={onRevokeInvite}
+                            onRevokeInvite={setRevokingId}
                         />
                     ))}
                 </MembersGroup>
             ))}
+
+            <ConfirmDialog
+                open={Boolean(revokingId)}
+                onOpenChange={(next) => !next && setRevokingId(undefined)}
+                title="Revoke this invite?"
+                description="The invite link stops working. You can invite the person again."
+                confirmLabel="Revoke"
+                onConfirm={() => revokingId && onRevokeInvite(revokingId)}
+            />
 
             {canManage && (
                 <InviteDialog

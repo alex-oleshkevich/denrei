@@ -146,7 +146,7 @@ function NewKeyForm({ projects, onClose, onCreate }: NewKeyFormProps) {
                     className={inputClass}
                 />
             </Field>
-            <Field group label="Access">
+            <Field group label="Access" hint="Read can view. Read and write can also create and change.">
                 <OptionSelect
                     label="Access"
                     value={scope}
@@ -155,7 +155,11 @@ function NewKeyForm({ projects, onClose, onCreate }: NewKeyFormProps) {
                     className="w-full"
                 />
             </Field>
-            <Field group label="Projects">
+            <Field
+                group
+                label="Projects"
+                hint="A key limited to projects cannot see other projects or workspace-wide data."
+            >
                 <ProjectAccessField projects={projects} value={projectAccess} onChange={setProjectAccess} />
             </Field>
             <Field group label="Expiration">
@@ -246,9 +250,9 @@ export function ConnectionsSection({
                                     connection.agent_name ? (
                                         `Acts as ${connection.agent_name}`
                                     ) : (
-                                        <span className="flex gap-1">
+                                        <span className="flex flex-wrap gap-x-1">
                                             <span className="shrink-0">{scope} ·</span>
-                                            <span title={projectNames} className="truncate">
+                                            <span title={projectNames} className="max-w-full truncate">
                                                 {projectNames}
                                             </span>
                                             <span className="shrink-0">· {expiry}</span>
