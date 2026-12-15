@@ -4,6 +4,7 @@ export {
     type CreateIssueEpic,
     type CreateIssueParent,
     closeOverlay,
+    isOverlayActive,
     isOverlayRequestPending,
     type OverlayName,
     openOverlay,

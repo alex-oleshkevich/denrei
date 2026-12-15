@@ -8,6 +8,8 @@ export const isOverlayOpen = () =>
         '[role="dialog"]:not([data-slot="toast"], [hidden], [data-closed], :has([data-keys-pass])), [role="menu"]:not([data-closed]), [data-focus-pending]',
     ) !== null
 
+const isShellDrawerOpen = () => document.querySelector("[data-shell-drawer]") !== null
+
 export function useCommandHotkeys(env: CommandEnv) {
     useMountedPagesVersion()
     useHotkeys(
@@ -19,7 +21,7 @@ export function useCommandHotkeys(env: CommandEnv) {
                           callback: () => {
                               if (
                                   (!isOverlayOpen() && !isOverlayRequestPending()) ||
-                                  (command.inOverlay && isOverlayActive("command"))
+                                  (command.inOverlay && (isOverlayActive("command") || isShellDrawerOpen()))
                               )
                                   runCommand(command, env)
                           },

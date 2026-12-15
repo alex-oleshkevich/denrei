@@ -13,8 +13,9 @@ import {
 import { cn } from "@denrei/kit/lib/utils"
 import { useTheme } from "@denrei/kit/theme"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { Check, ChevronDown, LogOut, Moon, PanelLeftClose, Plug, Settings, Sun, UserRound } from "lucide-react"
+import { Check, ChevronDown, LogOut, Moon, PanelLeftClose, Plug, Search, Settings, Sun, UserRound } from "lucide-react"
 import { memo, type ReactNode } from "react"
+import { openOverlay } from "@/commands"
 import { NavLink, navItemClass, primaryLinks } from "./sidebar-nav"
 
 const iconButtonClass = "size-control text-fg-tertiary hover:text-fg-primary"
@@ -54,6 +55,13 @@ export const Sidebar = memo(function Sidebar({
             )}
 
             <div className={cn("flex min-h-0 flex-1 flex-col", showWorkspaceMenu && "mt-2")}>{children}</div>
+
+            {drawer && (
+                <button type="button" onClick={() => openOverlay("command")} className={cn(navItemClass, "mt-2")}>
+                    <Search />
+                    <span className="truncate">Command menu</span>
+                </button>
+            )}
 
             <Link to="/$workspace/connect" params={{ workspace: workspace.slug }} className={cn(navItemClass, "mt-2")}>
                 <Plug />

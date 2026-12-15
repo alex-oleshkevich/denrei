@@ -177,6 +177,20 @@ export const PaletteStaysClosedOverAnotherDialog = meta.story({
     },
 })
 
+export const LongListFadesUntilScrolledToEnd = meta.story({
+    parameters: screenParameters,
+    render: IssuePage,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context.userEvent)
+        const list = await screen.findByRole("listbox")
+        await waitFor(() => expect(list.scrollHeight).toBeGreaterThan(list.clientHeight))
+        await expect(getComputedStyle(list).maskImage).not.toBe("none")
+        list.scrollTop = list.scrollHeight
+        await waitFor(() => expect(getComputedStyle(list).maskImage).toBe("none"))
+    },
+})
+
 export const SubjectChip = meta.story({
     parameters: screenParameters,
     render: IssuePage,

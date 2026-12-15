@@ -599,3 +599,30 @@ export const ThemeFindsSettingAndCommand = meta.story({
         await waitFor(() => expect(historyRef.current?.location.pathname).toBe("/acme/settings/profile"))
     },
 })
+
+const phone = { viewport: { value: "mobile1", isRotated: false } }
+
+export const PaletteOpensFromSidebarDrawer = meta.story({
+    globals: phone,
+    render: HomePage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Open sidebar" }))
+        await context.userEvent.click(await screen.findByRole("button", { name: "Command menu" }))
+        await expect(await screen.findByRole("combobox")).toHaveFocus()
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull())
+    },
+})
+
+export const PaletteOpensOverSidebarDrawer = meta.story({
+    globals: phone,
+    render: ProfilePage,
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Open sidebar" }))
+        await screen.findByRole("dialog", { name: "Navigation" })
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await expect(await screen.findByRole("combobox")).toHaveFocus()
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigation" })).toBeNull())
+    },
+})

@@ -4,6 +4,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import { useLocation } from "@tanstack/react-router"
 import { PanelLeft } from "lucide-react"
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useState } from "react"
+import { isOverlayActive, useActiveOverlay } from "@/commands"
 
 const DOCKED_QUERY = "(min-width: 1024px)"
 
@@ -14,8 +15,12 @@ export function ShellDrawerProvider({ drawer, children }: { drawer: ReactNode; c
     const toggle = useCallback(() => setOpen((o) => !o), [])
     const value = useMemo(() => ({ toggle }), [toggle])
     const href = useLocation({ select: (l) => l.href })
+    const isPaletteOpen = useActiveOverlay() === "command"
     // biome-ignore lint/correctness/useExhaustiveDependencies: closing is keyed on navigation only
     useEffect(() => setOpen(false), [href])
+    useEffect(() => {
+        if (isPaletteOpen) setOpen(false)
+    }, [isPaletteOpen])
     useEffect(() => {
         const mq = window.matchMedia(DOCKED_QUERY)
         const onChange = () => mq.matches && setOpen(false)
@@ -28,6 +33,8 @@ export function ShellDrawerProvider({ drawer, children }: { drawer: ReactNode; c
             <Sheet open={open} onOpenChange={setOpen}>
                 <SheetContent
                     side="left"
+                    data-shell-drawer
+                    finalFocus={() => !isOverlayActive("command")}
                     showCloseButton={false}
                     className="gap-0 bg-frame p-0 data-[side=left]:w-[260px] data-[side=left]:max-w-[85vw] lg:hidden"
                 >

@@ -8,6 +8,7 @@ import {
     CommandShortcut,
 } from "@denrei/kit/components/ui/command"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@denrei/kit/components/ui/dialog"
+import { cn } from "@denrei/kit/lib/utils"
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { HotkeyHint, type HotkeyHintProps } from "@/commands/HotkeyHint"
 import { useDebouncedValue } from "@/lib/use-debounced-value"
@@ -42,6 +43,8 @@ const MIN_SEARCH_CHARS = 2
 const SEARCH_MAX_CHARS = 100
 const RESOURCE_SECTIONS = ["Issues", "Epics", "Pages", "Projects", "Sessions", "Settings"]
 
+const fadesBottom = (element: HTMLElement) => element.scrollTop + element.clientHeight < element.scrollHeight - 1
+
 function CommandMenuView<T extends CommandMenuItem>({
     open,
     subject,
@@ -56,6 +59,8 @@ function CommandMenuView<T extends CommandMenuItem>({
     const [search, setSearch] = useState("")
     const [selected, setSelected] = useState("")
     const popup = useRef<HTMLDivElement>(null)
+    const [list, setList] = useState<HTMLDivElement | null>(null)
+    const [hasMoreBelow, setHasMoreBelow] = useState(false)
     const typed = search.trim()
     const debounced = useDebouncedValue(typed, SEARCH_DEBOUNCE_MS)
     const query = useDeferredValue(typed)
@@ -100,7 +105,7 @@ function CommandMenuView<T extends CommandMenuItem>({
                         <CommandItem key={item.id} value={item.id} onSelect={() => onSelect(item)}>
                             <span className="truncate">{item.title}</span>
                             {item.hotkey ? (
-                                <CommandShortcut>
+                                <CommandShortcut className="pointer-coarse:hidden">
                                     <HotkeyHint hotkey={item.hotkey} />
                                 </CommandShortcut>
                             ) : (
@@ -116,6 +121,13 @@ function CommandMenuView<T extends CommandMenuItem>({
             )),
         [groups, onSelect],
     )
+
+    useLayoutEffect(() => {
+        if (!list?.firstElementChild) return
+        const observer = new ResizeObserver(() => setHasMoreBelow(fadesBottom(list)))
+        observer.observe(list.firstElementChild)
+        return () => observer.disconnect()
+    }, [list])
 
     const isSearching = typed.length >= MIN_SEARCH_CHARS && (debounced !== typed || searchStatus === "pending")
     let statusText = ""
@@ -147,7 +159,17 @@ function CommandMenuView<T extends CommandMenuItem>({
                         maxLength={SEARCH_MAX_CHARS}
                         placeholder="Type a command or search…"
                     />
-                    <CommandList className="max-h-[min(420px,56vh)] scroll-py-2 px-2 py-2">{rows}</CommandList>
+                    <CommandList
+                        ref={setList}
+                        onScroll={(event) => setHasMoreBelow(fadesBottom(event.currentTarget))}
+                        className={cn(
+                            "max-h-[min(420px,56vh)] scroll-py-2 px-2 py-2 pointer-coarse:max-h-[calc(100svh-6rem)]",
+                            hasMoreBelow &&
+                                "[mask-image:linear-gradient(to_bottom,black_calc(100%_-_2.5rem),transparent)]",
+                        )}
+                    >
+                        {rows}
+                    </CommandList>
                     <p role="status" className="py-6 text-center text-fg-tertiary text-ui empty:hidden">
                         {statusText}
                     </p>
