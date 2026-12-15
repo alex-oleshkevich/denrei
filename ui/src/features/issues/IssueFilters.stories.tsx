@@ -52,7 +52,7 @@ export const Closed = meta.story({
 export const Open = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
-        await expect(await screen.findByRole("button", { name: "Status: All issues" })).toBeInTheDocument()
+        await expect(await screen.findByRole("button", { name: "Status: Active" })).toBeInTheDocument()
         await expect(await screen.findByRole("button", { name: "Assignee: All" })).toBeInTheDocument()
     },
 })
@@ -106,12 +106,12 @@ export const FilteredByArchivedLabel = meta.story({
 })
 
 export const PickingAnAssignee = meta.story({
-    args: { search: { tab: "active" } },
+    args: { search: { tab: "done" } },
     play: async ({ args, canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
         await userEvent.click(await screen.findByRole("button", { name: /^Assignee:/ }))
         await userEvent.click(await screen.findByRole("option", { name: people[0]?.name }))
-        await expect(args.onSearchChange).toHaveBeenLastCalledWith({ tab: "active", assignee: people[0]?.id })
+        await expect(args.onSearchChange).toHaveBeenLastCalledWith({ tab: "done", assignee: people[0]?.id })
     },
 })
 
@@ -127,7 +127,7 @@ export const PickingAllDropsTheFilter = meta.story({
 
 export const Dark = meta.story({
     globals: { theme: "dark" },
-    args: { search: { tab: "active", priority: 1 } },
+    args: { search: { tab: "done", priority: 1 } },
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
         await expect(await screen.findByRole("button", { name: "Priority: Urgent" })).toBeInTheDocument()

@@ -49,12 +49,14 @@ export const IssueFilters = memo(function IssueFilters({ search, onSearchChange,
         search.label !== undefined
     return (
         <OptionsPopover label="Filters" icon={<ListFilter className={isFiltered ? "text-brand" : undefined} />}>
-            <FilterSelect
-                label="Status"
-                value={search.tab}
-                onChange={(tab) => set({ tab: tab as IssueTab | undefined })}
-                options={ISSUE_TAB_ITEMS}
-            />
+            <OptionRow label="Status">
+                <OptionSelect
+                    label="Status"
+                    value={search.tab ?? "active"}
+                    options={ISSUE_TAB_ITEMS}
+                    onChange={(tab) => set({ tab: tab === "active" ? undefined : (tab as IssueTab) })}
+                />
+            </OptionRow>
             <FilterSelect
                 label="Assignee"
                 value={search.assignee}

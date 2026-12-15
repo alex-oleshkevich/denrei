@@ -11,7 +11,7 @@ const meta = preview.meta({
         people: samplePeople,
         workspace: "acme",
         projectKey: "MOB",
-        search: {},
+        search: { state: "all" },
         onSearchChange: fn(),
         onRetry: fn(),
         onCreate: fn(),
@@ -86,13 +86,13 @@ export const Narrow = meta.story({
 })
 
 export const SortedByProgress = meta.story({
-    args: { search: { orderBy: "progress" } },
+    args: { search: { state: "all", orderBy: "progress" } },
     play: async ({ args, canvas, userEvent }) => {
         const links = await canvas.findAllByRole("link")
         await expect(links[0]).toHaveTextContent("Onboarding refresh")
         await expect(canvas.getByRole("button", { name: "Progress" })).toHaveAttribute("aria-pressed", "true")
         await userEvent.click(canvas.getByRole("button", { name: "Target date" }))
-        await expect(args.onSearchChange).toHaveBeenCalledWith({ orderBy: undefined })
+        await expect(args.onSearchChange).toHaveBeenCalledWith({ state: "all", orderBy: undefined })
     },
 })
 
@@ -100,6 +100,14 @@ export const DoneTab = meta.story({
     args: { search: { state: "done" } },
     play: async ({ canvas }) => {
         await expect(await canvas.findAllByRole("link")).toHaveLength(2)
+    },
+})
+
+export const TabHidesAllEpics = meta.story({
+    args: { search: { state: "in_progress" }, epics: sampleEpics.filter((epic) => epic.state !== "in_progress") },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("No epics in progress")).toBeVisible()
+        await expect(canvas.queryByRole("button", { name: "Clear filters" })).toBeNull()
     },
 })
 

@@ -146,6 +146,13 @@ export const DefaultStatusFromGroup = meta.story({
     },
 })
 
+export const FallbackStatusFromTab = meta.story({
+    args: { fallbackCategories: ["unstarted", "started"] },
+    play: async () => {
+        await waitFor(() => expect(screen.getByRole("button", { name: /Todo/ })).toBeVisible())
+    },
+})
+
 export const Narrow = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
 
 export const StatusesFailedToLoad = meta.story({

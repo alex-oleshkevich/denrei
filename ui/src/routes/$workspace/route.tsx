@@ -41,6 +41,11 @@ function WorkspaceShell() {
     const [revealedProjectId, setRevealedProjectId] = useState<string>()
     const isSettings = useMatch({ from: "/$workspace/settings", shouldThrow: false }) !== undefined
     const routeProjectKey = useRouteProjectKey()
+    const issueTab = useMatch({
+        from: "/$workspace/projects/$key/$section",
+        shouldThrow: false,
+        select: (match) => (match.params.section === "issues" ? (match.search.tab ?? "active") : undefined),
+    })
     const routeProject = projects.find((project) => project.key === routeProjectKey)
     const newPage = useNewPage(workspace.slug, routeProject?.project_id ?? null)
     const goToSettings = (section: "agents" | "labels" | "members") =>
@@ -123,7 +128,12 @@ function WorkspaceShell() {
                     <Outlet />
                 </PanelLayout>
             )}
-            <CreateIssueHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
+            <CreateIssueHost
+                workspace={workspace.slug}
+                projects={projects}
+                routeProjectKey={routeProjectKey}
+                issueTab={issueTab}
+            />
             <CreateEpicHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>

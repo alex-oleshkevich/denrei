@@ -11,7 +11,7 @@ Filters on a list page are one icon button that opens a popover, plus a search f
 
 Every list page renders `ProjectHeader` (`ui/src/features/projects/ProjectHeader.tsx`) as the shell header, with a ghost "New …" button whose text sits in `CollapsibleLabel`, and puts its view controls (tabs left; search, Filters, layout, Display options right) in the kit `Toolbar` through its `toolbar` prop; never a `ViewHeader` with a string title.
 
-A list may show its most important filter as tabs: kit `ResponsiveTabs`, at most five, one of them "All …", in the prototype's order. A tab is a preset of a URL filter param: the tabs and that filter's select in the popover render from one `<NAME>_TAB_ITEMS` array, both read `search.<param> ?? "all"` and both write the param (omitted for "all"), so the selected tab is derived from the URL and the two never disagree. Tabs show no counts.
+A list may show its most important filter as tabs: kit `ResponsiveTabs`, at most five, one of them "All …", in the prototype's order. A tab is a preset of a URL filter param: the tabs and that filter's select in the popover render from one `<NAME>_TAB_ITEMS` array, both read `search.<param> ?? "<first tab>"` and both write the param; the default tab is the first item, omitted from the URL, and "All …" is written like any other value, so the selected tab is derived from the URL and the two never disagree. Tabs show no counts.
 
 ## Pieces
 

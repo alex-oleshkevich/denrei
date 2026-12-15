@@ -1,4 +1,6 @@
+import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { useNavigate } from "@tanstack/react-router"
+import { CircleDot } from "lucide-react"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
 import type { ProjectData } from "@/features/projects"
@@ -11,7 +13,7 @@ import { useWorkspacePeople } from "./issue-people"
 import { type IssueChange, type IssueData, useProjectIssues } from "./issues-data"
 import { projectLabels, useWorkspaceLabels } from "./labels-data"
 import { useIssueRemoval } from "./use-issue-removal"
-import { filterIssues, type IssueViewSearch } from "./view-search"
+import { filterIssues, ISSUE_TAB_EMPTY_TITLES, type IssueViewSearch } from "./view-search"
 
 export type ProjectIssuesProps = {
     workspace: string
@@ -32,10 +34,14 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         deleteIssue,
         restoreIssue,
     } = useProjectIssues(workspace, project.project_id)
-    const issues = useMemo(() => {
-        const filtered = search ? filterIssues(projectIssues, statuses, search) : projectIssues
-        return epicId ? filtered.filter((issue) => issue.epic_id === epicId) : filtered
-    }, [projectIssues, statuses, search, epicId])
+    const scopedIssues = useMemo(
+        () => (epicId ? projectIssues.filter((issue) => issue.epic_id === epicId) : projectIssues),
+        [projectIssues, epicId],
+    )
+    const issues = useMemo(
+        () => (search ? filterIssues(scopedIssues, statuses, search) : scopedIssues),
+        [scopedIssues, statuses, search],
+    )
     const { epics } = useProjectEpics(workspace, project.project_id)
     const { people, assignable, agents, isLoading: isLoadingPeople } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
@@ -64,6 +70,19 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         remove(issue.issue_id, issueKey(project, issue))
     }
     const followCursor = (issue: IssueData) => setPeekedId((current) => current && issue.issue_id)
+    const shownEmpty =
+        empty ??
+        (search && scopedIssues.length > 0 ? (
+            <EmptyState
+                icon={<CircleDot />}
+                title={ISSUE_TAB_EMPTY_TITLES[search.tab ?? "active"]}
+                description={
+                    search.tab === "all"
+                        ? "Display options hide the completed issues."
+                        : "Other tabs show the rest of this project's issues."
+                }
+            />
+        ) : undefined)
 
     return (
         <>
@@ -85,7 +104,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     onOpen={openIssue}
                     onPeek={peekIssue}
                     onDelete={deleteFromView}
-                    empty={empty}
+                    empty={shownEmpty}
                     onCreate={epicId ? undefined : () => openOverlay("createIssue", {})}
                 />
             ) : (
@@ -107,7 +126,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     onPeek={peekIssue}
                     onCursorMove={followCursor}
                     onDelete={deleteFromView}
-                    empty={empty}
+                    empty={shownEmpty}
                     onCreate={epicId ? undefined : (statusId) => openOverlay("createIssue", { statusId })}
                 />
             )}

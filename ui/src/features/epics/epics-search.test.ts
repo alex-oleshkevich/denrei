@@ -21,8 +21,14 @@ test("GIVEN unknown state, order or an empty lead WHEN parsed THEN they drop", (
 test("GIVEN state or lead WHEN asked THEN filters are set; order alone is not a filter", () => {
     expect(hasEpicFilters({})).toBe(false)
     expect(hasEpicFilters({ orderBy: "name" })).toBe(false)
-    expect(hasEpicFilters({ state: "done" })).toBe(true)
+    expect(hasEpicFilters({ state: "done" })).toBe(false)
     expect(hasEpicFilters({ lead: NO_LEAD })).toBe(true)
+})
+
+test("GIVEN no state WHEN filtered THEN planned and in progress epics show, and all shows everything", () => {
+    expect(visibleEpics(sampleEpics, {}).every((epic) => epic.state !== "done")).toBe(true)
+    expect(titles({ state: "all" })).toHaveLength(sampleEpics.length)
+    expect(parseEpicsSearch({ state: "active" }).state).toBeUndefined()
 })
 
 test("GIVEN a state WHEN filtered THEN only that state shows", () => {

@@ -13,16 +13,19 @@ export type EpicFiltersProps = {
 
 export const EpicFilters = memo(function EpicFilters({ search, people, onSearchChange }: EpicFiltersProps) {
     return (
-        <OptionsPopover label="Filters" icon={<ListFilter />}>
+        <OptionsPopover
+            label="Filters"
+            icon={<ListFilter className={search.state || search.lead ? "text-brand" : undefined} />}
+        >
             <OptionRow label="Status">
                 <OptionSelect
                     label="Status"
-                    value={search.state ?? "all"}
+                    value={search.state ?? "active"}
                     options={EPIC_TAB_ITEMS}
                     onChange={(value) =>
                         onSearchChange({
                             ...search,
-                            state: value === "all" ? undefined : (value as EpicsSearch["state"]),
+                            state: value === "active" ? undefined : (value as EpicsSearch["state"]),
                         })
                     }
                 />

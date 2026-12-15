@@ -8,32 +8,50 @@ export type EpicOrder = (typeof EPIC_ORDERS)[number]
 
 export const NO_LEAD = "none"
 
-export const EPIC_TAB_ITEMS: readonly TabItem<EpicState | "all">[] = [
-    { value: "all", label: "All epics" },
+export const EPIC_TABS = ["in_progress", "planned", "done", "all"] as const
+export type EpicTab = (typeof EPIC_TABS)[number]
+
+export const EPIC_TAB_ITEMS: readonly TabItem<EpicTab | "active">[] = [
+    { value: "active", label: "Active" },
     { value: "in_progress", label: EPIC_STATE_LABEL.in_progress },
     { value: "planned", label: EPIC_STATE_LABEL.planned },
     { value: "done", label: EPIC_STATE_LABEL.done },
+    { value: "all", label: "All epics" },
 ]
 
+const EPIC_TAB_STATES: Record<Exclude<EpicTab, "all"> | "active", readonly EpicState[]> = {
+    active: ["planned", "in_progress"],
+    in_progress: ["in_progress"],
+    planned: ["planned"],
+    done: ["done"],
+}
+
 export type EpicsSearch = {
-    state?: EpicState
+    state?: EpicTab
     lead?: string
     orderBy?: Exclude<EpicOrder, "target">
 }
 
-const EPIC_STATES: readonly unknown[] = ["in_progress", "planned", "done"]
 const NO_TARGET_DATE = "9999"
 
 export function parseEpicsSearch(search: Record<string, unknown>): EpicsSearch {
     return {
-        state: EPIC_STATES.includes(search.state) ? (search.state as EpicState) : undefined,
+        state: EPIC_TABS.includes(search.state as EpicTab) ? (search.state as EpicTab) : undefined,
         lead: typeof search.lead === "string" && search.lead ? search.lead : undefined,
         orderBy: search.orderBy === "name" || search.orderBy === "progress" ? search.orderBy : undefined,
     }
 }
 
+export const EPIC_TAB_EMPTY_TITLES: Record<EpicTab | "active", string> = {
+    active: "No active epics",
+    in_progress: "No epics in progress",
+    planned: "No planned epics",
+    done: "No done epics",
+    all: "No epics to show",
+}
+
 export function hasEpicFilters(search: EpicsSearch): boolean {
-    return Boolean(search.state || search.lead)
+    return search.lead !== undefined
 }
 
 function completion(epic: EpicData): number {
@@ -44,9 +62,10 @@ const byName = (a: EpicData, b: EpicData) => a.title.localeCompare(b.title)
 
 export function visibleEpics(epics: readonly EpicData[], search: EpicsSearch): readonly EpicData[] {
     const { state, lead, orderBy } = search
+    const tabStates = state === "all" ? undefined : EPIC_TAB_STATES[state ?? "active"]
     const matching = epics.filter(
         (epic) =>
-            (!state || epic.state === state) &&
+            (!tabStates || tabStates.includes(epic.state)) &&
             (!lead || (lead === NO_LEAD ? epic.lead_id === null : epic.lead_id === lead)),
     )
     if (orderBy === "name") return [...matching].sort(byName)

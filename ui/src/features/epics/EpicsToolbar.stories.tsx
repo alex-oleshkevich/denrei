@@ -37,8 +37,29 @@ const meta = preview.meta({
 
 export const Default = meta.story({
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("tab", { name: "All epics", selected: true })).toBeVisible()
+        await expect(canvas.getByRole("tab", { name: "Active", selected: true })).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Filters" })).toBeVisible()
+    },
+})
+
+export const InProgressTab = meta.story({
+    args: { search: { state: "in_progress" } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("tab", { name: "In progress", selected: true })).toBeVisible()
+    },
+})
+
+export const PlannedTab = meta.story({
+    args: { search: { state: "planned" } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("tab", { name: "Planned", selected: true })).toBeVisible()
+    },
+})
+
+export const AllTab = meta.story({
+    args: { search: { state: "all" } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("tab", { name: "All epics", selected: true })).toBeVisible()
     },
 })
 
@@ -67,6 +88,8 @@ export const TabClickWritesState = meta.story({
         await userEvent.click(canvas.getByRole("tab", { name: "In progress" }))
         await expect(args.onSearchChange).toHaveBeenLastCalledWith({ state: "in_progress" })
         await userEvent.click(canvas.getByRole("tab", { name: "All epics" }))
+        await expect(args.onSearchChange).toHaveBeenLastCalledWith({ state: "all" })
+        await userEvent.click(canvas.getByRole("tab", { name: "Active" }))
         await expect(args.onSearchChange).toHaveBeenLastCalledWith({ state: undefined })
     },
 })

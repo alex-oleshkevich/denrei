@@ -44,15 +44,36 @@ const meta = preview.meta({
 
 export const Default = meta.story({
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("tab", { name: "All issues", selected: true })).toBeVisible()
+        await expect(canvas.getByRole("tab", { name: "Active", selected: true })).toBeVisible()
         await expect(canvas.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true")
     },
 })
 
-export const ActiveTab = meta.story({
-    args: { search: { tab: "active" } },
+export const InProgressTab = meta.story({
+    args: { search: { tab: "in_progress" } },
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("tab", { name: "Active", selected: true })).toBeVisible()
+        await expect(canvas.getByRole("tab", { name: "In progress", selected: true })).toBeVisible()
+    },
+})
+
+export const BacklogTab = meta.story({
+    args: { search: { tab: "backlog" } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("tab", { name: "Backlog", selected: true })).toBeVisible()
+    },
+})
+
+export const DoneTab = meta.story({
+    args: { search: { tab: "done" } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("tab", { name: "Done", selected: true })).toBeVisible()
+    },
+})
+
+export const AllTab = meta.story({
+    args: { search: { tab: "all" } },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("tab", { name: "All issues", selected: true })).toBeVisible()
     },
 })
 
@@ -69,6 +90,8 @@ export const PickingATabWritesIt = meta.story({
         await userEvent.click(canvas.getByRole("tab", { name: "Backlog" }))
         await expect(args.onSearchChange).toHaveBeenLastCalledWith({ assignee: "someone", tab: "backlog" })
         await userEvent.click(canvas.getByRole("tab", { name: "All issues" }))
+        await expect(args.onSearchChange).toHaveBeenLastCalledWith({ assignee: "someone", tab: "all" })
+        await userEvent.click(canvas.getByRole("tab", { name: "Active" }))
         await expect(args.onSearchChange).toHaveBeenLastCalledWith({ assignee: "someone", tab: undefined })
     },
 })

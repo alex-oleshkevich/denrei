@@ -39,10 +39,12 @@ export const Default = meta.story({
         await waitFor(() => expect(breadcrumb).toHaveTextContent("Mobile app"))
         await expect(breadcrumb).toHaveTextContent("Epics")
         await expect(canvas.getByRole("link", { name: "Epics" })).toHaveAttribute("data-status", "active")
-        await expect(canvas.getByRole("tab", { name: "All epics", selected: true })).toBeVisible()
+        await expect(canvas.getByRole("tab", { name: "Active", selected: true })).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Filters" })).toBeVisible()
         const list = await canvas.findByRole("group", { name: "Epics" }, WAIT)
-        await expect(list.querySelectorAll("[data-list-row]")).toHaveLength(epics.length)
+        await expect(list.querySelectorAll("[data-list-row]")).toHaveLength(
+            epics.filter((e) => e.state !== "done").length,
+        )
         await expect(within(list).getByRole("link", { name: /Offline sync/ })).toBeVisible()
     },
 })
@@ -77,7 +79,7 @@ export const LoadError = meta.story({
     play: async (context) => {
         await settled(context)
         await expect(await context.canvas.findByText("Could not load epics", undefined, WAIT)).toBeVisible()
-        await expect(context.canvas.getByRole("tab", { name: "All epics" })).toBeVisible()
+        await expect(context.canvas.getByRole("tab", { name: "Active" })).toBeVisible()
         await expect(context.canvas.getByRole("button", { name: "Filters" })).toBeVisible()
         await expect(context.canvas.getByRole("button", { name: "Retry" })).toBeVisible()
     },
@@ -133,7 +135,9 @@ export const SortedByProgress = meta.story({
         const list = await canvas.findByRole("group", { name: "Epics" }, WAIT)
         const ratio = (epic: (typeof epics)[number]) =>
             epic.counted_issues ? epic.completed_issues / epic.counted_issues : 0
-        const expected = [...epics].sort((a, b) => ratio(b) - ratio(a) || a.title.localeCompare(b.title))
+        const expected = epics
+            .filter((e) => e.state !== "done")
+            .sort((a, b) => ratio(b) - ratio(a) || a.title.localeCompare(b.title))
         const links = within(list).getAllByRole("link")
         await expect(links[0]).toHaveTextContent(expected[0]?.title ?? "")
     },

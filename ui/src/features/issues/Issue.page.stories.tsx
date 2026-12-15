@@ -679,6 +679,7 @@ export const LabelsPickedWithTheHotkeyShowOnTheList = meta.story({
         await expect(labels).toHaveTextContent(`${frontend?.name}`)
 
         await userEvent.click(canvas.getByRole("link", { name: "Mobile app" }))
+        await userEvent.click(await canvas.findByRole("tab", { name: "All issues" }))
         const links = await canvas.findAllByRole("link", { name: issue.title })
         const row = links.find((link) => link.getAttribute("href")?.endsWith("/MOB-12"))?.closest("[data-list-row]")
         await waitFor(() => expect(row).toHaveTextContent(`${bug?.name}${frontend?.name}`))

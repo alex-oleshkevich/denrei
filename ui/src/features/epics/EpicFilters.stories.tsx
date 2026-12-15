@@ -36,7 +36,7 @@ export const Closed = meta.story({
 export const Open = meta.story({
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
-        await expect(await screen.findByRole("button", { name: "Status: All epics" })).toBeInTheDocument()
+        await expect(await screen.findByRole("button", { name: "Status: Active" })).toBeInTheDocument()
         await expect(await screen.findByRole("button", { name: "Lead: All" })).toBeInTheDocument()
     },
 })
@@ -57,7 +57,7 @@ export const PickState = meta.story({
         await userEvent.click(await screen.findByRole("option", { name: "Planned" }))
         await expect(args.onSearchChange).toHaveBeenCalledWith({ state: "planned" })
         await userEvent.click(await screen.findByRole("button", { name: /^Status:/ }))
-        await userEvent.click(await screen.findByRole("option", { name: "All epics" }))
+        await userEvent.click(await screen.findByRole("option", { name: "Active" }))
         await expect(args.onSearchChange).toHaveBeenLastCalledWith({ state: undefined })
     },
 })

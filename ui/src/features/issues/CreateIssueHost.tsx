@@ -4,16 +4,18 @@ import { type CreateIssueEpic, type CreateIssueParent, closeOverlay, useOverlayR
 import type { ProjectData } from "@/features/projects"
 import { CreateIssueDialog } from "./CreateIssueDialog"
 import { useWorkspacePeople } from "./issue-people"
-import { useCreateIssue, useProjectStatuses } from "./issues-data"
+import { type StatusCategory, useCreateIssue, useProjectStatuses } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
+import { ISSUE_TAB_CATEGORIES, type IssueTab } from "./view-search"
 
 export type CreateIssueHostProps = {
     workspace: string
     projects: readonly ProjectData[]
     routeProjectKey?: string
+    issueTab?: IssueTab | "active"
 }
 
-export function CreateIssueHost({ workspace, projects, routeProjectKey }: CreateIssueHostProps) {
+export function CreateIssueHost({ workspace, projects, routeProjectKey, issueTab }: CreateIssueHostProps) {
     const { name, seq, defaults } = useOverlayRequest()
     useEffect(() => closeOverlay, [])
     const { parent, epic } = defaults ?? {}
@@ -35,6 +37,7 @@ export function CreateIssueHost({ workspace, projects, routeProjectKey }: Create
             projects={projects}
             defaultProjectId={defaultProject.project_id}
             statusId={defaults?.statusId}
+            fallbackCategories={issueTab && issueTab !== "all" ? ISSUE_TAB_CATEGORIES[issueTab] : undefined}
             parent={parent}
             epic={epic}
         />
@@ -46,6 +49,7 @@ type CreateIssueSessionProps = {
     projects: readonly ProjectData[]
     defaultProjectId: string
     statusId?: string
+    fallbackCategories?: readonly StatusCategory[]
     parent?: CreateIssueParent
     epic?: CreateIssueEpic
 }
@@ -55,6 +59,7 @@ function CreateIssueSession({
     projects,
     defaultProjectId,
     statusId,
+    fallbackCategories,
     parent,
     epic,
 }: CreateIssueSessionProps) {
@@ -81,6 +86,7 @@ function CreateIssueSession({
             workspace={workspace}
             labels={labels}
             defaultStatusId={statusId}
+            fallbackCategories={fallbackCategories}
             parent={parent}
             epic={epic}
             onCreate={createIssue}

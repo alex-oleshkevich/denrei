@@ -40,7 +40,7 @@ describe("parseIssueViewSearch", () => {
         })
     })
 
-    // AC-7: GIVEN a URL with tab=triage, priority=9 WHEN it parses THEN both drop.
+    // AC-7: GIVEN a URL with tab=triage or tab=active, priority=9 WHEN it parses THEN both drop.
     it("drops an unknown tab and an out-of-range priority", () => {
         expect(parseIssueViewSearch({ tab: "triage", priority: 9, assignee: "", label: 4 })).toMatchObject({
             tab: undefined,
@@ -64,12 +64,12 @@ const ids = (issues: readonly IssueData[]) => issues.map((issue) => issue.issue_
 const labelled = sampleIssues.map((issue, index) => (index < 2 ? { ...issue, label_ids: ["l1"] } : issue))
 
 describe("filterIssues", () => {
-    it("returns everything without filters", () => {
-        expect(filterIssues(sampleIssues, sampleStatuses, {})).toEqual(sampleIssues)
+    it("returns everything on the all tab", () => {
+        expect(filterIssues(sampleIssues, sampleStatuses, { tab: "all" })).toEqual(sampleIssues)
     })
 
-    it("keeps unstarted and started issues on the active tab", () => {
-        const kept = filterIssues(sampleIssues, sampleStatuses, { tab: "active" })
+    it("keeps unstarted and started issues without a tab", () => {
+        const kept = filterIssues(sampleIssues, sampleStatuses, {})
         expect(kept.length).toBeGreaterThan(0)
         expect(
             kept.every((issue) =>
@@ -84,13 +84,22 @@ describe("filterIssues", () => {
         expect(kept.every((issue) => issue.status_id === sampleStatuses[0]?.status_id)).toBe(true)
     })
 
+    it("keeps started issues on the in progress tab and completed issues on the done tab", () => {
+        const inProgress = filterIssues(sampleIssues, sampleStatuses, { tab: "in_progress" })
+        expect(inProgress.every((issue) => issue.status_id === sampleStatuses[2]?.status_id)).toBe(true)
+        const done = filterIssues(sampleIssues, sampleStatuses, { tab: "done" })
+        expect(done.every((issue) => issue.status_id === sampleStatuses[3]?.status_id)).toBe(true)
+    })
+
     // AC-5: GIVEN issues of several people WHEN assignee is picked THEN only that person's rows show.
     it("filters by assignee and by no assignee", () => {
         const person = sampleMembers[1]?.user_id ?? ""
         expect(
-            filterIssues(sampleIssues, sampleStatuses, { assignee: person }).every((i) => i.assignee_id === person),
+            filterIssues(sampleIssues, sampleStatuses, { tab: "all", assignee: person }).every(
+                (i) => i.assignee_id === person,
+            ),
         ).toBe(true)
-        const unassigned = filterIssues(sampleIssues, sampleStatuses, { assignee: UNASSIGNED })
+        const unassigned = filterIssues(sampleIssues, sampleStatuses, { tab: "all", assignee: UNASSIGNED })
         expect(ids(unassigned)).toEqual(ids(sampleIssues.filter((issue) => issue.assignee_id === null)))
     })
 
@@ -108,21 +117,24 @@ describe("filterIssues", () => {
     })
 
     it("filters by label", () => {
-        expect(ids(filterIssues(labelled, sampleStatuses, { label: "l1" }))).toEqual(ids(labelled.slice(0, 2)))
+        expect(ids(filterIssues(labelled, sampleStatuses, { tab: "all", label: "l1" }))).toEqual(
+            ids(labelled.slice(0, 2)),
+        )
         expect(filterIssues(labelled, sampleStatuses, { label: sampleLabels[0]?.label_id })).toEqual([])
     })
 
     it("combines the tab with the other filters", () => {
-        const kept = filterIssues(sampleIssues, sampleStatuses, { tab: "active", assignee: UNASSIGNED, priority: 2 })
+        const kept = filterIssues(sampleIssues, sampleStatuses, { tab: "all", assignee: UNASSIGNED, priority: 2 })
         expect(kept.every((issue) => issue.assignee_id === null && issue.priority === 2)).toBe(true)
     })
 })
 
 describe("hasIssueFilters and clearIssueFilters", () => {
     it("reports filters and clears only them", () => {
-        const search = { layout: "board" as const, tab: "active" as const, assignee: "a", priority: 0, label: "l" }
+        const search = { layout: "board" as const, tab: "all" as const, assignee: "a", priority: 0, label: "l" }
         expect(hasIssueFilters(search)).toBe(true)
         expect(hasIssueFilters({ layout: "board" })).toBe(false)
+        expect(hasIssueFilters({ tab: "backlog" })).toBe(false)
         const cleared = clearIssueFilters(search)
         expect(hasIssueFilters(cleared)).toBe(false)
         expect(cleared.layout).toBe("board")

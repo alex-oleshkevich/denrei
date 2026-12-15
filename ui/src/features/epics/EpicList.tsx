@@ -10,7 +10,7 @@ import { commandActions, commandIdsOf } from "@/commands"
 import type { EpicData } from "@/features/issues"
 import { EpicColumnsHeader } from "./EpicColumnsHeader"
 import { EpicRow } from "./EpicRow"
-import { type EpicOrder, type EpicsSearch, hasEpicFilters, visibleEpics } from "./epics-search"
+import { EPIC_TAB_EMPTY_TITLES, type EpicOrder, type EpicsSearch, hasEpicFilters, visibleEpics } from "./epics-search"
 
 const SKELETON_ROWS = 6
 const EPIC_ROW_COMMAND_IDS = ["new-issue", ...commandIdsOf("epic")]
@@ -103,21 +103,28 @@ export function EpicList({
             />
         )
     }
-    if (shown.length === 0) {
+    if (shown.length === 0 && hasEpicFilters(search)) {
         return (
             <EmptyState
                 icon={<ListFilter />}
                 title="No epics match these filters."
                 action={
-                    hasEpicFilters(search) && (
-                        <Button
-                            variant="outline"
-                            onClick={() => onSearchChange({ ...search, state: undefined, lead: undefined })}
-                        >
-                            Clear filters
-                        </Button>
-                    )
+                    <Button
+                        variant="outline"
+                        onClick={() => onSearchChange({ ...search, state: undefined, lead: undefined })}
+                    >
+                        Clear filters
+                    </Button>
                 }
+            />
+        )
+    }
+    if (shown.length === 0) {
+        return (
+            <EmptyState
+                icon={<Layers />}
+                title={EPIC_TAB_EMPTY_TITLES[search.state ?? "active"]}
+                description="Other tabs show the rest of this project's epics."
             />
         )
     }

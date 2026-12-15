@@ -7,7 +7,7 @@ export const GROUP_BY = ["status", "assignee", "priority", "label", "epic", "non
 export const ORDER_BY = ["priority", "updated", "created"] as const
 export const DISPLAY_PROPERTIES = ["labels", "updated"] as const
 
-export const ISSUE_TABS = ["active", "backlog"] as const
+export const ISSUE_TABS = ["in_progress", "backlog", "done", "all"] as const
 const PRIORITIES = [0, 1, 2, 3, 4]
 
 export type IssueTab = (typeof ISSUE_TABS)[number]
@@ -28,15 +28,27 @@ export type IssueViewSearch = {
     label?: string
 }
 
-export const ISSUE_TAB_ITEMS: readonly TabItem<IssueTab | "all">[] = [
+export const ISSUE_TAB_ITEMS: readonly TabItem<IssueTab | "active">[] = [
     { value: "active", label: "Active" },
+    { value: "in_progress", label: "In progress" },
     { value: "backlog", label: "Backlog" },
+    { value: "done", label: "Done" },
     { value: "all", label: "All issues" },
 ]
 
-export const ISSUE_TAB_CATEGORIES: Record<IssueTab, readonly StatusCategory[]> = {
+export const ISSUE_TAB_EMPTY_TITLES: Record<IssueTab | "active", string> = {
+    active: "No active issues",
+    in_progress: "No issues in progress",
+    backlog: "No issues in the backlog",
+    done: "No done issues",
+    all: "No issues to show",
+}
+
+export const ISSUE_TAB_CATEGORIES: Record<Exclude<IssueTab, "all"> | "active", readonly StatusCategory[]> = {
     active: ["unstarted", "started"],
+    in_progress: ["started"],
     backlog: ["backlog"],
+    done: ["completed"],
 }
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
@@ -62,8 +74,8 @@ export function parseIssueViewSearch(search: Record<string, unknown>): IssueView
     }
 }
 
-export const hasIssueFilters = ({ tab, assignee, priority, label }: IssueViewSearch) =>
-    tab !== undefined || assignee !== undefined || priority !== undefined || label !== undefined
+export const hasIssueFilters = ({ assignee, priority, label }: IssueViewSearch) =>
+    assignee !== undefined || priority !== undefined || label !== undefined
 
 export const clearIssueFilters = (search: IssueViewSearch): IssueViewSearch => ({
     ...search,
@@ -78,10 +90,9 @@ export function filterIssues(
     statuses: readonly StatusData[],
     { tab, assignee, priority, label }: IssueViewSearch,
 ): readonly IssueData[] {
-    const tabStatusIds = tab
-        ? new Set(
-              statuses.filter(({ category }) => ISSUE_TAB_CATEGORIES[tab].includes(category)).map((s) => s.status_id),
-          )
+    const tabCategories = tab === "all" ? undefined : ISSUE_TAB_CATEGORIES[tab ?? "active"]
+    const tabStatusIds = tabCategories
+        ? new Set(statuses.filter(({ category }) => tabCategories.includes(category)).map((s) => s.status_id))
         : undefined
     return issues.filter(
         (issue) =>

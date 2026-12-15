@@ -23,9 +23,9 @@ export const IssueToolbar = memo(function IssueToolbar({ search, onSearchChange,
             left={
                 <ResponsiveTabs
                     items={ISSUE_TAB_ITEMS}
-                    value={search.tab ?? "all"}
+                    value={search.tab ?? "active"}
                     onChange={(tab) =>
-                        onSearchChange({ ...search, tab: tab === "all" ? undefined : (tab as IssueTab) })
+                        onSearchChange({ ...search, tab: tab === "active" ? undefined : (tab as IssueTab) })
                     }
                     aria-label="Issue views"
                 />

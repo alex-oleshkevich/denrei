@@ -10,7 +10,7 @@ import preview from "../../../.storybook/preview"
 import type { IssueData } from "./issues-data"
 
 const issuesAt =
-    (workspace = "acme", search?: Record<string, string>, historyRef?: { current?: RouterHistory }) =>
+    (workspace = "acme", search: Record<string, string> = { tab: "all" }, historyRef?: { current?: RouterHistory }) =>
     () => (
         <AppAt
             to={Route.to}
@@ -92,13 +92,35 @@ export const Mobile = meta.story({
 const emptyWorkspace = freshWorkspace()
 
 export const Empty = meta.story({
-    render: issuesAt(emptyWorkspace),
+    render: issuesAt(emptyWorkspace, {}),
     beforeEach({ msw }) {
         msw.use(http.get(ISSUES_URL, () => HttpResponse.json([])))
     },
     play: async (context) => {
         await settled(context)
         await expect(await context.canvas.findByText("No issues yet")).toBeVisible()
+    },
+})
+
+const backlogOnlyWorkspace = freshWorkspace()
+
+export const TabHidesAllIssues = meta.story({
+    render: issuesAt(backlogOnlyWorkspace, {}),
+    beforeEach({ msw }) {
+        const backlog = sampleStatuses[0]?.status_id ?? ""
+        msw.use(
+            http.get(ISSUES_URL, () =>
+                HttpResponse.json(sampleIssues.map((issue) => ({ ...issue, status_id: backlog }))),
+            ),
+        )
+    },
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByText("No active issues", {}, WAIT)).toBeVisible()
+        await expect(context.canvas.queryByRole("button", { name: "Clear filters" })).toBeNull()
+        await context.userEvent.click(context.canvas.getByRole("tab", { name: "Done" }))
+        await expect(await context.canvas.findByText("No done issues")).toBeVisible()
+        await expect(context.canvas.queryByRole("button", { name: "Clear filters" })).toBeNull()
     },
 })
 
@@ -431,7 +453,7 @@ const bandNames = (list: HTMLElement) =>
         .map((band) => band.textContent)
 
 export const GroupedAndOrderedFromTheUrl = meta.story({
-    render: issuesAt("acme", { layout: "list", groupBy: "priority", orderBy: "created" }),
+    render: issuesAt("acme", { layout: "list", groupBy: "priority", orderBy: "created", tab: "all" }),
     play: async (context) => {
         const list = await listOf(context)
         await expect(bandNames(list)).toEqual(["Urgent", "High", "Medium", "Low", "No priority"])
@@ -443,7 +465,7 @@ export const MalformedSearchFallsBackToDefaults = meta.story({
     render: issuesAt("acme", { layout: "grid", groupBy: "foo", orderBy: "bar" }),
     play: async (context) => {
         const list = await listOf(context)
-        await expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress", "Done"])
+        await expect(bandNames(list)).toEqual(["Todo", "In Progress"])
     },
 })
 
@@ -461,7 +483,7 @@ export const DisplayOptionsUpdateTheUrl = meta.story({
     },
 })
 
-const BOARD = { layout: "board" }
+const BOARD = { layout: "board", tab: "all" }
 const COLUMNS_BEFORE_DONE = 5
 const PATCH_URL = "/api/workspaces/:slug/projects/:projectId/issues/:issueId"
 const [backlogStatus, , , doneStatus] = sampleStatuses
@@ -556,16 +578,17 @@ export const BoardMoveRejected = meta.story({
 
 const tabHistory: { current?: RouterHistory } = {}
 
-export const ActiveTab = meta.story({
-    render: issuesAt("acme", undefined, tabHistory),
+export const ActiveByDefault = meta.story({
+    render: issuesAt("acme", {}, tabHistory),
     play: async (context) => {
         const list = await listOf(context)
-        await context.userEvent.click(context.canvas.getByRole("tab", { name: "Active" }))
-        await waitFor(() => expect(bandNames(list)).toEqual(["Todo", "In Progress"]))
-        await expect(tabHistory.current?.location.search).toContain("tab=active")
+        await expect(bandNames(list)).toEqual(["Todo", "In Progress"])
+        await context.userEvent.click(context.canvas.getByRole("tab", { name: "All issues" }))
+        await waitFor(() => expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress", "Done"]))
+        await expect(tabHistory.current?.location.search).toContain("tab=all")
 
         await context.userEvent.click(context.canvas.getByRole("button", { name: "Filters" }))
-        await expect(await screen.findByRole("button", { name: "Status: Active" })).toBeInTheDocument()
+        await expect(await screen.findByRole("button", { name: "Status: All issues" })).toBeInTheDocument()
     },
 })
 
@@ -579,16 +602,14 @@ export const PopoverMovesTheTab = meta.story({
         await context.userEvent.click(context.canvas.getByRole("button", { name: "Filters" }))
         const filters = within(await screen.findByRole("dialog", { name: "Filters" }))
         await context.userEvent.click(await filters.findByRole("button", { name: "Status: Backlog" }))
-        await context.userEvent.click(await screen.findByRole("option", { name: "All issues" }))
-        await waitFor(() =>
-            expect(context.canvas.getByRole("tab", { name: "All issues", selected: true })).toBeVisible(),
-        )
+        await context.userEvent.click(await screen.findByRole("option", { name: "Active" }))
+        await waitFor(() => expect(context.canvas.getByRole("tab", { name: "Active", selected: true })).toBeVisible())
         await expect(popoverHistory.current?.location.search).not.toContain("tab")
     },
 })
 
 export const FilteredByAssignee = meta.story({
-    render: issuesAt("acme", { assignee: (sampleIssues[1]?.assignee_id ?? "") as string }),
+    render: issuesAt("acme", { tab: "all", assignee: (sampleIssues[1]?.assignee_id ?? "") as string }),
     play: async (context) => {
         const list = await listOf(context)
         const keys = issueKeysIn(list)
@@ -598,14 +619,14 @@ export const FilteredByAssignee = meta.story({
 })
 
 export const NoMatchClearsFilters = meta.story({
-    render: issuesAt("acme", { tab: "active", assignee: "nobody" }),
+    render: issuesAt("acme", { tab: "all", assignee: "nobody" }),
     play: async (context) => {
         await settled(context)
         await expect(await context.canvas.findByText("No issues match these filters.", {}, WAIT)).toBeVisible()
         await context.userEvent.click(context.canvas.getByRole("button", { name: "Clear filters" }))
         const list = await context.canvas.findByRole("group", { name: "Issues" }, WAIT)
-        await expect(bandNames(list)).toEqual(["Backlog", "Todo", "In Progress", "Done"])
-        await expect(context.canvas.getByRole("tab", { name: "All issues", selected: true })).toBeVisible()
+        await expect(bandNames(list)).toEqual(["Todo", "In Progress"])
+        await expect(context.canvas.getByRole("tab", { name: "Active", selected: true })).toBeVisible()
     },
 })
 
@@ -620,7 +641,7 @@ export const BoardFromTheToggle = meta.story({
 
 export const Dark = meta.story({
     globals: { theme: "dark" },
-    render: issuesAt("acme", { tab: "active" }),
+    render: issuesAt("acme", { tab: "done" }),
 })
 
 type Patch = { issueId: string; body: Record<string, unknown> }

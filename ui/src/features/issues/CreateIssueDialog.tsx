@@ -22,6 +22,7 @@ import {
     type IssueData,
     type IssueInput,
     type IssueType,
+    type StatusCategory,
     type StatusData,
     TITLE_MAX_LENGTH,
 } from "./issues-data"
@@ -48,6 +49,7 @@ export type CreateIssueDialogProps = {
     workspace?: string
     labels: readonly WorkspaceLabel[]
     defaultStatusId?: string
+    fallbackCategories?: readonly StatusCategory[]
     parent?: CreateIssueParent
     epic?: CreateIssueEpic
     onCreate: (input: IssueInput) => Promise<IssueData>
@@ -66,6 +68,7 @@ type Draft = {
     label_ids: string[]
 }
 
+const BACKLOG: readonly StatusCategory[] = ["backlog"]
 const EMPTY_DRAFT: Draft = { status_id: undefined, priority: 0, type: "task", assignee_id: null, label_ids: [] }
 
 function errorMessage(error: unknown): string {
@@ -87,6 +90,7 @@ function CreateIssueForm({
     workspace,
     labels,
     defaultStatusId,
+    fallbackCategories = BACKLOG,
     parent: initialParent,
     epic: initialEpic,
     onCreate,
@@ -112,7 +116,7 @@ function CreateIssueForm({
     const project = projects.find((candidate) => candidate.project_id === projectId)
     const status =
         statuses.find((candidate) => candidate.status_id === draft.status_id) ??
-        statuses.find((candidate) => candidate.category === "backlog")
+        statuses.find((candidate) => fallbackCategories.includes(candidate.category))
     const canSubmit = hasTitle && status !== undefined
     const offered = useMemo(() => offeredLabels(labels, projectId), [labels, projectId])
     const pickedLabels = offered.filter((label) => draft.label_ids.includes(label.label_id))

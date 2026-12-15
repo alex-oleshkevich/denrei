@@ -51,14 +51,16 @@ const EpicRowView = memo(function EpicRowView({ epic, lead, link, getActions, ..
                     {counted_issues}
                 </span>
             </RowColumn>
-            <span className={cn("flex shrink-0 items-center gap-1.5", epicColumn.progress)}>
-                <ProgressRing
-                    value={completed_issues}
-                    max={counted_issues}
-                    label={`Progress of ${title}: ${completed_issues} of ${counted_issues} issues completed`}
-                />
-                <span className="tabular text-fg-secondary text-meta">{percent}%</span>
-            </span>
+            <RowColumn priority={1}>
+                <span className={cn("flex shrink-0 items-center gap-1.5", epicColumn.progress)}>
+                    <ProgressRing
+                        value={completed_issues}
+                        max={counted_issues}
+                        label={`Progress of ${title}: ${completed_issues} of ${counted_issues} issues completed`}
+                    />
+                    <span className="tabular text-fg-secondary text-meta">{percent}%</span>
+                </span>
+            </RowColumn>
         </ListRow>
     )
 })

@@ -17,11 +17,11 @@ export const EpicsToolbar = memo(function EpicsToolbar({ search, people, onSearc
             left={
                 <ResponsiveTabs
                     items={EPIC_TAB_ITEMS}
-                    value={search.state ?? "all"}
+                    value={search.state ?? "active"}
                     onChange={(state) =>
                         onSearchChange({
                             ...search,
-                            state: state === "all" ? undefined : (state as EpicsSearch["state"]),
+                            state: state === "active" ? undefined : (state as EpicsSearch["state"]),
                         })
                     }
                     aria-label="Epic views"

@@ -88,7 +88,7 @@ function ProjectEpicPage({ workspace, project, epic_id }: ProjectEpicPageProps) 
     const epic = epics.find((candidate) => candidate.epic_id === epic_id)
     const preset = epic && { epic_id, project_id: project.project_id, title: epic.title, hue: epic.hue }
     const newIssue = () => openOverlay("createIssue", preset && { epic: preset })
-    const ordered = visibleEpics(epics, {})
+    const ordered = visibleEpics(epics, { state: "all" })
     const position = ordered.findIndex((candidate) => candidate.epic_id === epic_id)
     const epicCommands: CommandContext["epic"] = preset && {
         epic_id,
