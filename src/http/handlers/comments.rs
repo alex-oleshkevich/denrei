@@ -5,8 +5,8 @@ use laravel::time::Timestamp;
 use serde::Deserialize;
 
 use crate::actions::comments::{
-    CommentView, EditedComment, NewComment, author_may_change_trash, create_comment, edit_comment, find_comment,
-    find_comment_any, issue_comments, set_comment_deleted_at,
+    CommentView, EditedComment, NewComment, create_comment, edit_comment, find_comment, find_comment_any,
+    issue_comments, set_comment_deleted_at,
 };
 use crate::actions::issues::{find_issue_in_project, find_live_issue_in_project};
 use crate::actions::projects::ProjectScope;
@@ -116,10 +116,13 @@ async fn set_trashed(
     let comment = find_comment_any(workspace.id, issue.id, comment_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    if !author_may_change_trash(comment.author_id, comment.deleted_by, user.id) {
-        user.authorize(MemberPolicy::manage, &membership).await?;
-    }
-    let deleted_by = deleted_at.map(|_| user.id);
 
-    set_comment_deleted_at(workspace.id, comment.id, deleted_at, deleted_by).await
+    set_comment_deleted_at(
+        workspace.id,
+        comment.id,
+        deleted_at,
+        user.id,
+        MemberPolicy::manage(&user, &membership),
+    )
+    .await
 }

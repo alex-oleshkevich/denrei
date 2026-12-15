@@ -12,8 +12,7 @@ use super::{
     reply, split_page,
 };
 use crate::actions::comments::{
-    NewComment, author_may_change_trash, comment_view, comment_views, create_comment, edit_comment,
-    set_comment_deleted_at,
+    NewComment, comment_view, comment_views, create_comment, edit_comment, set_comment_deleted_at,
 };
 use crate::actions::epic_comments::{
     EpicCommentView, NewEpicComment, create_epic_comment, edit_epic_comment, set_epic_comment_deleted_at,
@@ -86,13 +85,6 @@ impl Found {
         }
     }
 
-    fn deleted_by(&self) -> Option<Uuid> {
-        match self {
-            Found::Issue(comment) => comment.deleted_by,
-            Found::Epic(comment) => comment.deleted_by,
-        }
-    }
-
     fn is_trashed(&self) -> bool {
         match self {
             Found::Issue(comment) => comment.deleted_at.is_some(),
@@ -131,14 +123,6 @@ async fn found(caller: &Caller, comment_id: &str) -> Result<Found, ToolError> {
     caller.check(Some(epic.project_id))?;
 
     Ok(Found::Epic(comment))
-}
-
-async fn ensure_author_or_manager(caller: &Caller, comment: &Found) -> Result<(), ToolError> {
-    if author_may_change_trash(comment.author_id(), comment.deleted_by(), caller.user_id) {
-        return Ok(());
-    }
-
-    caller.ensure_manager().await
 }
 
 fn trashed_filter(
@@ -272,14 +256,15 @@ impl Denrei {
     #[tool(description = "Move a comment and its replies to the trash. The author or a workspace manager may do it.")]
     async fn comment_delete(&self, Parameters(params): Parameters<CommentIdParams>, caller: Caller) -> ToolResult {
         let comment = found(&caller, &params.comment_id).await?;
-        ensure_author_or_manager(&caller, &comment).await?;
+        let manager = caller.ensure_manager().await.is_ok();
         match &comment {
             Found::Issue(_) => {
                 set_comment_deleted_at(
                     caller.workspace_id,
                     comment.id(),
                     Some(laravel::now().into()),
-                    Some(caller.user_id),
+                    caller.user_id,
+                    manager,
                 )
                 .await?
             }
@@ -288,7 +273,8 @@ impl Denrei {
                     caller.workspace_id,
                     comment.id(),
                     Some(laravel::now().into()),
-                    Some(caller.user_id),
+                    caller.user_id,
+                    manager,
                 )
                 .await?
             }
@@ -302,10 +288,14 @@ impl Denrei {
     )]
     async fn comment_restore(&self, Parameters(params): Parameters<CommentIdParams>, caller: Caller) -> ToolResult {
         let comment = found(&caller, &params.comment_id).await?;
-        ensure_author_or_manager(&caller, &comment).await?;
+        let manager = caller.ensure_manager().await.is_ok();
         match &comment {
-            Found::Issue(_) => set_comment_deleted_at(caller.workspace_id, comment.id(), None, None).await?,
-            Found::Epic(_) => set_epic_comment_deleted_at(caller.workspace_id, comment.id(), None, None).await?,
+            Found::Issue(_) => {
+                set_comment_deleted_at(caller.workspace_id, comment.id(), None, caller.user_id, manager).await?
+            }
+            Found::Epic(_) => {
+                set_epic_comment_deleted_at(caller.workspace_id, comment.id(), None, caller.user_id, manager).await?
+            }
         }
 
         match comment {

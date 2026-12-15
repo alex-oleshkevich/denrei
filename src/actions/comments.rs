@@ -240,13 +240,17 @@ pub async fn set_comment_deleted_at(
     workspace_id: Uuid,
     comment_id: Uuid,
     deleted_at: Option<Timestamp>,
-    deleted_by: Option<Uuid>,
+    actor: Uuid,
+    manager: bool,
 ) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let comment = Comment::first_where(Comment::workspace_id.eq(workspace_id) & Comment::id.eq(comment_id))
             .await?
             .ok_or_else(|| laravel::abort(404))?;
+        if !manager && !author_may_change_trash(comment.author_id, comment.deleted_by, actor) {
+            return Err(laravel::abort(403));
+        }
         if comment.deleted_at.is_some() == deleted_at.is_some() {
             return Ok(());
         }
@@ -262,7 +266,7 @@ pub async fn set_comment_deleted_at(
             .filter(Comment::id.is_in(&changed))
             .update()
             .deleted_at(deleted_at)
-            .deleted_by(deleted_by)
+            .deleted_by(deleted_at.map(|_| actor))
             .await?;
         // Clients drop a row on a delete and the live loader skips trashed rows, so a trash is a delete and a restore an insert.
         let action = if deleted_at.is_some() {

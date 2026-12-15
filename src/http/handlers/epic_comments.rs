@@ -4,7 +4,6 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Deserialize;
 
-use crate::actions::comments::author_may_change_trash;
 use crate::actions::epic_comments::{
     EpicCommentView, NewEpicComment, create_epic_comment, edit_epic_comment, epic_comments, find_epic_comment,
     find_epic_comment_any, set_epic_comment_deleted_at,
@@ -114,10 +113,13 @@ async fn set_trashed(
     let comment = find_epic_comment_any(workspace.id, epic.id, comment_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    if !author_may_change_trash(comment.author_id, comment.deleted_by, user.id) {
-        user.authorize(MemberPolicy::manage, &membership).await?;
-    }
-    let deleted_by = deleted_at.map(|_| user.id);
 
-    set_epic_comment_deleted_at(workspace.id, comment.id, deleted_at, deleted_by).await
+    set_epic_comment_deleted_at(
+        workspace.id,
+        comment.id,
+        deleted_at,
+        user.id,
+        MemberPolicy::manage(&user, &membership),
+    )
+    .await
 }
