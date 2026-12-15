@@ -375,8 +375,6 @@ async fn another_workspaces_page_is_not_found(app: Application) {
     )
     .await;
     let duplicated = tool(&app, &other_token, "page_duplicate", json!({ "page": page_id })).await;
-    let deleted = tool(&app, &other_token, "page_delete", json!({ "page": page_id })).await;
-    let restored = tool(&app, &other_token, "page_restore", json!({ "page": page_id })).await;
     let found = tool(&app, &other_token, "page_search", json!({ "query": "Secret" })).await;
     let intruded = tool(
         &app,
@@ -390,8 +388,6 @@ async fn another_workspaces_page_is_not_found(app: Application) {
     assert_eq!(failure_text(&changed), "Not found.");
     assert_eq!(failure_text(&moved), "Not found.");
     assert_eq!(failure_text(&duplicated), "Not found.");
-    assert_eq!(failure_text(&deleted), "Not found.");
-    assert_eq!(failure_text(&restored), "Not found.");
     assert_eq!(found["structuredContent"]["pages"], json!([]));
     assert_eq!(failure_text(&intruded), "Unknown project 'DEN'.");
     let kept = tool(&app, &acme_token, "page_get", json!({ "page": page_id })).await;
@@ -666,4 +662,24 @@ async fn a_page_is_trashed_and_restored_with_its_subpages(app: Application) {
 
     assert_eq!(titles(json!({ "query": "" })).await.len(), 2);
     assert!(titles(json!({ "query": "", "trashed": "only" })).await.is_empty());
+}
+
+// GIVEN a page of one workspace and a key of another
+// WHEN the other key calls page_delete and page_restore on it
+// THEN both are "Not found." and the page stays live
+#[laravel::test]
+async fn another_workspaces_page_cannot_be_trashed(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let page_id = a_page(&app, &token, json!({ "home": "wiki", "title": "Ours" })).await;
+    let other_token = a_stranger_key(&app).await;
+
+    for name in ["page_delete", "page_restore"] {
+        let result = tool(&app, &other_token, name, json!({ "page": page_id })).await;
+
+        assert_eq!(failure_text(&result), "Not found.", "{name}");
+    }
+    let kept = tool(&app, &token, "page_get", json!({ "page": page_id })).await;
+    assert_eq!(kept["structuredContent"]["page"]["deleted_at"], Value::Null);
 }

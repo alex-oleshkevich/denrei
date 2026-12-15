@@ -6,6 +6,7 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
+#[expect(dead_code, reason = "the shared mcp helpers are used by other test files")]
 #[path = "common/mcp.rs"]
 mod mcp;
 

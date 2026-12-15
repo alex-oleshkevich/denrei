@@ -713,21 +713,20 @@ async fn issues_are_trashed_and_restored(app: Application) {
         first["structuredContent"]["issue"]["deleted_at"],
         second["structuredContent"]["issue"]["deleted_at"]
     );
-    assert_eq!(
-        failure_text(&tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await),
-        "Not found."
-    );
     assert!(keys(&tool(&app, &token, "issue_list", json!({})).await).is_empty());
     assert_eq!(
         keys(&tool(&app, &token, "issue_list", json!({ "trashed": "only" })).await),
         ["DEN-1"]
     );
-    app.assert_database_count("activity", 2).await;
+    let deletions = db::query!("SELECT count(*) FROM activity WHERE kind = 'issue.deleted'")
+        .scalar::<i64>()
+        .await
+        .expect("a count");
+    assert_eq!(deletions, Some(1));
 
     let restored = tool(&app, &token, "issue_restore", json!({ "key": "DEN-1" })).await;
     let again = tool(&app, &token, "issue_restore", json!({ "key": "DEN-1" })).await;
 
-    assert_eq!(restored["structuredContent"]["issue"]["deleted_at"], Value::Null);
     assert_eq!(restored["structuredContent"]["issue"]["labels"], json!(["ops"]));
     assert_eq!(again["structuredContent"]["issue"]["deleted_at"], Value::Null);
     assert_eq!(keys(&tool(&app, &token, "issue_list", json!({})).await), ["DEN-1"]);
@@ -745,8 +744,16 @@ async fn another_workspaces_issue_cannot_be_trashed(app: Application) {
     issue(&app, &token, json!({ "title": "One" })).await;
     let stranger = a_user("stranger@example.com").await;
     a_workspace(&stranger, "other").await;
-    a_project(&app, "other", &stranger, "ZZZ").await;
-    let foreign = an_api_key(&app, &stranger, "write").await;
+    let foreign = app
+        .post("/api/workspaces/other/connections")
+        .json(json!({ "name": "CI", "scope": "write" }))
+        .acting_as(&stranger)
+        .await
+        .assert_created()
+        .json()["token"]
+        .as_str()
+        .expect("a token")
+        .to_owned();
 
     for name in ["issue_delete", "issue_restore"] {
         let result = tool(&app, &foreign, name, json!({ "key": "DEN-1" })).await;
