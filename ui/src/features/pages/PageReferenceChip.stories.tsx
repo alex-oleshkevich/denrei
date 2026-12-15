@@ -37,16 +37,17 @@ export const Linked = meta.story({
     },
 })
 
-const epicTarget = { id: "e1", kind: "epic", title: "Offline sync", home: "MOB", state: "live" }
+const EPIC_ID = "3f2b8c1e-5a47-4d9e-9b60-1c2d3e4f5a6b"
+const epicTarget = { id: EPIC_ID, kind: "epic", title: "Offline sync", home: "MOB", state: "live" }
 
 export const LinkedEpic = meta.story({
-    args: { page_id: "e1", kind: "epic", linked: true },
+    args: { page_id: EPIC_ID, kind: "epic", linked: true },
     beforeEach: ({ msw }) =>
         msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([epicTarget]))),
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("link", { name: "Offline sync" })).toHaveAttribute(
             "href",
-            "/acme/projects/MOB/epics/e1",
+            `/acme/projects/MOB/epics/${EPIC_ID}`,
         )
     },
 })
