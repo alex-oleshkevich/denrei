@@ -64,6 +64,10 @@ pub fn container_name(runner: &str, session_id: &str) -> String {
     format!("denrei-{runner}-{session_id}")
 }
 
+pub fn home_volume(runner: &str, session_id: &str) -> String {
+    format!("{}-home", container_name(runner, session_id))
+}
+
 pub fn data_dir(runner: &str) -> Result<PathBuf, String> {
     let data_home = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -87,7 +91,10 @@ pub fn run_args(spec: &SandboxSpec) -> Vec<String> {
         ("--cap-drop", "ALL".to_owned()),
         ("--security-opt", "no-new-privileges".to_owned()),
         ("-v", format!("{}:/work", clone.display())),
-        ("-v", format!("denrei-{}-home:/home/agent", spec.runner)),
+        (
+            "-v",
+            format!("{}:/home/agent", home_volume(&spec.runner, &spec.session_id)),
+        ),
         ("-e", "HOME=/home/agent".to_owned()),
         ("-w", "/work".to_owned()),
         ("-e", identity("AUTHOR_NAME", &spec.agent_name)),

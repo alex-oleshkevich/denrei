@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::{DOCKER_OK, Scratch, fake_docker, git_repo};
-use denrei_runner::sandbox::{Sandbox, SandboxSpec, container_name, prepare_clone, run_args, slug, start, stop, sweep};
+use denrei_runner::sandbox::{
+    Sandbox, SandboxSpec, container_name, home_volume, prepare_clone, run_args, slug, start, stop, sweep,
+};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
@@ -166,14 +168,14 @@ async fn wait_until_gone(name: &str) {
     .unwrap();
 }
 
-async fn remove_home_volume(runner: &str) {
-    docker_output(&["volume", "rm", "-f", &format!("denrei-{runner}-home")]).await;
+async fn remove_home_volume(spec: &SandboxSpec) {
+    docker_output(&["volume", "rm", "-f", &home_volume(&spec.runner, &spec.session_id)]).await;
 }
 
 // GIVEN runner "Alex Laptop", a session, uid:gid 1000:1000, 2 cpus, 4g, agent "Builder" and env name CLAUDE_CODE_OAUTH_TOKEN
 // WHEN we build the docker arguments
 // THEN they are exactly the hardened command: init, no tty, dropped capabilities, no-new-privileges, pids limit
-// AND the only mounts are the session clone and the runner's home volume
+// AND the only mounts are the session clone and the session's home volume
 // AND the env variable follows `-e` as a bare name
 #[test]
 fn run_args_build_the_hardened_command() {
@@ -218,7 +220,7 @@ fn run_args_build_the_hardened_command() {
         "-v",
         &clone_mount,
         "-v",
-        "denrei-alex-laptop-home:/home/agent",
+        &format!("denrei-alex-laptop-{SESSION}-home:/home/agent"),
         "-e",
         "HOME=/home/agent",
         "-w",
@@ -502,7 +504,7 @@ async fn a_container_answers_initialize_with_the_hardened_settings() {
 
     stop(&name).await.unwrap();
     wait_until_gone(&name).await;
-    remove_home_volume(&spec.runner).await;
+    remove_home_volume(&spec).await;
 }
 
 // GIVEN a running sandbox
@@ -519,5 +521,5 @@ async fn stop_removes_the_container() {
     stop(&name).await.unwrap();
 
     wait_until_gone(&name).await;
-    remove_home_volume(&spec.runner).await;
+    remove_home_volume(&spec).await;
 }
