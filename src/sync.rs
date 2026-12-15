@@ -16,6 +16,10 @@ pub enum Action {
     Delete,
 }
 
+pub fn trash_action(is_trashed: bool) -> Action {
+    if is_trashed { Action::Delete } else { Action::Insert }
+}
+
 #[derive(Serialize)]
 pub struct Change {
     pub model: &'static str,

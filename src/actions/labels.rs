@@ -12,7 +12,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::models::{Hue, IssueLabel, Label};
 use crate::rules::NoHiddenCharacters;
-use crate::sync::{Action, Change, record_change};
+use crate::sync::{Action, Change, record_change, trash_action};
 
 pub const LABELS_PER_WORKSPACE: u64 = 1000;
 const LABELS_PER_ISSUE: usize = 20;
@@ -103,7 +103,7 @@ async fn find_trashed_named(
     }
 }
 
-async fn label_changes(label: &Label) -> laravel::Result<Vec<Change>> {
+async fn label_changes(label: &Label, is_trashed: bool) -> laravel::Result<Vec<Change>> {
     let issue_ids: Vec<Uuid> = IssueLabel::query()
         .filter(IssueLabel::label_id.eq(label.id))
         .pluck(IssueLabel::issue_id)
@@ -111,7 +111,7 @@ async fn label_changes(label: &Label) -> laravel::Result<Vec<Change>> {
     let mut changes = vec![Change {
         model: "labels",
         id: label.id,
-        action: Action::Update,
+        action: trash_action(is_trashed),
     }];
     changes.extend(issue_ids.into_iter().map(|id| Change {
         model: "issues",
@@ -162,7 +162,7 @@ pub async fn create_label(workspace_id: Uuid, input: NewLabel) -> laravel::Resul
         if let Some(mut label) = find_trashed_named(tx, workspace_id, input.project_id, &input.name, None).await? {
             let deleted_at: Option<Timestamp> = None;
             update!(label { deleted_at }).await?;
-            record_change(tx, workspace_id, &label_changes(&label).await?).await?;
+            record_change(tx, workspace_id, &label_changes(&label, false).await?).await?;
 
             return Ok((LabelView::from(&label), true));
         }
@@ -270,7 +270,7 @@ pub async fn trash_label(workspace_id: Uuid, label_id: Uuid) -> laravel::Result<
         if label.deleted_at.is_none() {
             let deleted_at: Option<Timestamp> = Some(laravel::now().into());
             update!(label { deleted_at }).await?;
-            record_change(tx, workspace_id, &label_changes(&label).await?).await?;
+            record_change(tx, workspace_id, &label_changes(&label, true).await?).await?;
             label = Label::find(label.id).await?.ok_or_else(|| laravel::abort(404))?;
         }
 
@@ -289,7 +289,7 @@ pub async fn restore_label(workspace_id: Uuid, label_id: Uuid) -> laravel::Resul
             ensure_name_is_free(tx, workspace_id, label.project_id, &label.name, Some(label.id)).await?;
             let deleted_at: Option<Timestamp> = None;
             update!(label { deleted_at }).await?;
-            record_change(tx, workspace_id, &label_changes(&label).await?).await?;
+            record_change(tx, workspace_id, &label_changes(&label, false).await?).await?;
         }
 
         Ok(LabelView::from(&label))

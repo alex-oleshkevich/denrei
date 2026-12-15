@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use app::sync::{Action, Change, record_change};
+use app::sync::{Action, Change, record_change, trash_action};
 use laravel::db::{self, Connection};
 use laravel::str::uuid;
 use laravel::testing::prelude::*;
@@ -186,4 +186,13 @@ async fn a_missing_workspace_is_an_error(_app: Application) {
     let result = db::transaction(async |tx| record_change(tx, uuid(), &[a_change()]).await).await;
 
     assert!(result.is_err());
+}
+
+// GIVEN a trash and a restore of an epic or a label
+// WHEN their sync action is chosen
+// THEN a trash is a delete and a restore an insert, so open clients drop and re-add the row
+#[test]
+fn a_trash_is_a_delete_and_a_restore_an_insert() {
+    assert_eq!(serde_json::to_value(trash_action(true)).expect("an action"), "D");
+    assert_eq!(serde_json::to_value(trash_action(false)).expect("an action"), "I");
 }

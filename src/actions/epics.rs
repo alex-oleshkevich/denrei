@@ -15,7 +15,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::models::{Epic, Hue, Issue, UserKind};
 use crate::rules::NoHiddenCharacters;
-use crate::sync::{Action, Change, record_change};
+use crate::sync::{Action, Change, record_change, trash_action};
 
 const EPICS_PER_PROJECT: i64 = 200;
 
@@ -360,7 +360,12 @@ pub async fn set_epic_deleted_at(
                 .filter(Issue::epic_id.eq(epic.id))
                 .pluck(Issue::id)
                 .await?;
-            let mut changes = epic_changes(Some(epic.id), None);
+            // Clients drop a row on a delete and the live loader skips trashed epics, so a trash is a delete and a restore an insert.
+            let mut changes = vec![Change {
+                model: "epics",
+                id: epic.id,
+                action: trash_action(deleted_at.is_some()),
+            }];
             changes.push(record_epic_activity(workspace_id, epic.id, actor_id, kind, json!({})).await?);
             changes.extend(issue_ids.into_iter().map(|id| Change {
                 model: "issues",
