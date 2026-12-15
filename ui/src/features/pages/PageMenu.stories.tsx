@@ -9,6 +9,7 @@ const meta = preview.meta({
     args: {
         workspace: "acme",
         commands: {
+            title: "Release checklist",
             isTrashed: false,
             isFullWidth: false,
             rename: fn(),
@@ -130,6 +131,7 @@ export const FullWidthOff = meta.story({
 export const FullWidthOn = meta.story({
     args: {
         commands: {
+            title: "Release checklist",
             isTrashed: false,
             isFullWidth: true,
             newSubpage: fn(),

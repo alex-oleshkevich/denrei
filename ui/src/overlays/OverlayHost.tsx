@@ -10,6 +10,7 @@ import {
     type OverlayName,
     openOverlay,
     runCommand,
+    subjectLabel,
     useActiveOverlay,
     useCommandEnv,
     useCommandHotkeys,
@@ -70,6 +71,7 @@ export function OverlayHost() {
     const { results, status } = useWorkspaceSearch(env.workspace, query, env.projectKey)
     const projects = getCommandContext(env).projects?.list
     const workspaces = getCommandContext(env).shell?.workspaces
+    const subject = subjectLabel(getCommandContext(env))
     const places = useMemo(
         () => (env.workspace ? placeItems(projects ?? [], workspaces ?? [], env.workspace, env.navigate) : NO_ITEMS),
         [projects, workspaces, env.workspace, env.navigate],
@@ -92,6 +94,7 @@ export function OverlayHost() {
             {(isPaletteMounted || active === "command") && (
                 <CommandMenu<PaletteItem>
                     open={active === "command"}
+                    subject={subject}
                     onOpenChange={setCommandMenuOpen}
                     commands={paletteCommands}
                     places={places}

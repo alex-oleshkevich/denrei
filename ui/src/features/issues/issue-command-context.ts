@@ -21,6 +21,7 @@ export const issueCommandContext = ({
     onDelete,
 }: IssueCommandContextInput): IssueCommandContext => ({
     key,
+    title: issue.title,
     isDeleted: Boolean(issue.deleted_at),
     remove: onDelete,
     addSubIssue: () =>

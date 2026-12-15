@@ -211,6 +211,7 @@ export function PageList({
             return commandActions(PAGE_ROW_MENU_IDS, {
                 workspace,
                 page: {
+                    title: page.title,
                     isTrashed: false,
                     newSubpage: () => onAddSubpage?.(page.page_id),
                     moveUp: row && row.index > 0 ? () => onMove(page.page_id, -1) : undefined,

@@ -24,6 +24,7 @@ export {
     type PaletteProject,
     type PaletteWorkspace,
     type SessionPickerKind,
+    subjectLabel,
 } from "./registry"
 export {
     boundCommands,

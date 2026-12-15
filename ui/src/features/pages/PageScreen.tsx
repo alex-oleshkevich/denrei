@@ -271,6 +271,7 @@ function PageViewBody({ workspace, page, references, renderReference }: PageView
     const url = new URL(router.buildLocation(link).href, location.origin).href
     // an open menu makes the page inert, so focus waits until it closes
     const commands: NonNullable<CommandContext["page"]> = {
+        title: page.title || NEW_PAGE_TITLE,
         rename: () => void setTimeout(renameTitle),
         copyLink: () => void copyToClipboard(url, "page link"),
         newSubpage: () => newPage(page_id),

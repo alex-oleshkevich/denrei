@@ -110,6 +110,7 @@ function PublishedIssue() {
     usePageCommandContext({
         issue: {
             key: "MOB-1",
+            title: "Login button does nothing on Safari",
             isDeleted: false,
             previousKey: "MOB-0",
             nextKey: "MOB-2",
@@ -173,6 +174,28 @@ export const PaletteStaysClosedOverAnotherDialog = meta.story({
         await openPalette(context.userEvent)
         await expect(screen.queryByRole("combobox")).toBeNull()
         await waitFor(() => expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible())
+    },
+})
+
+export const SubjectChip = meta.story({
+    parameters: screenParameters,
+    render: IssuePage,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context.userEvent)
+        await expect(await screen.findByText("MOB-1 Login button does nothing on Safari")).toBeVisible()
+    },
+})
+
+export const NoChipWithoutSubject = meta.story({
+    parameters: screenParameters,
+    render: () => <AppAt to={HomeRoute.to} params={{ workspace: "acme" }} user={sampleUser} />,
+    play: async (context) => {
+        await settled(context)
+        await openPalette(context.userEvent)
+        await screen.findByRole("combobox")
+        await expect(screen.queryByText(/^MOB-/)).toBeNull()
+        await expect(document.querySelector("[role=dialog] p[title]")).toBeNull()
     },
 })
 

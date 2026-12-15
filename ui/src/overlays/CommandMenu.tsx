@@ -27,6 +27,7 @@ export type CommandMenuSearchStatus = "idle" | "pending" | "failed"
 
 export type CommandMenuProps<T extends CommandMenuItem> = {
     open: boolean
+    subject?: string
     onOpenChange: (open: boolean) => void
     commands: readonly T[]
     places: readonly T[]
@@ -43,6 +44,7 @@ const RESOURCE_SECTIONS = ["Issues", "Epics", "Pages", "Projects", "Sessions", "
 
 function CommandMenuView<T extends CommandMenuItem>({
     open,
+    subject,
     onOpenChange,
     commands,
     places,
@@ -128,6 +130,14 @@ function CommandMenuView<T extends CommandMenuItem>({
                     <DialogDescription>Search for a command to run</DialogDescription>
                 </DialogHeader>
                 <Command shouldFilter={false} value={activeValue} onValueChange={setSelected}>
+                    {subject && (
+                        <p
+                            title={subject}
+                            className="mx-3 mt-3 w-fit max-w-[calc(100%-1.5rem)] truncate rounded-md bg-band px-2 py-0.5 text-fg-secondary text-meta"
+                        >
+                            {subject}
+                        </p>
+                    )}
                     <CommandInput
                         value={search}
                         onValueChange={(value) => {

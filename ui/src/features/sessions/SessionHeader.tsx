@@ -35,7 +35,7 @@ export function SessionHeader({ workspace, session, onStop }: SessionHeaderProps
         })
     }
 
-    usePageCommandContext({ session: { canStop, stop } })
+    usePageCommandContext({ session: { title: session.title, canStop, stop } })
 
     return (
         <ShellHeader

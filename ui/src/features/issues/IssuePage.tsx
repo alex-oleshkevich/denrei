@@ -221,6 +221,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const issueCommands: CommandContext["issue"] = issue
         ? {
               key,
+              title: issue.title,
               isDeleted,
               previousKey,
               nextKey,

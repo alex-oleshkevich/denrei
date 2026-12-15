@@ -65,11 +65,12 @@ export type CommandContext = {
     epics?: { create(): void }
     labels?: { create(): void }
     shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
-    session?: { canStop: boolean; stop(): void }
+    session?: { title: string; canStop: boolean; stop(): void }
     sessionOptions?: { openPicker(kind: SessionPickerKind): void }
     issueList?: { moveCursor(step: 1 | -1): void; openFocused(): void; peekFocused(): void }
     issue?: {
         key: string
+        title: string
         isDeleted: boolean
         previousKey?: string
         nextKey?: string
@@ -100,6 +101,7 @@ export type CommandContext = {
         remove(): void
     }
     page?: {
+        title: string
         isTrashed: boolean
         isFullWidth?: boolean
         isFavorite?: boolean
@@ -661,6 +663,11 @@ export const commands: readonly Command[] = [
         run: ({ projects }) => projects.create(),
     },
 ]
+
+export const subjectLabel = (ctx: CommandContext): string | undefined => {
+    if (ctx.issue) return `${ctx.issue.key} ${ctx.issue.title}`
+    return ctx.epic?.issuePreset.title ?? (ctx.page ?? ctx.session)?.title
+}
 
 export const commandIdsOf = (scope: CommandScope): string[] =>
     commands.filter((command) => command.scope === scope).map((command) => command.id)
