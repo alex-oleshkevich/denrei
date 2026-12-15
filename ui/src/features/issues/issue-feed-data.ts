@@ -2,7 +2,7 @@ import { useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
-import { collectionCache, createWorkspaceCollection } from "@/lib/live"
+import { collectionCache, createWorkspaceCollection, deleteSynced } from "@/lib/live"
 
 export type CommentFile = { file_id: string; name: string; mime: string; size: number }
 
@@ -30,9 +30,9 @@ export type ActivityData = {
 const issuePath = (slug: string, project_id: string, issue_id: string) =>
     `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}/issues/${issue_id}`
 
-function createFeedCollections(slug: string, project_id: string, issue_id: string, getToken: TokenGetter) {
+function createCommentCollection(slug: string, project_id: string, issue_id: string, getToken: TokenGetter) {
     const path = issuePath(slug, project_id, issue_id)
-    const comments = createWorkspaceCollection<CommentData>({
+    return createWorkspaceCollection<CommentData>({
         slug,
         model: "comments",
         scope: issue_id,
@@ -40,7 +40,11 @@ function createFeedCollections(slug: string, project_id: string, issue_id: strin
         getKey: (comment) => comment.comment_id,
         accepts: (comment) => comment.issue_id === issue_id,
     })
-    const activity = createWorkspaceCollection<ActivityData>({
+}
+
+function createActivityCollection(slug: string, project_id: string, issue_id: string, getToken: TokenGetter) {
+    const path = issuePath(slug, project_id, issue_id)
+    return createWorkspaceCollection<ActivityData>({
         slug,
         model: "activity",
         scope: issue_id,
@@ -48,22 +52,21 @@ function createFeedCollections(slug: string, project_id: string, issue_id: strin
         getKey: (entry) => entry.activity_id,
         accepts: (entry) => entry.issue_id === issue_id,
     })
-    return { comments, activity }
 }
 
-const feedCollections = collectionCache((collections: ReturnType<typeof createFeedCollections>) => collections.comments)
+const commentCollections = collectionCache((collection: ReturnType<typeof createCommentCollection>) => collection)
+const activityCollections = collectionCache((collection: ReturnType<typeof createActivityCollection>) => collection)
 
 export function useIssueFeed(slug: string, project_id: string, issue_id: string) {
     const { getToken } = useAuthAdapter()
-    const collections = feedCollections(`${slug}:${issue_id}`, () =>
-        createFeedCollections(slug, project_id, issue_id, getToken),
-    )
-    const commentQuery = useLiveQuery(collections.comments)
-    const activityQuery = useLiveQuery(collections.activity)
+    const key = `${slug}:${issue_id}`
+    const comments = commentCollections(key, () => createCommentCollection(slug, project_id, issue_id, getToken))
+    const activity = activityCollections(key, () => createActivityCollection(slug, project_id, issue_id, getToken))
+    const commentQuery = useLiveQuery(comments)
+    const activityQuery = useLiveQuery(activity)
 
     const actions = useMemo(() => {
         const path = issuePath(slug, project_id, issue_id)
-        const { comments } = collections
         return {
             post: async (body: string, file_ids: string[], parent_id?: string) =>
                 comments.utils.writeUpsert(
@@ -71,7 +74,8 @@ export function useIssueFeed(slug: string, project_id: string, issue_id: string)
                 ),
             remove: async (comment_id: string) => {
                 await api<void>("DELETE", `${path}/comments/${comment_id}`, undefined, getToken)
-                comments.utils.writeDelete(comment_id)
+                const replies = [...comments.values()].filter((comment) => comment.parent_id === comment_id)
+                deleteSynced(comments, [comment_id, ...replies.map((reply) => reply.comment_id)])
             },
             react: async (comment_id: string, emoji: string, isReacting: boolean) =>
                 comments.utils.writeUpsert(
@@ -83,7 +87,7 @@ export function useIssueFeed(slug: string, project_id: string, issue_id: string)
                     ),
                 ),
         }
-    }, [collections, slug, project_id, issue_id, getToken])
+    }, [comments, slug, project_id, issue_id, getToken])
 
     return { comments: commentQuery.data, activity: activityQuery.data, ...actions }
 }

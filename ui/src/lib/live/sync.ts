@@ -32,7 +32,7 @@ export function createLiveSync({
     queryClient,
     scheduleFrame = (callback) => (document.hidden ? setTimeout(callback, 0) : requestAnimationFrame(() => callback())),
 }: LiveSyncOptions) {
-    const models = new Map<string, LiveModel>()
+    const models = new Map<string, Set<LiveModel>>()
     const dirtyQueries = new Set<string>()
     const openWaiters = new Set<(opened: boolean) => void>()
     let waiters: Waiter[] = []
@@ -48,9 +48,12 @@ export function createLiveSync({
 
     function register(slug: string, model: string, entry: LiveModel, scope = "") {
         const key = `${modelKey(slug, model)}/${scope}`
-        models.set(key, entry)
+        const entries = models.get(key) ?? new Set<LiveModel>()
+        entries.add(entry)
+        models.set(key, entries)
         return () => {
-            if (models.get(key) === entry) models.delete(key)
+            entries.delete(entry)
+            if (entries.size === 0 && models.get(key) === entries) models.delete(key)
         }
     }
 
@@ -118,7 +121,7 @@ export function createLiveSync({
             await Promise.all(
                 [...byModel].map(async ([model, changes]) => {
                     const prefix = `${modelKey(slug, model)}/`
-                    const entries = [...models].filter(([key]) => key.startsWith(prefix)).map(([, entry]) => entry)
+                    const entries = [...models].filter(([key]) => key.startsWith(prefix)).flatMap(([, set]) => [...set])
                     await Promise.all(
                         entries.map(async (entry) => {
                             if (queryClient.isFetching({ queryKey: entry.queryKey, exact: true }) > 0) {
@@ -126,7 +129,7 @@ export function createLiveSync({
                             }
                             await Promise.resolve()
                                 .then(() => entry.apply(changes))
-                                .catch(() => undefined)
+                                .catch(() => queryClient.refetchQueries({ queryKey: entry.queryKey, exact: true }))
                         }),
                     )
                 }),

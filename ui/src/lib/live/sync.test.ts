@@ -320,3 +320,29 @@ test("GIVEN a slow hello catch-up of workspace A WHEN the user switches to B THE
     const settled = await Promise.race([sync.waitFor(5).then(() => true), flushed().then(() => false)])
     expect(settled).toBe(false)
 })
+
+test("GIVEN two listeners on one key and one unregisters THEN the other still receives changes", async () => {
+    const { socket, sync, queryKey } = setup()
+    const received: Change[][] = []
+    const stopFirst = sync.register("acme", "chip", { queryKey, apply: async () => {} }, "link")
+    sync.register("acme", "chip", { queryKey, apply: async (changes) => void received.push(changes) }, "link")
+    stopFirst()
+    socket.receive({ type: "delta", sync_id: 1, changes: [{ ...member("a"), model: "chip" }] })
+    await sync.waitFor(1)
+    expect(received).toHaveLength(1)
+})
+
+test("GIVEN a listener whose apply throws THEN its query is refetched and the sync id still advances", async () => {
+    const { socket, sync, queryClient } = setup()
+    const failingKey = workspaceQueryKey("acme", "broken")
+    const refetch = vi.spyOn(queryClient, "refetchQueries").mockResolvedValue()
+    sync.register("acme", "broken", {
+        queryKey: failingKey,
+        apply: async () => {
+            throw new Error("delete of an absent row")
+        },
+    })
+    socket.receive({ type: "delta", sync_id: 1, changes: [{ ...member("a"), model: "broken" }] })
+    await sync.waitFor(1)
+    expect(refetch).toHaveBeenCalledWith({ queryKey: failingKey, exact: true })
+})

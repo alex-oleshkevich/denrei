@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest"
 import { FakeSocket } from "./fake-socket"
-import { createWorkspaceCollection, liveSync } from "./index"
+import { clearCollectionCaches, collectionCache, createWorkspaceCollection, liveSync } from "./index"
 
 type Row = { id: string; n: number }
 
@@ -11,6 +11,9 @@ const change = (id: string, action: "I" | "U" | "D", n = 0) => ({
     action,
     data: action === "D" ? null : { id, n },
 })
+
+const makeRowCollection = () =>
+    createWorkspaceCollection<Row>({ slug: "acme", model: "cached", queryFn: async () => [], getKey: (row) => row.id })
 
 async function setup() {
     vi.stubGlobal("document", { hidden: false })
@@ -108,4 +111,14 @@ test("GIVEN collections scoped to projects X and Y and a delta for X THEN Y does
 
     expect(x.has("r")).toBe(true)
     expect(y.has("r")).toBe(false)
+})
+
+test("GIVEN cached collections WHEN the caches are cleared THEN each is cleaned up and the next lookup builds a new one", async () => {
+    const cache = collectionCache((collection: ReturnType<typeof makeRowCollection>) => collection)
+    const first = cache("k", makeRowCollection)
+    await first.preload()
+    await clearCollectionCaches()
+    expect(first.status).toBe("cleaned-up")
+    expect(cache.peek("k")).toBeUndefined()
+    expect(cache("k", makeRowCollection)).not.toBe(first)
 })

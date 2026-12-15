@@ -19,6 +19,20 @@ type WorkspaceCollectionOptions<T extends object> = {
     onDelete?: QueryCollectionConfig<T, () => Promise<T[]>, unknown, readonly unknown[], string>["onDelete"]
 }
 
+type SyncedCollection = {
+    _state: { getAcceptedSyncedRow(key: string): unknown }
+    utils: { writeBatch(callback: () => void): void; writeDelete(key: string): void }
+}
+
+export const isSynced = (collection: SyncedCollection, key: string) =>
+    Boolean(collection._state.getAcceptedSyncedRow(key))
+
+export function deleteSynced(collection: SyncedCollection, keys: string[]) {
+    collection.utils.writeBatch(() => {
+        for (const key of keys) if (isSynced(collection, key)) collection.utils.writeDelete(key)
+    })
+}
+
 function lastChangePerId(changes: Change[]): Change[] {
     const latest = new Map<string, Change>()
     for (const change of changes) {
@@ -57,8 +71,9 @@ export function createWorkspaceCollection<T extends object>({
             queryKey,
             apply: async (changes) => {
                 // TanStack DB rejects the whole batch on a duplicate key or a delete of a row it does not hold
-                const synced = new Set((queryClient.getQueryData<T[]>(queryKey) ?? []).map(getKey))
-                const effective = lastChangePerId(changes).filter(({ action, id }) => action !== "D" || synced.has(id))
+                const effective = lastChangePerId(changes).filter(
+                    ({ action, id }) => action !== "D" || isSynced(collection, id),
+                )
                 collection.utils.writeBatch(() => {
                     for (const { action, id, data } of effective) {
                         if (action === "D") collection.utils.writeDelete(id)
@@ -74,19 +89,33 @@ export function createWorkspaceCollection<T extends object>({
     return collection
 }
 
-type CleanedUp = { on(event: "status:cleaned-up", listener: () => void): unknown }
+type CleanedUp = { on(event: "status:cleaned-up", listener: () => void): unknown; cleanup(): Promise<void> }
+
+const collectionCaches = new Set<() => Promise<void>>()
+
+export async function clearCollectionCaches() {
+    await Promise.all([...collectionCaches].map((clear) => clear()))
+}
 
 export function collectionCache<T>(evictWith: (value: T) => CleanedUp) {
     const cache = new Map<string, T>()
-    return (key: string, create: () => T): T => {
+    collectionCaches.add(async () => {
+        const values = [...cache.values()]
+        cache.clear()
+        await Promise.all(values.map((value) => evictWith(value).cleanup()))
+    })
+    const get = (key: string, create: () => T): T => {
         const cached = cache.get(key)
         if (cached) return cached
 
         const value = create()
-        evictWith(value).on("status:cleaned-up", () => cache.delete(key))
+        evictWith(value).on("status:cleaned-up", () => {
+            if (cache.get(key) === value) cache.delete(key)
+        })
         cache.set(key, value)
         return value
     }
+    return Object.assign(get, { peek: (key: string) => cache.get(key) })
 }
 
 type LiveFetchOptions = {
@@ -112,6 +141,7 @@ export function useLiveFetch<T>(
     )
 
     useEffect(() => {
+        if (scope === undefined) return
         const unregister = modelNames.split(",").map((name) =>
             liveSync.register(
                 slug,
@@ -123,7 +153,7 @@ export function useLiveFetch<T>(
                         else await client.invalidateQueries({ queryKey })
                     },
                 },
-                scope ?? "",
+                scope,
             ),
         )
         return () => {

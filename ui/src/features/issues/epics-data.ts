@@ -3,7 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
-import { collectionCache, createWorkspaceCollection } from "@/lib/live"
+import { collectionCache, createWorkspaceCollection, deleteSynced } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
@@ -40,7 +40,7 @@ const epicsPath = (slug: string, project_id: string) =>
 
 function createEpicCollection(slug: string, project_id: string, getToken: TokenGetter) {
     const { saveInOrder, isLatestSave } = createSaveQueue<EpicData>()
-    const epics = createWorkspaceCollection<EpicData>({
+    const epics: ReturnType<typeof createWorkspaceCollection<EpicData>> = createWorkspaceCollection<EpicData>({
         slug,
         model: EPICS_MODEL,
         scope: project_id,
@@ -52,6 +52,10 @@ function createEpicCollection(slug: string, project_id: string, getToken: TokenG
                 transaction.mutations.map(({ key }) =>
                     api("DELETE", `${epicsPath(slug, project_id)}/${key}`, undefined, getToken),
                 ),
+            )
+            deleteSynced(
+                epics,
+                transaction.mutations.map(({ key }) => key),
             )
         },
     })

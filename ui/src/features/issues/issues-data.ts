@@ -75,15 +75,32 @@ export type IssueChange = Partial<
     >
 >
 
-type IssueCollections = ReturnType<typeof createIssueCollections>
-
 const projectPath = (slug: string, project_id: string) =>
     `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}`
 
 type IssueCollection = ReturnType<typeof createWorkspaceCollection<IssueData>>
 
-function createIssueCollections(slug: string, project_id: string, getToken: TokenGetter) {
+export function sendIssueChange(
+    slug: string,
+    project_id: string,
+    getToken: TokenGetter,
+    issue_id: string,
+    change: IssueChange,
+) {
+    const path = `${projectPath(slug, project_id)}/issues/${issue_id}`
+    const { label_ids, ...fields } = change
+    if (!label_ids) return api<IssueData>("PATCH", path, fields, getToken)
+    const sendLabels = () => api<IssueData>("PUT", `${path}/labels`, { label_ids }, getToken)
+    return Object.keys(fields).length ? api<IssueData>("PATCH", path, fields, getToken).then(sendLabels) : sendLabels()
+}
+
+function createIssueCollection(slug: string, project_id: string, getToken: TokenGetter) {
     const { saveInOrder, isLatestSave } = createSaveQueue<IssueData>()
+    const writeInOrder = async (issue_id: string, send: () => Promise<IssueData>) => {
+        const save = saveInOrder(issue_id, send)
+        const issue = await save
+        if (isLatestSave(issue_id, save)) issues.utils.writeUpsert(issue)
+    }
     const issues: IssueCollection = createWorkspaceCollection<IssueData>({
         slug,
         model: ISSUES_MODEL,
@@ -93,17 +110,17 @@ function createIssueCollections(slug: string, project_id: string, getToken: Toke
         accepts: (issue) => issue.project_id === project_id,
         onUpdate: async ({ transaction }) => {
             await Promise.all(
-                transaction.mutations.map(async ({ key, changes: { label_ids, ...changes } }) => {
-                    const path = `${projectPath(slug, project_id)}/issues/${key}`
-                    const issue = label_ids
-                        ? await saveInOrder(key, () => api<IssueData>("PUT", `${path}/labels`, { label_ids }, getToken))
-                        : await api<IssueData>("PATCH", path, changes, getToken)
-                    issues.utils.writeUpsert(issue)
-                }),
+                transaction.mutations.map(({ key, changes }) =>
+                    writeInOrder(key, () => sendIssueChange(slug, project_id, getToken, key, changes)),
+                ),
             )
         },
     })
-    const statuses = createWorkspaceCollection<StatusData>({
+    return { issues, writeInOrder }
+}
+
+function createStatusCollection(slug: string, project_id: string, getToken: TokenGetter) {
+    return createWorkspaceCollection<StatusData>({
         slug,
         model: STATUSES_MODEL,
         scope: project_id,
@@ -111,13 +128,16 @@ function createIssueCollections(slug: string, project_id: string, getToken: Toke
         getKey: (status) => status.status_id,
         accepts: (status) => status.project_id === project_id,
     })
-    return { issues, statuses, saveInOrder, isLatestSave }
 }
 
-const issueCollections = collectionCache((collections: IssueCollections) => collections.issues)
+const issueCollections = collectionCache((collections: ReturnType<typeof createIssueCollection>) => collections.issues)
+const statusCollections = collectionCache((collection: ReturnType<typeof createStatusCollection>) => collection)
 
-const collectionsFor = (slug: string, project_id: string, getToken: TokenGetter) =>
-    issueCollections(`${slug}:${project_id}`, () => createIssueCollections(slug, project_id, getToken))
+const issueCollectionsFor = (slug: string, project_id: string, getToken: TokenGetter) =>
+    issueCollections(`${slug}:${project_id}`, () => createIssueCollection(slug, project_id, getToken))
+
+const statusCollectionFor = (slug: string, project_id: string, getToken: TokenGetter) =>
+    statusCollections(`${slug}:${project_id}`, () => createStatusCollection(slug, project_id, getToken))
 
 const CATEGORY_ORDER: StatusCategory[] = ["backlog", "unstarted", "started", "completed", "canceled", "duplicate"]
 
@@ -154,7 +174,7 @@ export function withStartedFill(statuses: readonly StatusData[]): StatusData[] {
 
 export function useProjectStatuses(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()
-    const collection = collectionsFor(slug, project_id, getToken).statuses
+    const collection = statusCollectionFor(slug, project_id, getToken)
     const query = useLiveQuery(collection)
     const statuses = useMemo(() => withStartedFill([...query.data].sort(byCategoryThenOrder)), [query.data])
 
@@ -177,8 +197,8 @@ export function useCreateIssue(slug: string, project_id: string) {
                       () => created,
                   )
                 : created
-            const { issues } = collectionsFor(slug, project_id, getToken)
-            if (issues.status !== "idle") issues.utils.writeUpsert(issue)
+            const issues = issueCollections.peek(`${slug}:${project_id}`)?.issues
+            if (issues && issues.status !== "idle") issues.utils.writeUpsert(issue)
             return issue
         },
         [slug, project_id, getToken],
@@ -187,46 +207,26 @@ export function useCreateIssue(slug: string, project_id: string) {
 
 export function useProjectIssues(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()
-    const collections = collectionsFor(slug, project_id, getToken)
+    const collections = issueCollectionsFor(slug, project_id, getToken)
     const issueQuery = useLiveQuery(collections.issues)
     const { statuses, isLoading: isLoadingStatuses, error: statusError } = useProjectStatuses(slug, project_id)
 
     const actions = useMemo(() => {
-        const { issues, saveInOrder, isLatestSave } = collections
+        const { issues, writeInOrder } = collections
+        const issuePath = (issue_id: string) => `${projectPath(slug, project_id)}/issues/${issue_id}`
         return {
             updateIssue: async (issue_id: string, change: IssueChange) => {
                 if ("title" in change || "description" in change) {
-                    const save = saveInOrder(issue_id, () =>
-                        api<IssueData>(
-                            "PATCH",
-                            `${projectPath(slug, project_id)}/issues/${issue_id}`,
-                            change,
-                            getToken,
-                        ),
-                    )
-                    const issue = await save
-                    if (isLatestSave(issue_id, save)) issues.utils.writeUpsert(issue)
+                    await writeInOrder(issue_id, () => sendIssueChange(slug, project_id, getToken, issue_id, change))
                     return
                 }
                 await issues.update(issue_id, (draft) => void Object.assign(draft, change)).when("settled")
             },
-            deleteIssue: async (issue_id: string) =>
-                issues.utils.writeUpsert(
-                    await api<IssueData>(
-                        "DELETE",
-                        `${projectPath(slug, project_id)}/issues/${issue_id}`,
-                        undefined,
-                        getToken,
-                    ),
-                ),
-            restoreIssue: async (issue_id: string) =>
-                issues.utils.writeUpsert(
-                    await api<IssueData>(
-                        "POST",
-                        `${projectPath(slug, project_id)}/issues/${issue_id}/restore`,
-                        undefined,
-                        getToken,
-                    ),
+            deleteIssue: (issue_id: string) =>
+                writeInOrder(issue_id, () => api<IssueData>("DELETE", issuePath(issue_id), undefined, getToken)),
+            restoreIssue: (issue_id: string) =>
+                writeInOrder(issue_id, () =>
+                    api<IssueData>("POST", `${issuePath(issue_id)}/restore`, undefined, getToken),
                 ),
             loadIssueByKey: async (key: string) => {
                 const issue = await api<IssueData>(
