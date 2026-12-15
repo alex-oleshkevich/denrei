@@ -139,7 +139,7 @@ pub async fn store_entries(key: &RunnerKey, entries: Entries) -> laravel::Result
         SessionEntry::upsert(
             rows,
             (SessionEntry::session_id, SessionEntry::acp_id),
-            (SessionEntry::body,),
+            (SessionEntry::kind, SessionEntry::body),
         )
         .await?;
 

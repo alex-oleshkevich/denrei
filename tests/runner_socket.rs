@@ -986,6 +986,30 @@ fn a_reply(entry_id: &str, text: &str) -> Value {
     json!([{ "entry_id": entry_id, "kind": "reply", "body": { "text": text } }])
 }
 
+// GIVEN an online runner and an idle session
+// WHEN the runner sends the thought entry "p:0" and then the same entry as a reply with the text "Hello"
+// THEN the session has one entry "p:0", a reply with the text "Hello"
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_entry_sent_again_with_another_kind_keeps_kind_and_body_together(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = world.a_session(agent.id, 1).await;
+    let thought = json!([{
+        "entry_id": "p:0",
+        "kind": "thought",
+        "body": { "text": "Hmm", "started_at": "2026-12-15T10:00:00Z", "ended_at": null },
+    }]);
+
+    send_entries(&mut runner, 2, session.id, thought).await;
+    send_entries(&mut runner, 3, session.id, a_reply("p:0", "Hello")).await;
+
+    let rows = entry_rows(session.id).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].kind, SessionEntryKind::Reply);
+    assert_eq!(rows[0].body, json!({ "text": "Hello" }));
+}
+
 // GIVEN an online runner
 // WHEN a member starts a session with the text "Say hello"
 // THEN the runner gets a session/prompt request with request id 1, the session, the prompt entry and the text
