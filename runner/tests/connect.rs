@@ -76,6 +76,7 @@ impl Drop for Home {
 }
 
 async fn host() -> (TcpListener, RunOptions, Home) {
+    install_crypto_provider();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let options = options(&url, &["cat"]);
@@ -404,7 +405,6 @@ async fn the_agent_never_sees_denrei_token() {
 #[tokio::test]
 async fn retries_once_with_a_rotated_token() {
     // GIVEN a host that answers 401 and a credentials file rewritten before the second attempt WHEN the runner retries THEN it sends the new token and starts the agent (AC-41)
-    install_crypto_provider();
     let (listener, mut options, home) = host().await;
     let marker = std::env::temp_dir().join(format!("denrei-runner-rotated-{}", std::process::id()));
     options.agent_command = shell(&format!("echo started >> {}; cat", marker.display()));
@@ -459,7 +459,6 @@ async fn a_4401_close_exits_1_and_says_how_to_sign_in_again() {
 #[tokio::test]
 async fn refreshes_while_connected() {
     // GIVEN an expired stored token and refresh_every of 200 ms WHEN the runner connects THEN one refresh request is posted and runners.json holds the new access token (AC-43)
-    install_crypto_provider();
     let (listener, options, home) = host().await;
     home.write(ACCESS_TOKEN, "dr_rt_stored", 0);
     let timing = Timing {
