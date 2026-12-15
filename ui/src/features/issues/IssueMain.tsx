@@ -6,7 +6,7 @@ import {
     type UploadFile,
 } from "@denrei/editor"
 import { memo, type ReactNode, useEffect, useRef } from "react"
-import { type IssueData, TITLE_MAX_LENGTH } from "./issues-data"
+import { type IssueChange, type IssueData, TITLE_MAX_LENGTH } from "./issues-data"
 import type { IssueChangeHandler } from "./use-issue-properties"
 
 export type IssueMainProps = {
@@ -51,16 +51,32 @@ export const IssueMain = memo(function IssueMain({
         onChangeRef.current = onChange
     })
 
+    const unsaved = useRef<{ change: IssueChange; send: IssueChangeHandler }>(undefined)
+    const save = (change: IssueChange, send = onChangeRef.current) =>
+        Promise.resolve(send(change)).then((saved) => {
+            if (saved !== false) return
+            const pending = unsaved.current?.send === send ? unsaved.current.change : {}
+            unsaved.current = { change: { ...pending, ...change }, send }
+        })
+
+    useEffect(() => {
+        const retry = () => {
+            const pending = unsaved.current
+            unsaved.current = undefined
+            if (pending) save(pending.change, pending.send)
+        }
+        window.addEventListener("online", retry)
+        return () => window.removeEventListener("online", retry)
+    })
+
     const saveTitle = (field: HTMLTextAreaElement) => {
         const title = field.value.trim()
         if (!title) field.value = sentTitle.current
         else if (title !== sentTitle.current) {
             const previous = sentTitle.current
             sentTitle.current = title
-            Promise.resolve(onChangeRef.current({ title })).then((saved) => {
-                if (saved !== false || sentTitle.current !== title) return
-                sentTitle.current = previous
-                field.value = previous
+            save({ title }).then(() => {
+                if (unsaved.current?.change.title === title && sentTitle.current === title) sentTitle.current = previous
             })
         }
     }
@@ -99,7 +115,7 @@ export const IssueMain = memo(function IssueMain({
                 <DocumentEditor
                     key={issue.issue_id}
                     value={issue.description}
-                    onCommit={(description) => description !== issue.description && onChange({ description })}
+                    onCommit={(description) => description !== issue.description && save({ description })}
                     references={references}
                     renderReference={renderReference}
                     upload={upload}

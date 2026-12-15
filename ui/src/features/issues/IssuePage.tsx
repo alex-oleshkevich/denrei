@@ -144,13 +144,17 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
         () => commandActions(ISSUE_COMMAND_IDS, { navigate, workspace, issue: issueCommandsRef.current }),
         [navigate, workspace],
     )
+    const failedToast = useRef<string>(undefined)
     const onChange = useCallback(
         (change: IssueChange) => {
             if (!issueId) return
             return updateIssue(issueId, change).then(
-                () => true,
+                () => {
+                    if (failedToast.current) toast.close(failedToast.current)
+                    return true
+                },
                 (failure) => {
-                    toast.add({ title: issueErrorMessage(failure), type: "error" })
+                    failedToast.current = toast.add({ title: issueErrorMessage(failure), type: "error" })
                     return false
                 },
             )

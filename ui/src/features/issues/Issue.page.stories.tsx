@@ -1366,12 +1366,19 @@ export const InAnEpic = meta.story({
     },
 })
 
-export const RenameRollsBackWhenOffline = meta.story({
+let isServerUp = false
+
+export const RenameKeptWhenOfflineThenSaved = meta.story({
     render: issueAt("issue-rename-offline", "MOB-12"),
     beforeEach({ msw }) {
+        isServerUp = false
         msw.use(
-            http.patch("/api/workspaces/issue-rename-offline/projects/:projectId/issues/:issueId", () =>
-                HttpResponse.error(),
+            http.patch(
+                "/api/workspaces/issue-rename-offline/projects/:projectId/issues/:issueId",
+                async ({ request }) =>
+                    isServerUp
+                        ? HttpResponse.json({ ...issue, ...((await request.json()) as object) })
+                        : HttpResponse.error(),
             ),
         )
     },
@@ -1383,7 +1390,12 @@ export const RenameRollsBackWhenOffline = meta.story({
         await userEvent.type(title, "Renamed while offline")
         await userEvent.tab()
         await expect(await screen.findByText(/Could not reach the server/)).toBeVisible()
-        await waitFor(() => expect(title).toHaveValue(issue.title))
+        await expect(title).toHaveValue("Renamed while offline")
+
+        isServerUp = true
+        window.dispatchEvent(new Event("online"))
+        await waitFor(() => expect(screen.queryByText(/Could not reach the server/)).toBeNull())
+        await expect(title).toHaveValue("Renamed while offline")
     },
 })
 
