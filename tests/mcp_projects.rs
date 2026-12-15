@@ -28,9 +28,9 @@ async fn project_names(app: &Application, token: &str) -> Vec<String> {
 // GIVEN an owner key, a member key and a key of another workspace
 // WHEN each calls project_update on DEN
 // THEN the owner renames the project and changes its key and color
-// AND the member is "Forbidden.", the other workspace is "Unknown project 'DEN'.", and an invalid key is refused
+// AND the member renames it too, the other workspace is "Unknown project 'DEN'.", and an invalid key is refused
 #[laravel::test]
-async fn only_an_admin_edits_a_project(app: Application) {
+async fn a_member_edits_a_project(app: Application) {
     let owner = a_user("owner@example.com").await;
     let workspace = a_workspace(&owner, "acme").await;
     a_project(&app, "acme", &owner, "DEN").await;
@@ -49,7 +49,7 @@ async fn only_an_admin_edits_a_project(app: Application) {
         .json();
     let stranger_key = stranger_key["token"].as_str().expect("a token");
 
-    let refused = tool(
+    let by_member = tool(
         &app,
         &member_key,
         "project_update",
@@ -78,7 +78,7 @@ async fn only_an_admin_edits_a_project(app: Application) {
     )
     .await;
 
-    assert_eq!(failure_text(&refused), "Forbidden.");
+    assert_eq!(by_member["structuredContent"]["project"]["name"], "Mine");
     assert_eq!(failure_text(&foreign), "Unknown project 'DEN'.");
     assert!(failure_text(&invalid).starts_with("key:"));
     assert_eq!(updated["structuredContent"]["project"]["hue"], "teal");

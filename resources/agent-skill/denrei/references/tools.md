@@ -31,7 +31,7 @@ Parameters, enums, limits, return shapes and errors for all 30 tools. A `?` mark
 ## Projects
 
 - **`project_list {limit?, cursor?}`** returns `{projects: [{project_id, key, name, hue}], next_cursor}`, ordered by key.
-- **`project_update {project, name?, key?, hue?}`** returns `{project}`. It needs a workspace owner or admin; a member gets "Forbidden.". `key` is 2 to 5 capital letters or digits, starting with a letter.
+- **`project_update {project, name?, key?, hue?}`** returns `{project}`. `key` is 2 to 5 capital letters or digits, starting with a letter.
 - **`project_get {project}`** returns `{statuses, labels, members, epics}`.
   - `statuses` is `[{name, category}]`. Categories are backlog, unstarted, started, completed, canceled and duplicate.
   - `labels` is a list of names you may use in this project, and the workspace-wide labels.

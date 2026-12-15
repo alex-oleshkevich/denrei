@@ -299,10 +299,9 @@ impl Denrei {
         }))
     }
 
-    #[tool(description = "Rename a project, change its key or its color. Needs a workspace owner or admin.")]
+    #[tool(description = "Rename a project, change its key or its color.")]
     async fn project_update(&self, Parameters(params): Parameters<ProjectUpdateParams>, caller: Caller) -> ToolResult {
         let project = project_named(&caller, &params.project).await?;
-        caller.ensure_manager().await?;
         let change = ProjectChange {
             name: present(non_empty(params.name)),
             key: present(non_empty(params.key)),
