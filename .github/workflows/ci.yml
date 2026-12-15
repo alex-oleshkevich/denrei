@@ -54,7 +54,7 @@ jobs:
                   cache-on-failure: true
 
             - name: Install dependencies
-              run: just ui-install --frozen-lockfile
+              run: just ui-install
 
             - name: Install the story-test browser
               run: just ui-browsers
