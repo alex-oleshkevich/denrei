@@ -5,7 +5,7 @@ mod roster;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use app::actions::agent_sessions::{NewSession, send_prompt, start_session};
+use app::actions::agent_sessions::{NewSession, send_prompt, session_detail, start_session};
 use app::actions::agents::create_agent;
 use app::actions::connections::{
     SECRET_LENGTH, TokenKind, close_runners, create_api_key, format_token, hash_secret, parse_token, revoke,
@@ -944,6 +944,13 @@ async fn queued(world: &World, agent_id: Uuid, text: &str) -> (AgentSession, Ses
     (session, entry)
 }
 
+async fn timeline(session_id: Uuid) -> Vec<Value> {
+    let session = AgentSession::find_or_fail(session_id).await.expect("a session");
+    let detail = serde_json::to_value(session_detail(session).await.expect("a detail")).expect("JSON");
+
+    detail["entries"].as_array().expect("entries").clone()
+}
+
 async fn next_prompt(socket: &mut Socket) -> Value {
     let frame = next_json(socket).await;
     assert_eq!(frame["method"], "session/prompt", "{frame}");
@@ -1084,7 +1091,13 @@ async fn an_answered_prompt_starts_the_session_and_the_runner_works(app: Applica
     answer(&mut runner, &request, json!({})).await;
 
     when_status(session.id, SessionStatus::Running).await;
-    assert!(!SessionEntry::find_or_fail(entry.id).await.expect("an entry").is_queued);
+    assert!(
+        SessionEntry::find_or_fail(entry.id)
+            .await
+            .expect("an entry")
+            .sent_at
+            .is_some()
+    );
     assert!(last_sync_id(&world.workspace).await > before);
     when_view_state(&world, &row, "working").await;
 }
@@ -1245,7 +1258,13 @@ async fn a_failed_prompt_puts_the_session_in_error(app: Application) {
 
     let failed = when_status(session.id, SessionStatus::Error).await;
     assert_eq!(failed.error_reason, Some(SessionErrorReason::TurnFailed));
-    assert!(!SessionEntry::find_or_fail(entry.id).await.expect("an entry").is_queued);
+    assert!(
+        SessionEntry::find_or_fail(entry.id)
+            .await
+            .expect("an entry")
+            .sent_at
+            .is_some()
+    );
     assert_eq!(
         error_bodies(session.id).await,
         [json!({ "reason": "turn_failed", "resets_at": null })]
@@ -1335,7 +1354,7 @@ async fn a_prompt_queued_for_an_offline_runner_is_sent_at_hello(app: Application
     let world = world(app).await;
     let (agent, token) = offline_agent(&world, "Builder").await;
     let (session, entry) = queued(&world, agent.id, "Say hello").await;
-    assert!(entry.is_queued);
+    assert!(entry.sent_at.is_none());
 
     let mut runner = world.online(&token, "laptop").await;
 
@@ -1409,4 +1428,81 @@ async fn malformed_entries_are_refused_with_the_reason(app: Application) {
     assert_eq!(crowded["error"]["code"], -32602);
     assert_eq!(crowded["error"]["message"], "too many entries");
     assert!(entry_rows(session.id).await.is_empty());
+}
+
+// GIVEN a running turn and a second prompt "Next" queued during it
+// WHEN the turn's reply "Hello" is stored and then the runner takes the second prompt
+// THEN the session detail lists the first prompt, the reply, then "Next", in that order
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_takes_its_place_in_the_timeline_when_the_runner_takes_it(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, _) = queued(&world, agent.id, "First").await;
+    let first = next_prompt(&mut runner).await;
+    answer(&mut runner, &first, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
+    send_prompt(world.workspace.id, session.id, world.owner_id, "Next", &[])
+        .await
+        .expect("a prompt");
+    send_entries(&mut runner, 2, session.id, a_reply("p:0", "Hello")).await;
+
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "idle", "stop_reason": "end_turn" }),
+    )
+    .await;
+    let second = next_prompt(&mut runner).await;
+    answer(&mut runner, &second, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
+
+    let texts: Vec<_> = timeline(session.id)
+        .await
+        .iter()
+        .map(|entry| entry["text"].clone())
+        .collect();
+    assert_eq!(texts, [json!("First"), json!("Hello"), json!("Next")]);
+}
+
+// GIVEN a running turn
+// WHEN a member queues the prompt "Next" and then the runner stores the reply "Hello"
+// THEN the session detail ends with "Next", queued and with no sent time, after the reply
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_queued_prompt_is_last_in_the_timeline(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    send_prompt(world.workspace.id, session.id, world.owner_id, "Next", &[])
+        .await
+        .expect("a prompt");
+
+    send_entries(&mut runner, 2, session.id, a_reply("p:0", "Hello")).await;
+
+    let entries = timeline(session.id).await;
+    assert_eq!(entries[0]["kind"], "reply");
+    assert_eq!(entries[1]["text"], "Next");
+    assert_eq!(entries[1]["is_queued"], true);
+    assert_eq!(entries[1]["sent_at"], Value::Null);
+}
+
+// GIVEN an online runner that got a prompt
+// WHEN the runner answers the request with the error "boom"
+// THEN the session detail lists the prompt with a sent time, then the error entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_failed_prompt_sits_before_its_error_in_the_timeline(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, _) = queued(&world, agent.id, "Say hello").await;
+    let request = next_prompt(&mut runner).await;
+
+    fail(&mut runner, &request, -32603, "boom").await;
+
+    when_status(session.id, SessionStatus::Error).await;
+    let entries = timeline(session.id).await;
+    assert_eq!(entries[0]["kind"], "prompt");
+    assert_eq!(entries[0]["is_queued"], false);
+    assert!(entries[0]["sent_at"].is_string());
+    assert_eq!(entries[1]["kind"], "error");
 }

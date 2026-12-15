@@ -903,7 +903,7 @@ async fn session_deltas_carry_the_summary_and_the_entry(app: Application) {
             .await?;
             db::query!(
                 tx,
-                "INSERT INTO session_entries (id, workspace_id, session_id, kind, author_id, body, is_queued, created_at, updated_at) VALUES ({entry_id}, {workspace_id}, {session_id}, 'prompt', {owner_id}, '{{\"text\": \"Hello\"}}'::jsonb, true, now(), now())"
+                "INSERT INTO session_entries (id, workspace_id, session_id, kind, author_id, body, created_at, updated_at) VALUES ({entry_id}, {workspace_id}, {session_id}, 'prompt', {owner_id}, '{{\"text\": \"Hello\"}}'::jsonb, now(), now())"
             )
             .statement()
             .await?;

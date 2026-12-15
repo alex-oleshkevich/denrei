@@ -369,10 +369,10 @@ async fn options_must_be_offered_by_the_connected_runner(app: Application) {
         .assert_ok()
         .json();
     assert_eq!(detail["runner"]["is_online"], true);
-    assert_eq!(detail["entries"][1]["kind"], "options");
-    assert_eq!(detail["entries"][1]["before"], "default");
-    assert_eq!(detail["entries"][1]["after"], "fast");
-    assert_eq!(detail["entries"][1]["by"]["name"], "Ada");
+    assert_eq!(detail["entries"][0]["kind"], "options");
+    assert_eq!(detail["entries"][0]["before"], "default");
+    assert_eq!(detail["entries"][0]["after"], "fast");
+    assert_eq!(detail["entries"][0]["by"]["name"], "Ada");
     assert_eq!(SessionEntry::query().count().await.expect("a count"), 2);
 
     let choices = app
@@ -714,7 +714,7 @@ async fn a_mention_continues_the_agents_open_session_on_the_issue(app: Applicati
     let text = continued[1].body["text"].as_str().expect("a prompt");
     assert!(text.starts_with(&mention));
     assert!(text.ends_with("/acme/issue/PAY-1"));
-    assert!(continued[1].is_queued);
+    assert!(continued[1].sent_at.is_none());
     assert_eq!(entries.len(), 3);
 }
 

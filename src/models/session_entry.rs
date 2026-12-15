@@ -27,8 +27,7 @@ pub struct SessionEntry {
     pub author_id: Option<Uuid>,
     pub acp_id: Option<String>,
     pub body: Value,
-    #[default]
-    pub is_queued: bool,
+    pub sent_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
