@@ -34,7 +34,7 @@ export function attachmentProblem(file: File, count: number): string | null {
     const kind = attachmentKind(file)
     if (count >= MAX_ATTACHMENTS_PER_MESSAGE) return "Too many files. Up to 10 per message."
     if (kind === null) return "Not supported. Only PNG, JPEG, GIF, WebP and text files."
-    if (kind === "image" && file.size > MAX_IMAGE_BYTES) return "Too large. Images up to 20 MiB."
+    if (kind === "image" && file.size > MAX_IMAGE_BYTES) return "Too large. Images up to 5 MiB."
     if (kind === "text" && file.size > MAX_TEXT_FILE_BYTES) return "Too large. Text files up to 1 MiB."
     return null
 }
@@ -92,5 +92,6 @@ export function useAttachments(workspace: string) {
             attachment.status === "ready" && attachment.file_id ? [attachment.file_id] : [],
         ),
         isUploading: attachments.some((attachment) => attachment.status === "uploading"),
+        hasProblem: attachments.some((attachment) => attachment.problem !== null),
     }
 }

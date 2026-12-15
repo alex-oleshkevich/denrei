@@ -89,7 +89,7 @@ export function NewSessionComposer({
             aria-label="Describe a task"
             placeholder={`Describe a task for ${agent?.name ?? "an agent"}…`}
             disabled={!agent}
-            canSubmit={runner !== undefined && !files.isUploading}
+            canSubmit={runner !== undefined && !files.isUploading && !files.hasProblem}
             onSubmit={start}
             attachments={
                 files.attachments.length > 0 && (

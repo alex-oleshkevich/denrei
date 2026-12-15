@@ -50,7 +50,7 @@ export function SessionDock({ session, workspace, runnerChoice, onSend, onSetOpt
         <Composer
             aria-label="Message"
             placeholder={`Reply to ${agentNameOf(session)}…`}
-            canSubmit={!files.isUploading}
+            canSubmit={!files.isUploading && !files.hasProblem}
             onSubmit={async (text) => {
                 await onSend({ text, file_ids: files.fileIds })
                 files.clear()

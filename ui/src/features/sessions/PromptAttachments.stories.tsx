@@ -67,11 +67,11 @@ export const Problems = meta.story({
         attachments: [
             attachment({
                 key: "a",
-                file: fileOf("huge.png", "image/png", 21 * MIB),
+                file: fileOf("huge.png", "image/png", 6 * MIB),
                 kind: "image",
                 status: "failed",
                 file_id: null,
-                problem: "Too large. Images up to 20 MiB.",
+                problem: "Too large. Images up to 5 MiB.",
             }),
             attachment({
                 key: "b",
@@ -98,7 +98,7 @@ export const Problems = meta.story({
         ],
     },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Too large. Images up to 20 MiB.")).toBeVisible()
+        await expect(canvas.getByText("Too large. Images up to 5 MiB.")).toBeVisible()
         await expect(canvas.getByText("Could not upload this file. Remove it and try again.")).toBeVisible()
     },
 })

@@ -7,7 +7,7 @@ mod roster;
 mod http;
 
 use app::actions::agent_sessions::close_idle_sessions;
-use app::actions::files::{IMAGE_LIMIT_BYTES, MAX_ATTACHMENTS_PER_MESSAGE, TEXT_LIMIT_BYTES, sweep_files};
+use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
 use app::models::{AgentSession, File, SessionEntry, SessionStatus, User, UserKind, Workspace};
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
@@ -493,7 +493,7 @@ async fn a_prompt_refuses_files_that_break_the_attachment_rules(app: Application
     let builder = an_agent_with_runner(&acme, "Builder").await;
     let session = start(&app, &ada, &builder, "Hello").await;
     let mut refused = vec![
-        vec![a_file(&acme, &ada, "image/png", IMAGE_LIMIT_BYTES + 1).await.id],
+        vec![a_file(&acme, &ada, "image/png", SESSION_IMAGE_LIMIT_BYTES + 1).await.id],
         vec![a_file(&acme, &ada, "text/plain", TEXT_LIMIT_BYTES + 1).await.id],
         vec![a_file(&acme, &ada, "application/pdf", 10).await.id],
         vec![a_file(&globex, &ada, "image/png", 10).await.id],

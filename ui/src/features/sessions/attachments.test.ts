@@ -6,8 +6,8 @@ const MIB = 1024 * KIB
 
 const fileOf = (name: string, type: string, bytes: number) => new File([new Uint8Array(bytes)], name, { type })
 
-test("GIVEN a 21 MiB PNG WHEN checked THEN images are limited to 20 MiB", () => {
-    expect(attachmentProblem(fileOf("big.png", "image/png", 21 * MIB), 0)).toBe("Too large. Images up to 20 MiB.")
+test("GIVEN a 6 MiB PNG WHEN checked THEN images are limited to 5 MiB", () => {
+    expect(attachmentProblem(fileOf("big.png", "image/png", 6 * MIB), 0)).toBe("Too large. Images up to 5 MiB.")
 })
 
 test("GIVEN a 2 MiB server.log WHEN checked THEN text files are limited to 1 MiB", () => {
