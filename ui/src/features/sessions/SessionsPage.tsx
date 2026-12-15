@@ -6,6 +6,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useState } from "react"
+import { usePageCommandContext } from "@/commands"
 import { ProjectHeader, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader, type ShellHeaderProps } from "@/layouts/PanelLayout"
 import { NewSessionComposer } from "./NewSessionComposer"
@@ -37,6 +38,7 @@ function StartSession({ workspace, projectKey }: StartSessionProps) {
 
 export function SessionsPage({ workspace, projectKey, search, onSearchChange }: SessionsPageProps) {
     const [query, setQuery] = useState("")
+    usePageCommandContext({ sessionList: { isShown: true } })
     const { sessions, isLoading, error, retry } = useSessions(workspace, projectKey)
     const { projects, isLoading: isLoadingProjects } = useWorkspaceProjects(workspace)
 

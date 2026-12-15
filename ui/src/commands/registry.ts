@@ -65,6 +65,7 @@ export type CommandContext = {
     epics?: { create(): void }
     labels?: { create(): void }
     shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
+    sessionList?: { isShown: true }
     session?: { title: string; canStop: boolean; stop(): void }
     sessionOptions?: { openPicker(kind: SessionPickerKind): void }
     issueList?: { moveCursor(step: 1 | -1): void; openFocused(): void; peekFocused(): void }
@@ -135,6 +136,7 @@ export type Command = {
     title: string
     section: CommandSection
     hotkey?: Hotkey
+    hotkeyWhen?(ctx: CommandRunContext): boolean
     keywords?: readonly string[]
     scope: CommandScope
     inOverlay?: true
@@ -284,6 +286,7 @@ export const commands: readonly Command[] = [
         section: "General",
         keywords: ["create", "task", "bug"],
         hotkey: "C",
+        hotkeyWhen: ({ sessionList }) => sessionList === undefined,
         scope: "global",
         run: ({ epic }: CommandRunContext) => openOverlay("createIssue", epic && { epic: epic.issuePreset }),
     },
@@ -332,6 +335,8 @@ export const commands: readonly Command[] = [
         title: "New session",
         section: "General",
         keywords: ["create", "start", "agent"],
+        hotkey: "C",
+        hotkeyWhen: ({ sessionList }) => sessionList !== undefined,
         scope: "global",
         when: hasWorkspace,
         run: ({ navigate, workspace, projectKey }) =>

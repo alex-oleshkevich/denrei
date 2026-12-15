@@ -108,7 +108,7 @@ export function isCommandAvailable(command: Command, ctx: CommandRunContext): bo
 export function boundCommands(ctx: CommandRunContext): Command[] {
     const winners = new Map<string, Command>()
     for (const command of commands) {
-        if (!command.hotkey || !isCommandAvailable(command, ctx)) continue
+        if (!command.hotkey || !isCommandAvailable(command, ctx) || command.hotkeyWhen?.(ctx) === false) continue
         const current = winners.get(String(command.hotkey))
         if (!current || SCOPE_RANK[command.scope] < SCOPE_RANK[current.scope])
             winners.set(String(command.hotkey), command)

@@ -75,7 +75,9 @@ test("the registry is consistent", () => {
     const ids = commands.map((command) => command.id)
     expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([])
 
-    const hotkeys = commands.flatMap((command) => (command.hotkey ? [`${command.scope}:${command.hotkey}`] : []))
+    const hotkeys = commands.flatMap((command) =>
+        command.hotkey && !command.hotkeyWhen ? [`${command.scope}:${command.hotkey}`] : [],
+    )
     expect(hotkeys.filter((hotkey, index) => hotkeys.indexOf(hotkey) !== index)).toEqual([])
 
     const sources = Object.values(publisherFiles)
