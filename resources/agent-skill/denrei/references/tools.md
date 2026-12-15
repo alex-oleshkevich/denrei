@@ -1,6 +1,6 @@
 # Denrei tools reference
 
-Parameters, enums, limits, return shapes and errors for all 25 tools. A `?` marks an optional parameter.
+Parameters, enums, limits, return shapes and errors for all 27 tools. A `?` marks an optional parameter.
 
 ## Contents
 
@@ -115,6 +115,10 @@ The reply is `{issue, description}`.
 ```
 issue_update {key: "ABC-12", delegate: "me", status: "In Progress"}
 ```
+
+### issue_delete and issue_restore
+
+`issue_delete {key}` moves an issue to the trash and `issue_restore {key}` brings it back. Both return `{issue, description}`. A trashed issue is purged after 30 days. Find it with `issue_list {trashed: "only"}`.
 
 ### criteria_update
 

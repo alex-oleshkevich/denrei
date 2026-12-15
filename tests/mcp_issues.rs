@@ -691,3 +691,67 @@ async fn mentioning_an_offline_agent_says_so(app: Application) {
 
     assert_eq!(failure_text(&refused), "Builder is offline.");
 }
+
+// GIVEN a labeled issue DEN-1
+// WHEN I call issue_delete twice, then issue_restore
+// THEN the issue leaves issue_get and issue_list and shows under trashed "only" with the first deleted_at
+// AND the second delete records no activity, and the restore brings the issue and its label back
+#[laravel::test]
+async fn issues_are_trashed_and_restored(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    a_label(&app, &token, "ops").await;
+    issue(&app, &token, json!({ "title": "One", "labels": ["ops"] })).await;
+
+    let first = tool(&app, &token, "issue_delete", json!({ "key": "DEN-1" })).await;
+    let second = tool(&app, &token, "issue_delete", json!({ "key": "DEN-1" })).await;
+
+    assert!(first["structuredContent"]["issue"]["deleted_at"].is_string());
+    assert_eq!(
+        first["structuredContent"]["issue"]["deleted_at"],
+        second["structuredContent"]["issue"]["deleted_at"]
+    );
+    assert_eq!(
+        failure_text(&tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await),
+        "Not found."
+    );
+    assert!(keys(&tool(&app, &token, "issue_list", json!({})).await).is_empty());
+    assert_eq!(
+        keys(&tool(&app, &token, "issue_list", json!({ "trashed": "only" })).await),
+        ["DEN-1"]
+    );
+    app.assert_database_count("activity", 2).await;
+
+    let restored = tool(&app, &token, "issue_restore", json!({ "key": "DEN-1" })).await;
+    let again = tool(&app, &token, "issue_restore", json!({ "key": "DEN-1" })).await;
+
+    assert_eq!(restored["structuredContent"]["issue"]["deleted_at"], Value::Null);
+    assert_eq!(restored["structuredContent"]["issue"]["labels"], json!(["ops"]));
+    assert_eq!(again["structuredContent"]["issue"]["deleted_at"], Value::Null);
+    assert_eq!(keys(&tool(&app, &token, "issue_list", json!({})).await), ["DEN-1"]);
+}
+
+// GIVEN a DEN issue in one workspace and a key of another workspace
+// WHEN the other key calls issue_delete and issue_restore on it
+// THEN both are "Not found." and the issue stays live
+#[laravel::test]
+async fn another_workspaces_issue_cannot_be_trashed(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    issue(&app, &token, json!({ "title": "One" })).await;
+    let stranger = a_user("stranger@example.com").await;
+    a_workspace(&stranger, "other").await;
+    a_project(&app, "other", &stranger, "ZZZ").await;
+    let foreign = an_api_key(&app, &stranger, "write").await;
+
+    for name in ["issue_delete", "issue_restore"] {
+        let result = tool(&app, &foreign, name, json!({ "key": "DEN-1" })).await;
+
+        assert_eq!(failure_text(&result), "Not found.", "{name}");
+    }
+    assert_eq!(keys(&tool(&app, &token, "issue_list", json!({})).await), ["DEN-1"]);
+}

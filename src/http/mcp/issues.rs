@@ -10,15 +10,16 @@ use serde_json::json;
 
 use super::criteria::new_criteria;
 use super::{
-    CALLER, Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, label_ids, not_found, page_limit,
-    parse_id, parse_member, parse_optional_id, parse_priority, parse_type, pick, present, project_named, reply,
-    resolve_titles, split_page, status_id,
+    CALLER, Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, issue_keyed_or_trashed, label_ids,
+    not_found, page_limit, parse_id, parse_member, parse_optional_id, parse_priority, parse_type, pick, present,
+    project_named, reply, resolve_titles, split_page, status_id,
 };
 use crate::actions::comments::{NewComment, create_comment, issue_comments};
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view};
 use crate::actions::epics::project_epics;
 use crate::actions::issues::{
-    IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, update_issue,
+    IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, set_deleted_at,
+    update_issue,
 };
 use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::links::resolve_page_titles;
@@ -503,6 +504,29 @@ impl Denrei {
             Ok(())
         })
         .await?;
+
+        issue_reply(issue.id, &caller).await
+    }
+
+    #[tool(description = "Move an issue to the trash. It stays restorable for 30 days.")]
+    async fn issue_delete(&self, Parameters(params): Parameters<IssueKeyParams>, caller: Caller) -> ToolResult {
+        let issue = issue_keyed_or_trashed(&caller, &params.key).await?;
+        set_deleted_at(
+            caller.workspace_id,
+            caller.user_id,
+            issue.project_id,
+            issue.id,
+            Some(laravel::now().into()),
+        )
+        .await?;
+
+        issue_reply(issue.id, &caller).await
+    }
+
+    #[tool(description = "Restore an issue from the trash.")]
+    async fn issue_restore(&self, Parameters(params): Parameters<IssueKeyParams>, caller: Caller) -> ToolResult {
+        let issue = issue_keyed_or_trashed(&caller, &params.key).await?;
+        set_deleted_at(caller.workspace_id, caller.user_id, issue.project_id, issue.id, None).await?;
 
         issue_reply(issue.id, &caller).await
     }

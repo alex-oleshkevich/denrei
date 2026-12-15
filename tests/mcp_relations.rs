@@ -16,7 +16,7 @@ use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
 use roster::{a_user, a_workspace};
 use serde_json::Value;
 
-const WRITE_TOOLS: [&str; 2] = ["relation_add", "relation_remove"];
+const WRITE_TOOLS: [&str; 4] = ["relation_add", "relation_remove", "issue_delete", "issue_restore"];
 
 async fn activity_kinds(app: &Application, user: &User, project: &Value, issue: &Value) -> Vec<String> {
     let feed: Value = app

@@ -255,6 +255,8 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
             json!({ "key": "WEB-1", "title": "Changed" }),
             "Not found.",
         ),
+        ("issue_delete", json!({ "key": "WEB-1" }), "Not found."),
+        ("issue_restore", json!({ "key": "WEB-1" }), "Not found."),
         (
             "comment_create",
             json!({ "key": "WEB-1", "body": "Hello" }),
