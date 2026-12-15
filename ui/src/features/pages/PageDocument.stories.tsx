@@ -206,6 +206,22 @@ export const FullWidthFillsTheContainer = meta.story({
     },
 })
 
+export const FullWidthBeatsTheDefaultColumnBesideProperties = meta.story({
+    args: { page: samplePageDetail({ full_width: true }) },
+    decorators: [
+        (Story) => (
+            <div className="@container/main w-188">
+                <Story />
+            </div>
+        ),
+    ],
+    play: async ({ canvasElement }) => {
+        await waitFor(() => expect(canvasElement.querySelector(".ProseMirror")).toBeInTheDocument())
+        const editor = canvasElement.querySelector(".ProseMirror") as HTMLElement
+        await expect(editor.getBoundingClientRect().width).toBeGreaterThan(690)
+    },
+})
+
 export const FullWidthMobile = meta.story({
     args: { page: samplePageDetail({ full_width: true, body: LONG_BODY }) },
     globals: { viewport: { value: "mobile1", isRotated: false } },

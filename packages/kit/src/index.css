@@ -307,7 +307,7 @@
 }
 
 @utility doc-column-full {
-    @apply mx-auto box-border w-full min-w-0 px-4 @2xl/main:px-10 @4xl/main:px-24;
+    @apply mx-auto box-border w-full min-w-0 px-4 @4xl/main:px-24;
 }
 
 @utility tabular {
