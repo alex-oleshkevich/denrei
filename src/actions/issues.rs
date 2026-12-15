@@ -21,12 +21,13 @@ use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{
     Epic, Issue, IssueLabel, IssueType, Label, Project, Status, StatusCategory, User, UserKind, WorkspaceMember,
 };
+use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewIssue {
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(255), NoHiddenCharacters)]
     pub title: String,
     #[validate(max_length(100000))]
     pub description: Option<String>,
@@ -44,7 +45,7 @@ pub struct NewIssue {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct IssueChange {
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(255), NoHiddenCharacters)]
     pub title: Sometimes<String>,
     #[validate(max_length(100000))]
     pub description: Sometimes<Option<String>>,

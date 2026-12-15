@@ -12,15 +12,16 @@ use crate::actions::labels::{
 use crate::actions::members::lock_workspace;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{Hue, Label, User};
+use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct LabelChange {
-    #[validate(required, max_length(64))]
+    #[validate(required, max_length(64), NoHiddenCharacters)]
     name: Sometimes<String>,
     hue: Sometimes<Hue>,
-    #[validate(max_length(64))]
+    #[validate(max_length(64), NoHiddenCharacters)]
     group_name: Sometimes<Option<String>>,
     #[validate(max_length(1000))]
     description: Sometimes<Option<String>>,

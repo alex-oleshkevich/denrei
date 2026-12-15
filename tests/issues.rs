@@ -147,6 +147,8 @@ async fn bad_input_is_unprocessable_and_writes_nothing(app: Application) {
     for (body, field) in [
         (json!({ "title": "   ", "type": "task" }), "title"),
         (json!({ "title": "x".repeat(256), "type": "task" }), "title"),
+        (json!({ "title": "Ac\u{202E}me", "type": "task" }), "title"),
+        (json!({ "title": "Ac\nme", "type": "task" }), "title"),
         (json!({ "title": "A", "type": "story" }), "type"),
         (json!({ "title": "A" }), "type"),
         (json!({ "title": "A", "type": "bug", "priority": 5 }), "priority"),
@@ -360,6 +362,7 @@ async fn a_member_edits_every_property(app: Application) {
 
     for (body, field) in [
         (json!({ "title": "" }), "title"),
+        (json!({ "title": "Ac\u{200B}me" }), "title"),
         (json!({ "priority": 9 }), "priority"),
         (json!({ "status_id": other_statuses[0]["status_id"] }), "status_id"),
         (json!({ "reporter_id": outsider.id }), "reporter_id"),

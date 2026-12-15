@@ -90,6 +90,11 @@ async fn invalid_label_input_is_refused_and_writes_nothing(app: Application) {
     let cases = [
         (json!({ "name": "Bug", "hue": "teal2" }), "hue"),
         (json!({ "name": "x".repeat(65), "hue": "red" }), "name"),
+        (json!({ "name": "bug\u{200B}", "hue": "red" }), "name"),
+        (
+            json!({ "name": "Bug", "hue": "red", "group_name": "Kind\u{202E}" }),
+            "group_name",
+        ),
         (
             json!({ "name": "Bug", "hue": "red", "description": "x".repeat(1001) }),
             "description",
@@ -191,6 +196,12 @@ async fn a_rename_may_not_collide_with_another_label(app: Application) {
 
     app.patch(&url)
         .json(json!({ "name": "BUG" }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["name"]);
+    app.patch(&url)
+        .json(json!({ "name": "Def\u{202E}ect" }))
         .acting_as(&member)
         .await
         .assert_unprocessable()

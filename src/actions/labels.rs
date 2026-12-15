@@ -11,6 +11,7 @@ use crate::actions::issues::{IssueView, find_live_issue_in_project};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::models::{Hue, IssueLabel, Label};
+use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 pub const LABELS_PER_WORKSPACE: u64 = 1000;
@@ -48,10 +49,10 @@ impl From<&Label> for LabelView {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewLabel {
-    #[validate(required, max_length(64))]
+    #[validate(required, max_length(64), NoHiddenCharacters)]
     pub name: String,
     pub hue: Hue,
-    #[validate(max_length(64))]
+    #[validate(max_length(64), NoHiddenCharacters)]
     pub group_name: Option<String>,
     #[validate(max_length(1000))]
     pub description: Option<String>,
