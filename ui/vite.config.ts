@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os"
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
@@ -6,7 +7,7 @@ import { playwright } from "@vitest/browser-playwright"
 import { defineConfig } from "vitest/config"
 
 const SERVER_URL = "http://127.0.0.1:8040"
-const STORYBOOK_MAX_WORKERS = 4
+const STORYBOOK_MAX_WORKERS = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2)))
 const PERF_STORY_TIMEOUT_MS = 90_000
 
 const browser = { enabled: true, provider: playwright(), headless: true, instances: [{ browser: "chromium" as const }] }
