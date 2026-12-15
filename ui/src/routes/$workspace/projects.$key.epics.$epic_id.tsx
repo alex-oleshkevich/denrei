@@ -9,7 +9,8 @@ export const Route = createFileRoute("/$workspace/projects/$key/epics/$epic_id")
 })
 
 function EpicRoute() {
-    const { workspace, key, epic_id } = Route.useParams()
+    const { workspace, key: routeKey, epic_id } = Route.useParams()
+    const key = routeKey.toUpperCase()
     const { projects } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === key)
     return (

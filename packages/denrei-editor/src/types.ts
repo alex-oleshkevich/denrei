@@ -43,5 +43,6 @@ export type CommentEditorProps = {
     renderReference?: RenderReference
     placeholder?: string
     autoFocus?: boolean
+    editable?: boolean
     "aria-label": string
 }

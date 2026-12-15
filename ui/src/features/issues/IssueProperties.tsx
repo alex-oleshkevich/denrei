@@ -109,7 +109,9 @@ export const IssueProperties = memo(function IssueProperties({
                     open={open === "reporter"}
                     onOpenChange={onOpenChange("reporter")}
                 >
-                    <PropRow icon={<Person person={reporter} size={AVATAR_SIZE} />}>{reporter?.name}</PropRow>
+                    <PropRow icon={<Person person={reporter} size={AVATAR_SIZE} />}>
+                        {reporter?.name ?? <span className="text-fg-tertiary">Unknown</span>}
+                    </PropRow>
                 </ReporterPicker>
             </PropGroup>
 

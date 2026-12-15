@@ -137,7 +137,7 @@ function SubIssueAdd({ onSubmit, onClose }: SubIssueAddProps) {
                         event.stopPropagation()
                         onClose(true)
                     }
-                    if (event.key === "Enter" && title.trim()) {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing && title.trim()) {
                         event.preventDefault()
                         onSubmit(title.trim())
                         setTitle("")

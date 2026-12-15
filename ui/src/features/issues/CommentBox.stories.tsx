@@ -39,6 +39,21 @@ export const SendsWithTheButton = meta.story({
     },
 })
 
+export const DoubleSendPostsOnce = meta.story({
+    args: { onSubmit: fn(() => new Promise<void>((resolve) => setTimeout(resolve, 300))) },
+    play: async ({ args, canvas, userEvent }) => {
+        // GIVEN a typed comment
+        const editor = await canvas.findByRole("textbox", { name: "Comment" })
+        await userEvent.type(editor, "Looks good")
+        // WHEN Enter is pressed twice quickly
+        await userEvent.keyboard("{Enter}{Enter}")
+        // THEN one comment posts
+        await waitFor(() => expect(args.onSubmit).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(editor).toHaveTextContent(""))
+        await expect(args.onSubmit).toHaveBeenCalledTimes(1)
+    },
+})
+
 export const FailureKeepsText = meta.story({
     args: { onSubmit: fn(() => Promise.reject(new Error("The server broke"))) },
     play: async ({ canvas, userEvent }) => {

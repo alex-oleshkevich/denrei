@@ -8,7 +8,7 @@ import { AppAt, screen, settled } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
 const history: { current?: RouterHistory } = {}
-const deletion = { isDeleted: false }
+const deletion = { isDeleted: false, renamedKey: undefined as string | undefined }
 
 const sectionAt = (key: string, section: string) => () => (
     <AppAt to={Route.to} params={{ workspace: "acme", key, section }} user={sampleUser} />
@@ -19,10 +19,17 @@ const meta = preview.meta({
     parameters: screen,
     beforeEach: ({ msw }) => {
         deletion.isDeleted = false
+        deletion.renamedKey = undefined
         msw.use(
             http.get("/api/workspaces/acme/projects", () =>
                 HttpResponse.json(
-                    deletion.isDeleted ? sampleProjects.filter((project) => project.key !== "MOB") : sampleProjects,
+                    deletion.isDeleted
+                        ? sampleProjects.filter((project) => project.key !== "MOB")
+                        : sampleProjects.map((project) =>
+                              project.key === "MOB" && deletion.renamedKey
+                                  ? { ...project, key: deletion.renamedKey }
+                                  : project,
+                          ),
                 ),
             ),
         )
@@ -118,4 +125,25 @@ export const DeletedProjectEpicsLeaveToHome = meta.story({
 export const DeletedProjectPagesLeaveToHome = meta.story({
     render: deletedAt("/$workspace/projects/$key/pages/"),
     play: leavesToHome,
+})
+
+export const LowercaseKeyResolves = meta.story({
+    render: sectionAt("mob", "issues"),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByRole("button", { name: "Mobile app" })).toBeVisible()
+        await expect(context.canvas.queryByText("Page not found")).toBeNull()
+    },
+})
+
+export const RenamedProjectKeyRedirects = meta.story({
+    render: deletedAt("/$workspace/projects/$key/$section"),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByRole("button", { name: "Mobile app" })).toBeVisible()
+        deletion.renamedKey = "MOBX"
+        await queryClient.invalidateQueries({ queryKey: ["workspaces", "acme"] })
+        await waitFor(() => expect(history.current?.location.pathname).toBe("/acme/projects/MOBX/issues"))
+        await expect(context.canvas.queryByText("Page not found")).toBeNull()
+    },
 })

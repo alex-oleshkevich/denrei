@@ -153,6 +153,7 @@ export function IssueList({
             return item?.type === "band" ? `band:${item.group.group_id}` : item ? rowKeyOf(item) : index
         },
         rangeExtractor,
+        scrollPaddingStart: BAND_ESTIMATE_PX,
         overscan: OVERSCAN_ROWS,
     })
 

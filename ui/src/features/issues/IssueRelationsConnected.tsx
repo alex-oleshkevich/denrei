@@ -4,6 +4,7 @@ import { IssueRelationProps, type IssueRelationPropsProps } from "./IssueRelatio
 import { IssueRelations } from "./IssueRelations"
 import { reportIssueError } from "./issue-format"
 import { type AddableRelationKind, type RelatedIssue, useIssueRelations } from "./relations-data"
+import { SectionStatus } from "./SectionStatus"
 
 type RelationsScope = { workspace: string; project_id: string; issue_id: string }
 type SectionProps = RelationsScope & Pick<IssueRelationPropsProps, "statuses">
@@ -14,7 +15,7 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
     issue_id,
     statuses,
 }: SectionProps) {
-    const { relations, add, remove } = useIssueRelations(workspace, project_id, issue_id)
+    const { relations, isLoading, hasError, retry, add, remove } = useIssueRelations(workspace, project_id, issue_id)
     const onRemove = useCallback(
         (kind: AddableRelationKind, other: RelatedIssue) =>
             remove(kind, other.issue_id).then(
@@ -30,7 +31,12 @@ export const IssueRelationsSection = memo(function IssueRelationsSection({
             ),
         [add, remove],
     )
-    return <IssueRelations workspace={workspace} relations={relations} statuses={statuses} onRemove={onRemove} />
+    return (
+        <>
+            <SectionStatus label="relations" isLoading={isLoading} hasError={hasError} onRetry={retry} />
+            <IssueRelations workspace={workspace} relations={relations} statuses={statuses} onRemove={onRemove} />
+        </>
+    )
 })
 
 type AsideProps = RelationsScope & Pick<IssueRelationPropsProps, "statuses" | "open" | "onOpenChange">

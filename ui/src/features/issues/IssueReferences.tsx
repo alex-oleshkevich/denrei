@@ -53,7 +53,7 @@ export const IssueReferences = memo(function IssueReferences({
 }: IssueReferencesProps) {
     const [isAddingLink, setAddingLink] = useState(false)
     const [isDragging, setDragging] = useState(false)
-    const [lightbox, setLightbox] = useState<number | null>(null)
+    const [lightbox, setLightbox] = useState<string | null>(null)
     const images = useMemo(
         () =>
             items.flatMap(({ kind, href, reference_id, name }) =>
@@ -61,6 +61,8 @@ export const IssueReferences = memo(function IssueReferences({
             ),
         [items],
     )
+
+    const lightboxIndex = lightbox === null ? -1 : images.findIndex((image) => image.id === lightbox)
 
     const menu = (trigger: ReactElement) => (
         <DropdownMenu>
@@ -110,9 +112,7 @@ export const IssueReferences = memo(function IssueReferences({
                                 kind={item.kind}
                                 url={item.href}
                                 summary={item.summary}
-                                onPreview={() =>
-                                    setLightbox(images.findIndex((image) => image.id === item.reference_id))
-                                }
+                                onPreview={() => setLightbox(item.reference_id)}
                                 onSummaryChange={(summary) => onSummaryChange(item.reference_id, summary)}
                                 onRemove={() => onRemove(item)}
                             />
@@ -120,7 +120,12 @@ export const IssueReferences = memo(function IssueReferences({
                     </ul>
                 </CollapsibleSection>
             )}
-            <Lightbox images={images} index={lightbox} onIndexChange={setLightbox} onClose={() => setLightbox(null)} />
+            <Lightbox
+                images={images}
+                index={lightboxIndex < 0 ? null : lightboxIndex}
+                onIndexChange={(index) => setLightbox(images[index]?.id ?? null)}
+                onClose={() => setLightbox(null)}
+            />
             <AddLinkDialog open={isAddingLink} onOpenChange={setAddingLink} onAdd={onAddLink} />
         </div>
     )

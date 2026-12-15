@@ -12,7 +12,6 @@ import type { IssueChangeHandler } from "./use-issue-properties"
 export type IssueMainProps = {
     issue: IssueData
     onChange: IssueChangeHandler
-    error?: string
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
     upload?: UploadFile
@@ -35,7 +34,6 @@ function useSavedText(saved: string) {
 export const IssueMain = memo(function IssueMain({
     issue,
     onChange,
-    error,
     references,
     renderReference,
     upload,
@@ -48,19 +46,32 @@ export const IssueMain = memo(function IssueMain({
         sentTitle.current = issue.title
     }, [issue.title])
 
+    const onChangeRef = useRef(onChange)
+    useEffect(() => {
+        onChangeRef.current = onChange
+    })
+
     const saveTitle = (field: HTMLTextAreaElement) => {
         const title = field.value.trim()
         if (!title) field.value = sentTitle.current
         else if (title !== sentTitle.current) {
             const previous = sentTitle.current
             sentTitle.current = title
-            Promise.resolve(onChange({ title })).then((saved) => {
-                if (saved !== false) return
+            Promise.resolve(onChangeRef.current({ title })).then((saved) => {
+                if (saved !== false || sentTitle.current !== title) return
                 sentTitle.current = previous
                 field.value = previous
             })
         }
     }
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: flush the pending title when the issue changes or the page unmounts
+    useEffect(() => {
+        const field = titleField.current
+        return () => {
+            if (field) saveTitle(field)
+        }
+    }, [issue.issue_id])
 
     return (
         <article className="doc-column flex flex-col pt-8 pb-12">
@@ -97,11 +108,6 @@ export const IssueMain = memo(function IssueMain({
                     placeholder="Add description…"
                 />
             </div>
-            {error && (
-                <p role="alert" className="mt-2 text-error text-ui">
-                    {error}
-                </p>
-            )}
             {children}
         </article>
     )

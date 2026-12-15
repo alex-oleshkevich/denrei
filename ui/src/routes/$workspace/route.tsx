@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, useMatch, useParams, useRouter } from "@tanstack/react-router"
+import { createFileRoute, Outlet, useMatch, useRouter } from "@tanstack/react-router"
 import { useState } from "react"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
@@ -11,6 +11,7 @@ import {
     ProjectNavLink,
     SidebarProjects,
     useLeaveDeletedProject,
+    useRouteProjectKey,
     useWorkspaceProjects,
 } from "@/features/projects"
 import { AppShell } from "@/layouts/AppShell"
@@ -39,9 +40,7 @@ function WorkspaceShell() {
     const [isCreatingProject, setIsCreatingProject] = useState(false)
     const [revealedProjectId, setRevealedProjectId] = useState<string>()
     const isSettings = useMatch({ from: "/$workspace/settings", shouldThrow: false }) !== undefined
-    const issueMatch = useMatch({ from: "/$workspace/issue/$key", shouldThrow: false })
-    const { key } = useParams({ strict: false })
-    const routeProjectKey = issueMatch ? key?.slice(0, key.lastIndexOf("-")).toUpperCase() : key
+    const routeProjectKey = useRouteProjectKey()
     const routeProject = projects.find((project) => project.key === routeProjectKey)
     const newPage = useNewPage(workspace.slug, routeProject?.project_id ?? null)
     const goToSettings = (section: "agents" | "labels" | "members") =>

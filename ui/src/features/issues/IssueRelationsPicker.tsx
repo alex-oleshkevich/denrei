@@ -30,7 +30,7 @@ export const IssueRelationsPicker = memo(function IssueRelationsPicker({
 }: IssueRelationsPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const [search, setSearch] = useState("")
-    const found = useIssueSearch(workspace, search, isOpen)
+    const { issues: found, isLoading, isError } = useIssueSearch(workspace, search, isOpen)
     const options = useMemo<PickerOption[]>(
         () =>
             found
@@ -72,7 +72,7 @@ export const IssueRelationsPicker = memo(function IssueRelationsPicker({
                         onSelect(issue_id)
                     }}
                     placeholder={placeholder}
-                    emptyText="No issues found"
+                    emptyText={isError ? "Could not search issues" : isLoading ? "Searching…" : "No issues found"}
                     maxLength={SEARCH_MAX_LENGTH}
                     shouldFilter={false}
                 />

@@ -99,7 +99,7 @@ export const SearchFails = meta.story({
     beforeEach: ({ msw }) => msw.use(searchFor("picker-error", () => new HttpResponse(null, { status: 500 }))),
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
-        await waitFor(() => expect(screen.getByText("No issues found")).toBeVisible())
+        await waitFor(() => expect(screen.getByText("Could not search issues")).toBeVisible())
     },
 })
 

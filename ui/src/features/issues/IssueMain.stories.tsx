@@ -105,8 +105,6 @@ export const LongTitle = meta.story({
     },
 })
 
-export const SaveError = meta.story({ args: { error: "The title field is required." } })
-
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const LiveUpdateWaitsForTheDraft = meta.story({

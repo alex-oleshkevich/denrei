@@ -22,6 +22,10 @@ export function CreateIssueHost({ workspace, projects, routeProjectKey }: Create
         projects.find((project) => project.project_id === presetProjectId) ??
         projects.find((project) => project.key === routeProjectKey) ??
         projects[0]
+    const hasNoProject = name === "createIssue" && !defaultProject
+    useEffect(() => {
+        if (hasNoProject) closeOverlay()
+    }, [hasNoProject])
     if (name !== "createIssue" || !defaultProject) return null
 
     return (
@@ -80,7 +84,10 @@ function CreateIssueSession({
             parent={parent}
             epic={epic}
             onCreate={createIssue}
-            onOpenIssue={(key) => navigate({ to: "/$workspace/issue/$key", params: { workspace, key } })}
+            onOpenIssue={(key) => {
+                closeOverlay()
+                void navigate({ to: "/$workspace/issue/$key", params: { workspace, key } })
+            }}
         />
     )
 }

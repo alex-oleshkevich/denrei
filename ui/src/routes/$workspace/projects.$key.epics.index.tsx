@@ -15,7 +15,8 @@ export const Route = createFileRoute("/$workspace/projects/$key/epics/")({
 })
 
 function ProjectEpicsRoute() {
-    const { workspace, key } = Route.useParams()
+    const { workspace, key: routeKey } = Route.useParams()
+    const key = routeKey.toUpperCase()
     useDocumentTitle(["Epics", key])
     const search = Route.useSearch()
     const navigate = Route.useNavigate()

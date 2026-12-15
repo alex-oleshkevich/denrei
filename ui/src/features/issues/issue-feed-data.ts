@@ -89,5 +89,19 @@ export function useIssueFeed(slug: string, project_id: string, issue_id: string)
         }
     }, [comments, slug, project_id, issue_id, getToken])
 
-    return { comments: commentQuery.data, activity: activityQuery.data, ...actions }
+    return {
+        comments: commentQuery.data,
+        activity: activityQuery.data,
+        isLoading: commentQuery.isLoading || activityQuery.isLoading,
+        hasError:
+            commentQuery.isLoadingError ||
+            commentQuery.isSyncError ||
+            activityQuery.isLoadingError ||
+            activityQuery.isSyncError,
+        retry: () => {
+            void collections.comments.utils.refetch()
+            void collections.activity.utils.refetch()
+        },
+        ...actions,
+    }
 }

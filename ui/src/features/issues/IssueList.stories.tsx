@@ -167,6 +167,25 @@ export const KeyboardCursor = meta.story({
     },
 })
 
+export const KeyUpKeepsRowBelowStickyBand = meta.story({
+    args: { issues: sampleIssuesFor(200) },
+    play: async ({ canvas, userEvent }) => {
+        // GIVEN a long list with the cursor scrolled far down
+        await canvas.findByRole("group", { name: "Issues" })
+        for (let step = 0; step < 40; step++) await userEvent.keyboard("j")
+        // WHEN K moves the cursor up past the top of the viewport
+        for (let step = 0; step < 25; step++) await userEvent.keyboard("k")
+        // THEN the focused row stays fully below the sticky group band
+        await waitFor(() => {
+            const row = document.querySelector("[data-focused]")
+            const band = document.querySelector(".sticky")
+            expect(row).not.toBeNull()
+            expect(band).not.toBeNull()
+            expect(row?.getBoundingClientRect().top).toBeGreaterThanOrEqual(band?.getBoundingClientRect().bottom ?? 0)
+        })
+    },
+})
+
 export const PickerOnTheFocusedRow = meta.story({
     play: async ({ args, canvas, userEvent }) => {
         await canvas.findByRole("group", { name: "Issues" })

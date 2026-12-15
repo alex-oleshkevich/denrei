@@ -26,7 +26,8 @@ export const Route = createFileRoute("/$workspace/projects/$key/$section")({
 })
 
 function ProjectSectionRoute() {
-    const { workspace, key, section: sectionId } = Route.useParams()
+    const { workspace, key: routeKey, section: sectionId } = Route.useParams()
+    const key = routeKey.toUpperCase()
     const search = Route.useSearch()
     const navigate = Route.useNavigate()
     const { projects, isLoading } = useWorkspaceProjects(workspace)

@@ -71,7 +71,13 @@ export function useIssueRelations(slug: string, project_id: string, issue_id: st
         }
     }, [collection, slug, project_id, issue_id, getToken])
 
-    return { relations, ...actions }
+    return {
+        relations,
+        isLoading: query.isLoading,
+        hasError: query.isLoadingError || query.isSyncError,
+        retry: () => void collection.utils.refetch(),
+        ...actions,
+    }
 }
 
 const SEARCH_DEBOUNCE_MS = 200
@@ -84,7 +90,7 @@ export function useIssueSearch(slug: string, search: string, enabled: boolean) {
         const timer = setTimeout(() => setDebounced(search), SEARCH_DEBOUNCE_MS)
         return () => clearTimeout(timer)
     }, [search])
-    const { data } = useQuery({
+    const { data, isLoading, isError } = useQuery({
         queryKey: ["issue-search", slug, debounced],
         queryFn: () =>
             api<RelatedIssue[]>(
@@ -96,7 +102,7 @@ export function useIssueSearch(slug: string, search: string, enabled: boolean) {
         enabled,
         placeholderData: keepPreviousData,
     })
-    return data ?? NO_ISSUES
+    return { issues: data ?? NO_ISSUES, isLoading, isError }
 }
 
 export type RelationGroup =

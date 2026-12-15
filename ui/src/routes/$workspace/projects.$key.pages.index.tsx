@@ -8,7 +8,8 @@ export const Route = createFileRoute("/$workspace/projects/$key/pages/")({
 })
 
 function ProjectPagesIndexRoute() {
-    const { workspace, key } = Route.useParams()
+    const { workspace, key: routeKey } = Route.useParams()
+    const key = routeKey.toUpperCase()
     useDocumentTitle(["Pages", key])
     const search = Route.useSearch()
     const navigate = Route.useNavigate()

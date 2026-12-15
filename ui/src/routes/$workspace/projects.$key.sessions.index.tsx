@@ -8,7 +8,8 @@ export const Route = createFileRoute("/$workspace/projects/$key/sessions/")({
 })
 
 function ProjectSessionsRoute() {
-    const { workspace, key } = Route.useParams()
+    const { workspace, key: routeKey } = Route.useParams()
+    const key = routeKey.toUpperCase()
     useDocumentTitle(["Sessions", key])
     const search = Route.useSearch()
     const navigate = Route.useNavigate()

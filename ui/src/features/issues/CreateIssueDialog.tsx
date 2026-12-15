@@ -100,6 +100,7 @@ function CreateIssueForm({
     const [epic, setEpic] = useState(initialEpic)
     const [createMore, setCreateMore] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
+    const isSubmittingRef = useRef(false)
     const [error, setError] = useState<string>()
     const [openPicker, setOpenPicker] = useState<PropertyPicker | null>(null)
     const onPickerOpenChange = useCallback(
@@ -117,7 +118,8 @@ function CreateIssueForm({
     const pickedLabels = offered.filter((label) => draft.label_ids.includes(label.label_id))
 
     const submit = async () => {
-        if (!canSubmit || isSubmitting || !project || !status) return
+        if (!canSubmit || isSubmittingRef.current || !project || !status) return
+        isSubmittingRef.current = true
         setIsSubmitting(true)
         setError(undefined)
         try {
@@ -151,6 +153,7 @@ function CreateIssueForm({
         } catch (caught) {
             setError(errorMessage(caught))
         } finally {
+            isSubmittingRef.current = false
             setIsSubmitting(false)
         }
     }
@@ -203,8 +206,14 @@ function CreateIssueForm({
                     <input
                         ref={titleRef}
                         onChange={(event) => setHasTitle(event.target.value.trim().length > 0)}
+                        readOnly={isSubmitting}
                         onKeyDown={(event) => {
-                            if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
+                            if (
+                                event.key === "Enter" &&
+                                !event.metaKey &&
+                                !event.ctrlKey &&
+                                !event.nativeEvent.isComposing
+                            ) {
                                 event.preventDefault()
                                 descriptionRef.current?.focus()
                             }
@@ -216,6 +225,7 @@ function CreateIssueForm({
                     />
                     <Textarea
                         ref={descriptionRef}
+                        readOnly={isSubmitting}
                         placeholder="Add description…"
                         aria-label="Description"
                         className="min-h-28 border-0 bg-transparent px-0 text-ui focus-visible:ring-0 dark:bg-transparent"

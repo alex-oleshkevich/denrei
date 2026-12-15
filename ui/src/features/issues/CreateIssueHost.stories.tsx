@@ -2,6 +2,7 @@ import { Toaster } from "@denrei/kit/components/ui/toast"
 import { HttpResponse, http } from "msw"
 import { expect, fn, screen, waitFor } from "storybook/test"
 import { openOverlay } from "@/commands"
+import { isOverlayActive } from "@/commands/overlay-store"
 import { sampleIssues, sampleLabels, sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { CreateIssueHost } from "./CreateIssueHost"
@@ -24,6 +25,16 @@ export const OpensOnRequest = meta.story({
         openOverlay("createIssue")
         await userEvent.type(await screen.findByLabelText("Issue title"), "From the host")
         await waitFor(() => expect(screen.getByRole("button", { name: "Mobile app" })).toBeVisible())
+    },
+})
+
+export const NoProjectsDoesNotLatch = meta.story({
+    args: { projects: [] },
+    play: async () => {
+        // WHEN the dialog is requested in a workspace without projects
+        openOverlay("createIssue")
+        // THEN the request is dropped instead of waiting for projects to load
+        await waitFor(() => expect(isOverlayActive("createIssue")).toBe(false))
     },
 })
 

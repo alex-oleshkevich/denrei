@@ -1,7 +1,7 @@
 import type { ReferenceRowKind } from "@denrei/kit/components/app/reference-row"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useQueries, useQueryClient } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
@@ -30,9 +30,10 @@ export function useIssueReferences(workspace: string, projectId: string, issueId
     const queryClient = useQueryClient()
     const { upload, resolveFile } = useFileTransfer(workspace)
     const path = `/api/workspaces/${encodeURIComponent(workspace)}/projects/${projectId}/issues/${issueId}/references`
-    const { data } = useLiveFetch(workspace, "references", issueId, () =>
+    const { data, isLoading, isError, refetch } = useLiveFetch(workspace, "references", issueId, () =>
         api<ReferencesResponse>("GET", path, undefined, getToken),
     )
+    const [uploadCount, setUploadCount] = useState(0)
     const references = useMemo(() => data?.references ?? [], [data])
 
     const links = useQueries({
@@ -67,8 +68,16 @@ export function useIssueReferences(workspace: string, projectId: string, issueId
         const create = (body: object) => api<ReferenceData>("POST", path, body, getToken)
 
         return {
-            addFiles: (files: readonly File[]) =>
-                Promise.all(files.map((file) => attempt(upload(file).then(({ file_id }) => create({ file_id }))))),
+            addFiles: async (files: readonly File[]) => {
+                setUploadCount((count) => count + files.length)
+                await Promise.all(
+                    files.map((file) =>
+                        attempt(upload(file).then(({ file_id }) => create({ file_id }))).finally(() =>
+                            setUploadCount((count) => count - 1),
+                        ),
+                    ),
+                )
+            },
             addLink: (link: { url: string; name: string }) => attempt(create(link)),
             setSummary: (reference_id: string, summary: string) =>
                 attempt(api("PATCH", `${path}/${reference_id}`, { summary }, getToken)),
@@ -93,7 +102,7 @@ export function useIssueReferences(workspace: string, projectId: string, issueId
                                                       `${path}/${restored.reference_id}`,
                                                       { summary: reference.summary },
                                                       getToken,
-                                                  )
+                                                  ).catch((failure) => reportIssueError(failure))
                                                 : undefined,
                                         ),
                                     ),
@@ -105,5 +114,12 @@ export function useIssueReferences(workspace: string, projectId: string, issueId
         }
     }, [queryClient, workspace, issueId, path, getToken, upload])
 
-    return { items, ...actions }
+    return {
+        items,
+        isUploading: uploadCount > 0,
+        isLoading,
+        hasError: isError,
+        retry: () => void refetch(),
+        ...actions,
+    }
 }

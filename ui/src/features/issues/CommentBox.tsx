@@ -21,6 +21,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
     const box = useRef<HTMLFieldSetElement>(null)
     const [text, setText] = useState("")
     const [isSending, setSending] = useState(false)
+    const isSendingRef = useRef(false)
     const [picked, setPicked] = useState<PickedFile[]>([])
     const input = useRef<HTMLInputElement>(null)
     const isUploading = picked.some((file) => !file.fileId)
@@ -63,7 +64,8 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
     }
 
     const send = (body: string) => {
-        if (!body.trim() || isSending || isUploading) return
+        if (!body.trim() || isSendingRef.current || isUploading) return
+        isSendingRef.current = true
         setSending(true)
         onSubmit(
             body.trim(),
@@ -79,7 +81,10 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                     type: "error",
                 }),
             )
-            .finally(() => setSending(false))
+            .finally(() => {
+                isSendingRef.current = false
+                setSending(false)
+            })
     }
 
     return (
@@ -113,6 +118,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                         references={references}
                         renderReference={renderReference}
                         autoFocus={autoFocus}
+                        editable={!isSending}
                         placeholder="Leave a comment…"
                         aria-label="Comment"
                     />

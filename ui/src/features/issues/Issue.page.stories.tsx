@@ -397,7 +397,7 @@ export const DescriptionKeepsTheTextWhenTheSaveFails = meta.story({
         await userEvent.type(description, "A draft that fails")
         await userEvent.tab()
 
-        await expect(await canvas.findByRole("alert")).toHaveTextContent("The description is too long.")
+        await expect(await screen.findByText("The description is too long.")).toBeVisible()
         await expect(description).toHaveTextContent("A draft that fails")
     },
 })
@@ -1339,7 +1339,7 @@ export const EpicRejectedByTheApi = meta.story({
         await openProperties(context)
         await userEvent.click(await canvas.findByRole("button", { name: "No epic" }))
         await userEvent.click(await screen.findByRole("option", { name: /Offline sync/ }))
-        await expect(await canvas.findByText(EPIC_ERROR)).toBeVisible()
+        await expect(await screen.findByText(EPIC_ERROR)).toBeVisible()
         await waitFor(() => expect(canvas.getByRole("button", { name: "No epic" })).toBeVisible())
     },
 })
@@ -1381,7 +1381,7 @@ export const RenameRollsBackWhenOffline = meta.story({
         await userEvent.clear(title)
         await userEvent.type(title, "Renamed while offline")
         await userEvent.tab()
-        await expect(await canvas.findByRole("alert")).toBeVisible()
+        await expect(await screen.findByText(/Could not reach the server/)).toBeVisible()
         await waitFor(() => expect(title).toHaveValue(issue.title))
     },
 })

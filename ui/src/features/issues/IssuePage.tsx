@@ -41,6 +41,7 @@ import {
 import { useWorkspaceLabels } from "./labels-data"
 import { MentionedIn } from "./MentionedIn"
 import { useIssueReferences } from "./references-data"
+import { SectionStatus } from "./SectionStatus"
 import { createPickerStore, type PickerStore, usePickerOpen } from "./use-issue-properties"
 import { useIssueRemoval } from "./use-issue-removal"
 
@@ -58,7 +59,7 @@ function parseKey(key: string): { projectKey: string; number: number } | undefin
 }
 
 export function IssuePage({ workspace, issueKey, viewer }: IssuePageProps) {
-    const { projects, isLoading } = useWorkspaceProjects(workspace)
+    const { projects, isLoading, error } = useWorkspaceProjects(workspace)
     const parsed = parseKey(issueKey)
     const project = parsed && projects.find((candidate) => candidate.key === parsed.projectKey)
 
@@ -73,6 +74,14 @@ export function IssuePage({ workspace, issueKey, viewer }: IssuePageProps) {
             />
         )
     if (parsed && isLoading) return <IssueLoading />
+    if (error)
+        return (
+            <ErrorState
+                message={error instanceof Error ? error.message : undefined}
+                onReload={() => location.reload()}
+                home={<Link to="/$workspace/inbox" params={{ workspace }} />}
+            />
+        )
     return <IssueNotFound workspace={workspace} />
 }
 
@@ -122,7 +131,6 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const key = formatIssueKey(project, { number })
     const [pickers] = useState(createPickerStore)
     const [loadError, setLoadError] = useState<unknown>()
-    const [error, setError] = useState<string>()
     const [isAddingCriterion, setAddingCriterion] = useState(false)
 
     useEffect(() => {
@@ -140,14 +148,9 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
         (change: IssueChange) => {
             if (!issueId) return
             return updateIssue(issueId, change).then(
-                () => {
-                    setError(undefined)
-                    return true
-                },
+                () => true,
                 (failure) => {
-                    const message = issueErrorMessage(failure)
-                    if (change.label_ids) toast.add({ title: message, type: "error" })
-                    else setError(message)
+                    toast.add({ title: issueErrorMessage(failure), type: "error" })
                     return false
                 },
             )
@@ -301,7 +304,6 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     <IssueMain
                         issue={issue}
                         onChange={onChange}
-                        error={error}
                         references={references}
                         renderReference={renderLinkedReference}
                         upload={upload}
@@ -320,6 +322,18 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                             issue_id={issue.issue_id}
                             isAdding={isAddingCriterion}
                             onAddingChange={setAddingCriterion}
+                        />
+                        <SectionStatus
+                            label="attachments"
+                            isLoading={attachments.isLoading}
+                            hasError={attachments.hasError}
+                            onRetry={attachments.retry}
+                        />
+                        <SectionStatus
+                            label="files"
+                            verb="Uploading"
+                            isLoading={attachments.isUploading}
+                            hasError={false}
                         />
                         <IssueReferences
                             items={attachments.items}
@@ -393,23 +407,30 @@ type IssueFeedProps = Omit<
 
 function IssueFeed({ viewer, workspace, projectId, issueId, ...props }: IssueFeedProps) {
     const { resolveFile, upload } = useFileTransfer(workspace)
-    const { comments, activity, post, remove, react } = useIssueFeed(workspace, projectId, issueId)
+    const { comments, activity, isLoading, hasError, retry, post, remove, react } = useIssueFeed(
+        workspace,
+        projectId,
+        issueId,
+    )
 
     return (
-        <IssueActivity
-            {...props}
-            resolveFile={resolveFile}
-            upload={upload}
-            comments={comments}
-            activity={activity}
-            currentUserId={viewer.user_id}
-            canManage={MANAGER_ROLES.includes(viewer.role)}
-            onPost={post}
-            onDelete={(commentId) => remove(commentId).catch((failure) => reportIssueError(failure))}
-            onReact={(commentId, emoji, isReacting) =>
-                react(commentId, emoji, isReacting).catch((failure) => reportIssueError(failure))
-            }
-        />
+        <>
+            <SectionStatus label="activity" isLoading={isLoading} hasError={hasError} onRetry={retry} />
+            <IssueActivity
+                {...props}
+                resolveFile={resolveFile}
+                upload={upload}
+                comments={comments}
+                activity={activity}
+                currentUserId={viewer.user_id}
+                canManage={MANAGER_ROLES.includes(viewer.role)}
+                onPost={post}
+                onDelete={(commentId) => remove(commentId).catch((failure) => reportIssueError(failure))}
+                onReact={(commentId, emoji, isReacting) =>
+                    react(commentId, emoji, isReacting).catch((failure) => reportIssueError(failure))
+                }
+            />
+        </>
     )
 }
 

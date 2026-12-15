@@ -1,5 +1,5 @@
 import type { ReferenceItem, ReferenceSource } from "@denrei/editor"
-import { useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
@@ -7,6 +7,7 @@ import { useLiveFetch } from "@/lib/live"
 export const SEARCH_DEBOUNCE_MS = 150
 const TARGET_BATCH_WINDOW_MS = 10
 const TARGETS_PER_REQUEST = 200
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type LinkTarget = {
     id: string
@@ -26,6 +27,7 @@ type TargetBatch = { ids: Set<string>; targets: Promise<LinkTarget[]> }
 const openBatches = new Map<string, TargetBatch>()
 
 function loadLinkTarget(workspace: string, id: string, getToken: TokenGetter): Promise<LinkTarget | null> {
+    if (!UUID_PATTERN.test(id)) return Promise.resolve(null)
     let batch = openBatches.get(workspace)
     if (!batch) {
         const ids = new Set<string>()
@@ -51,7 +53,7 @@ function loadLinkTarget(workspace: string, id: string, getToken: TokenGetter): P
 
 export function useLinkTarget(workspace: string, id: string) {
     const { getToken } = useAuthAdapter()
-    const { data, isLoading } = useLiveFetch(workspace, "pages", `link-target:${id}`, () =>
+    const { data, isLoading } = useLiveFetch(workspace, ["pages", "epics"], `link-target:${id}`, () =>
         loadLinkTarget(workspace, id, getToken),
     )
     return { target: data ?? undefined, isLoading }
@@ -59,7 +61,7 @@ export function useLinkTarget(workspace: string, id: string) {
 
 export function useLinkedFrom(workspace: string, path: string, scope: string) {
     const { getToken } = useAuthAdapter()
-    const { data } = useLiveFetch(workspace, ["pages", "issues"], scope, () =>
+    const { data } = useLiveFetch(workspace, ["pages", "issues", "epics", "comments"], scope, () =>
         api<LinkedFrom>("GET", `/api/workspaces/${encodeURIComponent(workspace)}/${path}`, undefined, getToken),
     )
     return data
@@ -69,9 +71,16 @@ const toSuggestion = ({ id, kind, title, home }: LinkTarget): ReferenceItem => (
 
 export function useLinkSearchSource(workspace: string): ReferenceSource {
     const { getToken } = useAuthAdapter()
+    const pending = useRef<{ timer?: number; supersede?: () => void; latest: number }>({ latest: 0 })
+    useEffect(
+        () => () => {
+            window.clearTimeout(pending.current.timer)
+            pending.current.supersede?.()
+        },
+        [],
+    )
     return useMemo(() => {
-        let timer: number | undefined
-        let supersede: (() => void) | undefined
+        const state = pending.current
         return {
             trigger: "[[",
             label: "Link a page or epic",
@@ -79,18 +88,19 @@ export function useLinkSearchSource(workspace: string): ReferenceSource {
             allowSpaces: true,
             search: (query) =>
                 new Promise<readonly ReferenceItem[]>((resolve) => {
-                    window.clearTimeout(timer)
-                    supersede?.()
-                    supersede = () => resolve([])
-                    timer = window.setTimeout(() => {
-                        supersede = undefined
+                    window.clearTimeout(state.timer)
+                    state.supersede?.()
+                    state.supersede = () => resolve([])
+                    const request = ++state.latest
+                    state.timer = window.setTimeout(() => {
+                        state.supersede = undefined
                         api<LinkTarget[]>(
                             "GET",
                             `/api/workspaces/${encodeURIComponent(workspace)}/link-targets/search?q=${encodeURIComponent(query)}`,
                             undefined,
                             getToken,
                         ).then(
-                            (targets) => resolve(targets.map(toSuggestion)),
+                            (targets) => resolve(request === state.latest ? targets.map(toSuggestion) : []),
                             () => resolve([]),
                         )
                     }, SEARCH_DEBOUNCE_MS)
