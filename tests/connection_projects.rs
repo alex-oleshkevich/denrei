@@ -693,6 +693,7 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
             .replace("{agent_id}", &fresh())
             .replace("{runner_id}", &fresh())
             .replace("{invitation_id}", &fresh())
+            .replace("{entry_id}", &fresh())
             .replace("{session_id}", &session);
         assert!(!uri.contains('{'), "an unfilled parameter in {uri}");
 

@@ -131,6 +131,12 @@ pub async fn runner_views(workspace_id: Uuid) -> laravel::Result<Vec<RunnerView>
 
 pub async fn sweep_runners() -> laravel::Result<()> {
     db::transaction(async |tx| {
+        db::query!(
+            tx,
+            "UPDATE session_entries SET dispatched_at = NULL WHERE kind = 'prompt' AND sent_at IS NULL AND dispatched_at IS NOT NULL"
+        )
+        .statement()
+        .await?;
         let mut swept = db::query!(
             tx,
             "UPDATE runners SET status = 'disconnected', status_reason = 'host restarted', status_changed_at = now() WHERE status = 'online' RETURNING id, workspace_id"
@@ -301,10 +307,10 @@ pub async fn connect(key: &RunnerKey, connection: &Connection, hello: &Hello) ->
 pub async fn register(key: &RunnerKey, hello: &Hello, close: mpsc::Sender<Close>) -> laravel::Result<Option<u64>> {
     let registry = laravel::resolve::<RunnerRegistry>().await?;
 
-    let is_registered = db::transaction(async |tx| {
+    db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
         let Some(mut runner) = find_runner(key).await? else {
-            return Ok(false);
+            return Ok(None);
         };
         update!(runner {
             labels: json!(hello.label_map()),
@@ -314,6 +320,7 @@ pub async fn register(key: &RunnerKey, hello: &Hello, close: mpsc::Sender<Close>
             status_changed_at: laravel::now(),
         })
         .await?;
+        release_dispatched(key).await?;
         let changes = [Change {
             model: "runners",
             id: runner.id,
@@ -321,11 +328,21 @@ pub async fn register(key: &RunnerKey, hello: &Hello, close: mpsc::Sender<Close>
         }];
         record_change(tx, key.workspace_id, &changes).await?;
 
-        Ok(true)
+        Ok(Some(registry.register(key.clone(), close.clone())))
     })
+    .await
+}
+
+pub async fn release_dispatched(key: &RunnerKey) -> laravel::Result<()> {
+    let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
+
+    db::query!(
+        "UPDATE session_entries SET dispatched_at = NULL WHERE workspace_id = {workspace_id} AND kind = 'prompt' AND sent_at IS NULL AND dispatched_at IS NOT NULL AND session_id IN (SELECT id FROM agent_sessions WHERE workspace_id = {workspace_id} AND agent_id = {agent_id})"
+    )
+    .statement()
     .await?;
 
-    Ok(is_registered.then(|| registry.register(key.clone(), close)))
+    Ok(())
 }
 
 pub async fn disconnect(key: &RunnerKey, generation: u64, reason: &str, is_removed: bool) -> laravel::Result<()> {
@@ -334,6 +351,9 @@ pub async fn disconnect(key: &RunnerKey, generation: u64, reason: &str, is_remov
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
         let owns_runner = registry.unregister(key, generation);
+        if owns_runner {
+            release_dispatched(key).await?;
+        }
         let Some(mut runner) = find_runner(key).await?.filter(|_| owns_runner) else {
             return Ok(());
         };

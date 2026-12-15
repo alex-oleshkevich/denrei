@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -6,19 +6,23 @@ use std::time::Duration;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
 use denrei_client::protocol::{
-    self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, METHOD_NOT_FOUND, SESSION_ENTRIES,
-    SESSION_PROMPT, SESSION_STATE, SessionState, is_valid_id, parse_version,
+    self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, METHOD_NOT_FOUND, Prompt,
+    SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE, SESSION_STEER, SessionState, State, SteerOutcome, SteerReply,
+    is_valid_id, parse_version,
 };
 use laravel::context::Context;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, interval_at, sleep, timeout};
 
 use crate::actions::agents::find_active_agent;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
-use crate::actions::runner_sessions::{accept_prompt, apply_state, dispatch, fail_prompt, store_entries};
+use crate::actions::runner_sessions::{
+    accept_prompt, accept_steer, apply_state, dispatch, fail_prompt, refuse_steer, store_entries,
+};
 use crate::actions::runners::{connect, connection_is_live, disconnect, open_sessions, register};
 use crate::http::principal::{Principal, principal, unauthorized};
 use crate::models::UserKind;
@@ -42,11 +46,17 @@ struct Session {
     registry: Inject<RunnerRegistry>,
 }
 
+struct InFlight {
+    session_id: Uuid,
+    prompt_id: Uuid,
+    is_steer: bool,
+}
+
 struct Link {
     generation: u64,
     wake: Arc<Notify>,
     max_running: u8,
-    in_flight: HashMap<u64, (Uuid, Uuid)>,
+    in_flight: HashMap<u64, InFlight>,
     next_request_id: u64,
 }
 
@@ -232,7 +242,7 @@ async fn handle_text(
 
             send_frame(socket, Message::Text(reply.into()), session.config.heartbeat_timeout).await
         }
-        (Some(SESSION_STATE), None) => match link.as_ref() {
+        (Some(SESSION_STATE), None) => match link.as_mut() {
             Some(link) => handle_state(key, link, message.params).await,
             None => Ok(()),
         },
@@ -309,16 +319,23 @@ async fn handle_entries(key: &RunnerKey, id: &Value, params: Option<Value>) -> R
     }
 }
 
-async fn handle_state(key: &RunnerKey, link: &Link, params: Option<Value>) -> Result<(), Close> {
+async fn handle_state(key: &RunnerKey, link: &mut Link, params: Option<Value>) -> Result<(), Close> {
     let Some(state) = params.and_then(|params| serde_json::from_value::<SessionState>(params).ok()) else {
         tracing::warn!(method = SESSION_STATE, "runner state refused");
 
         return Ok(());
     };
 
+    let session_id = Uuid::parse_str(&state.session_id).ok();
+    let ends_turn = matches!(state.state, State::Idle | State::Error);
     apply_state(key, link.generation, state)
         .await
         .map_err(|error| server_error(&error))?;
+    if let Some(session_id) = session_id.filter(|_| ends_turn) {
+        refuse_steers_of(key, link, session_id)
+            .await
+            .map_err(|error| server_error(&error))?;
+    }
     link.wake.notify_one();
 
     Ok(())
@@ -328,7 +345,16 @@ async fn handle_reply(key: &RunnerKey, link: &mut Link, message: Incoming) -> Re
     if message.result.is_none() && message.error.is_none() {
         return Ok(());
     }
-    let Some((session_id, prompt_id)) = message
+
+    let steer_reply = message
+        .result
+        .as_ref()
+        .and_then(|result| SteerReply::deserialize(result).ok());
+    if let Some(reply) = steer_reply {
+        return apply_steer_reply(key, link, reply).await;
+    }
+
+    let Some(in_flight) = message
         .id
         .as_ref()
         .and_then(Value::as_u64)
@@ -337,7 +363,14 @@ async fn handle_reply(key: &RunnerKey, link: &mut Link, message: Incoming) -> Re
         return Ok(());
     };
 
-    let outcome = if message.error.is_some() {
+    let InFlight {
+        session_id,
+        prompt_id,
+        is_steer,
+    } = in_flight;
+    let outcome = if is_steer {
+        refuse_steer(key, session_id, prompt_id).await
+    } else if message.error.is_some() {
         fail_prompt(key, link.generation, session_id, prompt_id).await
     } else {
         accept_prompt(key, link.generation, session_id, prompt_id).await
@@ -348,30 +381,84 @@ async fn handle_reply(key: &RunnerKey, link: &mut Link, message: Incoming) -> Re
     Ok(())
 }
 
+async fn apply_steer_reply(key: &RunnerKey, link: &mut Link, reply: SteerReply) -> Result<(), Close> {
+    let (Ok(session_id), Ok(prompt_id)) = (Uuid::parse_str(&reply.session_id), Uuid::parse_str(&reply.prompt_id))
+    else {
+        return Ok(());
+    };
+
+    link.in_flight.retain(|_, in_flight| {
+        !(in_flight.is_steer && in_flight.session_id == session_id && in_flight.prompt_id == prompt_id)
+    });
+    let outcome = match reply.outcome {
+        SteerOutcome::Injected => accept_steer(key, session_id, prompt_id).await,
+        SteerOutcome::Refused => refuse_steer(key, session_id, prompt_id).await,
+    };
+    outcome.map_err(|error| server_error(&error))?;
+    link.wake.notify_one();
+
+    Ok(())
+}
+
+async fn refuse_steers_of(key: &RunnerKey, link: &mut Link, session_id: Uuid) -> laravel::Result<()> {
+    let dropped: Vec<u64> = link
+        .in_flight
+        .iter()
+        .filter(|(_, in_flight)| in_flight.is_steer && in_flight.session_id == session_id)
+        .map(|(request_id, _)| *request_id)
+        .collect();
+
+    for request_id in dropped {
+        if let Some(in_flight) = link.in_flight.remove(&request_id) {
+            refuse_steer(key, session_id, in_flight.prompt_id).await?;
+        }
+    }
+
+    Ok(())
+}
+
 async fn send_prompts(
     socket: &mut WebSocket,
     session: &Session,
     key: &RunnerKey,
     link: &mut Link,
 ) -> Result<(), Close> {
-    let busy_sessions: HashSet<Uuid> = link.in_flight.values().map(|(session_id, _)| *session_id).collect();
-    let prompts = dispatch(key, link.max_running, &busy_sessions)
+    let dispatched = dispatch(key, link.generation, link.max_running)
         .await
         .map_err(|error| server_error(&error))?;
 
-    for prompt in prompts {
-        let ids = Uuid::parse_str(&prompt.session_id)
-            .and_then(|session_id| Uuid::parse_str(&prompt.prompt_id).map(|prompt_id| (session_id, prompt_id)))
-            .map_err(|error| server_error(&error.into()))?;
-        let request_id = link.next_request_id;
-        link.next_request_id += 1;
-
-        let frame = protocol::request(request_id, SESSION_PROMPT, &prompt);
+    let mut frames = request_frames(link, dispatched.steers, true)?;
+    frames.extend(request_frames(link, dispatched.prompts, false)?);
+    for frame in frames {
         send_frame(socket, Message::Text(frame.into()), session.config.heartbeat_timeout).await?;
-        link.in_flight.insert(request_id, ids);
     }
 
     Ok(())
+}
+
+fn request_frames(link: &mut Link, prompts: Vec<Prompt>, is_steer: bool) -> Result<Vec<String>, Close> {
+    let method = if is_steer { SESSION_STEER } else { SESSION_PROMPT };
+
+    prompts
+        .into_iter()
+        .map(|prompt| {
+            let (session_id, prompt_id) = Uuid::parse_str(&prompt.session_id)
+                .and_then(|session_id| Uuid::parse_str(&prompt.prompt_id).map(|prompt_id| (session_id, prompt_id)))
+                .map_err(|error| server_error(&error.into()))?;
+            let request_id = link.next_request_id;
+            link.next_request_id += 1;
+            link.in_flight.insert(
+                request_id,
+                InFlight {
+                    session_id,
+                    prompt_id,
+                    is_steer,
+                },
+            );
+
+            Ok(protocol::request(request_id, method, &prompt))
+        })
+        .collect()
 }
 
 async fn check_credentials(session: &Session, key: &RunnerKey) -> Result<(), Close> {

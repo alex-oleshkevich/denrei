@@ -5,7 +5,10 @@ mod roster;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use app::actions::agent_sessions::{NewSession, send_prompt, session_detail, start_session};
+use app::actions::agent_sessions::{
+    NewSession, PromptChange, SendMode, change_prompt, remove_prompt, send_prompt, session_detail, start_session,
+    steer_prompt,
+};
 use app::actions::agents::create_agent;
 use app::actions::connections::{
     SECRET_LENGTH, TokenKind, close_runners, create_api_key, format_token, hash_secret, parse_token, revoke,
@@ -13,10 +16,11 @@ use app::actions::connections::{
 };
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
-use app::actions::runners::{delete_runner, publish_state, runner_view};
+use app::actions::runner_sessions::{accept_prompt, dispatch};
+use app::actions::runners::{delete_runner, publish_state, release_dispatched, runner_view, sweep_runners};
 use app::models::{
-    AgentSession, Connection, Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, User,
-    Workspace, WorkspaceMember,
+    AgentSession, Connection, Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState,
+    User, Workspace, WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
 use denrei_client::protocol::{MAX_BODY_BYTES, MAX_ENTRIES};
@@ -1114,9 +1118,16 @@ async fn a_running_session_gets_its_next_prompt_only_after_it_goes_idle(app: App
     let mut runner = world.online(&token, "laptop").await;
     let session = running_session(&world, agent.id).await;
 
-    send_prompt(world.workspace.id, session.id, world.owner_id, "Next", &[])
-        .await
-        .expect("a prompt");
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Next",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
     nothing_within_quiet(&mut runner).await;
 
     send_state(
@@ -1395,9 +1406,16 @@ async fn an_unanswered_prompt_is_not_sent_again(app: Application) {
     let (session, _) = queued(&world, agent.id, "First").await;
     next_prompt(&mut runner).await;
 
-    send_prompt(world.workspace.id, session.id, world.owner_id, "Again", &[])
-        .await
-        .expect("a prompt");
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Again",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
 
     nothing_within_quiet(&mut runner).await;
 }
@@ -1442,9 +1460,16 @@ async fn a_prompt_takes_its_place_in_the_timeline_when_the_runner_takes_it(app: 
     let first = next_prompt(&mut runner).await;
     answer(&mut runner, &first, json!({})).await;
     when_status(session.id, SessionStatus::Running).await;
-    send_prompt(world.workspace.id, session.id, world.owner_id, "Next", &[])
-        .await
-        .expect("a prompt");
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Next",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
     send_entries(&mut runner, 2, session.id, a_reply("p:0", "Hello")).await;
 
     send_state(
@@ -1473,9 +1498,16 @@ async fn a_queued_prompt_is_last_in_the_timeline(app: Application) {
     let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
     let mut runner = world.online(&token, "laptop").await;
     let session = running_session(&world, agent.id).await;
-    send_prompt(world.workspace.id, session.id, world.owner_id, "Next", &[])
-        .await
-        .expect("a prompt");
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Next",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
 
     send_entries(&mut runner, 2, session.id, a_reply("p:0", "Hello")).await;
 
@@ -1505,4 +1537,598 @@ async fn a_failed_prompt_sits_before_its_error_in_the_timeline(app: Application)
     assert_eq!(entries[0]["is_queued"], false);
     assert!(entries[0]["sent_at"].is_string());
     assert_eq!(entries[1]["kind"], "error");
+}
+
+async fn online_with_limit(world: &World, token: &str, max_running: u8) -> Socket {
+    let mut socket = world.runner(token).await.expect("an upgrade");
+    let mut params = hello_params("laptop");
+    params["max_running"] = json!(max_running);
+    send_hello(&mut socket, params).await;
+    let reply = next_json(&mut socket).await;
+    assert!(reply["result"].is_object(), "{reply}");
+
+    socket
+}
+
+async fn next_steer(socket: &mut Socket) -> Value {
+    let frame = next_json(socket).await;
+    assert_eq!(frame["method"], "session/steer", "{frame}");
+
+    frame
+}
+
+async fn steer_into(world: &World, runner: &mut Socket, session: &AgentSession, text: &str) -> (Uuid, Value) {
+    let entry_id = send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        text,
+        &[],
+        SendMode::Steer,
+    )
+    .await
+    .expect("a steer");
+
+    (entry_id, next_steer(runner).await)
+}
+
+fn steer_result(session_id: Uuid, entry_id: Uuid, outcome: &str) -> Value {
+    json!({ "session_id": session_id, "prompt_id": entry_id, "outcome": outcome })
+}
+
+async fn reply_with_id(socket: &mut Socket, id: u64, result: Value) {
+    send_text(
+        socket,
+        json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string(),
+    )
+    .await;
+}
+
+async fn entry(entry_id: Uuid) -> SessionEntry {
+    SessionEntry::find_or_fail(entry_id).await.expect("an entry")
+}
+
+async fn when_entry(entry_id: Uuid, check: impl Fn(&SessionEntry) -> bool) -> SessionEntry {
+    eventually(async || Some(entry(entry_id).await).filter(&check)).await
+}
+
+async fn request_steer(entry_id: Uuid) {
+    db::query!("UPDATE session_entries SET steer = 'requested' WHERE id = {entry_id}")
+        .statement()
+        .await
+        .expect("a requested steer");
+}
+
+// GIVEN a runner with a limit of 1 whose one session is running
+// WHEN a member sends "Use staging." in steer mode
+// THEN the runner gets a session/steer request with the session, the prompt entry, the text and no files
+// AND the request carries no model or effort
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_is_sent_to_a_running_session_even_with_no_free_slot(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = online_with_limit(&world, &token, 1).await;
+    let session = running_session(&world, agent.id).await;
+
+    let (entry_id, request) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    assert_eq!(
+        request,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "session/steer",
+            "params": {
+                "session_id": session.id,
+                "prompt_id": entry_id,
+                "text": "Use staging.",
+                "files": [],
+            },
+        })
+    );
+}
+
+// GIVEN a steer in flight, and the reply "Before." stored before the runner answers
+// WHEN the runner answers the steer with the outcome injected and then stores the reply "After."
+// THEN the entry has a sent time and still reads steer requested, and the session still runs
+// AND the timeline reads "Before.", "Use staging.", "After." in that order
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_injected_steer_takes_its_place_inside_the_turn(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, request) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+    send_entries(&mut runner, 2, session.id, a_reply("s:0", "Before.")).await;
+
+    answer(&mut runner, &request, steer_result(session.id, entry_id, "injected")).await;
+    let taken = when_entry(entry_id, |entry| entry.sent_at.is_some()).await;
+    send_entries(&mut runner, 3, session.id, a_reply("s:1", "After.")).await;
+
+    assert_eq!(taken.steer, Some(SteerState::Requested));
+    let current = AgentSession::find_or_fail(session.id).await.expect("a session");
+    assert_eq!(current.status, SessionStatus::Running);
+    let texts: Vec<_> = timeline(session.id)
+        .await
+        .iter()
+        .map(|entry| entry["text"].clone())
+        .collect();
+    assert_eq!(texts, [json!("Before."), json!("Use staging."), json!("After.")]);
+}
+
+// GIVEN a steer in flight
+// WHEN the runner answers it with the outcome refused
+// THEN the entry has no sent time and reads steer refused
+// AND after the runner reports the session idle, the next request is session/prompt for that entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_refused_steer_stays_waiting_and_goes_as_a_prompt_when_the_turn_ends(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, request) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    answer(&mut runner, &request, steer_result(session.id, entry_id, "refused")).await;
+
+    let refused = when_entry(entry_id, |entry| entry.steer == Some(SteerState::Refused)).await;
+    assert!(refused.sent_at.is_none());
+    nothing_within_quiet(&mut runner).await;
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "idle", "stop_reason": "end_turn" }),
+    )
+    .await;
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry_id));
+}
+
+// GIVEN a steer in flight
+// WHEN the runner answers it with the error -32601 "Method not found"
+// THEN the entry has no sent time and reads steer refused
+// AND after the runner reports the session idle, the next request is session/prompt for that entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_an_old_runner_does_not_know_counts_as_refused(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, request) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    fail(&mut runner, &request, -32601, "Method not found").await;
+
+    let refused = when_entry(entry_id, |entry| entry.steer == Some(SteerState::Refused)).await;
+    assert!(refused.sent_at.is_none());
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "idle", "stop_reason": "end_turn" }),
+    )
+    .await;
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry_id));
+}
+
+// GIVEN a steer in flight
+// WHEN the runner answers with request id 999, which is not in flight, and the outcome injected
+// THEN the entry has a sent time
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_reply_is_matched_by_its_ids_not_its_request_id(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, _) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    reply_with_id(&mut runner, 999, steer_result(session.id, entry_id, "injected")).await;
+
+    when_entry(entry_id, |entry| entry.sent_at.is_some()).await;
+}
+
+// GIVEN a steer in flight for a session and no reply
+// WHEN the runner reports that session in error with the reason agent_crashed
+// THEN the entry reads steer refused and has no sent time
+// AND the next request is session/prompt for that entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_session_that_ends_its_turn_drops_its_steer_in_flight(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, _) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "error", "error_reason": "agent_crashed" }),
+    )
+    .await;
+
+    let refused = when_entry(entry_id, |entry| entry.steer == Some(SteerState::Refused)).await;
+    assert!(refused.sent_at.is_none());
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry_id));
+}
+
+// GIVEN a waiting prompt of another agent's session, marked for a steer
+// WHEN this agent's runner sends a steer reply naming that session and prompt with the outcome injected
+// THEN the other agent's prompt has no sent time and still reads steer requested
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_reply_for_another_agents_session_changes_nothing(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let (other, _) = offline_agent(&world, "Reviewer").await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (foreign, foreign_entry) = queued(&world, other.id, "Not yours").await;
+    request_steer(foreign_entry.id).await;
+    running_session(&world, agent.id).await;
+
+    reply_with_id(&mut runner, 999, steer_result(foreign.id, foreign_entry.id, "injected")).await;
+    probe(&mut runner).await;
+
+    let current = entry(foreign_entry.id).await;
+    assert!(current.sent_at.is_none());
+    assert_eq!(current.steer, Some(SteerState::Requested));
+}
+
+// GIVEN a steer in flight for a session
+// WHEN a member asks to steer a second waiting prompt of that session
+// THEN the runner gets no second session/steer within 300 ms
+// AND after the first reply, the second steer arrives
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_session_has_one_steer_in_flight_at_a_time(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (first_id, first) = steer_into(&world, &mut runner, &session, "First").await;
+
+    let second_id = send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Second",
+        &[],
+        SendMode::Steer,
+    )
+    .await
+    .expect("a steer");
+    nothing_within_quiet(&mut runner).await;
+    answer(&mut runner, &first, steer_result(session.id, first_id, "injected")).await;
+
+    let second = next_steer(&mut runner).await;
+    assert_eq!(second["params"]["prompt_id"], json!(second_id));
+}
+
+// GIVEN an idle session with one waiting prompt marked for a steer
+// WHEN the runner says hello
+// THEN the runner gets a session/prompt request for it and no session/steer
+// AND after the runner answers with an empty result, its steer is null
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_idle_session_gets_a_marked_prompt_as_a_normal_prompt(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (session, entry_id) = {
+        let (session, entry) = queued(&world, agent.id, "Use staging.").await;
+        (session, entry.id)
+    };
+    request_steer(entry_id).await;
+
+    let mut runner = world.online(&token, "laptop").await;
+
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["prompt_id"], json!(entry_id));
+    answer(&mut runner, &request, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
+    let taken = entry(entry_id).await;
+    assert!(taken.sent_at.is_some());
+    assert_eq!(taken.steer, None);
+    nothing_within_quiet(&mut runner).await;
+}
+
+// GIVEN a runner with a limit of 2, a running session with a steer in flight, and an idle session with a waiting prompt
+// WHEN dispatch runs
+// THEN the runner gets session/prompt for the idle session
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_in_flight_does_not_take_a_running_slot(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let running = running_session(&world, agent.id).await;
+    steer_into(&world, &mut runner, &running, "Use staging.").await;
+
+    let (idle, _) = queued(&world, agent.id, "Next").await;
+
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["session_id"], json!(idle.id));
+}
+
+// GIVEN an idle session with waiting prompts A at position 1 and B at position 0
+// WHEN the runner says hello
+// THEN the runner gets session/prompt for B
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_idle_session_sends_its_first_waiting_prompt_by_position(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (session, first) = queued(&world, agent.id, "A").await;
+    let second_id = send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "B",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+    let first_id = first.id;
+    db::query!("UPDATE session_entries SET queue_position = 1 WHERE id = {first_id}")
+        .statement()
+        .await
+        .expect("a position");
+    db::query!("UPDATE session_entries SET queue_position = 0 WHERE id = {second_id}")
+        .statement()
+        .await
+        .expect("a position");
+
+    let mut runner = world.online(&token, "laptop").await;
+
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["prompt_id"], json!(second_id));
+    assert_eq!(request["params"]["text"], "B");
+}
+
+// GIVEN a runner that was sent the prompt of one session and has not answered it
+// WHEN a member removes that prompt
+// THEN the answer is 409 "The agent already took this message." and the prompt row stays
+// AND once the runner answers, the session reads running
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_in_flight_to_the_runner_cannot_be_removed(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, entry) = queued(&world, agent.id, "Say hello").await;
+    let request = next_prompt(&mut runner).await;
+    assert!(
+        SessionEntry::find_or_fail(entry.id)
+            .await
+            .expect("an entry")
+            .dispatched_at
+            .is_some()
+    );
+
+    let error = remove_prompt(world.workspace.id, session.id, entry.id)
+        .await
+        .expect_err("a refusal");
+
+    assert_eq!(error.to_string(), "The agent already took this message.");
+    assert!(SessionEntry::find(entry.id).await.expect("a query").is_some());
+    answer(&mut runner, &request, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
+}
+
+// GIVEN a steer in flight for a session and no reply
+// WHEN the runner reports that session in error, and then sends a late injected reply for the steer
+// THEN the entry still reads steer refused and has no sent time
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_late_injected_reply_for_a_dropped_steer_changes_nothing(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, _) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "error", "error_reason": "agent_crashed" }),
+    )
+    .await;
+    when_entry(entry_id, |entry| entry.steer == Some(SteerState::Refused)).await;
+    next_prompt(&mut runner).await;
+
+    reply_with_id(&mut runner, 999, steer_result(session.id, entry_id, "injected")).await;
+    probe(&mut runner).await;
+
+    let current = entry(entry_id).await;
+    assert!(current.sent_at.is_none());
+    assert_eq!(current.steer, Some(SteerState::Refused));
+}
+
+// GIVEN a prompt and a steer sent to a runner and not answered
+// WHEN the runner's socket closes
+// THEN neither one is marked as sent any more
+#[laravel::test(app = app_with_slow_pings)]
+async fn closing_the_socket_releases_the_prompts_in_flight(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let running = running_session(&world, agent.id).await;
+    let (steer_id, _) = steer_into(&world, &mut runner, &running, "Use staging.").await;
+    let (_, prompt) = queued(&world, agent.id, "Say hello").await;
+    next_prompt(&mut runner).await;
+    assert!(entry(steer_id).await.dispatched_at.is_some() && entry(prompt.id).await.dispatched_at.is_some());
+
+    drop(runner);
+
+    when_entry(steer_id, |entry| entry.dispatched_at.is_none()).await;
+    when_entry(prompt.id, |entry| entry.dispatched_at.is_none()).await;
+}
+
+// GIVEN a waiting prompt marked as sent to a runner that never answered, as after a server restart
+// WHEN the agent's runner says hello
+// THEN the runner gets session/prompt for that prompt again, with the same prompt id
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_after_a_restart_sends_a_dispatched_prompt_again(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (_, entry) = queued(&world, agent.id, "Say hello").await;
+    let entry_id = entry.id;
+    db::query!("UPDATE session_entries SET dispatched_at = now() WHERE id = {entry_id}")
+        .statement()
+        .await
+        .expect("a dispatched prompt");
+
+    let mut runner = world.online(&token, "laptop").await;
+
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry_id));
+}
+
+async fn mark_dispatched() {
+    db::query!("UPDATE session_entries SET dispatched_at = now() WHERE sent_at IS NULL")
+        .statement()
+        .await
+        .expect("dispatched prompts");
+}
+
+// GIVEN a runner that was sent a prompt and has not answered it
+// WHEN the agent's runner connects a second socket, which gets the prompt, and the first socket closes
+// THEN the second socket got the prompt once, the first socket's close does not release it, and it still reads as sent
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_replaced_socket_does_not_release_the_prompt_the_new_socket_took(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut first = world.online(&token, "laptop").await;
+    let (_, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    next_prompt(&mut first).await;
+
+    let mut second = world.online(&token, "laptop").await;
+    let request = next_prompt(&mut second).await;
+    let (code, _) = next_close(&mut first).await;
+
+    assert_eq!(code, 4409);
+    assert_eq!(request["params"]["prompt_id"], json!(queued_entry.id));
+    assert!(entry(queued_entry.id).await.dispatched_at.is_some());
+    nothing_within_quiet(&mut second).await;
+}
+
+// GIVEN an agent without a runner connected and a waiting prompt
+// WHEN a socket that no longer owns the runner dispatches
+// THEN it gets nothing and the prompt is not marked as sent
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_dispatch_from_a_socket_that_lost_the_runner_sends_nothing(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let (_, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+
+    let dispatched = dispatch(&key, u64::MAX, 2).await.expect("a dispatch");
+
+    assert!(dispatched.prompts.is_empty() && dispatched.steers.is_empty());
+    assert!(entry(queued_entry.id).await.dispatched_at.is_none());
+}
+
+// GIVEN sent prompts of two agents in one workspace and of an agent in another workspace
+// WHEN the first agent's prompts are released
+// THEN the first agent's prompt is no longer marked as sent
+// AND the other agent's prompt and the other workspace's prompt still are
+#[laravel::test(app = app_with_slow_pings)]
+async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let (other_agent, _) = offline_agent(&world, "Reviewer").await;
+    let (_, mine) = queued(&world, agent.id, "Mine").await;
+    let (_, colleagues) = queued(&world, other_agent.id, "Colleague's").await;
+    let stranger = a_user("stranger@example.com").await;
+    let other_workspace = a_workspace(&stranger, "globex").await;
+    let other_workspace_id = other_workspace.id;
+    let (foreign_agent, _) = db::transaction(async |tx| {
+        lock_workspace(other_workspace_id).await?;
+        create_agent(tx, other_workspace_id, "Builder").await
+    })
+    .await
+    .expect("an agent");
+    create!(Runner {
+        workspace_id: other_workspace_id,
+        user_id: foreign_agent.id,
+        name: "laptop",
+        status: "disconnected",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("a runner");
+    let foreign_session_id = start_session(
+        other_workspace_id,
+        stranger.id,
+        NewSession {
+            project_id: None,
+            agent_id: foreign_agent.id,
+            text: "Elsewhere".to_owned(),
+            file_ids: Vec::new(),
+            model: None,
+            effort: None,
+        },
+    )
+    .await
+    .expect("a session");
+    let foreign = entry_rows(foreign_session_id).await.remove(0);
+    mark_dispatched().await;
+
+    release_dispatched(&RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    })
+    .await
+    .expect("a release");
+
+    assert!(entry(mine.id).await.dispatched_at.is_none());
+    assert!(entry(colleagues.id).await.dispatched_at.is_some());
+    assert!(entry(foreign.id).await.dispatched_at.is_some());
+}
+
+// GIVEN an idle session whose prompt the agent already took
+// WHEN a late accept for that prompt arrives
+// THEN the session still reads idle
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_late_accept_for_a_sent_prompt_leaves_an_idle_session_idle(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let (session, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    let entry_id = queued_entry.id;
+    db::query!("UPDATE session_entries SET sent_at = now() WHERE id = {entry_id}")
+        .statement()
+        .await
+        .expect("a sent prompt");
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+
+    accept_prompt(&key, 1, session.id, entry_id).await.expect("an accept");
+
+    let current = AgentSession::find_or_fail(session.id).await.expect("a session");
+    assert_eq!(current.status, SessionStatus::Idle);
+}
+
+// GIVEN a runner that was sent a prompt and has not answered it
+// WHEN a member edits that prompt, and then asks to steer it now
+// THEN both answers are 409 "The agent already took this message."
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_in_flight_to_the_runner_cannot_be_edited_or_steered(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    next_prompt(&mut runner).await;
+    let change: PromptChange = serde_json::from_value(json!({ "text": "Fixed" })).expect("a change");
+
+    let edit = change_prompt(world.workspace.id, session.id, world.owner_id, queued_entry.id, change)
+        .await
+        .expect_err("a refusal");
+    let steer = steer_prompt(world.workspace.id, session.id, queued_entry.id)
+        .await
+        .expect_err("a refusal");
+
+    assert_eq!(edit.to_string(), "The agent already took this message.");
+    assert_eq!(steer.to_string(), "The agent already took this message.");
+}
+
+// GIVEN a waiting prompt marked as sent, and a runner row left online by a server that crashed
+// WHEN the server starts and sweeps the runners
+// THEN the prompt is no longer marked as sent
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_startup_sweep_releases_prompts_marked_as_sent(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let (_, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    mark_dispatched().await;
+
+    sweep_runners().await.expect("a sweep");
+
+    assert!(entry(queued_entry.id).await.dispatched_at.is_none());
 }
