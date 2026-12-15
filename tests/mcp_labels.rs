@@ -207,14 +207,22 @@ async fn a_blank_group_is_stored_as_none_and_names_are_trimmed(app: Application)
     );
 }
 
+fn label_names(result: &serde_json::Value) -> Vec<String> {
+    result["structuredContent"]["labels"]
+        .as_array()
+        .expect("labels")
+        .iter()
+        .map(|label| label["name"].as_str().expect("a name").to_owned())
+        .collect()
+}
+
 // GIVEN 120 workspace labels, a DEN label, an archived label and a trashed label
 // WHEN I call label_list with and without project, query, archived and trashed
 // THEN the 120 page as 50, 50, 20 and each argument narrows the list
 #[laravel::test]
-async fn labels_are_listed_in_pages_and_narrowed(app: Application) {
+async fn labels_are_listed_in_pages_of_fifty(app: Application) {
     let owner = a_user("owner@example.com").await;
     let workspace = a_workspace(&owner, "acme").await;
-    a_project(&app, "acme", &owner, "DEN").await;
     let token = an_api_key(&app, &owner, "write").await;
     let workspace_id = workspace.id;
     db::query!(
@@ -235,7 +243,15 @@ async fn labels_are_listed_in_pages_and_narrowed(app: Application) {
         }
     }
     assert_eq!(sizes, [50, 50, 20]);
+}
 
+#[laravel::test]
+async fn label_list_narrows_by_project_and_query(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    tool(&app, &token, "label_create", json!({ "name": "label 001" })).await;
     tool(
         &app,
         &token,
@@ -243,7 +259,20 @@ async fn labels_are_listed_in_pages_and_narrowed(app: Application) {
         json!({ "name": "Backend", "project": "DEN" }),
     )
     .await;
-    tool(&app, &token, "label_create", json!({ "name": "Old" })).await;
+
+    let workspace_only = tool(&app, &token, "label_list", json!({ "query": "a", "limit": 100 })).await;
+    let in_project = tool(&app, &token, "label_list", json!({ "project": "DEN", "query": "back" })).await;
+
+    assert!(!label_names(&workspace_only).contains(&"Backend".to_owned()));
+    assert!(label_names(&workspace_only).contains(&"label 001".to_owned()));
+    assert_eq!(label_names(&in_project), ["Backend"]);
+}
+
+#[laravel::test]
+async fn label_list_hides_archived_labels_unless_asked(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
     let old = tool(&app, &token, "label_create", json!({ "name": "Gone" })).await;
     tool(
         &app,
@@ -252,6 +281,19 @@ async fn labels_are_listed_in_pages_and_narrowed(app: Application) {
         json!({ "label_id": old["structuredContent"]["label"]["label_id"], "archived": true }),
     )
     .await;
+
+    let archived = tool(&app, &token, "label_list", json!({ "query": "gone" })).await;
+    let with_archived = tool(&app, &token, "label_list", json!({ "query": "gone", "archived": true })).await;
+
+    assert!(label_names(&archived).is_empty());
+    assert_eq!(label_names(&with_archived), ["Gone"]);
+}
+
+#[laravel::test]
+async fn label_list_shows_trashed_labels_only_when_asked(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
     let trashed = tool(&app, &token, "label_create", json!({ "name": "Trashed" })).await;
     tool(
         &app,
@@ -260,19 +302,7 @@ async fn labels_are_listed_in_pages_and_narrowed(app: Application) {
         json!({ "label_id": trashed["structuredContent"]["label"]["label_id"] }),
     )
     .await;
-    let names = |result: &serde_json::Value| -> Vec<String> {
-        result["structuredContent"]["labels"]
-            .as_array()
-            .expect("labels")
-            .iter()
-            .map(|label| label["name"].as_str().expect("a name").to_owned())
-            .collect()
-    };
 
-    let workspace_only = tool(&app, &token, "label_list", json!({ "query": "a", "limit": 100 })).await;
-    let in_project = tool(&app, &token, "label_list", json!({ "project": "DEN", "query": "back" })).await;
-    let archived = tool(&app, &token, "label_list", json!({ "query": "gone" })).await;
-    let with_archived = tool(&app, &token, "label_list", json!({ "query": "gone", "archived": true })).await;
     let only_trashed = tool(&app, &token, "label_list", json!({ "trashed": "only" })).await;
     let all_trashed = tool(
         &app,
@@ -282,13 +312,8 @@ async fn labels_are_listed_in_pages_and_narrowed(app: Application) {
     )
     .await;
 
-    assert!(!names(&workspace_only).contains(&"Backend".to_owned()));
-    assert!(names(&workspace_only).contains(&"label 001".to_owned()));
-    assert_eq!(names(&in_project), ["Backend"]);
-    assert!(names(&archived).is_empty());
-    assert_eq!(names(&with_archived), ["Gone"]);
-    assert_eq!(names(&only_trashed), ["Trashed"]);
-    assert_eq!(names(&all_trashed), ["Trashed"]);
+    assert_eq!(label_names(&only_trashed), ["Trashed"]);
+    assert_eq!(label_names(&all_trashed), ["Trashed"]);
 }
 
 // GIVEN the label "Bug" and the trashed label "Old"
@@ -356,29 +381,33 @@ async fn a_label_is_updated(app: Application) {
     failure_text(&long);
 }
 
-// GIVEN DEN-1 with the label "Bug"
-// WHEN I delete the label, restore it, delete it again, and create "bug" by name
-// THEN the label is hidden from label_list, project_get, issue_get, issue_list and issue_update while trashed
-// AND restore and create bring back the same label on the same issue, and the label count stays at one
-#[laravel::test]
-async fn a_deleted_label_is_hidden_and_comes_back(app: Application) {
+async fn a_bug_label_on_den_1(app: &Application) -> (String, serde_json::Value) {
     let owner = a_user("owner@example.com").await;
     a_workspace(&owner, "acme").await;
-    let project = a_project(&app, "acme", &owner, "DEN").await;
-    an_issue(&app, "acme", &project, &owner, "First").await;
-    let token = an_api_key(&app, &owner, "write").await;
-    let created = tool(&app, &token, "label_create", json!({ "name": "Bug", "hue": "red" })).await;
+    let project = a_project(app, "acme", &owner, "DEN").await;
+    an_issue(app, "acme", &project, &owner, "First").await;
+    let token = an_api_key(app, &owner, "write").await;
+    let created = tool(app, &token, "label_create", json!({ "name": "Bug", "hue": "red" })).await;
     let label_id = created["structuredContent"]["label"]["label_id"].clone();
     tool(
-        &app,
+        app,
         &token,
         "issue_update",
         json!({ "key": "DEN-1", "labels": ["Bug"] }),
     )
     .await;
+    (token, label_id)
+}
 
-    let deleted = tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
-    let deleted_again = tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
+// GIVEN DEN-1 with the label "Bug"
+// WHEN I delete the label, restore it, delete it again, and create "bug" by name
+// THEN the label is hidden from label_list, project_get, issue_get, issue_list and issue_update while trashed
+// AND restore and create bring back the same label on the same issue, and the label count stays at one
+#[laravel::test]
+async fn a_deleted_label_is_hidden_from_lists_and_issues(app: Application) {
+    let (token, label_id) = a_bug_label_on_den_1(&app).await;
+
+    tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
     let listed = tool(&app, &token, "label_list", json!({})).await;
     let project_labels = tool(&app, &token, "project_get", json!({ "project": "DEN" })).await;
     let issue = tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await;
@@ -391,25 +420,47 @@ async fn a_deleted_label_is_hidden_and_comes_back(app: Application) {
     )
     .await;
 
-    assert!(deleted["structuredContent"]["label"]["deleted_at"].is_string());
-    assert_eq!(
-        deleted["structuredContent"]["label"]["deleted_at"],
-        deleted_again["structuredContent"]["label"]["deleted_at"]
-    );
     assert_eq!(listed["structuredContent"]["labels"], json!([]));
     assert_eq!(project_labels["structuredContent"]["labels"], json!([]));
     assert_eq!(issue["structuredContent"]["issue"]["labels"], json!([]));
     failure_text(&filtered);
     assert_eq!(failure_text(&relabeled), "Unknown label 'Bug'. Valid: .");
+}
 
+#[laravel::test]
+async fn a_label_deleted_twice_keeps_its_first_deleted_at(app: Application) {
+    let (token, label_id) = a_bug_label_on_den_1(&app).await;
+
+    let deleted = tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
+    let deleted_again = tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
+
+    assert!(deleted["structuredContent"]["label"]["deleted_at"].is_string());
+    assert_eq!(
+        deleted["structuredContent"]["label"]["deleted_at"],
+        deleted_again["structuredContent"]["label"]["deleted_at"]
+    );
+}
+
+#[laravel::test]
+async fn a_restored_label_is_back_on_its_issue(app: Application) {
+    let (token, label_id) = a_bug_label_on_den_1(&app).await;
+
+    tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
     let restored = tool(&app, &token, "label_restore", json!({ "label_id": label_id })).await;
     let after_restore = tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await;
+
+    assert_eq!(restored["structuredContent"]["label"]["deleted_at"], json!(null));
+    assert_eq!(after_restore["structuredContent"]["issue"]["labels"], json!(["Bug"]));
+}
+
+#[laravel::test]
+async fn a_recreated_name_brings_back_a_trashed_label(app: Application) {
+    let (token, label_id) = a_bug_label_on_den_1(&app).await;
+
     tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
     let recreated = tool(&app, &token, "label_create", json!({ "name": "bug", "hue": "blue" })).await;
     let after_create = tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await;
 
-    assert_eq!(restored["structuredContent"]["label"]["deleted_at"], json!(null));
-    assert_eq!(after_restore["structuredContent"]["issue"]["labels"], json!(["Bug"]));
     let recreated = &recreated["structuredContent"]["label"];
     assert_eq!(recreated["label_id"], label_id);
     assert_eq!(recreated["name"], "Bug");
