@@ -292,6 +292,22 @@ fn outside_calls(epic_id: &str, page_id: &str, memory_id: &str) -> Vec<(&'static
             json!({ "name": "Web label", "project": "WEB" }),
             "Unknown project 'WEB'.",
         ),
+        ("label_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        (
+            "label_update",
+            json!({ "label_id": "00000000-0000-4000-8000-000000000000", "name": "Changed" }),
+            "Not found.",
+        ),
+        (
+            "label_delete",
+            json!({ "label_id": "00000000-0000-4000-8000-000000000000" }),
+            "Not found.",
+        ),
+        (
+            "label_restore",
+            json!({ "label_id": "00000000-0000-4000-8000-000000000000" }),
+            "Not found.",
+        ),
         (
             "epic_create",
             json!({ "project": "WEB", "title": "New epic" }),
@@ -683,6 +699,46 @@ async fn workspace_labels_and_members_for_a_limited_connection(app: Application)
     assert_eq!(
         failure_text(&created),
         "project: This connection works in some projects only. Give a project key."
+    );
+}
+
+// GIVEN a WEB label and a workspace label
+// WHEN a PAY-only token lists, updates, deletes and restores them
+// THEN each is not found and the labels stay as they were
+#[laravel::test]
+async fn labels_outside_the_scope_are_not_found(app: Application) {
+    let site = a_site(app).await;
+    let web = site
+        .call("label_create", json!({ "name": "Web", "project": "WEB" }))
+        .await;
+    let wide = site.call("label_create", json!({ "name": "Wide" })).await;
+    let web_id = text(&structured(&web)["label"], "label_id");
+    let wide_id = text(&structured(&wide)["label"], "label_id");
+
+    for label_id in [&web_id, &wide_id] {
+        for (name, arguments) in [
+            ("label_update", json!({ "label_id": label_id, "name": "Changed" })),
+            ("label_delete", json!({ "label_id": label_id })),
+            ("label_restore", json!({ "label_id": label_id })),
+        ] {
+            assert_eq!(
+                failure_text(&site.limited_call(name, arguments).await),
+                "Not found.",
+                "{name}"
+            );
+        }
+    }
+    let listed = site.limited_call("label_list", json!({})).await;
+
+    assert_eq!(failure_text(&listed), "Not found.");
+    let names = site.call("label_list", json!({ "project": "WEB" })).await;
+    assert_eq!(structured(&names)["labels"].as_array().expect("labels").len(), 2);
+    assert!(
+        structured(&names)["labels"]
+            .as_array()
+            .expect("labels")
+            .iter()
+            .all(|label| label["deleted_at"].is_null())
     );
 }
 

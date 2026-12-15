@@ -1,37 +1,24 @@
 use laravel::db;
-use laravel::http::Created;
-use laravel::model::update;
+use laravel::http::StatusCode;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::Sometimes;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::labels::{
-    LABELS_PER_WORKSPACE, LabelView, NewLabel, create_label, ensure_name_is_free, find_label,
+    LABELS_PER_WORKSPACE, LabelChange, LabelView, NewLabel, create_label, restore_label, trash_label, update_label,
 };
-use crate::actions::members::lock_workspace;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{Hue, Label, User};
-use crate::rules::NoHiddenCharacters;
-use crate::sync::{Action, Change, record_change};
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct LabelChange {
-    #[validate(required, max_length(64), NoHiddenCharacters)]
-    name: Sometimes<String>,
-    hue: Sometimes<Hue>,
-    #[validate(max_length(64), NoHiddenCharacters)]
-    group_name: Sometimes<Option<String>>,
-    #[validate(max_length(1000))]
-    description: Sometimes<Option<String>>,
-    archived: Sometimes<bool>,
-}
+use crate::models::{Label, User};
 
 #[derive(Deserialize)]
 pub struct LabelParams {
     pub(crate) slug: SlugParam,
     pub(crate) label_id: Uuid,
+}
+
+#[laravel::query]
+pub struct LabelListFilters {
+    trashed: Option<String>,
 }
 
 #[derive(Serialize, db::FromRow)]
@@ -43,13 +30,18 @@ pub struct LabelCount {
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
+    Query(filters): Query<LabelListFilters>,
 ) -> laravel::Result<Json<Vec<LabelView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
     let labels = Label::query()
-        .filter(Label::workspace_id.eq(workspace.id) & Label::deleted_at.is_null())
+        .filter(Label::workspace_id.eq(workspace.id))
+        .filter(match filters.trashed.as_deref() {
+            Some("only") => Label::deleted_at.is_not_null(),
+            _ => Label::deleted_at.is_null(),
+        })
         .order_by(Label::name.asc())
         .order_by(Label::id.asc())
         .limit(LABELS_PER_WORKSPACE)
@@ -86,12 +78,19 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
     Valid(input): Valid<NewLabel>,
-) -> laravel::Result<Created<LabelView>> {
+) -> laravel::Result<(StatusCode, Json<LabelView>)> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Created(create_label(workspace.id, input).await?))
+    let (label, is_restored) = create_label(workspace.id, input).await?;
+    let status = if is_restored {
+        StatusCode::OK
+    } else {
+        StatusCode::CREATED
+    };
+
+    Ok((status, Json(label)))
 }
 
 pub async fn update(
@@ -106,55 +105,33 @@ pub async fn update(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    let label = db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let mut label = find_label(workspace.id, label_id)
-            .await?
-            .ok_or_else(|| laravel::abort(404))?;
-        let name = change.name.present().unwrap_or(&label.name).clone();
-        let hue = change.hue.present().copied().unwrap_or(label.hue);
-        let group_name = match &change.group_name {
-            Sometimes::Present(group_name) => group_name.clone(),
-            Sometimes::Missing => label.group_name.clone(),
-        };
-        let description = match &change.description {
-            Sometimes::Present(description) => description.clone().unwrap_or_default(),
-            Sometimes::Missing => label.description.clone(),
-        };
-        let archived_at = match change.archived.present() {
-            Some(true) => label.archived_at.or_else(|| Some(laravel::now().into())),
-            Some(false) => None,
-            None => label.archived_at,
-        };
+    Ok(Json(update_label(workspace.id, label_id, &change).await?))
+}
 
-        let is_change = name != label.name
-            || hue != label.hue
-            || group_name != label.group_name
-            || description != label.description
-            || archived_at.is_some() != label.archived_at.is_some();
-        if is_change {
-            if name != label.name {
-                ensure_name_is_free(tx, workspace.id, label.project_id, &name, Some(label.id)).await?;
-            }
-            update!(label {
-                name,
-                hue,
-                group_name,
-                description,
-                archived_at
-            })
-            .await?;
-            let changes = [Change {
-                model: "labels",
-                id: label.id,
-                action: Action::Update,
-            }];
-            record_change(tx, workspace.id, &changes).await?;
-        }
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    Params(LabelParams {
+        slug: SlugParam(slug),
+        label_id,
+    }): Params<LabelParams>,
+) -> laravel::Result<Json<LabelView>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
 
-        Ok(LabelView::from(&label))
-    })
-    .await?;
+    Ok(Json(trash_label(workspace.id, label_id).await?))
+}
 
-    Ok(Json(label))
+pub async fn restore(
+    Authenticated(user): Authenticated<User>,
+    Params(LabelParams {
+        slug: SlugParam(slug),
+        label_id,
+    }): Params<LabelParams>,
+) -> laravel::Result<Json<LabelView>> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(Json(restore_label(workspace.id, label_id).await?))
 }

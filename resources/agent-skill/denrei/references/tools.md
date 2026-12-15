@@ -179,7 +179,18 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 - `name` and `group`: up to 64 characters. `description`: up to 1,000. Names are unique without regard to case.
 - Without `project`, the label is workspace-wide. A scoped key must give a project.
 - `hue` takes the same values as an epic. The default is `indigo`.
-- A workspace holds at most 1,000 labels. Look in `project_get` first.
+- A workspace holds at most 1,000 labels. Look in `label_list` first.
+- A trashed label with the same name in the same home (case-insensitive) is restored and returned instead of a new one. It keeps its hue, group, description and issues; the arguments do not change them.
+
+A label reply has `label_id`, `project_id`, `name`, `hue`, `group_name`, `description`, `archived_at` and `deleted_at`.
+
+**`label_list {project?, query?, archived?, trashed?, limit?, cursor?}`** returns `{labels, next_cursor}`, ordered by group, name and id. Without `project` it lists workspace labels only, and a scoped key must give a project. With `project` it adds that project's labels. `archived: true` adds archived labels. `trashed`: `include` adds trashed labels and `only` lists them. `query` matches part of the name.
+
+**`label_update {label_id, name?, hue?, group?, description?, archived?}`** returns `{label}`. Omitted fields stay. `group` and `description` take `none` to clear. A scoped key cannot touch workspace labels.
+
+**`label_delete {label_id}`** moves the label to the trash and returns `{label}`. Issues keep it, hidden, until it is restored. Trashed labels stay restorable for 30 days.
+
+**`label_restore {label_id}`** returns `{label}`. It shows again on the same issues.
 
 ## Pages
 

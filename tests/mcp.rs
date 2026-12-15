@@ -46,6 +46,10 @@ async fn both_protocol_versions_list_the_tools(app: Application) {
         "issue_list",
         "issue_restore",
         "issue_update",
+        "label_delete",
+        "label_list",
+        "label_restore",
+        "label_update",
         "project_get",
         "project_list",
     ];

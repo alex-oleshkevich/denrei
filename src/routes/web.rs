@@ -49,6 +49,8 @@ fn label_routes(route: &mut Router) {
     route.get("/workspaces/{slug}/label-counts", labels::counts);
     route.post("/workspaces/{slug}/labels", labels::store);
     route.patch("/workspaces/{slug}/labels/{label_id}", labels::update);
+    route.delete("/workspaces/{slug}/labels/{label_id}", labels::destroy);
+    route.post("/workspaces/{slug}/labels/{label_id}/restore", labels::restore);
     route.post("/workspaces/{slug}/labels/{label_id}/merge", label_merges::store);
 }
 

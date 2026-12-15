@@ -830,3 +830,48 @@ async fn strangers_and_disabled_members_cannot_read_label_counts(app: Applicatio
         app.get(counts_url("acme")).acting_as(user).await.assert_not_found();
     }
 }
+
+// GIVEN the label "Bug"
+// WHEN it is deleted, listed with ?trashed=only, restored, deleted again, and "bug" is created
+// THEN the live list hides it while trashed, restore answers 200, and the create restores it with 200 and no new row
+#[laravel::test]
+async fn a_label_is_trashed_restored_and_restored_by_create(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+    let label = a_label(&app, &member, json!({ "name": "Bug", "hue": "red" })).await;
+
+    app.delete(label_url("acme", &label))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    let live: Value = app.get(labels_url("acme")).acting_as(&member).await.assert_ok().json();
+    let trashed: Value = app
+        .get(format!("{}?trashed=only", labels_url("acme")))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+    let restored: Value = app
+        .post(format!("{}/restore", label_url("acme", &label)))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+    app.delete(label_url("acme", &label))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+    let recreated: Value = app
+        .post(labels_url("acme"))
+        .json(json!({ "name": "bug", "hue": "blue" }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(live, json!([]));
+    assert_eq!(trashed[0]["label_id"], label["label_id"]);
+    assert_eq!(restored["deleted_at"], json!(null));
+    assert_eq!(recreated["label_id"], label["label_id"]);
+    assert_eq!(recreated["hue"], "red");
+    app.assert_database_count("labels", 1).await;
+}

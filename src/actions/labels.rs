@@ -2,7 +2,7 @@ use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::validation::InvalidInput;
+use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
 use serde_json::json;
 
@@ -26,6 +26,7 @@ pub struct LabelView {
     group_name: Option<String>,
     description: String,
     archived_at: Option<Timestamp>,
+    deleted_at: Option<Timestamp>,
     created_at: Timestamp,
     updated_at: Timestamp,
 }
@@ -40,6 +41,7 @@ impl From<&Label> for LabelView {
             group_name: label.group_name.clone(),
             description: label.description.clone(),
             archived_at: label.archived_at,
+            deleted_at: label.deleted_at,
             created_at: label.created_at,
             updated_at: label.updated_at,
         }
@@ -59,9 +61,65 @@ pub struct NewLabel {
     pub project_id: Option<Uuid>,
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct LabelChange {
+    #[validate(required, max_length(64), NoHiddenCharacters)]
+    pub name: Sometimes<String>,
+    pub hue: Sometimes<Hue>,
+    #[validate(max_length(64), NoHiddenCharacters)]
+    pub group_name: Sometimes<Option<String>>,
+    #[validate(max_length(1000))]
+    pub description: Sometimes<Option<String>>,
+    pub archived: Sometimes<bool>,
+}
+
 pub async fn find_label(workspace_id: Uuid, label_id: Uuid) -> laravel::Result<Option<Label>> {
     Label::first_where(Label::workspace_id.eq(workspace_id) & Label::id.eq(label_id) & Label::deleted_at.is_null())
         .await
+}
+
+pub async fn find_label_or_trashed(workspace_id: Uuid, label_id: Uuid) -> laravel::Result<Option<Label>> {
+    Label::first_where(Label::workspace_id.eq(workspace_id) & Label::id.eq(label_id)).await
+}
+
+async fn find_trashed_named(
+    tx: &mut Transaction<'_>,
+    workspace_id: Uuid,
+    project_id: Option<Uuid>,
+    name: &str,
+    except: Option<Uuid>,
+) -> laravel::Result<Option<Label>> {
+    let label_id = db::query!(
+        tx,
+        "SELECT id FROM labels WHERE workspace_id = {workspace_id} AND deleted_at IS NOT NULL AND lower(name) = lower({name}) AND project_id IS NOT DISTINCT FROM {project_id}::uuid AND ({except}::uuid IS NULL OR id <> {except}) LIMIT 1"
+    )
+    .scalar::<Uuid>()
+    .await?;
+
+    match label_id {
+        Some(label_id) => Label::find(label_id).await,
+        None => Ok(None),
+    }
+}
+
+async fn label_changes(label: &Label) -> laravel::Result<Vec<Change>> {
+    let issue_ids: Vec<Uuid> = IssueLabel::query()
+        .filter(IssueLabel::label_id.eq(label.id))
+        .pluck(IssueLabel::issue_id)
+        .await?;
+    let mut changes = vec![Change {
+        model: "labels",
+        id: label.id,
+        action: Action::Update,
+    }];
+    changes.extend(issue_ids.into_iter().map(|id| Change {
+        model: "issues",
+        id,
+        action: Action::Update,
+    }));
+
+    Ok(changes)
 }
 
 pub async fn ensure_name_is_free(
@@ -73,7 +131,7 @@ pub async fn ensure_name_is_free(
 ) -> laravel::Result<()> {
     let taken = db::query!(
         tx,
-        "SELECT count(*) FROM labels WHERE workspace_id = {workspace_id} AND lower(name) = lower({name}) AND ({project_id}::uuid IS NULL OR project_id IS NULL OR project_id = {project_id}) AND ({except}::uuid IS NULL OR id <> {except})"
+        "SELECT count(*) FROM labels WHERE workspace_id = {workspace_id} AND deleted_at IS NULL AND lower(name) = lower({name}) AND ({project_id}::uuid IS NULL OR project_id IS NULL OR project_id = {project_id}) AND ({except}::uuid IS NULL OR id <> {except})"
     )
     .scalar::<i64>()
     .await?
@@ -90,7 +148,7 @@ pub async fn ensure_name_is_free(
     Ok(())
 }
 
-pub async fn create_label(workspace_id: Uuid, input: NewLabel) -> laravel::Result<LabelView> {
+pub async fn create_label(workspace_id: Uuid, input: NewLabel) -> laravel::Result<(LabelView, bool)> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         if let Some(project_id) = input.project_id
@@ -101,6 +159,13 @@ pub async fn create_label(workspace_id: Uuid, input: NewLabel) -> laravel::Resul
                 .into());
         }
         ensure_name_is_free(tx, workspace_id, input.project_id, &input.name, None).await?;
+        if let Some(mut label) = find_trashed_named(tx, workspace_id, input.project_id, &input.name, None).await? {
+            let deleted_at: Option<Timestamp> = None;
+            update!(label { deleted_at }).await?;
+            record_change(tx, workspace_id, &label_changes(&label).await?).await?;
+
+            return Ok((LabelView::from(&label), true));
+        }
         if Label::query()
             .filter(Label::workspace_id.eq(workspace_id))
             .count()
@@ -127,6 +192,105 @@ pub async fn create_label(workspace_id: Uuid, input: NewLabel) -> laravel::Resul
             action: Action::Insert,
         }];
         record_change(tx, workspace_id, &changes).await?;
+
+        Ok((LabelView::from(&label), false))
+    })
+    .await
+}
+
+pub async fn update_label(workspace_id: Uuid, label_id: Uuid, change: &LabelChange) -> laravel::Result<LabelView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut label = find_label(workspace_id, label_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        let name = change.name.present().unwrap_or(&label.name).clone();
+        let hue = change.hue.present().copied().unwrap_or(label.hue);
+        let group_name = match &change.group_name {
+            Sometimes::Present(group_name) => group_name.clone(),
+            Sometimes::Missing => label.group_name.clone(),
+        };
+        let description = match &change.description {
+            Sometimes::Present(description) => description.clone().unwrap_or_default(),
+            Sometimes::Missing => label.description.clone(),
+        };
+        let archived_at = match change.archived.present() {
+            Some(true) => label.archived_at.or_else(|| Some(laravel::now().into())),
+            Some(false) => None,
+            None => label.archived_at,
+        };
+
+        let is_change = name != label.name
+            || hue != label.hue
+            || group_name != label.group_name
+            || description != label.description
+            || archived_at.is_some() != label.archived_at.is_some();
+        if is_change {
+            if name != label.name {
+                ensure_name_is_free(tx, workspace_id, label.project_id, &name, Some(label.id)).await?;
+                if find_trashed_named(tx, workspace_id, label.project_id, &name, Some(label.id))
+                    .await?
+                    .is_some()
+                {
+                    return Err(InvalidInput::new()
+                        .with(
+                            "name",
+                            "A label in the trash has this name. Restore it or pick another name.",
+                        )
+                        .into());
+                }
+            }
+            update!(label {
+                name,
+                hue,
+                group_name,
+                description,
+                archived_at
+            })
+            .await?;
+            let changes = [Change {
+                model: "labels",
+                id: label.id,
+                action: Action::Update,
+            }];
+            record_change(tx, workspace_id, &changes).await?;
+        }
+
+        Ok(LabelView::from(&label))
+    })
+    .await
+}
+
+pub async fn trash_label(workspace_id: Uuid, label_id: Uuid) -> laravel::Result<LabelView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut label = find_label_or_trashed(workspace_id, label_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        if label.deleted_at.is_none() {
+            let deleted_at: Option<Timestamp> = Some(laravel::now().into());
+            update!(label { deleted_at }).await?;
+            record_change(tx, workspace_id, &label_changes(&label).await?).await?;
+            label = Label::find(label.id).await?.ok_or_else(|| laravel::abort(404))?;
+        }
+
+        Ok(LabelView::from(&label))
+    })
+    .await
+}
+
+pub async fn restore_label(workspace_id: Uuid, label_id: Uuid) -> laravel::Result<LabelView> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut label = find_label_or_trashed(workspace_id, label_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        if label.deleted_at.is_some() {
+            ensure_name_is_free(tx, workspace_id, label.project_id, &label.name, Some(label.id)).await?;
+            let deleted_at: Option<Timestamp> = None;
+            update!(label { deleted_at }).await?;
+            record_change(tx, workspace_id, &label_changes(&label).await?).await?;
+        }
 
         Ok(LabelView::from(&label))
     })

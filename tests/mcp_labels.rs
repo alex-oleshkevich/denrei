@@ -10,7 +10,7 @@ mod http;
 #[path = "common/mcp.rs"]
 mod mcp;
 
-use http::{a_project, an_api_key};
+use http::{a_project, an_api_key, an_issue};
 use laravel::db;
 use laravel::testing::prelude::*;
 use mcp::{failure_text, tool};
@@ -205,4 +205,243 @@ async fn a_blank_group_is_stored_as_none_and_names_are_trimmed(app: Application)
         failure_text(&duplicate),
         "name: A label with this name already exists here or in the workspace."
     );
+}
+
+// GIVEN 120 workspace labels, a DEN label, an archived label and a trashed label
+// WHEN I call label_list with and without project, query, archived and trashed
+// THEN the 120 page as 50, 50, 20 and each argument narrows the list
+#[laravel::test]
+async fn labels_are_listed_in_pages_and_narrowed(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let workspace_id = workspace.id;
+    db::query!(
+        "INSERT INTO labels (id, workspace_id, name, hue, created_at, updated_at) SELECT gen_random_uuid(), {workspace_id}, 'label ' || lpad(n::text, 3, '0'), 'blue', now(), now() FROM generate_series(1, 120) AS n"
+    )
+    .statement()
+    .await
+    .expect("seeded labels");
+
+    let mut sizes = Vec::new();
+    let mut cursor = json!(null);
+    loop {
+        let page = tool(&app, &token, "label_list", json!({ "cursor": cursor })).await;
+        sizes.push(page["structuredContent"]["labels"].as_array().expect("labels").len());
+        cursor = page["structuredContent"]["next_cursor"].clone();
+        if cursor.is_null() {
+            break;
+        }
+    }
+    assert_eq!(sizes, [50, 50, 20]);
+
+    tool(
+        &app,
+        &token,
+        "label_create",
+        json!({ "name": "Backend", "project": "DEN" }),
+    )
+    .await;
+    tool(&app, &token, "label_create", json!({ "name": "Old" })).await;
+    let old = tool(&app, &token, "label_create", json!({ "name": "Gone" })).await;
+    tool(
+        &app,
+        &token,
+        "label_update",
+        json!({ "label_id": old["structuredContent"]["label"]["label_id"], "archived": true }),
+    )
+    .await;
+    let trashed = tool(&app, &token, "label_create", json!({ "name": "Trashed" })).await;
+    tool(
+        &app,
+        &token,
+        "label_delete",
+        json!({ "label_id": trashed["structuredContent"]["label"]["label_id"] }),
+    )
+    .await;
+    let names = |result: &serde_json::Value| -> Vec<String> {
+        result["structuredContent"]["labels"]
+            .as_array()
+            .expect("labels")
+            .iter()
+            .map(|label| label["name"].as_str().expect("a name").to_owned())
+            .collect()
+    };
+
+    let workspace_only = tool(&app, &token, "label_list", json!({ "query": "a", "limit": 100 })).await;
+    let in_project = tool(&app, &token, "label_list", json!({ "project": "DEN", "query": "back" })).await;
+    let archived = tool(&app, &token, "label_list", json!({ "query": "gone" })).await;
+    let with_archived = tool(&app, &token, "label_list", json!({ "query": "gone", "archived": true })).await;
+    let only_trashed = tool(&app, &token, "label_list", json!({ "trashed": "only" })).await;
+    let all_trashed = tool(
+        &app,
+        &token,
+        "label_list",
+        json!({ "query": "trashed", "trashed": "include" }),
+    )
+    .await;
+
+    assert!(!names(&workspace_only).contains(&"Backend".to_owned()));
+    assert!(names(&workspace_only).contains(&"label 001".to_owned()));
+    assert_eq!(names(&in_project), ["Backend"]);
+    assert!(names(&archived).is_empty());
+    assert_eq!(names(&with_archived), ["Gone"]);
+    assert_eq!(names(&only_trashed), ["Trashed"]);
+    assert_eq!(names(&all_trashed), ["Trashed"]);
+}
+
+// GIVEN the label "Bug" and the trashed label "Old"
+// WHEN I call label_update to rename, recolor, archive and clear the group, and with a taken, a trashed and a 65-character name
+// THEN the first changes the label and the others are tool errors
+#[laravel::test]
+async fn a_label_is_updated(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let bug = tool(&app, &token, "label_create", json!({ "name": "Bug", "group": "Area" })).await;
+    let bug_id = bug["structuredContent"]["label"]["label_id"].clone();
+    tool(&app, &token, "label_create", json!({ "name": "Other" })).await;
+    let old = tool(&app, &token, "label_create", json!({ "name": "Old" })).await;
+    tool(
+        &app,
+        &token,
+        "label_delete",
+        json!({ "label_id": old["structuredContent"]["label"]["label_id"] }),
+    )
+    .await;
+
+    let updated = tool(
+        &app,
+        &token,
+        "label_update",
+        json!({ "label_id": bug_id, "name": "Defect", "hue": "red", "group": "none", "archived": true }),
+    )
+    .await;
+    let taken = tool(
+        &app,
+        &token,
+        "label_update",
+        json!({ "label_id": bug_id, "name": "other" }),
+    )
+    .await;
+    let in_trash = tool(
+        &app,
+        &token,
+        "label_update",
+        json!({ "label_id": bug_id, "name": "old" }),
+    )
+    .await;
+    let long = tool(
+        &app,
+        &token,
+        "label_update",
+        json!({ "label_id": bug_id, "name": "x".repeat(65) }),
+    )
+    .await;
+
+    let label = &updated["structuredContent"]["label"];
+    assert_eq!(label["name"], "Defect");
+    assert_eq!(label["hue"], "red");
+    assert_eq!(label["group_name"], json!(null));
+    assert!(label["archived_at"].is_string());
+    assert_eq!(
+        failure_text(&taken),
+        "name: A label with this name already exists here or in the workspace."
+    );
+    assert_eq!(
+        failure_text(&in_trash),
+        "name: A label in the trash has this name. Restore it or pick another name."
+    );
+    failure_text(&long);
+}
+
+// GIVEN DEN-1 with the label "Bug"
+// WHEN I delete the label, restore it, delete it again, and create "bug" by name
+// THEN the label is hidden from label_list, project_get, issue_get, issue_list and issue_update while trashed
+// AND restore and create bring back the same label on the same issue, and the label count stays at one
+#[laravel::test]
+async fn a_deleted_label_is_hidden_and_comes_back(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    an_issue(&app, "acme", &project, &owner, "First").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let created = tool(&app, &token, "label_create", json!({ "name": "Bug", "hue": "red" })).await;
+    let label_id = created["structuredContent"]["label"]["label_id"].clone();
+    tool(
+        &app,
+        &token,
+        "issue_update",
+        json!({ "key": "DEN-1", "labels": ["Bug"] }),
+    )
+    .await;
+
+    let deleted = tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
+    let deleted_again = tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
+    let listed = tool(&app, &token, "label_list", json!({})).await;
+    let project_labels = tool(&app, &token, "project_get", json!({ "project": "DEN" })).await;
+    let issue = tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await;
+    let filtered = tool(&app, &token, "issue_list", json!({ "labels": ["Bug"] })).await;
+    let relabeled = tool(
+        &app,
+        &token,
+        "issue_update",
+        json!({ "key": "DEN-1", "labels": ["Bug"] }),
+    )
+    .await;
+
+    assert!(deleted["structuredContent"]["label"]["deleted_at"].is_string());
+    assert_eq!(
+        deleted["structuredContent"]["label"]["deleted_at"],
+        deleted_again["structuredContent"]["label"]["deleted_at"]
+    );
+    assert_eq!(listed["structuredContent"]["labels"], json!([]));
+    assert_eq!(project_labels["structuredContent"]["labels"], json!([]));
+    assert_eq!(issue["structuredContent"]["issue"]["labels"], json!([]));
+    failure_text(&filtered);
+    assert_eq!(failure_text(&relabeled), "Unknown label 'Bug'. Valid: .");
+
+    let restored = tool(&app, &token, "label_restore", json!({ "label_id": label_id })).await;
+    let after_restore = tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await;
+    tool(&app, &token, "label_delete", json!({ "label_id": label_id })).await;
+    let recreated = tool(&app, &token, "label_create", json!({ "name": "bug", "hue": "blue" })).await;
+    let after_create = tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await;
+
+    assert_eq!(restored["structuredContent"]["label"]["deleted_at"], json!(null));
+    assert_eq!(after_restore["structuredContent"]["issue"]["labels"], json!(["Bug"]));
+    let recreated = &recreated["structuredContent"]["label"];
+    assert_eq!(recreated["label_id"], label_id);
+    assert_eq!(recreated["name"], "Bug");
+    assert_eq!(recreated["deleted_at"], json!(null));
+    assert_eq!(recreated["hue"], "red");
+    assert_eq!(after_create["structuredContent"]["issue"]["labels"], json!(["Bug"]));
+    app.assert_database_count("labels", 1).await;
+}
+
+// GIVEN a trashed DEN label "Bug"
+// WHEN I create the workspace label "Bug"
+// THEN a new label is created
+#[laravel::test]
+async fn a_trashed_label_of_another_scope_is_not_restored(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    a_project(&app, "acme", &owner, "DEN").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let scoped = tool(&app, &token, "label_create", json!({ "name": "Bug", "project": "DEN" })).await;
+    tool(
+        &app,
+        &token,
+        "label_delete",
+        json!({ "label_id": scoped["structuredContent"]["label"]["label_id"] }),
+    )
+    .await;
+
+    let created = tool(&app, &token, "label_create", json!({ "name": "Bug" })).await;
+
+    assert_ne!(
+        created["structuredContent"]["label"]["label_id"],
+        scoped["structuredContent"]["label"]["label_id"]
+    );
+    app.assert_database_count("labels", 2).await;
 }
