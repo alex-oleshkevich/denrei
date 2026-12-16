@@ -3,15 +3,19 @@ use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
+use tokio::time::{sleep, timeout};
 use tracing::info;
 
 use crate::options::RunOptions;
 
 const PIDS_LIMIT: u32 = 1024;
 const STOP_SECONDS: u32 = 10;
+const REMOVE_WAIT: Duration = Duration::from_secs(10);
+const REMOVE_POLL: Duration = Duration::from_millis(100);
 const MAX_STDERR_BYTES: u64 = 64 * 1024;
 const DATA_DIR_MODE: u32 = 0o700;
 const SANDBOX_ENV_NAMES: [&str; 6] = [
@@ -136,6 +140,28 @@ pub async fn stop(name: &str) -> io::Result<()> {
         .await
         .map(drop)
         .map_err(io::Error::other)
+}
+
+pub async fn remove(name: &str) -> io::Result<()> {
+    let filter = format!("name=^{name}$");
+
+    timeout(REMOVE_WAIT, async {
+        loop {
+            // `--rm` can win the race, so `rm -f` fails while the container is still going away
+            let _ = docker(&["rm", "-f", name]).await;
+            if docker(&["ps", "-aq", "--filter", &filter])
+                .await
+                .map_err(io::Error::other)?
+                .trim()
+                .is_empty()
+            {
+                return Ok(());
+            }
+            sleep(REMOVE_POLL).await;
+        }
+    })
+    .await
+    .map_err(|_| io::Error::other("the container was not removed in time"))?
 }
 
 pub async fn sweep(runner: &str) -> Result<(), String> {

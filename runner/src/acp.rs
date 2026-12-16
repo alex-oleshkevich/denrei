@@ -20,6 +20,7 @@ use denrei_client::protocol::{
 use futures_util::{Sink, Stream, sink, stream};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::process::Child;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until, timeout};
 use tracing::{info, warn};
@@ -43,6 +44,7 @@ const PERMISSIVE_MODES: [&str; 2] = ["bypassPermissions", "agent-full-access"];
 const API_KEY_METHOD: &str = "api-key";
 const STEER_METHOD: &str = "_session/steering";
 const STEER_WAIT: Duration = Duration::from_secs(10);
+const STOP_WAIT: Duration = Duration::from_secs(35);
 
 type LineSink = Pin<Box<dyn Sink<String, Error = io::Error> + Send>>;
 type LineStream = Pin<Box<dyn Stream<Item = io::Result<String>> + Send>>;
@@ -74,6 +76,7 @@ pub enum Ending {
     TurnsClosed,
     SetupFailed,
     Crashed,
+    Abandoned,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +85,12 @@ enum Phase {
     Waiting,
     Setup,
     Turn,
+}
+
+struct Channels<'a> {
+    turns: &'a mut mpsc::UnboundedReceiver<Prompt>,
+    steers: &'a mut mpsc::UnboundedReceiver<Steer>,
+    stops: &'a mut mpsc::UnboundedReceiver<()>,
 }
 
 struct Live {
@@ -124,6 +133,7 @@ pub async fn run_session(
     spec: SandboxSpec,
     mut turns: mpsc::UnboundedReceiver<Prompt>,
     mut steers: mpsc::UnboundedReceiver<Steer>,
+    mut stops: mpsc::UnboundedReceiver<()>,
     outbound: mpsc::Sender<Outbound>,
 ) {
     let session_id = spec.session_id.clone();
@@ -150,13 +160,38 @@ pub async fn run_session(
         }
     };
 
-    let ending = drive(stdout, stdin, &session_id, &mut turns, &mut steers, &outbound).await;
+    let ending = drive(
+        stdout,
+        stdin,
+        &session_id,
+        &mut turns,
+        &mut steers,
+        &mut stops,
+        &outbound,
+    )
+    .await;
     info!(%session_id, ?ending, "agent session ended");
 
-    let _ = sandbox::stop(&sandbox::container_name(&spec.runner, &session_id)).await;
-    let _ = child.kill().await;
+    let container = sandbox::container_name(&spec.runner, &session_id);
+    release_container(&ending, &mut child, &container).await;
 
     fail_leftovers(&mut turns, &mut steers, &outbound).await;
+    if ending == Ending::Abandoned {
+        send(&outbound, Outbound::State(cancelled_state(&session_id))).await;
+    }
+}
+
+async fn release_container(ending: &Ending, child: &mut Child, container: &str) {
+    if *ending != Ending::Abandoned {
+        let _ = sandbox::stop(container).await;
+        let _ = child.kill().await;
+        return;
+    }
+
+    let _ = child.kill().await;
+    if let Err(error) = sandbox::remove(container).await {
+        warn!(container, error = %error, "cannot remove the abandoned container");
+    }
 }
 
 async fn fail_leftovers(
@@ -182,6 +217,7 @@ pub async fn drive<R, W>(
     session_id: &str,
     turns: &mut mpsc::UnboundedReceiver<Prompt>,
     steers: &mut mpsc::UnboundedReceiver<Steer>,
+    stops: &mut mpsc::UnboundedReceiver<()>,
     outbound: &mpsc::Sender<Outbound>,
 ) -> Ending
 where
@@ -189,13 +225,14 @@ where
     W: AsyncWrite + Unpin + Send + 'static,
 {
     let transport = Lines::new(line_sink(writer), line_stream(reader));
+    let mut channels = Channels { turns, steers, stops };
     let mut phase = Phase::Waiting;
     let mut fold = Fold::default();
 
     let result = Client
         .v1()
         .connect_with(transport, async |cx: ConnectionTo<Agent>| {
-            run_turns(&cx, session_id, turns, steers, outbound, &mut phase, &mut fold).await
+            run_turns(&cx, session_id, &mut channels, outbound, &mut phase, &mut fold).await
         })
         .await;
 
@@ -237,30 +274,35 @@ where
 async fn run_turns(
     cx: &ConnectionTo<Agent>,
     session_id: &str,
-    turns: &mut mpsc::UnboundedReceiver<Prompt>,
-    steers: &mut mpsc::UnboundedReceiver<Steer>,
+    channels: &mut Channels<'_>,
     outbound: &mpsc::Sender<Outbound>,
     phase: &mut Phase,
     fold: &mut Fold,
 ) -> Result<Ending, Error> {
-    let mut prompt = match next_prompt(cx, turns, steers, outbound, &HashSet::new()).await {
+    let mut prompt = match next_prompt(cx, channels, outbound, &HashSet::new(), false).await {
         Ok(prompt) => prompt,
         Err(ending) => return Ok(ending),
     };
 
     *phase = Phase::Setup;
-    let mut live = start_agent(cx).await?;
+    let mut live = tokio::select! {
+        biased;
+        Some(()) = channels.stops.recv() => return Ok(Ending::Abandoned),
+        live = start_agent(cx) => live?,
+    };
 
     loop {
         if live.injected.contains(&prompt.prompt_id) {
             send(outbound, Outbound::State(idle_state(session_id, StopReason::EndTurn))).await;
         } else {
             *phase = Phase::Turn;
-            run_turn(cx, &mut live, &prompt, session_id, steers, outbound, fold).await?;
+            if let Some(ending) = run_turn(cx, &mut live, &prompt, session_id, channels, outbound, fold).await? {
+                return Ok(ending);
+            }
         }
 
         *phase = Phase::Waiting;
-        prompt = match next_prompt(cx, turns, steers, outbound, &live.injected).await {
+        prompt = match next_prompt(cx, channels, outbound, &live.injected, true).await {
             Ok(prompt) => prompt,
             Err(ending) => return Ok(ending),
         };
@@ -269,16 +311,17 @@ async fn run_turns(
 
 async fn next_prompt(
     cx: &ConnectionTo<Agent>,
-    turns: &mut mpsc::UnboundedReceiver<Prompt>,
-    steers: &mut mpsc::UnboundedReceiver<Steer>,
+    channels: &mut Channels<'_>,
     outbound: &mpsc::Sender<Outbound>,
     injected: &HashSet<String>,
+    is_after_turn: bool,
 ) -> Result<Prompt, Ending> {
     loop {
         tokio::select! {
             biased;
-            prompt = turns.recv() => return prompt.ok_or(Ending::TurnsClosed),
-            Some(steer) = steers.recv() => {
+            Some(()) = channels.stops.recv(), if is_after_turn => {}
+            prompt = channels.turns.recv() => return prompt.ok_or(Ending::TurnsClosed),
+            Some(steer) = channels.steers.recv() => {
                 let outcome = if injected.contains(&steer.prompt.prompt_id) {
                     SteerOutcome::Injected
                 } else {
@@ -404,10 +447,10 @@ async fn run_turn(
     live: &mut Live,
     prompt: &Prompt,
     session_id: &str,
-    steers: &mut mpsc::UnboundedReceiver<Steer>,
+    channels: &mut Channels<'_>,
     outbound: &mpsc::Sender<Outbound>,
     fold: &mut Fold,
-) -> Result<(), Error> {
+) -> Result<Option<Ending>, Error> {
     set_options(cx, live, prompt).await;
     fold.start(&prompt.prompt_id);
     send(outbound, Outbound::State(session_state(session_id, State::Running))).await;
@@ -417,6 +460,7 @@ async fn run_turn(
     let mut flush_at: Option<Instant> = None;
     let mut asking: Option<(Steer, SteerFuture)> = None;
     let mut held: Option<Steer> = None;
+    let mut cancel_at: Option<Instant> = None;
     loop {
         tokio::select! {
             biased;
@@ -439,34 +483,75 @@ async fn run_turn(
                         let outcome = timeout(STEER_WAIT, future).await.unwrap_or(SteerOutcome::Refused);
                         settle(steer, outcome, &mut live.injected, &mut held, outbound).await;
                     }
-                    return finish_turn(response, session_id, outbound, fold, held).await;
+                    finish_turn(response, session_id, outbound, fold, held, cancel_at.is_some()).await?;
+                    return Ok(None);
                 }
                 _ => {}
             },
+            Some(()) = channels.stops.recv() => {
+                cancel_at = cancel_turn(cx, &agent_session, &mut asking, outbound, cancel_at).await?;
+            }
             (steer, outcome) = answered(&mut asking) => {
                 settle(steer, outcome, &mut live.injected, &mut held, outbound).await;
             }
-            Some(steer) = steers.recv(), if asking.is_none() && held.is_none() => {
-                if live.injected.contains(&steer.prompt.prompt_id) {
-                    send(outbound, steered(&steer, SteerOutcome::Injected)).await;
-                } else if live.can_steer {
-                    let future = steer_request(cx, &agent_session, &strip_invisible(&steer.prompt.text));
-                    asking = Some((steer, future));
-                } else {
-                    send(outbound, steered(&steer, SteerOutcome::Refused)).await;
-                }
+            Some(steer) = channels.steers.recv(), if asking.is_none() && held.is_none() => {
+                asking = route_steer(cx, live, &agent_session, steer, cancel_at.is_some(), outbound).await;
             }
-            () = async move {
-                match flush_at {
-                    Some(at) => sleep_until(at).await,
-                    None => pending().await,
-                }
-            } => {
+            () = wait_until(cancel_at) => {
+                return Ok(Some(abandon_turn(session_id, outbound, fold, held).await));
+            }
+            () = wait_until(flush_at) => {
                 send_batches(outbound, session_id, fold, false).await;
                 flush_at = fold.is_dirty().then(|| Instant::now() + FLUSH_EVERY);
             }
         }
     }
+}
+
+async fn route_steer(
+    cx: &ConnectionTo<Agent>,
+    live: &Live,
+    agent_session: &schema::SessionId,
+    steer: Steer,
+    is_cancelling: bool,
+    outbound: &mpsc::Sender<Outbound>,
+) -> Option<(Steer, SteerFuture)> {
+    if live.injected.contains(&steer.prompt.prompt_id) {
+        send(outbound, steered(&steer, SteerOutcome::Injected)).await;
+    } else if live.can_steer && !is_cancelling {
+        let future = steer_request(cx, agent_session, &strip_invisible(&steer.prompt.text));
+        return Some((steer, future));
+    } else {
+        send(outbound, steered(&steer, SteerOutcome::Refused)).await;
+    }
+
+    None
+}
+
+async fn wait_until(at: Option<Instant>) {
+    match at {
+        Some(at) => sleep_until(at).await,
+        None => pending().await,
+    }
+}
+
+async fn cancel_turn(
+    cx: &ConnectionTo<Agent>,
+    agent_session: &schema::SessionId,
+    asking: &mut Option<(Steer, SteerFuture)>,
+    outbound: &mpsc::Sender<Outbound>,
+    cancel_at: Option<Instant>,
+) -> Result<Option<Instant>, Error> {
+    if cancel_at.is_some() {
+        return Ok(cancel_at);
+    }
+
+    cx.send_notification(schema::CancelNotification::new(agent_session.clone()))?;
+    if let Some((steer, _)) = asking.take() {
+        send(outbound, steered(&steer, SteerOutcome::Refused)).await;
+    }
+
+    Ok(Some(Instant::now() + STOP_WAIT))
 }
 
 async fn answered(asking: &mut Option<(Steer, SteerFuture)>) -> (Steer, SteerOutcome) {
@@ -560,24 +645,42 @@ async fn finish_turn(
     outbound: &mpsc::Sender<Outbound>,
     fold: &mut Fold,
     held: Option<Steer>,
+    is_cancelling: bool,
 ) -> Result<(), Error> {
     let state = match response {
         Ok(response) => idle_state(session_id, stop_reason(&response.stop_reason)),
         Err(error) if is_connection_terminated(&error) || is_incoming_transport_closed(&error) => return Err(error),
+        Err(_) if is_cancelling => cancelled_state(session_id),
         Err(error) => {
             warn!(session_id, error = %logged(&error), "the agent failed the turn");
             error_state(session_id, ErrorReason::TurnFailed)
         }
     };
 
+    flush_turn(session_id, outbound, fold, held).await;
+    send(outbound, Outbound::State(state)).await;
+
+    Ok(())
+}
+
+async fn abandon_turn(
+    session_id: &str,
+    outbound: &mpsc::Sender<Outbound>,
+    fold: &mut Fold,
+    held: Option<Steer>,
+) -> Ending {
+    warn!(session_id, "turn abandoned after the stop wait");
+    flush_turn(session_id, outbound, fold, held).await;
+
+    Ending::Abandoned
+}
+
+async fn flush_turn(session_id: &str, outbound: &mpsc::Sender<Outbound>, fold: &mut Fold, held: Option<Steer>) {
     fold.end_turn();
     send_batches(outbound, session_id, fold, true).await;
     if let Some(steer) = held {
         send(outbound, steered(&steer, SteerOutcome::Injected)).await;
     }
-    send(outbound, Outbound::State(state)).await;
-
-    Ok(())
 }
 
 fn stop_reason(reason: &schema::StopReason) -> StopReason {
@@ -604,6 +707,10 @@ fn idle_state(session_id: &str, stop_reason: StopReason) -> SessionState {
         stop_reason: Some(stop_reason),
         ..session_state(session_id, State::Idle)
     }
+}
+
+pub fn cancelled_state(session_id: &str) -> SessionState {
+    idle_state(session_id, StopReason::Cancelled)
 }
 
 pub fn error_state(session_id: &str, reason: ErrorReason) -> SessionState {

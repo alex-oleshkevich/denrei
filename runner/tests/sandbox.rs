@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::{DOCKER_OK, Scratch, fake_docker, git_repo};
 use denrei_runner::sandbox::{
-    Sandbox, SandboxSpec, container_name, home_volume, prepare_clone, run_args, slug, start, stop, sweep,
+    Sandbox, SandboxSpec, container_name, home_volume, prepare_clone, remove, run_args, slug, start, stop, sweep,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -521,5 +521,24 @@ async fn stop_removes_the_container() {
     stop(&name).await.unwrap();
 
     wait_until_gone(&name).await;
+    remove_home_volume(&spec).await;
+}
+
+// GIVEN a running sandbox
+// WHEN we remove it by its container name
+// THEN no container with that name is left within 15 seconds
+// AND removing it a second time still succeeds
+#[tokio::test]
+#[ignore = "needs Docker and the denrei-agent-claude image"]
+async fn remove_kills_the_container_and_tolerates_one_that_is_gone() {
+    let scratch = Scratch::new("remove");
+    let (spec, mut sandbox) = start_sandbox(&scratch, "sandbox-remove-test").await;
+    let name = container_name(&spec.runner, &spec.session_id);
+    initialize(&mut sandbox).await;
+
+    remove(&name).await.unwrap();
+
+    wait_until_gone(&name).await;
+    remove(&name).await.unwrap();
     remove_home_volume(&spec).await;
 }

@@ -49,6 +49,7 @@ const OUTBOUND_CAPACITY: usize = 256;
 const MAX_SENDS_PER_SECOND: usize = 40;
 const SEND_WINDOW: Duration = Duration::from_secs(1);
 const INVALID_PROMPT: &str = "invalid prompt";
+const INVALID_STOP: &str = "invalid stop";
 const JITTER_FLOOR: f64 = 0.5;
 const FRACTION_BITS: u32 = 53;
 const RESERVED_LABELS: [&str; 2] = ["os", "arch"];
@@ -183,9 +184,20 @@ impl Launch {
         session_id: String,
         turns: mpsc::UnboundedReceiver<Prompt>,
         steers: mpsc::UnboundedReceiver<Steer>,
+        stops: mpsc::UnboundedReceiver<()>,
     ) {
         match self.spec(&session_id).await {
-            Ok(spec) => acp::run_session(self.options.workspace.clone(), spec, turns, steers, self.outbound).await,
+            Ok(spec) => {
+                acp::run_session(
+                    self.options.workspace.clone(),
+                    spec,
+                    turns,
+                    steers,
+                    stops,
+                    self.outbound,
+                )
+                .await
+            }
             Err(error) => {
                 warn!(%session_id, error = ?capped(&error), "cannot start the session");
                 let state = acp::error_state(&session_id, ErrorReason::TurnFailed);
@@ -219,6 +231,7 @@ impl Launch {
 struct SessionChannels {
     turns: mpsc::UnboundedSender<Prompt>,
     steers: mpsc::UnboundedSender<Steer>,
+    stops: mpsc::UnboundedSender<()>,
 }
 
 struct Agents {
@@ -247,13 +260,17 @@ impl Agents {
 
         let (turns, turn_receiver) = mpsc::unbounded_channel();
         let (steers, steer_receiver) = mpsc::unbounded_channel();
+        let (stops, stop_receiver) = mpsc::unbounded_channel();
         let session_id = prompt.session_id.clone();
         let _ = turns.send(prompt);
         self.sessions
-            .insert(session_id.clone(), SessionChannels { turns, steers });
+            .insert(session_id.clone(), SessionChannels { turns, steers, stops });
         while self.tasks.try_join_next().is_some() {}
-        self.tasks
-            .spawn(self.launch.clone().run(session_id, turn_receiver, steer_receiver));
+        self.tasks.spawn(
+            self.launch
+                .clone()
+                .run(session_id, turn_receiver, steer_receiver, stop_receiver),
+        );
 
         true
     }
@@ -282,12 +299,31 @@ impl Agents {
 
         Some(protocol::reply(&steer.request_id, &steer.reply(SteerOutcome::Refused)))
     }
+
+    fn stop(&mut self, request_id: &Value, session_id: &str) -> Vec<String> {
+        info!(session_id, "session stop taken");
+        let mut frames = vec![protocol::reply(request_id, &json!({}))];
+
+        if !self.live.contains(session_id) {
+            frames.push(state_frame(&acp::cancelled_state(session_id)));
+        } else if let Some(channels) = self.sessions.get(session_id) {
+            let _ = channels.stops.send(());
+        }
+
+        frames
+    }
 }
 
 fn handle_request(agents: &mut Agents, message: Incoming) -> Vec<String> {
     let Some((id, method)) = message.id.filter(is_valid_id).zip(message.method) else {
         return Vec::new();
     };
+    if method == protocol::SESSION_STOP {
+        return match checked_stop(message.params) {
+            Some(session_id) => agents.stop(&id, &session_id),
+            None => vec![protocol::error(&id, protocol::INVALID_PARAMS, INVALID_STOP)],
+        };
+    }
     if method != protocol::SESSION_PROMPT && method != protocol::SESSION_STEER {
         return vec![protocol::error(&id, protocol::METHOD_NOT_FOUND, "Method not found")];
     }
@@ -318,6 +354,13 @@ fn checked_prompt(params: Option<Value>) -> Option<Prompt> {
     sandbox::check_session_id(&prompt.prompt_id).ok()?;
 
     Some(prompt)
+}
+
+fn checked_stop(params: Option<Value>) -> Option<String> {
+    let stop: protocol::Stop = serde_json::from_value(params?).ok()?;
+    sandbox::check_session_id(&stop.session_id).ok()?;
+
+    Some(stop.session_id)
 }
 
 struct SendWindow {
