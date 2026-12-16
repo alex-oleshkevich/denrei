@@ -200,6 +200,14 @@ only. A new term goes here before a schema or code uses it.
   session sidebar. It is not an issue's Todo.
   _Avoid_: todo, plan
 
+**Waiting message**
+: A prompt a member sent that the agent has not taken yet. It waits above the message box; any
+  member can steer it now, edit, move or remove it. _Avoid_: queued prompt (in the UI)
+
+**Steer**
+: Send a message into the agent's running turn, which the agent reads at its next step.
+  _Avoid_: interrupt
+
 **Tool call**
 : One action the agent took in a session, such as reading a file, editing, searching or running a
   command, with its output. Denrei keeps up to 1 MiB of output per tool call.

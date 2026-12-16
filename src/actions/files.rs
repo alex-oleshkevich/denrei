@@ -242,7 +242,12 @@ fn is_claimable_by(workspace_id: Uuid, uploader_id: Uuid, file_ids: &[Uuid]) -> 
         & !is_referenced()
 }
 
-pub async fn attachable_files(workspace_id: Uuid, uploader_id: Uuid, file_ids: &[Uuid]) -> laravel::Result<Vec<File>> {
+pub async fn attachable_files(
+    workspace_id: Uuid,
+    uploader_id: Uuid,
+    file_ids: &[Uuid],
+    entry_id: Option<Uuid>,
+) -> laravel::Result<Vec<File>> {
     if file_ids.len() > MAX_ATTACHMENTS_PER_MESSAGE {
         return Err(InvalidInput::new()
             .with(
@@ -251,8 +256,13 @@ pub async fn attachable_files(workspace_id: Uuid, uploader_id: Uuid, file_ids: &
             )
             .into());
     }
+    let mut claimable = is_claimable_by(workspace_id, uploader_id, file_ids);
+    if let Some(entry_id) = entry_id {
+        claimable |=
+            File::workspace_id.eq(workspace_id) & File::id.is_in(file_ids) & File::session_entry_id.eq(entry_id);
+    }
     let mut files = File::query()
-        .filter(is_claimable_by(workspace_id, uploader_id, file_ids) & File::deleted_at.is_null())
+        .filter(claimable & File::deleted_at.is_null())
         .get()
         .await?;
     let is_each_found = files.len() == file_ids.iter().collect::<HashSet<_>>().len();
@@ -287,6 +297,16 @@ pub async fn attach_files_to_entry(entry_id: Uuid, files: &[File]) -> laravel::R
         .filter(File::id.is_in(file_ids))
         .update()
         .session_entry_id(Some(entry_id))
+        .await?;
+
+    Ok(())
+}
+
+pub async fn detach_files_from_entry(entry_id: Uuid, kept_ids: &[Uuid]) -> laravel::Result<()> {
+    File::query()
+        .filter(File::session_entry_id.eq(entry_id) & File::id.is_not_in(kept_ids))
+        .update()
+        .session_entry_id(None::<Uuid>)
         .await?;
 
     Ok(())

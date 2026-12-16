@@ -10,7 +10,7 @@ use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
 use app::models::{
-    AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionStatus, User, UserKind, Workspace,
+    AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionStatus, SteerState, User, UserKind, Workspace,
 };
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
 use http::{a_project, an_issue, an_uploaded_file, confirm, issue_url, put_bytes, request_upload};
@@ -1059,4 +1059,838 @@ async fn a_session_attachment_is_never_claimed_or_swept_as_a_reference(app: Appl
 
     let row = File::find(file.id).await.expect("a query").expect("a file row");
     assert!(row.deleted_at.is_none());
+}
+
+fn message_url(session: &Value, entry_id: &str) -> String {
+    format!("{}/messages/{entry_id}", session_target(session))
+}
+
+async fn set_session_status(session: &Value, status: &str) {
+    let session_id: Uuid = session["session_id"].as_str().expect("an id").parse().expect("a uuid");
+    db::query!("UPDATE agent_sessions SET status = {status} WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("a status");
+}
+
+async fn close_session(session: &Value) {
+    let session_id: Uuid = session["session_id"].as_str().expect("an id").parse().expect("a uuid");
+    db::query!("UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("a closed session");
+}
+
+async fn set_steer(entry_id: &str, steer: &str) {
+    let entry_id: Uuid = entry_id.parse().expect("a uuid");
+    db::query!("UPDATE session_entries SET steer = {steer} WHERE id = {entry_id}")
+        .statement()
+        .await
+        .expect("a steer mark");
+}
+
+async fn mark_taken(entry_id: &str) {
+    let entry_id: Uuid = entry_id.parse().expect("a uuid");
+    db::query!("UPDATE session_entries SET sent_at = now() WHERE id = {entry_id}")
+        .statement()
+        .await
+        .expect("a sent prompt");
+}
+
+async fn entry_row(entry_id: &str) -> Option<SessionEntry> {
+    SessionEntry::find(entry_id.parse::<Uuid>().expect("a uuid"))
+        .await
+        .expect("a query")
+}
+
+async fn working_session(app: &Application, ada: &User, acme: &Workspace, builder: &User) -> Value {
+    let session = start(app, ada, builder, "A").await;
+    go_online(acme, builder).await;
+    set_session_status(&session, "running").await;
+
+    session
+}
+
+async fn first_entry_id(app: &Application, user: &User, session: &Value) -> String {
+    let detail = app
+        .get(session_target(session))
+        .acting_as(user)
+        .await
+        .assert_ok()
+        .json();
+
+    detail["entries"][0]["entry_id"]
+        .as_str()
+        .expect("an entry id")
+        .to_owned()
+}
+
+async fn send_message(app: &Application, user: &User, session: &Value, body: Value) -> TestResponse {
+    app.post(format!("{}/messages", session_target(session)))
+        .json(body)
+        .acting_as(user)
+        .await
+}
+
+async fn queue(app: &Application, user: &User, session: &Value, text: &str) -> Value {
+    send_message(app, user, session, json!({ "text": text, "file_ids": [] }))
+        .await
+        .assert_status(202)
+        .json()
+}
+
+async fn waiting_order(app: &Application, user: &User, session: &Value) -> Vec<(String, i64)> {
+    let detail = app
+        .get(session_target(session))
+        .acting_as(user)
+        .await
+        .assert_ok()
+        .json();
+    let mut waiting: Vec<(i64, String, String)> = detail["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter(|entry| entry["is_queued"] == true)
+        .map(|entry| {
+            (
+                entry["queue_position"].as_i64().expect("a position"),
+                entry["entry_id"].as_str().expect("an id").to_owned(),
+                entry["text"].as_str().expect("a text").to_owned(),
+            )
+        })
+        .collect();
+    waiting.sort();
+
+    waiting
+        .into_iter()
+        .map(|(position, _, text)| (text, position))
+        .collect()
+}
+
+fn order(items: &[(&str, i64)]) -> Vec<(String, i64)> {
+    items
+        .iter()
+        .map(|(text, position)| ((*text).to_owned(), *position))
+        .collect()
+}
+
+async fn each_message_endpoint(app: &Application, user: &User, session: &Value, entry_id: &str) -> Vec<TestResponse> {
+    let url = message_url(session, entry_id);
+
+    vec![
+        app.patch(&url)
+            .json(json!({ "text": "Changed", "file_ids": [] }))
+            .acting_as(user)
+            .await,
+        app.patch(&url).json(json!({ "position": 0 })).acting_as(user).await,
+        app.delete(&url).acting_as(user).await,
+        app.post(format!("{url}/steer")).acting_as(user).await,
+    ]
+}
+
+// GIVEN a running session with an online runner and waiting prompt A at position 0
+// WHEN Ada sends "Use staging." with mode steer
+// THEN the answer is 202 with steer "requested", position -1 and is_queued true
+// AND the waiting prompts read "Use staging." then A
+#[laravel::test]
+async fn a_steer_send_to_a_working_agent_goes_to_the_front(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = working_session(&app, &ada, &acme, &builder).await;
+
+    let entry = send_message(
+        &app,
+        &ada,
+        &session,
+        json!({ "text": "Use staging.", "file_ids": [], "mode": "steer" }),
+    )
+    .await
+    .assert_status(202)
+    .json();
+
+    assert_eq!(entry["steer"], "requested");
+    assert_eq!(entry["queue_position"], -1);
+    assert_eq!(entry["is_queued"], true);
+    assert_eq!(
+        waiting_order(&app, &ada, &session).await,
+        order(&[("Use staging.", -1), ("A", 0)])
+    );
+}
+
+// GIVEN an idle session
+// WHEN Ada sends with mode steer
+// THEN the answer is 202 with steer null and position 1, behind the first prompt
+#[laravel::test]
+async fn a_steer_send_to_an_idle_session_queues_as_normal(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    go_online(&acme, &builder).await;
+
+    let entry = send_message(
+        &app,
+        &ada,
+        &session,
+        json!({ "text": "Next", "file_ids": [], "mode": "steer" }),
+    )
+    .await
+    .assert_status(202)
+    .json();
+
+    assert_eq!(entry["steer"], Value::Null);
+    assert_eq!(entry["queue_position"], 1);
+}
+
+// GIVEN a running session whose runner is offline
+// WHEN Ada sends with mode steer
+// THEN the answer is 202 with steer null and the prompt is last
+#[laravel::test]
+async fn a_steer_send_to_an_offline_runner_queues_as_normal(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    set_session_status(&session, "running").await;
+
+    let entry = send_message(
+        &app,
+        &ada,
+        &session,
+        json!({ "text": "Next", "file_ids": [], "mode": "steer" }),
+    )
+    .await
+    .assert_status(202)
+    .json();
+
+    assert_eq!(entry["steer"], Value::Null);
+    assert_eq!(
+        waiting_order(&app, &ada, &session).await,
+        order(&[("A", 0), ("Next", 1)])
+    );
+}
+
+// GIVEN an open session
+// WHEN Ada sends with mode "sideways"
+// THEN the answer is 422 with an error on mode
+#[laravel::test]
+async fn an_unknown_send_mode_is_422(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+
+    send_message(
+        &app,
+        &ada,
+        &session,
+        json!({ "text": "Next", "file_ids": [], "mode": "sideways" }),
+    )
+    .await
+    .assert_unprocessable()
+    .assert_invalid(&["mode"]);
+}
+
+// GIVEN two prompts waiting at positions 0 and 1
+// WHEN Ada sends with no mode
+// THEN the answer is 202 with position 2
+#[laravel::test]
+async fn a_prompt_with_no_mode_goes_to_the_end_of_the_queue(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    queue(&app, &ada, &session, "B").await;
+
+    let entry = queue(&app, &ada, &session, "C").await;
+
+    assert_eq!(entry["queue_position"], 2);
+    assert_eq!(entry["steer"], Value::Null);
+}
+
+// GIVEN a running session with an online runner and waiting A at 0 and B at 1, B written by Ada
+// WHEN Ben steers B now
+// THEN the answer is 200 with steer "requested" and position -1
+#[laravel::test]
+async fn any_member_can_steer_a_waiting_message_now(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let ben = a_user("ben@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    join(&acme, &ben, "member").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = working_session(&app, &ada, &acme, &builder).await;
+    let entry_id = queue(&app, &ada, &session, "B").await["entry_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    let entry = app
+        .post(format!("{}/steer", message_url(&session, &entry_id)))
+        .acting_as(&ben)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["steer"], "requested");
+    assert_eq!(entry["queue_position"], -1);
+    assert_eq!(waiting_order(&app, &ada, &session).await, order(&[("B", -1), ("A", 0)]));
+}
+
+// GIVEN an idle session with waiting A at 0 and B at 1
+// WHEN Ben steers B now
+// THEN the answer is 200 with B at position -1 and steer null
+#[laravel::test]
+async fn steering_now_in_an_idle_session_only_moves_to_the_front(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    go_online(&acme, &builder).await;
+    let entry_id = queue(&app, &ada, &session, "B").await["entry_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    let entry = app
+        .post(format!("{}/steer", message_url(&session, &entry_id)))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["steer"], Value::Null);
+    assert_eq!(entry["queue_position"], -1);
+}
+
+// GIVEN a running session with an online runner and waiting B whose steer is already "requested"
+// WHEN Ada steers B now
+// THEN the answer is 200 and nothing changes, not even the workspace's sync id
+#[laravel::test]
+async fn steering_a_steered_message_again_changes_nothing(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = working_session(&app, &ada, &acme, &builder).await;
+    let steered = send_message(
+        &app,
+        &ada,
+        &session,
+        json!({ "text": "B", "file_ids": [], "mode": "steer" }),
+    )
+    .await
+    .assert_status(202)
+    .json();
+    let before = last_sync_id(&acme).await;
+
+    let entry = app
+        .post(format!(
+            "{}/steer",
+            message_url(&session, steered["entry_id"].as_str().expect("an id"))
+        ))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["steer"], "requested");
+    assert_eq!(entry["queue_position"], -1);
+    assert_eq!(last_sync_id(&acme).await, before);
+}
+
+// GIVEN a prompt the agent already took
+// WHEN Ada steers it now, edits it, moves it and removes it
+// THEN each answer is 409 "The agent already took this message."
+#[laravel::test]
+async fn every_action_on_a_taken_message_is_409(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+    mark_taken(&entry_id).await;
+
+    for response in each_message_endpoint(&app, &ada, &session, &entry_id).await {
+        response.assert_status(409);
+        assert!(response.text().contains("The agent already took this message."));
+    }
+    assert!(entry_row(&entry_id).await.is_some());
+}
+
+// GIVEN Ben wrote A with file f1, and f2 is Ada's unattached upload
+// WHEN Ada edits A with the text "Fixed text" and the files f1 then f2
+// THEN the answer is 200 with that text, f1 then f2 as attachments and Ada as the author
+// AND f2 belongs to A
+#[laravel::test]
+async fn an_edit_by_another_member_keeps_the_files_and_makes_the_editor_the_author(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let ben = a_user("ben@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    join(&acme, &ben, "member").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let f1 = a_file(&acme, &ben, "text/plain", 10).await;
+    let f2 = a_file(&acme, &ada, "text/plain", 10).await;
+    let session = start_with_files(&app, &ben, &builder, &[f1.id])
+        .await
+        .assert_created()
+        .json();
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+
+    let entry = app
+        .patch(message_url(&session, &entry_id))
+        .json(json!({ "text": "Fixed text", "file_ids": [f1.id, f2.id] }))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["text"], "Fixed text");
+    assert_eq!(entry["attachments"][0]["file_id"], json!(f1.id));
+    assert_eq!(entry["attachments"][1]["file_id"], json!(f2.id));
+    assert_eq!(entry["attachments"].as_array().expect("attachments").len(), 2);
+    assert_eq!(entry["author"]["user_id"], json!(ada.id));
+    assert_eq!(
+        File::find_or_fail(f2.id).await.expect("a file").session_entry_id,
+        Some(entry_id.parse().expect("a uuid"))
+    );
+}
+
+// GIVEN A has file f1
+// WHEN Ada edits A with the text "Only text" and no files
+// THEN the answer is 200 with no attachments and f1 belongs to no entry
+#[laravel::test]
+async fn an_edit_without_files_detaches_them(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let f1 = a_file(&acme, &ada, "text/plain", 10).await;
+    let session = start_with_files(&app, &ada, &builder, &[f1.id])
+        .await
+        .assert_created()
+        .json();
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+
+    let entry = app
+        .patch(message_url(&session, &entry_id))
+        .json(json!({ "text": "Only text", "file_ids": [] }))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["attachments"], json!([]));
+    assert_eq!(File::find_or_fail(f1.id).await.expect("a file").session_entry_id, None);
+}
+
+// GIVEN A whose steer is "refused"
+// WHEN Ada edits its text
+// THEN the answer is 200 and steer is null
+#[laravel::test]
+async fn an_edit_clears_a_refused_steer(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+    set_steer(&entry_id, "refused").await;
+
+    let entry = app
+        .patch(message_url(&session, &entry_id))
+        .json(json!({ "text": "Better", "file_ids": [] }))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["text"], "Better");
+    assert_eq!(entry["steer"], Value::Null);
+}
+
+// GIVEN a running session with an online runner and a prompt whose steer is "requested"
+// WHEN Ada edits, moves and removes it
+// THEN each answer is 409 "This message is being steered." and the prompt is unchanged
+#[laravel::test]
+async fn a_message_being_steered_cannot_be_changed(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = working_session(&app, &ada, &acme, &builder).await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+    set_steer(&entry_id, "requested").await;
+
+    for response in each_message_endpoint(&app, &ada, &session, &entry_id)
+        .await
+        .into_iter()
+        .take(3)
+    {
+        response.assert_status(409);
+        assert!(response.text().contains("This message is being steered."));
+    }
+
+    let row = entry_row(&entry_id).await.expect("the prompt");
+    assert_eq!(row.body["text"], "A");
+    assert_eq!(row.steer, Some(SteerState::Requested));
+}
+
+// GIVEN a running session whose runner is offline and a prompt whose steer is "requested"
+// WHEN Ada edits it
+// THEN the answer is 200 and steer is null
+#[laravel::test]
+async fn a_requested_steer_that_is_no_longer_in_flight_lets_the_edit_through(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    set_session_status(&session, "running").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+    set_steer(&entry_id, "requested").await;
+
+    let entry = app
+        .patch(message_url(&session, &entry_id))
+        .json(json!({ "text": "Changed", "file_ids": [] }))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["steer"], Value::Null);
+}
+
+// GIVEN a waiting prompt
+// WHEN Ada edits it with the text "   "
+// THEN the answer is 422 "The text field is required." on text, as for a send
+#[laravel::test]
+async fn an_edit_cannot_be_blank(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+
+    let response = app
+        .patch(message_url(&session, &entry_id))
+        .json(json!({ "text": "   ", "file_ids": [] }))
+        .acting_as(&ada)
+        .await;
+
+    response.assert_unprocessable().assert_invalid(&["text"]);
+    assert!(response.text().contains("The text field is required."));
+}
+
+// GIVEN waiting A, B and C
+// WHEN Ada moves C to position 0
+// THEN the answer is 200 and the waiting prompts read C, A, B at positions 0, 1, 2
+#[laravel::test]
+async fn a_move_renumbers_the_waiting_prompts(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    queue(&app, &ada, &session, "B").await;
+    let entry_id = queue(&app, &ada, &session, "C").await["entry_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    app.patch(message_url(&session, &entry_id))
+        .json(json!({ "position": 0 }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+
+    assert_eq!(
+        waiting_order(&app, &ada, &session).await,
+        order(&[("C", 0), ("A", 1), ("B", 2)])
+    );
+}
+
+// GIVEN waiting A and B
+// WHEN Ada moves A to position 99
+// THEN the answer is 200 and the waiting prompts read B, A
+#[laravel::test]
+async fn a_move_past_the_end_goes_last(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    queue(&app, &ada, &session, "B").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+
+    app.patch(message_url(&session, &entry_id))
+        .json(json!({ "position": 99 }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+
+    assert_eq!(waiting_order(&app, &ada, &session).await, order(&[("B", 0), ("A", 1)]));
+}
+
+// GIVEN A has file f1
+// WHEN Ada removes A
+// THEN the answer is 204, A is gone, f1 belongs to no entry and the workspace's sync id moved
+#[laravel::test]
+async fn removing_a_waiting_message_deletes_it_and_frees_its_files(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let f1 = a_file(&acme, &ada, "text/plain", 10).await;
+    let session = start_with_files(&app, &ada, &builder, &[f1.id])
+        .await
+        .assert_created()
+        .json();
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+    let before = last_sync_id(&acme).await;
+
+    app.delete(message_url(&session, &entry_id))
+        .acting_as(&ada)
+        .await
+        .assert_no_content();
+
+    assert!(entry_row(&entry_id).await.is_none());
+    assert_eq!(File::find_or_fail(f1.id).await.expect("a file").session_entry_id, None);
+    assert_eq!(last_sync_id(&acme).await, before + 1);
+}
+
+// GIVEN waiting prompt A in workspace "acme" and a second session of "acme"
+// WHEN Eve, a member of another workspace, calls each message endpoint on A
+// AND Ada calls each with A's id under the second session
+// THEN every answer is 404
+// AND Ada's own edit of A under its own session is 200
+#[laravel::test]
+async fn message_endpoints_are_scoped_to_the_workspace_and_session(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let eve = a_user("eve@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    a_workspace(&eve, "globex").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    let other = start(&app, &ada, &builder, "Elsewhere").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+
+    for response in each_message_endpoint(&app, &eve, &session, &entry_id).await {
+        response.assert_status(404);
+    }
+    for response in each_message_endpoint(&app, &ada, &other, &entry_id).await {
+        response.assert_status(404);
+    }
+    assert!(entry_row(&entry_id).await.is_some());
+    app.patch(message_url(&session, &entry_id))
+        .json(json!({ "text": "Still here", "file_ids": [] }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+}
+
+// GIVEN a closed session with a waiting prompt
+// WHEN Ada steers, edits, moves and removes it
+// THEN each answer is 409
+#[laravel::test]
+async fn message_endpoints_refuse_a_closed_session(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+    close_session(&session).await;
+
+    for response in each_message_endpoint(&app, &ada, &session, &entry_id).await {
+        response.assert_status(409);
+    }
+}
+
+// GIVEN A has file f1
+// WHEN Ada edits only the text
+// THEN f1 is still attached
+#[laravel::test]
+async fn a_text_only_edit_keeps_the_files(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let f1 = a_file(&acme, &ada, "text/plain", 10).await;
+    let session = start_with_files(&app, &ada, &builder, &[f1.id])
+        .await
+        .assert_created()
+        .json();
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+
+    let entry = app
+        .patch(message_url(&session, &entry_id))
+        .json(json!({ "text": "Only text" }))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["text"], "Only text");
+    assert_eq!(entry["attachments"][0]["file_id"], json!(f1.id));
+    assert_eq!(
+        File::find_or_fail(f1.id).await.expect("a file").session_entry_id,
+        Some(entry_id.parse().expect("a uuid"))
+    );
+}
+
+// GIVEN Ben wrote A and B is waiting behind it
+// WHEN Ada moves A to the end
+// THEN A keeps its text and Ben as the author
+#[laravel::test]
+async fn a_move_keeps_the_text_and_the_author(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let ben = a_user("ben@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    join(&acme, &ben, "member").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ben, &builder, "A").await;
+    queue(&app, &ben, &session, "B").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+
+    let entry = app
+        .patch(message_url(&session, &entry_id))
+        .json(json!({ "position": 1 }))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["text"], "A");
+    assert_eq!(entry["author"]["user_id"], json!(ben.id));
+    assert_eq!(entry["queue_position"], 1);
+}
+
+// GIVEN Ben's waiting A, a file on another entry, Ben's unattached upload and a file of another workspace
+// WHEN Ada edits A to attach each of them
+// THEN every answer is 422 on file_ids and A keeps its files
+#[laravel::test]
+async fn an_edit_cannot_attach_files_it_does_not_own(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let ben = a_user("ben@example.com").await;
+    let eve = a_user("eve@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let globex = a_workspace(&eve, "globex").await;
+    join(&acme, &ben, "member").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let on_other_entry = a_file(&acme, &ada, "text/plain", 10).await;
+    start_with_files(&app, &ada, &builder, &[on_other_entry.id])
+        .await
+        .assert_created();
+    let session = start(&app, &ada, &builder, "A").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+    let bens_upload = a_file(&acme, &ben, "text/plain", 10).await;
+    let elsewhere = a_file(&globex, &eve, "text/plain", 10).await;
+
+    for file in [&on_other_entry, &bens_upload, &elsewhere] {
+        app.patch(message_url(&session, &entry_id))
+            .json(json!({ "text": "Changed", "file_ids": [file.id] }))
+            .acting_as(&ada)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["file_ids"]);
+    }
+
+    assert_eq!(entry_row(&entry_id).await.expect("the prompt").body["text"], "A");
+}
+
+// GIVEN a waiting prompt
+// WHEN Ada moves it to position -1, and sends a patch with no change at all
+// THEN both answers are 422
+#[laravel::test]
+async fn a_negative_position_and_an_empty_patch_are_422(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+
+    app.patch(message_url(&session, &entry_id))
+        .json(json!({ "position": -1 }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["position"]);
+    app.patch(message_url(&session, &entry_id))
+        .json(json!({}))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable();
+}
+
+// GIVEN waiting A and B, where B's steer is "refused"
+// WHEN Ada moves B to the front
+// THEN B keeps the "refused" mark
+#[laravel::test]
+async fn a_move_keeps_a_refused_steer(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    let entry_id = queue(&app, &ada, &session, "B").await["entry_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    set_steer(&entry_id, "refused").await;
+
+    let entry = app
+        .patch(message_url(&session, &entry_id))
+        .json(json!({ "position": 0 }))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(entry["steer"], "refused");
+    assert_eq!(entry["queue_position"], 0);
+}
+
+// GIVEN a running session with an online runner and waiting A
+// WHEN Ada sends steers S1 and S2, queues C and then steers C now
+// THEN the waiting prompts read S1, S2, C, A so the steers go out in the order they were sent
+#[laravel::test]
+async fn steers_keep_the_order_they_were_sent_in(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = working_session(&app, &ada, &acme, &builder).await;
+    for text in ["S1", "S2"] {
+        send_message(
+            &app,
+            &ada,
+            &session,
+            json!({ "text": text, "file_ids": [], "mode": "steer" }),
+        )
+        .await
+        .assert_status(202);
+    }
+    let entry_id = queue(&app, &ada, &session, "C").await["entry_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    app.post(format!("{}/steer", message_url(&session, &entry_id)))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+
+    assert_eq!(
+        waiting_order(&app, &ada, &session).await,
+        order(&[("S1", -1), ("S2", 0), ("C", 1), ("A", 2)])
+    );
+}
+
+// GIVEN an idle session whose only waiting prompt A is at the front
+// WHEN Ada steers A now
+// THEN the answer is 200 and the workspace's sync id does not move
+#[laravel::test]
+async fn steering_the_front_message_again_writes_nothing(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    let entry_id = first_entry_id(&app, &ada, &session).await;
+    let before = last_sync_id(&acme).await;
+
+    app.post(format!("{}/steer", message_url(&session, &entry_id)))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+
+    assert_eq!(last_sync_id(&acme).await, before);
 }

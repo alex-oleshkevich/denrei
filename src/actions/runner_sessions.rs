@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use denrei_client::protocol::{
     Entries, EntryKind, ErrorReason, Prompt, PromptFile, SESSION_STATE, SessionState, State, StopReason,
 };
@@ -9,11 +7,11 @@ use laravel::str::Uuid;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::actions::agent_sessions::{entry_change, session_change};
+use crate::actions::agent_sessions::{entry_change, find_prompt, session_change};
 use crate::actions::members::lock_workspace;
 use crate::actions::runners::{refresh_state, running_count};
-use crate::models::{AgentSession, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus};
-use crate::runner::RunnerKey;
+use crate::models::{AgentSession, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState};
+use crate::runner::{RunnerKey, RunnerRegistry};
 use crate::sync::{Action, record_change};
 
 #[derive(db::FromRow)]
@@ -31,32 +29,76 @@ struct PromptBody {
     attachments: Vec<PromptFile>,
 }
 
-pub async fn dispatch(key: &RunnerKey, max_running: u8, in_flight: &HashSet<Uuid>) -> laravel::Result<Vec<Prompt>> {
-    let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
+#[derive(Default)]
+pub struct Dispatch {
+    pub prompts: Vec<Prompt>,
+    pub steers: Vec<Prompt>,
+}
+
+pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> laravel::Result<Dispatch> {
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
 
     db::transaction(async |_| {
-        lock_workspace(workspace_id).await?;
-        let busy = running_count(key).await? as usize + in_flight.len();
-        let free = usize::from(max_running).saturating_sub(busy);
-        if free == 0 {
-            return Ok(Vec::new());
+        lock_workspace(key.workspace_id).await?;
+        if registry.waker(key, generation).is_none() {
+            return Ok(Dispatch::default());
         }
 
-        let limit = (free + in_flight.len()) as i64;
-        let queued = db::query!(
-            "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL ORDER BY e.session_id, e.id) q ORDER BY q.id LIMIT {limit}"
-        )
-        .select_as::<QueuedPrompt>()
-        .await?;
+        let (steer_rows, prompt_rows) = waiting_rows(key, max_running).await?;
+        let prompt_ids: Vec<Uuid> = steer_rows.iter().chain(&prompt_rows).map(|row| row.id).collect();
+        let dispatched = Dispatch {
+            steers: steer_rows
+                .into_iter()
+                .map(into_prompt)
+                .collect::<laravel::Result<_>>()?,
+            prompts: prompt_rows
+                .into_iter()
+                .map(into_prompt)
+                .collect::<laravel::Result<_>>()?,
+        };
 
-        queued
-            .into_iter()
-            .filter(|row| !in_flight.contains(&row.session_id))
-            .take(free)
-            .map(into_prompt)
-            .collect::<laravel::Result<Vec<_>>>()
+        if !prompt_ids.is_empty() {
+            SessionEntry::query()
+                .filter(SessionEntry::id.is_in(prompt_ids))
+                .update()
+                .dispatched_at(Some(laravel::now()))
+                .await?;
+        }
+
+        Ok(dispatched)
     })
     .await
+}
+
+async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<QueuedPrompt>, Vec<QueuedPrompt>)> {
+    let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
+
+    let steers = db::query!(
+        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) ORDER BY e.session_id, e.queue_position, e.id"
+    )
+    .select_as::<QueuedPrompt>()
+    .await?;
+
+    let prompting = db::query!(
+        "SELECT count(DISTINCT e.session_id) FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.dispatched_at IS NOT NULL"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or_default() as usize;
+    let busy = running_count(key).await? as usize + prompting;
+    let free = usize::from(max_running).saturating_sub(busy);
+    if free == 0 {
+        return Ok((steers, Vec::new()));
+    }
+
+    let limit = free as i64;
+    let prompts = db::query!(
+        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
+    )
+    .select_as::<QueuedPrompt>()
+    .await?;
+
+    Ok((steers, prompts))
 }
 
 pub async fn accept_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, prompt_id: Uuid) -> laravel::Result<()> {
@@ -107,6 +149,49 @@ pub async fn fail_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, pro
     .await?;
 
     refresh_state(key, generation).await
+}
+
+pub async fn accept_steer(key: &RunnerKey, session_id: Uuid, prompt_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(key.workspace_id).await?;
+        let Some(session) = agent_session(key, &session_id.to_string()).await? else {
+            return Ok(());
+        };
+        let Some(mut prompt) = steered_prompt(&session, prompt_id).await? else {
+            return Ok(());
+        };
+
+        update!(prompt {
+            sent_at: laravel::now(),
+        })
+        .await?;
+        record_change(tx, key.workspace_id, &[entry_change(prompt_id, Action::Update)]).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn refuse_steer(key: &RunnerKey, session_id: Uuid, prompt_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(key.workspace_id).await?;
+        let Some(session) = agent_session(key, &session_id.to_string()).await? else {
+            return Ok(());
+        };
+        let Some(mut prompt) = steered_prompt(&session, prompt_id).await? else {
+            return Ok(());
+        };
+
+        update!(prompt {
+            steer: Some(SteerState::Refused),
+            dispatched_at: None,
+        })
+        .await?;
+        record_change(tx, key.workspace_id, &[entry_change(prompt_id, Action::Update)]).await?;
+
+        Ok(())
+    })
+    .await
 }
 
 pub async fn store_entries(key: &RunnerKey, entries: Entries) -> laravel::Result<Result<(), &'static str>> {
@@ -223,22 +308,28 @@ async fn agent_session(key: &RunnerKey, session_id: &str) -> laravel::Result<Opt
 }
 
 async fn dequeue(session: &AgentSession, prompt_id: Uuid) -> laravel::Result<bool> {
-    let queued = SessionEntry::first_where(
-        SessionEntry::id.eq(prompt_id)
-            & SessionEntry::session_id.eq(session.id)
-            & SessionEntry::kind.eq(SessionEntryKind::Prompt)
-            & SessionEntry::sent_at.is_null(),
-    )
-    .await?;
-    let Some(mut prompt) = queued else {
+    let Some(mut prompt) = waiting_prompt(session, prompt_id).await? else {
         return Ok(false);
     };
     update!(prompt {
         sent_at: laravel::now(),
+        steer: None,
     })
     .await?;
 
     Ok(true)
+}
+
+async fn steered_prompt(session: &AgentSession, prompt_id: Uuid) -> laravel::Result<Option<SessionEntry>> {
+    let prompt = waiting_prompt(session, prompt_id).await?;
+
+    Ok(prompt.filter(|prompt| prompt.steer == Some(SteerState::Requested)))
+}
+
+async fn waiting_prompt(session: &AgentSession, prompt_id: Uuid) -> laravel::Result<Option<SessionEntry>> {
+    let prompt = find_prompt(session.workspace_id, session.id, prompt_id).await?;
+
+    Ok(prompt.filter(|prompt| prompt.sent_at.is_none()))
 }
 
 async fn set_status(
