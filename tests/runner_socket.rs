@@ -23,7 +23,7 @@ use app::models::{
     User, Workspace, WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
-use denrei_client::protocol::{MAX_BODY_BYTES, MAX_ENTRIES};
+use denrei_client::protocol::{MAX_BODY_BYTES, MAX_ENTRIES, ToolBody, ToolCall, ToolKind, ToolStatus};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -2266,6 +2266,60 @@ async fn interrupting_lost_turns_returns_the_changes_to_sync(app: Application) {
     actual.sort();
     expected.sort();
     assert_eq!(actual, expected);
+}
+
+// GIVEN session A running with an open and a finished tool call, and session C running with an open one
+// WHEN the turns are reconciled against a runner that has only C
+// THEN A's open tool call is in the changes as an update and reads failed
+// AND A's finished tool call and C's open one are untouched
+#[laravel::test(app = app_with_slow_pings)]
+async fn interrupting_lost_turns_fails_their_open_tool_calls(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let lost = running_session(&world, agent.id).await;
+    let alive = running_session(&world, agent.id).await;
+    let open = a_tool_call(&world, &lost, ToolStatus::InProgress).await;
+    let finished = a_tool_call(&world, &lost, ToolStatus::Completed).await;
+    let alive_open = a_tool_call(&world, &alive, ToolStatus::InProgress).await;
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+
+    let changes = interrupt_lost_turns(&key, &[alive.id.to_string()])
+        .await
+        .expect("an interrupt");
+
+    let updated: Vec<_> = changes
+        .iter()
+        .filter(|change| change.model == "session_entries" && change.id == open.id)
+        .collect();
+    assert_eq!(updated.len(), 1);
+    assert_eq!(json!(updated[0].action), "U");
+    assert_eq!(entry(open.id).await.body["tool"]["status"], "failed");
+    assert_eq!(entry(finished.id).await.body["tool"]["status"], "completed");
+    assert_eq!(entry(alive_open.id).await.body["tool"]["status"], "in_progress");
+}
+
+async fn a_tool_call(world: &World, session: &AgentSession, status: ToolStatus) -> SessionEntry {
+    let tool = ToolCall {
+        title: "Run tests".to_owned(),
+        kind: ToolKind::Execute,
+        status,
+        content: Vec::new(),
+        locations: Vec::new(),
+        is_truncated: false,
+    };
+
+    create!(SessionEntry {
+        workspace_id: world.workspace.id,
+        session_id: session.id,
+        kind: SessionEntryKind::Tool,
+        body: serde_json::to_value(ToolBody { tool }).expect("a tool body"),
+        sent_at: laravel::now(),
+    })
+    .await
+    .expect("a tool call")
 }
 
 // GIVEN a running session with one waiting prompt

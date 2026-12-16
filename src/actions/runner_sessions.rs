@@ -23,6 +23,11 @@ struct QueuedPrompt {
     effort: Option<String>,
 }
 
+#[derive(db::FromRow)]
+struct FailedTool {
+    id: Uuid,
+}
+
 #[derive(Deserialize)]
 struct PromptBody {
     text: String,
@@ -309,6 +314,7 @@ pub async fn interrupt_lost_turns(key: &RunnerKey, running: &[String]) -> larave
         .filter(
             AgentSession::workspace_id.eq(key.workspace_id)
                 & AgentSession::agent_id.eq(key.user_id)
+                & AgentSession::closed_at.is_null()
                 & AgentSession::status.is_in([SessionStatus::Running, SessionStatus::Asking])
                 & AgentSession::id.is_not_in(live_ids),
         )
@@ -321,9 +327,23 @@ pub async fn interrupt_lost_turns(key: &RunnerKey, running: &[String]) -> larave
         let error = insert_error(&session, ErrorReason::TurnFailed, Some(StopReason::Interrupted)).await?;
         changes.push(session_change(session.id, Action::Update));
         changes.push(entry_change(error.id, Action::Insert));
+        changes.extend(fail_open_tools(key.workspace_id, session.id).await?);
     }
 
     Ok(changes)
+}
+
+async fn fail_open_tools(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Vec<Change>> {
+    let failed = db::query!(
+        "UPDATE session_entries SET body = jsonb_set(body, ARRAY['tool', 'status'], to_jsonb('failed'::text)) WHERE workspace_id = {workspace_id} AND session_id = {session_id} AND kind = 'tool' AND body -> 'tool' ->> 'status' IN ('pending', 'in_progress') RETURNING id"
+    )
+    .update_returning_all_as::<FailedTool>()
+    .await?;
+
+    Ok(failed
+        .into_iter()
+        .map(|tool| entry_change(tool.id, Action::Update))
+        .collect())
 }
 
 async fn agent_session(key: &RunnerKey, session_id: &str) -> laravel::Result<Option<AgentSession>> {
