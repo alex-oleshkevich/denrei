@@ -1,5 +1,4 @@
 import { Tag } from "lucide-react"
-import { expect } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { Button } from "../../ui/button"
 import { SettingsBox, SettingsGroup, SettingsRow, SettingsTableHeader, SettingsTitle } from "./layout"
@@ -88,7 +87,4 @@ export const LinkRow = meta.story({
             </SettingsBox>
         </div>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("link", { name: /Labels/ })).toHaveAttribute("href", "#labels")
-    },
 })

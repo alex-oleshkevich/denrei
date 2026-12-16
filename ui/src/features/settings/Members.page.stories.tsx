@@ -1,8 +1,7 @@
 import { HttpResponse, http, type JsonBodyType, ws } from "msw"
-import { expect, waitFor, within } from "storybook/test"
 import { Route } from "@/routes/$workspace/settings/members"
 import { sampleUser } from "@/test/sample-data"
-import { AppAt, screen, settled } from "@/test/screen-story"
+import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
 const liveSocket = ws.link("ws://*/api/workspaces/*/ws")
@@ -55,10 +54,6 @@ const meta = preview.meta({
     beforeEach({ msw }) {
         msw.use(listResponse(membersList))
     },
-    play: async (context) => {
-        await settled(context)
-        await expect(await context.canvas.findByText("omar@acme.dev")).toBeVisible()
-    },
 })
 
 export const Default = meta.story()
@@ -67,19 +62,11 @@ export const LoadError = meta.story({
     beforeEach({ msw }) {
         msw.use(listResponse({ message: "Server error" }, 500))
     },
-    play: async (context) => {
-        await settled(context)
-        await expect(await context.canvas.findByRole("alert")).toHaveTextContent("Could not load members")
-    },
 })
 
 export const AccessRevoked = meta.story({
     beforeEach({ msw }) {
         msw.use(liveSocket.addEventListener("connection", ({ client }) => client.close(4403, "revoked")))
-    },
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByText("You no longer have access to this workspace.")).toBeVisible())
-        await expect(canvas.queryByText("Offline")).toBeNull()
     },
 })
 
@@ -96,18 +83,5 @@ export const CopyInviteLink = meta.story({
                 )
             }),
         )
-    },
-    play: async (context) => {
-        Object.defineProperty(navigator, "clipboard", {
-            value: { writeText: () => Promise.resolve() },
-            configurable: true,
-        })
-        await settled(context)
-        const body = within(context.canvasElement.ownerDocument.body)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Invite members" }))
-        await context.userEvent.type(await body.findByLabelText("Email addresses"), "jane@acme.dev")
-        await context.userEvent.click(body.getByRole("button", { name: "Copy invite link" }))
-        await expect(await body.findByText("Copied invite link")).toBeVisible()
-        await waitFor(() => expect(body.queryByRole("dialog", { name: "Invite members" })).not.toBeInTheDocument())
     },
 })

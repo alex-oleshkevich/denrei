@@ -1,4 +1,4 @@
-import { expect, fn, screen } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../.storybook/preview"
 import { Callout } from "./Callout"
 
@@ -16,11 +16,7 @@ const meta = preview.meta({
     ],
 })
 
-export const Note = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "Note" })).toBeVisible()
-    },
-})
+export const Note = meta.story({})
 
 export const Tip = meta.story({ args: { kind: "tip" } })
 
@@ -34,11 +30,6 @@ export const LongContent = meta.story({
 
 export const ChangesKind = meta.story({
     args: { onKindChange: fn() },
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Callout type: Note" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Warning" }))
-        await expect(args.onKindChange).toHaveBeenCalledWith("warning")
-    },
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })

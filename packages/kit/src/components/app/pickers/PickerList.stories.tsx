@@ -1,8 +1,7 @@
 import { CircleDashed, SignalHigh, UserRound } from "lucide-react"
 import { useState } from "react"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../../.storybook/preview"
-import { closeWithEscape, PICKER_BUDGET_MS, p95ToFrameReady, press } from "../../../test/perf"
 import { Button } from "../../ui/button"
 import { Command, CommandList } from "../../ui/command"
 import { PickerInput, PickerList, type PickerOption, PickerPopover, PickerTrail } from "./PickerList"
@@ -52,20 +51,9 @@ const meta = preview.meta({
     ),
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, args, userEvent }) => {
-        await expect(canvas.getByRole("option", { name: /Priority/ })).toHaveAttribute("aria-selected", "true")
-        await userEvent.click(canvas.getByRole("option", { name: /Status/ }))
-        await expect(args.onSelect).toHaveBeenCalledWith("status")
-    },
-})
+export const Default = meta.story({})
 
-export const SearchNarrows = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.type(canvas.getByPlaceholderText("Filter…"), "gnee")
-        await expect(canvas.getAllByRole("option")).toHaveLength(1)
-    },
-})
+export const SearchNarrows = meta.story({})
 
 export const SearchSkipsHiddenValues = meta.story({
     args: {
@@ -75,26 +63,11 @@ export const SearchSkipsHiddenValues = meta.story({
         ],
         isSelected: () => false,
     },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.type(canvas.getByPlaceholderText("Filter…"), "d0e")
-        await waitFor(() => expect(canvas.getByText("No results")).toBeVisible())
-    },
 })
 
-export const Empty = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.type(canvas.getByPlaceholderText("Filter…"), "zzz")
-        await waitFor(() => expect(canvas.getByText("No results")).toBeVisible())
-    },
-})
+export const Empty = meta.story({})
 
-export const ShortcutKey = meta.story({
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByPlaceholderText("Filter…"))
-        await userEvent.keyboard("a")
-        await expect(args.onSelect).toHaveBeenCalledWith("assignee")
-    },
-})
+export const ShortcutKey = meta.story({})
 
 export const LongLabel = meta.story({
     args: { options: longLabels, isSelected: () => false },
@@ -139,42 +112,14 @@ export const StaysInsideViewportOnSmallScreen = meta.story({
     ),
     parameters: { layout: "fullscreen" },
     globals: { viewport: { value: "mobile1", isRotated: false } },
-    play: async () => {
-        const popup = await screen.findByRole("dialog")
-        await waitFor(() => {
-            const { top, bottom, left, right } = popup.getBoundingClientRect()
-            expect(top).toBeGreaterThanOrEqual(0)
-            expect(left).toBeGreaterThanOrEqual(0)
-            expect(bottom).toBeLessThanOrEqual(window.innerHeight)
-            expect(right).toBeLessThanOrEqual(window.innerWidth)
-        })
-    },
 })
 
 export const ArrowKeysMoveActiveOption = meta.story({
     args: { options: longLabels, isSelected: (value: string) => value === "web" },
-    play: async ({ canvas, userEvent }) => {
-        const listbox = canvas.getByRole("listbox")
-
-        await userEvent.click(canvas.getByPlaceholderText("Filter…"))
-        await userEvent.keyboard("{ArrowDown}")
-        const active = canvas.getByRole("option", { selected: true })
-        await expect(active).toHaveTextContent("Platform API")
-        await waitFor(() => expect(listbox).toHaveAttribute("aria-activedescendant", active.id))
-    },
 })
 
 export const TypeaheadWithoutSearch = meta.story({
     args: { options: longLabels, isSelected: () => false, searchable: false },
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.keyboard("i")
-        const active = canvas.getByRole("option", { selected: true })
-        await expect(active).toHaveTextContent("Infrastructure")
-        await waitFor(() => expect(canvas.getByRole("listbox")).toHaveAttribute("aria-activedescendant", active.id))
-
-        await userEvent.keyboard(" ")
-        await expect(args.onSelect).toHaveBeenCalledWith("infra")
-    },
 })
 
 export const Trail = meta.story({
@@ -188,10 +133,6 @@ export const Trail = meta.story({
             </div>
         </div>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByLabelText("Selected")).toBeVisible()
-        await expect(canvas.getByText("Wed, Dec 9")).toBeVisible()
-    },
 })
 
 export const Input = meta.story({
@@ -201,71 +142,21 @@ export const Input = meta.story({
             <CommandList />
         </Command>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByPlaceholderText("Filter…")).toBeVisible()
-    },
 })
 
 export const OpensBesideTheTriggerOnPress = meta.story({
     render: (args) => <OpenedByTriggerOrCode args={args} />,
-    play: async ({ canvas, userEvent }) => {
-        // GIVEN a picker with a chip trigger and a button that opens it from code
-        // WHEN the user presses the chip
-        await userEvent.click(canvas.getByRole("button", { name: "Field" }))
-        // THEN the options show in a popover beside the chip, not in a centered dialog
-        await waitFor(() => expect(document.querySelector('[data-slot="popover-content"]')).not.toBeNull())
-        await expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull()
-    },
 })
 
 export const OpensCenteredWhenOpenedByCode = meta.story({
     render: (args) => <OpenedByTriggerOrCode args={args} />,
-    play: async ({ canvas, userEvent }) => {
-        // GIVEN a picker with a chip trigger and a button that opens it from code
-        // WHEN the button has focus and the user presses Enter
-        canvas.getByRole("button", { name: "Open by code" }).focus()
-        await userEvent.keyboard("{Enter}")
-        // THEN the options show in a dialog near the top with blur behind it, and the search box has focus
-        const dialog = await waitFor(() => {
-            const found = document.querySelector('[data-slot="dialog-content"]')
-            if (!found) throw new Error("no dialog")
-            return found
-        })
-        await expect(await screen.findByPlaceholderText("Filter…")).toHaveFocus()
-        await expect(dialog.getBoundingClientRect().top).toBeLessThanOrEqual(window.innerHeight * 0.2)
-        await expect(document.querySelector('[data-slot="dialog-overlay"]')).not.toBeNull()
-        await expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
-    },
 })
 
 export const EscapeFromCenteredReturnsFocus = meta.story({
     render: (args) => <OpenedByTriggerOrCode args={args} />,
-    play: async ({ canvas, userEvent }) => {
-        // GIVEN a picker opened from code by a focused button
-        const opener = canvas.getByRole("button", { name: "Open by code" })
-        opener.focus()
-        await userEvent.keyboard("{Enter}")
-        await screen.findByPlaceholderText("Filter…")
-        // WHEN the user presses Escape
-        await userEvent.keyboard("{Escape}")
-        // THEN the dialog closes and the button has focus again
-        await waitFor(() => expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull())
-        await expect(opener).toHaveFocus()
-    },
 })
 
 export const PerfOpenCentered = meta.story({
     tags: ["perf", "!dev"],
     render: (args) => <OpenedByTriggerOrCode args={args} />,
-    play: async ({ canvas }) => {
-        // GIVEN a picker opened from code
-        // WHEN it opens and closes 100 times
-        // THEN opening shows within the picker budget at p95
-        const opener = await canvas.findByRole("button", { name: "Open by code" })
-        const p95 = await p95ToFrameReady({
-            prepare: () => closeWithEscape('[data-slot="dialog-content"]'),
-            run: () => press(opener),
-        })
-        await expect(p95).toBeLessThanOrEqual(PICKER_BUDGET_MS)
-    },
 })

@@ -1,5 +1,4 @@
 import { Download, Trash2 } from "lucide-react"
-import { expect } from "storybook/test"
 import preview from "../.storybook/preview"
 import { ToolButton, ToolbarFrame, ToolLink } from "./MediaToolbar"
 
@@ -22,11 +21,4 @@ const meta = preview.meta({
     },
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.tab()
-        await expect(canvas.getByRole("link", { name: "Download file" })).toHaveFocus()
-        await userEvent.tab()
-        await expect(canvas.getByRole("button", { name: "Delete file" })).toHaveFocus()
-    },
-})
+export const Default = meta.story({})

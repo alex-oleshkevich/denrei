@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react"
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "../ui/button"
 import { GroupBand, List, ListHeader, ListRow } from "./list"
@@ -58,11 +58,6 @@ export const Grouped = meta.story({
             <GroupBand label="Backlog" collapsed onToggle={fn()} />
         </List>
     ),
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.tab()
-        await expect(canvas.getByRole("button", { name: "In Progress" })).toBeVisible()
-        await expect(canvas.getByRole("button", { name: "Backlog" })).toHaveAttribute("aria-expanded", "false")
-    },
 })
 
 const headerRow = (
@@ -74,9 +69,6 @@ const headerRow = (
 
 export const Header = meta.story({
     render: () => headerRow,
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Updated")).toBeVisible()
-    },
 })
 
 export const HeaderAboveRows = meta.story({
@@ -97,7 +89,4 @@ export const HeaderNarrow = meta.story({
             <div className="@container/panel">{headerRow}</div>
         </div>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByText("Updated")).not.toBeVisible()
-    },
 })

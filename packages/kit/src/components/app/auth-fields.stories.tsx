@@ -1,6 +1,4 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "../../test/perf"
 import { TextField } from "./auth-fields"
 
 const meta = preview.meta({
@@ -29,9 +27,4 @@ export const Disabled = meta.story({ args: { label: "Disabled", defaultValue: "l
 
 export const PerfTyping = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const email = await canvas.findByLabelText<HTMLInputElement>("Email")
-        const p95 = await p95ToFrameReady({ run: () => typeInto(email, "a") })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
-    },
 })

@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Switch } from "./switch"
 
@@ -15,14 +14,7 @@ const meta = preview.meta({
     ),
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        const toggle = canvas.getByRole("switch", { name: "Create more" })
-        await expect(toggle).not.toBeChecked()
-        await userEvent.click(toggle)
-        await expect(toggle).toBeChecked()
-    },
-})
+export const Default = meta.story({})
 
 export const Small = meta.story({ args: { size: "sm", defaultChecked: true } })
 

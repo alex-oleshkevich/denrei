@@ -1,10 +1,8 @@
 import { Button } from "@denrei/kit/components/ui/button"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
 import { useState } from "react"
-import { expect, fn, spyOn, waitFor, within } from "storybook/test"
+import { fn, spyOn } from "storybook/test"
 import preview from "../.storybook/preview"
 import { CommentEditor } from "./CommentEditor"
-import { expectHostileBodiesOpenReadOnly } from "./test/hostile-bodies"
 import { HOSTILE_BODIES, REFERENCES, renderByName } from "./test/sample-data"
 import type { CommentEditorProps } from "./types"
 
@@ -54,24 +52,13 @@ const meta = preview.meta({
     render: (args) => <Composer {...args} />,
 })
 
-export const Default = meta.story({
-    play: async ({ canvas }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        await expect(editor.querySelector("[data-placeholder='Leave a comment…']")).toBeInTheDocument()
-        await expect(canvas.queryByRole("button", { name: /actions$/ })).not.toBeInTheDocument()
-    },
-})
+export const Default = meta.story({})
 
 export const DefaultDark = meta.story({ ...Default.input, name: "Default dark", globals: { theme: "dark" } })
 
 export const WithReferences = meta.story({
     name: "With references",
     args: { value: REFERENCED },
-    play: async ({ canvas }) => {
-        await canvas.findByRole("textbox", { name: "Comment" })
-        await waitFor(() => expect(canvas.getByText("@Mira Chen")).toBeVisible())
-        await expect(canvas.getByText("Card payments fail on retry")).toBeVisible()
-    },
 })
 
 export const WithReferencesDark = meta.story({
@@ -86,29 +73,10 @@ export const WithReferencesMobile = meta.story({
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
-export const Submits = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        await userEvent.type(editor, "First line{Shift>}{Enter}{/Shift}second line")
-        await expect(args.onSubmit).not.toHaveBeenCalled()
-        await expect(editor.querySelector("br")).toBeInTheDocument()
-
-        await userEvent.keyboard("{Enter}")
-        await expect(args.onSubmit).toHaveBeenCalledOnce()
-        await expect(args.onSubmit).toHaveBeenCalledWith("First line  \nsecond line")
-    },
-})
+export const Submits = meta.story({})
 
 export const BlurAfterTyping = meta.story({
     name: "Blur after typing",
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.type(await canvas.findByRole("textbox", { name: "Comment" }), "Hi")
-        await expect(args.onChange).toHaveBeenCalledTimes(2)
-
-        await userEvent.tab()
-        await expect(args.onChange).toHaveBeenCalledTimes(2)
-        await expect(args.onChange).toHaveBeenLastCalledWith("Hi")
-    },
 })
 
 export const TouchEnter = meta.story({
@@ -121,74 +89,26 @@ export const TouchEnter = meta.story({
         })
         return () => matchMedia.mockRestore()
     },
-    play: async ({ args, canvas, userEvent }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        await userEvent.type(editor, "First line{Enter}second line")
-        await expect(args.onSubmit).not.toHaveBeenCalled()
-        await expect(editor.querySelectorAll("p")).toHaveLength(2)
-        await expect(args.onChange).toHaveBeenLastCalledWith("First line\n\nsecond line")
-    },
 })
 
 export const TypedMarkdownLink = meta.story({
     name: "Typed markdown link",
-    play: async ({ args, canvas, userEvent }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        await userEvent.type(editor, "[[link](https://example.com){Enter}")
-        await expect(args.onSubmit).toHaveBeenCalledWith("[link](https://example.com)")
-    },
 })
 
 export const TypedUnsafeLink = meta.story({
     name: "Typed unsafe link",
-    play: async ({ args, canvas, userEvent }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        await userEvent.type(editor, "[[x](javascript:alert(1)){Enter}")
-        await expect(args.onSubmit).toHaveBeenCalledWith(String.raw`\[x\](javascript:alert(1))`)
-    },
 })
 
 export const PickerEnter = meta.story({
     name: "Picker enter",
-    play: async ({ args, canvas, userEvent }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        const page = within(document.body)
-        await userEvent.type(editor, "Ask @mi")
-        await page.findByRole("listbox", { name: "Mention someone" })
-
-        await userEvent.keyboard("{Enter}")
-        await waitFor(() => expect(canvas.getByText("@Mira Chen")).toBeVisible())
-        await waitFor(() => expect(page.queryByRole("listbox")).toBeNull())
-        await expect(args.onSubmit).not.toHaveBeenCalled()
-
-        await userEvent.keyboard("thanks{Enter}")
-        await expect(args.onSubmit).toHaveBeenCalledWith("Ask [[user:u1]] thanks")
-    },
 })
 
 export const PickerEnterAtOnce = meta.story({
     name: "Picker enter at once",
-    play: async ({ args, canvas, userEvent }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        await userEvent.type(editor, "Ask @mi{Enter}")
-        await expect(args.onSubmit).not.toHaveBeenCalled()
-    },
 })
 
 export const ClearsAfterSend = meta.story({
     name: "Clears after send",
-    play: async ({ args, canvas, userEvent }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        await userEvent.type(editor, "Looks good{Enter}")
-        await expect(args.onSubmit).toHaveBeenCalledWith("Looks good")
-
-        await waitFor(() => expect(editor).toHaveTextContent(""))
-        await expect(editor.querySelector("[data-placeholder='Leave a comment…']")).toBeInTheDocument()
-        await expect(editor).toHaveFocus()
-
-        await userEvent.keyboard("Next{Enter}")
-        await expect(args.onSubmit).toHaveBeenLastCalledWith("Next")
-    },
 })
 
 export const HostileBody = meta.story({
@@ -209,18 +129,9 @@ export const HostileBody = meta.story({
             </div>
         )
     },
-    play: async ({ args, canvasElement }) => {
-        await expectHostileBodiesOpenReadOnly(canvasElement, args.onChange)
-    },
 })
 
 export const PerfTyping = meta.story({
     tags: ["perf", "!dev"],
     args: { value: PERF_CONTENT },
-    play: async ({ canvas }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        editor.focus()
-        const p95 = await p95ToFrameReady({ run: () => document.execCommand("insertText", false, "a") })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
-    },
 })

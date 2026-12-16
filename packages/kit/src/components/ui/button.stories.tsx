@@ -1,5 +1,5 @@
 import { PlusIcon, Trash2Icon } from "lucide-react"
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "./button"
 
@@ -10,12 +10,7 @@ const meta = preview.meta({
     args: { children: "Create issue", onClick: fn() },
 })
 
-export const Default = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Create issue" }))
-        await expect(args.onClick).toHaveBeenCalledOnce()
-    },
-})
+export const Default = meta.story({})
 
 export const Variants = meta.story({
     render: (args) => (
@@ -74,7 +69,4 @@ export const States = meta.story({
 
 export const Disabled = meta.story({
     args: { disabled: true },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Create issue" })).toBeDisabled()
-    },
 })

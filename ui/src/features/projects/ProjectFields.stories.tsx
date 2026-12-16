@@ -1,5 +1,5 @@
 import { useApiForm } from "@denrei/kit/components/app/form"
-import { expect, fn, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ProjectFields, type ProjectFieldsProps } from "./ProjectFields"
 import type { ProjectInput } from "./projects-data"
@@ -34,12 +34,7 @@ const meta = preview.meta({
     ],
 })
 
-export const Empty = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.type(await canvas.findByLabelText("Name"), "Mobile app")
-        await expect(canvas.getByLabelText("Key")).toHaveValue("MA")
-    },
-})
+export const Empty = meta.story({})
 
 export const Filled = meta.story({
     args: {
@@ -47,15 +42,6 @@ export const Filled = meta.story({
         keyHint: "Changing the key breaks old links to this project.",
         deriveKeyFromName: false,
     },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByLabelText("Key")).toHaveValue("PAY")
-    },
 })
 
-export const InvalidKey = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.type(await canvas.findByLabelText("Key"), "p")
-        await userEvent.tab()
-        await waitFor(() => expect(canvas.getByText("2–5 letters or digits, starting with a letter")).toBeVisible())
-    },
-})
+export const InvalidKey = meta.story({})

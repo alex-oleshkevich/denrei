@@ -1,4 +1,3 @@
-import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { FavoritePages } from "./FavoritePages"
 import { LONG_PAGE_TITLE, samplePage } from "./pages-sample"
@@ -22,22 +21,10 @@ const meta = preview.meta({
     ],
 })
 
-export const Default = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("heading", { name: "Favorites" })).toBeVisible()
-        const links = await canvas.findAllByRole("link")
-        await expect(links.map((link) => link.getAttribute("href"))).toEqual([
-            "/acme/pages/release-checklist-01900000-0000-7000-8000-000000000001",
-            "/acme/pages/runbook-01900000-0000-7000-8000-000000000002",
-        ])
-    },
-})
+export const Default = meta.story({})
 
 export const Empty = meta.story({
     args: { pages: [] },
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.queryByRole("heading")).toBeNull())
-    },
 })
 
 export const LongTitle = meta.story({

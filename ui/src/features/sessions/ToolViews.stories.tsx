@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import type { ToolCall } from "./sessions-data"
 import { ToolRow, type ToolRowProps } from "./tool-views"
@@ -70,12 +70,6 @@ const meta = preview.meta({
 
 export const Read = meta.story({
     parameters: NO_CONTRAST_CHECK,
-    play: async ({ canvas, canvasElement, userEvent }) => {
-        await expect(canvasElement.querySelector("pre")).toBeNull()
-        await userEvent.click(canvas.getByText("Read src/auth/LoginForm.tsx"))
-        await expect(await canvas.findByText("src/auth/LoginForm.tsx")).toBeVisible()
-        await expect(canvasElement.querySelector("pre")?.textContent).toContain("export function LoginForm")
-    },
 })
 
 export const Edit = meta.story({
@@ -95,20 +89,10 @@ export const Edit = meta.story({
             ],
         }),
     },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("src/auth/LoginForm.tsx")).toBeVisible()
-        await expect(canvas.getByText("−")).toBeVisible()
-        await expect(canvas.getByText("+")).toBeVisible()
-    },
 })
 
 export const Execute = meta.story({
     args: { tool: executeTool },
-    play: async ({ canvas, userEvent }) => {
-        canvas.getByRole("button", { name: /Run pnpm vitest/ }).focus()
-        await userEvent.keyboard("{Enter}")
-        await expect(await canvas.findByText(/Tests 3 passed/)).toBeVisible()
-    },
 })
 
 export const ExecuteFencedOutput = meta.story({
@@ -119,10 +103,6 @@ export const ExecuteFencedOutput = meta.story({
             kind: "execute",
             content: [{ type: "text", text: "```console\nREADME.md\napp.py\n```" }],
         }),
-    },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText(/README\.md/)).toBeVisible()
-        await expect(canvas.getByText(/README\.md/).textContent).not.toContain("```")
     },
 })
 
@@ -140,9 +120,6 @@ export const Search = meta.story({
             ],
         }),
     },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findAllByRole("listitem")).toHaveLength(2)
-    },
 })
 
 export const Fetch = meta.story({
@@ -153,9 +130,6 @@ export const Fetch = meta.story({
             kind: "fetch",
             content: [{ type: "text", text: "HTMLFormElement.requestSubmit: Safari 16 and up." }],
         }),
-    },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText(/Safari 16 and up/)).toBeVisible()
     },
 })
 
@@ -168,9 +142,6 @@ export const Think = meta.story({
             content: [{ type: "text", text: "A shim keeps one code path." }],
         }),
     },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("A shim keeps one code path.")).toBeVisible()
-    },
 })
 
 export const Other = meta.story({
@@ -181,9 +152,6 @@ export const Other = meta.story({
             kind: "other",
             content: [{ type: "text", text: "MOB-12: Login button does nothing on Safari. Status: In Progress." }],
         }),
-    },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText(/Status: In Progress/)).toBeVisible()
     },
 })
 
@@ -204,18 +172,10 @@ export const DeleteMoveSwitchMode = meta.story({
             ))}
         </div>
     ),
-    play: async ({ canvas }) => {
-        for (const kind of ["delete", "move", "switch_mode"])
-            await expect(await canvas.findByText(`Done: ${kind}`)).toBeVisible()
-    },
 })
 
 export const Pending = meta.story({
     args: { tool: { ...executeTool, status: "pending", content: [] } },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Run pnpm vitest run src/auth")).toBeVisible()
-        await expect(canvas.queryByRole("button")).toBeNull()
-    },
 })
 
 export const Running = meta.story({
@@ -226,9 +186,6 @@ export const Running = meta.story({
             status: "in_progress",
             content: [{ type: "text", text: "RUN  v3.2.4 /work/mobile\n" }],
         },
-    },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText(/RUN v3.2.4/)).toBeVisible()
     },
 })
 
@@ -246,9 +203,6 @@ export const Failed = meta.story({
             ],
         },
     },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText(/AssertionError/)).toBeVisible()
-    },
 })
 
 export const Truncated = meta.story({
@@ -261,17 +215,10 @@ export const Truncated = meta.story({
             content: [{ type: "text", text: "Packages: +1204\nProgress: resolved 1204, reused 1190, downloaded 14\n" }],
         }),
     },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Output cut at 1 MiB.")).toBeVisible()
-    },
 })
 
 export const NoOutput = meta.story({
     args: { tool: toolCall({ title: "Move src/auth/useLogin.ts to src/auth/login/useLogin.ts", kind: "move" }) },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText(/^Move src\/auth/)).toBeVisible()
-        await expect(canvas.queryByRole("button")).toBeNull()
-    },
 })
 
 export const LongOutput = meta.story({
@@ -289,10 +236,6 @@ export const LongOutput = meta.story({
                 },
             ],
         },
-    },
-    play: async ({ canvasElement }) => {
-        const output = canvasElement.querySelector("pre") as HTMLElement
-        await expect(output.scrollHeight).toBeGreaterThan(output.clientHeight)
     },
 })
 

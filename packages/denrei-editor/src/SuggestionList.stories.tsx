@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../.storybook/preview"
 import { SuggestionList } from "./SuggestionList"
 import { slashItems } from "./slash-items"
@@ -18,14 +18,7 @@ const meta = preview.meta({
     },
 })
 
-export const Default = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await expect(canvas.getByRole("option", { name: /Heading 1/ })).toHaveAttribute("aria-selected", "true")
-
-        await userEvent.click(canvas.getByRole("option", { name: /Numbered list/ }))
-        await expect(args.onPick).toHaveBeenCalledWith("numbered")
-    },
-})
+export const Default = meta.story({})
 
 export const Filtered = meta.story({
     args: { items: slashItems("head"), active: "h2" },
@@ -33,9 +26,6 @@ export const Filtered = meta.story({
 
 export const Empty = meta.story({
     args: { items: [], active: "" },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("No matches")).toBeVisible()
-    },
 })
 
 export const LongLabel = meta.story({

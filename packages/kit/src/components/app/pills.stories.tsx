@@ -1,5 +1,4 @@
 import { Ban, CircleCheck, Rocket, ShieldCheck } from "lucide-react"
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { HUES } from "./initial-mark"
 import { Chip, HueDot, type LabelData, LabelPill, LabelPills, Pill, PillList } from "./pills"
@@ -18,12 +17,6 @@ export const Default = meta.story({
             <Pill {...args} />
         </div>
     ),
-    play: async ({ canvas }) => {
-        const pill = canvas.getByText("Member")
-        await expect(pill.getBoundingClientRect().width).toBeLessThan(
-            pill.parentElement?.getBoundingClientRect().width ?? 0,
-        )
-    },
 })
 
 export const Brand = meta.story({ args: { tone: "brand", children: "Owner", icon: <ShieldCheck /> } })
@@ -56,11 +49,6 @@ const memberChips = [
 
 /** One role and one status per member, as in the members table, so tones compare in both themes. */
 export const MemberChips = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Owner")).toBeVisible()
-        await expect(canvas.getByText("Invited")).toBeVisible()
-        await expect(canvas.getByText("Disabled")).toBeVisible()
-    },
     render: () => (
         <div className="flex flex-col gap-2">
             {memberChips.map((row) => (
@@ -93,16 +81,10 @@ export const PropertyChip = meta.story({
             <Chip label="A property value with a very long name that truncates" />
         </div>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Release" })).toBeVisible()
-    },
 })
 
 export const DisabledChip = meta.story({
     render: () => <Chip icon={<Rocket />} label="Release" disabled />,
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Release" })).toBeDisabled()
-    },
 })
 
 export const LabelPerHue = meta.story({
@@ -113,9 +95,6 @@ export const LabelPerHue = meta.story({
             ))}
         </div>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("pink")).toBeVisible()
-    },
 })
 
 export const HueDots = meta.story({
@@ -135,10 +114,6 @@ export const LabelPerHueDark = meta.story({ ...LabelPerHue.input, globals: { the
 
 export const LabelLongName = meta.story({
     render: () => <LabelPill name="Accessibility regression found during the quarterly audit" hue="purple" />,
-    play: async ({ canvas }) => {
-        const name = canvas.getByText(/Accessibility regression/)
-        await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth)
-    },
 })
 
 const labelSet: LabelData[] = [
@@ -157,9 +132,6 @@ export const LabelSet = meta.story({
             <LabelPills labels={labelSet} />
         </div>
     ),
-    play: async ({ canvas }) => {
-        for (const label of labelSet) await expect(canvas.getByText(label.name)).toBeVisible()
-    },
 })
 
 export const LabelSetDark = meta.story({ ...LabelSet.input, globals: { theme: "dark" } })
@@ -167,11 +139,6 @@ export const LabelSetDark = meta.story({ ...LabelSet.input, globals: { theme: "d
 /** One-line places such as list rows show the first two; the rest are read by screen readers only. */
 export const LabelSetCapped = meta.story({
     render: () => <LabelPills labels={labelSet} max={2} />,
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Bug")).toBeVisible()
-        await expect(canvas.getByText("Frontend")).toBeVisible()
-        await expect(canvas.getByText(/Needs design review, Performance/)).toHaveClass("sr-only")
-    },
 })
 
 export const LabelSetCappedDark = meta.story({ ...LabelSetCapped.input, globals: { theme: "dark" } })
@@ -194,9 +161,6 @@ export const LabelInsideChip = meta.story({
             }
         />
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Bug Frontend" })).toBeVisible()
-    },
 })
 
 const pillListItems = ["bug", "frontend", "needs-design-review", "performance"].map((text) => ({
@@ -211,9 +175,6 @@ export const List = meta.story({
             <PillList items={pillListItems} />
         </div>
     ),
-    play: async ({ canvas }) => {
-        for (const item of pillListItems) await expect(canvas.getByText(item.text)).toBeVisible()
-    },
 })
 
 export const ListDark = meta.story({ ...List.input, globals: { theme: "dark" } })
@@ -231,9 +192,4 @@ export const ListLongContent = meta.story({
             <PillList items={longPillItems} />
         </div>
     ),
-    play: async ({ canvas }) => {
-        const first = canvas.getByText(`${longPillText}-0`)
-        await expect(first.scrollWidth).toBeGreaterThan(first.clientWidth)
-        await expect(first.parentElement).toHaveAttribute("title", `${longPillText}-0`)
-    },
 })

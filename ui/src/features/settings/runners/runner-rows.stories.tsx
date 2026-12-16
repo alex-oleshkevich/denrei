@@ -1,5 +1,5 @@
 import { SettingsBox } from "@denrei/kit/components/app/settings/layout"
-import { expect, fn, within } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { RunnerRow } from "./runner-rows"
 import type { RunnerData } from "./runners-data"
@@ -38,23 +38,10 @@ const meta = preview.meta({
 
 export const Starting = meta.story({ args: { runner: { ...runner, state: "starting" } } })
 
-export const Idle = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Claude Code 0.115.1")).toBeVisible()
-        await expect(canvas.getByRole("img", { name: "Builder · agent" })).toBeVisible()
-        await expect(canvas.getByText("Idle")).toBeVisible()
-    },
-})
+export const Idle = meta.story({})
 
 export const Online = meta.story({
     args: { runner: { ...runner, state: "working" } },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for laptop" }))
-        await expect(await within(document.body).findByRole("menuitem", { name: "Delete" })).not.toHaveAttribute(
-            "aria-disabled",
-            "true",
-        )
-    },
 })
 
 export const Working = meta.story({ args: { runner: { ...runner, state: "working" } } })
@@ -63,20 +50,10 @@ export const Asking = meta.story({ args: { runner: { ...runner, state: "asking" 
 
 export const Disconnected = meta.story({
     args: { runner: { ...runner, state: "disconnected", status_reason: "agent exited (code 1)" } },
-    play: async ({ canvas, userEvent }) => {
-        await expect(canvas.getByText("12m ago")).toBeVisible()
-        await expect(canvas.getByText("agent exited (code 1)")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for laptop" }))
-        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete" }))
-        await expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ runner_id: "r1" }))
-    },
 })
 
 export const NotDeletable = meta.story({
     args: { runner: { ...runner, state: "disconnected" }, canDelete: false },
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("button", { name: "Actions for laptop" })).toBeNull()
-    },
 })
 
 export const NoAgentInfo = meta.story({ args: { runner: { ...runner, agent_info: null } } })

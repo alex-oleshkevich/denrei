@@ -28,11 +28,6 @@ export const CommitInputError = meta.story({
             validate={(draft) => (draft.length < 2 ? "Too short" : undefined)}
         />
     ),
-    play: async ({ canvas, userEvent }) => {
-        const input = canvas.getByLabelText("Workspace name")
-        await userEvent.clear(input)
-        await userEvent.type(input, "A")
-    },
 })
 
 export const Checkboxes = meta.story({

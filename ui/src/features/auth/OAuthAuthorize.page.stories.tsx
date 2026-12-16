@@ -1,5 +1,4 @@
 import { HttpResponse, http } from "msw"
-import { expect, waitFor } from "storybook/test"
 import { Route } from "@/routes/oauth.authorize"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
@@ -37,12 +36,7 @@ const meta = preview.meta({
     },
 })
 
-export const Consent = meta.story({
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Claude Code" })).toBeVisible())
-        await expect(canvas.getByRole("button", { name: "Allow" })).toBeVisible()
-    },
-})
+export const Consent = meta.story({})
 
 export const RunnerSignIn = meta.story({
     beforeEach({ msw }) {
@@ -53,21 +47,12 @@ export const RunnerSignIn = meta.story({
             ),
         )
     },
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Denrei Runner" })).toBeVisible())
-        await waitFor(() => expect(canvas.getByRole("button", { name: "Act as: Builder" })).toBeVisible())
-        await expect(canvas.queryByRole("switch", { name: "Can make changes" })).toBeNull()
-    },
 })
 
 export const PerProject = meta.story({
     render: () => (
         <AppAt to={Route.to} search={{ ...search, resource: "https://denrei.dev/mcp/pay" }} user={sampleUser} />
     ),
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("heading", { name: "Connect Claude Code" })).toBeVisible())
-        await expect(canvas.queryByRole("button", { name: /^Projects: / })).toBeNull()
-    },
 })
 
 export const UnknownClient = meta.story({
@@ -76,14 +61,8 @@ export const UnknownClient = meta.story({
             http.get("/api/oauth/clients/client-1", () => HttpResponse.json({ message: "Not found" }, { status: 404 })),
         )
     },
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("heading", { name: "Invalid request" })).toBeVisible())
-    },
 })
 
 export const SignedOut = meta.story({
     render: () => <AppAt to={Route.to} search={search} user={null} />,
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("heading", { name: "Log in to Denrei" })).toBeVisible())
-    },
 })

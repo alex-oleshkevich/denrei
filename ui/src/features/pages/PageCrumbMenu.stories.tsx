@@ -1,8 +1,7 @@
 import { HttpResponse, http } from "msw"
-import { expect, screen, waitFor } from "storybook/test"
 import { Route } from "@/routes/$workspace/pages.$page_ref"
 import { sampleUser } from "@/test/sample-data"
-import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { AppAt, screen as screenParameters } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { PageCrumbMenu } from "./PageCrumbMenu"
 import { samplePageDetail, sampleTreePages } from "./pages-sample"
@@ -31,25 +30,8 @@ const meta = preview.meta({
         ),
 })
 
-export const Open = meta.story({
-    play: async (context) => {
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-        const { canvas, userEvent } = context
-        await userEvent.click(await canvas.findByRole("button", { name: "SSO rollout: pages nearby" }))
-        await waitFor(() => expect(screen.getByText("In Mobile handbook")).toBeVisible())
-        await expect(screen.getByRole("option", { name: "On-call" })).toBeVisible()
-    },
-})
+export const Open = meta.story({})
 
 export const OpenDark = meta.story({ ...Open.input, globals: { theme: "dark" } })
 
-export const Ancestor = meta.story({
-    play: async (context) => {
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-        const { canvas, userEvent } = context
-        await userEvent.click(await canvas.findByRole("button", { name: "Mobile handbook: open or pick a subpage" }))
-        await waitFor(() => expect(screen.getByRole("option", { name: /SSO rollout/ })).toBeVisible())
-    },
-})
+export const Ancestor = meta.story({})

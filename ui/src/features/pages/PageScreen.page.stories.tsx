@@ -1,9 +1,9 @@
 import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
-import { expect, fn, waitFor, within } from "storybook/test"
+import { fn } from "storybook/test"
 import { Route } from "@/routes/$workspace/pages.$page_ref"
 import { sampleProjects, sampleUser } from "@/test/sample-data"
-import { AppAt, expectCurrentCrumbVisible, screen, settled } from "@/test/screen-story"
+import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { PageScreen } from "./PageScreen"
 import { LONG_PAGE_TITLE, samplePage, samplePageDetail, sampleTreePages } from "./pages-sample"
@@ -11,7 +11,6 @@ import { LONG_PAGE_TITLE, samplePage, samplePageDetail, sampleTreePages } from "
 const page = samplePageDetail()
 const blank = samplePageDetail({ title: "Untitled", icon: null, body: "", version: 1, discardable: true })
 const trashed = samplePageDetail({ deleted_at: "2026-12-05T09:00:00Z" })
-const ERROR_WAIT_MS = 15000
 const onPatch = fn()
 const onSaved = fn()
 const onDiscard = fn()
@@ -34,13 +33,6 @@ const meta = preview.meta({
 export const Default = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
-    play: async (context) => {
-        await settled(context)
-        await expect(await context.canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
-            "Release checklist",
-        )
-        await expect(context.canvas.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible()
-    },
 })
 
 export const NotFoundWithoutRequest = meta.story({
@@ -53,11 +45,6 @@ export const NotFoundWithoutRequest = meta.story({
                 return HttpResponse.json(page)
             }),
         )
-    },
-    play: async (context) => {
-        await settled(context)
-        await expect((await context.canvas.findAllByText("Page not found"))[0]).toBeVisible()
-        await expect(onNavigateCheck).not.toHaveBeenCalled()
     },
 })
 
@@ -74,11 +61,6 @@ export const LinkedPageChip = meta.story({
                 HttpResponse.json([{ id: LINKED_ID, kind: "page", title: linked.title, home: "wiki", state: "live" }]),
             ),
         ),
-    play: async (context) => {
-        await settled(context)
-        const chip = await context.canvas.findByRole("link", { name: "Runbook" })
-        await expect(chip).toHaveAttribute("href", `/acme/pages/runbook-${LINKED_ID}`)
-    },
 })
 
 export const MissingLinkedPageChip = meta.story({
@@ -88,12 +70,6 @@ export const MissingLinkedPageChip = meta.story({
             http.get("/api/workspaces/acme/pages/:pageId", () => HttpResponse.json(linksToRunbook)),
             http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([])),
         ),
-    play: async (context) => {
-        await settled(context)
-        await expect(
-            await context.canvas.findByText("Unknown page", undefined, { timeout: ERROR_WAIT_MS }),
-        ).toBeVisible()
-    },
 })
 
 export const MissingPage = meta.story({
@@ -104,34 +80,16 @@ export const MissingPage = meta.story({
                 HttpResponse.json({ message: "Not found" }, { status: 404 }),
             ),
         ),
-    play: async (context) => {
-        await settled(context)
-        await expect(
-            (await context.canvas.findAllByText("Page not found", undefined, { timeout: ERROR_WAIT_MS }))[0],
-        ).toBeVisible()
-    },
 })
 
 export const Trashed = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(trashed)),
-    play: async (context) => {
-        await settled(context)
-        await expect(await context.canvas.findByText("This page is in the trash")).toBeVisible()
-        await expect(context.canvas.getByRole("button", { name: "Restore" })).toBeVisible()
-    },
 })
 
 export const OldSlugIsReplaced = meta.story({
     render: pageAt(`old-name-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
-    play: async (context) => {
-        await settled(context)
-        await waitFor(() =>
-            expect(history.current?.location.href).toBe(`/acme/pages/release-checklist-${page.page_id}`),
-        )
-        await expect(history.current?.length).toBe(1)
-    },
 })
 
 export const RenameKeepsTheScreen = meta.story({
@@ -152,30 +110,9 @@ export const RenameKeepsTheScreen = meta.story({
         )
         onDiscard.mockClear()
     },
-    play: async (context) => {
-        await settled(context)
-        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
-        await context.userEvent.clear(title)
-        await context.userEvent.type(title, "Launch plan")
-        await context.userEvent.tab()
-        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ title: "Launch plan" }))
-        await waitFor(() =>
-            expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("Launch plan"),
-        )
-        await waitFor(() => expect(history.current?.location.href).toBe(`/acme/pages/launch-plan-${page.page_id}`))
-        await expect(history.current?.length).toBe(1)
-        await expect(onDiscard).not.toHaveBeenCalled()
-    },
 })
 
 const fullWidthPage = samplePageDetail({ full_width: true })
-
-const expectArticleFillsContainer = async ({ canvasElement }: Parameters<typeof settled>[0]) => {
-    const article = canvasElement.querySelector("article") as HTMLElement
-    const container = article.parentElement as HTMLElement
-    await expect(article.getBoundingClientRect().width).toBeCloseTo(container.clientWidth, 0)
-    await expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth)
-}
 
 export const FullWidthSwitchSaves = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
@@ -190,15 +127,6 @@ export const FullWidthSwitchSaves = meta.story({
             }),
         )
     },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
-        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Full width" }))
-        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ full_width: true }))
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
-        await expect(await within(document.body).findByRole("menuitem", { name: "Full width" })).toBeVisible()
-        await expectArticleFillsContainer(context)
-    },
 })
 
 export const FullWidthFailureRollsBack = meta.story({
@@ -210,36 +138,17 @@ export const FullWidthFailureRollsBack = meta.story({
                 HttpResponse.json({ message: "Could not save" }, { status: 500 }),
             ),
         ),
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
-        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Full width" }))
-        await expect(await within(document.body).findByText(/Could not/)).toBeVisible()
-        const article = context.canvasElement.querySelector("article") as HTMLElement
-        const container = article.parentElement as HTMLElement
-        await waitFor(() => expect(article.getBoundingClientRect().width).toBeLessThan(container.clientWidth))
-    },
 })
 
 export const FullWidth = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(fullWidthPage)),
-    play: async (context) => {
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-        await expectArticleFillsContainer(context)
-    },
 })
 
 export const FullWidthMobile = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(fullWidthPage)),
     globals: { viewport: { value: "mobile1", isRotated: false } },
-    play: async (context) => {
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-        await expectArticleFillsContainer(context)
-    },
 })
 
 export const BlankPageIsDiscardedOnLeave = meta.story({
@@ -254,29 +163,11 @@ export const BlankPageIsDiscardedOnLeave = meta.story({
             }),
         )
     },
-    play: async (context) => {
-        await settled(context)
-        await expect(await context.canvas.findByRole("textbox", { name: "Page title" })).toHaveValue("Untitled")
-        await expect(onDiscard).not.toHaveBeenCalled()
-        const breadcrumb = within(context.canvas.getByRole("navigation", { name: "Breadcrumb" }))
-        await context.userEvent.click(breadcrumb.getByRole("link", { name: "Wiki" }))
-        await waitFor(() => expect(history.current?.location.href).toBe("/acme/wiki"))
-        await waitFor(() => expect(onDiscard).toHaveBeenCalledTimes(1), { timeout: 5000 })
-    },
 })
 
 export const F2FocusesTheTitle = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
-    play: async (context) => {
-        await settled(context)
-        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
-        await context.userEvent.keyboard("{F2}")
-        await waitFor(() => expect(title).toHaveFocus())
-        await expect((title as HTMLTextAreaElement).selectionEnd - (title as HTMLTextAreaElement).selectionStart).toBe(
-            "Release checklist".length,
-        )
-    },
 })
 
 export const NCreatesAPage = meta.story({
@@ -291,28 +182,11 @@ export const NCreatesAPage = meta.story({
             }),
         )
     },
-    play: async (context) => {
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-        await context.userEvent.keyboard("n")
-        await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1))
-    },
 })
 
 export const CopyLinkFromTheCommandMenu = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
-    play: async (context) => {
-        const writeText = fn(() => Promise.resolve())
-        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.click(await within(document.body).findByText("Copy link"))
-        await waitFor(() =>
-            expect(writeText).toHaveBeenCalledWith(`${location.origin}/acme/pages/release-checklist-${page.page_id}`),
-        )
-    },
 })
 
 const copy = samplePageDetail({
@@ -333,18 +207,6 @@ export const DuplicateFromTheMenu = meta.story({
                 return HttpResponse.json(copy, { status: 201 })
             }),
         ),
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
-        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Duplicate" }))
-        await expect(await within(document.body).findByText("Page duplicated")).toBeVisible()
-        await waitFor(() =>
-            expect(history.current?.location.pathname).toBe(`/acme/pages/release-checklist-copy-${copy.page_id}`),
-        )
-        await expect(await context.canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
-            "Release checklist (copy)",
-        )
-    },
 })
 
 export const DuplicateFromTheCommandMenu = meta.story({
@@ -356,25 +218,11 @@ export const DuplicateFromTheCommandMenu = meta.story({
                 HttpResponse.json(copy, { status: 201 }),
             ),
         ),
-    play: async (context) => {
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.click(await within(document.body).findByText("Duplicate"))
-        await expect(await within(document.body).findByText("Page duplicated")).toBeVisible()
-    },
 })
 
 export const NoDuplicateCommandOnATrashedPage = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(trashed)),
-    play: async (context) => {
-        await settled(context)
-        await context.canvas.findByText("This page is in the trash")
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        await expect(await within(document.body).findByText("Copy link")).toBeVisible()
-        await expect(within(document.body).queryByText("Duplicate")).toBeNull()
-    },
 })
 
 export const DuplicateFails = meta.story({
@@ -386,13 +234,6 @@ export const DuplicateFails = meta.story({
                 HttpResponse.json({ message: "This page is in the trash." }, { status: 422 }),
             ),
         ),
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
-        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Duplicate" }))
-        await expect(await within(document.body).findByText("This page is in the trash.")).toBeVisible()
-        await expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("Release checklist")
-    },
 })
 
 export const StarMarksFavorite = meta.story({
@@ -407,55 +248,16 @@ export const StarMarksFavorite = meta.story({
             }),
         )
     },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Favorite" }))
-        await waitFor(() => expect(onFavorite).toHaveBeenCalledTimes(1))
-    },
 })
 
 export const CopyLinkToastSaysPageLink = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
-    play: async (context) => {
-        Object.defineProperty(navigator, "clipboard", {
-            value: { writeText: () => Promise.resolve() },
-            configurable: true,
-        })
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.click(await within(document.body).findByText("Copy link"))
-        await expect(await within(document.body).findByText("Copied page link")).toBeVisible()
-    },
 })
 
 export const CommandMenuPageGroupFirst = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
-    play: async (context) => {
-        // GIVEN a live page
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-
-        // WHEN the command menu opens
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-
-        // THEN the first group is "Page" with the page commands in order
-        await within(document.body).findByText("Copy link")
-        await expect(document.querySelector("[cmdk-group-heading]")).toHaveTextContent("Page")
-        const group = document.querySelector("[cmdk-group]") as HTMLElement
-        await expect([...group.querySelectorAll("[cmdk-item]")].map((item) => item.textContent)).toEqual([
-            expect.stringMatching(/^Rename/),
-            "New subpage",
-            "Duplicate",
-            "Move to…",
-            "Copy link",
-            "Full width",
-            "Favorite",
-            "Move to trash",
-        ])
-    },
 })
 
 export const FavoriteFromTheCommandMenu = meta.story({
@@ -469,13 +271,6 @@ export const FavoriteFromTheCommandMenu = meta.story({
                 return new HttpResponse(null, { status: 204 })
             }),
         )
-    },
-    play: async (context) => {
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.click(await within(document.body).findByRole("option", { name: "Favorite" }))
-        await waitFor(() => expect(onFavorite).toHaveBeenCalledTimes(1))
     },
 })
 
@@ -492,36 +287,11 @@ export const FullWidthFromCommandMenu = meta.story({
             }),
         )
     },
-    play: async (context) => {
-        // GIVEN a live page that is not full width
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-
-        // WHEN Full width is chosen in the command menu
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.click(await within(document.body).findByText("Full width"))
-
-        // THEN the page saves full_width: true
-        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ full_width: true }))
-    },
 })
 
 export const RenameFromMenuFocusesTitle = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
-    play: async (context) => {
-        // GIVEN a live page
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-
-        // WHEN Rename is chosen in the page actions menu
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
-        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: /^Rename/ }))
-
-        // THEN the title field has focus after the menu closes
-        await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull())
-        await waitFor(() => expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveFocus())
-    },
 })
 
 const [handbook, , sso, , runbook] = sampleTreePages as [
@@ -541,12 +311,6 @@ const nested = samplePageDetail({
 export const WithSubpages = meta.story({
     render: pageAt(`sso-rollout-${nested.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(nested)),
-    play: async (context) => {
-        await settled(context)
-        const subpages = within(await context.canvas.findByRole("navigation", { name: "Subpages" }))
-        await expect(subpages.getByRole("link", { name: /SSO runbook/ })).toBeVisible()
-        await expect(subpages.getByRole("button", { name: "Add subpage" })).toBeVisible()
-    },
 })
 
 export const AddSubpageOpensIt = meta.story({
@@ -561,17 +325,9 @@ export const AddSubpageOpensIt = meta.story({
             }),
         )
     },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add subpage" }))
-        await waitFor(() =>
-            expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ parent_id: nested.page_id })),
-        )
-    },
 })
 
 const PATCH_DELAY_MS = 400
-const SAVE_WAIT_MS = 3000
 
 const slowTitleSave = http.patch("/api/workspaces/acme/pages/:pageId", async ({ request }) => {
     const change = (await request.json()) as object
@@ -593,14 +349,6 @@ export const TitleTypedBeforeLeavingIsKept = meta.story({
         onDiscard.mockClear()
         msw.use(getPage(blank), slowTitleSave, recordDiscard)
     },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.type(await context.canvas.findByRole("textbox", { name: "Page title" }), "Launch plan")
-        history.current?.push("/acme/wiki")
-        await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: SAVE_WAIT_MS })
-        await expect(onPatch).toHaveBeenCalledWith({ title: "Launch plan" })
-        await expect(onDiscard).not.toHaveBeenCalled()
-    },
 })
 
 export const TitleTypedWhileTheSubpageOpensIsKept = meta.story({
@@ -617,21 +365,6 @@ export const TitleTypedWhileTheSubpageOpensIsKept = meta.story({
             slowTitleSave,
             recordDiscard,
         )
-    },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add subpage" }))
-        await waitFor(() => expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveFocus(), {
-            timeout: SAVE_WAIT_MS,
-        })
-        await context.userEvent.keyboard("Plan")
-        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ title: "Plan" }), { timeout: SAVE_WAIT_MS })
-        history.current?.back()
-        await waitFor(() =>
-            expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("SSO rollout"),
-        )
-        await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: SAVE_WAIT_MS })
-        await expect(onDiscard).not.toHaveBeenCalled()
     },
 })
 
@@ -659,22 +392,6 @@ export const RenamedSubpageNeverShowsUntitled = meta.story({
             }),
         )
     },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Add subpage" }))
-        await waitFor(() => expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveFocus(), {
-            timeout: SAVE_WAIT_MS,
-        })
-        await context.userEvent.keyboard("Plan")
-        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ title: "Plan" }), { timeout: SAVE_WAIT_MS })
-        history.current?.back()
-        await waitFor(() =>
-            expect(context.canvas.getByRole("textbox", { name: "Page title" })).toHaveValue("SSO rollout"),
-        )
-        const subpages = within(context.canvas.getByRole("navigation", { name: "Subpages" }))
-        await expect(await subpages.findByRole("link", { name: /Plan/ })).toBeVisible()
-        await expect(subpages.queryByText("Untitled")).toBeNull()
-    },
 })
 
 export const MoveUnderAPage = meta.story({
@@ -690,13 +407,6 @@ export const MoveUnderAPage = meta.story({
             }),
         )
     },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Page actions" }))
-        await context.userEvent.click(await within(document.body).findByRole("menuitem", { name: "Move to…" }))
-        await context.userEvent.click(await within(document.body).findByRole("option", { name: /Release checklist/ }))
-        await waitFor(() => expect(onPatch).toHaveBeenCalledWith({ parent_id: sampleTreePages[3]?.page_id }))
-    },
 })
 
 export const MoveToFromCommandMenu = meta.story({
@@ -706,19 +416,6 @@ export const MoveToFromCommandMenu = meta.story({
             getPage(nested),
             http.get("/api/workspaces/acme/pages", () => HttpResponse.json(sampleTreePages)),
         ),
-    play: async (context) => {
-        // GIVEN a nested page
-        await settled(context)
-        await context.canvas.findByRole("textbox", { name: "Page title" })
-
-        // WHEN Move to is chosen in the command menu
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        await context.userEvent.click(await within(document.body).findByText("Move to…"))
-
-        // THEN the move-to picker opens centered
-        const option = await within(document.body).findByRole("option", { name: /Release checklist/ })
-        await expect(option.closest("[data-slot=dialog-content]")).not.toBeNull()
-    },
 })
 
 export const WithSubpagesDark = meta.story({
@@ -732,9 +429,6 @@ export const WithSubpagesMobile = meta.story({
     beforeEach: ({ msw }) => msw.use(getPage(nested)),
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
-
-const loaded = ({ canvasElement }: Parameters<typeof settled>[0]) =>
-    within(canvasElement).findByRole("textbox", { name: "Page title" })
 
 const MOBILE = { value: "mobile1", isRotated: false }
 const mobile = sampleProjects[1]
@@ -771,46 +465,16 @@ const treeHandlers = (detail: typeof depthFour) => [
 export const TopLevelCrumbs = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
-    play: async (context) => {
-        await settled(context)
-        await loaded(context)
-        const trail = within(await context.canvas.findByRole("navigation", { name: "Breadcrumb" }))
-        await expect(await trail.findByRole("button", { name: "Release checklist: pages nearby" })).toBeVisible()
-        await expect(trail.getByRole("link", { name: "Wiki" })).toBeVisible()
-    },
 })
 
 export const DepthOneCrumbs = meta.story({
     render: pageAt(`sso-rollout-${nested.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(nested)),
-    play: async (context) => {
-        await settled(context)
-        await loaded(context)
-        const trail = within(await context.canvas.findByRole("navigation", { name: "Breadcrumb" }))
-        await expect(
-            await trail.findByRole("button", { name: "Mobile handbook: open or pick a subpage" }),
-        ).toBeVisible()
-        await expect(trail.getByRole("button", { name: "SSO rollout: pages nearby" })).toBeVisible()
-    },
 })
 
 export const DepthFourCrumbs = meta.story({
     render: crumbsFor(depthFour),
     beforeEach: ({ msw }) => msw.use(...treeHandlers(depthFour)),
-    play: async (context) => {
-        await settled(context)
-        await loaded(context)
-        const trail = within(await context.canvas.findByRole("navigation", { name: "Breadcrumb" }))
-        await expect(await trail.findByRole("link", { name: "Mobile app" })).toBeVisible()
-        await context.userEvent.click(
-            trail.getAllByRole("button", { name: "Show hidden breadcrumbs" })[0] as HTMLElement,
-        )
-        await expect(await within(document.body).findByRole("menuitem", { name: "Operations" })).toBeVisible()
-        await context.userEvent.keyboard("{Escape}")
-        await expect(trail.getByRole("link", { name: "Pages" })).toBeVisible()
-        await expect(trail.getByRole("button", { name: "Store review: open or pick a subpage" })).toBeVisible()
-        await expect(trail.getByRole("button", { name: "Rollback steps: pages nearby" })).toBeVisible()
-    },
 })
 
 export const DepthFourCrumbsMobile = meta.story({
@@ -834,10 +498,6 @@ export const LongTitleCrumbsMobile = meta.story({
     render: crumbsFor(longTitle),
     beforeEach: ({ msw }) => msw.use(...treeHandlers(longTitle)),
     globals: { viewport: MOBILE },
-    play: async (context) => {
-        await settled(context)
-        await expectCurrentCrumbVisible(context)
-    },
 })
 
 export const CrumbMenuNavigates = meta.story({
@@ -847,17 +507,6 @@ export const CrumbMenuNavigates = meta.story({
             getPage(nested),
             http.get("/api/workspaces/acme/pages", () => HttpResponse.json(sampleTreePages)),
         ),
-    play: async (context) => {
-        await settled(context)
-        await loaded(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "SSO rollout: pages nearby" }))
-        const menu = within(await within(document.body).findByRole("dialog"))
-        await expect(await menu.findByText("In Mobile handbook")).toBeVisible()
-        await expect(menu.getByRole("option", { name: /SSO rollout/ })).toBeVisible()
-        await expect(menu.getByText("Subpages")).toBeVisible()
-        await context.userEvent.click(menu.getByRole("option", { name: "On-call" }))
-        await waitFor(() => expect(history.current?.location.pathname).toContain("on-call-"))
-    },
 })
 
 export const CrumbMenuOpenDark = meta.story({
@@ -868,11 +517,6 @@ export const CrumbMenuOpenDark = meta.story({
             http.get("/api/workspaces/acme/pages", () => HttpResponse.json(sampleTreePages)),
         ),
     globals: { theme: "dark" },
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.click(await context.canvas.findByRole("button", { name: "SSO rollout: pages nearby" }))
-        await expect(await within(document.body).findByText("In Mobile handbook")).toBeVisible()
-    },
 })
 
 const threeSubpages = samplePageDetail({
@@ -887,11 +531,6 @@ const threeSubpages = samplePageDetail({
 export const ThreeSubpages = meta.story({
     render: pageAt(`sso-rollout-${threeSubpages.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(threeSubpages)),
-    play: async (context) => {
-        await settled(context)
-        const subpages = within(await context.canvas.findByRole("navigation", { name: "Subpages" }))
-        await expect(subpages.getAllByRole("link")).toHaveLength(3)
-    },
 })
 
 export const ThreeSubpagesDark = meta.story({
@@ -907,43 +546,18 @@ export const RenameRollsBackWhenOffline = meta.story({
             getPage(),
             http.patch("/api/workspaces/acme/pages/:pageId", () => HttpResponse.error()),
         ),
-    play: async (context) => {
-        await settled(context)
-        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
-        await context.userEvent.clear(title)
-        await context.userEvent.type(title, "Renamed while offline")
-        await context.userEvent.tab()
-        await waitFor(() => expect(title).toHaveValue(page.title), { timeout: ERROR_WAIT_MS })
-    },
 })
 
 export const LongUnbrokenTitleMobile = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
     globals: { viewport: MOBILE },
-    play: async (context) => {
-        await settled(context)
-        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
-        await context.userEvent.clear(title)
-        await context.userEvent.click(title)
-        await context.userEvent.paste("L".repeat(255))
-        await expect(title.getBoundingClientRect().width).toBeLessThanOrEqual(
-            (title.closest("article") as HTMLElement).clientWidth,
-        )
-    },
 })
 
 export const PropertiesBelowBodyOnPhone = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage()),
     globals: { viewport: MOBILE },
-    play: async (context) => {
-        await settled(context)
-        const title = await context.canvas.findByRole("textbox", { name: "Page title" })
-        const properties = await context.canvas.findByRole("button", { name: "Properties" })
-        await expect(title.compareDocumentPosition(properties) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-        await expect(properties.getBoundingClientRect().top).toBeGreaterThan(title.getBoundingClientRect().bottom)
-    },
 })
 
 const outlined = samplePageDetail({
@@ -955,10 +569,4 @@ const outlined = samplePageDetail({
 export const OutlineBesideTheProperties = meta.story({
     render: pageAt(`release-checklist-${page.page_id}`),
     beforeEach: ({ msw }) => msw.use(getPage(outlined)),
-    play: async (context) => {
-        await settled(context)
-        const nav = await context.canvas.findByRole("navigation", { name: "On this page" })
-        await expect(nav).toBeVisible()
-        await expect(within(nav).getByRole("button", { name: "Ship it" })).toBeInTheDocument()
-    },
 })

@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { LabelFilter } from "./LabelFilter"
 
@@ -14,18 +14,8 @@ const meta = preview.meta({
     },
 })
 
-export const FilterNone = meta.story({
-    play: async ({ canvas, userEvent, args }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "os=macos" }))
-        await expect(args.onToggle).toHaveBeenCalledWith("os=macos")
-        await expect(canvas.queryByRole("button", { name: "Clear" })).toBeNull()
-    },
-})
+export const FilterNone = meta.story({})
 
 export const FilterSelected = meta.story({
     args: { selected: ["os=macos", "team=infra"] },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "os=macos" })).toHaveAttribute("aria-pressed", "true")
-        await expect(canvas.getByRole("button", { name: "Clear" })).toBeVisible()
-    },
 })

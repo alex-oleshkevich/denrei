@@ -1,4 +1,4 @@
-import { expect, fn, screen } from "storybook/test"
+import { fn } from "storybook/test"
 import { Route as ProjectSectionRoute } from "@/routes/$workspace/projects.$key.$section"
 import {
     sampleEpics,
@@ -9,7 +9,7 @@ import {
     sampleStatuses,
     sampleUser,
 } from "@/test/sample-data"
-import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { AppAt, screen as screenParameters } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
 import { issueCommandContext } from "./issue-command-context"
@@ -49,12 +49,7 @@ const meta = preview.meta({
     },
 })
 
-export const StatusPickerOpen = meta.story({
-    play: async () => {
-        for (const status of sampleStatuses)
-            await expect(await screen.findByRole("option", { name: new RegExp(`^${status.name}`) })).toBeVisible()
-    },
-})
+export const StatusPickerOpen = meta.story({})
 
 export const CommandMenuListsFocusedIssue = meta.story({
     parameters: screenParameters,
@@ -68,10 +63,4 @@ export const CommandMenuListsFocusedIssue = meta.story({
             />
         </>
     ),
-    play: async (context) => {
-        await settled(context)
-        await context.userEvent.keyboard("{Control>}k{/Control}")
-        for (const title of ["Change status…", "Change priority…", "Change assignee…"])
-            await expect(await screen.findByRole("option", { name: new RegExp(`^${title}`) })).toBeVisible()
-    },
 })

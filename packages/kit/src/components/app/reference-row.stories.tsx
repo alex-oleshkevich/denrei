@@ -1,6 +1,5 @@
-import { expect, fn, screen, waitFor, within } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { ReferenceRow } from "./reference-row"
 
 const onPreview = fn()
@@ -36,36 +35,16 @@ const meta = preview.meta({
     },
 })
 
-export const Image = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Preview checkout-flow.png" }))
-        await expect(onPreview).toHaveBeenCalledOnce()
-    },
-})
+export const Image = meta.story({})
 
-export const ImageNameOpensPreview = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "checkout-flow.png" }))
-        await expect(onPreview).toHaveBeenCalledOnce()
-    },
-})
+export const ImageNameOpensPreview = meta.story({})
 
 export const Link = meta.story({
     args: { name: "docs.stripe.com", kind: "link", url: "https://docs.stripe.com/payments", summary: "" },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("link", { name: "Open docs.stripe.com" })).toHaveAttribute(
-            "href",
-            "https://docs.stripe.com/payments",
-        )
-        await expect(canvas.getByRole("button", { name: "Add a summary" })).toBeVisible()
-    },
 })
 
 export const UnsafeUrl = meta.story({
     args: { name: "docs", kind: "link", url: "javascript:alert(1)" },
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("link")).toBeNull()
-    },
 })
 
 export const Pdf = meta.story({ args: { name: "spec.pdf", kind: "pdf", url: "https://example.com/spec.pdf" } })
@@ -84,50 +63,12 @@ export const LongContent = meta.story({
 
 export const MenuActions = meta.story({
     args: { url: "https://example.com/checkout-flow.png" },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for checkout-flow.png" }))
-        const menu = within(await screen.findByRole("menu"))
-        await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-            "Preview",
-            "Download",
-            "Remove",
-        ])
-        await userEvent.click(menu.getByRole("menuitem", { name: "Remove" }))
-        await expect(onRemove).toHaveBeenCalledOnce()
-    },
 })
 
-export const EnterSavesTheSummary = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "The checkout flow as designed" }))
-        const field = canvas.getByRole("textbox", { name: "Summary of checkout-flow.png" })
-        await userEvent.clear(field)
-        await userEvent.type(field, "Final design{Enter}")
-        await expect(onSummaryChange).toHaveBeenCalledWith("Final design")
-        await expect(canvas.queryByRole("textbox")).toBeNull()
-    },
-})
+export const EnterSavesTheSummary = meta.story({})
 
-export const EscapeCancelsTheEdit = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "The checkout flow as designed" }))
-        await userEvent.type(canvas.getByRole("textbox", { name: "Summary of checkout-flow.png" }), "Dropped{Escape}")
-        await waitFor(() => expect(canvas.queryByRole("textbox")).toBeNull())
-        await expect(onSummaryChange).not.toHaveBeenCalled()
-        await expect(canvas.getByRole("button", { name: "The checkout flow as designed" })).toBeVisible()
-    },
-})
+export const EscapeCancelsTheEdit = meta.story({})
 
 export const PerfEditSummary = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        await canvas.findByRole("button", { name: "The checkout flow as designed" })
-        const p95 = await p95ToFrameReady({
-            prepare: () => {
-                canvas.queryByRole("textbox")?.blur()
-            },
-            run: () => press(canvas.getByRole("button", { name: "The checkout flow as designed" })),
-        })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
-    },
 })

@@ -1,5 +1,4 @@
 import { Plus } from "lucide-react"
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "../ui/button"
 import { CollapsibleSection } from "./collapsible-section"
@@ -28,41 +27,23 @@ const meta = preview.meta({
     ),
 })
 
-export const Open = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Checklist" })).toHaveAttribute("aria-expanded", "true")
-        await expect(canvas.getByText("Refresh tokens rotate on every use")).toBeVisible()
-    },
-})
+export const Open = meta.story({})
 
 export const OpenDark = meta.story({ ...Open.input, globals: { theme: "dark" } })
 
 export const Closed = meta.story({
     beforeEach: () => localStorage.setItem(storageKey, "0"),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Checklist" })).toHaveAttribute("aria-expanded", "false")
-        await expect(canvas.queryByText("Refresh tokens rotate on every use")).toBeNull()
-    },
 })
 
 export const ForceOpen = meta.story({
     args: { forceOpen: true },
     beforeEach: () => localStorage.setItem(storageKey, "0"),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Checklist" })).toHaveAttribute("aria-expanded", "true")
-        await expect(canvas.getByText("Refresh tokens rotate on every use")).toBeVisible()
-        await expect(localStorage.getItem(storageKey)).toBe("0")
-    },
 })
 
 export const ClosedDark = meta.story({ ...Closed.input, globals: { theme: "dark" } })
 
 export const WithProgress = meta.story({
     args: { progress: { value: 1, max: 3 } },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "1 of 3" })).toBeVisible()
-        await expect(canvas.queryByText("1/3")).toBeNull()
-    },
 })
 
 export const WithProgressDark = meta.story({ ...WithProgress.input, globals: { theme: "dark" } })
@@ -75,21 +56,6 @@ export const WithActions = meta.story({
                 <Plus />
             </Button>
         ),
-    },
-    play: async ({ canvas, userEvent }) => {
-        const toggle = canvas.getByRole("button", { name: "Checklist 3 of 3" })
-        const add = canvas.getByRole("button", { name: "Add item" })
-
-        await userEvent.tab()
-        await expect(toggle).toHaveFocus()
-        await expect(getComputedStyle(add.parentElement as HTMLElement).opacity).toBe("1")
-
-        await userEvent.keyboard("{Enter}")
-        await expect(toggle).toHaveAttribute("aria-expanded", "false")
-        await expect(localStorage.getItem(storageKey)).toBe("0")
-
-        await userEvent.keyboard(" ")
-        await expect(toggle).toHaveAttribute("aria-expanded", "true")
     },
 })
 

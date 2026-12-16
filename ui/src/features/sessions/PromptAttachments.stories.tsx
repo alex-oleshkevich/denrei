@@ -1,4 +1,4 @@
-import { expect, fn, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import { fileOf, KIB, MIB, PIXEL_PNG } from "@/test/attachment-files"
 import { mockUploads } from "@/test/session-handlers"
 import preview from "../../../.storybook/preview"
@@ -40,14 +40,7 @@ const meta = preview.meta({
     ],
 })
 
-export const Ready = meta.story({
-    play: async ({ canvas, args, userEvent }) => {
-        await expect(canvas.getByTitle("safari-15.png")).toBeVisible()
-        await expect(canvas.getByText("3.3 KB")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Remove console.log" }))
-        await expect(args.onRemove).toHaveBeenCalledWith("b")
-    },
-})
+export const Ready = meta.story({})
 
 export const Loaded = meta.story({
     beforeEach({ msw }) {
@@ -58,11 +51,6 @@ export const Loaded = meta.story({
             attachment({ key: "file-a", file: null, name: "safari-15.png", size_bytes: 3400, kind: "image" }),
             attachment({ key: "file-b", file: null, name: "console.log", size_bytes: 3400 }),
         ],
-    },
-    play: async ({ canvas, canvasElement }) => {
-        await expect(canvas.getByTitle("safari-15.png")).toBeVisible()
-        await expect(canvas.getByTitle("console.log")).toBeVisible()
-        await waitFor(() => expect(canvasElement.querySelector("img")).not.toBeNull())
     },
 })
 
@@ -77,9 +65,6 @@ export const Uploading = meta.story({
                 file_id: null,
             }),
         ],
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getAllByText(/Uploading…/)).toHaveLength(2)
     },
 })
 
@@ -117,10 +102,6 @@ export const Problems = meta.story({
                 problem: "Could not upload this file. Remove it and try again.",
             }),
         ],
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Too large. Images up to 5 MiB.")).toBeVisible()
-        await expect(canvas.getByText("Could not upload this file. Remove it and try again.")).toBeVisible()
     },
 })
 

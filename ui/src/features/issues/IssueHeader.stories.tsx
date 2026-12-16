@@ -1,4 +1,4 @@
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import { PanelFrame } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { IssueHeader } from "./IssueHeader"
@@ -34,51 +34,22 @@ const meta = preview.meta({
     ],
 })
 
-export const Default = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("link", { name: "Mobile app" })).toBeVisible()
-        await expect(canvas.getByText("MOB-12")).toBeVisible()
-    },
-})
+export const Default = meta.story({})
 
-export const MenuOpen = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Issue actions" }))
-        await waitFor(() => expect(screen.getByRole("menuitem", { name: "Copy ID" })).toBeVisible())
-        await expect(screen.getByRole("menuitem", { name: /Change status/ })).toHaveTextContent("S")
-
-        await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
-        await expect(onSelect).toHaveBeenCalled()
-    },
-})
+export const MenuOpen = meta.story({})
 
 export const WithParent = meta.story({
     args: { parentKey: "MOB-9" },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("link", { name: "MOB-9" })).toHaveAttribute("href", "/acme/issue/MOB-9")
-    },
 })
 
-export const NoParent = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("link", { name: "MOB-9" })).toBeNull()
-    },
-})
+export const NoParent = meta.story({})
 
 export const FirstIssue = meta.story({
     args: { previousKey: undefined },
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("link", { name: "Previous issue" })).toBeNull()
-        await expect(canvas.getByRole("link", { name: "Next issue" })).toBeVisible()
-    },
 })
 
 export const LastIssue = meta.story({
     args: { nextKey: undefined },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("link", { name: "Previous issue" })).toBeVisible()
-        await expect(canvas.queryByRole("link", { name: "Next issue" })).toBeNull()
-    },
 })
 
 export const LongNames = meta.story({

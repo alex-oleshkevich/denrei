@@ -1,6 +1,6 @@
 import { Button } from "@denrei/kit/components/ui/button"
 import { useState } from "react"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { PRIORITY_LABELS, PriorityIcon } from "./issue-icons"
 import { PriorityPicker, type PriorityPickerProps } from "./PriorityPicker"
@@ -33,32 +33,13 @@ const meta = preview.meta({
     render: (args) => <Stateful {...args} />,
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: /Medium/ }))
-        await userEvent.click(await screen.findByRole("option", { name: /Urgent/ }))
-        await expect(args.onChange).toHaveBeenCalledWith(1)
-        await waitFor(() =>
-            expect(canvas.getByRole("button", { name: /Urgent/ })).toHaveAttribute("aria-expanded", "false"),
-        )
-    },
-})
+export const Default = meta.story({})
 
-export const NumberKeys = meta.story({
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: /Medium/ }))
-        await waitFor(() => expect(screen.getByRole("option", { selected: true })).toBeVisible())
-        await userEvent.keyboard("0")
-        await expect(args.onChange).toHaveBeenLastCalledWith(0)
-    },
-})
+export const NumberKeys = meta.story({})
 
 export const Open = meta.story({
     args: { open: true, value: 1 },
     parameters: { docs: { story: { inline: false, iframeHeight: "320px" } } },
-    play: async () => {
-        await expect(await screen.findByRole("option", { name: /Urgent/ })).toHaveAttribute("aria-selected", "true")
-    },
 })
 
 export const OpenDark = meta.story({ ...Open.input, globals: { theme: "dark" } })

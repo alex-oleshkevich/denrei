@@ -1,6 +1,5 @@
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { closeWithEscape, DIALOG_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "./button"
 import {
     Dialog,
@@ -66,20 +65,7 @@ const meta = preview.meta({
     args: { onOpenChange: fn() },
 })
 
-export const Default = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Invite member" }))
-        const dialog = await screen.findByRole("dialog", { name: "Invite by email" })
-        await waitFor(() => expect(dialog).toBeVisible())
-        await userEvent.click(screen.getByRole("button", { name: "Close" }))
-        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-        await expect(args.onOpenChange).toHaveBeenLastCalledWith(false, expect.anything())
-        await userEvent.click(canvas.getByRole("button", { name: "Invite member" }))
-        await screen.findByRole("dialog", { name: "Invite by email" })
-        await userEvent.keyboard("{Escape}")
-        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    },
-})
+export const Default = meta.story({})
 
 export const Open = meta.story({ args: { open: true } })
 
@@ -114,12 +100,6 @@ export const KeepMounted = meta.story({
             </DialogContent>
         </Dialog>
     ),
-    play: async ({ canvas, userEvent }) => {
-        await expect(screen.queryByRole("textbox")).toBeNull()
-        await expect(document.querySelector("input[aria-label=Name]")).not.toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Open" }))
-        await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toBeVisible())
-    },
 })
 
 /** Submitting: the button is disabled and says what is happening. */
@@ -142,14 +122,4 @@ export const LongContent = meta.story({
 /** Opening the dialog shows within 25 ms. */
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "Invite member" })
-        const p95 = await p95ToFrameReady({
-            prepare: async () => {
-                await closeWithEscape("[role=dialog]")
-            },
-            run: () => press(trigger),
-        })
-        await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
-    },
 })

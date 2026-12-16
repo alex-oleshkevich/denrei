@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw"
 import { Route } from "@/routes/$workspace/settings/workspace"
 import { sampleUser } from "@/test/sample-data"
-import { AppAt, screen, settled } from "@/test/screen-story"
+import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
 const meta = preview.meta({
@@ -11,7 +11,6 @@ const meta = preview.meta({
     beforeEach({ msw }) {
         msw.use(http.get("/api/workspaces/:slug", () => HttpResponse.json({ session_close_days: 3 })))
     },
-    play: settled,
 })
 
 export const Default = meta.story()

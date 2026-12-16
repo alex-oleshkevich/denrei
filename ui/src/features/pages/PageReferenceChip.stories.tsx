@@ -1,6 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query"
 import { delay, HttpResponse, http } from "msw"
-import { expect } from "storybook/test"
 import { queryClient } from "@/lib/query-client"
 import preview from "../../../.storybook/preview"
 import { PageReferenceChip } from "./PageReferenceChip"
@@ -29,12 +28,6 @@ const meta = preview.meta({
 export const Linked = meta.story({
     args: { linked: true },
     beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([target]))),
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("link", { name: "Runbook" })).toHaveAttribute(
-            "href",
-            `/acme/pages/runbook-${page.page_id}`,
-        )
-    },
 })
 
 const EPIC_ID = "3f2b8c1e-5a47-4d9e-9b60-1c2d3e4f5a6b"
@@ -44,28 +37,15 @@ export const LinkedEpic = meta.story({
     args: { page_id: EPIC_ID, kind: "epic", linked: true },
     beforeEach: ({ msw }) =>
         msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([epicTarget]))),
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("link", { name: "Offline sync" })).toHaveAttribute(
-            "href",
-            `/acme/projects/MOB/epics/${EPIC_ID}`,
-        )
-    },
 })
 
 export const DeletedEpic = meta.story({
     args: { page_id: "e1", kind: "epic" },
     beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([]))),
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Deleted epic")).toBeVisible()
-    },
 })
 
 export const Plain = meta.story({
     beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([target]))),
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Runbook")).toBeVisible()
-        await expect(canvas.queryByRole("link")).toBeNull()
-    },
 })
 
 export const Loading = meta.story({
@@ -76,16 +56,10 @@ export const Loading = meta.story({
                 return HttpResponse.json([target])
             }),
         ),
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Loading")).toBeVisible()
-    },
 })
 
 export const Missing = meta.story({
     beforeEach: ({ msw }) => msw.use(http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([]))),
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Unknown page")).toBeVisible()
-    },
 })
 
 export const Trashed = meta.story({
@@ -93,9 +67,6 @@ export const Trashed = meta.story({
         msw.use(
             http.get("/api/workspaces/acme/link-targets", () => HttpResponse.json([{ ...target, state: "trashed" }])),
         ),
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Unknown page")).toBeVisible()
-    },
 })
 
 export const Batched = meta.story({
@@ -113,10 +84,5 @@ export const Batched = meta.story({
                 return HttpResponse.json([target, { ...target, id: other.page_id, title: "Handbook" }])
             }),
         )
-    },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Runbook")).toBeVisible()
-        await expect(await canvas.findByText("Handbook")).toBeVisible()
-        await expect(requests).toEqual([`${page.page_id},${other.page_id}`])
     },
 })

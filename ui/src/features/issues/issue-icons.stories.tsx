@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import { sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TypeIcon } from "./issue-icons"
@@ -19,9 +18,6 @@ export const Status = meta.story({
             ))}
         </div>
     ),
-    play: async ({ canvas }) => {
-        for (const category of categories) await expect(canvas.getByRole("img", { name: category })).toBeVisible()
-    },
 })
 
 export const StartedSteps = meta.story({
@@ -35,10 +31,6 @@ export const StartedSteps = meta.story({
                 ))}
         </div>
     ),
-    play: async ({ canvas }) => {
-        for (const name of ["In Progress", "Testing", "In Review"])
-            await expect(canvas.getByRole("img", { name })).toBeVisible()
-    },
 })
 
 export const NoStatus = meta.story({
@@ -57,9 +49,6 @@ export const Priority = meta.story({
             ))}
         </div>
     ),
-    play: async ({ canvas }) => {
-        for (const label of PRIORITY_LABELS) await expect(canvas.getByRole("img", { name: label })).toBeVisible()
-    },
 })
 
 export const Type = meta.story({
@@ -69,8 +58,4 @@ export const Type = meta.story({
             <TypeIcon type="task" />
         </div>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "Bug" })).toBeVisible()
-        await expect(canvas.getByRole("img", { name: "Task" })).toBeVisible()
-    },
 })

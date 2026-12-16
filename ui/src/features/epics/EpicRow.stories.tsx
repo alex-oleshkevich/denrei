@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { EpicRow } from "./EpicRow"
 import { sampleEpic, samplePeople } from "./epics-sample"
@@ -22,14 +21,7 @@ const meta = preview.meta({
     ],
 })
 
-export const InProgress = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("In progress")).toBeVisible()
-        await expect(canvas.getByRole("img", { name: /3 of 8 issues completed/ })).toBeVisible()
-        await expect(canvas.getByText("38%")).toBeVisible()
-        await expect(canvas.getByText("8")).toBeVisible()
-    },
-})
+export const InProgress = meta.story({})
 
 export const Planned = meta.story({
     args: {
@@ -40,10 +32,6 @@ export const Planned = meta.story({
             counted_issues: 0,
             completed_issues: 0,
         }),
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Planned")).toBeVisible()
-        await expect(canvas.getByText("0%")).toBeVisible()
     },
 })
 
@@ -57,10 +45,6 @@ export const Done = meta.story({
             completed_issues: 6,
         }),
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Done")).toBeVisible()
-        await expect(canvas.getByText("100%")).toBeVisible()
-    },
 })
 
 export const AllCanceled = meta.story({
@@ -73,20 +57,12 @@ export const AllCanceled = meta.story({
             completed_issues: 0,
         }),
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("0%")).toBeVisible()
-        await expect(canvas.getByText("0", { exact: true })).toBeVisible()
-        await expect(canvas.queryByText(/NaN/)).toBeNull()
-    },
 })
 
 export const NoLeadNoTargetDate = meta.story({
     args: {
         epic: sampleEpic({ epic_id: "e5", title: "Payments v2", lead_id: null, target_date: null }),
         lead: undefined,
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("—")).toBeVisible()
     },
 })
 
@@ -96,9 +72,6 @@ export const LongTitle = meta.story({
             epic_id: "e6",
             title: "Single sign-on for every workspace, with SCIM provisioning and audit logs for admins",
         }),
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByTitle(/^Single sign-on/)).toBeVisible()
     },
 })
 

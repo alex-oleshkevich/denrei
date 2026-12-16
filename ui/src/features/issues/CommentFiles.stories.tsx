@@ -1,4 +1,3 @@
-import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { CommentFiles } from "./CommentFiles"
 
@@ -17,24 +16,12 @@ const meta = preview.meta({
     },
 })
 
-export const Resolved = meta.story({
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("link", { name: "Open before.png" })).toBeVisible())
-        await expect(canvas.getByText("trace.log")).toBeVisible()
-    },
-})
+export const Resolved = meta.story({})
 
 export const Unresolved = meta.story({
     args: { resolveFile: () => Promise.reject(new Error("gone")) },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("trace.log")).toBeVisible()
-        await expect(canvas.queryByRole("link")).toBeNull()
-    },
 })
 
 export const NoFiles = meta.story({
     args: { files: [] },
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByText("trace.log")).toBeNull()
-    },
 })

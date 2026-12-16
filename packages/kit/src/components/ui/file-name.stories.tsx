@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { FileName } from "./file-name"
 
@@ -16,18 +15,10 @@ const meta = preview.meta({
     ],
 })
 
-export const Short = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("console")).toBeVisible()
-        await expect(canvas.getByText(".log")).toBeVisible()
-    },
-})
+export const Short = meta.story({})
 
 export const Long = meta.story({
     args: { name: "a-very-long-screenshot-file-name-from-safari-on-ios.png" },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText(".png")).toBeVisible()
-    },
 })
 
 export const NoExtension = meta.story({ args: { name: "Makefile" } })

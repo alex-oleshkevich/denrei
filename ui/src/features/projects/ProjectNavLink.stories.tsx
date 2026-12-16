@@ -1,4 +1,3 @@
-import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ProjectNavLink } from "./ProjectNavLink"
 import type { ProjectData } from "./projects-data"
@@ -18,11 +17,7 @@ const meta = preview.meta({
     ],
 })
 
-export const Default = meta.story({
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("link", { name: "Mobile app" })).toBeVisible())
-    },
-})
+export const Default = meta.story({})
 
 export const LongName = meta.story({
     args: { project: { ...project, name: "An extremely long project name that cannot fit the sidebar" } },

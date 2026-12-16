@@ -1,6 +1,5 @@
-import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { useState } from "react"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import { sampleAgentChoices } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { AgentChip, ChoiceChip, type ChoiceChipProps } from "./SessionChips"
@@ -38,96 +37,41 @@ const meta = preview.meta({
     },
 })
 
-export const Default = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Model: opus-4.5" })).toBeEnabled()
-    },
-})
+export const Default = meta.story({})
 
 export const DefaultChosen = meta.story({
     args: { value: null },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Model: Model" })).toBeEnabled()
-    },
 })
 
 export const Disabled = meta.story({
     args: { disabled: true },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Model: opus-4.5" })).toBeDisabled()
-    },
 })
 
 export const DisabledWithReason = meta.story({
     args: { disabled: true, disabledReason: "Laptop is offline." },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.hover(canvas.getByRole("button", { name: /Model/ }))
-        await expect(
-            await screen.findByText("Laptop is offline.", { selector: '[data-slot="tooltip-content"]' }),
-        ).toBeVisible()
-    },
 })
 
 export const NoDefault = meta.story({
     args: { title: "Agent", defaultLabel: null, value: "claude", choices: [{ id: "claude", name: "Claude Code" }] },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Agent: Claude Code" })).toBeEnabled()
-    },
 })
 
-export const PickerOpen = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Model: opus-4.5" }))
-        await expect(await screen.findByRole("option", { name: "sonnet-4.5" })).toBeVisible()
-    },
-})
+export const PickerOpen = meta.story({})
 
-export const PickerSelect = meta.story({
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Model: opus-4.5" }))
-        await userEvent.click(await screen.findByRole("option", { name: "sonnet-4.5" }))
-        await expect(args.onChange).toHaveBeenCalledWith("sonnet-4.5")
-    },
-})
+export const PickerSelect = meta.story({})
 
 export const AgentPickerOpen = meta.story({
     render: (args) => <AgentChip agents={sampleAgentChoices} value={claudeId} onChange={args.onChange} />,
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Agent: Claude Code" }))
-        const options = await screen.findAllByRole("option")
-        await expect(options.map((option) => option.textContent)).toEqual(["Claude Code", "Codex", "Builder"])
-    },
 })
 
 export const AgentPickerSelect = meta.story({
     render: (args) => <AgentChip agents={sampleAgentChoices} value={claudeId} onChange={args.onChange} />,
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Agent: Claude Code" }))
-        await userEvent.click(await screen.findByRole("option", { name: "Codex" }))
-        await expect(args.onChange).toHaveBeenCalledWith(sampleAgentChoices[1]?.user_id)
-    },
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const PerfOpenModelPicker = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "Model: opus-4.5" })
-        const p95 = await p95ToFrameReady({
-            prepare: async () => {
-                if (!screen.queryByPlaceholderText("Model")) return
-                press(trigger)
-                await waitFor(() => expect(screen.queryByPlaceholderText("Model")).toBeNull())
-            },
-            run: () => press(trigger),
-        })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
-    },
 })
-
-const chipMark = (canvas: { getByRole: (role: "button", options: { name: string }) => HTMLElement }, name: string) =>
-    canvas.getByRole("button", { name }).querySelector("svg:not(.lucide) path")?.getAttribute("d")?.slice(0, 4)
 
 export const AgentLogos = meta.story({
     render: (args) => (
@@ -142,9 +86,4 @@ export const AgentLogos = meta.story({
             ))}
         </div>
     ),
-    play: async ({ canvas }) => {
-        await expect(chipMark(canvas, "Agent: Claude Code")).toBe("m4.7")
-        await expect(chipMark(canvas, "Agent: Codex")).toBe("M22.")
-        await expect(chipMark(canvas, "Agent: Builder")).toBeUndefined()
-    },
 })

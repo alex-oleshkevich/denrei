@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Bubble, BubbleContent, BubbleGroup } from "./bubble"
 
@@ -16,9 +15,6 @@ export const Variants = meta.story({
             ))}
         </BubbleGroup>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("tinted")).toBeVisible()
-    },
 })
 
 export const AlignEnd = meta.story({

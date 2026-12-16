@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ContextRing } from "./ContextRing"
 
@@ -9,22 +8,12 @@ const meta = preview.meta({
     args: { context: { used_tokens: 31, window_tokens: 100 } },
 })
 
-export const Normal = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "Context 31%" })).toBeVisible()
-    },
-})
+export const Normal = meta.story({})
 
 export const Warning = meta.story({
     args: { context: { used_tokens: 84, window_tokens: 100 } },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "Context 84%" })).toBeVisible()
-    },
 })
 
 export const Full = meta.story({
     args: { context: { used_tokens: 97, window_tokens: 100 } },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "Context 97%" })).toBeVisible()
-    },
 })

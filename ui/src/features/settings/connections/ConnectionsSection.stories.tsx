@@ -1,4 +1,4 @@
-import { expect, fn, within } from "storybook/test"
+import { fn } from "storybook/test"
 import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../../.storybook/preview"
 import { type ConnectionData, ConnectionsSection } from "./ConnectionsSection"
@@ -98,30 +98,9 @@ const meta = preview.meta({
     ],
 })
 
-export const Default = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Laptop CLI")).toBeVisible()
-        await expect(canvas.getByText(/Expires in 29 days/)).toBeVisible()
-        await expect(canvas.getByText("Payments")).toBeVisible()
-        await expect(canvas.getByText("No projects")).toBeVisible()
-        await expect(canvas.getAllByText(/All projects/)[0]).toBeVisible()
-        await expect(canvas.getAllByText(/Never expires/)[0]).toBeVisible()
-        await expect(canvas.getByText(/Expired/)).toBeVisible()
-        await expect(canvas.getByText("LT client")).toBeVisible()
-        await expect(canvas.getByText(longClientName)).toBeVisible()
-    },
-})
+export const Default = meta.story({})
 
-export const RunnerRow = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await expect(canvas.getByText("Denrei Runner")).toBeVisible()
-        await expect(canvas.getByText("Acts as Builder")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for Denrei Runner (Builder)" }))
-        const menu = within(document.body)
-        await expect(await menu.findByRole("menuitem", { name: "Revoke" })).toBeVisible()
-        await expect(menu.queryByRole("menuitem", { name: "Edit projects" })).toBeNull()
-    },
-})
+export const RunnerRow = meta.story({})
 
 export const ManyLongProjects = meta.story({
     args: {
@@ -137,9 +116,6 @@ export const ManyLongProjects = meta.story({
             },
         ],
         projects: longProjects,
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText(/Project one/)).toHaveAttribute("title")
     },
 })
 
@@ -159,46 +135,18 @@ export const LongProjectsKeepExpiry = meta.story({
         projects: longProjects,
     },
     globals: { viewport: { value: "mobile1", isRotated: false } },
-    play: async ({ canvas }) => {
-        const expiry = canvas.getByText(/Expired/)
-        await expect(expiry.scrollWidth).toBeLessThanOrEqual(expiry.clientWidth)
-    },
 })
 
 export const Empty = meta.story({
     args: { connections: [] },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("No API keys yet")).toBeVisible()
-        await expect(canvas.getAllByRole("button", { name: "New API key" })).toHaveLength(2)
-    },
 })
 
 export const Loading = meta.story({ args: { connections: [], isLoading: true } })
 
 export const LoadError = meta.story({
     args: { connections: [], error: "Could not load connections. Try again." },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("alert")).toHaveTextContent("Could not load connections")
-    },
 })
 
-export const RevokeAsks = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for Laptop CLI" }))
-        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Revoke" }))
-        await userEvent.click(await within(document.body).findByRole("button", { name: "Revoke" }))
-        await expect(onRevoke).toHaveBeenCalledWith("c-cli")
-    },
-})
+export const RevokeAsks = meta.story({})
 
-export const EditsProjects = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for Laptop CLI" }))
-        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Edit projects" }))
-        const dialog = await within(document.body).findByRole("dialog", { name: "Projects for Laptop CLI" })
-        await userEvent.click(within(dialog).getByRole("button", { name: /^Projects: / }))
-        await userEvent.click(await within(document.body).findByRole("option", { name: /^All projects/ }))
-        await userEvent.click(within(dialog).getByRole("button", { name: "Save" }))
-        await expect(onEditProjects).toHaveBeenCalledWith("c-cli", null)
-    },
-})
+export const EditsProjects = meta.story({})

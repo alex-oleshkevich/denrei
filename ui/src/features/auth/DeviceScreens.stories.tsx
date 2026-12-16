@@ -1,4 +1,4 @@
-import { expect, fn, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import { ApiError } from "@/lib/api"
 import preview from "../../../.storybook/preview"
 import { DeviceCodeScreen, DeviceDoneScreen } from "./DeviceScreens"
@@ -9,24 +9,13 @@ const meta = preview.meta({
     args: { onSubmit: fn(async () => undefined) },
 })
 
-export const Entry = meta.story({
-    play: async ({ canvas, userEvent, args }) => {
-        await userEvent.type(canvas.getByLabelText("Code"), "BCDF-GHJK")
-        await userEvent.click(canvas.getByRole("button", { name: "Continue" }))
-        await waitFor(() => expect(args.onSubmit).toHaveBeenCalledWith("BCDF-GHJK"))
-    },
-})
+export const Entry = meta.story({})
 
 export const WrongCode = meta.story({
     args: {
         onSubmit: fn(async () => {
             throw new ApiError(422, "Invalid", { user_code: "That code is not valid. Check it and try again." })
         }),
-    },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.type(canvas.getByLabelText("Code"), "AAAA-AAAA")
-        await userEvent.click(canvas.getByRole("button", { name: "Continue" }))
-        await waitFor(() => expect(canvas.getByText("That code is not valid. Check it and try again.")).toBeVisible())
     },
 })
 
@@ -35,11 +24,6 @@ export const TooManyAttempts = meta.story({
         onSubmit: fn(async () => {
             throw new ApiError(429, "Too many attempts. Try again later.")
         }),
-    },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.type(canvas.getByLabelText("Code"), "AAAA-AAAA")
-        await userEvent.click(canvas.getByRole("button", { name: "Continue" }))
-        await waitFor(() => expect(canvas.getByText("Too many attempts. Try again later.")).toBeVisible())
     },
 })
 

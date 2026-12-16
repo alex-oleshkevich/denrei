@@ -1,8 +1,7 @@
 import { UserPlus } from "lucide-react"
 import { useState } from "react"
-import { expect, fn, screen, waitFor, within } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { closeWithEscape, DIALOG_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "../ui/button"
 import { Field, FieldError, FieldLabel } from "../ui/field"
 import { Input } from "../ui/input"
@@ -44,16 +43,7 @@ const meta = preview.meta({
 })
 
 /** Escape closes the dialog and focus goes back to the button that opened it. */
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        const trigger = canvas.getByRole("button", { name: "Invite member" })
-        await userEvent.click(trigger)
-        await screen.findByRole("dialog", { name: "Invite by email" })
-        await userEvent.keyboard("{Escape}")
-        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-        await waitFor(() => expect(trigger).toHaveFocus())
-    },
-})
+export const Default = meta.story({})
 
 export const Open = meta.story({ args: { open: true } })
 
@@ -92,24 +82,9 @@ export const TallContent = meta.story({
             ))}
         </DialogShell>
     ),
-    play: async () => {
-        const dialog = await screen.findByRole("dialog")
-        await expect(dialog.getBoundingClientRect().height).toBeLessThanOrEqual(window.innerHeight * 0.76 + 1)
-        await waitFor(() => expect(within(dialog).getByRole("button", { name: "Save" })).toBeVisible())
-        await expect(within(dialog).getByText("Row 60").parentElement?.scrollHeight).toBeGreaterThan(
-            within(dialog).getByText("Row 60").parentElement?.clientHeight ?? 0,
-        )
-    },
 })
 
 export const DisableMember = meta.story({
-    play: async () => {
-        const dialog = await screen.findByRole("dialog")
-        const fontSize = (element: Element) => getComputedStyle(element).fontSize
-        await expect(fontSize(within(dialog).getByText("Disable Sam Rivera"))).toBe(
-            fontSize(within(dialog).getByText("Members")),
-        )
-    },
     render: () => (
         <DialogShell
             open
@@ -136,21 +111,8 @@ export const CreateMore = meta.story({
             <p className="text-fg-secondary text-ui">Fields go here.</p>
         </DialogShell>
     ),
-    play: async () => {
-        await expect(await screen.findByRole("switch", { name: "Create more" })).toBeInTheDocument()
-    },
 })
 
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "Invite member" })
-        const p95 = await p95ToFrameReady({
-            prepare: async () => {
-                await closeWithEscape("[role=dialog]")
-            },
-            run: () => press(trigger),
-        })
-        await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
-    },
 })

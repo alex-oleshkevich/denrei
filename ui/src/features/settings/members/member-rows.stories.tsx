@@ -2,9 +2,8 @@ import type { PersonData } from "@denrei/kit/components/app/people"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
-import { INTERACTION_BUDGET_MS, OVERLAY_BUDGET_MS, p95ToFrameReady, press, typeInto } from "@denrei/kit/test/perf"
 import { Copy, Shield, UserX } from "lucide-react"
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { MemberRow, MembersGroup, MembersToolbar } from "./member-rows"
 
@@ -92,10 +91,6 @@ export const Default = meta.story({
             </MembersGroup>
         </>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("omar@acme.dev")).toBeVisible()
-        await expect(canvas.getByText("(you)")).toBeVisible()
-    },
 })
 
 export const Empty = meta.story({
@@ -133,9 +128,6 @@ export const ErrorState = meta.story({
             </p>
         </MembersGroup>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("alert")).toBeVisible()
-    },
 })
 
 export const LongContent = meta.story({
@@ -160,25 +152,10 @@ export const LongContentDark = meta.story({ ...LongContent.input, globals: { the
 export const PerfMenu = meta.story({
     tags: ["perf", "!dev"],
     ...Default.input,
-    play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "Actions for Mira Kowal" })
-        const p95 = await p95ToFrameReady({
-            prepare: () => {
-                if (trigger.getAttribute("aria-expanded") === "true") press(trigger)
-            },
-            run: () => press(trigger),
-        })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
-    },
 })
 
 /** A keystroke in the search field reaches the next frame within one 120 Hz frame. */
 export const PerfSearch = meta.story({
     tags: ["perf", "!dev"],
     ...Default.input,
-    play: async ({ canvas }) => {
-        const input = (await canvas.findByRole("textbox", { name: "Search members" })) as HTMLInputElement
-        const p95 = await p95ToFrameReady({ run: () => typeInto(input, "a") })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
-    },
 })

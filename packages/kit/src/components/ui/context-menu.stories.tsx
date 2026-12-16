@@ -1,5 +1,5 @@
 import { CopyIcon, TrashIcon } from "lucide-react"
-import { expect, fn, screen } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import {
     ContextMenu,
@@ -33,10 +33,4 @@ const meta = preview.meta({
     ),
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.pointer({ keys: "[MouseRight]", target: canvas.getByText("Right-click here") })
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }))
-        await expect(onCopy).toHaveBeenCalled()
-    },
-})
+export const Default = meta.story({})

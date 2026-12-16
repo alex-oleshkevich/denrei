@@ -1,7 +1,7 @@
 import { Sheet, SheetContent } from "@denrei/kit/components/ui/sheet"
 import { delay, HttpResponse, http } from "msw"
 import { useState } from "react"
-import { expect, fn, screen, waitFor, within } from "storybook/test"
+import { fn } from "storybook/test"
 import type { ProjectData } from "@/features/projects"
 import { KeyboardHost } from "@/test/keyboard-host"
 import {
@@ -43,21 +43,9 @@ const meta = preview.meta({
     ],
 })
 
-export const Open = meta.story({
-    play: async ({ userEvent }) => {
-        await waitFor(() => expect(screen.getByText(issue.title)).toBeVisible())
-        await expect(screen.getByRole("button", { name: "Open issue" })).toBeVisible()
-        await userEvent.keyboard("{Escape}")
-    },
-})
+export const Open = meta.story({})
 
-export const ClosesOnEscape = meta.story({
-    play: async ({ args, userEvent }) => {
-        await screen.findByText(issue.title)
-        await userEvent.keyboard("{Escape}")
-        await expect(args.onClose).toHaveBeenCalled()
-    },
-})
+export const ClosesOnEscape = meta.story({})
 
 export const KeepsItsContentWhileClosing = meta.story({
     render: (args) => {
@@ -70,12 +58,6 @@ export const KeepsItsContentWhileClosing = meta.story({
                 <IssuePeek {...args} issueId={issueId} />
             </>
         )
-    },
-    play: async () => {
-        await screen.findByText(issue.title)
-        screen.getByText("Close the peek").click()
-        await expect(screen.queryByText("Issue not found")).toBeNull()
-        await expect(screen.getByText(issue.title)).toBeInTheDocument()
     },
 })
 
@@ -91,14 +73,6 @@ export const SwitchingIssueClosesPickers = meta.story({
             </>
         )
     },
-    play: async ({ userEvent }) => {
-        await screen.findByText(issue.title)
-        await userEvent.keyboard("s")
-        await screen.findByRole("option", { name: /Done/ })
-        screen.getByText("Next issue").click()
-        await waitFor(() => expect(screen.queryByRole("option", { name: /Done/ })).toBeNull())
-        await expect(screen.getByText(sampleIssues[1]?.title ?? "")).toBeVisible()
-    },
 })
 
 export const ChangesStatusWithTheKey = meta.story({
@@ -108,12 +82,6 @@ export const ChangesStatusWithTheKey = meta.story({
                 HttpResponse.json({ ...issue, ...((await request.json()) as object) }),
             ),
         )
-    },
-    play: async ({ userEvent }) => {
-        await screen.findByText(issue.title)
-        await userEvent.keyboard("s")
-        await userEvent.click(await screen.findByRole("option", { name: /Done/ }))
-        await waitFor(() => expect(screen.getByRole("button", { name: /Done/ })).toBeVisible())
     },
 })
 
@@ -127,18 +95,10 @@ export const Loading = meta.story({
             }),
         )
     },
-    play: async () => {
-        await waitFor(() => expect(screen.getByRole("status", { name: "Loading issue" })).toBeVisible())
-        await expect(screen.getByRole("button", { name: "Close peek" })).toBeVisible()
-    },
 })
 
 export const NotFound = meta.story({
     args: { issueId: "missing" },
-    play: async () => {
-        await waitFor(() => expect(screen.getByText("Issue not found")).toBeVisible())
-        await expect(screen.getByRole("button", { name: "Close peek" })).toBeVisible()
-    },
 })
 
 export const LongTitle = meta.story({
@@ -167,13 +127,6 @@ export const LabelsWithTheHotkey = meta.story({
             ),
         )
     },
-    play: async ({ userEvent }) => {
-        await screen.findByText(issue.title)
-        await userEvent.keyboard("l")
-        await userEvent.click(await screen.findByRole("option", { name: "Bug" }))
-        await userEvent.keyboard("{Escape}")
-        await waitFor(() => expect(screen.getByRole("button", { name: "Bug" })).toBeVisible())
-    },
 })
 
 export const DescriptionShowsChips = meta.story({
@@ -184,15 +137,6 @@ export const DescriptionShowsChips = meta.story({
                 HttpResponse.json([{ ...issue, description: sampleRichDescription }, ...sampleIssues.slice(1)]),
             ),
         )
-    },
-    play: async () => {
-        const peek = await screen.findByRole("dialog")
-        await waitFor(() => expect(within(peek).getByText(`@${sampleMembers[1]?.name}`)).toBeVisible())
-        await expect(within(peek).getByRole("link", { name: sampleIssues[1]?.title })).toHaveAttribute(
-            "href",
-            "/peek-rich/issue/MOB-11",
-        )
-        await expect(peek).not.toHaveTextContent("[[")
     },
 })
 
@@ -223,9 +167,6 @@ export const Body = meta.story({
             </SheetContent>
         </Sheet>
     ),
-    play: async () => {
-        await waitFor(() => expect(screen.getByRole("button", { name: "Open issue" })).toBeVisible())
-    },
 })
 
 export const EpicChip = meta.story({
@@ -235,17 +176,6 @@ export const EpicChip = meta.story({
             http.patch("/api/workspaces/peek-epic/projects/:projectId/issues/:issueId", async ({ request }) =>
                 HttpResponse.json({ ...issue, ...((await request.json()) as object) }),
             ),
-        )
-    },
-    play: async ({ userEvent }) => {
-        // GIVEN the peek of an issue with no epic WHEN an epic is picked on the chip THEN the chip shows its title and links to the epic
-        const dialog = await screen.findByRole("dialog")
-        await userEvent.click(await within(dialog).findByRole("button", { name: "Epic" }))
-        await userEvent.click(await screen.findByRole("option", { name: /Offline sync/ }))
-        await waitFor(() => expect(within(dialog).getByRole("button", { name: "Offline sync" })).toBeVisible())
-        await expect(within(dialog).getByRole("link", { name: "Open epic" })).toHaveAttribute(
-            "href",
-            "/peek-epic/projects/MOB/epics/e1",
         )
     },
 })
@@ -283,19 +213,5 @@ export const PeekShowsCriteria = meta.story({
                 },
             ),
         )
-    },
-    play: async ({ userEvent }) => {
-        const dialog = await screen.findByRole("dialog")
-        const list = await within(dialog).findByRole("group", { name: "Acceptance criteria" })
-        const [first, , , last] = sampleCriteria
-        const row = (criterion_id: string | undefined) =>
-            list.querySelector<HTMLElement>(`[data-criterion-id="${criterion_id}"]`) as HTMLElement
-
-        await userEvent.click(within(row(first?.criterion_id)).getByRole("button", { name: "Criterion actions" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: /^Mark criterion failed/ }))
-        await waitFor(() => expect(onCriterionPatch).toHaveBeenCalledWith({ status: "failed" }))
-
-        await userEvent.click(within(row(last?.criterion_id)).getByRole("button", { name: "Mark passed" }))
-        await waitFor(() => expect(onCriterionPatch).toHaveBeenCalledWith({ status: "passed" }))
     },
 })

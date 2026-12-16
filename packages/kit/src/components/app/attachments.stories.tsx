@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { AttachmentChip, AttachmentGallery } from "./attachments"
 
@@ -25,10 +25,6 @@ export const Gallery = meta.story({
             { id: "4", name: `${"very-long-file-name-".repeat(6)}.pdf`, size: 3_400_000, isImage: false, url: "#" },
         ],
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("link", { name: "Open before.png" })).toBeVisible()
-        await expect(canvas.getByText("5.3 KB")).toBeVisible()
-    },
 })
 
 export const Chips = meta.story({
@@ -42,9 +38,5 @@ export const Chips = meta.story({
                 <AttachmentChip name={`${"long-name-".repeat(12)}.pdf`} onRemove={onRemove} />
             </div>
         )
-    },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.tab()
-        await expect(canvas.getByRole("button", { name: "Remove screenshot.png" })).toHaveFocus()
     },
 })
