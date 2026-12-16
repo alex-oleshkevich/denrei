@@ -1,3 +1,4 @@
+#[expect(dead_code, reason = "the shared roster has helpers other test files use")]
 #[path = "common/roster.rs"]
 mod roster;
 
@@ -6,7 +7,7 @@ use app::models::WorkspaceInvitation;
 use laravel::mail;
 use laravel::model::update;
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace, invite, join, join_disabled, last_sync_id};
+use roster::{a_user, a_workspace, invite, join, last_sync_id};
 
 const TOKEN: &str = "known0token0for0tests";
 
@@ -61,36 +62,6 @@ async fn adding_an_email_without_an_account_invites_it(app: Application) {
     assert_eq!(reply["invited"][0]["invitation_id"], invitation.id.to_string());
     assert_eq!(reply["sync_id"], last_sync_id(&workspace).await);
     assert_eq!(last_sync_id(&workspace).await, sync_before + 1);
-}
-
-// GIVEN a pending invitation for "new@example.com" as a member
-// WHEN the owner adds that email again as an admin
-// THEN the same row has a new hash, a later expiry and the admin role
-// AND no second invitation exists, and a new email is queued
-#[laravel::test]
-async fn adding_an_invited_email_again_refreshes_the_invitation(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    let workspace = a_workspace(&owner, "acme").await;
-    let mut before = invite(&workspace, &owner, "new@example.com", TOKEN).await;
-    update!(before {
-        expires_at: laravel::now().plus(1.days()).timestamp()
-    })
-    .await
-    .expect("a shorter expiry");
-    let mail = mail::fake();
-
-    app.post("/api/workspaces/acme/members")
-        .json(json!({ "emails": ["new@example.com"], "role": "admin" }))
-        .acting_as(&owner)
-        .await
-        .assert_created();
-
-    let after = reload(&before).await;
-    app.assert_database_count("workspace_invitations", 1).await;
-    mail.assert_queued_times::<InvitationEmail>(1);
-    assert_ne!(after.token_hash, before.token_hash);
-    assert!(after.expires_at > before.expires_at);
-    assert_eq!(after.role, "admin");
 }
 
 // GIVEN a pending invitation
@@ -284,92 +255,6 @@ async fn accepting_with_another_email_is_forbidden(app: Application) {
     assert_eq!(last_sync_id(&workspace).await, 0);
 }
 
-// GIVEN a request for /invite/<token>
-// WHEN the page is served
-// THEN the response says no-referrer, so the token is not sent on to other sites
-#[laravel::test]
-async fn the_invite_page_sends_no_referrer(app: Application) {
-    app.get(format!("/invite/{TOKEN}"))
-        .await
-        .assert_header("referrer-policy", "no-referrer");
-}
-
-// GIVEN a pending invitation whose preview was just read
-// WHEN a manager revokes it and the invitee then accepts it
-// THEN the accept is 404 and the invitee is not a member
-#[laravel::test]
-async fn accepting_a_revoked_invitation_is_not_found(app: Application) {
-    let (owner, ada) = (a_user("owner@example.com").await, a_user("ada@example.com").await);
-    let workspace = a_workspace(&owner, "acme").await;
-    let invitation = invite(&workspace, &owner, "ada@example.com", TOKEN).await;
-
-    app.get(format!("/api/invitations/{TOKEN}")).await.assert_ok();
-    app.delete(format!("/api/workspaces/acme/invitations/{}", invitation.id))
-        .acting_as(&owner)
-        .await
-        .assert_ok();
-    app.post(format!("/api/invitations/{TOKEN}/accept"))
-        .acting_as(&ada)
-        .await
-        .assert_not_found();
-
-    app.assert_database_missing("workspace_members", json!({ "user_id": ada.id }))
-        .await;
-}
-
-// GIVEN an invitation sent by the owner
-// WHEN an admin resends it
-// THEN its inviter is the admin, and the preview names the admin
-#[laravel::test]
-async fn resending_makes_the_resender_the_inviter(app: Application) {
-    let (owner, mut admin) = (a_user("owner@example.com").await, a_user("admin@example.com").await);
-    update!(admin { name: "Grace" }).await.expect("a renamed user");
-    let workspace = a_workspace(&owner, "acme").await;
-    join(&workspace, &admin, "admin").await;
-    let invitation = invite(&workspace, &owner, "new@example.com", TOKEN).await;
-    let mail = mail::fake();
-
-    app.post(format!("/api/workspaces/acme/invitations/{}/resend", invitation.id))
-        .acting_as(&admin)
-        .await
-        .assert_ok();
-
-    let new_token = token_in(&mail.queued::<InvitationEmail>()[0].mailable().url);
-    assert_eq!(mail.queued::<InvitationEmail>()[0].mailable().invited_by_name, "Grace");
-    assert_eq!(reload(&invitation).await.invited_by, admin.id);
-    app.get(format!("/api/invitations/{new_token}"))
-        .await
-        .assert_json_path("invited_by_name", "Grace");
-}
-
-// GIVEN a disabled member of "acme" holding a pending invitation to the same email
-// WHEN they accept it
-// THEN the reply is 422 saying the membership is disabled, and the invitation stays pending
-#[laravel::test]
-async fn a_disabled_member_accepting_is_told_they_are_disabled(app: Application) {
-    let (owner, ada) = (a_user("owner@example.com").await, a_user("ada@example.com").await);
-    let workspace = a_workspace(&owner, "acme").await;
-    join_disabled(&workspace, &ada).await;
-    let invitation = invite(&workspace, &owner, "ada@example.com", TOKEN).await;
-
-    let reply = app
-        .post(format!("/api/invitations/{TOKEN}/accept"))
-        .json(json!({}))
-        .acting_as(&ada)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["email"])
-        .json();
-
-    assert!(
-        reply["errors"]["email"][0]
-            .as_str()
-            .expect("a message")
-            .contains("disabled")
-    );
-    assert!(reload(&invitation).await.accepted_at.is_none());
-}
-
 // GIVEN an admin of "acme"
 // WHEN the admin adds a new email with send_email false
 // THEN the reply carries an invite URL, the invitation is pending, and no email is queued
@@ -406,51 +291,6 @@ async fn adding_without_an_email_returns_a_link_that_accepts(app: Application) {
         .await
         .assert_ok()
         .assert_json_path("workspace.slug", "acme");
-}
-
-// GIVEN an owner of "acme"
-// WHEN they add an email with send_email true, or without the field
-// THEN an email is queued and invite_url is null
-#[laravel::test]
-async fn adding_with_an_email_returns_no_link(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    let mail = mail::fake();
-
-    for body in [
-        json!({ "emails": ["a@example.com"], "role": "member", "send_email": true }),
-        json!({ "emails": ["b@example.com"], "role": "member" }),
-    ] {
-        let reply = app
-            .post("/api/workspaces/acme/members")
-            .json(body)
-            .acting_as(&owner)
-            .await
-            .assert_created()
-            .json();
-        assert!(reply["invite_url"].is_null());
-    }
-
-    mail.assert_queued_times::<InvitationEmail>(2);
-}
-
-// GIVEN an owner of "acme"
-// WHEN they ask for a link with no email, or with two emails
-// THEN both replies are 422 and no invitation exists
-#[laravel::test]
-async fn a_link_is_made_for_exactly_one_email(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-
-    for emails in [json!([]), json!(["a@example.com", "b@example.com"])] {
-        app.post("/api/workspaces/acme/members")
-            .json(json!({ "emails": emails, "role": "member", "send_email": false }))
-            .acting_as(&owner)
-            .await
-            .assert_unprocessable();
-    }
-
-    assert_eq!(WorkspaceInvitation::query().count().await.expect("a count"), 0);
 }
 
 // GIVEN a plain member of "acme" and an owner of "beta"

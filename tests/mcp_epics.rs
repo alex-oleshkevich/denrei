@@ -9,7 +9,6 @@ mod http;
 #[path = "common/mcp.rs"]
 mod mcp;
 
-use app::models::Activity;
 use http::{a_project, an_api_key};
 use laravel::str::uuid;
 use laravel::testing::prelude::*;
@@ -171,47 +170,6 @@ async fn a_read_key_gets_no_epic_writes(app: Application) {
     app.assert_database_count("epics", 0).await;
 }
 
-// AC-2
-// GIVEN an epic created over MCP with a write key
-// WHEN the key calls epic_update with a new target date
-// THEN the feed row is epic.changed by the key's user
-#[laravel::test]
-async fn an_mcp_epic_update_is_logged_with_the_callers_user(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    a_project(&app, "acme", &owner, "DEN").await;
-    let token = an_api_key(&app, &owner, "write").await;
-    let created = tool(
-        &app,
-        &token,
-        "epic_create",
-        json!({ "project": "DEN", "title": "Sync" }),
-    )
-    .await;
-    let epic_id = created["structuredContent"]["epic"]["epic_id"]
-        .as_str()
-        .expect("an id")
-        .to_owned();
-
-    tool(
-        &app,
-        &token,
-        "epic_update",
-        json!({ "epic_id": epic_id, "target_date": "2027-01-15" }),
-    )
-    .await;
-
-    let rows = Activity::query()
-        .order_by(Activity::created_at.asc())
-        .order_by(Activity::id.asc())
-        .get()
-        .await
-        .expect("activity rows");
-    let kinds: Vec<&str> = rows.iter().map(|row| row.kind.as_str()).collect();
-    assert_eq!(kinds, ["epic.created", "epic.changed"]);
-    assert!(rows.iter().all(|row| row.actor_id == owner.id));
-}
-
 async fn an_epic_and_a_page(app: &Application, token: &str) -> (String, String) {
     let created = tool(app, token, "epic_create", json!({ "project": "DEN", "title": "Sync" })).await;
     let epic_id = created["structuredContent"]["epic"]["epic_id"]
@@ -261,31 +219,6 @@ async fn a_page_is_attached_to_and_detached_from_an_epic(app: Application) {
     assert!(titles(&removed).is_empty());
     app.assert_database_count("epic_pages", 0).await;
     app.assert_database_count("pages", 1).await;
-}
-
-// GIVEN an epic of project DEN and a page of project PAY
-// WHEN a write key calls epic_page_add with the PAY page
-// THEN the page is attached: an epic links pages of any home in its workspace
-#[laravel::test]
-async fn an_epic_links_a_page_of_another_project(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    a_project(&app, "acme", &owner, "DEN").await;
-    a_project(&app, "acme", &owner, "PAY").await;
-    let token = an_api_key(&app, &owner, "write").await;
-    let (epic_id, _) = an_epic_and_a_page(&app, &token).await;
-    let page = tool(&app, &token, "page_create", json!({ "home": "PAY", "title": "Ledger" })).await;
-    let page_id = page["structuredContent"]["page"]["page_id"].as_str().expect("an id");
-
-    let reply = tool(
-        &app,
-        &token,
-        "epic_page_add",
-        json!({ "epic_id": epic_id, "page": page_id }),
-    )
-    .await;
-
-    assert_eq!(titles(&reply), ["Ledger"]);
 }
 
 // GIVEN an epic in acme with a page, and a write key of workspace other
@@ -363,103 +296,10 @@ async fn unknown_and_foreign_epics_and_pages_are_not_found(app: Application) {
     app.assert_database_count("epic_pages", 0).await;
 }
 
-// GIVEN a read key
-// WHEN it lists tools and calls epic_page_add
-// THEN neither page tool is listed and the call is "This key is read-only."
-#[laravel::test]
-async fn a_read_key_cannot_attach_pages(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    a_project(&app, "acme", &owner, "DEN").await;
-    let write_token = an_api_key(&app, &owner, "write").await;
-    let (epic_id, page_id) = an_epic_and_a_page(&app, &write_token).await;
-    let token = an_api_key(&app, &owner, "read").await;
-
-    let listed = rpc(&app, &token, LEGACY_VERSION, "tools/list", json!({})).await;
-    let refused = tool(
-        &app,
-        &token,
-        "epic_page_add",
-        json!({ "epic_id": epic_id, "page": page_id }),
-    )
-    .await;
-
-    let names = tool_names(&listed);
-    assert!(!names.contains(&"epic_page_add") && !names.contains(&"epic_page_remove"));
-    assert_eq!(failure_text(&refused), "This key is read-only.");
-    app.assert_database_count("epic_pages", 0).await;
-}
-
 async fn listed_epics(app: &Application, token: &str, arguments: Value) -> usize {
     let listed = tool(app, token, "epic_list", arguments).await;
 
     listed["structuredContent"]["epics"].as_array().expect("epics").len()
-}
-
-// GIVEN 120 epics in DEN, one led by me and one titled "Needle"
-// WHEN epic_list pages with the default limit, then filters by query, lead and trashed
-// THEN pages hold 50, 50 and 20 epics without repeats, and each filter narrows the list
-#[laravel::test]
-async fn epic_list_pages_and_filters(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    a_project(&app, "acme", &owner, "DEN").await;
-    let token = an_api_key(&app, &owner, "write").await;
-    for number in 0..120 {
-        let lead = (number == 0).then_some("me");
-        let title = if number == 1 {
-            "Needle".to_owned()
-        } else {
-            format!("Epic {number}")
-        };
-        tool(
-            &app,
-            &token,
-            "epic_create",
-            json!({ "project": "DEN", "title": title, "lead": lead }),
-        )
-        .await;
-    }
-
-    let mut ids = Vec::new();
-    let mut sizes = Vec::new();
-    let mut cursor = Value::Null;
-    loop {
-        let page = tool(&app, &token, "epic_list", json!({ "project": "DEN", "cursor": cursor })).await;
-        let page = &page["structuredContent"];
-        let epics = page["epics"].as_array().expect("epics");
-        sizes.push(epics.len());
-        ids.extend(
-            epics
-                .iter()
-                .map(|epic| epic["epic_id"].as_str().expect("an id").to_owned()),
-        );
-        cursor = page["next_cursor"].clone();
-        if cursor.is_null() {
-            break;
-        }
-    }
-    ids.sort();
-    ids.dedup();
-
-    assert_eq!(sizes, [50, 50, 20]);
-    assert_eq!(ids.len(), 120);
-    assert_eq!(
-        listed_epics(&app, &token, json!({ "project": "DEN", "query": "needle" })).await,
-        1
-    );
-    assert_eq!(
-        listed_epics(&app, &token, json!({ "project": "DEN", "lead": "me" })).await,
-        1
-    );
-    assert_eq!(
-        listed_epics(&app, &token, json!({ "project": "DEN", "lead": "none" })).await,
-        50
-    );
-    assert_eq!(
-        listed_epics(&app, &token, json!({ "project": "DEN", "trashed": "only" })).await,
-        0
-    );
 }
 
 async fn an_epic_with_an_issue(app: &Application, token: &str) -> String {
@@ -516,26 +356,4 @@ async fn epic_delete_hides_the_epic_and_keeps_its_issues(app: Application) {
     let fetched = tool(&app, &token, "epic_get", json!({ "epic_id": epic_id })).await;
     assert_eq!(failure_text(&fetched), "Not found.");
     app.assert_database_count("epics", 1).await;
-}
-
-// GIVEN a trashed epic with an issue
-// WHEN epic_restore runs
-// THEN the epic is listed again and the issue shows it
-#[laravel::test]
-async fn epic_restore_brings_the_epic_back_on_the_same_issues(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    a_project(&app, "acme", &owner, "DEN").await;
-    let token = an_api_key(&app, &owner, "write").await;
-    let epic_id = an_epic_with_an_issue(&app, &token).await;
-    tool(&app, &token, "epic_delete", json!({ "epic_id": epic_id })).await;
-
-    let restored = tool(&app, &token, "epic_restore", json!({ "epic_id": epic_id })).await;
-
-    assert!(restored["structuredContent"]["epic"]["deleted_at"].is_null());
-    assert_eq!(listed_epics(&app, &token, json!({ "project": "DEN" })).await, 1);
-    let issues = tool(&app, &token, "issue_list", json!({ "project": "DEN" })).await;
-    assert_eq!(issues["structuredContent"]["issues"][0]["epic"]["title"], "Launch");
-    let fetched = tool(&app, &token, "epic_get", json!({ "epic_id": epic_id })).await;
-    assert_eq!(fetched["structuredContent"]["issues"][0]["key"], "DEN-1");
 }

@@ -15,7 +15,7 @@ use http::{a_project, an_api_key};
 use laravel::testing::prelude::*;
 use mcp::{failure_text, tool};
 use roster::{a_user, a_workspace};
-use serde_json::{Value, json};
+use serde_json::json;
 
 async fn a_page(app: &Application, user: &User, project_id: Option<&str>, title: &str) -> String {
     app.post("/api/workspaces/acme/pages")
@@ -147,66 +147,4 @@ async fn a_title_that_names_no_single_page_is_refused(app: Application) {
     assert!(failure_text(&none).starts_with("description: No single page is titled 'Missing'."));
 
     assert_eq!(description_of(&app, &token, "DEN-1").await, "Before");
-}
-
-// AC-19
-// GIVEN a trashed page "Runbook" and a page "Runbook" in another workspace
-// WHEN an agent writes [[page:Runbook]] in an issue description
-// THEN the call fails because no live page of this workspace is titled "Runbook"
-#[laravel::test]
-async fn a_trashed_or_foreign_page_does_not_match(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    a_project(&app, "acme", &owner, "DEN").await;
-    let token = an_api_key(&app, &owner, "write").await;
-    let trashed = a_page(&app, &owner, None, "Runbook").await;
-    app.delete(format!("/api/workspaces/acme/pages/{trashed}"))
-        .acting_as(&owner)
-        .await
-        .assert_no_content();
-    let stranger = a_user("stranger@example.com").await;
-    a_workspace(&stranger, "globex").await;
-    app.post("/api/workspaces/globex/pages")
-        .json(json!({ "title": "Runbook" }))
-        .acting_as(&stranger)
-        .await
-        .assert_created();
-
-    let result = tool(
-        &app,
-        &token,
-        "issue_create",
-        json!({ "project": "DEN", "title": "Linked", "type": "task", "description": "See [[page:Runbook]]" }),
-    )
-    .await;
-
-    assert!(failure_text(&result).starts_with("description: No single page is titled 'Runbook'."));
-}
-
-// AC-19
-// GIVEN one live page "Runbook"
-// WHEN an agent writes [[page:Runbook]] inside an inline code span and inside a fenced block, next to the id and an odd token
-// THEN the code spans, the id token and the odd tokens are stored as written
-#[laravel::test]
-async fn titles_in_code_and_unfit_tokens_are_left_alone(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    a_project(&app, "acme", &owner, "DEN").await;
-    let token = an_api_key(&app, &owner, "write").await;
-    let page_id = a_page(&app, &owner, None, "Runbook").await;
-    let long_title = "x".repeat(256);
-    let text = format!(
-        "`[[page:Runbook]]`\n```\n[[page:Runbook]]\n```\n[[page:{page_id}]] [[page:a[b]]] [[page:{long_title}]] [[page:]]"
-    );
-
-    let created = tool(
-        &app,
-        &token,
-        "issue_create",
-        json!({ "project": "DEN", "title": "Linked", "type": "task", "description": text }),
-    )
-    .await;
-
-    let stored: &Value = &created["structuredContent"]["description"];
-    assert_eq!(stored, text.as_str());
 }

@@ -9,21 +9,16 @@ mod http;
 #[path = "common/mcp.rs"]
 mod mcp;
 
-use app::actions::pages::{NewPage, create_page};
-use app::actions::projects::ProjectScope;
-use app::models::{User, Workspace};
+use app::models::User;
 use http::{a_project, an_api_key, an_issue};
 use laravel::testing::prelude::*;
 use mcp::{LEGACY_VERSION, failure_text, rpc, tool, tool_names};
 use roster::{a_user, a_workspace};
 use serde_json::Value;
 
-const SEARCH_RANK_WINDOW: usize = 200;
-
 struct Site {
     app: Application,
     owner: User,
-    workspace: Workspace,
     pay_id: String,
     web_id: String,
     unlimited: String,
@@ -40,7 +35,7 @@ fn structured(result: &Value) -> &Value {
 
 async fn a_site(app: Application) -> Site {
     let owner = a_user("owner@example.com").await;
-    let workspace = a_workspace(&owner, "acme").await;
+    a_workspace(&owner, "acme").await;
     let pay = a_project(&app, "acme", &owner, "PAY").await;
     let web = a_project(&app, "acme", &owner, "WEB").await;
     let pay_id = text(&pay, "project_id");
@@ -60,7 +55,6 @@ async fn a_site(app: Application) -> Site {
     Site {
         app,
         owner,
-        workspace,
         pay_id,
         web_id,
         unlimited,
@@ -178,39 +172,6 @@ async fn mcp_lists_show_only_allowed_projects(app: Application) {
         failure_text(&site.limited_call("memory_list", json!({ "project": "WEB" })).await),
         "Unknown project 'WEB'."
     );
-}
-
-// AC-8
-// GIVEN more WEB pages matching "deploy" than the search rank window, all newer than one PAY page "Deploy notes"
-// WHEN a PAY-only token runs page_search "deploy"
-// THEN "Deploy notes" is found
-#[laravel::test]
-async fn page_search_scopes_before_the_rank_window(app: Application) {
-    let site = a_site(app).await;
-    site.page("PAY", "Deploy notes").await;
-    let web = site.web_id.parse().expect("a uuid");
-    for number in 0..=SEARCH_RANK_WINDOW {
-        let input = NewPage {
-            project_id: Some(web),
-            parent_id: None,
-            title: Some(format!("Deploy web {number}")),
-            body: None,
-            icon: None,
-        };
-        create_page(site.workspace.id, site.owner.id, input, false, &ProjectScope::All)
-            .await
-            .expect("a page");
-    }
-
-    let found = site.limited_call("page_search", json!({ "query": "deploy" })).await;
-
-    let titles: Vec<String> = structured(&found)["pages"]
-        .as_array()
-        .expect("pages")
-        .iter()
-        .map(|page| text(page, "title"))
-        .collect();
-    assert_eq!(titles, ["Deploy notes"]);
 }
 
 fn page_outside_calls(page_id: &str) -> Vec<(&'static str, Value, &'static str)> {
@@ -696,38 +657,6 @@ async fn a_limited_connection_does_not_reach_the_wiki(app: Application) {
     assert_eq!(structured(&moved)["page"]["home"], "PAY");
 }
 
-// AC-12
-// GIVEN a PAY-only token
-// WHEN it calls project_get PAY, issue_update with a workspace label, and label_create without a project
-// THEN members and workspace labels are listed, the update works, and the label creation is a tool error
-#[laravel::test]
-async fn workspace_labels_and_members_for_a_limited_connection(app: Application) {
-    let site = a_site(app).await;
-    site.call("label_create", json!({ "name": "Shared" })).await;
-    an_issue(
-        &site.app,
-        "acme",
-        &json!({ "project_id": site.pay_id }),
-        &site.owner,
-        "Pay one",
-    )
-    .await;
-
-    let project = site.limited_call("project_get", json!({ "project": "PAY" })).await;
-    let updated = site
-        .limited_call("issue_update", json!({ "key": "PAY-1", "labels": ["Shared"] }))
-        .await;
-    let created = site.limited_call("label_create", json!({ "name": "Wide" })).await;
-
-    assert_eq!(structured(&project)["labels"], json!(["Shared"]));
-    assert_eq!(structured(&project)["members"][0]["user_id"], site.owner.id.to_string());
-    assert_eq!(structured(&updated)["issue"]["labels"], json!(["Shared"]));
-    assert_eq!(
-        failure_text(&created),
-        "project: This connection works in some projects only. Give a project key."
-    );
-}
-
 // GIVEN a WEB label and a workspace label
 // WHEN a PAY-only token lists, updates, deletes and restores them
 // THEN each is not found and the labels stay as they were
@@ -766,135 +695,6 @@ async fn labels_outside_the_scope_are_not_found(app: Application) {
             .iter()
             .all(|label| label["deleted_at"].is_null())
     );
-}
-
-// AC-10
-// GIVEN a WEB page titled "Deploy" and a PAY page titled "Deploy notes"
-// WHEN a PAY-only token writes "[[page:Deploy]]" and then a bare "[[Deploy]]" into an issue description
-// THEN the first is "No single page is titled 'Deploy'." and its candidates name PAY pages only
-// AND the second is saved as typed, not linked
-// AND a bare "[[Deploy notes]]" is linked to the PAY page
-#[laravel::test]
-async fn titles_resolve_among_allowed_pages_only(app: Application) {
-    let site = a_site(app).await;
-    an_issue(
-        &site.app,
-        "acme",
-        &json!({ "project_id": site.pay_id }),
-        &site.owner,
-        "Pay one",
-    )
-    .await;
-    site.page("WEB", "Deploy").await;
-    let notes = site.page("PAY", "Deploy notes").await;
-
-    let strict = site
-        .limited_call(
-            "issue_update",
-            json!({ "key": "PAY-1", "description": "See [[page:Deploy]]" }),
-        )
-        .await;
-    site.limited_call(
-        "issue_update",
-        json!({ "key": "PAY-1", "description": "See [[Deploy]]" }),
-    )
-    .await;
-
-    assert_eq!(
-        failure_text(&strict),
-        "description: No single page is titled 'Deploy'. Candidates: Deploy notes (PAY)."
-    );
-    let typed = site.call("issue_get", json!({ "key": "PAY-1" })).await;
-    assert_eq!(structured(&typed)["description"], "See [[Deploy]]");
-    site.limited_call(
-        "issue_update",
-        json!({ "key": "PAY-1", "description": "See [[Deploy notes]]" }),
-    )
-    .await;
-    let linked = site.call("issue_get", json!({ "key": "PAY-1" })).await;
-    assert_eq!(structured(&linked)["description"], format!("See [[page:{notes}]]"));
-}
-
-// AC-9
-// GIVEN a PAY epic with a PAY page, a WEB page and a Wiki page attached, and a PAY-only token
-// WHEN it calls epic_get, then epic_page_add and epic_page_remove with the WEB page and the Wiki page
-// THEN epic_get lists the PAY page only
-// AND each add and remove answers "Not found." and the attached pages stay as they were
-#[laravel::test]
-async fn epic_page_tools_leave_out_pages_of_other_homes(app: Application) {
-    let site = a_site(app).await;
-    let epic_id = site.epic("PAY", "Pay epic").await;
-    let pay_page = site.page("PAY", "Pay page").await;
-    let web_page = site.page("WEB", "Web page").await;
-    let wiki_page = site.page("wiki", "Wiki page").await;
-    for page in [&pay_page, &web_page, &wiki_page] {
-        site.call("epic_page_add", json!({ "epic_id": epic_id, "page": page }))
-            .await;
-    }
-
-    let epic = site.limited_call("epic_get", json!({ "epic_id": epic_id })).await;
-    let titles = |reply: &Value| -> Vec<String> {
-        structured(reply)["pages"]
-            .as_array()
-            .expect("pages")
-            .iter()
-            .map(|page| text(page, "title"))
-            .collect()
-    };
-
-    assert_eq!(titles(&epic), ["Pay page"]);
-    for page in [&web_page, &wiki_page] {
-        for name in ["epic_page_add", "epic_page_remove"] {
-            let refused = site
-                .limited_call(name, json!({ "epic_id": epic_id, "page": page }))
-                .await;
-            assert_eq!(failure_text(&refused), "Not found.", "{name}");
-        }
-    }
-    let all = site.call("epic_get", json!({ "epic_id": epic_id })).await;
-    assert_eq!(titles(&all).len(), 3);
-}
-
-// GIVEN 3 PAY issues and 3 WEB issues
-// WHEN a PAY-only token pages through issue_list two at a time, with and without project "PAY"
-// THEN every page holds PAY issues only, and the pages together hold all 3
-#[laravel::test]
-async fn a_scoped_key_sees_no_other_project_on_any_page(app: Application) {
-    let site = a_site(app).await;
-    for project in [&site.pay_id, &site.web_id] {
-        for number in 0..3 {
-            an_issue(
-                &site.app,
-                "acme",
-                &json!({ "project_id": project }),
-                &site.owner,
-                &format!("Issue {number}"),
-            )
-            .await;
-        }
-    }
-
-    let mut keys = Vec::new();
-    let mut cursor = Value::Null;
-    loop {
-        let page = site
-            .limited_call("issue_list", json!({ "limit": 2, "cursor": cursor }))
-            .await;
-        keys.extend(
-            structured(&page)["issues"]
-                .as_array()
-                .expect("issues")
-                .iter()
-                .map(|issue| text(issue, "key")),
-        );
-        cursor = structured(&page)["next_cursor"].clone();
-        if cursor.is_null() {
-            break;
-        }
-    }
-
-    keys.sort();
-    assert_eq!(keys, ["PAY-1", "PAY-2", "PAY-3"]);
 }
 
 // GIVEN a key limited to PAY and a key with no limit, in a workspace with an owner

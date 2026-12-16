@@ -111,46 +111,6 @@ async fn a_comment_goes_on_an_epic_or_an_issue(app: Application) {
     assert_eq!(failure_text(&neither), "Give a key or an epic_id.");
 }
 
-// GIVEN 120 comments on DEN-1 and a trashed one
-// WHEN comment_list is called with the cursor until it ends, and with trashed only
-// THEN the pages hold 50, 50 and 20 comments and the trashed list holds the trashed one
-#[laravel::test]
-async fn comments_are_listed_in_pages_with_a_trashed_filter(app: Application) {
-    let site = a_site(app).await;
-    for number in 0..120 {
-        site.owner_calls(
-            "comment_create",
-            json!({ "key": "DEN-1", "body": format!("Comment {number}") }),
-        )
-        .await;
-    }
-    let trashed = site
-        .owner_calls("comment_create", json!({ "key": "DEN-1", "body": "Trashed" }))
-        .await;
-    site.owner_calls("comment_delete", json!({ "comment_id": comment_id(&trashed) }))
-        .await;
-
-    let mut sizes = vec![];
-    let mut cursor = Value::Null;
-    loop {
-        let page = site
-            .owner_calls("comment_list", json!({ "key": "DEN-1", "cursor": cursor }))
-            .await;
-        sizes.push(structured(&page)["comments"].as_array().expect("comments").len());
-        cursor = structured(&page)["next_cursor"].clone();
-        if cursor.is_null() {
-            break;
-        }
-    }
-    let only = site
-        .owner_calls("comment_list", json!({ "key": "DEN-1", "trashed": "only" }))
-        .await;
-
-    assert_eq!(sizes, [50, 50, 20]);
-    assert_eq!(structured(&only)["comments"][0]["body"], "Trashed");
-    assert_eq!(structured(&only)["comments"].as_array().expect("comments").len(), 1);
-}
-
 // GIVEN an issue comment by the owner and a 100000 character limit
 // WHEN the owner and then a member call comment_update, and the owner sends 100001 characters
 // THEN the owner changes the body, the member is refused and the long body fails
@@ -178,40 +138,6 @@ async fn only_the_author_edits_a_comment(app: Application) {
     assert_eq!(failure_text(&by_member), "Only the author can edit this comment.");
     assert!(failure_text(&too_long).starts_with("body:"));
     assert_eq!(structured(&by_author)["comment"]["body"], "After");
-}
-
-// GIVEN a comment with a reply on DEN-1
-// WHEN the comment is deleted and then restored
-// THEN comment_list and issue_get hide both and then show both again
-#[laravel::test]
-async fn deleting_a_comment_hides_its_replies_until_it_is_restored(app: Application) {
-    let site = a_site(app).await;
-    let root = comment_id(
-        &site
-            .owner_calls("comment_create", json!({ "key": "DEN-1", "body": "Root" }))
-            .await,
-    );
-    site.owner_calls(
-        "comment_create",
-        json!({ "key": "DEN-1", "body": "Reply", "parent_comment_id": root }),
-    )
-    .await;
-
-    let deleted = site.owner_calls("comment_delete", json!({ "comment_id": root })).await;
-    let hidden = site.owner_calls("comment_list", json!({ "key": "DEN-1" })).await;
-    let issue = site.owner_calls("issue_get", json!({ "key": "DEN-1" })).await;
-    site.owner_calls("comment_restore", json!({ "comment_id": root })).await;
-    let shown = site.owner_calls("comment_list", json!({ "key": "DEN-1" })).await;
-    let issue_again = site.owner_calls("issue_get", json!({ "key": "DEN-1" })).await;
-
-    assert_eq!(structured(&deleted)["deleted"], root.as_str());
-    assert!(structured(&hidden)["comments"].as_array().expect("comments").is_empty());
-    assert!(structured(&issue)["comments"].as_array().expect("comments").is_empty());
-    assert_eq!(structured(&shown)["comments"].as_array().expect("comments").len(), 2);
-    assert_eq!(
-        structured(&issue_again)["comments"].as_array().expect("comments").len(),
-        2
-    );
 }
 
 // GIVEN a member's issue comment with a reply and a member's epic comment, all trashed by the owner

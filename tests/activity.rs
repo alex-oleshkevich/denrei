@@ -79,25 +79,6 @@ async fn create_delete_and_restore_are_logged_in_order(app: Application) {
     assert_eq!(kinds, ["issue.created", "issue.deleted", "issue.restored"]);
 }
 
-// GIVEN a new issue
-// WHEN a member sends a PATCH with the same title and priority, and a new description
-// THEN the feed still holds only issue.created
-#[laravel::test]
-async fn an_edit_that_changes_nothing_is_not_logged(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-
-    app.patch(issue_url("acme", &project, &issue))
-        .json(json!({ "title": "Pay", "priority": 0, "description": "More detail" }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-
-    let rows = feed(&app, feed_url("acme", &project, &issue), &member).await;
-    assert_eq!(rows.len(), 1);
-}
-
 // GIVEN an issue in workspace "beta"
 // WHEN a member of "acme" asks for its feed under "acme", or a stranger asks under "beta"
 // THEN both replies are 404

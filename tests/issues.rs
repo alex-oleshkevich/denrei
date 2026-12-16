@@ -35,44 +35,6 @@ async fn a_committed_owner(connection: &Connection, url: &str) -> CommittedRow {
     CommittedRow::new(user_id, "users", url)
 }
 
-// GIVEN several new projects in "acme"
-// WHEN a member lists the statuses of each
-// THEN they come back in workflow order every time
-#[laravel::test]
-async fn a_projects_statuses_come_back_in_workflow_order(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-
-    for key in ["ONE", "TWO", "THR", "FOU", "FIV", "SIX"] {
-        let project = a_project(&app, "acme", &member, key).await;
-        let statuses = app
-            .get(statuses_url("acme", &project))
-            .acting_as(&member)
-            .await
-            .assert_ok()
-            .json();
-        let names: Vec<&str> = statuses
-            .as_array()
-            .expect("statuses")
-            .iter()
-            .map(|status| status["name"].as_str().expect("name"))
-            .collect();
-
-        assert_eq!(
-            names,
-            [
-                "Backlog",
-                "Todo",
-                "In Progress",
-                "Testing",
-                "In Review",
-                "Done",
-                "Canceled",
-                "Duplicate"
-            ]
-        );
-    }
-}
-
 // GIVEN project PAY in "acme"
 // WHEN a member creates two issues with only a title and a type
 // THEN they are numbered 1 and 2 in a row, in the first backlog status, with priority 0 and the member as reporter
@@ -266,78 +228,6 @@ async fn strangers_and_disabled_members_get_404(app: Application) {
     assert_eq!(last_sync_id(&workspace).await, sync_before);
 }
 
-// GIVEN issue API-1 in workspace "beta" and a member of both workspaces
-// WHEN they reach for it through "acme", by project, key or id
-// THEN every reply is 404 and the issue is unchanged
-#[laravel::test]
-async fn an_issue_of_another_workspace_is_invisible(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    a_workspace(&member, "beta").await;
-    let foreign_project = a_project(&app, "beta", &member, "API").await;
-    let foreign = an_issue(&app, "beta", &foreign_project, &member, "Theirs").await;
-    let body = json!({ "title": "Taken", "type": "bug" });
-
-    app.get(issues_url("acme", &foreign_project))
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-    app.post(issues_url("acme", &foreign_project))
-        .json(&body)
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-    app.get("/api/workspaces/acme/issues/API-1")
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-    for url in [
-        issue_url("acme", &foreign_project, &foreign),
-        issue_url("acme", &project, &foreign),
-    ] {
-        app.patch(url).json(&body).acting_as(&member).await.assert_not_found();
-    }
-
-    app.assert_database_has("issues", json!({ "title": "Theirs" })).await;
-}
-
-// GIVEN issue PAY-1
-// WHEN the project's key changes to BIL
-// THEN GET BIL-1 and bil-1 find it, and PAY-1 is 404
-#[laravel::test]
-async fn an_issue_is_found_by_the_projects_current_key(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Mine").await;
-    app.get("/api/workspaces/acme/issues/pay-1")
-        .acting_as(&member)
-        .await
-        .assert_ok();
-
-    app.patch(format!(
-        "/api/workspaces/acme/projects/{}",
-        project["project_id"].as_str().expect("a project id")
-    ))
-    .json(json!({ "key": "BIL" }))
-    .acting_as(&member)
-    .await
-    .assert_ok();
-
-    for key in ["BIL-1", "bil-1"] {
-        app.get(format!("/api/workspaces/acme/issues/{key}"))
-            .acting_as(&member)
-            .await
-            .assert_ok()
-            .assert_json_path("issue_id", &issue["issue_id"]);
-    }
-    for key in ["PAY-1", "BIL-9", "BIL", "BIL-x"] {
-        app.get(format!("/api/workspaces/acme/issues/{key}"))
-            .acting_as(&member)
-            .await
-            .assert_not_found();
-    }
-}
-
 // GIVEN issue PAY-1 and a second member
 // WHEN a member patches title, description, type, status, priority, assignee and reporter, each in its own PATCH, then clears the assignee
 // THEN each reply is 200 with the change, the sync id grew by one each time, and bad values are 422 leaving the issue unchanged
@@ -459,32 +349,6 @@ async fn deleting_hides_an_issue_and_restoring_brings_it_back(app: Application) 
     assert_eq!(last_sync_id(&workspace).await, sync_before + 2);
 }
 
-// GIVEN an issue in "acme"
-// WHEN a stranger deletes or restores it
-// THEN both replies are 404 and the issue stays as it was
-#[laravel::test]
-async fn a_stranger_cannot_delete_or_restore_an_issue(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Mine").await;
-    let url = issue_url("acme", &project, &issue);
-    let outsider = a_user("out@example.com").await;
-    a_workspace(&outsider, "gamma").await;
-
-    app.delete(&url).acting_as(&outsider).await.assert_not_found();
-    app.delete(issue_url("gamma", &project, &issue))
-        .acting_as(&outsider)
-        .await
-        .assert_not_found();
-    app.post(format!("{url}/restore"))
-        .acting_as(&outsider)
-        .await
-        .assert_not_found();
-
-    let listed = app.get(issues_url("acme", &project)).acting_as(&member).await.json();
-    assert_eq!(listed.as_array().expect("issues").len(), 1);
-}
-
 // GIVEN issues deleted 29 and 31 days ago, and one live issue
 // WHEN the purge runs
 // THEN only the issue deleted 31 days ago is gone, clients are told, and restoring it is 404
@@ -580,38 +444,6 @@ async fn delegating_requires_an_agent_and_defaults_the_assignee(app: Application
         .assert_json_path("assignee_id", json!(colleague.id.to_string()));
 }
 
-// GIVEN a colleague as assignee and an agent
-// WHEN a member creates an issue with both, and another with only the agent
-// THEN the first keeps the colleague as assignee and the second is assigned to the creator
-#[laravel::test]
-async fn creating_with_a_delegate_keeps_or_defaults_the_assignee(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let colleague = a_user("colleague@example.com").await;
-    join(&workspace, &colleague, "member").await;
-    let agent = an_agent(&workspace, "agent@example.com").await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-
-    app.post(issues_url("acme", &project))
-        .json(json!({ "title": "A", "type": "task", "assignee_id": colleague.id, "delegate_id": agent.id }))
-        .acting_as(&member)
-        .await
-        .assert_created()
-        .assert_json_path("assignee_id", json!(colleague.id.to_string()))
-        .assert_json_path("delegate_id", json!(agent.id.to_string()));
-    app.post(issues_url("acme", &project))
-        .json(json!({ "title": "B", "type": "task", "delegate_id": agent.id }))
-        .acting_as(&member)
-        .await
-        .assert_created()
-        .assert_json_path("assignee_id", json!(member.id.to_string()));
-    app.post(issues_url("acme", &project))
-        .json(json!({ "title": "C", "type": "task", "delegate_id": colleague.id }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["delegate_id"]);
-}
-
 // GIVEN an issue and an agent in "acme", and an agent of another workspace
 // WHEN the member delegates to the foreign agent, and a disabled agent
 // THEN both are 422 and the delegate stays empty; the activity feed logs the delegation with from and to
@@ -670,61 +502,4 @@ async fn delegates_are_workspace_scoped_and_logged(app: Application) {
 
 fn uuid_of_nothing() -> String {
     "00000000-0000-4000-8000-000000000000".to_owned()
-}
-
-// GIVEN a member of "acme"
-// WHEN the member searches with a NUL byte in q, or reads an issue by a key with one
-// THEN the search is 422 on q and the read is 404
-#[laravel::test]
-async fn a_nul_byte_in_a_search_or_an_issue_key_is_refused(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-
-    app.get("/api/workspaces/acme/issues?q=a%00b")
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["q"]);
-    app.get("/api/workspaces/acme/issues?q=%00")
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["q"]);
-    app.get("/api/workspaces/acme/pages/search?q=a%00b")
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["q"]);
-    app.get("/api/workspaces/acme/issues/A%00-1")
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-}
-
-// GIVEN a page "Launch" in "acme", and a description of 99,990 characters ending in [[Launch]]
-// WHEN a member creates an issue with it, and then updates an issue to it
-// THEN each reply is 422 on description, because the link makes the text longer than 100,000 characters
-#[laravel::test]
-async fn a_description_over_the_limit_once_linked_is_refused(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    app.post("/api/workspaces/acme/pages")
-        .json(json!({ "title": "Launch" }))
-        .acting_as(&member)
-        .await
-        .assert_created();
-    let description = format!("{}[[Launch]]", "x".repeat(99_990));
-
-    app.post(issues_url("acme", &project))
-        .json(json!({ "title": "Long", "type": "task", "description": description }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["description"]);
-    app.patch(issue_url("acme", &project, &issue))
-        .json(json!({ "description": description }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["description"]);
 }

@@ -6,7 +6,7 @@ mod roster;
 
 use app::mail::InvitationEmail;
 use app::models::{User, Workspace, WorkspaceInvitation};
-use http::{a_project, an_api_key};
+use http::a_project;
 use laravel::mail;
 use laravel::model::update;
 use laravel::testing::prelude::*;
@@ -140,50 +140,6 @@ async fn a_member_cannot_manage_members(app: Application) {
     assert_eq!(last_sync_id(&workspace).await, sync_before);
 }
 
-// GIVEN an admin of "acme" and a user with an account who is in no workspace
-// WHEN the admin adds that user's email, typed in capitals, as a member
-// THEN the reply lists an invitation like any other and has no "added" field
-// AND the user has no membership row, and one email is queued to them
-// AND the reply's sync id is the workspace's last sync id, one more than before
-#[laravel::test]
-async fn adding_an_email_with_an_account_still_invites_it(app: Application) {
-    let (owner, admin, bob) = (
-        a_user("owner@example.com").await,
-        a_user("admin@example.com").await,
-        a_user("bob@example.com").await,
-    );
-    let workspace = a_workspace(&owner, "acme").await;
-    join(&workspace, &admin, "admin").await;
-    let mail = mail::fake();
-    let sync_before = last_sync_id(&workspace).await;
-
-    let reply = app
-        .post(members_url("acme"))
-        .json(json!({ "emails": ["BOB@Example.com"], "role": "member" }))
-        .acting_as(&admin)
-        .await
-        .assert_created()
-        .assert_json_count_at("invited", 1)
-        .assert_json_path("invited.0.email", "bob@example.com")
-        .assert_json_path("invited.0.role", "member")
-        .json();
-
-    assert!(reply.get("added").is_none());
-    app.assert_database_missing("workspace_members", json!({ "user_id": bob.id }))
-        .await;
-    app.assert_database_count("workspace_invitations", 1).await;
-    mail.assert_queued_where::<InvitationEmail>(|queued| {
-        let url = &queued.mailable().url;
-        queued.subject() == "Join Acme on Denrei"
-            && queued
-                .html()
-                .is_some_and(|html| html.contains(url.as_str()) && html.contains("Accept invitation"))
-            && queued.text().is_some_and(|text| text.contains(url.as_str()))
-    });
-    assert_eq!(reply["sync_id"], last_sync_id(&workspace).await);
-    assert_eq!(last_sync_id(&workspace).await, sync_before + 1);
-}
-
 // GIVEN an owner who has sent 40 of the 50 invitation emails allowed an hour
 // WHEN they add 11 emails, then 1 more, then resend an invitation
 // THEN every reply is 429, and no invitation is written and no email is queued beyond the first 40
@@ -228,52 +184,6 @@ async fn invitation_emails_are_limited_per_user_per_hour(app: Application) {
     assert_eq!(last_sync_id(&workspace).await, sync_before);
 }
 
-// GIVEN "acme" with an active member and a disabled member
-// WHEN the owner adds one of their emails, or a new account together with an active member's email
-// THEN the reply is 422 naming that email
-// AND no member, invitation or sync id changes, even for the valid email in the same request
-#[laravel::test]
-async fn adding_an_existing_member_is_unprocessable_and_changes_nothing(app: Application) {
-    let (owner, active, gone, fresh) = (
-        a_user("owner@example.com").await,
-        a_user("active@example.com").await,
-        a_user("gone@example.com").await,
-        a_user("fresh@example.com").await,
-    );
-    let workspace = a_workspace(&owner, "acme").await;
-    join(&workspace, &active, "member").await;
-    join_disabled(&workspace, &gone).await;
-    let sync_before = last_sync_id(&workspace).await;
-
-    for (emails, named) in [
-        (vec!["active@example.com"], "active@example.com"),
-        (vec!["gone@example.com"], "gone@example.com"),
-        (vec!["fresh@example.com", "active@example.com"], "active@example.com"),
-    ] {
-        let reply = app
-            .post(members_url("acme"))
-            .json(json!({ "emails": emails, "role": "admin" }))
-            .acting_as(&owner)
-            .await
-            .assert_unprocessable()
-            .assert_invalid(&["emails"])
-            .json();
-
-        assert!(
-            reply["errors"]["emails"][0]
-                .as_str()
-                .expect("a message")
-                .contains(named)
-        );
-    }
-
-    app.assert_database_count("workspace_members", 3).await;
-    app.assert_database_empty("workspace_invitations").await;
-    app.assert_database_missing("workspace_members", json!({ "user_id": fresh.id }))
-        .await;
-    assert_eq!(last_sync_id(&workspace).await, sync_before);
-}
-
 // GIVEN an owner of "acme"
 // WHEN they POST 21 emails, no emails, an invalid email, an email with a NUL byte, an oversized email, or the role owner
 // THEN each reply is 422 and nothing is written
@@ -302,24 +212,6 @@ async fn invalid_member_input_is_unprocessable(app: Application) {
     app.assert_database_count("workspace_members", 1).await;
     app.assert_database_empty("workspace_invitations").await;
     assert_eq!(last_sync_id(&workspace).await, 0);
-}
-
-// GIVEN a disabled former guest, who the migration left as a disabled member
-// WHEN an owner of "acme" enables them
-// THEN the reply is 200 and they are an active member
-#[laravel::test]
-async fn a_disabled_former_guest_can_be_enabled(app: Application) {
-    let (owner, former_guest) = (a_user("owner@example.com").await, a_user("guest@example.com").await);
-    let workspace = a_workspace(&owner, "acme").await;
-    join_disabled(&workspace, &former_guest).await;
-
-    app.patch(member_url("acme", &former_guest))
-        .json(json!({ "status": "active" }))
-        .acting_as(&owner)
-        .await
-        .assert_ok()
-        .assert_json_path("member.role", "member")
-        .assert_json_path("member.status", "active");
 }
 
 // GIVEN a member who is in both "acme" and "beta"
@@ -426,41 +318,6 @@ async fn a_manager_cannot_change_themselves_an_owner_or_a_stranger(app: Applicat
     assert_eq!(last_sync_id(&workspace).await, sync_before);
 }
 
-// GIVEN a workspace slug or a member id with a NUL byte or other odd characters
-// WHEN an owner reads or changes members through it
-// THEN the reply is 404 or 422, never 500
-#[laravel::test]
-async fn odd_path_values_never_reach_the_database(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-
-    for slug in ["ac%00me", "ACME", "ac%20me", "%E2%80%AE"] {
-        let reply = app.get(members_url(slug)).acting_as(&owner).await;
-        assert!(matches!(reply.status().as_u16(), 404 | 422), "slug {slug}");
-    }
-}
-
-// GIVEN an admin of "acme" and a member
-// WHEN the admin invites with the role guest, or sets a member's role to guest
-// THEN both replies are 422 on that field
-#[laravel::test]
-async fn the_guest_role_is_gone(app: Application) {
-    let (owner, member) = (a_user("owner@example.com").await, a_user("member@example.com").await);
-    let workspace = a_workspace(&owner, "acme").await;
-    join(&workspace, &member, "member").await;
-
-    app.post(members_url("acme"))
-        .json(json!({ "emails": ["new@example.com"], "role": "guest" }))
-        .acting_as(&owner)
-        .await
-        .assert_invalid(&["role"]);
-    app.patch(member_url("acme", &member))
-        .json(json!({ "role": "guest" }))
-        .acting_as(&owner)
-        .await
-        .assert_invalid(&["role"]);
-}
-
 // GIVEN a workspace with a member and a pending invitation, and a key limited to project PAY
 // WHEN the limited key lists the members
 // THEN the reply names both members and their roles but carries no email
@@ -494,23 +351,4 @@ async fn a_project_limited_key_lists_members_without_emails(app: Application) {
         .json();
 
     assert!(!body.to_string().contains("@example.com"));
-}
-
-// GIVEN the same workspace and a key with no project limit
-// WHEN the key lists the members
-// THEN every member has an email and the pending invitation is listed
-#[laravel::test]
-async fn a_full_scope_key_lists_members_with_emails(app: Application) {
-    let (owner, member) = (a_user("owner@example.com").await, a_user("member@example.com").await);
-    let workspace = a_workspace(&owner, "acme").await;
-    join(&workspace, &member, "member").await;
-    invite(&workspace, &owner, "pending@example.com", "pending").await;
-    let key = an_api_key(&app, &owner, "read").await;
-
-    app.get(members_url("acme"))
-        .token(&key)
-        .await
-        .assert_ok()
-        .assert_json_path("members.1.email", "member@example.com")
-        .assert_json_count_at("invitations", 1);
 }

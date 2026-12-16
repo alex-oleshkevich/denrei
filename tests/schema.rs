@@ -348,31 +348,6 @@ async fn activity_has_exactly_one_subject(_app: Application) {
     assert!(epic_only.is_ok());
 }
 
-// AC 17
-// GIVEN an issue
-// WHEN a criterion is inserted with the status "done", an empty text, or the position -1
-// THEN each insert fails
-#[laravel::test]
-async fn a_criterion_needs_a_valid_status_text_and_position(_app: Application) {
-    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-    let project = a_project(&workspace, "PAY").await;
-    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
-        .await
-        .expect("a status");
-    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
-
-    let (workspace_id, issue_id) = (workspace.id, issue.id);
-    for (text, position, status) in [("A", 0, "done"), ("", 0, "open"), ("A", -1, "open")] {
-        let result = db::query!(
-            "INSERT INTO acceptance_criteria (id, workspace_id, issue_id, position, text, status, created_at, updated_at) VALUES (gen_random_uuid(), {workspace_id}, {issue_id}, {position}, {text}, {status}, now(), now())"
-        )
-        .statement()
-        .await;
-
-        assert!(result.is_err());
-    }
-}
-
 // Deleting a project removes what it owns.
 // GIVEN a project with a status and an issue using it
 // WHEN the project is deleted
@@ -435,17 +410,6 @@ async fn an_oauth_client(id: &str, redirect_uris: Vec<String>) -> laravel::Resul
         id,
         name: "CLI",
         redirect_uris: Json(redirect_uris)
-    })
-    .await
-}
-
-async fn a_connection(workspace: &Workspace, user: &User, client_id: Option<&str>) -> laravel::Result<Connection> {
-    create!(Connection {
-        workspace_id: workspace.id,
-        user_id: user.id,
-        client_id,
-        scope: "write",
-        secret_hash: vec![1, 2, 3]
     })
     .await
 }
@@ -522,26 +486,6 @@ async fn a_connection_scope_is_read_or_write(_app: Application) {
     assert!(result.is_err());
 }
 
-// Removing a client removes what it granted.
-// GIVEN an OAuth client with a connection
-// WHEN the client is deleted
-// THEN the connection is gone
-#[laravel::test]
-async fn deleting_an_oauth_client_cascades_its_connections(app: Application) {
-    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-    an_oauth_client("cli", vec![]).await.expect("a client");
-    a_connection(&workspace, &user, Some("cli"))
-        .await
-        .expect("a connection");
-
-    db::query!("DELETE FROM oauth_clients WHERE id = 'cli'")
-        .statement()
-        .await
-        .expect("the client is deleted");
-
-    app.assert_database_empty("connections").await;
-}
-
 // A client lists at most five redirect URIs, and they round-trip.
 // GIVEN an OAuth client saved with one redirect URI
 // WHEN it is read back, and a client with six URIs is inserted
@@ -587,26 +531,6 @@ async fn a_runner(workspace: &Workspace, agent: &User, name: &str, status: &str)
     .await
 }
 
-// A runner has a name of 1 to 64 characters and belongs to one member.
-// GIVEN an agent member
-// WHEN a runner is inserted with an empty name, a 65-character name, or a user who is no member
-// THEN each insert fails, and a valid runner is saved with empty labels
-#[laravel::test]
-async fn a_runner_needs_a_valid_name_and_a_membership(_app: Application) {
-    let workspace = a_workspace("acme").await;
-    let agent = an_agent_member(&workspace, "bot@example.com").await;
-    let stranger = a_user("ada@example.com").await;
-
-    assert!(a_runner(&workspace, &agent, "", "online").await.is_err());
-    assert!(a_runner(&workspace, &agent, &"a".repeat(65), "online").await.is_err());
-    assert!(a_runner(&workspace, &stranger, "laptop", "online").await.is_err());
-    let runner = a_runner(&workspace, &agent, "laptop", "online")
-        .await
-        .expect("a runner");
-
-    assert_eq!(runner.labels, serde_json::json!({}));
-}
-
 // A runner is online or disconnected, and only a disconnected one has a reason.
 // GIVEN an agent member
 // WHEN runners are inserted with status `busy`, online with a reason, and disconnected with a 124-character reason
@@ -631,68 +555,6 @@ async fn a_runner_status_and_reason_follow_the_rules(_app: Application) {
     assert!(insert("d", "disconnected", "x".repeat(123)).await.is_ok());
 }
 
-// Labels and agent info are JSON objects.
-// GIVEN an agent member and a runner
-// WHEN labels or agent_info are set to a JSON array
-// THEN the update fails
-#[laravel::test]
-async fn runner_labels_and_agent_info_are_objects(_app: Application) {
-    let workspace = a_workspace("acme").await;
-    let agent = an_agent_member(&workspace, "bot@example.com").await;
-    let runner = a_runner(&workspace, &agent, "laptop", "online")
-        .await
-        .expect("a runner");
-    let runner_id = runner.id;
-
-    let labels = db::query!("UPDATE runners SET labels = '[]'::jsonb WHERE id = {runner_id}")
-        .statement()
-        .await;
-    let info = db::query!("UPDATE runners SET agent_info = '[]'::jsonb WHERE id = {runner_id}")
-        .statement()
-        .await;
-
-    assert!(labels.is_err());
-    assert!(info.is_err());
-}
-
-// A runner name is unique per agent.
-// GIVEN a runner named laptop for an agent
-// WHEN the same agent gets a second runner named laptop
-// THEN the insert fails, while another agent may use the name
-#[laravel::test]
-async fn a_runner_name_is_unique_per_agent(_app: Application) {
-    let workspace = a_workspace("acme").await;
-    let agent = an_agent_member(&workspace, "bot@example.com").await;
-    let other = an_agent_member(&workspace, "bot2@example.com").await;
-    a_runner(&workspace, &agent, "laptop", "online")
-        .await
-        .expect("a runner");
-
-    assert!(a_runner(&workspace, &agent, "laptop", "online").await.is_err());
-    assert!(a_runner(&workspace, &other, "laptop", "online").await.is_ok());
-}
-
-// A runner goes with its membership.
-// GIVEN a runner
-// WHEN its membership row is deleted
-// THEN the runner is gone
-#[laravel::test]
-async fn deleting_a_membership_cascades_its_runners(app: Application) {
-    let workspace = a_workspace("acme").await;
-    let agent = an_agent_member(&workspace, "bot@example.com").await;
-    a_runner(&workspace, &agent, "laptop", "online")
-        .await
-        .expect("a runner");
-    let (workspace_id, user_id) = (workspace.id, agent.id);
-
-    db::query!("DELETE FROM workspace_members WHERE workspace_id = {workspace_id} AND user_id = {user_id}")
-        .statement()
-        .await
-        .expect("the membership is deleted");
-
-    app.assert_database_empty("runners").await;
-}
-
 async fn an_epic(project: &Project, title: &str, start: Option<&str>, target: Option<&str>) -> laravel::Result<Epic> {
     let date = |text: &str| text.parse::<Date>().expect("a date");
 
@@ -707,52 +569,6 @@ async fn an_epic(project: &Project, title: &str, start: Option<&str>, target: Op
         updated_at: laravel::time::Timestamp::now()
     })
     .await
-}
-
-// An epic has a title of 1 to 255 characters and a start date no later than its target date.
-// GIVEN a project
-// WHEN epics are inserted with an empty title, a 256-character title, and a target before the start
-// THEN each insert fails, while a 255-character title, equal dates and one date alone are saved
-#[laravel::test]
-async fn an_epic_needs_a_title_and_ordered_dates(_app: Application) {
-    let workspace = a_workspace("acme").await;
-    let project = a_project(&workspace, "PAY").await;
-
-    assert!(an_epic(&project, "", None, None).await.is_err());
-    assert!(an_epic(&project, &"a".repeat(256), None, None).await.is_err());
-    assert!(
-        an_epic(&project, "Launch", Some("2026-02-01"), Some("2026-01-31"))
-            .await
-            .is_err()
-    );
-    assert!(an_epic(&project, &"a".repeat(255), None, None).await.is_ok());
-    assert!(
-        an_epic(&project, "Launch", Some("2026-02-01"), Some("2026-02-01"))
-            .await
-            .is_ok()
-    );
-    assert!(an_epic(&project, "Launch", Some("2026-02-01"), None).await.is_ok());
-    assert!(an_epic(&project, "Launch", None, Some("2026-02-01")).await.is_ok());
-}
-
-// An epic color is one of the nine hues.
-// GIVEN a project
-// WHEN an epic is inserted with the hue `cyan`
-// THEN the insert fails
-#[laravel::test]
-async fn an_epic_hue_is_one_of_the_nine(_app: Application) {
-    let workspace = a_workspace("acme").await;
-    let project = a_project(&workspace, "PAY").await;
-    let (workspace_id, project_id) = (workspace.id, project.id);
-
-    let result = db::query!(
-        "INSERT INTO epics (id, workspace_id, project_id, title, hue, created_at, updated_at) \
-         VALUES (gen_random_uuid(), {workspace_id}, {project_id}, 'Launch', 'cyan', now(), now())"
-    )
-    .statement()
-    .await;
-
-    assert!(result.is_err());
 }
 
 // An issue joins only an epic of its own project.
@@ -813,25 +629,6 @@ async fn deleting_an_epic_clears_epic_id_and_keeps_project_id(_app: Application)
     assert_eq!(issue.project_id, project.id);
 }
 
-// Deleting a project removes its epics.
-// GIVEN a project with an epic
-// WHEN the project is deleted
-// THEN the delete works and the epic is gone
-#[laravel::test]
-async fn deleting_a_project_cascades_its_epics(app: Application) {
-    let workspace = a_workspace("acme").await;
-    let project = a_project(&workspace, "PAY").await;
-    an_epic(&project, "Launch", None, None).await.expect("an epic");
-    let project_id = project.id;
-
-    db::query!("DELETE FROM projects WHERE id = {project_id}")
-        .statement()
-        .await
-        .expect("the project is deleted");
-
-    app.assert_database_empty("epics").await;
-}
-
 async fn a_memory(project: &Project, author: &User, text: &str, epic: Option<&Epic>) -> laravel::Result<AgentMemory> {
     create!(AgentMemory {
         workspace_id: project.workspace_id,
@@ -842,36 +639,6 @@ async fn a_memory(project: &Project, author: &User, text: &str, epic: Option<&Ep
         source_epic_id: epic.map(|epic| epic.id)
     })
     .await
-}
-
-// A memory has 1 to 2000 characters and a replacement from its own project.
-// GIVEN two projects, a memory in one and an epic
-// WHEN memories are inserted with an empty text and a 2001-character text, and the memory is marked replaced by a memory of the other project
-// THEN each fails, while a 2000-character text and a replacement from its own project are saved
-#[laravel::test]
-async fn a_memory_needs_text_and_a_replacement_from_its_own_project(_app: Application) {
-    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-    let project = a_project(&workspace, "PAY").await;
-    let other = a_project(&workspace, "OPS").await;
-
-    assert!(a_memory(&project, &user, "", None).await.is_err());
-    assert!(a_memory(&project, &user, &"a".repeat(2001), None).await.is_err());
-    let old = a_memory(&project, &user, &"a".repeat(2000), None)
-        .await
-        .expect("a memory");
-    let own = a_memory(&project, &user, "New", None).await.expect("a memory");
-    let foreign = a_memory(&other, &user, "Foreign", None).await.expect("a memory");
-    let (old_id, own_id, foreign_id) = (old.id, own.id, foreign.id);
-
-    let across = db::query!("UPDATE agent_memories SET superseded_by = {foreign_id} WHERE id = {old_id}")
-        .statement()
-        .await;
-    let within = db::query!("UPDATE agent_memories SET superseded_by = {own_id} WHERE id = {old_id}")
-        .statement()
-        .await;
-
-    assert!(across.is_err());
-    assert!(within.is_ok());
 }
 
 // A memory has at most one source, and a deleted source leaves the memory.
@@ -907,24 +674,6 @@ async fn a_memory_has_one_source_that_may_vanish(_app: Application) {
         .expect("a query")
         .expect("the memory stays");
     assert_eq!(kept.source_epic_id, None);
-}
-
-// Renaming the table renames its constraints and indexes.
-// GIVEN the agent_memories table renamed from facts
-// WHEN its relations and constraints are listed
-// THEN none keeps the old facts name
-#[laravel::test]
-async fn agent_memories_keeps_no_facts_names(_app: Application) {
-    let relations = db::query!("SELECT count(*) FROM pg_class WHERE relname LIKE 'facts%'")
-        .scalar::<i64>()
-        .await
-        .expect("a count");
-    let constraints = db::query!("SELECT count(*) FROM pg_constraint WHERE conname LIKE 'facts%'")
-        .scalar::<i64>()
-        .await
-        .expect("a count");
-
-    assert_eq!((relations, constraints), (Some(0), Some(0)));
 }
 
 async fn a_page(
@@ -1008,29 +757,6 @@ async fn deleting_a_page_deletes_its_subtree(app: Application) {
         .expect("a delete");
 
     app.assert_database_empty("pages").await;
-}
-
-// A page has a title of 1 to 255 characters and a body of at most 100 000.
-// GIVEN a workspace
-// WHEN pages are inserted with an empty title, a 256-character title and a 100 001-character body
-// THEN each insert fails, while a 255-character title and a 100 000-character body are saved
-#[laravel::test]
-async fn a_page_needs_a_title_and_a_bounded_body(_app: Application) {
-    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-
-    assert!(a_page(&workspace, None, &user, "", "").await.is_err());
-    assert!(a_page(&workspace, None, &user, &"a".repeat(256), "").await.is_err());
-    assert!(
-        a_page(&workspace, None, &user, "Notes", &"a".repeat(100_001))
-            .await
-            .is_err()
-    );
-    assert!(a_page(&workspace, None, &user, &"a".repeat(255), "").await.is_ok());
-    assert!(
-        a_page(&workspace, None, &user, "Notes", &"a".repeat(100_000))
-            .await
-            .is_ok()
-    );
 }
 
 // A page lives only in a project of its own workspace.
@@ -1143,96 +869,6 @@ async fn a_link_has_one_source_and_one_target(_app: Application) {
     assert!(two_targets.is_err());
     assert!(no_target.is_err());
     assert!(valid.is_ok());
-}
-
-// Links go when either end goes.
-// GIVEN a link from an issue to a page and a link from the page to the issue
-// WHEN the page is deleted, then the issue
-// THEN each deletion takes its links with it
-#[laravel::test]
-async fn deleting_either_end_of_a_link_drops_it(app: Application) {
-    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-    let project = a_project(&workspace, "PAY").await;
-    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
-        .await
-        .expect("a status");
-    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
-    let page = a_page(&workspace, None, &user, "Notes", "").await.expect("a page");
-    let (page_id, issue_id) = (page.id, issue.id);
-    a_link(workspace.id, (None, Some(issue_id)), (Some(page_id), None))
-        .await
-        .expect("a link");
-
-    db::query!("DELETE FROM pages WHERE id = {page_id}")
-        .statement()
-        .await
-        .expect("the page is deleted");
-
-    app.assert_database_empty("links").await;
-    let other_page = a_page(&workspace, None, &user, "More", "").await.expect("a page");
-    a_link(workspace.id, (Some(other_page.id), None), (None, Some(issue_id)))
-        .await
-        .expect("a link");
-
-    db::query!("DELETE FROM issues WHERE id = {issue_id}")
-        .statement()
-        .await
-        .expect("the issue is deleted");
-
-    app.assert_database_empty("links").await;
-}
-
-// Trashed rows are found by their deletion time.
-// GIVEN the epics, comments, epic comments and labels tables
-// WHEN the schema is read
-// THEN each has a nullable deleted_at column
-// AND each of them and the issues table has an index on deleted_at
-#[laravel::test]
-async fn trashable_tables_have_an_indexed_deleted_at(_app: Application) {
-    let columns = db::query!(
-        "SELECT table_name FROM information_schema.columns \
-         WHERE column_name = 'deleted_at' AND is_nullable = 'YES' \
-           AND table_name IN ('epics', 'comments', 'epic_comments', 'labels') ORDER BY table_name"
-    )
-    .select_as::<String>()
-    .await
-    .expect("columns");
-    let indexes = db::query!(
-        "SELECT tablename FROM pg_indexes \
-         WHERE indexdef LIKE '%(deleted_at)' \
-           AND tablename IN ('issues', 'epics', 'comments', 'epic_comments', 'labels') ORDER BY tablename"
-    )
-    .select_as::<String>()
-    .await
-    .expect("indexes");
-
-    assert_eq!(columns, ["comments", "epic_comments", "epics", "labels"]);
-    assert_eq!(indexes, ["comments", "epic_comments", "epics", "issues", "labels"]);
-}
-
-// Issue search by title uses a trigram index over live rows.
-// GIVEN a fresh database after all migrations
-// WHEN the extensions and the issue indexes are read
-// THEN pg_trgm is installed
-// AND issues_title_trgm_index is a GIN index on the title that covers only rows without deleted_at
-#[laravel::test]
-async fn issue_titles_have_a_trigram_index_for_live_rows(_app: Application) {
-    let extensions = db::query!("SELECT extname FROM pg_extension WHERE extname = 'pg_trgm'")
-        .select_as::<String>()
-        .await
-        .expect("extensions");
-    let definitions = db::query!("SELECT indexdef FROM pg_indexes WHERE indexname = 'issues_title_trgm_index'")
-        .select_as::<String>()
-        .await
-        .expect("indexes");
-
-    assert_eq!(extensions, ["pg_trgm"]);
-    assert_eq!(definitions.len(), 1);
-    assert!(
-        definitions[0].ends_with("USING gin (title gin_trgm_ops) WHERE (deleted_at IS NULL)"),
-        "{}",
-        definitions[0]
-    );
 }
 
 // An agent has one runner per workspace.

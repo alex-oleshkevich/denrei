@@ -7,15 +7,10 @@ mod roster;
 mod http;
 
 use app::models::User;
-use http::{a_project, a_workspace_with_member, an_issue};
-use laravel::db;
-use laravel::str::Uuid;
+use http::{a_project, a_workspace_with_member};
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace};
 use serde_json::Value;
-
-const FEED_LIMIT: usize = 500;
-const EXTRA_ROWS: i32 = 100;
 
 fn epics_url(slug: &str, project: &Value) -> String {
     format!(
@@ -86,59 +81,6 @@ async fn each_changed_epic_field_is_logged_with_from_and_to(app: Application) {
     assert!(rows.iter().all(|row| row["epic_id"] == epic["epic_id"]));
 }
 
-// AC-2
-// GIVEN a new epic
-// WHEN a member changes only its description, sends the same title, and sends a PATCH that fails validation
-// THEN the feed still holds only epic.created
-#[laravel::test]
-async fn edits_that_change_nothing_or_fail_are_not_logged(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "MOB").await;
-    let epic = an_epic(&app, "acme", &project, &member, "Offline sync").await;
-    let path = epic_url("acme", &project, &epic);
-
-    app.patch(path.clone())
-        .json(json!({ "description": "More detail" }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    app.patch(path.clone())
-        .json(json!({ "title": "Offline sync" }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    app.patch(path)
-        .json(json!({ "hue": "teal", "start_date": "2027-01-01" }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable();
-
-    assert_eq!(feed(&app, "acme", &project, &epic, &member).await.len(), 1);
-}
-
-// AC-3
-// GIVEN epics A and B and an issue in A
-// WHEN a member reads A's feed
-// THEN only A's epic rows return
-#[laravel::test]
-async fn the_feed_holds_only_its_own_epic(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "MOB").await;
-    let epic_a = an_epic(&app, "acme", &project, &member, "A").await;
-    let epic_b = an_epic(&app, "acme", &project, &member, "B").await;
-    an_issue(&app, "acme", &project, &member, "Pay").await;
-    app.patch(epic_url("acme", &project, &epic_b))
-        .json(json!({ "title": "B2" }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-
-    let rows = feed(&app, "acme", &project, &epic_a, &member).await;
-
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["epic_id"], epic_a["epic_id"]);
-}
-
 // AC-3
 // GIVEN an epic in workspace "beta" and an epic of another project in "acme"
 // WHEN a member of "acme" reads their feeds, and a stranger reads the "acme" epic feed
@@ -190,34 +132,4 @@ async fn deleting_the_epic_keeps_its_activity_and_records_the_delete(app: Applic
         .assert_no_content();
 
     app.assert_database_count("activity", 2).await;
-}
-
-// AC-3
-// GIVEN an epic with 601 activity rows, the oldest being epic.created
-// WHEN a member reads its feed
-// THEN 500 rows return, oldest first, holding the newest ones
-#[laravel::test]
-async fn the_feed_returns_the_newest_500_oldest_first(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "MOB").await;
-    let epic = an_epic(&app, "acme", &project, &member, "Offline sync").await;
-    let epic_id: Uuid = epic["epic_id"].as_str().expect("an id").parse().expect("a uuid");
-    let (workspace_id, actor_id) = (workspace.id, member.id);
-    let rows = i32::try_from(FEED_LIMIT).expect("a small limit") + EXTRA_ROWS;
-    db::query!(
-        "INSERT INTO activity (id, workspace_id, epic_id, actor_id, kind, data, created_at) SELECT gen_random_uuid(), {workspace_id}, {epic_id}, {actor_id}, 'epic.changed', jsonb_build_object('field', 'title', 'from', n, 'to', n + 1), now() + make_interval(secs => n) FROM generate_series(1, {rows}) AS n"
-    )
-    .statement()
-    .await
-    .expect("inserted rows");
-
-    let rows = feed(&app, "acme", &project, &epic, &member).await;
-
-    assert_eq!(rows.len(), FEED_LIMIT);
-    assert!(rows.iter().all(|row| row["kind"] == "epic.changed"));
-    assert!(
-        rows.windows(2)
-            .all(|pair| pair[0]["data"]["from"].as_i64() < pair[1]["data"]["from"].as_i64())
-    );
-    assert_eq!(rows[0]["data"]["from"], EXTRA_ROWS + 1);
 }

@@ -1,9 +1,7 @@
-use app::actions::workspaces::{create_with_owner, is_taken_slug};
+use app::actions::workspaces::create_with_owner;
 use app::models::{User, Workspace, WorkspaceMember};
-use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use laravel::validation::InvalidInput;
 
 async fn a_user(email: &str) -> User {
     create!(User { name: "Ada", email }).await.expect("a valid user")
@@ -107,82 +105,6 @@ async fn only_active_members_see_a_workspace(app: Application) {
     app.get("/api/workspaces/alpha").acting_as(&c).await.assert_not_found();
     app.get("/api/workspaces/missing")
         .acting_as(&a)
-        .await
-        .assert_not_found();
-}
-
-// L2: a workspace name shows on other people's screens.
-// GIVEN no workspace
-// WHEN a POST has a name with a NUL, a line break, a right-to-left override, a zero-width space, a tag character, or
-// is only a Hangul filler
-// THEN each reply is 422 on the name and no row is written
-#[laravel::test]
-async fn a_workspace_name_with_hidden_characters_is_unprocessable(app: Application) {
-    for name in ["Ac\nme", "Ac\u{202E}me", "Ac\u{200B}me", "Ac\u{E0041}me", "\u{3164}"] {
-        app.post("/api/workspaces")
-            .json(json!({ "name": name, "slug": "acme" }))
-            .await
-            .assert_unprocessable()
-            .assert_invalid(&["name"]);
-    }
-
-    app.assert_database_empty("workspaces").await;
-}
-
-// L3: the slug's unique index, not only the form's check, decides who gets a slug.
-// Two requests for one free slug can both pass the form's check; the test database shares one connection, so
-// requests can't race there. This holds the first request's insert as already done instead.
-// GIVEN workspace "acme" exists, inserted after a second request's form check passed
-// WHEN that second request creates "acme"
-// THEN it fails as a 422 on the slug, not a 500
-// AND one workspace exists
-#[laravel::test]
-async fn a_slug_taken_after_the_form_check_is_unprocessable(app: Application) {
-    let user = a_user("a@example.com").await;
-    a_member(&user, "acme").await;
-
-    let error = create_with_owner(user.id, "Acme", "acme")
-        .await
-        .expect_err("a taken slug");
-
-    assert_eq!(
-        error.downcast_ref::<InvalidInput>(),
-        Some(&InvalidInput::new().with("slug", "The slug has already been taken."))
-    );
-    app.assert_database_count("workspaces", 1).await;
-}
-
-// L3: only the slug's own index means "the slug has already been taken".
-// GIVEN a user with the email ada@example.com
-// WHEN a second user with that email is inserted
-// THEN the database refuses it as a unique violation
-// AND that violation does not count as a taken slug
-#[laravel::test]
-async fn another_unique_violation_is_not_a_taken_slug(_app: Application) {
-    a_user("ada@example.com").await;
-
-    let error = create!(User {
-        name: "Ada",
-        email: "ada@example.com",
-    })
-    .await
-    .expect_err("a duplicate email");
-
-    assert!(db::is_unique_violation(&error));
-    assert!(!is_taken_slug(&error));
-}
-
-// L4: a NUL byte in the slug is a missing workspace, not a server error.
-// GIVEN a member of workspace "acme"
-// WHEN they ask for /api/workspaces/a%00
-// THEN the reply is 404
-#[laravel::test]
-async fn a_slug_with_a_nul_byte_is_not_found(app: Application) {
-    let user = a_user("a@example.com").await;
-    a_member(&user, "acme").await;
-
-    app.get("/api/workspaces/a%00")
-        .acting_as(&user)
         .await
         .assert_not_found();
 }

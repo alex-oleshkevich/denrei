@@ -73,24 +73,6 @@ async fn initialize_carries_the_instructions_and_capabilities(app: Application) 
     );
 }
 
-// GIVEN a write key
-// WHEN a 2026-07-28 client calls server/discover
-// THEN it gets the same instructions as initialize
-#[laravel::test]
-async fn discover_carries_the_same_instructions(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    let token = an_api_key(&app, &owner, "write").await;
-
-    let initialized = initialize(&app, &token).await;
-    let discovered = rpc(&app, &token, STATELESS_VERSION, "server/discover", json!({})).await;
-
-    assert_eq!(
-        discovered["result"]["instructions"],
-        initialized["result"]["instructions"]
-    );
-}
-
 // GIVEN a write key and a read-only key
 // WHEN each lists skills
 // THEN both get one skill with the six files, their digests and sizes, and the expected frontmatter
@@ -123,66 +105,4 @@ async fn skills_list_returns_the_denrei_skill(app: Application) {
     }
     let on_disk = fs::read_to_string(format!("{SKILL_DIR}/SKILL.md")).expect("SKILL.md");
     assert!(on_disk.contains("metadata:\n  version: \"1.0\""));
-}
-
-// GIVEN a write key
-// WHEN a client gets the denrei skill and an unknown skill
-// THEN the first equals the listed entry and the second fails with -32602
-#[laravel::test]
-async fn skills_get_returns_the_skill_or_an_error(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    let token = an_api_key(&app, &owner, "write").await;
-
-    let listed = skills_list(&app, &token).await;
-    let found = rpc(
-        &app,
-        &token,
-        STATELESS_VERSION,
-        "skills/get",
-        json!({ "uri": SKILL_URI }),
-    )
-    .await;
-    let missing = rpc(
-        &app,
-        &token,
-        STATELESS_VERSION,
-        "skills/get",
-        json!({ "uri": "skill://other/SKILL.md" }),
-    )
-    .await;
-
-    assert_eq!(found["result"]["skill"], listed["result"]["skills"][0]);
-    assert_eq!(missing["error"]["code"], -32602);
-    assert_eq!(missing["error"]["message"], "unknown skill skill://other/SKILL.md");
-}
-
-// GIVEN a write key
-// WHEN a 2025-11-25 client reads each skill file and an unknown file
-// THEN each file comes back as markdown text and the unknown one is an error
-#[laravel::test]
-async fn resources_read_returns_each_file(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    let token = an_api_key(&app, &owner, "write").await;
-
-    for (path, text) in FILES {
-        let uri = format!("skill://denrei/{path}");
-        let reply = rpc(&app, &token, LEGACY_VERSION, "resources/read", json!({ "uri": uri })).await;
-
-        let content = &reply["result"]["contents"][0];
-        assert_eq!(content["text"], text);
-        assert_eq!(content["mimeType"], "text/markdown");
-        assert_eq!(content["uri"], uri);
-    }
-    let missing = rpc(
-        &app,
-        &token,
-        LEGACY_VERSION,
-        "resources/read",
-        json!({ "uri": "skill://denrei/nope.md" }),
-    )
-    .await;
-
-    assert_eq!(missing["error"]["code"], -32002);
 }

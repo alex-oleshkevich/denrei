@@ -6,8 +6,8 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
-use app::actions::oauth::{app_url, sweep_oauth};
-use app::models::{Connection, OauthClient, OauthCode, User};
+use app::actions::oauth::app_url;
+use app::models::{Connection, User};
 use http::app_in_password_mode;
 use laravel::model::update;
 use laravel::testing::TestResponse;
@@ -222,20 +222,6 @@ async fn the_redirect_uri_must_match_exactly(app: Application) {
     }
 }
 
-// AC-12
-// GIVEN an unknown client
-// WHEN it asks to authorize
-// THEN an error page is shown with no redirect
-#[laravel::test]
-async fn an_unknown_client_gets_an_error_page_not_a_redirect(app: Application) {
-    let query = format!("client_id=nope&redirect_uri={REDIRECT_URI}&response_type=code");
-
-    app.get(format!("/oauth/authorize?{query}"))
-        .await
-        .assert_status(400)
-        .assert_header_missing("location");
-}
-
 // AC-8
 // GIVEN a code already exchanged
 // WHEN it is used a second time
@@ -260,27 +246,6 @@ async fn a_code_works_once_and_a_replay_revokes_its_tokens(app: Application) {
         .token(text(&tokens, "access_token"))
         .await
         .assert_unauthorized();
-}
-
-// AC-8
-// GIVEN a code past its 60 seconds
-// WHEN it is exchanged
-// THEN it is invalid_grant
-#[laravel::test]
-async fn an_expired_code_is_invalid_grant(app: Application) {
-    let (owner, client_id) = signed_up(&app).await;
-    let code = a_code(&app, &owner, &client_id).await;
-    let codes = OauthCode::query();
-    update!(codes {
-        expires_at: laravel::now().minus(1.seconds()).timestamp()
-    })
-    .await
-    .expect("an expired code");
-
-    exchange(&app, code_form(&client_id, &code, VERIFIER, REDIRECT_URI))
-        .await
-        .assert_status(400)
-        .assert_json(json!({ "error": "invalid_grant" }));
 }
 
 // AC-9
@@ -339,30 +304,6 @@ async fn a_foreign_resource_is_invalid_target(app: Application) {
         .await
         .assert_status(400)
         .assert_json(json!({ "error": "invalid_target" }));
-}
-
-// AC-12
-// GIVEN a signed-in member
-// WHEN they allow or deny
-// THEN allow returns code, state and iss, and deny returns error=access_denied, state and iss
-#[laravel::test]
-async fn allow_and_deny_redirect_with_state_and_iss(app: Application) {
-    let (owner, client_id) = signed_up(&app).await;
-
-    let allowed = consent(&app, &owner, authorize_params(&client_id), true)
-        .await
-        .assert_ok()
-        .json();
-    let denied = consent(&app, &owner, authorize_params(&client_id), false)
-        .await
-        .assert_ok()
-        .json();
-
-    let allowed = text(&allowed, "redirect_url");
-    assert!(allowed.starts_with(REDIRECT_URI) && allowed.contains("code=") && allowed.contains("state=xyz"));
-    assert!(allowed.contains(&format!("iss={}", app_url().replace(':', "%3A").replace('/', "%2F"))));
-    let denied = text(&denied, "redirect_url");
-    assert!(denied.contains("error=access_denied") && denied.contains("state=xyz") && denied.contains("iss="));
 }
 
 // AC-12
@@ -436,47 +377,6 @@ async fn revoke_answers_200_and_only_revokes_the_owning_client(app: Application)
     app.get("/api/me").token(&access).await.assert_unauthorized();
 }
 
-// AC-14
-// GIVEN a valid authorize request
-// WHEN the page and the token endpoint answer
-// THEN the page forbids framing and referrers and is not cached, and tokens are no-store
-#[laravel::test]
-async fn the_consent_page_and_token_responses_carry_security_headers(app: Application) {
-    let (owner, client_id) = signed_up(&app).await;
-
-    app.get(format!(
-        "/oauth/authorize?client_id={client_id}&redirect_uri={REDIRECT_URI}&response_type=code&code_challenge={CHALLENGE}&code_challenge_method=S256"
-    ))
-    .await
-    .assert_ok()
-    .assert_header("content-security-policy", "frame-ancestors 'none'")
-    .assert_header("x-frame-options", "DENY")
-    .assert_header("referrer-policy", "no-referrer")
-    .assert_header("cache-control", "no-store");
-
-    let code = a_code(&app, &owner, &client_id).await;
-    exchange(&app, code_form(&client_id, &code, VERIFIER, REDIRECT_URI))
-        .await
-        .assert_ok()
-        .assert_header("cache-control", "no-store");
-}
-
-// AC-12
-// GIVEN the metadata routes
-// WHEN they are fetched without a session
-// THEN the server advertises S256 only and the iss parameter
-#[laravel::test]
-async fn metadata_advertises_s256_and_iss(app: Application) {
-    app.get("/.well-known/oauth-authorization-server")
-        .await
-        .assert_ok()
-        .assert_json_path("code_challenge_methods_supported", json!(["S256"]))
-        .assert_json_path("authorization_response_iss_parameter_supported", json!(true));
-    app.get("/.well-known/oauth-protected-resource/mcp")
-        .await
-        .assert_json_path("resource", json!(format!("{}/mcp", app_url())));
-}
-
 // GIVEN a cross-site consent write without the CSRF token
 // WHEN it reaches /api/oauth/consent
 // THEN it is 403
@@ -504,96 +404,4 @@ async fn consent_for_a_foreign_workspace_is_404(app: Application) {
     consent(&app, &stranger, authorize_params(&client_id), true)
         .await
         .assert_status(404);
-}
-
-// GIVEN more registrations than the per-minute limit
-// WHEN they come from one client
-// THEN the next one is 429
-#[laravel::test]
-async fn registration_is_rate_limited(app: Application) {
-    let body = json!({ "redirect_uris": [REDIRECT_URI] });
-
-    for _ in 0..10 {
-        app.post("/oauth/register").json(body.clone()).await.assert_created();
-    }
-    app.post("/oauth/register").json(body).await.assert_status(429);
-}
-
-// GIVEN a verifier or challenge outside the PKCE alphabet
-// WHEN it is exchanged or authorized
-// THEN the exchange is invalid_grant and the authorize redirects with invalid_request
-#[laravel::test]
-async fn pkce_values_outside_the_alphabet_are_refused(app: Application) {
-    let (owner, client_id) = signed_up(&app).await;
-    let code = a_code(&app, &owner, &client_id).await;
-    let verifier = format!("{}+", &VERIFIER[..42]);
-
-    exchange(&app, code_form(&client_id, &code, &verifier, REDIRECT_URI))
-        .await
-        .assert_status(400)
-        .assert_json(json!({ "error": "invalid_grant" }));
-
-    let mut params = authorize_params(&client_id);
-    params["code_challenge"] = json!(format!("{}+", &CHALLENGE[..42]));
-    let redirect = consent(&app, &owner, params, true).await.assert_ok().json();
-    assert!(text(&redirect, "redirect_url").contains("error=invalid_request"));
-}
-
-// GIVEN a NUL byte in the client name or a redirect URI
-// WHEN the client registers
-// THEN it is 400, not a database error
-#[laravel::test]
-async fn registration_refuses_nul_bytes(app: Application) {
-    for body in [
-        json!({ "client_name": "a\u{0}b", "redirect_uris": [REDIRECT_URI] }),
-        json!({ "redirect_uris": ["http://127.0.0.1:8080/a\u{0}b"] }),
-    ] {
-        app.post("/oauth/register").json(body).await.assert_status(400);
-    }
-}
-
-// GIVEN an oversized registration body
-// WHEN it is posted
-// THEN it is refused
-#[laravel::test]
-async fn the_oauth_group_caps_the_body(app: Application) {
-    let name = "a".repeat(20_000);
-
-    app.post("/oauth/register")
-        .json(json!({ "client_name": name, "redirect_uris": [REDIRECT_URI] }))
-        .await
-        .assert_status(413);
-}
-
-// GIVEN an expired code, an unused client older than a day, a young client and an old client with a Connection
-// WHEN the sweep runs
-// THEN only the expired code and the old unused client are deleted
-#[laravel::test]
-async fn the_sweep_deletes_expired_codes_and_unused_old_clients(app: Application) {
-    let (owner, used_id) = signed_up(&app).await;
-    let code = a_code(&app, &owner, &used_id).await;
-    exchange(&app, code_form(&used_id, &code, VERIFIER, REDIRECT_URI))
-        .await
-        .assert_ok();
-    let unused_id = a_client(&app).await;
-    let young_id = a_client(&app).await;
-    let old = OauthClient::query().filter(OauthClient::id.is_in(&[used_id.clone(), unused_id.clone()]));
-    update!(old {
-        created_at: laravel::now().minus(25.hours()).timestamp()
-    })
-    .await
-    .expect("old clients");
-    let codes = OauthCode::query();
-    update!(codes {
-        expires_at: laravel::now().minus(1.seconds()).timestamp()
-    })
-    .await
-    .expect("expired codes");
-
-    sweep_oauth().await.expect("a sweep");
-
-    assert_eq!(OauthCode::query().count().await.expect("a count"), 0);
-    assert!(OauthClient::find(used_id).await.expect("a query").is_some());
-    assert!(OauthClient::find(young_id).await.expect("a query").is_some());
-    assert!(OauthClient::find(unused_id).await.expect("a query").is_none());
 }

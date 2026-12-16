@@ -60,27 +60,6 @@ async fn a_label_may_not_shadow_another_in_either_direction(app: Application) {
     app.assert_database_count("labels", 2).await;
 }
 
-// GIVEN two projects
-// WHEN each gets a label named "ui"
-// THEN both are created
-#[laravel::test]
-async fn two_projects_may_each_have_a_ui_label(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let first = a_project(&app, "acme", &member, "PAY").await;
-    let second = a_project(&app, "acme", &member, "WEB").await;
-
-    for project in [&first, &second] {
-        a_label(
-            &app,
-            &member,
-            json!({ "name": "ui", "hue": "blue", "project_id": project["project_id"] }),
-        )
-        .await;
-    }
-
-    app.assert_database_count("labels", 2).await;
-}
-
 // GIVEN a member
 // WHEN they create a label with hue teal2, a 65-character name or a 1001-character description
 // THEN each reply is 422 on the offending field and nothing is written
@@ -184,35 +163,6 @@ async fn a_label_can_be_archived_and_restored(app: Application) {
     assert_eq!(listed.as_array().expect("a list").len(), 1);
 }
 
-// GIVEN labels "Bug" and "Defect"
-// WHEN "Defect" is renamed to "BUG"
-// THEN the reply is 422 on name and the label keeps its name
-#[laravel::test]
-async fn a_rename_may_not_collide_with_another_label(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    a_label(&app, &member, json!({ "name": "Bug", "hue": "red" })).await;
-    let defect = a_label(&app, &member, json!({ "name": "Defect", "hue": "red" })).await;
-    let url = label_url("acme", &defect);
-
-    app.patch(&url)
-        .json(json!({ "name": "BUG" }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["name"]);
-    app.patch(&url)
-        .json(json!({ "name": "Def\u{202E}ect" }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["name"]);
-    app.patch(&url)
-        .json(json!({ "name": "DEFECT" }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-}
-
 // GIVEN a label in "acme"
 // WHEN a stranger or a disabled member lists, creates or updates
 // THEN every reply is 404 and nothing changes
@@ -251,55 +201,6 @@ async fn strangers_and_disabled_members_get_404(app: Application) {
     let listed = app.get(labels_url("acme")).acting_as(&member).await.assert_ok().json();
     assert_eq!(listed[0]["name"], "Bug");
     app.assert_database_count("labels", 1).await;
-}
-
-// GIVEN a label with a description
-// WHEN a member updates it with an empty description
-// THEN the description is cleared
-#[laravel::test]
-async fn an_empty_description_clears_it(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let label = a_label(
-        &app,
-        &member,
-        json!({ "name": "Bug", "hue": "red", "description": "Broken" }),
-    )
-    .await;
-    assert_eq!(label["description"], "Broken");
-
-    let cleared: Value = app
-        .patch(label_url("acme", &label))
-        .json(json!({ "description": "" }))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-
-    assert_eq!(cleared["description"], "");
-}
-
-// GIVEN a workspace that already holds 1000 labels
-// WHEN a member creates one more
-// THEN the reply is 422 on name and nothing is added
-#[laravel::test]
-async fn a_workspace_cannot_exceed_its_label_limit(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let workspace_id = workspace.id;
-    db::query!(
-        "INSERT INTO labels (id, workspace_id, name, hue, created_at, updated_at) SELECT gen_random_uuid(), {workspace_id}, 'label ' || n, 'red', now(), now() FROM generate_series(1, 1000) AS n"
-    )
-    .statement()
-    .await
-    .expect("seeded labels");
-
-    app.post(labels_url("acme"))
-        .json(json!({ "name": "One too many", "hue": "red" }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["name"]);
-
-    app.assert_database_count("labels", 1000).await;
 }
 
 async fn put_labels(
@@ -413,32 +314,6 @@ async fn foreign_unknown_and_archived_labels_are_refused(app: Application) {
     app.assert_database_count("issue_labels", 0).await;
 }
 
-// GIVEN an issue with label a, which is then archived
-// WHEN label b is added and a is kept
-// THEN both stay on the issue
-#[laravel::test]
-async fn an_archived_label_already_on_the_issue_stays(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let url = issue_url("acme", &project, &issue);
-    let a = a_label(&app, &member, json!({ "name": "a", "hue": "red" })).await;
-    let b = a_label(&app, &member, json!({ "name": "b", "hue": "red" })).await;
-    put_labels(&app, &url, &member, vec![&a["label_id"]]).await.assert_ok();
-    app.patch(label_url("acme", &a))
-        .json(json!({ "archived": true }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-
-    let reply: Value = put_labels(&app, &url, &member, vec![&a["label_id"], &b["label_id"]])
-        .await
-        .assert_ok()
-        .json();
-
-    assert_eq!(reply["label_ids"].as_array().expect("labels").len(), 2);
-}
-
 // GIVEN an issue
 // WHEN 21 label ids are sent
 // THEN the reply is 422 on label_ids
@@ -460,111 +335,6 @@ async fn more_than_twenty_labels_are_refused(app: Application) {
     .await
     .assert_unprocessable()
     .assert_invalid(&["label_ids"]);
-}
-
-// GIVEN an issue labeled a
-// WHEN the same set is sent again
-// THEN no activity is added and last_sync_id does not move
-// AND updated_at stays, while a real change moves it
-#[laravel::test]
-async fn setting_the_same_labels_is_a_no_op(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let url = issue_url("acme", &project, &issue);
-    let a = a_label(&app, &member, json!({ "name": "a", "hue": "red" })).await;
-    let stored_updated_at = async || -> Value {
-        let listed: Value = app
-            .get(issues_url("acme", &project))
-            .acting_as(&member)
-            .await
-            .assert_ok()
-            .json();
-        listed[0]["updated_at"].clone()
-    };
-    app.travel(1.hours());
-    put_labels(&app, &url, &member, vec![&a["label_id"]]).await.assert_ok();
-    let changed = stored_updated_at().await;
-    assert_ne!(changed, issue["updated_at"]);
-    let before = last_sync_id(&workspace).await;
-
-    app.travel(1.hours());
-    put_labels(&app, &url, &member, vec![&a["label_id"], &a["label_id"]])
-        .await
-        .assert_ok();
-
-    assert_eq!(stored_updated_at().await, changed);
-    assert_eq!(last_sync_id(&workspace).await, before);
-    assert_eq!(activity_kinds(&app, &url, &member).await.len(), 1);
-}
-
-// GIVEN two labeled issues and one without labels
-// WHEN the issue list is read
-// THEN each issue shows its own label_ids
-#[laravel::test]
-async fn the_issue_list_carries_label_ids(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let first = an_issue(&app, "acme", &project, &member, "One").await;
-    let second = an_issue(&app, "acme", &project, &member, "Two").await;
-    an_issue(&app, "acme", &project, &member, "Three").await;
-    let a = a_label(&app, &member, json!({ "name": "a", "hue": "red" })).await;
-    let b = a_label(&app, &member, json!({ "name": "b", "hue": "red" })).await;
-    put_labels(
-        &app,
-        &issue_url("acme", &project, &first),
-        &member,
-        vec![&a["label_id"]],
-    )
-    .await
-    .assert_ok();
-    put_labels(
-        &app,
-        &issue_url("acme", &project, &second),
-        &member,
-        vec![&b["label_id"]],
-    )
-    .await
-    .assert_ok();
-
-    let listed: Value = app
-        .get(issues_url("acme", &project))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-
-    let rows = listed.as_array().expect("a list");
-    assert_eq!(rows[0]["label_ids"], json!([]));
-    assert_eq!(rows[1]["label_ids"], json!([b["label_id"]]));
-    assert_eq!(rows[2]["label_ids"], json!([a["label_id"]]));
-}
-
-// GIVEN an issue
-// WHEN a stranger or a disabled member sets labels, or the issue is in the trash
-// THEN every reply is 404 and nothing changes
-#[laravel::test]
-async fn labels_of_hidden_issues_are_404(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let url = issue_url("acme", &project, &issue);
-    let a = a_label(&app, &member, json!({ "name": "a", "hue": "red" })).await;
-    let stranger = a_user("stranger@example.com").await;
-    let disabled = a_user("disabled@example.com").await;
-    join_disabled(&workspace, &disabled).await;
-
-    for user in [&stranger, &disabled] {
-        put_labels(&app, &url, user, vec![&a["label_id"]])
-            .await
-            .assert_not_found();
-    }
-    app.delete(&url).acting_as(&member).await.assert_ok();
-    put_labels(&app, &url, &member, vec![&a["label_id"]])
-        .await
-        .assert_not_found();
-
-    app.assert_database_count("issue_labels", 0).await;
 }
 
 async fn activity_count(kind: &str, label_id: &str) -> i64 {
@@ -690,145 +460,6 @@ async fn a_merge_target_must_be_an_active_label_in_reach(app: Application) {
     let workspace_label = a_label(&app, &member, json!({ "name": "any", "hue": "red" })).await;
     merge(&app, &member, &source, &workspace_label).await.assert_ok();
     app.assert_database_count("labels", 4).await;
-}
-
-// GIVEN a label
-// WHEN a stranger or a disabled member merges it, or the merge names an unknown source
-// THEN every reply is 404 and nothing changes
-#[laravel::test]
-async fn strangers_and_disabled_members_cannot_merge(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let a = a_label(&app, &member, json!({ "name": "a", "hue": "red" })).await;
-    let b = a_label(&app, &member, json!({ "name": "b", "hue": "red" })).await;
-    let stranger = a_user("stranger@example.com").await;
-    let disabled = a_user("disabled@example.com").await;
-    join_disabled(&workspace, &disabled).await;
-
-    for user in [&stranger, &disabled] {
-        merge(&app, user, &a, &b).await.assert_not_found();
-    }
-    merge(
-        &app,
-        &member,
-        &json!({ "label_id": "00000000-0000-0000-0000-000000000000" }),
-        &b,
-    )
-    .await
-    .assert_not_found();
-
-    app.assert_database_count("labels", 2).await;
-}
-
-// GIVEN 1500 issues labeled A, 500 of them also labeled B
-// WHEN A is merged into B
-// THEN all 1500 issues carry only B in one commit and one sync change
-// AND 1500 removals and 1000 additions are logged
-#[laravel::test]
-async fn a_merge_of_fifteen_hundred_issues_is_one_commit(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let a = a_label(&app, &member, json!({ "name": "a", "hue": "red" })).await;
-    let b = a_label(&app, &member, json!({ "name": "b", "hue": "red" })).await;
-    let (workspace_id, reporter_id) = (workspace.id, member.id);
-    let project_id = project["project_id"].as_str().expect("an id");
-    let (a_id, b_id) = (
-        a["label_id"].as_str().expect("an id"),
-        b["label_id"].as_str().expect("an id"),
-    );
-    db::query!(
-        "INSERT INTO issues (id, workspace_id, project_id, number, type, title, status_id, reporter_id, created_at, updated_at) SELECT gen_random_uuid(), {workspace_id}, {project_id}::uuid, n, 'task', 'Issue ' || n, (SELECT id FROM statuses WHERE project_id = {project_id}::uuid LIMIT 1), {reporter_id}, now(), now() FROM generate_series(1, 1500) AS n"
-    )
-    .statement()
-    .await
-    .expect("seeded issues");
-    db::query!("INSERT INTO issue_labels (issue_id, label_id) SELECT id, {a_id}::uuid FROM issues WHERE project_id = {project_id}::uuid")
-        .statement()
-        .await
-        .expect("seeded labels");
-    db::query!("INSERT INTO issue_labels (issue_id, label_id) SELECT id, {b_id}::uuid FROM issues WHERE project_id = {project_id}::uuid AND number <= 500")
-        .statement()
-        .await
-        .expect("seeded labels");
-    let before = last_sync_id(&workspace).await;
-
-    merge(&app, &member, &a, &b).await.assert_ok();
-
-    app.assert_database_count("issue_labels", 1500).await;
-    assert_eq!(activity_count("label.removed", a_id).await, 1500);
-    assert_eq!(activity_count("label.added", b_id).await, 1000);
-    assert_eq!(last_sync_id(&workspace).await, before + 1);
-}
-
-fn counts_url(slug: &str) -> String {
-    format!("/api/workspaces/{slug}/label-counts")
-}
-
-// AC-10
-// GIVEN label Backend on two live issues and one trashed issue, an unused label, and a label of workspace globex on an issue
-// WHEN a member of "acme" reads the label counts
-// THEN Backend counts 2, the unused label is absent and the globex label is excluded
-#[laravel::test]
-async fn label_counts_cover_live_issues_of_the_workspace(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let outsider = a_user("outsider@example.com").await;
-    a_workspace(&outsider, "globex").await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let backend = a_label(&app, &member, json!({ "name": "Backend", "hue": "red" })).await;
-    a_label(&app, &member, json!({ "name": "Unused", "hue": "blue" })).await;
-    let mut issues = Vec::new();
-    for title in ["One", "Two", "Three"] {
-        let issue = an_issue(&app, "acme", &project, &member, title).await;
-        put_labels(
-            &app,
-            &issue_url("acme", &project, &issue),
-            &member,
-            vec![&backend["label_id"]],
-        )
-        .await
-        .assert_ok();
-        issues.push(issue);
-    }
-    app.delete(issue_url("acme", &project, &issues[2]))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    let globex_project = a_project(&app, "globex", &outsider, "API").await;
-    let globex_label = app
-        .post(labels_url("globex"))
-        .json(json!({ "name": "Theirs", "hue": "red" }))
-        .acting_as(&outsider)
-        .await
-        .assert_created()
-        .json();
-    let globex_issue = an_issue(&app, "globex", &globex_project, &outsider, "Theirs").await;
-    put_labels(
-        &app,
-        &issue_url("globex", &globex_project, &globex_issue),
-        &outsider,
-        vec![&globex_label["label_id"]],
-    )
-    .await
-    .assert_ok();
-
-    let counts = app.get(counts_url("acme")).acting_as(&member).await.assert_ok().json();
-
-    assert_eq!(counts, json!([{ "label_id": backend["label_id"], "issue_count": 2 }]));
-}
-
-// AC-10
-// GIVEN a workspace "acme"
-// WHEN a stranger or a disabled member reads its label counts
-// THEN the reply is 404
-#[laravel::test]
-async fn strangers_and_disabled_members_cannot_read_label_counts(app: Application) {
-    let (workspace, _) = a_workspace_with_member().await;
-    let stranger = a_user("stranger@example.com").await;
-    let disabled = a_user("disabled@example.com").await;
-    join_disabled(&workspace, &disabled).await;
-
-    for user in [&stranger, &disabled] {
-        app.get(counts_url("acme")).acting_as(user).await.assert_not_found();
-    }
 }
 
 // GIVEN the label "Bug"

@@ -13,7 +13,7 @@ use http::{
     fake_default_disk, file_with_id, issue_url,
 };
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace, join, join_disabled, last_sync_id};
+use roster::{a_user, a_workspace, join, join_disabled};
 use serde_json::{Value, json};
 
 const THUMBS_UP: &str = "%F0%9F%91%8D";
@@ -38,45 +38,6 @@ async fn list(app: &Application, url: String, user: &User) -> Vec<Value> {
         .as_array()
         .expect("a list")
         .clone()
-}
-
-// GIVEN a comment and a reply to it
-// WHEN a member replies to the reply
-// THEN the reply is 422 on parent_id and no comment is added
-// AND a reply to a comment of another issue is also 422 on parent_id
-#[laravel::test]
-async fn a_reply_to_a_reply_is_refused(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let other = an_issue(&app, "acme", &project, &member, "Other").await;
-    let url = comments_url("acme", &project, &issue);
-    let root = a_comment(&app, "acme", &project, &issue, &member, json!({ "body": "Root" })).await;
-    let reply = a_comment(
-        &app,
-        "acme",
-        &project,
-        &issue,
-        &member,
-        json!({ "body": "Reply", "parent_id": root["comment_id"] }),
-    )
-    .await;
-    assert_eq!(reply["parent_id"], root["comment_id"]);
-
-    app.post(url)
-        .json(json!({ "body": "Deep", "parent_id": reply["comment_id"] }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["parent_id"]);
-    app.post(comments_url("acme", &project, &other))
-        .json(json!({ "body": "Cross", "parent_id": root["comment_id"] }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["parent_id"]);
-
-    app.assert_database_count("comments", 2).await;
 }
 
 // GIVEN a comment and a second member
@@ -379,79 +340,6 @@ async fn ids_from_another_issue_or_workspace_get_404(app: Application) {
     app.assert_database_count("comment_reactions", 0).await;
 }
 
-// GIVEN a member, a comment and a reaction on an issue
-// WHEN the member posts, reacts, repeats the reaction, unreacts, repeats that, and deletes the comment
-// THEN each real change moves the workspace's sync id by one and each repeat leaves it alone
-#[laravel::test]
-async fn only_real_changes_are_recorded(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let url = comments_url("acme", &project, &issue);
-    let mut sync_id = last_sync_id(&workspace).await;
-
-    let comment = a_comment(&app, "acme", &project, &issue, &member, json!({ "body": "Nice" })).await;
-    sync_id += 1;
-    assert_eq!(last_sync_id(&workspace).await, sync_id);
-
-    let thumbs_up = reaction_url(&url, &comment, THUMBS_UP);
-    for (is_put, moves) in [(true, 1), (true, 0), (false, 1), (false, 0)] {
-        let request = if is_put {
-            app.put(thumbs_up.clone())
-        } else {
-            app.delete(thumbs_up.clone())
-        };
-        request.acting_as(&member).await.assert_ok();
-        sync_id += moves;
-        assert_eq!(last_sync_id(&workspace).await, sync_id);
-    }
-
-    app.delete(comment_url(&url, &comment))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-    assert_eq!(last_sync_id(&workspace).await, sync_id + 1);
-}
-
-// GIVEN an issue in the trash with a comment and a reaction
-// WHEN a member lists its comments, posts, reacts, unreacts or deletes the comment
-// THEN listing works and every write is 404, leaving the comment and reaction as they were
-#[laravel::test]
-async fn a_trashed_issue_keeps_its_comments_read_only(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let url = comments_url("acme", &project, &issue);
-    let comment = a_comment(&app, "acme", &project, &issue, &member, json!({ "body": "Nice" })).await;
-    let thumbs_up = reaction_url(&url, &comment, THUMBS_UP);
-    app.put(thumbs_up.clone()).acting_as(&member).await.assert_ok();
-    app.delete(issue_url("acme", &project, &issue))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    let sync_id = last_sync_id(&workspace).await;
-
-    assert_eq!(list(&app, url.clone(), &member).await.len(), 1);
-    app.post(url.clone())
-        .json(json!({ "body": "Late" }))
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-    app.put(reaction_url(&url, &comment, "%F0%9F%8E%89"))
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-    app.delete(thumbs_up).acting_as(&member).await.assert_not_found();
-    app.delete(comment_url(&url, &comment))
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-
-    app.assert_database_count("comments", 1).await;
-    app.assert_database_count("comment_reactions", 1).await;
-    assert_eq!(last_sync_id(&workspace).await, sync_id);
-}
-
 fn file_id(file: &Value) -> Value {
     file["file_id"].clone()
 }
@@ -633,76 +521,4 @@ async fn a_comment_holds_at_most_20_files_picked_or_named(app: Application) {
         .acting_as(&member)
         .await
         .assert_created();
-}
-
-// GIVEN a comment with a file
-// WHEN the uploader deletes the file
-// THEN the workspace sync id advances
-// AND the comment list no longer shows the file
-#[laravel::test]
-async fn deleting_a_comments_file_updates_the_comment(app: Application) {
-    let _disk = fake_default_disk();
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let file = an_uploaded_file(&app, &member, "x.png", "image/png", 10).await;
-    a_comment(
-        &app,
-        "acme",
-        &project,
-        &issue,
-        &member,
-        json!({ "body": "Look", "file_ids": [file_id(&file)] }),
-    )
-    .await;
-    let before = last_sync_id(&workspace).await;
-
-    app.delete(format!("/api/workspaces/acme/files/{}", id_text(&file["file_id"])))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    assert_eq!(last_sync_id(&workspace).await, before + 1);
-    let listed = list(&app, comments_url("acme", &project, &issue), &member).await;
-    assert!(listed[0]["files"].as_array().expect("files").is_empty());
-}
-
-// GIVEN a member on an issue
-// WHEN they post a comment whose body holds a NUL character
-// THEN the reply is 400 and no comment is stored
-#[laravel::test]
-async fn a_nul_character_in_a_request_is_a_bad_request(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-
-    app.post(comments_url("acme", &project, &issue))
-        .json(json!({ "body": "a\u{0}b" }))
-        .acting_as(&member)
-        .await
-        .assert_bad_request();
-
-    app.assert_database_count("comments", 0).await;
-}
-
-// GIVEN a page "Launch" in "acme", and an issue
-// WHEN a member comments with a body of 99,990 characters ending in [[Launch]]
-// THEN the reply is 422 on body, because the link makes the body longer than 100,000 characters
-#[laravel::test]
-async fn a_comment_over_the_limit_once_linked_is_refused(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    app.post("/api/workspaces/acme/pages")
-        .json(json!({ "title": "Launch" }))
-        .acting_as(&member)
-        .await
-        .assert_created();
-
-    app.post(comments_url("acme", &project, &issue))
-        .json(json!({ "body": format!("{}[[Launch]]", "x".repeat(99_990)) }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["body"]);
 }

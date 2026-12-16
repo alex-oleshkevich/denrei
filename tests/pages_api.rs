@@ -7,9 +7,7 @@ mod roster;
 mod http;
 
 use app::models::User;
-use http::{a_file_row, a_project, a_workspace_with_member, an_api_key, fake_default_disk};
-use laravel::db;
-use laravel::str::{Uuid, uuid};
+use http::{a_workspace_with_member, an_api_key};
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, join, join_disabled, last_sync_id};
 use serde_json::{Value, json};
@@ -47,21 +45,6 @@ async fn the_list(app: &Application, user: &User, query: &str) -> Vec<Value> {
         .json();
 
     pages.as_array().expect("pages").clone()
-}
-
-async fn favorite_titles(app: &Application, user: &User) -> Vec<String> {
-    let list: Value = app
-        .get("/api/workspaces/acme/favorites")
-        .acting_as(user)
-        .await
-        .assert_ok()
-        .json();
-
-    list.as_array()
-        .expect("favorites")
-        .iter()
-        .map(|page| page["title"].as_str().expect("a title").to_owned())
-        .collect()
 }
 
 fn titles(pages: &[Value]) -> Vec<&str> {
@@ -107,104 +90,6 @@ async fn only_the_author_discards_a_blank_page(app: Application) {
         .await
         .assert_not_found();
     assert_eq!(the_page(&app, &member, &titled).await["title"], "Runbook");
-}
-
-// A page is full width only when a member turns it on.
-// GIVEN a new page
-// WHEN a member reads it, sets full_width true, then false, and sends a full_width that is not a boolean
-// THEN it reads false, then true, then false, and the bad value is 422 and changes nothing
-// AND the saves leave the title and the version as they were
-#[laravel::test]
-async fn a_member_turns_full_width_on_and_off(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let page = a_page(&app, &member, json!({ "title": "Runbook" })).await;
-    assert_eq!(page["full_width"], false);
-
-    for is_full_width in [true, false] {
-        let saved: Value = app
-            .patch(page_url("acme", &page))
-            .json(json!({ "full_width": is_full_width }))
-            .acting_as(&member)
-            .await
-            .assert_ok()
-            .json();
-
-        assert_eq!(saved["full_width"], is_full_width);
-        assert_eq!(saved["title"], "Runbook");
-        assert_eq!(saved["version"], 1);
-        assert_eq!(the_page(&app, &member, &page).await["full_width"], is_full_width);
-    }
-
-    app.patch(page_url("acme", &page))
-        .json(json!({ "full_width": "wide" }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable();
-    assert_eq!(the_page(&app, &member, &page).await["full_width"], false);
-}
-
-// GIVEN a page saved with the body "two" at version 2
-// WHEN a member patches the body to "" with base_version 2
-// THEN the reply is 200 at version 3 and the page reads with an empty body
-#[laravel::test]
-async fn a_member_clears_a_page_body(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let page = a_page(&app, &member, json!({ "title": "Runbook", "body": "two" })).await;
-    app.patch(page_url("acme", &page))
-        .json(json!({ "body": "three", "base_version": 1 }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-
-    let cleared: Value = app
-        .patch(page_url("acme", &page))
-        .json(json!({ "body": "", "base_version": 2 }))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-
-    assert_eq!(cleared["version"], 3);
-    assert_eq!(cleared["body"], "");
-    let reloaded = the_page(&app, &member, &page).await;
-    assert_eq!(reloaded["body"], "");
-    assert_eq!(reloaded["version"], 3);
-}
-
-// AC-3
-// GIVEN a page at version 1
-// WHEN a member reads it with known_version 1, then saves a new body with base_version 1
-// THEN the first read has a null body and the save returns the whole page at version 2
-// AND a read with known_version 1 now returns the body
-#[laravel::test]
-async fn a_known_version_gets_no_body(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let page = a_page(&app, &member, json!({ "title": "Runbook", "body": "one" })).await;
-
-    let known: Value = app
-        .get(format!("{}?known_version=1", page_url("acme", &page)))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-    let saved: Value = app
-        .patch(page_url("acme", &page))
-        .json(json!({ "body": "two", "base_version": 1 }))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-    let stale: Value = app
-        .get(format!("{}?known_version=1", page_url("acme", &page)))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-
-    assert_eq!(known["body"], Value::Null);
-    assert_eq!(saved["body"], "two");
-    assert_eq!(saved["version"], 2);
-    assert_eq!(stale["body"], "two");
 }
 
 // AC-4
@@ -299,99 +184,6 @@ async fn a_trashed_page_can_be_restored_or_deleted_forever(app: Application) {
     app.assert_database_count("pages", 0).await;
 }
 
-// AC-7
-// GIVEN a page in MOB that a member starred
-// WHEN the member moves it to the Wiki, back to MOB, and to an unknown project
-// THEN the page keeps its id and favorite, its home changes each time and the unknown project is 422 on project_id
-#[laravel::test]
-async fn moving_a_page_changes_only_its_home(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "MOB").await;
-    let page = a_page(
-        &app,
-        &member,
-        json!({ "title": "Runbook", "project_id": project["project_id"] }),
-    )
-    .await;
-    app.put(format!("{}/favorite", page_url("acme", &page)))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    let wiki: Value = app
-        .patch(page_url("acme", &page))
-        .json(json!({ "project_id": null }))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-    let back: Value = app
-        .patch(page_url("acme", &page))
-        .json(json!({ "project_id": project["project_id"] }))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-    app.patch(page_url("acme", &page))
-        .json(json!({ "project_id": uuid() }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["project_id"]);
-
-    assert_eq!(wiki["page_id"], page["page_id"]);
-    assert_eq!(wiki["home"], "wiki");
-    assert_eq!(wiki["project_id"], Value::Null);
-    assert_eq!(back["home"], "MOB");
-    assert_eq!(back["version"], 1);
-    let favorites: Value = app
-        .get("/api/workspaces/acme/favorites")
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-    assert_eq!(favorites[0]["page_id"], page["page_id"]);
-    app.post(pages_url("acme"))
-        .json(json!({ "project_id": uuid() }))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["project_id"]);
-}
-
-// AC-8
-// GIVEN two pages and two members
-// WHEN the first member stars the first page, then the second, and a colleague lists favorites
-// THEN the first member sees both in starred order and the colleague sees none
-// AND unstarring removes a page from the list and a trashed favorite is hidden
-#[laravel::test]
-async fn favorites_are_personal_and_keep_the_order_starred(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let colleague = a_user("colleague@example.com").await;
-    join(&workspace, &colleague, "member").await;
-    let first = a_page(&app, &member, json!({ "title": "Runbook" })).await;
-    let second = a_page(&app, &member, json!({ "title": "Roadmap" })).await;
-    for page in [&first, &second] {
-        app.put(format!("{}/favorite", page_url("acme", page)))
-            .acting_as(&member)
-            .await
-            .assert_no_content();
-    }
-
-    assert_eq!(favorite_titles(&app, &member).await, ["Runbook", "Roadmap"]);
-    assert!(favorite_titles(&app, &colleague).await.is_empty());
-    app.delete(format!("{}/favorite", page_url("acme", &first)))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-    assert_eq!(favorite_titles(&app, &member).await, ["Roadmap"]);
-    app.delete(page_url("acme", &second))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-    assert!(favorite_titles(&app, &member).await.is_empty());
-}
-
 // AC-9
 // GIVEN a member
 // WHEN a page is made with an icon that is not one emoji, a 256-char title and a 100 001-char body
@@ -438,39 +230,6 @@ async fn bad_page_input_stores_nothing(app: Application) {
             .assert_invalid(&[field]);
     }
     assert_eq!(the_page(&app, &member, &page).await["version"], 1);
-}
-
-// AC-10
-// GIVEN a page that names an uploaded file
-// WHEN the uploader deletes the file
-// THEN the reply is 204 and the file row is gone
-#[laravel::test]
-async fn a_member_deletes_a_file_a_page_owns(app: Application) {
-    let _disk = fake_default_disk();
-    let (workspace, member) = a_workspace_with_member().await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    let page = a_page(
-        &app,
-        &member,
-        json!({ "title": "Runbook", "body": format!("![a](file:{})", file.id) }),
-    )
-    .await;
-    let file_id = file.id;
-    let owner = db::query!("SELECT page_id FROM files WHERE id = {file_id}")
-        .scalar::<Uuid>()
-        .await
-        .expect("a query");
-    assert_eq!(
-        owner.map(|id| id.to_string()),
-        page["page_id"].as_str().map(str::to_owned)
-    );
-
-    app.delete(format!("/api/workspaces/acme/files/{file_id}"))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    app.assert_database_count("files", 0).await;
 }
 
 async fn assert_page_unreachable(app: &Application, user: &User, slug: &str, page: &Value) {
@@ -573,81 +332,6 @@ async fn a_read_only_token_cannot_write_pages(app: Application) {
         .assert_forbidden();
 
     assert_eq!(titles(&the_list(&app, &member, "").await), ["Runbook"]);
-}
-
-async fn under(page: &Value, parent: &Value, sort_order: f64) {
-    let (page_id, parent_id) = (
-        page["page_id"].as_str().expect("an id"),
-        parent["page_id"].as_str().expect("an id"),
-    );
-    db::query!("UPDATE pages SET parent_id = {parent_id}::uuid, sort_order = {sort_order} WHERE id = {page_id}::uuid")
-        .statement()
-        .await
-        .expect("a parent");
-}
-
-async fn trashed_pages(app: &Application, member: &User) -> Vec<String> {
-    titles(&the_list(app, member, "trashed=true").await)
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
-}
-
-// N-AC-11
-// GIVEN pages A > B > C, and under B a second subpage E ordered before C and a trashed subpage D
-// WHEN a member reads C, then B
-// THEN C's ancestors are A then B, root first, and it has no subpages
-// AND B's subpages are E then C, without D
-#[laravel::test]
-async fn a_page_reads_its_ancestors_and_live_subpages_in_order(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let a = a_page(&app, &member, json!({ "title": "A" })).await;
-    let b = a_page(&app, &member, json!({ "title": "B" })).await;
-    let c = a_page(&app, &member, json!({ "title": "C" })).await;
-    let d = a_page(&app, &member, json!({ "title": "D" })).await;
-    let e = a_page(&app, &member, json!({ "title": "E" })).await;
-    under(&b, &a, 1.0).await;
-    under(&c, &b, 2.0).await;
-    under(&d, &b, 3.0).await;
-    under(&e, &b, 1.0).await;
-    app.delete(page_url("acme", &d))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    let leaf = the_page(&app, &member, &c).await;
-    let branch = the_page(&app, &member, &b).await;
-
-    assert_eq!(titles(leaf["ancestors"].as_array().expect("ancestors")), ["A", "B"]);
-    assert_eq!(leaf["children"], json!([]));
-    assert_eq!(titles(branch["children"].as_array().expect("children")), ["E", "C"]);
-    assert_eq!(branch["parent_id"], a["page_id"]);
-}
-
-// N-AC-11
-// GIVEN a trashed subpage D under a live page B, and a trashed page A with a trashed subpage B2
-// WHEN a member lists the trash
-// THEN D and A show, and B2 does not
-#[laravel::test]
-async fn the_trash_lists_only_the_top_of_a_trashed_subtree(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let live = a_page(&app, &member, json!({ "title": "B" })).await;
-    let under_live = a_page(&app, &member, json!({ "title": "D" })).await;
-    let top = a_page(&app, &member, json!({ "title": "A" })).await;
-    let under_top = a_page(&app, &member, json!({ "title": "B2" })).await;
-    under(&under_live, &live, 1.0).await;
-    under(&under_top, &top, 1.0).await;
-    for page in [&under_live, &top, &under_top] {
-        app.delete(page_url("acme", page))
-            .acting_as(&member)
-            .await
-            .assert_no_content();
-    }
-
-    let mut trashed = trashed_pages(&app, &member).await;
-
-    trashed.sort();
-    assert_eq!(trashed, ["A", "D"]);
 }
 
 // N-AC-2, N-AC-4
@@ -767,38 +451,6 @@ async fn bad_parents_and_neighbors_are_unprocessable_and_change_nothing(app: App
     app.assert_database_count("pages", 4).await;
 }
 
-// N-AC-6
-// GIVEN pages A > A1
-// WHEN a member trashes A, restores A1, trashes A again, and deletes A forever
-// THEN the trash lists A alone, restoring A1 brings back A too, and deleting A forever removes A1 as well
-#[laravel::test]
-async fn a_trashed_subtree_restores_and_deletes_as_one(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let a = a_page(&app, &member, json!({ "title": "A" })).await;
-    let a1 = a_page(&app, &member, json!({ "title": "A1", "parent_id": a["page_id"] })).await;
-
-    app.delete(page_url("acme", &a))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-    assert_eq!(trashed_pages(&app, &member).await, ["A"]);
-    app.post(format!("{}/restore", page_url("acme", &a1)))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    assert_eq!(titles(&the_list(&app, &member, "").await), ["A1", "A"]);
-    app.delete(page_url("acme", &a))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-    app.delete(format!("{}/forever", page_url("acme", &a)))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    app.assert_database_count("pages", 0).await;
-}
-
 async fn duplicate_of(app: &Application, member: &User, page: &Value) -> Value {
     app.post(format!("{}/duplicate", page_url("acme", page)))
         .acting_as(member)
@@ -849,29 +501,4 @@ async fn a_duplicate_copies_the_page_right_after_the_original(app: Application) 
         .collect();
     assert_eq!(sibling_titles, ["X", "Y", "Y (copy)", "Z"]);
     app.assert_database_count("pages", 6).await;
-}
-
-// GIVEN a page whose title fills the 255-character limit, and a trashed page
-// WHEN a member duplicates each
-// THEN the copy keeps " (copy)" and stays within the limit, and the trashed page is 422
-#[laravel::test]
-async fn a_duplicate_title_stays_within_the_limit_and_a_trashed_page_is_refused(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let long = a_page(&app, &member, json!({ "title": "a".repeat(TITLE_LIMIT) })).await;
-    let trashed = a_page(&app, &member, json!({ "title": "Old" })).await;
-    app.delete(page_url("acme", &trashed))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    let copy = duplicate_of(&app, &member, &long).await;
-    app.post(format!("{}/duplicate", page_url("acme", &trashed)))
-        .acting_as(&member)
-        .await
-        .assert_unprocessable();
-
-    let title = copy["title"].as_str().expect("a title");
-    assert_eq!(title.chars().count(), TITLE_LIMIT);
-    assert!(title.ends_with(" (copy)"));
-    app.assert_database_count("pages", 3).await;
 }

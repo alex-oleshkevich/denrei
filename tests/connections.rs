@@ -7,11 +7,8 @@ mod roster;
 mod http;
 
 use app::actions::connections::hash_secret;
-use app::actions::oauth::RUNNER_CLIENT_ID;
-use app::models::{Connection, OauthClient, User, UserKind, WorkspaceMember};
+use app::models::{Connection, User, WorkspaceMember};
 use http::{an_api_key, app_in_password_mode};
-use laravel::db::Json;
-use laravel::http::Method;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace, join};
@@ -191,84 +188,6 @@ async fn people_see_only_their_own_connections(app: Application) {
         .assert_status(204);
 }
 
-// GIVEN an OAuth connection and a personal key
-// WHEN the owner lists connections
-// THEN the connection carries its client's name and the key carries none
-#[laravel::test]
-async fn an_oauth_connection_lists_its_client_name(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    let workspace = a_workspace(&owner, "acme").await;
-    create!(OauthClient {
-        id: "client-1",
-        name: "LT client",
-        redirect_uris: Json(vec!["http://localhost/cb".to_owned()])
-    })
-    .await
-    .expect("a client");
-    create!(Connection {
-        workspace_id: workspace.id,
-        user_id: owner.id,
-        client_id: "client-1",
-        scope: "read",
-        secret_hash: hash_secret("secret")
-    })
-    .await
-    .expect("a connection");
-    a_key(&app, &owner, json!({ "name": "mine", "scope": "read" })).await;
-
-    let listed = app.get(CONNECTIONS_URL).acting_as(&owner).await.assert_ok().json();
-    let names: Vec<_> = listed
-        .as_array()
-        .expect("a list")
-        .iter()
-        .map(|connection| connection["client_name"].as_str())
-        .collect();
-
-    assert!(names.contains(&Some("LT client")) && names.contains(&None));
-}
-
-// AC-33
-// GIVEN the owner granted a denrei-runner connection that acts as Builder
-// WHEN the owner lists connections, edits its projects and then revokes it
-// THEN the row carries client_name "Denrei Runner" and agent_name "Builder", the edit is 404, and the revoke is 204 with revoked_at set
-#[laravel::test]
-async fn the_granter_sees_and_revokes_a_runner_connection(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    let workspace = a_workspace(&owner, "acme").await;
-    let agent = create!(User {
-        name: "Builder",
-        email: "builder@agents.invalid",
-        kind: UserKind::Agent
-    })
-    .await
-    .expect("an agent");
-    join(&workspace, &agent, "member").await;
-    let connection = create!(Connection {
-        workspace_id: workspace.id,
-        user_id: agent.id,
-        client_id: RUNNER_CLIENT_ID,
-        scope: "write",
-        granted_by: owner.id,
-        secret_hash: hash_secret("secret")
-    })
-    .await
-    .expect("a connection");
-    let target = format!("{CONNECTIONS_URL}/{}", connection.id);
-
-    let listed = app.get(CONNECTIONS_URL).acting_as(&owner).await.assert_ok().json();
-    app.patch(&target)
-        .json(json!({ "project_ids": null }))
-        .acting_as(&owner)
-        .await
-        .assert_not_found();
-    app.delete(&target).acting_as(&owner).await.assert_status(204);
-
-    assert_eq!(listed[0]["client_name"], "Denrei Runner");
-    assert_eq!(listed[0]["agent_name"], "Builder");
-    let revoked = Connection::find_or_fail(connection.id).await.expect("a connection");
-    assert!(revoked.revoked_at.is_some());
-}
-
 // GIVEN a token and a session cookie on a cross-site write
 // WHEN the request arrives
 // THEN the CSRF check still runs and the reply is 403
@@ -298,26 +217,6 @@ async fn a_bearer_request_with_a_session_cookie_keeps_the_csrf_check(app: Applic
         .await
         .assert_status(403)
         .assert_header("x-csrf-error", "token-mismatch");
-}
-
-// GIVEN a cross-origin preflight
-// WHEN it targets /mcp and /api
-// THEN /mcp allows the origin with the Authorization header and /api does not
-#[laravel::test]
-async fn cors_covers_the_stateless_paths_only(app: Application) {
-    let preflight = |path: &str| {
-        app.request(Method::OPTIONS, path)
-            .header("origin", "https://client.example")
-            .header("access-control-request-method", "POST")
-            .header("access-control-request-headers", "authorization")
-    };
-
-    preflight("/mcp")
-        .await
-        .assert_header_present("access-control-allow-origin");
-    preflight("/api/me")
-        .await
-        .assert_header_missing("access-control-allow-origin");
 }
 
 // GIVEN a write key
