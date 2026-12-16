@@ -171,7 +171,7 @@ export const Composer = memo(function Composer({
         setSending(true)
         Promise.resolve(onSubmit(value))
             .then(
-                () => setText((current) => (current === sent ? "" : current)),
+                () => setText((current) => (current.startsWith(sent) ? current.slice(sent.length) : current)),
                 () => undefined,
             )
             .finally(() => setSending(false))
@@ -295,7 +295,7 @@ export const Composer = memo(function Composer({
                         </Button>
                     )}
                 </div>
-                <InputGroupAddon align="block-end" className="flex-nowrap gap-2 font-normal text-fg-tertiary text-meta">
+                <InputGroupAddon align="block-end" className="flex-wrap gap-2 font-normal text-fg-tertiary text-meta">
                     <span className="flex min-w-0 items-center gap-2">{chips}</span>
                     <span className="ml-auto flex shrink-0 items-center gap-2">
                         {onAddFiles && (

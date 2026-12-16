@@ -1,4 +1,4 @@
-export { isOverlayOpen, useCommandHotkeys } from "./hotkeys"
+export { isOverlayOpen, OVERLAY_SELECTOR, useCommandHotkeys } from "./hotkeys"
 export {
     type CreateIssueDefaults,
     type CreateIssueEpic,

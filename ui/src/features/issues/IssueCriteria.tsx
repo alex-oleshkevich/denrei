@@ -5,10 +5,10 @@ import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu
 import { Button } from "@denrei/kit/components/ui/button"
 import { Check, Circle, Plus, X } from "lucide-react"
 import { memo, type ReactElement, useCallback, useLayoutEffect, useRef, useState } from "react"
+import { OVERLAY_SELECTOR } from "@/commands"
 import type { CriterionStatus } from "@/commands/registry"
 
 const CRITERION_MAX_LENGTH = 500
-const OVERLAY_SELECTOR = '[role="dialog"],[role="menu"]'
 
 export type CriterionData = { criterion_id: string; text: string; status: CriterionStatus }
 

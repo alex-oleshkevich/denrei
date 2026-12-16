@@ -1,5 +1,5 @@
 import type { StoryContext } from "@storybook/react-vite"
-import { focusManager } from "@tanstack/react-query"
+import { focusManager, onlineManager } from "@tanstack/react-query"
 import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http, type RequestHandler } from "msw"
 import { expect, fn, screen, waitFor, within } from "storybook/test"
@@ -427,6 +427,40 @@ export const QueueWhileWorking = meta.story({
         await expect(await canvas.findByRole("list", { name: "Waiting messages" })).toBeVisible()
         await expect(waitingRow("Next")).toBeVisible()
         await expect(canvas.getByRole("button", { name: "Send to queue" })).toBeVisible()
+    },
+})
+
+export const TypingWhileSendIsPending = meta.story({
+    ...usingSession(working, (msw) =>
+        msw.use(
+            http.post(`${SESSION_URL}/messages`, async () => {
+                await delay(SLOW_REQUEST_MS)
+            }),
+        ),
+    ),
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const field = await canvas.findByRole("textbox", { name: "Message" }, WAIT)
+        await userEvent.type(field, "First{Enter}")
+        await userEvent.type(field, "Second")
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("messages", expect.objectContaining({ text: "First" })))
+        await new Promise((resolve) => setTimeout(resolve, SLOW_REQUEST_MS * 2))
+        await expect(field).toHaveValue("Second")
+    },
+})
+
+export const FailedSendKeepsTheText = meta.story({
+    ...usingSession(working, (msw) =>
+        msw.use(http.post(`${SESSION_URL}/messages`, () => HttpResponse.json({ message: "No." }, { status: 500 }))),
+    ),
+    play: async (context) => {
+        await settled(context)
+        const { canvas, userEvent } = context
+        const field = await canvas.findByRole("textbox", { name: "Message" }, WAIT)
+        await userEvent.type(field, "Keep me{Enter}")
+        await expect(await screen.findByText(/No\./)).toBeVisible()
+        await waitFor(() => expect(field).toHaveValue("Keep me"))
     },
 })
 
@@ -960,6 +994,110 @@ export const MoveIgnoredWhileOneIsPending = meta.story({
         await expect(posted.mock.calls.filter(([name]) => name === "message:w-1")).toEqual([
             ["message:w-1", { position: 1 }],
         ])
+    },
+})
+
+export const FocusedRowCommandsInPaletteAndSheet = meta.story({
+    ...usingSession(workingWith(...threeWaiting)),
+    play: async (context) => {
+        await settled(context)
+        const { canvas, canvasElement, userEvent } = context
+        await canvas.findByRole("list", { name: "Waiting messages" })
+        canvasElementRow(canvasElement, "w-2").focus()
+
+        await userEvent.keyboard("{Control>}k{/Control}")
+        const palette = await screen.findByRole("combobox")
+        for (const title of ["Steer now", "Edit message", "Move message up", "Move message down", "Remove message"])
+            await expect(await screen.findByText(title)).toBeVisible()
+        await userEvent.type(palette, "move message down")
+        await userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("message:w-2", { position: 2 }))
+        await waitFor(() => expect(canvasElementRow(canvasElement, "w-2")).toHaveFocus())
+
+        await userEvent.keyboard("?")
+        const sheet = within(await screen.findByRole("dialog", { name: "Keyboard shortcuts" }))
+        for (const title of ["Steer now", "Edit message", "Move message up", "Remove message"])
+            await expect(await sheet.findByText(title)).toBeVisible()
+    },
+})
+
+export const RemoveFromMenuFocusesNextRow = meta.story({
+    ...usingSession(workingWith(...threeWaiting)),
+    play: async (context) => {
+        await settled(context)
+        const { canvas, canvasElement, userEvent } = context
+        await canvas.findByRole("list", { name: "Waiting messages" })
+        await userEvent.click(
+            within(canvasElementRow(canvasElement, "w-1")).getByRole("button", { name: "Message actions" }),
+        )
+        await userEvent.click(await screen.findByRole("menuitem", { name: /^Remove message/ }))
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("remove:w-1", null))
+        await waitFor(() => expect(canvasElementRow(canvasElement, "w-2")).toHaveFocus())
+    },
+})
+
+export const RemoveFromPaletteFocusesNextRow = meta.story({
+    ...usingSession(workingWith(...threeWaiting)),
+    play: async (context) => {
+        await settled(context)
+        const { canvas, canvasElement, userEvent } = context
+        await canvas.findByRole("list", { name: "Waiting messages" })
+        canvasElementRow(canvasElement, "w-1").focus()
+        await userEvent.keyboard("{Control>}k{/Control}")
+        await userEvent.type(await screen.findByRole("combobox"), "remove message")
+        await userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("remove:w-1", null))
+        await waitFor(() => expect(canvasElementRow(canvasElement, "w-2")).toHaveFocus())
+    },
+})
+
+export const RemoveFocusesNextRowWhenTheListUpdatesFirst = meta.story({
+    ...usingSession(workingWith(...threeWaiting), (msw) => {
+        liveChange.isTaken = false
+        msw.use(
+            http.get(SESSION_URL, () =>
+                HttpResponse.json(workingWith(...(liveChange.isTaken ? threeWaiting.slice(1) : threeWaiting))),
+            ),
+            http.delete(`${SESSION_URL}/messages/:entry_id`, async () => {
+                liveChange.isTaken = true
+                focusManager.setFocused(false)
+                focusManager.setFocused(true)
+                await delay(SLOW_REQUEST_MS)
+                return new HttpResponse(null, { status: 204 })
+            }),
+        )
+    }),
+    play: async (context) => {
+        await settled(context)
+        const { canvas, canvasElement, userEvent } = context
+        await canvas.findByRole("list", { name: "Waiting messages" })
+        canvasElementRow(canvasElement, "w-1").focus()
+        await userEvent.keyboard("{Control>}{Backspace}{/Control}")
+        await waitFor(() => expect(canvasElementRow(canvasElement, "w-1")).toBeNull())
+        await waitFor(() => expect(canvasElementRow(canvasElement, "w-2")).toHaveFocus())
+    },
+})
+
+export const MoveAndRemoveOffline = meta.story({
+    ...usingSession(workingWith(...threeWaiting), (msw) =>
+        msw.use(
+            http.patch(`${SESSION_URL}/messages/:entry_id`, () => HttpResponse.error()),
+            http.delete(`${SESSION_URL}/messages/:entry_id`, () => HttpResponse.error()),
+        ),
+    ),
+    afterEach: () => onlineManager.setOnline(true),
+    play: async (context) => {
+        await settled(context)
+        const { canvas, canvasElement, userEvent } = context
+        await canvas.findByRole("list", { name: "Waiting messages" })
+        onlineManager.setOnline(false)
+        canvasElementRow(canvasElement, "w-2").focus()
+        await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}")
+        await expect(await screen.findByText("Could not reach the server. Try again.")).toBeVisible()
+        await userEvent.keyboard("{Control>}{Backspace}{/Control}")
+        await waitFor(() => expect(screen.getAllByText("Could not reach the server. Try again.")).toHaveLength(2))
+        await expect(posted).not.toHaveBeenCalledWith("message:w-2", expect.anything())
+        await expect(canvas.getByText("Then list the three biggest merchants.")).toBeVisible()
     },
 })
 

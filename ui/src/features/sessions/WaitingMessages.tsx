@@ -7,12 +7,12 @@ import { Bubble, BubbleContent } from "@denrei/kit/components/ui/bubble"
 import { Message, MessageContent, MessageHeader } from "@denrei/kit/components/ui/message"
 import { CircleX } from "lucide-react"
 import { type ComponentProps, memo, useCallback } from "react"
+import { OVERLAY_SELECTOR } from "@/commands"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { ago } from "@/lib/dates"
 import { isRunnerOnline, type PromptEntry, type RunnerRef } from "./sessions-data"
 import { PromptFile } from "./timeline-items"
 
-const OVERLAY_SELECTOR = '[role="menu"]'
 const CLAMPED_LINES = 3
 
 export type WaitingMessagesProps = {

@@ -3,6 +3,8 @@ import { isOverlayActive, isOverlayRequestPending } from "./overlay-store"
 import type { CommandEnv } from "./registry"
 import { boundCommands, getCommandContext, runCommand, useBoundCommandIds } from "./use-commands"
 
+export const OVERLAY_SELECTOR = '[role="dialog"],[role="menu"]'
+
 export const isOverlayOpen = () =>
     document.querySelector(
         '[role="dialog"]:not([data-slot="toast"], [hidden], [data-closed], :has([data-keys-pass])), [role="menu"]:not([data-closed]), [data-focus-pending]',

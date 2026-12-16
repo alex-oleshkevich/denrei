@@ -17,6 +17,8 @@ type WaitingMessageContext = NonNullable<CommandContext["waitingMessage"]>
 
 const reportFailure = (failure: unknown) => toast.add({ title: apiErrorMessage(failure, "text"), type: "error" })
 
+type PendingFocus = { focusId: string | undefined; isDone: (waiting: readonly PromptEntry[]) => boolean }
+
 type WaitingMessageCommandsProps = { waitingMessage: WaitingMessageContext }
 
 function WaitingMessageCommands({ waitingMessage }: WaitingMessageCommandsProps) {
@@ -50,28 +52,32 @@ export function WaitingMessagesConnected({
     const isWorking = session.status === "running"
     const isRunnerUp = isRunnerOnline(session.runner)
 
-    const refocusId = useRef<{ entry_id: string | undefined }>(undefined)
+    const pendingFocus = useRef<PendingFocus>(undefined)
     const isMoving = useRef(false)
     const focusComposer = useEffectEvent(onFocusComposer)
 
     // The composer re-attaches its handle in the layout phase, so a layout effect would find it null.
     useEffect(() => {
-        const pending = refocusId.current
-        if (!pending) return
-        refocusId.current = undefined
+        const pending = pendingFocus.current
+        const waiting = waitingMessages(session.entries)
+        if (!pending?.isDone(waiting)) return
+        pendingFocus.current = undefined
         const active = document.activeElement
         if (active !== document.body && !active?.closest("[data-message-id]")) return
         const row =
-            waitingMessages(session.entries).some(({ entry_id }) => entry_id === pending.entry_id) &&
-            document.querySelector<HTMLElement>(`[data-message-id="${pending.entry_id}"]`)
+            waiting.some(({ entry_id }) => entry_id === pending.focusId) &&
+            document.querySelector<HTMLElement>(`[data-message-id="${pending.focusId}"]`)
         if (row) row.focus()
         else focusComposer()
     }, [session.entries])
 
-    const settle = (request: Promise<unknown>, entry_id: string | undefined) =>
-        request.then(() => {
-            refocusId.current = { entry_id }
-        }, reportFailure)
+    const settle = (request: Promise<unknown>, pending: PendingFocus) => {
+        pendingFocus.current = pending
+        return request.catch((failure) => {
+            pendingFocus.current = undefined
+            reportFailure(failure)
+        })
+    }
 
     const contextOf = (message: PromptEntry): WaitingMessageContext => {
         const { entry_id, steer } = message
@@ -84,16 +90,27 @@ export function WaitingMessagesConnected({
             canRemove: !isSteering && entry_id !== editingId,
             isFirst: index === 0,
             isLast: index === messages.length - 1,
-            steer: () => void settle(onSteer(entry_id), nextId),
+            steer: () =>
+                void settle(onSteer(entry_id), {
+                    focusId: nextId,
+                    isDone: (waiting) => waiting.find((m) => m.entry_id === entry_id)?.steer !== null,
+                }),
             edit: () => onEdit(message),
             move: (offset) => {
                 if (isMoving.current) return
                 isMoving.current = true
-                void settle(onMove(entry_id, index + offset), entry_id).then(() => {
+                void settle(onMove(entry_id, index + offset), {
+                    focusId: entry_id,
+                    isDone: (waiting) => waiting.findIndex((m) => m.entry_id === entry_id) === index + offset,
+                }).then(() => {
                     isMoving.current = false
                 })
             },
-            remove: () => void settle(onRemove(entry_id), nextId),
+            remove: () =>
+                void settle(onRemove(entry_id), {
+                    focusId: nextId,
+                    isDone: (waiting) => !waiting.some((m) => m.entry_id === entry_id),
+                }),
         }
     }
 
