@@ -24,14 +24,16 @@ decrypt() {
   "$bin/sops" decrypt --input-type binary --output-type binary "$1"
 }
 
-# Decrypted values are not GitHub secrets, so mask them before any later step can print one.
-decrypt deploy/secrets/prod.env.enc | while IFS='=' read -r _ value; do
-  [ -n "$value" ] && echo "::add-mask::$value"
-done
-
+prod_env=$(decrypt deploy/secrets/prod.env.enc)
 set -a
-. <(decrypt deploy/secrets/prod.env.enc)
+. <(printf '%s\n' "$prod_env")
 set +a
+
+# Decrypted values are not GitHub secrets, so mask what bash loaded before any later step can print one.
+while IFS='=' read -r name _; do
+  [ -n "${!name:-}" ] && echo "::add-mask::${!name}"
+done <<< "$prod_env"
+unset prod_env
 
 umask 077
 mkdir -p "$HOME/.ssh" "$HOME/.config/uncloud"
