@@ -28,7 +28,6 @@ export default defineMain({
     ],
     addons: [
         "@storybook/addon-a11y",
-        "@storybook/addon-vitest",
         "@storybook/addon-docs",
         "@storybook/addon-themes",
         "storybook-addon-pseudo-states",

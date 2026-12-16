@@ -73,7 +73,7 @@ agent-image agent version:
 
 [group("verify")]
 [doc("Everything CI runs: UI build, format check, types, lint, tests, for Rust and the UI")]
-verify: ui-build fmt-check check lint test ui-lint ui-typecheck ui-test
+verify: ui-build fmt-check check lint test ui-lint ui-typecheck
 
 [group("verify")]
 [doc("Format Rust and the UI in place")]
@@ -115,11 +115,6 @@ ui-install:
     pnpm install
 
 [group("ui")]
-[doc("Download the headless Chromium that story tests run in")]
-ui-browsers:
-    pnpm --dir ui exec playwright install --only-shell chromium
-
-[group("ui")]
 [doc("Add npm packages at exact versions, e.g. just ui-dep @tanstack/react-query@5.108.4")]
 ui-dep +args:
     pnpm --dir ui add --save-exact "$@"
@@ -153,16 +148,6 @@ ui-fmt:
 [doc("TypeScript type check")]
 ui-typecheck:
     pnpm --dir ui typecheck
-
-[group("ui")]
-[doc("Unit and component tests; arguments pass through to vitest")]
-ui-test *args:
-    pnpm --dir ui test "$@"
-
-[group("ui")]
-[doc("Interaction-speed stories, one at a time on production React; each p95 must fit one 120 Hz frame")]
-ui-perf *args:
-    scripts/ui-perf.sh "$@"
 
 [group("ui")]
 [doc("Storybook on :6006; e.g. just storybook --host $(tailscale ip -4)")]

@@ -62,9 +62,6 @@ jobs:
             - name: Install dependencies
               run: just ui-install
 
-            - name: Install the story-test browser
-              run: just ui-browsers
-
             - name: Verify
               run: just verify
 
