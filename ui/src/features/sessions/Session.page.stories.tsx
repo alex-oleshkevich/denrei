@@ -1249,3 +1249,59 @@ export const HeldQueueReleaseFails = meta.story({
         await expect(context.canvas.getByText("Held after the stop.")).toBeVisible()
     },
 })
+
+export const HeldQueueReleaseFailsFromTheCommandMenu = meta.story({
+    ...usingSession(heldSession, (msw) =>
+        msw.use(
+            http.post(`${SESSION_URL}/release`, () =>
+                HttpResponse.json({ message: "The session is closed." }, { status: CONFLICT }),
+            ),
+        ),
+    ),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByText("Held after the stop.", undefined, WAIT)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "send waiting")
+        await context.userEvent.keyboard("{Enter}")
+        await expect(await screen.findByText("The session is closed.")).toBeVisible()
+    },
+})
+
+export const ClosedHeldQueue = meta.story({
+    ...usingSession({ ...heldSession, status: "closed" }),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByRole("list", { name: "Waiting messages" }, WAIT)
+        await expect(context.canvas.queryByText("Held after the stop.")).toBeNull()
+        await expect(context.canvas.queryByRole("button", { name: "Send waiting messages" })).toBeNull()
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "send waiting")
+        await expect(screen.queryByText("Send waiting messages")).toBeNull()
+    },
+})
+
+export const StopAgainOnTheNextTurn = meta.story({
+    ...usingSession(working, (msw) => {
+        liveChange.isRunning = true
+        msw.use(http.get(SESSION_URL, () => HttpResponse.json(liveChange.isRunning ? working : idleWorking)))
+    }),
+    play: async (context) => {
+        await settled(context)
+        const refetch = () => {
+            focusManager.setFocused(false)
+            focusManager.setFocused(true)
+        }
+        await context.userEvent.click(await context.canvas.findByRole("button", { name: "Stop" }, WAIT))
+        await expect(await context.canvas.findByRole("button", { name: "Stopping…" })).toBeDisabled()
+        liveChange.isRunning = false
+        refetch()
+        await waitFor(() => expect(context.canvas.queryByRole("button", { name: "Stopping…" })).toBeNull(), WAIT)
+        liveChange.isRunning = true
+        refetch()
+        await expect(await context.canvas.findByRole("button", { name: "Stop" }, WAIT)).toBeEnabled()
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "stop")
+        await expect(await screen.findByText("Stop session")).toBeVisible()
+    },
+})

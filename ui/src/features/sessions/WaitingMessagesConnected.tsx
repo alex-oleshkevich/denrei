@@ -22,7 +22,7 @@ const WAITING_MESSAGE_COMMAND_IDS = [
 
 type WaitingMessageContext = NonNullable<CommandContext["waitingMessage"]>
 
-const reportFailure = (failure: unknown) => toast.add({ title: apiErrorMessage(failure, "text"), type: "error" })
+export const reportFailure = (failure: unknown) => toast.add({ title: apiErrorMessage(failure, "text"), type: "error" })
 
 type PendingFocus = { focusId: string | undefined; isDone: (waiting: readonly PromptEntry[]) => boolean }
 
@@ -59,6 +59,7 @@ export function WaitingMessagesConnected({
     const messages = waitingMessages(session.entries)
     const [focusedId, setFocusedId] = useState<string>()
     const isWorking = session.status === "running"
+    const isClosed = session.status === "closed"
     const isRunnerUp = isRunnerOnline(session.runner)
 
     const pendingFocus = useRef<PendingFocus>(undefined)
@@ -139,7 +140,7 @@ export function WaitingMessagesConnected({
                 getActions={(message) =>
                     commandActions(WAITING_MESSAGE_COMMAND_IDS, { waitingMessage: contextOf(message) })
                 }
-                isHeld={isQueueHeld(session.entries)}
+                isHeld={!isClosed && isQueueHeld(session.entries)}
                 onRelease={() => void onRelease().catch(reportFailure)}
                 onFocusChange={setFocusedId}
             />

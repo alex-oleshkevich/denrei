@@ -150,7 +150,7 @@ export const WaitingMessages = memo(function WaitingMessages({
             {isHeld && (
                 <div className="flex flex-wrap items-center justify-end gap-x-3">
                     <p className="text-fg-secondary text-ui">Held after the stop.</p>
-                    <Button variant="ghost" onClick={onRelease}>
+                    <Button variant="outline" size="sm" onClick={onRelease}>
                         Send waiting messages
                     </Button>
                 </div>

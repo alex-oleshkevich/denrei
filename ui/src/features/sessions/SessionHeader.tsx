@@ -7,6 +7,7 @@ import { useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import type { SessionStatus, SessionSummary } from "./sessions-data"
+import { reportFailure } from "./WaitingMessagesConnected"
 
 const STOPPABLE: readonly SessionStatus[] = ["running", "asking"]
 
@@ -25,6 +26,7 @@ export const sessionsCrumb = (workspace: string) => ({
 
 export function SessionHeader({ workspace, session, onStop, canRelease, onRelease }: SessionHeaderProps) {
     const [stoppedFrom, setStoppedFrom] = useState<SessionStatus | null>(null)
+    if (stoppedFrom !== null && stoppedFrom !== session.status) setStoppedFrom(null)
     const isStopping = stoppedFrom === session.status
 
     const canStop = STOPPABLE.includes(session.status) && !isStopping
@@ -38,7 +40,7 @@ export function SessionHeader({ workspace, session, onStop, canRelease, onReleas
     }
 
     const release = () => {
-        onRelease().catch(() => toast.add({ title: "That did not go through. Try again." }))
+        onRelease().catch(reportFailure)
     }
 
     usePageCommandContext({ session: { title: session.title, canStop, stop, canRelease, release } })

@@ -64,7 +64,11 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                     workspace={workspace}
                     session={session}
                     onStop={onStop}
-                    canRelease={isQueueHeld(session.entries) && waitingMessages(session.entries).length > 0}
+                    canRelease={
+                        session.status !== "closed" &&
+                        isQueueHeld(session.entries) &&
+                        waitingMessages(session.entries).length > 0
+                    }
                     onRelease={onRelease}
                 />
                 <SplitView
