@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
+use denrei_client::protocol::{MAX_RUNNING, is_runner_name};
 use tokio::process::Command as Process;
 use url::{Host, Url};
-
-const MAX_NAME_CHARS: usize = 64;
 
 #[derive(Debug, Parser)]
 #[command(name = "denrei-runner", about = "Run a Denrei agent on this machine")]
@@ -17,7 +17,7 @@ pub struct Cli {
 pub enum Command {
     /// Sign this machine in as an agent
     Login(LoginOptions),
-    /// Connect the agent command to Denrei
+    /// Connect the agent's runner to Denrei
     Run(RunOptions),
 }
 
@@ -50,9 +50,21 @@ pub struct RunOptions {
     #[arg(long = "label", value_parser = parse_label)]
     pub labels: Vec<(String, String)>,
 
-    /// Command that starts the agent, after `--`
-    #[arg(last = true, required = true)]
-    pub agent_command: Vec<String>,
+    /// Git work tree that each session clones at its current HEAD
+    #[arg(long)]
+    pub workspace: PathBuf,
+
+    /// Agent image, e.g. denrei-agent-claude:0.117.1; restart the runner to change it
+    #[arg(long)]
+    pub image: String,
+
+    /// Variable passed to the agent by name, never with its value; repeat for more
+    #[arg(long = "env", value_name = "NAME")]
+    pub env: Vec<String>,
+
+    /// Sessions that may run a turn at once, 1 to 16
+    #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=i64::from(MAX_RUNNING)))]
+    pub max_running: u8,
 }
 
 impl RunOptions {
@@ -62,12 +74,7 @@ impl RunOptions {
 }
 
 pub fn parse_name(value: &str) -> Result<String, String> {
-    let mut chars = value.chars();
-    let valid = (1..=MAX_NAME_CHARS).contains(&value.chars().count())
-        && chars.next().is_some_and(|first| first.is_ascii_alphanumeric())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'));
-
-    if valid {
+    if is_runner_name(value) {
         Ok(value.to_owned())
     } else {
         Err("a name is 1 to 64 letters, digits, _ . -, starting with a letter or digit".into())
