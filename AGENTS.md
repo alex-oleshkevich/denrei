@@ -112,7 +112,9 @@ them into `.apm/skills/`, then `just install-skills`.
 - Search in this order and stop at the first hit: this repo, the standard library and existing dependencies, a popular maintained library, then new code.
 - A new dependency needs the user's approval. This is a hard stop. Propose it with the current version and the reason, then wait.
 - Write the simplest solution. Earn every line. Delete dead code.
-- Do not add guards or tests for rare edge cases that users never see.
+- Do not add guards or tests for rare edge cases that users never see. Write no regression tests
+  and no UI tests: a test guards only security, data integrity, a contract, or a feature's happy
+  and main error paths (skill `testing`).
 - Separate logical blocks with blank lines.
 - Put imports at the top of the file. Import inside functions when it the only way. Do not use wildcard imports.
 - Put numeric constants at the top of the file. Do not write magic numbers. Keep strings inline.
