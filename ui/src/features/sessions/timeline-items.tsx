@@ -33,7 +33,6 @@ import {
     type AttachmentRef,
     isRunnerOnline,
     NO_ANSWER_AFTER_MS,
-    type PromptEntry,
     type RunnerRef,
     type SessionEntry,
     type StopReason,
@@ -66,7 +65,7 @@ function ThoughtRow({ entry, open, onOpenChange }: ThoughtRowProps) {
 
 type ThumbnailProps = { workspace: string; fileId: string }
 
-function Thumbnail({ workspace, fileId }: ThumbnailProps) {
+export function Thumbnail({ workspace, fileId }: ThumbnailProps) {
     const { resolveFile } = useFileTransfer(workspace)
     const [url, setUrl] = useState<string>()
 
@@ -104,12 +103,10 @@ export function PromptFile({ file, workspace }: PromptFileProps) {
 
 type PromptRowProps = {
     entry: Extract<SessionEntry, { kind: "prompt" }>
-    runner: RunnerRef | null
-    agentName: string
     workspace: string
 }
 
-function PromptRow({ entry, runner, agentName, workspace }: PromptRowProps) {
+function PromptRow({ entry, workspace }: PromptRowProps) {
     return (
         <Message className="my-2" align="end">
             <MessageContent>
@@ -130,27 +127,9 @@ function PromptRow({ entry, runner, agentName, workspace }: PromptRowProps) {
                         ))}
                     </AttachmentGroup>
                 )}
-                {entry.is_queued && (
-                    <p className="text-right text-fg-secondary text-ui">
-                        {isRunnerOnline(runner) ? "Queued." : `Waiting for ${agentName}'s runner.`}
-                    </p>
-                )}
             </MessageContent>
         </Message>
     )
-}
-
-export type QueuedPromptsProps = {
-    entries: PromptEntry[]
-    runner: RunnerRef | null
-    agentName: string
-    workspace: string
-}
-
-export function QueuedPrompts({ entries, runner, agentName, workspace }: QueuedPromptsProps) {
-    return entries.map((entry) => (
-        <PromptRow key={entry.entry_id} entry={entry} runner={runner} agentName={agentName} workspace={workspace} />
-    ))
 }
 
 type DividerProps = { children: ReactNode; className?: string }
@@ -234,7 +213,7 @@ export const EntryView = memo(function EntryView({
 
     switch (entry.kind) {
         case "prompt":
-            return <PromptRow entry={entry} runner={runner} agentName={agentName} workspace={workspace} />
+            return <PromptRow entry={entry} workspace={workspace} />
         case "reply":
             return (
                 <div className="my-2">

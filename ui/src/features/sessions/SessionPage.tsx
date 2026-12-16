@@ -4,15 +4,15 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { apiErrorMessage } from "@/lib/api"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
-import { SessionChat } from "./SessionChat"
-import { SessionDock } from "./SessionDock"
+import { CHAT_SCROLLBAR_VAR, SessionChat } from "./SessionChat"
+import { SessionDock, type SessionDockHandle } from "./SessionDock"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
-import { agentNameOf, queuedPrompts, useAgentChoices, useSession } from "./sessions-data"
-import { QueuedPrompts } from "./timeline-items"
+import { type PromptEntry, useAgentChoices, useSession } from "./sessions-data"
+import { WaitingMessagesConnected } from "./WaitingMessagesConnected"
 
 export type SessionPageProps = { workspace: string; sessionId: string }
 
@@ -20,12 +20,34 @@ function notifyFailure() {
     toast.add({ title: "That did not go through. Try again." })
 }
 
+function rethrowWithToast(error: unknown): never {
+    toast.add({ title: apiErrorMessage(error, "text") })
+    throw error
+}
+
 export function SessionPage({ workspace, sessionId }: SessionPageProps) {
-    const { session, isLoading, notFound, error, retry, onSend, onAnswer, onStop, onSetOptions } = useSession(
-        workspace,
-        sessionId,
-    )
+    const {
+        session,
+        isLoading,
+        notFound,
+        error,
+        retry,
+        onSend,
+        onSteer,
+        onChangeMessage,
+        onRemoveMessage,
+        onAnswer,
+        onStop,
+        onSetOptions,
+    } = useSession(workspace, sessionId)
     const { agents } = useAgentChoices(workspace)
+    const [editing, setEditing] = useState<PromptEntry>()
+    const [editedSessionId, setEditedSessionId] = useState(sessionId)
+    const dock = useRef<SessionDockHandle>(null)
+    if (editedSessionId !== sessionId) {
+        setEditedSessionId(sessionId)
+        setEditing(undefined)
+    }
     const [now] = useState(Date.now)
 
     const home = <Link to="/$workspace/sessions" params={{ workspace }} />
@@ -52,25 +74,33 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                                 workspace={workspace}
                                 onAnswer={(entryId, optionId) => void onAnswer(entryId, optionId).catch(notifyFailure)}
                             />
-                            <div className="@container shrink-0 px-4 pb-4 @md:px-8">
+                            <div
+                                className="@container shrink-0 px-4 pb-4 @md:px-8"
+                                style={{ marginRight: `var(${CHAT_SCROLLBAR_VAR}, 0px)` }}
+                            >
                                 <div className="mx-auto w-full max-w-doc">
-                                    <QueuedPrompts
-                                        entries={queuedPrompts(session.entries)}
-                                        runner={session.runner}
-                                        agentName={agentNameOf(session)}
+                                    <WaitingMessagesConnected
+                                        session={session}
                                         workspace={workspace}
+                                        editingId={editing?.entry_id}
+                                        onEdit={setEditing}
+                                        onSteer={onSteer}
+                                        onMove={(entry_id, position) => onChangeMessage(entry_id, { position })}
+                                        onRemove={onRemoveMessage}
+                                        onFocusComposer={() => dock.current?.focus()}
                                     />
                                     <SessionDock
+                                        ref={dock}
                                         key={session.session_id}
                                         session={session}
                                         workspace={workspace}
                                         runnerChoice={runnerChoice}
-                                        onSend={(input) =>
-                                            onSend(input).catch((error) => {
-                                                toast.add({ title: apiErrorMessage(error, "text") })
-                                                throw error
-                                            })
+                                        editing={editing}
+                                        onSend={(input) => onSend(input).catch(rethrowWithToast)}
+                                        onUpdate={(entry_id, input) =>
+                                            onChangeMessage(entry_id, input).catch(rethrowWithToast)
                                         }
+                                        onEditEnd={() => setEditing(undefined)}
                                         onSetOptions={(options) => void onSetOptions(options).catch(notifyFailure)}
                                     />
                                 </div>

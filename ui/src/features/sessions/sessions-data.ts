@@ -1,6 +1,7 @@
 import type { ComposerCommand } from "@denrei/kit/components/app/composer"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useAuthAdapter } from "@/auth/adapter"
+import type { SendMode } from "@/commands/registry"
 import type { ProjectData } from "@/features/projects"
 import { ApiError, api } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
@@ -180,7 +181,8 @@ export type SessionDetail = SessionSummary & {
     entries: SessionEntry[]
 }
 
-export type SendInput = { text: string; file_ids: string[] }
+export type SendInput = { text: string; file_ids: string[]; mode?: SendMode }
+export type MessageChange = { text: string; file_ids: string[] } | { position: number }
 export type SessionOptions = { model: string | null; effort: string | null }
 export type NewSessionInput = SendInput & SessionOptions & { project_id?: string; agent_id: string }
 
@@ -259,7 +261,7 @@ export function useSession(slug: string, sessionId: string) {
         },
     )
     const send = useMutation({
-        mutationFn: ({ method, path, body }: { method: "POST" | "PATCH"; path: string; body?: unknown }) =>
+        mutationFn: ({ method, path, body }: { method: "POST" | "PATCH" | "DELETE"; path: string; body?: unknown }) =>
             api<void>(method, `${base}${path}`, body ?? {}, getToken),
         onSuccess: () => queryClient.invalidateQueries({ queryKey }),
     })
@@ -277,6 +279,12 @@ export function useSession(slug: string, sessionId: string) {
                 path: `/approvals/${encodeURIComponent(entryId)}`,
                 body: { option_id: optionId },
             }),
+        onSteer: (entry_id: string) =>
+            send.mutateAsync({ method: "POST", path: `/messages/${encodeURIComponent(entry_id)}/steer` }),
+        onChangeMessage: (entry_id: string, change: MessageChange) =>
+            send.mutateAsync({ method: "PATCH", path: `/messages/${encodeURIComponent(entry_id)}`, body: change }),
+        onRemoveMessage: (entry_id: string) =>
+            send.mutateAsync({ method: "DELETE", path: `/messages/${encodeURIComponent(entry_id)}` }),
         onStop: () => send.mutateAsync({ method: "POST", path: "/stop" }),
         onSetOptions: (options: SessionOptions) => send.mutateAsync({ method: "PATCH", path: "", body: options }),
     }

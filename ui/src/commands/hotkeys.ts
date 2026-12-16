@@ -1,7 +1,7 @@
 import { useHotkeys } from "@tanstack/react-hotkeys"
 import { isOverlayActive, isOverlayRequestPending } from "./overlay-store"
 import type { CommandEnv } from "./registry"
-import { boundCommands, getCommandContext, runCommand, useMountedPagesVersion } from "./use-commands"
+import { boundCommands, getCommandContext, runCommand, useBoundCommandIds } from "./use-commands"
 
 export const isOverlayOpen = () =>
     document.querySelector(
@@ -11,7 +11,7 @@ export const isOverlayOpen = () =>
 const isShellDrawerOpen = () => document.querySelector("[data-shell-drawer]") !== null
 
 export function useCommandHotkeys(env: CommandEnv) {
-    useMountedPagesVersion()
+    useBoundCommandIds(env)
     useHotkeys(
         boundCommands(getCommandContext(env)).flatMap((command) =>
             command.hotkey

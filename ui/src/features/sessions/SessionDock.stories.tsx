@@ -1,12 +1,14 @@
 import type { StoryContext } from "@storybook/react-vite"
 import { delay, http } from "msw"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
+import { ApiError } from "@/lib/api"
 import { fileOf, MIB, pasteFiles, pixelPng } from "@/test/attachment-files"
-import { mockUploads } from "@/test/session-handlers"
+import { KeyboardHost } from "@/test/keyboard-host"
+import { CONFLICT, mockUploads } from "@/test/session-handlers"
 import { sampleAgentChoices, sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionDock } from "./SessionDock"
-import type { RunnerChoice, SessionDetail } from "./sessions-data"
+import { type PromptEntry, type RunnerChoice, type SessionDetail, waitingMessages } from "./sessions-data"
 
 const sessionNamed = (id: string) => sampleSessionDetails.find((session) => session.session_id === id) as SessionDetail
 const runnerChoiceOf = (session: SessionDetail): RunnerChoice | undefined => {
@@ -17,6 +19,11 @@ const runnerChoiceOf = (session: SessionDetail): RunnerChoice | undefined => {
 const MAX_ATTACHMENTS = 10
 const posted = fn()
 
+const running = sessionNamed("session-1")
+const waiting = waitingMessages(sessionNamed("session-3").entries)[0] as PromptEntry
+const withWaiting: SessionDetail = { ...running, entries: [...running.entries, waiting] }
+const takenWhileEditing = () => Promise.reject(new ApiError(CONFLICT, "The agent already took this message.", {}, null))
+
 const meta = preview.meta({
     title: "Blocks/Sessions/SessionDock",
     component: SessionDock,
@@ -25,11 +32,15 @@ const meta = preview.meta({
         session: sessionNamed("session-6"),
         workspace: "acme",
         runnerChoice: runnerChoiceOf(sessionNamed("session-6")),
+        editing: undefined,
         onSend: fn(async () => undefined),
+        onUpdate: fn(async () => undefined),
+        onEditEnd: fn(),
         onSetOptions: fn(),
     },
     beforeEach({ msw }) {
         posted.mockClear()
+        localStorage.removeItem("session-send-mode")
         msw.use(...mockUploads(posted, "broken.png"))
     },
     decorators: [
@@ -62,7 +73,138 @@ export const Running = meta.story({
     args: { session: sessionNamed("session-1"), runnerChoice: runnerChoiceOf(sessionNamed("session-1")) },
     play: async ({ canvas, args, userEvent }) => {
         await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Also check iOS 15{Enter}")
-        await expect(args.onSend).toHaveBeenCalledWith({ text: "Also check iOS 15", file_ids: [] })
+        await expect(args.onSend).toHaveBeenCalledWith({ text: "Also check iOS 15", file_ids: [], mode: "queue" })
+    },
+})
+
+const SEND_TO_QUEUE = { name: "Send to queue" }
+const SEND_AS_STEER = { name: "Send as steer" }
+
+export const RunningSendsToQueue = meta.story({
+    args: { session: running, runnerChoice: runnerChoiceOf(running) },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Next{Enter}")
+        await expect(args.onSend).toHaveBeenCalledWith({ text: "Next", file_ids: [], mode: "queue" })
+        await expect(canvas.getByRole("button", SEND_TO_QUEUE)).toBeVisible()
+    },
+})
+
+export const SendMenuPicksSteer = meta.story({
+    args: { session: running, runnerChoice: runnerChoiceOf(running) },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Use the staging database")
+        await userEvent.pointer({ keys: "[MouseRight]", target: canvas.getByRole("button", SEND_TO_QUEUE) })
+        const menu = within(await screen.findByRole("menu"))
+        await expect(menu.getByRole("menuitem", SEND_TO_QUEUE)).toHaveTextContent(/^Send to queue$/)
+        await expect(menu.getByRole("menuitem", { name: /^Send as steer.+Shift/ })).toBeVisible()
+        await userEvent.click(menu.getByRole("menuitem", { name: /^Send as steer/ }))
+        await expect(args.onSend).toHaveBeenCalledWith({
+            text: "Use the staging database",
+            file_ids: [],
+            mode: "steer",
+        })
+        await expect(localStorage.getItem("session-send-mode")).toBe("steer")
+        await expect(await canvas.findByRole("button", SEND_AS_STEER)).toBeVisible()
+    },
+})
+
+export const OtherModeOnce = meta.story({
+    decorators: [
+        (Story) => (
+            <>
+                <KeyboardHost />
+                <Story />
+            </>
+        ),
+    ],
+    args: { session: running, runnerChoice: runnerChoiceOf(running) },
+    beforeEach: () => localStorage.setItem("session-send-mode", "steer"),
+    play: async ({ canvas, args, userEvent }) => {
+        await expect(canvas.getByRole("button", SEND_AS_STEER)).toBeVisible()
+        await userEvent.click(canvas.getByRole("textbox", { name: "Message" }))
+        await userEvent.keyboard("Just this once{Control>}{Shift>}{Enter}{/Shift}{/Control}")
+        await waitFor(() =>
+            expect(args.onSend).toHaveBeenCalledWith({ text: "Just this once", file_ids: [], mode: "queue" }),
+        )
+        await expect(localStorage.getItem("session-send-mode")).toBe("steer")
+    },
+})
+
+export const IdleHasNoSendMenu = meta.story({
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Go ahead")
+        await userEvent.pointer({ keys: "[MouseRight]", target: canvas.getByRole("button", { name: "Send" }) })
+        await expect(screen.queryByRole("menu")).toBeNull()
+        await userEvent.keyboard("{Enter}")
+        await expect(args.onSend).toHaveBeenCalledWith({ text: "Go ahead", file_ids: [] })
+    },
+})
+
+export const EditingWaitingMessage = meta.story({
+    args: { session: withWaiting, runnerChoice: runnerChoiceOf(running), editing: waiting },
+    play: async ({ canvas, args, userEvent }) => {
+        const field = canvas.getByRole("textbox", { name: "Message" })
+        await waitFor(() => expect(field).toHaveValue(waiting.text))
+        await expect(canvas.getByRole("button", { name: "Cancel" })).toBeVisible()
+        await userEvent.clear(field)
+        await userEvent.type(field, "Compare it with the month before")
+        await userEvent.click(canvas.getByRole("button", { name: "Update message" }))
+        await expect(args.onUpdate).toHaveBeenCalledWith(waiting.entry_id, {
+            text: "Compare it with the month before",
+            file_ids: [],
+        })
+        await waitFor(() => expect(args.onEditEnd).toHaveBeenCalled())
+        await expect(args.onSend).not.toHaveBeenCalled()
+    },
+})
+
+export const CancelEditing = meta.story({
+    args: { session: withWaiting, runnerChoice: runnerChoiceOf(running), editing: waiting },
+    play: async ({ canvas, args, userEvent }) => {
+        const field = canvas.getByRole("textbox", { name: "Message" })
+        await waitFor(() => expect(field).toHaveValue(waiting.text))
+        await userEvent.click(canvas.getByRole("button", { name: "Cancel" }))
+        await expect(field).toHaveValue("")
+        await expect(args.onEditEnd).toHaveBeenCalled()
+        await expect(args.onUpdate).not.toHaveBeenCalled()
+    },
+})
+
+export const NoSendMenuWhileEditing = meta.story({
+    args: { session: withWaiting, runnerChoice: runnerChoiceOf(running), editing: waiting },
+    play: async ({ canvas, userEvent }) => {
+        const update = canvas.getByRole("button", { name: "Update message" })
+        await waitFor(() => expect(update).toBeEnabled())
+        await userEvent.pointer({ keys: "[MouseRight]", target: update })
+        await expect(screen.queryByRole("menu")).toBeNull()
+    },
+})
+
+export const UpdateRejected = meta.story({
+    args: {
+        session: withWaiting,
+        runnerChoice: runnerChoiceOf(running),
+        editing: waiting,
+        onUpdate: fn(takenWhileEditing),
+    },
+    play: async ({ canvas, args, userEvent }) => {
+        const field = canvas.getByRole("textbox", { name: "Message" })
+        await waitFor(() => expect(field).toHaveValue(waiting.text))
+        await userEvent.type(field, " today")
+        await userEvent.click(canvas.getByRole("button", { name: "Update message" }))
+        await waitFor(() => expect(args.onEditEnd).toHaveBeenCalled())
+        await expect(field).toHaveValue(`${waiting.text} today`)
+    },
+})
+
+export const RunnerOfflineHasNoSendMenu = meta.story({
+    args: { session: { ...running, runner: sessionNamed("session-3").runner }, runnerChoice: undefined },
+    play: async ({ canvas, args, userEvent }) => {
+        await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Queue it")
+        await userEvent.pointer({ keys: "[MouseRight]", target: canvas.getByRole("button", { name: "Send" }) })
+        await expect(screen.queryByRole("menu")).toBeNull()
+        await userEvent.keyboard("{Enter}")
+        await expect(args.onSend).toHaveBeenCalledWith({ text: "Queue it", file_ids: [] })
     },
 })
 

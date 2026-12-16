@@ -123,12 +123,7 @@ export const IssueCriteriaConnected = memo(function IssueCriteriaConnected({
 
     return (
         <>
-            {focused && focused.criterion_id !== editingId && (
-                <CriterionCommands
-                    key={`${focused.criterion_id}:${focused.status}:${focusedIndex}:${criteria.length}`}
-                    criterion={contextOf(focused)}
-                />
-            )}
+            {focused && focused.criterion_id !== editingId && <CriterionCommands criterion={contextOf(focused)} />}
             <IssueCriteria
                 criteria={criteria}
                 isLoadingError={isLoadingError}

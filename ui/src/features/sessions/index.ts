@@ -9,11 +9,12 @@ export type {
     PermissionOption,
     RunnerChoice,
     RunnerRef,
+    SendInput,
     SessionDetail,
     SessionEntry,
     SessionStep,
     SessionSummary,
     ToolCall,
 } from "./sessions-data"
-export { useSession } from "./sessions-data"
+export { useSession, waitingMessages } from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"

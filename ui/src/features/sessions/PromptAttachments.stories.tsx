@@ -1,5 +1,6 @@
-import { expect, fn } from "storybook/test"
+import { expect, fn, waitFor } from "storybook/test"
 import { fileOf, KIB, MIB, PIXEL_PNG } from "@/test/attachment-files"
+import { mockUploads } from "@/test/session-handlers"
 import preview from "../../../.storybook/preview"
 import { PromptAttachments } from "./PromptAttachments"
 import type { PromptAttachment } from "./use-attachments"
@@ -7,6 +8,8 @@ import type { PromptAttachment } from "./use-attachments"
 const attachment = (
     overrides: Partial<PromptAttachment> & Pick<PromptAttachment, "key" | "file">,
 ): PromptAttachment => ({
+    name: overrides.file?.name ?? overrides.key,
+    size_bytes: overrides.file?.size ?? 0,
     kind: "text",
     status: "ready",
     file_id: overrides.key,
@@ -21,6 +24,7 @@ const meta = preview.meta({
     component: PromptAttachments,
     tags: ["autodocs"],
     args: {
+        workspace: "acme",
         attachments: [
             attachment({ key: "a", file: image, kind: "image" }),
             attachment({ key: "b", file: fileOf("console.log", "text/plain", 3400) }),
@@ -42,6 +46,23 @@ export const Ready = meta.story({
         await expect(canvas.getByText("3.3 KB")).toBeVisible()
         await userEvent.click(canvas.getByRole("button", { name: "Remove console.log" }))
         await expect(args.onRemove).toHaveBeenCalledWith("b")
+    },
+})
+
+export const Loaded = meta.story({
+    beforeEach({ msw }) {
+        msw.use(...mockUploads())
+    },
+    args: {
+        attachments: [
+            attachment({ key: "file-a", file: null, name: "safari-15.png", size_bytes: 3400, kind: "image" }),
+            attachment({ key: "file-b", file: null, name: "console.log", size_bytes: 3400 }),
+        ],
+    },
+    play: async ({ canvas, canvasElement }) => {
+        await expect(canvas.getByTitle("safari-15.png")).toBeVisible()
+        await expect(canvas.getByTitle("console.log")).toBeVisible()
+        await waitFor(() => expect(canvasElement.querySelector("img")).not.toBeNull())
     },
 })
 
