@@ -2239,3 +2239,25 @@ async fn a_message_from_an_agent_keeps_the_hold(app: Application) {
         order(&[("A", 0), ("B", 1), ("C", 2)])
     );
 }
+
+// GIVEN a held session with waiting A and B
+// WHEN its agent releases the queue, and steers B now
+// THEN both answers are 403 and the session still holds
+// AND the waiting messages stay in order
+#[laravel::test]
+async fn an_agent_cannot_lift_a_members_hold(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = held_session(&app, &ada, &acme, &builder, true).await;
+    let entry_id = entry_id_by_text(&app, &ada, &session, "B").await;
+
+    release(&app, &builder, &session).await.assert_status(403);
+    app.post(format!("{}/steer", message_url(&session, &entry_id)))
+        .acting_as(&builder)
+        .await
+        .assert_status(403);
+
+    assert_eq!(stop_entry(&session).await.body["holds_queue"], true);
+    assert_eq!(waiting_order(&app, &ada, &session).await, order(&[("A", 0), ("B", 1)]));
+}

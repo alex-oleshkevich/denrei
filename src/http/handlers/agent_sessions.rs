@@ -11,7 +11,7 @@ use crate::actions::agent_sessions::{
 };
 use crate::actions::projects::find_project_by_key;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::User;
+use crate::models::{User, UserKind};
 
 #[derive(Deserialize)]
 pub struct SessionParams {
@@ -181,6 +181,9 @@ pub async fn release(
         session_id,
     }): Params<SessionParams>,
 ) -> laravel::Result<NoContent> {
+    if user.kind == UserKind::Agent {
+        return Err(laravel::abort(403));
+    }
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
@@ -218,6 +221,9 @@ pub async fn steer_message(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<MessageParams>,
 ) -> laravel::Result<Json<Value>> {
+    if user.kind == UserKind::Agent {
+        return Err(laravel::abort(403));
+    }
     let (workspace, _) = active_membership(&params.slug.0, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;

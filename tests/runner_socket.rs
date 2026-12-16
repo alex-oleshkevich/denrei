@@ -2686,3 +2686,24 @@ async fn a_lost_turn_ends_its_pending_stop(app: Application) {
     );
     nothing_within_quiet(&mut runner).await;
 }
+
+// GIVEN a steer sent to a running session, and then a member stops the session
+// WHEN the socket drops before the steer is answered and the runner says hello again
+// THEN the new socket gets session/stop
+// AND no session/steer follows for the steer that was in flight
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_in_flight_at_a_stop_is_not_sent_again_after_a_reconnect(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut first = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    steer_into(&world, &mut first, &session, "Use staging.").await;
+    stop_by_owner(&world, &session).await;
+    next_stop(&mut first).await;
+
+    drop(first);
+    let mut second = world.online(&token, "laptop").await;
+
+    next_stop(&mut second).await;
+    nothing_within_quiet(&mut second).await;
+}
