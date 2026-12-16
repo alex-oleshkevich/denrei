@@ -966,9 +966,34 @@ async fn an_injected_prompt_does_not_run_again_as_a_prompt() {
         states(&played.outbound),
         [
             (State::Running, None, None),
+            (State::Idle, None, Some(StopReason::EndTurn)),
             (State::Idle, None, Some(StopReason::EndTurn))
         ]
     );
+}
+
+// GIVEN steer "s1" was injected during prompt "p1" and "p1" has gone idle
+// WHEN prompt "s1" then arrives on the turn channel
+// THEN the session reports idle with the end_turn reason once more
+// AND the agent got no second "session/prompt"
+#[tokio::test(start_paused = true)]
+async fn an_injected_prompt_that_is_skipped_still_reports_idle() {
+    let mut script = fixture(CLAUDE_STEER, 0, 18);
+    script.push(release(0));
+    script.extend(fixture(CLAUDE_STEER, 19, 20));
+    script.extend(fixture(CLAUDE_STEER, 46, 46));
+    script.push(wait(SETTLE_MS));
+
+    let prompts = vec![prompt("p1", "go"), prompt("s1", "Stop")];
+    let played = play_steered(script, prompts, vec![steer("s1", "Stop")]).await;
+
+    let idle = (State::Idle, None, Some(StopReason::EndTurn));
+    assert_eq!(states(&played.outbound).last(), Some(&idle));
+    assert_eq!(states(&played.outbound).len(), 3);
+    let prompts_sent = methods(&played)
+        .into_iter()
+        .filter(|method| *method == "session/prompt");
+    assert_eq!(prompts_sent.count(), 1);
 }
 
 // GIVEN the agent never answers "_session/steering" and keeps its pipes open for 20 seconds

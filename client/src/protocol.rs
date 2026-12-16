@@ -13,6 +13,7 @@ pub const INVALID_PARAMS: i64 = -32602;
 pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const MAX_MESSAGE_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_RUNNING: u8 = 16;
+pub const MAX_LIVE_SESSIONS: usize = 500;
 pub const MAX_ENTRIES: usize = 100;
 pub const MAX_ENTRY_ID_CHARS: usize = 200;
 pub const MAX_BODY_BYTES: usize = 1_100_000;
@@ -30,6 +31,8 @@ pub struct Hello {
     pub labels: Vec<String>,
     pub runner_version: String,
     pub max_running: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running: Option<Vec<String>>,
 }
 
 impl Hello {
@@ -57,6 +60,13 @@ impl Hello {
         }
         if !(1..=MAX_RUNNING).contains(&self.max_running) {
             return Err("max_running must be 1 to 16");
+        }
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|running| running.len() > MAX_LIVE_SESSIONS)
+        {
+            return Err("too many running sessions");
         }
 
         Ok(())

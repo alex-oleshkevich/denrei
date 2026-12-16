@@ -9,11 +9,12 @@ use std::time::Duration;
 use clap::Parser;
 use common::{DOCKER_OK, Scratch, fake_docker, git_repo};
 use denrei_client::login::{Credential, Credentials, prepare_directory, read_credentials, write_credentials};
+use denrei_client::protocol::MAX_LIVE_SESSIONS;
 use denrei_runner::options::{Cli, Command, RunOptions, base_url, credential_key};
 use denrei_runner::runner::{Timing, run};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Child;
 use tokio::time::{Instant, sleep, timeout};
@@ -31,6 +32,8 @@ const SETTLE: Duration = Duration::from_millis(600);
 const SENDS_PER_SECOND: usize = 40;
 const WINDOW_TOLERANCE: Duration = Duration::from_millis(900);
 const BURST_SESSIONS: usize = 45;
+const LIVE_SESSIONS_PAST_THE_CAP: usize = MAX_LIVE_SESSIONS + 1;
+const RECONNECT_CLOSE: u16 = 1012;
 const POLL: Duration = Duration::from_millis(20);
 const UNAUTHORIZED: StatusCode = StatusCode::UNAUTHORIZED;
 const TOO_MANY_REQUESTS: StatusCode = StatusCode::TOO_MANY_REQUESTS;
@@ -282,6 +285,7 @@ async fn sends_the_key_then_the_hello_message() {
                 ],
                 "runner_version": "0.2.0",
                 "max_running": 2,
+                "running": [],
             },
         })
     );
@@ -543,6 +547,12 @@ async fn wait_for_stop(scratch: &Scratch) {
     }
 }
 
+async fn hello_running(socket: &mut HostSocket) -> Value {
+    let hello: Value = serde_json::from_str(&first_text(socket).await).unwrap();
+
+    hello["params"]["running"].clone()
+}
+
 // GIVEN a host that answers the hello, sends a session/prompt, and sends it again after the fake docker log shows the container stopped
 // WHEN the runner answers both
 // THEN both answers are {"jsonrpc":"2.0","id":<id>,"result":{}}
@@ -575,6 +585,128 @@ async fn the_same_prompt_twice_starts_one_container() {
     assert!(timeout(SETTLE, answer_me(&listener, "Builder")).await.is_err());
     assert_eq!(started_containers(&scratch), 1);
     stop_runner(&mut socket, runner).await;
+}
+
+// GIVEN a host that answers the hello, sends a session/prompt, and sends it again after the runner sent the session/state
+// WHEN the runner answers both
+// THEN the second answer is {"jsonrpc":"2.0","id":11,"result":{}}
+// AND the next frame is the same session/state frame again
+#[tokio::test]
+async fn a_duplicate_prompt_after_its_turn_ended_gets_the_state_again() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    answer_of(&mut socket).await;
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    let state = answer_of(&mut socket).await;
+    socket
+        .send(Message::text(prompt_request(11, SESSION_ID)))
+        .await
+        .unwrap();
+    let second = answer_of(&mut socket).await;
+    let resent = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(state["method"], "session/state");
+    assert_eq!(second, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
+    assert_eq!(resent, state);
+}
+
+// GIVEN a runner that was handed a prompt and whose first connection dropped before it sent the session/state
+// WHEN the runner says hello again
+// THEN the hello has running with that session
+// AND after the host takes the session/state and the connection drops again, the next hello has running []
+#[tokio::test]
+async fn the_hello_lists_the_sessions_that_have_not_reported_a_state() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    let first = hello_running(&mut socket).await;
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    answer_of(&mut socket).await;
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    close_with(&mut socket, RECONNECT_CLOSE).await;
+
+    let (mut socket, _) = accept(&listener).await;
+    let second = hello_running(&mut socket).await;
+    socket.send(Message::text(HELLO_ANSWER)).await.unwrap();
+    let state = answer_of(&mut socket).await;
+    close_with(&mut socket, RECONNECT_CLOSE).await;
+
+    let (mut socket, _) = accept(&listener).await;
+    let third = hello_running(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(first, json!([]));
+    assert_eq!(second, json!([SESSION_ID]));
+    assert_eq!(state["method"], "session/state");
+    assert_eq!(third, json!([]));
+}
+
+// GIVEN a host that sends 501 session/prompt requests for 501 sessions and reads every answer
+// AND the stored sign-in is hidden until every session has failed to start, so none of them calls the host
+// WHEN the connection drops and the runner says hello again
+// THEN the hello has running with 500 session ids, the lowest ones
+#[tokio::test]
+async fn the_hello_lists_at_most_500_running_sessions() {
+    let (listener, options, home) = host().await;
+    let (mut runner, _scratch) = binary(&options, &home).await;
+    let mut log = BufReader::new(runner.stderr.take().unwrap()).lines();
+    let (mut socket, _) = accept(&listener).await;
+    first_text(&mut socket).await;
+    let stored_sign_in = std::fs::read(home.file()).unwrap();
+    std::fs::remove_file(home.file()).unwrap();
+    let sessions: Vec<String> = (0..LIVE_SESSIONS_PAST_THE_CAP)
+        .map(|number| burst_id("1111", number))
+        .collect();
+    for (number, session_id) in sessions.iter().enumerate() {
+        let params =
+            json!({ "session_id": session_id, "prompt_id": burst_id("2222", number), "text": "hi", "files": [] });
+        let frame = request(number as u64 + 10, "session/prompt", &params);
+        socket.send(Message::text(frame)).await.unwrap();
+    }
+    timeout(LIMIT * 3, async {
+        tokio::join!(
+            async {
+                for _ in &sessions {
+                    first_text(&mut socket).await;
+                }
+            },
+            async {
+                let mut failed = 0;
+                while failed < sessions.len() {
+                    if log
+                        .next_line()
+                        .await
+                        .unwrap()
+                        .unwrap()
+                        .contains("cannot start the session")
+                    {
+                        failed += 1;
+                    }
+                }
+            }
+        )
+    })
+    .await
+    .unwrap();
+    close_with(&mut socket, RECONNECT_CLOSE).await;
+    std::fs::write(home.file(), stored_sign_in).unwrap();
+
+    let (mut socket, _) = accept(&listener).await;
+    let running = hello_running(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(running, json!(&sessions[..MAX_LIVE_SESSIONS]));
 }
 
 // GIVEN a host that answers the hello

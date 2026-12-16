@@ -7,6 +7,7 @@ fn hello() -> Hello {
         labels: vec!["os=linux".to_owned(), "team=infra".to_owned()],
         runner_version: "0.2.0".to_owned(),
         max_running: 2,
+        running: None,
     }
 }
 
@@ -107,6 +108,20 @@ fn hello_validation() {
         assert_eq!(hello.validate(), Err(reason));
     }
     assert_eq!(parse_version("0.10.2"), Some([0, 10, 2]));
+}
+
+// GIVEN hellos listing 500 and 501 running sessions
+// WHEN each is validated
+// THEN the 500 passes and the 501 is refused with "too many running sessions"
+#[test]
+fn a_hello_lists_at_most_500_running_sessions() {
+    let running = |count: usize| Hello {
+        running: Some(vec!["s".to_owned(); count]),
+        ..hello()
+    };
+
+    assert_eq!(running(500).validate(), Ok(()));
+    assert_eq!(running(501).validate(), Err("too many running sessions"));
 }
 
 fn entries(entry_id: &str, kind: &str, body: Value) -> serde_json::Result<Entries> {

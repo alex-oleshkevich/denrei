@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Display;
 use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Write};
@@ -8,7 +8,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use denrei_client::login::{self as oauth, LoginError};
-use denrei_client::protocol::{self, ErrorReason, Hello, Incoming, Prompt, SteerOutcome, is_valid_id};
+use denrei_client::protocol::{
+    self, ErrorReason, Hello, Incoming, MAX_LIVE_SESSIONS, Prompt, SessionState, State, SteerOutcome, is_valid_id,
+};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
@@ -222,20 +224,23 @@ struct SessionChannels {
 struct Agents {
     sessions: HashMap<String, SessionChannels>,
     seen_prompts: HashSet<String>,
+    live: BTreeSet<String>,
+    last_states: HashMap<String, String>,
     tasks: JoinSet<()>,
     launch: Launch,
     inbox: mpsc::Receiver<Outbound>,
 }
 
 impl Agents {
-    fn prompt(&mut self, mut prompt: Prompt) {
+    fn prompt(&mut self, mut prompt: Prompt) -> bool {
         if !self.seen_prompts.insert(prompt.prompt_id.clone()) {
-            return;
+            return false;
         }
 
+        self.live.insert(prompt.session_id.clone());
         if let Some(channels) = self.sessions.get(&prompt.session_id) {
             match channels.turns.send(prompt) {
-                Ok(()) => return,
+                Ok(()) => return true,
                 Err(returned) => prompt = returned.0,
             }
         }
@@ -249,6 +254,21 @@ impl Agents {
         while self.tasks.try_join_next().is_some() {}
         self.tasks
             .spawn(self.launch.clone().run(session_id, turn_receiver, steer_receiver));
+
+        true
+    }
+
+    fn observe(&mut self, message: &Outbound) {
+        if let Outbound::State(state) = message
+            && state.state != State::Running
+        {
+            self.live.remove(&state.session_id);
+            self.last_states.insert(state.session_id.clone(), state_frame(state));
+        }
+    }
+
+    fn running(&self) -> Vec<String> {
+        self.live.iter().take(MAX_LIVE_SESSIONS).cloned().collect()
     }
 
     fn steer(&mut self, steer: Steer) -> Option<String> {
@@ -264,22 +284,32 @@ impl Agents {
     }
 }
 
-fn handle_request(agents: &mut Agents, message: Incoming) -> Option<String> {
-    let id = message.id.filter(is_valid_id)?;
-    let method = message.method?;
+fn handle_request(agents: &mut Agents, message: Incoming) -> Vec<String> {
+    let Some((id, method)) = message.id.filter(is_valid_id).zip(message.method) else {
+        return Vec::new();
+    };
     if method != protocol::SESSION_PROMPT && method != protocol::SESSION_STEER {
-        return Some(protocol::error(&id, protocol::METHOD_NOT_FOUND, "Method not found"));
+        return vec![protocol::error(&id, protocol::METHOD_NOT_FOUND, "Method not found")];
     }
 
     let Some(prompt) = checked_prompt(message.params) else {
-        return Some(protocol::error(&id, protocol::INVALID_PARAMS, INVALID_PROMPT));
+        return vec![protocol::error(&id, protocol::INVALID_PARAMS, INVALID_PROMPT)];
     };
     if method == protocol::SESSION_STEER {
-        return agents.steer(Steer { request_id: id, prompt });
+        return agents.steer(Steer { request_id: id, prompt }).into_iter().collect();
     }
-    agents.prompt(prompt);
 
-    Some(protocol::reply(&id, &json!({})))
+    let session_id = prompt.session_id.clone();
+    let is_new = agents.prompt(prompt);
+    let mut frames = vec![protocol::reply(&id, &json!({}))];
+    if !is_new
+        && !agents.live.contains(&session_id)
+        && let Some(stored) = agents.last_states.get(&session_id)
+    {
+        frames.push(stored.clone());
+    }
+
+    frames
 }
 
 fn checked_prompt(params: Option<Value>) -> Option<Prompt> {
@@ -318,8 +348,10 @@ fn capped(text: &str) -> String {
     text.chars().take(acp::LOG_TEXT_CHARS).collect()
 }
 
-fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Option<String> {
-    let message: Incoming = serde_json::from_str(text).ok()?;
+fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
+    let Ok(message) = serde_json::from_str::<Incoming>(text) else {
+        return Vec::new();
+    };
     if message.method.is_some() {
         return handle_request(agents, message);
     }
@@ -330,14 +362,16 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Option<String>
         warn!(code = error.code, reason = ?capped(&error.message), "host refused a message");
     }
 
-    None
+    Vec::new()
+}
+
+fn state_frame(state: &SessionState) -> String {
+    json!({ "jsonrpc": "2.0", "method": protocol::SESSION_STATE, "params": state }).to_string()
 }
 
 fn outbound_frame(message: &Outbound, next_id: &mut u64) -> String {
     match message {
-        Outbound::State(state) => {
-            json!({ "jsonrpc": "2.0", "method": protocol::SESSION_STATE, "params": state }).to_string()
-        }
+        Outbound::State(state) => state_frame(state),
         Outbound::Entries(entries) => {
             let id = *next_id;
             *next_id += 1;
@@ -448,6 +482,8 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
     let mut agents = Agents {
         sessions: HashMap::new(),
         seen_prompts: HashSet::new(),
+        live: BTreeSet::new(),
+        last_states: HashMap::new(),
         tasks: JoinSet::new(),
         launch: Launch {
             account: Arc::clone(&account),
@@ -659,7 +695,7 @@ fn build_request(options: &RunOptions, access_token: &str) -> Result<Request<()>
     Ok(request)
 }
 
-fn hello(options: &RunOptions, name: &str) -> Hello {
+fn hello(options: &RunOptions, name: &str, running: Vec<String>) -> Hello {
     let mut labels = vec![
         format!("os={}", std::env::consts::OS),
         format!("arch={}", std::env::consts::ARCH),
@@ -676,6 +712,7 @@ fn hello(options: &RunOptions, name: &str) -> Hello {
         labels,
         runner_version: env!("CARGO_PKG_VERSION").to_owned(),
         max_running: options.max_running,
+        running: Some(running),
     }
 }
 
@@ -698,7 +735,7 @@ async fn session(
     hint: &str,
     agents: &mut Agents,
 ) -> End {
-    let message = protocol::request(HELLO_ID, protocol::HELLO, &hello(options, name));
+    let message = protocol::request(HELLO_ID, protocol::HELLO, &hello(options, name, agents.running()));
     let mut window = SendWindow::new();
     if let Err(error) = window.send(&mut socket, message).await {
         return connection_failed(&error);
@@ -718,10 +755,10 @@ async fn session(
                             close(&mut socket, "runner stopped", timing).await;
                             return End::Exit(2);
                         }
-                        if let Some(reply) = route(agents, &text, &mut answered)
-                            && let Err(error) = window.send(&mut socket, reply).await
-                        {
-                            return connection_failed(&error);
+                        for reply in route(agents, &text, &mut answered) {
+                            if let Err(error) = window.send(&mut socket, reply).await {
+                                return connection_failed(&error);
+                            }
                         }
                     }
                     Some(Ok(Message::Close(frame))) => return host_closed(frame, hint),
@@ -731,6 +768,7 @@ async fn session(
                 }
             }
             Some(message) = agents.inbox.recv(), if answered => {
+                agents.observe(&message);
                 let frame = outbound_frame(&message, &mut next_id);
                 if let Err(error) = window.send(&mut socket, frame).await {
                     return connection_failed(&error);

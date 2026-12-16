@@ -16,14 +16,14 @@ use app::actions::connections::{
 };
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
-use app::actions::runner_sessions::{accept_prompt, dispatch};
+use app::actions::runner_sessions::{accept_prompt, dispatch, fail_prompt, interrupt_lost_turns};
 use app::actions::runners::{delete_runner, publish_state, release_dispatched, runner_view, sweep_runners};
 use app::models::{
     AgentSession, Connection, Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState,
     User, Workspace, WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
-use denrei_client::protocol::{MAX_BODY_BYTES, MAX_ENTRIES};
+use denrei_client::protocol::{MAX_BODY_BYTES, MAX_ENTRIES, ToolBody, ToolCall, ToolKind, ToolStatus};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -2089,7 +2089,12 @@ async fn a_late_accept_for_a_sent_prompt_leaves_an_idle_session_idle(app: Applic
         user_id: agent.id,
     };
 
-    accept_prompt(&key, 1, session.id, entry_id).await.expect("an accept");
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("a registry");
+    let generation = registry.register(key.clone(), tokio::sync::mpsc::channel(1).0);
+
+    accept_prompt(&key, generation, session.id, entry_id)
+        .await
+        .expect("an accept");
 
     let current = AgentSession::find_or_fail(session.id).await.expect("a session");
     assert_eq!(current.status, SessionStatus::Idle);
@@ -2131,4 +2136,236 @@ async fn a_startup_sweep_releases_prompts_marked_as_sent(app: Application) {
     sweep_runners().await.expect("a sweep");
 
     assert!(entry(queued_entry.id).await.dispatched_at.is_none());
+}
+
+async fn set_session_status(session_id: Uuid, status: &str) {
+    db::query!("UPDATE agent_sessions SET status = {status} WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("a session status");
+}
+
+async fn session_status(session_id: Uuid) -> SessionStatus {
+    AgentSession::find_or_fail(session_id).await.expect("a session").status
+}
+
+async fn a_running_session_in_another_workspace(agent_id: Uuid) -> AgentSession {
+    let stranger = a_user("stranger@example.com").await;
+    let workspace = a_workspace(&stranger, "globex").await;
+    create!(AgentSession {
+        workspace_id: workspace.id,
+        agent_id,
+        started_by_id: stranger.id,
+        title: "Elsewhere",
+        status: SessionStatus::Running,
+        last_activity_at: laravel::now(),
+        started_at: laravel::now(),
+    })
+    .await
+    .expect("a session")
+}
+
+async fn assert_interrupted(session_id: Uuid) {
+    let session = AgentSession::find_or_fail(session_id).await.expect("a session");
+    let interrupted = json!({ "reason": "turn_failed", "resets_at": null, "stop_reason": "interrupted" });
+
+    assert_eq!(session.status, SessionStatus::Idle);
+    assert!(session.error_reason.is_none());
+    assert_eq!(error_bodies(session_id).await, vec![interrupted]);
+}
+
+fn hello_listing(running: Value) -> Value {
+    let mut params = hello_params("laptop");
+    params["running"] = running;
+
+    params
+}
+
+// GIVEN a running session and a runner of its agent that is offline
+// WHEN the runner says hello without a running list, as a 0.2.0 runner does
+// THEN the session still reads running and has no error entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_without_a_running_list_leaves_sessions_alone(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let session = running_session(&world, agent.id).await;
+
+    let _runner = world.online(&token, "laptop").await;
+
+    assert_eq!(session_status(session.id).await, SessionStatus::Running);
+    assert!(error_bodies(session.id).await.is_empty());
+}
+
+// GIVEN sessions A running, B asking, C running and D idle
+// AND a running session of another agent, and a running session of this agent's id in another workspace
+// WHEN the agent's runner says hello listing C and an id that is no session
+// THEN A and B read idle with no error reason and one "interrupted" error entry each
+// AND C and D keep their status and the two foreign sessions stay running
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_interrupts_the_turns_the_runner_no_longer_has(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (other, _) = offline_agent(&world, "Reviewer").await;
+    let lost = running_session(&world, agent.id).await;
+    let asking = world.a_session(agent.id, 2).await;
+    set_session_status(asking.id, "asking").await;
+    let alive = running_session(&world, agent.id).await;
+    let idle = world.a_session(agent.id, 3).await;
+    let other_agents = running_session(&world, other.id).await;
+    let other_workspaces = a_running_session_in_another_workspace(agent.id).await;
+
+    let mut socket = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut socket, hello_listing(json!([alive.id, "not-a-session"]))).await;
+    let reply = next_json(&mut socket).await;
+    assert!(reply["result"].is_object(), "{reply}");
+
+    for session in [&lost, &asking] {
+        assert_interrupted(session.id).await;
+    }
+    for (session, status) in [
+        (&alive, SessionStatus::Running),
+        (&idle, SessionStatus::Idle),
+        (&other_agents, SessionStatus::Running),
+        (&other_workspaces, SessionStatus::Running),
+    ] {
+        assert_eq!(session_status(session.id).await, status);
+        assert!(error_bodies(session.id).await.is_empty());
+    }
+}
+
+// GIVEN sessions A running, B asking and C running
+// WHEN the turns are reconciled against a runner that has only C
+// THEN the changes are an update of A, an insert of A's error entry, and the same for B, and nothing for C
+#[laravel::test(app = app_with_slow_pings)]
+async fn interrupting_lost_turns_returns_the_changes_to_sync(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let lost = running_session(&world, agent.id).await;
+    let asking = world.a_session(agent.id, 2).await;
+    set_session_status(asking.id, "asking").await;
+    let alive = running_session(&world, agent.id).await;
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+
+    let changes = interrupt_lost_turns(&key, &[alive.id.to_string()])
+        .await
+        .expect("an interrupt");
+
+    let mut actual: Vec<String> = changes
+        .iter()
+        .map(|change| json!({ "model": change.model, "id": change.id, "action": change.action }).to_string())
+        .collect();
+    let mut expected = Vec::new();
+    for session in [&lost, &asking] {
+        let error = entry_rows(session.id).await.pop().expect("an error entry");
+        expected.push(json!({ "model": "agent_sessions", "id": session.id, "action": "U" }).to_string());
+        expected.push(json!({ "model": "session_entries", "id": error.id, "action": "I" }).to_string());
+    }
+    actual.sort();
+    expected.sort();
+    assert_eq!(actual, expected);
+}
+
+// GIVEN session A running with an open and a finished tool call, and session C running with an open one
+// WHEN the turns are reconciled against a runner that has only C
+// THEN A's open tool call is in the changes as an update and reads failed
+// AND A's finished tool call and C's open one are untouched
+#[laravel::test(app = app_with_slow_pings)]
+async fn interrupting_lost_turns_fails_their_open_tool_calls(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let lost = running_session(&world, agent.id).await;
+    let alive = running_session(&world, agent.id).await;
+    let open = a_tool_call(&world, &lost, ToolStatus::InProgress).await;
+    let finished = a_tool_call(&world, &lost, ToolStatus::Completed).await;
+    let alive_open = a_tool_call(&world, &alive, ToolStatus::InProgress).await;
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+
+    let changes = interrupt_lost_turns(&key, &[alive.id.to_string()])
+        .await
+        .expect("an interrupt");
+
+    let updated: Vec<_> = changes
+        .iter()
+        .filter(|change| change.model == "session_entries" && change.id == open.id)
+        .collect();
+    assert_eq!(updated.len(), 1);
+    assert_eq!(json!(updated[0].action), "U");
+    assert_eq!(entry(open.id).await.body["tool"]["status"], "failed");
+    assert_eq!(entry(finished.id).await.body["tool"]["status"], "completed");
+    assert_eq!(entry(alive_open.id).await.body["tool"]["status"], "in_progress");
+}
+
+async fn a_tool_call(world: &World, session: &AgentSession, status: ToolStatus) -> SessionEntry {
+    let tool = ToolCall {
+        title: "Run tests".to_owned(),
+        kind: ToolKind::Execute,
+        status,
+        content: Vec::new(),
+        locations: Vec::new(),
+        is_truncated: false,
+    };
+
+    create!(SessionEntry {
+        workspace_id: world.workspace.id,
+        session_id: session.id,
+        kind: SessionEntryKind::Tool,
+        body: serde_json::to_value(ToolBody { tool }).expect("a tool body"),
+        sent_at: laravel::now(),
+    })
+    .await
+    .expect("a tool call")
+}
+
+// GIVEN a running session with one waiting prompt
+// WHEN its runner says hello listing no running sessions
+// THEN the first frame after the hello reply is session/prompt for that prompt
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_lost_turn_lets_its_next_waiting_prompt_go_out(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (session, entry) = queued(&world, agent.id, "Again").await;
+    set_session_status(session.id, "running").await;
+
+    let mut socket = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut socket, hello_listing(json!([]))).await;
+    let reply = next_json(&mut socket).await;
+    assert!(reply["result"].is_object(), "{reply}");
+
+    let request = next_prompt(&mut socket).await;
+    assert_eq!(request["params"]["prompt_id"], json!(entry.id));
+}
+
+// GIVEN a prompt sent to a first socket, and a second hello that replaced that socket and got the prompt again
+// WHEN the replaced socket's generation reports the prompt accepted, and then failed
+// THEN the prompt stays waiting and the session reads idle
+// AND the second socket's answer still starts the session
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_answer_from_a_replaced_socket_changes_nothing(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut first = world.online(&token, "laptop").await;
+    let (session, entry) = queued(&world, agent.id, "Say hello").await;
+    next_prompt(&mut first).await;
+    let mut second = world.online(&token, "laptop").await;
+    let request = next_prompt(&mut second).await;
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+
+    accept_prompt(&key, u64::MAX, session.id, entry.id)
+        .await
+        .expect("an accept");
+    fail_prompt(&key, u64::MAX, session.id, entry.id).await.expect("a fail");
+
+    assert!(self::entry(entry.id).await.sent_at.is_none());
+    assert_eq!(session_status(session.id).await, SessionStatus::Idle);
+    answer(&mut second, &request, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
 }

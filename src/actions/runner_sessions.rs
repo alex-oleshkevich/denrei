@@ -12,7 +12,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::runners::{refresh_state, running_count};
 use crate::models::{AgentSession, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState};
 use crate::runner::{RunnerKey, RunnerRegistry};
-use crate::sync::{Action, record_change};
+use crate::sync::{Action, Change, record_change};
 
 #[derive(db::FromRow)]
 struct QueuedPrompt {
@@ -21,6 +21,11 @@ struct QueuedPrompt {
     body: Value,
     model: Option<String>,
     effort: Option<String>,
+}
+
+#[derive(db::FromRow)]
+struct FailedTool {
+    id: Uuid,
 }
 
 #[derive(Deserialize)]
@@ -102,8 +107,13 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
 }
 
 pub async fn accept_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, prompt_id: Uuid) -> laravel::Result<()> {
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
+        if registry.waker(key, generation).is_none() {
+            return Ok(());
+        }
         let Some(mut session) = agent_session(key, &session_id.to_string()).await? else {
             return Ok(());
         };
@@ -126,8 +136,13 @@ pub async fn accept_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, p
 }
 
 pub async fn fail_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, prompt_id: Uuid) -> laravel::Result<()> {
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
+        if registry.waker(key, generation).is_none() {
+            return Ok(());
+        }
         let Some(mut session) = agent_session(key, &session_id.to_string()).await? else {
             return Ok(());
         };
@@ -291,6 +306,44 @@ pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) 
     refresh_state(key, generation).await?;
 
     Ok(true)
+}
+
+pub async fn interrupt_lost_turns(key: &RunnerKey, running: &[String]) -> laravel::Result<Vec<Change>> {
+    let live_ids: Vec<Uuid> = running.iter().filter_map(|id| Uuid::parse_str(id).ok()).collect();
+    let lost = AgentSession::query()
+        .filter(
+            AgentSession::workspace_id.eq(key.workspace_id)
+                & AgentSession::agent_id.eq(key.user_id)
+                & AgentSession::closed_at.is_null()
+                & AgentSession::status.is_in([SessionStatus::Running, SessionStatus::Asking])
+                & AgentSession::id.is_not_in(live_ids),
+        )
+        .get()
+        .await?;
+
+    let mut changes = Vec::new();
+    for mut session in lost {
+        set_status(&mut session, SessionStatus::Idle, None).await?;
+        let error = insert_error(&session, ErrorReason::TurnFailed, Some(StopReason::Interrupted)).await?;
+        changes.push(session_change(session.id, Action::Update));
+        changes.push(entry_change(error.id, Action::Insert));
+        changes.extend(fail_open_tools(key.workspace_id, session.id).await?);
+    }
+
+    Ok(changes)
+}
+
+async fn fail_open_tools(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Vec<Change>> {
+    let failed = db::query!(
+        "UPDATE session_entries SET body = jsonb_set(body, ARRAY['tool', 'status'], to_jsonb('failed'::text)) WHERE workspace_id = {workspace_id} AND session_id = {session_id} AND kind = 'tool' AND body -> 'tool' ->> 'status' IN ('pending', 'in_progress') RETURNING id"
+    )
+    .update_returning_all_as::<FailedTool>()
+    .await?;
+
+    Ok(failed
+        .into_iter()
+        .map(|tool| entry_change(tool.id, Action::Update))
+        .collect())
 }
 
 async fn agent_session(key: &RunnerKey, session_id: &str) -> laravel::Result<Option<AgentSession>> {
