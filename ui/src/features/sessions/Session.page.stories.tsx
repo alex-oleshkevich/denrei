@@ -1196,3 +1196,56 @@ export const StripAlignsWithTimelineMobile = meta.story({ ...StripAlignsWithTime
 export const MessagesWaitingDark = meta.story({ ...MessagesWaiting.input, globals: { theme: "dark" } })
 
 export const MessagesWaitingMobile = meta.story({ ...MessagesWaiting.input, globals: MOBILE })
+
+const heldStop: SessionEntry = {
+    kind: "stop",
+    entry_id: "e-held-stop",
+    by: { user_id: "user-1", name: "Sample User" },
+    holds_queue: true,
+    is_pending: false,
+    at: "2026-01-01T00:00:00Z",
+    sent_at: "2026-01-01T00:00:00Z",
+}
+
+const heldSession = { ...workingWith(heldStop, ...threeWaiting), status: "idle" as const }
+
+export const HeldQueue = meta.story({
+    ...usingSession(heldSession),
+    play: async (context) => {
+        await settled(context)
+        await expect(await context.canvas.findByText("Held after the stop.", undefined, WAIT)).toBeVisible()
+        await context.userEvent.click(context.canvas.getByRole("button", { name: "Send waiting messages" }))
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("release", null))
+        await waitFor(() => expect(context.canvas.queryByText("Held after the stop.")).toBeNull(), WAIT)
+    },
+})
+
+export const HeldQueueReleasedFromTheCommandMenu = meta.story({
+    ...usingSession(heldSession),
+    play: async (context) => {
+        await settled(context)
+        await context.canvas.findByText("Held after the stop.", undefined, WAIT)
+        await context.userEvent.keyboard("{Control>}k{/Control}")
+        await context.userEvent.type(await screen.findByRole("combobox"), "send waiting")
+        await context.userEvent.keyboard("{Enter}")
+        await waitFor(() => expect(posted).toHaveBeenCalledWith("release", null))
+    },
+})
+
+export const HeldQueueReleaseFails = meta.story({
+    ...usingSession(heldSession, (msw) =>
+        msw.use(
+            http.post(`${SESSION_URL}/release`, () =>
+                HttpResponse.json({ message: "The session is closed." }, { status: CONFLICT }),
+            ),
+        ),
+    ),
+    play: async (context) => {
+        await settled(context)
+        await context.userEvent.click(
+            await context.canvas.findByRole("button", { name: "Send waiting messages" }, WAIT),
+        )
+        await expect(await screen.findByText("The session is closed.")).toBeVisible()
+        await expect(context.canvas.getByText("Held after the stop.")).toBeVisible()
+    },
+})

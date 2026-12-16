@@ -14,7 +14,13 @@ const meta = preview.meta({
     title: "Blocks/Sessions/SessionHeader",
     component: SessionHeader,
     tags: ["autodocs"],
-    args: { workspace: "acme", session: ofStatus("running"), onStop: fn(async () => undefined) },
+    args: {
+        workspace: "acme",
+        session: ofStatus("running"),
+        onStop: fn(async () => undefined),
+        canRelease: false,
+        onRelease: fn(async () => undefined),
+    },
     parameters: { layout: "fullscreen" },
     decorators: [
         (Story) => (

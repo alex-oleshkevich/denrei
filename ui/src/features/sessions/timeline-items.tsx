@@ -251,7 +251,7 @@ export const EntryView = memo(function EntryView({
         case "error":
             return <ErrorRow entry={entry} agentName={agentName} />
         case "stop":
-            return <NoteRow icon={CircleStop}>{`${entry.by.name} stopped the session`}</NoteRow>
+            return <NoteRow icon={CircleStop}>{`Stopped by ${entry.by.name}.`}</NoteRow>
     }
 })
 

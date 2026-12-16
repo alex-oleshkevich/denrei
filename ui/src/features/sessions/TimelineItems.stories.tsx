@@ -298,12 +298,14 @@ export const Stop = meta.story({
             kind: "stop",
             entry_id: "e-stop",
             by: { user_id: "user-1", name: "Sample User" },
+            holds_queue: true,
+            is_pending: false,
             at: resetsAt,
             sent_at: resetsAt,
         },
     },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText("Sample User stopped the session")).toBeVisible()
+        await expect(canvas.getByText("Stopped by Sample User.")).toBeVisible()
     },
 })
 

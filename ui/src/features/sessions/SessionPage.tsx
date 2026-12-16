@@ -11,7 +11,7 @@ import { SessionAside, SessionAsideSummary } from "./SessionAside"
 import { CHAT_SCROLLBAR_VAR, SessionChat } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
-import { type PromptEntry, useAgentChoices, useSession } from "./sessions-data"
+import { isQueueHeld, type PromptEntry, useAgentChoices, useSession, waitingMessages } from "./sessions-data"
 import { WaitingMessagesConnected } from "./WaitingMessagesConnected"
 
 export type SessionPageProps = { workspace: string; sessionId: string }
@@ -38,6 +38,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
         onRemoveMessage,
         onAnswer,
         onStop,
+        onRelease,
         onSetOptions,
     } = useSession(workspace, sessionId)
     const { agents } = useAgentChoices(workspace)
@@ -59,7 +60,13 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
 
         return (
             <div className="flex min-h-0 flex-1 flex-col">
-                <SessionHeader workspace={workspace} session={session} onStop={onStop} />
+                <SessionHeader
+                    workspace={workspace}
+                    session={session}
+                    onStop={onStop}
+                    canRelease={isQueueHeld(session.entries) && waitingMessages(session.entries).length > 0}
+                    onRelease={onRelease}
+                />
                 <SplitView
                     asideLabel="Details"
                     storageKey="session-aside"
@@ -87,6 +94,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                                         onSteer={onSteer}
                                         onMove={(entry_id, position) => onChangeMessage(entry_id, { position })}
                                         onRemove={onRemoveMessage}
+                                        onRelease={onRelease}
                                         onFocusComposer={() => dock.current?.focus()}
                                     />
                                     <SessionDock

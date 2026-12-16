@@ -71,7 +71,7 @@ export type CommandContext = {
     labels?: { create(): void }
     shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
     sessionList?: { isShown: true }
-    session?: { title: string; canStop: boolean; stop(): void }
+    session?: { title: string; canStop: boolean; stop(): void; canRelease: boolean; release(): void }
     sessionOptions?: { openPicker(kind: SessionPickerKind): void }
     sessionSend?: { mode: SendMode; send(mode: SendMode): void }
     sessionEdit?: { cancel(): void }
@@ -368,6 +368,15 @@ export const commands: readonly Command[] = [
         scope: "session",
         when: ({ session }) => session?.canStop === true,
         run: ({ session }) => session.stop(),
+    },
+    {
+        id: "session-release-queue",
+        title: "Send waiting messages",
+        section: "Session",
+        keywords: ["resume", "continue", "queue"],
+        scope: "session",
+        when: ({ session }) => session?.canRelease === true,
+        run: ({ session }) => session.release(),
     },
     {
         id: "session-model",
