@@ -35,6 +35,44 @@ async fn a_committed_owner(connection: &Connection, url: &str) -> CommittedRow {
     CommittedRow::new(user_id, "users", url)
 }
 
+// GIVEN several new projects in "acme"
+// WHEN a member lists the statuses of each
+// THEN they come back in workflow order every time
+#[laravel::test]
+async fn a_projects_statuses_come_back_in_workflow_order(app: Application) {
+    let (_, member) = a_workspace_with_member().await;
+
+    for key in ["ONE", "TWO", "THR", "FOU", "FIV", "SIX"] {
+        let project = a_project(&app, "acme", &member, key).await;
+        let statuses = app
+            .get(statuses_url("acme", &project))
+            .acting_as(&member)
+            .await
+            .assert_ok()
+            .json();
+        let names: Vec<&str> = statuses
+            .as_array()
+            .expect("statuses")
+            .iter()
+            .map(|status| status["name"].as_str().expect("name"))
+            .collect();
+
+        assert_eq!(
+            names,
+            [
+                "Backlog",
+                "Todo",
+                "In Progress",
+                "Testing",
+                "In Review",
+                "Done",
+                "Canceled",
+                "Duplicate"
+            ]
+        );
+    }
+}
+
 // GIVEN project PAY in "acme"
 // WHEN a member creates two issues with only a title and a type
 // THEN they are numbered 1 and 2 in a row, in the first backlog status, with priority 0 and the member as reporter

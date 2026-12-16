@@ -318,12 +318,20 @@ impl From<&Status> for StatusView {
 }
 
 pub async fn project_statuses(project_id: Uuid) -> laravel::Result<Vec<Status>> {
-    Status::query()
+    let mut statuses = Status::query()
         .filter(Status::project_id.eq(project_id))
         .order_by(Status::sort_order.asc())
         .order_by(Status::id.asc())
         .get()
-        .await
+        .await?;
+
+    statuses.sort_by(|a, b| {
+        (a.category as u8)
+            .cmp(&(b.category as u8))
+            .then(a.sort_order.total_cmp(&b.sort_order))
+    });
+
+    Ok(statuses)
 }
 
 pub async fn find_issue(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<Option<Issue>> {
