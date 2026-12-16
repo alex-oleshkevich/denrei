@@ -26,21 +26,21 @@ dependencies:
   - .claude/skills/denrei/references/style.md
   - .claude/skills/denrei/references/tools.md
   deployed_file_hashes:
-    .agents/skills/denrei/SKILL.md: sha256:f27326bf5e22db5cd0c06cacbbc9fefb5ce8dbbf1622cf6bdf7f2580b9442e39
-    .agents/skills/denrei/references/comments.md: sha256:2eccb69e1f71db3331418b12ebb8ce279c37fe2721977d0cff39cdee3ac846e7
+    .agents/skills/denrei/SKILL.md: sha256:abc0912b84d4e8461cbc55a4b65c0a697898a6bcb3fe215a18beb40b77a48471
+    .agents/skills/denrei/references/comments.md: sha256:369506eefb74def0fba91a7e73a3d056fba9d55ea942dde682c35475517f1bf0
     .agents/skills/denrei/references/issues-and-epics.md: sha256:555713f71e26e3ef62ff65975cbfe75ff9738786da2d5d811761a35d168d4ab6
     .agents/skills/denrei/references/pages.md: sha256:ee830c2de52d89ddfcdf232574cf7b245a2397968675279c1d6b838794d78883
     .agents/skills/denrei/references/style.md: sha256:7a8d54b4037e06cf8538352f8c62f943ef595a280a4c2c452ba866e386706316
-    .agents/skills/denrei/references/tools.md: sha256:a2b6bbca67627fd4fd5fdb590341bd16658cad4afe760af30927ece8ff83a83f
-    .claude/skills/denrei/SKILL.md: sha256:f27326bf5e22db5cd0c06cacbbc9fefb5ce8dbbf1622cf6bdf7f2580b9442e39
-    .claude/skills/denrei/references/comments.md: sha256:2eccb69e1f71db3331418b12ebb8ce279c37fe2721977d0cff39cdee3ac846e7
+    .agents/skills/denrei/references/tools.md: sha256:542ae7153f8432d52afa8461143cf66761d32768fc585461718984cf28804141
+    .claude/skills/denrei/SKILL.md: sha256:abc0912b84d4e8461cbc55a4b65c0a697898a6bcb3fe215a18beb40b77a48471
+    .claude/skills/denrei/references/comments.md: sha256:369506eefb74def0fba91a7e73a3d056fba9d55ea942dde682c35475517f1bf0
     .claude/skills/denrei/references/issues-and-epics.md: sha256:555713f71e26e3ef62ff65975cbfe75ff9738786da2d5d811761a35d168d4ab6
     .claude/skills/denrei/references/pages.md: sha256:ee830c2de52d89ddfcdf232574cf7b245a2397968675279c1d6b838794d78883
     .claude/skills/denrei/references/style.md: sha256:7a8d54b4037e06cf8538352f8c62f943ef595a280a4c2c452ba866e386706316
-    .claude/skills/denrei/references/tools.md: sha256:a2b6bbca67627fd4fd5fdb590341bd16658cad4afe760af30927ece8ff83a83f
+    .claude/skills/denrei/references/tools.md: sha256:542ae7153f8432d52afa8461143cf66761d32768fc585461718984cf28804141
   source: local
   local_path: ./resources/agent-skill/denrei
-  content_hash: sha256:8c832a615ce00b1d3a13b8c54dc4746c13ac816bc0372b3a675551d00b994224
+  content_hash: sha256:ef21d2c38b1ac13ff69e1e9bc3c043ace33ccf4801d7ba09a0defe7b2e137df2
 - repo_url: alex-oleshkevich/skills
   name: accept-work
   host: github.com
@@ -211,6 +211,7 @@ dependencies:
   deployed_files:
   - .agents/skills/vite
   - .agents/skills/vite/GENERATION.md
+  - .agents/skills/vite/LICENSE.md
   - .agents/skills/vite/SKILL.md
   - .agents/skills/vite/references/build-and-ssr.md
   - .agents/skills/vite/references/core-config.md
@@ -220,6 +221,7 @@ dependencies:
   - .agents/skills/vite/references/rolldown-migration.md
   - .claude/skills/vite
   - .claude/skills/vite/GENERATION.md
+  - .claude/skills/vite/LICENSE.md
   - .claude/skills/vite/SKILL.md
   - .claude/skills/vite/references/build-and-ssr.md
   - .claude/skills/vite/references/core-config.md
@@ -229,6 +231,7 @@ dependencies:
   - .claude/skills/vite/references/rolldown-migration.md
   deployed_file_hashes:
     .agents/skills/vite/GENERATION.md: sha256:6617ea71d23126c7f357b61bfda7d3e2c5258cdd46a0f70e6ee8cd93d31c74cb
+    .agents/skills/vite/LICENSE.md: sha256:2a596f697b619094b6f4067936e0f385027a393bce32211383db0478774c1cb2
     .agents/skills/vite/SKILL.md: sha256:311367ff6b95605d668bd6eb6a2914356d048fd66bd02699e5fedb4332e2a191
     .agents/skills/vite/references/build-and-ssr.md: sha256:9beb8b4b7b42a0e7aa729375045f9dcc9a4cbab3158abe3e6ddc9451762f59d3
     .agents/skills/vite/references/core-config.md: sha256:818fbba3a9842052bf8ee06213bd74fded5330e5af8b72bf7457cf22666efe87
@@ -237,6 +240,7 @@ dependencies:
     .agents/skills/vite/references/environment-api.md: sha256:3685282c3d95c3ded6c2f550135b615d441e2c914a5b3189af8c0eac608e9d2c
     .agents/skills/vite/references/rolldown-migration.md: sha256:3e4618be20c99ad5919f7d319429052174dbb391217cfb4d7829bde2472ccfb1
     .claude/skills/vite/GENERATION.md: sha256:6617ea71d23126c7f357b61bfda7d3e2c5258cdd46a0f70e6ee8cd93d31c74cb
+    .claude/skills/vite/LICENSE.md: sha256:2a596f697b619094b6f4067936e0f385027a393bce32211383db0478774c1cb2
     .claude/skills/vite/SKILL.md: sha256:311367ff6b95605d668bd6eb6a2914356d048fd66bd02699e5fedb4332e2a191
     .claude/skills/vite/references/build-and-ssr.md: sha256:9beb8b4b7b42a0e7aa729375045f9dcc9a4cbab3158abe3e6ddc9451762f59d3
     .claude/skills/vite/references/core-config.md: sha256:818fbba3a9842052bf8ee06213bd74fded5330e5af8b72bf7457cf22666efe87
@@ -245,103 +249,10 @@ dependencies:
     .claude/skills/vite/references/environment-api.md: sha256:3685282c3d95c3ded6c2f550135b615d441e2c914a5b3189af8c0eac608e9d2c
     .claude/skills/vite/references/rolldown-migration.md: sha256:3e4618be20c99ad5919f7d319429052174dbb391217cfb4d7829bde2472ccfb1
   content_hash: sha256:69c974fbeccf368ac5ad74466b2fb38d7a05b5cd371009a061e776a113f8655a
-- repo_url: antfu/skills
-  name: vitest
-  host: github.com
-  resolved_commit: 891e3274dce6202665d6ad8bf5c5e629c102f31f
-  version: unknown
-  virtual_path: skills/vitest
-  is_virtual: true
-  package_type: claude_skill
-  deployed_files:
-  - .agents/skills/vitest
-  - .agents/skills/vitest/GENERATION.md
-  - .agents/skills/vitest/SKILL.md
-  - .agents/skills/vitest/references/advanced-environments.md
-  - .agents/skills/vitest/references/advanced-projects.md
-  - .agents/skills/vitest/references/advanced-type-testing.md
-  - .agents/skills/vitest/references/advanced-vi.md
-  - .agents/skills/vitest/references/core-cli.md
-  - .agents/skills/vitest/references/core-config.md
-  - .agents/skills/vitest/references/core-describe.md
-  - .agents/skills/vitest/references/core-expect.md
-  - .agents/skills/vitest/references/core-hooks.md
-  - .agents/skills/vitest/references/core-test-api.md
-  - .agents/skills/vitest/references/features-benchmarking.md
-  - .agents/skills/vitest/references/features-concurrency.md
-  - .agents/skills/vitest/references/features-context.md
-  - .agents/skills/vitest/references/features-coverage.md
-  - .agents/skills/vitest/references/features-filtering.md
-  - .agents/skills/vitest/references/features-mocking.md
-  - .agents/skills/vitest/references/features-reporters.md
-  - .agents/skills/vitest/references/features-snapshots.md
-  - .agents/skills/vitest/references/features-test-tags.md
-  - .claude/skills/vitest
-  - .claude/skills/vitest/GENERATION.md
-  - .claude/skills/vitest/SKILL.md
-  - .claude/skills/vitest/references/advanced-environments.md
-  - .claude/skills/vitest/references/advanced-projects.md
-  - .claude/skills/vitest/references/advanced-type-testing.md
-  - .claude/skills/vitest/references/advanced-vi.md
-  - .claude/skills/vitest/references/core-cli.md
-  - .claude/skills/vitest/references/core-config.md
-  - .claude/skills/vitest/references/core-describe.md
-  - .claude/skills/vitest/references/core-expect.md
-  - .claude/skills/vitest/references/core-hooks.md
-  - .claude/skills/vitest/references/core-test-api.md
-  - .claude/skills/vitest/references/features-benchmarking.md
-  - .claude/skills/vitest/references/features-concurrency.md
-  - .claude/skills/vitest/references/features-context.md
-  - .claude/skills/vitest/references/features-coverage.md
-  - .claude/skills/vitest/references/features-filtering.md
-  - .claude/skills/vitest/references/features-mocking.md
-  - .claude/skills/vitest/references/features-reporters.md
-  - .claude/skills/vitest/references/features-snapshots.md
-  - .claude/skills/vitest/references/features-test-tags.md
-  deployed_file_hashes:
-    .agents/skills/vitest/GENERATION.md: sha256:d3c242c95edbbcaaef80220ed3674910742720c2d2f14b3da34816664d95268e
-    .agents/skills/vitest/SKILL.md: sha256:01c2da913702dcc3f944b93fe92cdc67d594c9126a6c919653d3fb353a5b8e48
-    .agents/skills/vitest/references/advanced-environments.md: sha256:845c872d9f0d4fccf9b09b20e98a7528869477c3f40273b0b587f51c7ac66429
-    .agents/skills/vitest/references/advanced-projects.md: sha256:a91fe2033feb5336c18d154c661fa9f417962a3673de9cc468e6dec933891ae2
-    .agents/skills/vitest/references/advanced-type-testing.md: sha256:88a5c36d3510200e1ebb5181520b4dcf87939d0d49ac58ead30588689340829c
-    .agents/skills/vitest/references/advanced-vi.md: sha256:48b29696590615ddff5bcf439bdf50f434182e57bb9d1ec83cfca58d344610fc
-    .agents/skills/vitest/references/core-cli.md: sha256:83dd37b068b183394e60e4b153481d8f541169a98528462c820412ba35406d2c
-    .agents/skills/vitest/references/core-config.md: sha256:3f3907631a15c60f7cb5876e8d6f9e560e0f6d7addfdc92efd199dbf2c8d92ee
-    .agents/skills/vitest/references/core-describe.md: sha256:0c99cd75e7808b0abaaf06eb9ad3ba6046fff0054d1624c8983dfae87d1e0827
-    .agents/skills/vitest/references/core-expect.md: sha256:78415bb54ab5ca1637ac61b39d11fdb277ec3660d484fa43f598f6b15ed1dd98
-    .agents/skills/vitest/references/core-hooks.md: sha256:2ff9b1700579a8e734ceb1ec783b01d0bd90837094f729bc65e63d5596a172d4
-    .agents/skills/vitest/references/core-test-api.md: sha256:0529b5cffcdf08fed41e84fa7cb94c1e47eb102a659621b4c81dbea129678ff7
-    .agents/skills/vitest/references/features-benchmarking.md: sha256:05dcfd9ec2fa2b4cac77bb2ab3dcd09e1f22d99041d51554cb78ea0ed43b0f86
-    .agents/skills/vitest/references/features-concurrency.md: sha256:c4ee8b0994270ebd97fa903bb8430faea5a823896bbda1a965dbcf93fc48810a
-    .agents/skills/vitest/references/features-context.md: sha256:9cf4a1f51af7379055f30bc4b9dde72ce2d8d07037a24835d8803774bb456be8
-    .agents/skills/vitest/references/features-coverage.md: sha256:6c4562fb5f32fe5671dbe593ca8188e9188244650d0d58400587748393006696
-    .agents/skills/vitest/references/features-filtering.md: sha256:f9effa2a53bc91a19ea6e3efc178e3372c0baf37272344e306b947d172c06369
-    .agents/skills/vitest/references/features-mocking.md: sha256:174f420516ed47f06d1a55de67d54f35e9fc141e652409e39d1096d18d1cacfc
-    .agents/skills/vitest/references/features-reporters.md: sha256:62bbec975ef89f0172e0c6fc39182240c8c5bc2ba3c0f209a1e6ca0432bd326a
-    .agents/skills/vitest/references/features-snapshots.md: sha256:906f5b111b747a7d1396eef82725c23a590e2ecd4c7d4889679a72f40adcc051
-    .agents/skills/vitest/references/features-test-tags.md: sha256:6e39db1a7b622b0f325a5cec0fca1e78aab4ed14b8e1a8dbe0eb396e7a0f642d
-    .claude/skills/vitest/GENERATION.md: sha256:d3c242c95edbbcaaef80220ed3674910742720c2d2f14b3da34816664d95268e
-    .claude/skills/vitest/SKILL.md: sha256:01c2da913702dcc3f944b93fe92cdc67d594c9126a6c919653d3fb353a5b8e48
-    .claude/skills/vitest/references/advanced-environments.md: sha256:845c872d9f0d4fccf9b09b20e98a7528869477c3f40273b0b587f51c7ac66429
-    .claude/skills/vitest/references/advanced-projects.md: sha256:a91fe2033feb5336c18d154c661fa9f417962a3673de9cc468e6dec933891ae2
-    .claude/skills/vitest/references/advanced-type-testing.md: sha256:88a5c36d3510200e1ebb5181520b4dcf87939d0d49ac58ead30588689340829c
-    .claude/skills/vitest/references/advanced-vi.md: sha256:48b29696590615ddff5bcf439bdf50f434182e57bb9d1ec83cfca58d344610fc
-    .claude/skills/vitest/references/core-cli.md: sha256:83dd37b068b183394e60e4b153481d8f541169a98528462c820412ba35406d2c
-    .claude/skills/vitest/references/core-config.md: sha256:3f3907631a15c60f7cb5876e8d6f9e560e0f6d7addfdc92efd199dbf2c8d92ee
-    .claude/skills/vitest/references/core-describe.md: sha256:0c99cd75e7808b0abaaf06eb9ad3ba6046fff0054d1624c8983dfae87d1e0827
-    .claude/skills/vitest/references/core-expect.md: sha256:78415bb54ab5ca1637ac61b39d11fdb277ec3660d484fa43f598f6b15ed1dd98
-    .claude/skills/vitest/references/core-hooks.md: sha256:2ff9b1700579a8e734ceb1ec783b01d0bd90837094f729bc65e63d5596a172d4
-    .claude/skills/vitest/references/core-test-api.md: sha256:0529b5cffcdf08fed41e84fa7cb94c1e47eb102a659621b4c81dbea129678ff7
-    .claude/skills/vitest/references/features-benchmarking.md: sha256:05dcfd9ec2fa2b4cac77bb2ab3dcd09e1f22d99041d51554cb78ea0ed43b0f86
-    .claude/skills/vitest/references/features-concurrency.md: sha256:c4ee8b0994270ebd97fa903bb8430faea5a823896bbda1a965dbcf93fc48810a
-    .claude/skills/vitest/references/features-context.md: sha256:9cf4a1f51af7379055f30bc4b9dde72ce2d8d07037a24835d8803774bb456be8
-    .claude/skills/vitest/references/features-coverage.md: sha256:6c4562fb5f32fe5671dbe593ca8188e9188244650d0d58400587748393006696
-    .claude/skills/vitest/references/features-filtering.md: sha256:f9effa2a53bc91a19ea6e3efc178e3372c0baf37272344e306b947d172c06369
-    .claude/skills/vitest/references/features-mocking.md: sha256:174f420516ed47f06d1a55de67d54f35e9fc141e652409e39d1096d18d1cacfc
-    .claude/skills/vitest/references/features-reporters.md: sha256:62bbec975ef89f0172e0c6fc39182240c8c5bc2ba3c0f209a1e6ca0432bd326a
-    .claude/skills/vitest/references/features-snapshots.md: sha256:906f5b111b747a7d1396eef82725c23a590e2ecd4c7d4889679a72f40adcc051
-    .claude/skills/vitest/references/features-test-tags.md: sha256:6e39db1a7b622b0f325a5cec0fca1e78aab4ed14b8e1a8dbe0eb396e7a0f642d
-  content_hash: sha256:c092bdd5d786756bfdc34a6fcbfd290dee7bee392ce88498a7d26c21c5544601
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:2a596f697b619094b6f4067936e0f385027a393bce32211383db0478774c1cb2
 - repo_url: apollographql/skills
   name: rust-best-practices
   host: github.com
@@ -352,6 +263,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/rust-best-practices
+  - .agents/skills/rust-best-practices/LICENSE
   - .agents/skills/rust-best-practices/SKILL.md
   - .agents/skills/rust-best-practices/references/chapter_01.md
   - .agents/skills/rust-best-practices/references/chapter_02.md
@@ -363,6 +275,7 @@ dependencies:
   - .agents/skills/rust-best-practices/references/chapter_08.md
   - .agents/skills/rust-best-practices/references/chapter_09.md
   - .claude/skills/rust-best-practices
+  - .claude/skills/rust-best-practices/LICENSE
   - .claude/skills/rust-best-practices/SKILL.md
   - .claude/skills/rust-best-practices/references/chapter_01.md
   - .claude/skills/rust-best-practices/references/chapter_02.md
@@ -374,6 +287,7 @@ dependencies:
   - .claude/skills/rust-best-practices/references/chapter_08.md
   - .claude/skills/rust-best-practices/references/chapter_09.md
   deployed_file_hashes:
+    .agents/skills/rust-best-practices/LICENSE: sha256:37fe5c19dc6b3904a11dc50b4ac4a2463625ace4d2aa3b8c417c58bd58cfb361
     .agents/skills/rust-best-practices/SKILL.md: sha256:b1651a95a2c36a8350c033449f52d07eebfdbf08e3bd1d5b22c4b7f55f7aa17c
     .agents/skills/rust-best-practices/references/chapter_01.md: sha256:def0d5dc6ad2c8e143aed03c888c3f55b7f2b8f245c563e970f8fa951f7d7b52
     .agents/skills/rust-best-practices/references/chapter_02.md: sha256:3b5d4ad26ce444770a05d91f737cc48417cb5bac94b2ab1587fc8de536bdcbb9
@@ -384,6 +298,7 @@ dependencies:
     .agents/skills/rust-best-practices/references/chapter_07.md: sha256:be71105ee9123fe2dff6673d85fc854eafd281fbfa6e8778216d3f3a8d0ffaad
     .agents/skills/rust-best-practices/references/chapter_08.md: sha256:54c1548a28586ebb373fe508ce0d885d78bc83e579aabd89836d2a53f7129a8b
     .agents/skills/rust-best-practices/references/chapter_09.md: sha256:bdd59af111d402e4385c77e26fa6d53fc113e40ef678a9cf7aaff221e5c21917
+    .claude/skills/rust-best-practices/LICENSE: sha256:37fe5c19dc6b3904a11dc50b4ac4a2463625ace4d2aa3b8c417c58bd58cfb361
     .claude/skills/rust-best-practices/SKILL.md: sha256:b1651a95a2c36a8350c033449f52d07eebfdbf08e3bd1d5b22c4b7f55f7aa17c
     .claude/skills/rust-best-practices/references/chapter_01.md: sha256:def0d5dc6ad2c8e143aed03c888c3f55b7f2b8f245c563e970f8fa951f7d7b52
     .claude/skills/rust-best-practices/references/chapter_02.md: sha256:3b5d4ad26ce444770a05d91f737cc48417cb5bac94b2ab1587fc8de536bdcbb9
@@ -395,6 +310,10 @@ dependencies:
     .claude/skills/rust-best-practices/references/chapter_08.md: sha256:54c1548a28586ebb373fe508ce0d885d78bc83e579aabd89836d2a53f7129a8b
     .claude/skills/rust-best-practices/references/chapter_09.md: sha256:bdd59af111d402e4385c77e26fa6d53fc113e40ef678a9cf7aaff221e5c21917
   content_hash: sha256:87bdf11326d693ba7866fe83b7b530137b7617ace61d2d913e8e5344d6c98c71
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:37fe5c19dc6b3904a11dc50b4ac4a2463625ace4d2aa3b8c417c58bd58cfb361
 - repo_url: blader/humanizer
   name: humanizer
   host: github.com
@@ -627,6 +546,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/tanstack-query
+  - .agents/skills/tanstack-query/LICENSE
   - .agents/skills/tanstack-query/SKILL.md
   - .agents/skills/tanstack-query/rules/cache-defaults.md
   - .agents/skills/tanstack-query/rules/cache-gc-time.md
@@ -667,6 +587,7 @@ dependencies:
   - .agents/skills/tanstack-query/rules/ssr-hydration-boundary.md
   - .agents/skills/tanstack-query/rules/ssr-stale-time-server.md
   - .claude/skills/tanstack-query
+  - .claude/skills/tanstack-query/LICENSE
   - .claude/skills/tanstack-query/SKILL.md
   - .claude/skills/tanstack-query/rules/cache-defaults.md
   - .claude/skills/tanstack-query/rules/cache-gc-time.md
@@ -707,6 +628,7 @@ dependencies:
   - .claude/skills/tanstack-query/rules/ssr-hydration-boundary.md
   - .claude/skills/tanstack-query/rules/ssr-stale-time-server.md
   deployed_file_hashes:
+    .agents/skills/tanstack-query/LICENSE: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
     .agents/skills/tanstack-query/SKILL.md: sha256:410d81ee0451a56724f76e119cafb5570ac560848b3de6429e23f3f6443e3d44
     .agents/skills/tanstack-query/rules/cache-defaults.md: sha256:bc5d3117c4afa4a39f2734953743bb33dbbbcb99d222e5e6db373dbbe17f9938
     .agents/skills/tanstack-query/rules/cache-gc-time.md: sha256:d25ac7d7c3f5f5a646e0c15b76724bfa910746623df2045429ef3d8c898ef816
@@ -746,6 +668,7 @@ dependencies:
     .agents/skills/tanstack-query/rules/ssr-dehydration.md: sha256:e9714ad4f67becd8fb2e82f32044d2429db11eabb0ea0047215086afb9f976c2
     .agents/skills/tanstack-query/rules/ssr-hydration-boundary.md: sha256:a7fb653a346b535435cacc42d2cc74bfc622d80fbf9822bc08f1c8b3f4ca18b4
     .agents/skills/tanstack-query/rules/ssr-stale-time-server.md: sha256:c3d32d123494c05ee82f4c26ce1f1347669cd94e6758af54917269381ed431ca
+    .claude/skills/tanstack-query/LICENSE: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
     .claude/skills/tanstack-query/SKILL.md: sha256:410d81ee0451a56724f76e119cafb5570ac560848b3de6429e23f3f6443e3d44
     .claude/skills/tanstack-query/rules/cache-defaults.md: sha256:bc5d3117c4afa4a39f2734953743bb33dbbbcb99d222e5e6db373dbbe17f9938
     .claude/skills/tanstack-query/rules/cache-gc-time.md: sha256:d25ac7d7c3f5f5a646e0c15b76724bfa910746623df2045429ef3d8c898ef816
@@ -786,6 +709,10 @@ dependencies:
     .claude/skills/tanstack-query/rules/ssr-hydration-boundary.md: sha256:a7fb653a346b535435cacc42d2cc74bfc622d80fbf9822bc08f1c8b3f4ca18b4
     .claude/skills/tanstack-query/rules/ssr-stale-time-server.md: sha256:c3d32d123494c05ee82f4c26ce1f1347669cd94e6758af54917269381ed431ca
   content_hash: sha256:74064ff283c7a2b702d57e27e824c344853b7377a191f020ef1d578e619351ed
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
 - repo_url: deckardger/tanstack-agent-skills
   name: tanstack-router-best-practices
   host: github.com
@@ -796,6 +723,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/tanstack-router
+  - .agents/skills/tanstack-router/LICENSE
   - .agents/skills/tanstack-router/SKILL.md
   - .agents/skills/tanstack-router/rules/ctx-before-load.md
   - .agents/skills/tanstack-router/rules/ctx-dependency-injection.md
@@ -834,6 +762,7 @@ dependencies:
   - .agents/skills/tanstack-router/rules/ts-route-context-typing.md
   - .agents/skills/tanstack-router/rules/ts-use-from-param.md
   - .claude/skills/tanstack-router
+  - .claude/skills/tanstack-router/LICENSE
   - .claude/skills/tanstack-router/SKILL.md
   - .claude/skills/tanstack-router/rules/ctx-before-load.md
   - .claude/skills/tanstack-router/rules/ctx-dependency-injection.md
@@ -872,6 +801,7 @@ dependencies:
   - .claude/skills/tanstack-router/rules/ts-route-context-typing.md
   - .claude/skills/tanstack-router/rules/ts-use-from-param.md
   deployed_file_hashes:
+    .agents/skills/tanstack-router/LICENSE: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
     .agents/skills/tanstack-router/SKILL.md: sha256:26916dbfbe39756c94b991827174aa09aa2f6c6ca05cd78d6cdb8b53da93382b
     .agents/skills/tanstack-router/rules/ctx-before-load.md: sha256:71abd5ac85242bc0a1755f0b33b38beccaf2c2bd7aae64400e41f42c88f9e7b3
     .agents/skills/tanstack-router/rules/ctx-dependency-injection.md: sha256:345650bc37e19c4a012c2d4829361dff48d971cb48d1142c7420472d3d54ef58
@@ -909,6 +839,7 @@ dependencies:
     .agents/skills/tanstack-router/rules/ts-register-router.md: sha256:5ecba212565a6e9125378aa1d1ee04fcd7ef081050eb00787c674565353eea25
     .agents/skills/tanstack-router/rules/ts-route-context-typing.md: sha256:de62bf23b1a3ce53ac2c73d27fb5ee20c3f0eaee3a1e5245291685d4aa7a4e18
     .agents/skills/tanstack-router/rules/ts-use-from-param.md: sha256:ff9ef42c135d2909f9a23c9659d86c0b0fb4d27d298fc8795af96a959ed05077
+    .claude/skills/tanstack-router/LICENSE: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
     .claude/skills/tanstack-router/SKILL.md: sha256:26916dbfbe39756c94b991827174aa09aa2f6c6ca05cd78d6cdb8b53da93382b
     .claude/skills/tanstack-router/rules/ctx-before-load.md: sha256:71abd5ac85242bc0a1755f0b33b38beccaf2c2bd7aae64400e41f42c88f9e7b3
     .claude/skills/tanstack-router/rules/ctx-dependency-injection.md: sha256:345650bc37e19c4a012c2d4829361dff48d971cb48d1142c7420472d3d54ef58
@@ -947,6 +878,10 @@ dependencies:
     .claude/skills/tanstack-router/rules/ts-route-context-typing.md: sha256:de62bf23b1a3ce53ac2c73d27fb5ee20c3f0eaee3a1e5245291685d4aa7a4e18
     .claude/skills/tanstack-router/rules/ts-use-from-param.md: sha256:ff9ef42c135d2909f9a23c9659d86c0b0fb4d27d298fc8795af96a959ed05077
   content_hash: sha256:2f8b46f413be23ce872e7505468c8c51412086f980109bc2066c8b36f420f2db
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
 - repo_url: dobroslavradosavljevic/skills
   name: testcontainers
   host: github.com
@@ -957,6 +892,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/testcontainers
+  - .agents/skills/testcontainers/LICENSE
   - .agents/skills/testcontainers/SKILL.md
   - .agents/skills/testcontainers/agents/openai.yaml
   - .agents/skills/testcontainers/references/ci-runtimes-ops.md
@@ -965,6 +901,7 @@ dependencies:
   - .agents/skills/testcontainers/references/node-core.md
   - .agents/skills/testcontainers/references/source-map.md
   - .claude/skills/testcontainers
+  - .claude/skills/testcontainers/LICENSE
   - .claude/skills/testcontainers/SKILL.md
   - .claude/skills/testcontainers/agents/openai.yaml
   - .claude/skills/testcontainers/references/ci-runtimes-ops.md
@@ -973,6 +910,7 @@ dependencies:
   - .claude/skills/testcontainers/references/node-core.md
   - .claude/skills/testcontainers/references/source-map.md
   deployed_file_hashes:
+    .agents/skills/testcontainers/LICENSE: sha256:5ca481f359dc5bf4b4f40503915723bd4100244ab02f29bd5dc5f9cb43663308
     .agents/skills/testcontainers/SKILL.md: sha256:4c69a20002f7e55ab4bf84364ae6df7ce5cb695cce1ce0e8c3f203d1f6729b90
     .agents/skills/testcontainers/agents/openai.yaml: sha256:18c096e15e6d032646d2bb7041d24a5e928ce4323a4c3f6af323124ce93a6a1b
     .agents/skills/testcontainers/references/ci-runtimes-ops.md: sha256:9ba722cd11a04150ddd6b72caa29c671c8aed8be6ab853f93a62d9e4c4f30457
@@ -980,6 +918,7 @@ dependencies:
     .agents/skills/testcontainers/references/modules-catalog.md: sha256:a389423da78056073bd65c67019d6df930eee4e2d063c2a372f4107d0e65a126
     .agents/skills/testcontainers/references/node-core.md: sha256:c166b81c7fd2bb33701312ee1a4b52b30a97abe4def066f6f9cf6f286611c18e
     .agents/skills/testcontainers/references/source-map.md: sha256:15f8050acaf9f06e5fa1aa84d7a9638fb25b664d84eb113a8960059d7bc60a7f
+    .claude/skills/testcontainers/LICENSE: sha256:5ca481f359dc5bf4b4f40503915723bd4100244ab02f29bd5dc5f9cb43663308
     .claude/skills/testcontainers/SKILL.md: sha256:4c69a20002f7e55ab4bf84364ae6df7ce5cb695cce1ce0e8c3f203d1f6729b90
     .claude/skills/testcontainers/agents/openai.yaml: sha256:18c096e15e6d032646d2bb7041d24a5e928ce4323a4c3f6af323124ce93a6a1b
     .claude/skills/testcontainers/references/ci-runtimes-ops.md: sha256:9ba722cd11a04150ddd6b72caa29c671c8aed8be6ab853f93a62d9e4c4f30457
@@ -988,6 +927,10 @@ dependencies:
     .claude/skills/testcontainers/references/node-core.md: sha256:c166b81c7fd2bb33701312ee1a4b52b30a97abe4def066f6f9cf6f286611c18e
     .claude/skills/testcontainers/references/source-map.md: sha256:15f8050acaf9f06e5fa1aa84d7a9638fb25b664d84eb113a8960059d7bc60a7f
   content_hash: sha256:111b53e2d72d627bcf2e0f9bba7f9d46cf4355fb5b44b46c23038122ab361129
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:5ca481f359dc5bf4b4f40503915723bd4100244ab02f29bd5dc5f9cb43663308
 - repo_url: gastownhall/beads
   name: beads
   host: github.com
@@ -998,17 +941,25 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/beads
+  - .agents/skills/beads/LICENSE
   - .agents/skills/beads/SKILL.md
   - .agents/skills/beads/agents/openai.yaml
   - .claude/skills/beads
+  - .claude/skills/beads/LICENSE
   - .claude/skills/beads/SKILL.md
   - .claude/skills/beads/agents/openai.yaml
   deployed_file_hashes:
+    .agents/skills/beads/LICENSE: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
     .agents/skills/beads/SKILL.md: sha256:1a621606cfa9a14cbacff84bf5c496b4c2c175c2df329e8d19d4e01fc989dedd
     .agents/skills/beads/agents/openai.yaml: sha256:c7ff618a9a6bcce71b25f722f67861b7685651d08fb72d8fff7d947aac403718
+    .claude/skills/beads/LICENSE: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
     .claude/skills/beads/SKILL.md: sha256:1a621606cfa9a14cbacff84bf5c496b4c2c175c2df329e8d19d4e01fc989dedd
     .claude/skills/beads/agents/openai.yaml: sha256:c7ff618a9a6bcce71b25f722f67861b7685651d08fb72d8fff7d947aac403718
   content_hash: sha256:d67b5534653776c6d51d085c9ea87882b3d61d073c9eb8994253c84b93a64cd5
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
 - repo_url: geoffjay/claude-plugins
   name: tokio-patterns
   host: github.com
@@ -1019,13 +970,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/tokio-patterns
+  - .agents/skills/tokio-patterns/LICENSE
   - .agents/skills/tokio-patterns/SKILL.md
   - .claude/skills/tokio-patterns
+  - .claude/skills/tokio-patterns/LICENSE
   - .claude/skills/tokio-patterns/SKILL.md
   deployed_file_hashes:
+    .agents/skills/tokio-patterns/LICENSE: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
     .agents/skills/tokio-patterns/SKILL.md: sha256:13045f18ad616259f1912c0b0ec76854f5a8952286c899dade2b09e8c21d7866
+    .claude/skills/tokio-patterns/LICENSE: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
     .claude/skills/tokio-patterns/SKILL.md: sha256:13045f18ad616259f1912c0b0ec76854f5a8952286c899dade2b09e8c21d7866
   content_hash: sha256:0efcaf8edf5ebce79f52796853bed4cb1b68bf59a044b08ec7f57ad7e7e653d6
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
 - repo_url: geoffjay/claude-plugins
   name: tokio-troubleshooting
   host: github.com
@@ -1036,13 +995,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/tokio-troubleshooting
+  - .agents/skills/tokio-troubleshooting/LICENSE
   - .agents/skills/tokio-troubleshooting/SKILL.md
   - .claude/skills/tokio-troubleshooting
+  - .claude/skills/tokio-troubleshooting/LICENSE
   - .claude/skills/tokio-troubleshooting/SKILL.md
   deployed_file_hashes:
+    .agents/skills/tokio-troubleshooting/LICENSE: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
     .agents/skills/tokio-troubleshooting/SKILL.md: sha256:a242b04e2b623be1f98b3adc4e81993d1fefe3a0df3b9c3234ad8e605d609ac2
+    .claude/skills/tokio-troubleshooting/LICENSE: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
     .claude/skills/tokio-troubleshooting/SKILL.md: sha256:a242b04e2b623be1f98b3adc4e81993d1fefe3a0df3b9c3234ad8e605d609ac2
   content_hash: sha256:bbf7b9ee9d407da346cb193ac581fae4ce491ac79dd3dabe3d231f243e395d35
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
 - repo_url: laravel/rust
   name: auth-and-authorization
   host: github.com
@@ -1053,13 +1020,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/auth-and-authorization
+  - .agents/skills/auth-and-authorization/LICENSE.md
   - .agents/skills/auth-and-authorization/SKILL.md
   - .claude/skills/auth-and-authorization
+  - .claude/skills/auth-and-authorization/LICENSE.md
   - .claude/skills/auth-and-authorization/SKILL.md
   deployed_file_hashes:
+    .agents/skills/auth-and-authorization/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .agents/skills/auth-and-authorization/SKILL.md: sha256:c82c0f8f6775c6659513813027940ea5d85431845065366269fd9a7d3453a87e
+    .claude/skills/auth-and-authorization/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .claude/skills/auth-and-authorization/SKILL.md: sha256:c82c0f8f6775c6659513813027940ea5d85431845065366269fd9a7d3453a87e
   content_hash: sha256:75e5591dd5a696c98f003250585d2fc7d690e96250255ebb446da53e65a6258b
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - repo_url: laravel/rust
   name: database-and-models
   host: github.com
@@ -1070,13 +1045,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/database-and-models
+  - .agents/skills/database-and-models/LICENSE.md
   - .agents/skills/database-and-models/SKILL.md
   - .claude/skills/database-and-models
+  - .claude/skills/database-and-models/LICENSE.md
   - .claude/skills/database-and-models/SKILL.md
   deployed_file_hashes:
+    .agents/skills/database-and-models/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .agents/skills/database-and-models/SKILL.md: sha256:f56ba1a1af1dc3357a307b40e9f34f5fcefaf789c57bec23a5f0e77aea241897
+    .claude/skills/database-and-models/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .claude/skills/database-and-models/SKILL.md: sha256:f56ba1a1af1dc3357a307b40e9f34f5fcefaf789c57bec23a5f0e77aea241897
   content_hash: sha256:2b7ab2535ef66c94d5d070797c5b96114638989132c11407ee4126e89d6cb035
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - repo_url: laravel/rust
   name: queues-and-workflows
   host: github.com
@@ -1087,13 +1070,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/queues-and-workflows
+  - .agents/skills/queues-and-workflows/LICENSE.md
   - .agents/skills/queues-and-workflows/SKILL.md
   - .claude/skills/queues-and-workflows
+  - .claude/skills/queues-and-workflows/LICENSE.md
   - .claude/skills/queues-and-workflows/SKILL.md
   deployed_file_hashes:
+    .agents/skills/queues-and-workflows/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .agents/skills/queues-and-workflows/SKILL.md: sha256:b1d72afd3c29651d1df3ea5a2afbe55b944c8909928165dbcd2a036f43142d35
+    .claude/skills/queues-and-workflows/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .claude/skills/queues-and-workflows/SKILL.md: sha256:b1d72afd3c29651d1df3ea5a2afbe55b944c8909928165dbcd2a036f43142d35
   content_hash: sha256:7819a723d1d1c800227e02055a4c7a31d9bff0b420364f4d5db6057f91d29596
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - repo_url: laravel/rust
   name: testing-laravel-rust-apps
   host: github.com
@@ -1104,13 +1095,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/testing-laravel-rust-apps
+  - .agents/skills/testing-laravel-rust-apps/LICENSE.md
   - .agents/skills/testing-laravel-rust-apps/SKILL.md
   - .claude/skills/testing-laravel-rust-apps
+  - .claude/skills/testing-laravel-rust-apps/LICENSE.md
   - .claude/skills/testing-laravel-rust-apps/SKILL.md
   deployed_file_hashes:
+    .agents/skills/testing-laravel-rust-apps/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .agents/skills/testing-laravel-rust-apps/SKILL.md: sha256:2a2d2fa152e6218457263b73c26e20bd6b2a1b0ad3fe0b36d4e7ad94eb8af664
+    .claude/skills/testing-laravel-rust-apps/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .claude/skills/testing-laravel-rust-apps/SKILL.md: sha256:2a2d2fa152e6218457263b73c26e20bd6b2a1b0ad3fe0b36d4e7ad94eb8af664
   content_hash: sha256:92fdead110af0a2afb8f69826657a54cdc1c2bb6d1af0a11b85feeb057dc2a1d
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - repo_url: laravel/rust
   name: upgrading-laravel-rust
   host: github.com
@@ -1121,13 +1120,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/upgrading-laravel-rust
+  - .agents/skills/upgrading-laravel-rust/LICENSE.md
   - .agents/skills/upgrading-laravel-rust/SKILL.md
   - .claude/skills/upgrading-laravel-rust
+  - .claude/skills/upgrading-laravel-rust/LICENSE.md
   - .claude/skills/upgrading-laravel-rust/SKILL.md
   deployed_file_hashes:
+    .agents/skills/upgrading-laravel-rust/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .agents/skills/upgrading-laravel-rust/SKILL.md: sha256:2308936aa378a7b2ae5bb6987f3d2792b0bdd98d1c7d949b308f8b6d12f3a3f5
+    .claude/skills/upgrading-laravel-rust/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .claude/skills/upgrading-laravel-rust/SKILL.md: sha256:2308936aa378a7b2ae5bb6987f3d2792b0bdd98d1c7d949b308f8b6d12f3a3f5
   content_hash: sha256:36d88cc92dddae587cda48f55fa542d56311c32a93cf5e04ce49cd60dede27a9
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - repo_url: laravel/rust
   name: validation-and-input
   host: github.com
@@ -1138,13 +1145,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/validation-and-input
+  - .agents/skills/validation-and-input/LICENSE.md
   - .agents/skills/validation-and-input/SKILL.md
   - .claude/skills/validation-and-input
+  - .claude/skills/validation-and-input/LICENSE.md
   - .claude/skills/validation-and-input/SKILL.md
   deployed_file_hashes:
+    .agents/skills/validation-and-input/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .agents/skills/validation-and-input/SKILL.md: sha256:ce2572657b7d0eedec5b7f8d597123d79091430fa377dd48b20ab3ad89baad82
+    .claude/skills/validation-and-input/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .claude/skills/validation-and-input/SKILL.md: sha256:ce2572657b7d0eedec5b7f8d597123d79091430fa377dd48b20ab3ad89baad82
   content_hash: sha256:92964c307fe1b8cb2987d1086717737e9aa6e25c8b9f847ed74156f90885479b
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - repo_url: laravel/rust
   name: writing-laravel-rust-apps
   host: github.com
@@ -1155,17 +1170,25 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/writing-laravel-rust-apps
+  - .agents/skills/writing-laravel-rust-apps/LICENSE.md
   - .agents/skills/writing-laravel-rust-apps/SKILL.md
   - .agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh
   - .claude/skills/writing-laravel-rust-apps
+  - .claude/skills/writing-laravel-rust-apps/LICENSE.md
   - .claude/skills/writing-laravel-rust-apps/SKILL.md
   - .claude/skills/writing-laravel-rust-apps/scripts/docs-path.sh
   deployed_file_hashes:
+    .agents/skills/writing-laravel-rust-apps/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .agents/skills/writing-laravel-rust-apps/SKILL.md: sha256:427f96fdd41679d58a091b90cedc393c33e077386944c8994ade0f26874f046b
     .agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh: sha256:50002b036cddd9b7b6fc6615e19d09d85e45a4e98ee1fcd169428e02701168bc
+    .claude/skills/writing-laravel-rust-apps/LICENSE.md: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
     .claude/skills/writing-laravel-rust-apps/SKILL.md: sha256:427f96fdd41679d58a091b90cedc393c33e077386944c8994ade0f26874f046b
     .claude/skills/writing-laravel-rust-apps/scripts/docs-path.sh: sha256:50002b036cddd9b7b6fc6615e19d09d85e45a4e98ee1fcd169428e02701168bc
   content_hash: sha256:bb4235e44334c96fa58bdadb8b29cb9b9dcac563e39d5b4ad3a650b9269492fe
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - repo_url: microsoft/apm
   name: apm-usage
   host: github.com
@@ -1176,6 +1199,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/apm-usage
+  - .agents/skills/apm-usage/LICENSE
   - .agents/skills/apm-usage/SKILL.md
   - .agents/skills/apm-usage/authentication.md
   - .agents/skills/apm-usage/commands.md
@@ -1186,6 +1210,7 @@ dependencies:
   - .agents/skills/apm-usage/troubleshooting.md
   - .agents/skills/apm-usage/workflow.md
   - .claude/skills/apm-usage
+  - .claude/skills/apm-usage/LICENSE
   - .claude/skills/apm-usage/SKILL.md
   - .claude/skills/apm-usage/authentication.md
   - .claude/skills/apm-usage/commands.md
@@ -1196,6 +1221,7 @@ dependencies:
   - .claude/skills/apm-usage/troubleshooting.md
   - .claude/skills/apm-usage/workflow.md
   deployed_file_hashes:
+    .agents/skills/apm-usage/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .agents/skills/apm-usage/SKILL.md: sha256:ea6d9154469f0a482f5dbfa84e7cee83683653fb62735f566cb51bcb44afade7
     .agents/skills/apm-usage/authentication.md: sha256:4711e131ce7b54b8e110a41b3722803f1ede2c0f778a166bb5c9a7937bea2834
     .agents/skills/apm-usage/commands.md: sha256:971a4551e99c88303f2617c4085be9ce58426189fa24f44559133df126325151
@@ -1205,6 +1231,7 @@ dependencies:
     .agents/skills/apm-usage/package-authoring.md: sha256:bb0788b29642b5a5063b9915074835841664ef0b236f11d603873d92dac8678e
     .agents/skills/apm-usage/troubleshooting.md: sha256:8ccdb12268da67f484706f825f7b5ae8fdb9bc9960defdf4212093d480b36313
     .agents/skills/apm-usage/workflow.md: sha256:3fd38f78fe8efdd085fe7d82b3f7117c3cb065bf1a722bfa82ee348b7f25cc23
+    .claude/skills/apm-usage/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/apm-usage/SKILL.md: sha256:ea6d9154469f0a482f5dbfa84e7cee83683653fb62735f566cb51bcb44afade7
     .claude/skills/apm-usage/authentication.md: sha256:4711e131ce7b54b8e110a41b3722803f1ede2c0f778a166bb5c9a7937bea2834
     .claude/skills/apm-usage/commands.md: sha256:971a4551e99c88303f2617c4085be9ce58426189fa24f44559133df126325151
@@ -1215,6 +1242,10 @@ dependencies:
     .claude/skills/apm-usage/troubleshooting.md: sha256:8ccdb12268da67f484706f825f7b5ae8fdb9bc9960defdf4212093d480b36313
     .claude/skills/apm-usage/workflow.md: sha256:3fd38f78fe8efdd085fe7d82b3f7117c3cb065bf1a722bfa82ee348b7f25cc23
   content_hash: sha256:bc2b087ee171869a85eb14990d00c500f1b60ef7c3696055a11e5aa07936e7ee
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 - repo_url: mohitmishra786/low-level-dev-skills
   name: flamegraphs
   host: github.com
@@ -1225,17 +1256,25 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/flamegraphs
+  - .agents/skills/flamegraphs/LICENSE
   - .agents/skills/flamegraphs/SKILL.md
   - .agents/skills/flamegraphs/references/tools.md
   - .claude/skills/flamegraphs
+  - .claude/skills/flamegraphs/LICENSE
   - .claude/skills/flamegraphs/SKILL.md
   - .claude/skills/flamegraphs/references/tools.md
   deployed_file_hashes:
+    .agents/skills/flamegraphs/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .agents/skills/flamegraphs/SKILL.md: sha256:3c6fecf43e191d30d07a2b3de421f625228cf33a112709cd8805f0c43d88ffd2
     .agents/skills/flamegraphs/references/tools.md: sha256:4c97f5ea0e59f0e85cc33f5b057e80813bc639f10c44b43296db110c846af04b
+    .claude/skills/flamegraphs/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .claude/skills/flamegraphs/SKILL.md: sha256:3c6fecf43e191d30d07a2b3de421f625228cf33a112709cd8805f0c43d88ffd2
     .claude/skills/flamegraphs/references/tools.md: sha256:4c97f5ea0e59f0e85cc33f5b057e80813bc639f10c44b43296db110c846af04b
   content_hash: sha256:f2ee472f708db416134374d667360f4f0034aa284ead9bfe327cf37b0beff25b
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - repo_url: mohitmishra786/low-level-dev-skills
   name: cargo-workflows
   host: github.com
@@ -1246,17 +1285,25 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/cargo-workflows
+  - .agents/skills/cargo-workflows/LICENSE
   - .agents/skills/cargo-workflows/SKILL.md
   - .agents/skills/cargo-workflows/references/workspace-patterns.md
   - .claude/skills/cargo-workflows
+  - .claude/skills/cargo-workflows/LICENSE
   - .claude/skills/cargo-workflows/SKILL.md
   - .claude/skills/cargo-workflows/references/workspace-patterns.md
   deployed_file_hashes:
+    .agents/skills/cargo-workflows/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .agents/skills/cargo-workflows/SKILL.md: sha256:3356221652af6e7351d0ee42135bc2dceebbe796d18825217987647ac1450f06
     .agents/skills/cargo-workflows/references/workspace-patterns.md: sha256:914c8494778e59135417c427d1efc9c1ac3cbf1df20d2d68249162fbfce54d80
+    .claude/skills/cargo-workflows/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .claude/skills/cargo-workflows/SKILL.md: sha256:3356221652af6e7351d0ee42135bc2dceebbe796d18825217987647ac1450f06
     .claude/skills/cargo-workflows/references/workspace-patterns.md: sha256:914c8494778e59135417c427d1efc9c1ac3cbf1df20d2d68249162fbfce54d80
   content_hash: sha256:5dbcfd87df555fe1a5806279e6f0a8f9fb683390e01812b4a5b93a12c07a90d2
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - repo_url: mohitmishra786/low-level-dev-skills
   name: rust-build-times
   host: github.com
@@ -1267,13 +1314,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/rust-build-times
+  - .agents/skills/rust-build-times/LICENSE
   - .agents/skills/rust-build-times/SKILL.md
   - .claude/skills/rust-build-times
+  - .claude/skills/rust-build-times/LICENSE
   - .claude/skills/rust-build-times/SKILL.md
   deployed_file_hashes:
+    .agents/skills/rust-build-times/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .agents/skills/rust-build-times/SKILL.md: sha256:9f4b917bb84f61571cc8a81e24e387bcdc155cf250886a01ba98e9b6cd5a7472
+    .claude/skills/rust-build-times/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .claude/skills/rust-build-times/SKILL.md: sha256:9f4b917bb84f61571cc8a81e24e387bcdc155cf250886a01ba98e9b6cd5a7472
   content_hash: sha256:7fb3505a8d9ad4e91450bbf8c6da2f8614c9fda8e522d3838c8e1e34a000e162
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - repo_url: mohitmishra786/low-level-dev-skills
   name: rust-debugging
   host: github.com
@@ -1284,17 +1339,25 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/rust-debugging
+  - .agents/skills/rust-debugging/LICENSE
   - .agents/skills/rust-debugging/SKILL.md
   - .agents/skills/rust-debugging/references/rust-gdb-pretty-printers.md
   - .claude/skills/rust-debugging
+  - .claude/skills/rust-debugging/LICENSE
   - .claude/skills/rust-debugging/SKILL.md
   - .claude/skills/rust-debugging/references/rust-gdb-pretty-printers.md
   deployed_file_hashes:
+    .agents/skills/rust-debugging/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .agents/skills/rust-debugging/SKILL.md: sha256:f9c0152f3a1bd28e0cb573f1eb2b98af10f4dbe51e82203cb1cd1007cdc7ef44
     .agents/skills/rust-debugging/references/rust-gdb-pretty-printers.md: sha256:3f1357b6bba68cc0f6b16c243679a289f1f4d48194a82c8af62979b70a25b7a6
+    .claude/skills/rust-debugging/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .claude/skills/rust-debugging/SKILL.md: sha256:f9c0152f3a1bd28e0cb573f1eb2b98af10f4dbe51e82203cb1cd1007cdc7ef44
     .claude/skills/rust-debugging/references/rust-gdb-pretty-printers.md: sha256:3f1357b6bba68cc0f6b16c243679a289f1f4d48194a82c8af62979b70a25b7a6
   content_hash: sha256:cefe9a2b14a157dc6ff6475cfed8a75ae79bb9039905603c9a5712a2f6ea28bd
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - repo_url: mohitmishra786/low-level-dev-skills
   name: rust-profiling
   host: github.com
@@ -1305,17 +1368,25 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/rust-profiling
+  - .agents/skills/rust-profiling/LICENSE
   - .agents/skills/rust-profiling/SKILL.md
   - .agents/skills/rust-profiling/references/cargo-flamegraph-setup.md
   - .claude/skills/rust-profiling
+  - .claude/skills/rust-profiling/LICENSE
   - .claude/skills/rust-profiling/SKILL.md
   - .claude/skills/rust-profiling/references/cargo-flamegraph-setup.md
   deployed_file_hashes:
+    .agents/skills/rust-profiling/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .agents/skills/rust-profiling/SKILL.md: sha256:1b30eca77a937b97c8230b1391f0ddbcb8a78acabaf90804063a6188de930af1
     .agents/skills/rust-profiling/references/cargo-flamegraph-setup.md: sha256:d8068acca4d4044207e14aaeac23ce5d7fbdbe9d30e002a410e029c4808168ec
+    .claude/skills/rust-profiling/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .claude/skills/rust-profiling/SKILL.md: sha256:1b30eca77a937b97c8230b1391f0ddbcb8a78acabaf90804063a6188de930af1
     .claude/skills/rust-profiling/references/cargo-flamegraph-setup.md: sha256:d8068acca4d4044207e14aaeac23ce5d7fbdbe9d30e002a410e029c4808168ec
   content_hash: sha256:b5f12ccdfb7d2006d955cb2a2b4561d09a86ad263e17276d9d948b99a475d761
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - repo_url: mohitmishra786/low-level-dev-skills
   name: rust-security
   host: github.com
@@ -1326,13 +1397,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/rust-security
+  - .agents/skills/rust-security/LICENSE
   - .agents/skills/rust-security/SKILL.md
   - .claude/skills/rust-security
+  - .claude/skills/rust-security/LICENSE
   - .claude/skills/rust-security/SKILL.md
   deployed_file_hashes:
+    .agents/skills/rust-security/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .agents/skills/rust-security/SKILL.md: sha256:b2d4b77367e3c259879bb71e7a53b5567a8b8cbfb2901e7f7d7e472450075e21
+    .claude/skills/rust-security/LICENSE: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
     .claude/skills/rust-security/SKILL.md: sha256:b2d4b77367e3c259879bb71e7a53b5567a8b8cbfb2901e7f7d7e472450075e21
   content_hash: sha256:487ef93912e318715b80bbe58312cfb172102df3932572803c64de49c38c2c9f
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - repo_url: multica-ai/andrej-karpathy-skills
   name: karpathy-guidelines
   host: github.com
@@ -1360,6 +1439,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/tailwind-css
+  - .agents/skills/tailwind-css/LICENSE.md
   - .agents/skills/tailwind-css/SKILL.md
   - .agents/skills/tailwind-css/agents/openai.yaml
   - .agents/skills/tailwind-css/references/coding-preferences.md
@@ -1368,6 +1448,7 @@ dependencies:
   - .agents/skills/tailwind-css/references/tailwind-variants.md
   - .agents/skills/tailwind-css/references/tw-animate-css.md
   - .claude/skills/tailwind-css
+  - .claude/skills/tailwind-css/LICENSE.md
   - .claude/skills/tailwind-css/SKILL.md
   - .claude/skills/tailwind-css/agents/openai.yaml
   - .claude/skills/tailwind-css/references/coding-preferences.md
@@ -1376,6 +1457,7 @@ dependencies:
   - .claude/skills/tailwind-css/references/tailwind-variants.md
   - .claude/skills/tailwind-css/references/tw-animate-css.md
   deployed_file_hashes:
+    .agents/skills/tailwind-css/LICENSE.md: sha256:37d11b4d5c0be30fe8908a072f1d18820cf88675f958cfaae1215f2a116bcd77
     .agents/skills/tailwind-css/SKILL.md: sha256:dfd3bdb296fb47ac0aa34536373a966872e8988a62ecc4be743460e4cb7f990e
     .agents/skills/tailwind-css/agents/openai.yaml: sha256:8619a54e8c098122a7f3881394f84ca89b684366e848233a29ad18b6ec363935
     .agents/skills/tailwind-css/references/coding-preferences.md: sha256:2e1b6039f9b5a1a5b1877dbf2f9794873d3ff8e8ff75d4604a21674bfc5070fe
@@ -1383,6 +1465,7 @@ dependencies:
     .agents/skills/tailwind-css/references/tailwind-v4-rules.md: sha256:b68e414e0030ea042317113bc84df26c6a77de8dac097450d955b93dfe5e1c36
     .agents/skills/tailwind-css/references/tailwind-variants.md: sha256:07124aedc8de0ebb7430c9eff5a51fc3d383d58591a3f6e858eaf879187d9734
     .agents/skills/tailwind-css/references/tw-animate-css.md: sha256:94ea85f5a0a50c29332ec3a9dffea2cb9085488fcbc23610e0846c843f5e56be
+    .claude/skills/tailwind-css/LICENSE.md: sha256:37d11b4d5c0be30fe8908a072f1d18820cf88675f958cfaae1215f2a116bcd77
     .claude/skills/tailwind-css/SKILL.md: sha256:dfd3bdb296fb47ac0aa34536373a966872e8988a62ecc4be743460e4cb7f990e
     .claude/skills/tailwind-css/agents/openai.yaml: sha256:8619a54e8c098122a7f3881394f84ca89b684366e848233a29ad18b6ec363935
     .claude/skills/tailwind-css/references/coding-preferences.md: sha256:2e1b6039f9b5a1a5b1877dbf2f9794873d3ff8e8ff75d4604a21674bfc5070fe
@@ -1391,6 +1474,10 @@ dependencies:
     .claude/skills/tailwind-css/references/tailwind-variants.md: sha256:07124aedc8de0ebb7430c9eff5a51fc3d383d58591a3f6e858eaf879187d9734
     .claude/skills/tailwind-css/references/tw-animate-css.md: sha256:94ea85f5a0a50c29332ec3a9dffea2cb9085488fcbc23610e0846c843f5e56be
   content_hash: sha256:6be461b92f43c7e3bfee23ad15df07cc65c7a64ceca5bf4d2abafb8ae5817b53
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:37d11b4d5c0be30fe8908a072f1d18820cf88675f958cfaae1215f2a116bcd77
 - repo_url: sammcj/agentic-coding
   name: writing-documentation-with-diataxis
   host: github.com
@@ -1401,21 +1488,29 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/diataxis-documentation
+  - .agents/skills/diataxis-documentation/LICENSE
   - .agents/skills/diataxis-documentation/SKILL.md
   - .agents/skills/diataxis-documentation/principles.md
   - .agents/skills/diataxis-documentation/reference.md
   - .claude/skills/diataxis-documentation
+  - .claude/skills/diataxis-documentation/LICENSE
   - .claude/skills/diataxis-documentation/SKILL.md
   - .claude/skills/diataxis-documentation/principles.md
   - .claude/skills/diataxis-documentation/reference.md
   deployed_file_hashes:
+    .agents/skills/diataxis-documentation/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .agents/skills/diataxis-documentation/SKILL.md: sha256:f1c2b88fafac4d9dec963ea289c9acbc51c578fdec95936bfbdfa50ce6d8778d
     .agents/skills/diataxis-documentation/principles.md: sha256:6ce02487fb7dfe9439a45f99e61c603c9f5cc5f859126cf38f08e51130d38b9f
     .agents/skills/diataxis-documentation/reference.md: sha256:98bc31a7fd4094d7784b2baac32d7ea1e7978bba63633aee8df71c53ddc6a7c6
+    .claude/skills/diataxis-documentation/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/diataxis-documentation/SKILL.md: sha256:f1c2b88fafac4d9dec963ea289c9acbc51c578fdec95936bfbdfa50ce6d8778d
     .claude/skills/diataxis-documentation/principles.md: sha256:6ce02487fb7dfe9439a45f99e61c603c9f5cc5f859126cf38f08e51130d38b9f
     .claude/skills/diataxis-documentation/reference.md: sha256:98bc31a7fd4094d7784b2baac32d7ea1e7978bba63633aee8df71c53ddc6a7c6
   content_hash: sha256:a3126132db9bf22ef21947216337a7e121a6755f09a9ac98f4c07399d9d57ab3
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 - repo_url: shadcn/improve
   name: improve
   host: github.com
@@ -1426,25 +1521,33 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/improve
+  - .agents/skills/improve/LICENSE.md
   - .agents/skills/improve/SKILL.md
   - .agents/skills/improve/references/audit-playbook.md
   - .agents/skills/improve/references/closing-the-loop.md
   - .agents/skills/improve/references/plan-template.md
   - .claude/skills/improve
+  - .claude/skills/improve/LICENSE.md
   - .claude/skills/improve/SKILL.md
   - .claude/skills/improve/references/audit-playbook.md
   - .claude/skills/improve/references/closing-the-loop.md
   - .claude/skills/improve/references/plan-template.md
   deployed_file_hashes:
+    .agents/skills/improve/LICENSE.md: sha256:00ff8408e93e2ecc4d90c0edeabdf434100c3aff50acc5d330e17eccd4a3faa5
     .agents/skills/improve/SKILL.md: sha256:1599aa29e9b16424cb767779efac53fa56e3f38be92dff4ac587393a1ad5070a
     .agents/skills/improve/references/audit-playbook.md: sha256:587c1b927070f3c28139ad95ac34cc21a7da32618cfeb966cb774e58a865d4c8
     .agents/skills/improve/references/closing-the-loop.md: sha256:5d526bb378e1783bbeb68d7af527776cbe98cde27a1aeccbd13e818e5b73b454
     .agents/skills/improve/references/plan-template.md: sha256:7be76dd3c29442288fa7cee4432fc6e95c2fdbf748c9b356344bf647c5f8722e
+    .claude/skills/improve/LICENSE.md: sha256:00ff8408e93e2ecc4d90c0edeabdf434100c3aff50acc5d330e17eccd4a3faa5
     .claude/skills/improve/SKILL.md: sha256:1599aa29e9b16424cb767779efac53fa56e3f38be92dff4ac587393a1ad5070a
     .claude/skills/improve/references/audit-playbook.md: sha256:587c1b927070f3c28139ad95ac34cc21a7da32618cfeb966cb774e58a865d4c8
     .claude/skills/improve/references/closing-the-loop.md: sha256:5d526bb378e1783bbeb68d7af527776cbe98cde27a1aeccbd13e818e5b73b454
     .claude/skills/improve/references/plan-template.md: sha256:7be76dd3c29442288fa7cee4432fc6e95c2fdbf748c9b356344bf647c5f8722e
   content_hash: sha256:cbe34548fca9b7af82d09ad4e4991c63d51eff5717abd089c31b6c27b0fc3d33
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:00ff8408e93e2ecc4d90c0edeabdf434100c3aff50acc5d330e17eccd4a3faa5
 - repo_url: shadcn/ui
   name: shadcn
   host: github.com
@@ -1455,6 +1558,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/shadcn
+  - .agents/skills/shadcn/LICENSE.md
   - .agents/skills/shadcn/SKILL.md
   - .agents/skills/shadcn/agents/openai.yml
   - .agents/skills/shadcn/assets/shadcn-small.png
@@ -1478,6 +1582,7 @@ dependencies:
   - .agents/skills/shadcn/rules/ui-sdk.md
   - .agents/skills/shadcn/scripts/showcase-coverage.mjs
   - .claude/skills/shadcn
+  - .claude/skills/shadcn/LICENSE.md
   - .claude/skills/shadcn/SKILL.md
   - .claude/skills/shadcn/agents/openai.yml
   - .claude/skills/shadcn/assets/shadcn-small.png
@@ -1501,6 +1606,7 @@ dependencies:
   - .claude/skills/shadcn/rules/ui-sdk.md
   - .claude/skills/shadcn/scripts/showcase-coverage.mjs
   deployed_file_hashes:
+    .agents/skills/shadcn/LICENSE.md: sha256:1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f
     .agents/skills/shadcn/SKILL.md: sha256:d14f1e8deb946bce9f139aaca6554b63eb245faa71f86b2072c189ba35ab3944
     .agents/skills/shadcn/agents/openai.yml: sha256:35db91b1eef58b2abe01da9b88577de5a44e233b740cd93d692ddeeadd2afe4d
     .agents/skills/shadcn/assets/shadcn-small.png: sha256:0ecc62d682727f68fc4937eed19960c706714fa084d44f63028d611ae02bf3d7
@@ -1523,6 +1629,7 @@ dependencies:
     .agents/skills/shadcn/rules/styling.md: sha256:f88fbd72dff862805b786dc7d7e4c74c83030fc278c5b97c993e4e665001798c
     .agents/skills/shadcn/rules/ui-sdk.md: sha256:e2e681ae690e7b69f98072cfeec92785c4b237ff94bfef7d636e94b0c7bcd32e
     .agents/skills/shadcn/scripts/showcase-coverage.mjs: sha256:fb593e0806414d23b51354a46881f0b2873afc226bda0926a22f83cbd60af2fa
+    .claude/skills/shadcn/LICENSE.md: sha256:1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f
     .claude/skills/shadcn/SKILL.md: sha256:d14f1e8deb946bce9f139aaca6554b63eb245faa71f86b2072c189ba35ab3944
     .claude/skills/shadcn/agents/openai.yml: sha256:35db91b1eef58b2abe01da9b88577de5a44e233b740cd93d692ddeeadd2afe4d
     .claude/skills/shadcn/assets/shadcn-small.png: sha256:0ecc62d682727f68fc4937eed19960c706714fa084d44f63028d611ae02bf3d7
@@ -1546,6 +1653,10 @@ dependencies:
     .claude/skills/shadcn/rules/ui-sdk.md: sha256:e2e681ae690e7b69f98072cfeec92785c4b237ff94bfef7d636e94b0c7bcd32e
     .claude/skills/shadcn/scripts/showcase-coverage.mjs: sha256:fb593e0806414d23b51354a46881f0b2873afc226bda0926a22f83cbd60af2fa
   content_hash: sha256:2fec19411dafb9a4872c4b247654eef65461625479c81f1f3439f8062661f987
+  carried_licenses:
+  - path: LICENSE.md
+    source: LICENSE.md
+    hash: sha256:1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f
 - repo_url: storybookjs/skills
   name: component-docs
   host: github.com
@@ -1598,23 +1709,6 @@ dependencies:
     .claude/skills/storybook-upgrade/SKILL.md: sha256:c61c45fac1f064fbbac30982314be3cd1cf4dae9dc363fac94339593bb728ea5
   content_hash: sha256:68e8f968736eff784707ddde7539dbdcb45d944523c662938e1a01b4b23eaba3
 - repo_url: storybookjs/skills
-  name: test-stories
-  host: github.com
-  resolved_commit: 2c124c53511fe9db437557833f72a1984aa66226
-  version: unknown
-  virtual_path: skills/test-stories
-  is_virtual: true
-  package_type: claude_skill
-  deployed_files:
-  - .agents/skills/test-stories
-  - .agents/skills/test-stories/SKILL.md
-  - .claude/skills/test-stories
-  - .claude/skills/test-stories/SKILL.md
-  deployed_file_hashes:
-    .agents/skills/test-stories/SKILL.md: sha256:3feb28b1b7cc9c2d5e3a28eeeb26be5bf23ea09623f02a3c8f1730950e1a6cdb
-    .claude/skills/test-stories/SKILL.md: sha256:3feb28b1b7cc9c2d5e3a28eeeb26be5bf23ea09623f02a3c8f1730950e1a6cdb
-  content_hash: sha256:d79e9487e8fc1cf649387e93ce3bb122da2abfe93045e609ae07b4ef7f13f885
-- repo_url: storybookjs/skills
   name: ui-review
   host: github.com
   resolved_commit: 2c124c53511fe9db437557833f72a1984aa66226
@@ -1659,7 +1753,9 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/db-core
+  - .agents/skills/db-core/LICENSE
   - .agents/skills/db-core/SKILL.md
+  - .agents/skills/db-core/collection-setup/LICENSE
   - .agents/skills/db-core/collection-setup/SKILL.md
   - .agents/skills/db-core/collection-setup/references/electric-adapter.md
   - .agents/skills/db-core/collection-setup/references/local-adapters.md
@@ -1669,14 +1765,20 @@ dependencies:
   - .agents/skills/db-core/collection-setup/references/schema-patterns.md
   - .agents/skills/db-core/collection-setup/references/supabase-adapter.md
   - .agents/skills/db-core/collection-setup/references/trailbase-adapter.md
+  - .agents/skills/db-core/custom-adapter/LICENSE
   - .agents/skills/db-core/custom-adapter/SKILL.md
+  - .agents/skills/db-core/live-queries/LICENSE
   - .agents/skills/db-core/live-queries/SKILL.md
   - .agents/skills/db-core/live-queries/references/operators.md
+  - .agents/skills/db-core/mutations-optimistic/LICENSE
   - .agents/skills/db-core/mutations-optimistic/SKILL.md
   - .agents/skills/db-core/mutations-optimistic/references/transaction-api.md
+  - .agents/skills/db-core/persistence/LICENSE
   - .agents/skills/db-core/persistence/SKILL.md
   - .claude/skills/db-core
+  - .claude/skills/db-core/LICENSE
   - .claude/skills/db-core/SKILL.md
+  - .claude/skills/db-core/collection-setup/LICENSE
   - .claude/skills/db-core/collection-setup/SKILL.md
   - .claude/skills/db-core/collection-setup/references/electric-adapter.md
   - .claude/skills/db-core/collection-setup/references/local-adapters.md
@@ -1686,14 +1788,20 @@ dependencies:
   - .claude/skills/db-core/collection-setup/references/schema-patterns.md
   - .claude/skills/db-core/collection-setup/references/supabase-adapter.md
   - .claude/skills/db-core/collection-setup/references/trailbase-adapter.md
+  - .claude/skills/db-core/custom-adapter/LICENSE
   - .claude/skills/db-core/custom-adapter/SKILL.md
+  - .claude/skills/db-core/live-queries/LICENSE
   - .claude/skills/db-core/live-queries/SKILL.md
   - .claude/skills/db-core/live-queries/references/operators.md
+  - .claude/skills/db-core/mutations-optimistic/LICENSE
   - .claude/skills/db-core/mutations-optimistic/SKILL.md
   - .claude/skills/db-core/mutations-optimistic/references/transaction-api.md
+  - .claude/skills/db-core/persistence/LICENSE
   - .claude/skills/db-core/persistence/SKILL.md
   deployed_file_hashes:
+    .agents/skills/db-core/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .agents/skills/db-core/SKILL.md: sha256:eb4459c0c7ead45607ea2daf3cc796c1d63f74f878ebc7d95842eda69b6a102f
+    .agents/skills/db-core/collection-setup/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .agents/skills/db-core/collection-setup/SKILL.md: sha256:48b9b96a10669fb61bc31e3c6ea8eb31d9258de8488ee558c14472e9943d4d4b
     .agents/skills/db-core/collection-setup/references/electric-adapter.md: sha256:691987ec5dab5672cae922997f21e15135c55a7632152ffb885a1c53529fa1b4
     .agents/skills/db-core/collection-setup/references/local-adapters.md: sha256:12637bc2b0be1a469a2c5687803f51a629019026814c702c6516e15e967c0182
@@ -1703,13 +1811,19 @@ dependencies:
     .agents/skills/db-core/collection-setup/references/schema-patterns.md: sha256:9554cc202b22296089a0d70c4ec55ee168f209fb2f48ccc4d79edb3461710de1
     .agents/skills/db-core/collection-setup/references/supabase-adapter.md: sha256:247a561bdcd464604648a2f7da07c5702ff4a5600e61c33a95698aa4943d2828
     .agents/skills/db-core/collection-setup/references/trailbase-adapter.md: sha256:95497ff8d7ca9233e0432ac8aec099df9ed2cfb7a45d72799912bf40550485fe
+    .agents/skills/db-core/custom-adapter/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .agents/skills/db-core/custom-adapter/SKILL.md: sha256:0685cd7f4753b35201e3dd7a95993fd37d38a08c5c28928567b6bf71c9a11ac3
+    .agents/skills/db-core/live-queries/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .agents/skills/db-core/live-queries/SKILL.md: sha256:1d543d60e2c6477d565f195b2bd75b1d617b1b432b0b1ab3ecf1e398017a3dd3
     .agents/skills/db-core/live-queries/references/operators.md: sha256:dd004beccc2211e052c45af7bb98d072a31292478e506672b4582facde53018c
+    .agents/skills/db-core/mutations-optimistic/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .agents/skills/db-core/mutations-optimistic/SKILL.md: sha256:47b23e6e1ddd6ab92082afa764603bf5ee46d381115ff173753e3306c8c06dae
     .agents/skills/db-core/mutations-optimistic/references/transaction-api.md: sha256:5ccc792d8ffb0b3930dc033775fa8d3705f27ecef58eb45334e11774ce959081
+    .agents/skills/db-core/persistence/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .agents/skills/db-core/persistence/SKILL.md: sha256:9b3e7687318c8583c422eb6a3d6e4976d20fba3f8dc2320ef2b517959d70de62
+    .claude/skills/db-core/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .claude/skills/db-core/SKILL.md: sha256:eb4459c0c7ead45607ea2daf3cc796c1d63f74f878ebc7d95842eda69b6a102f
+    .claude/skills/db-core/collection-setup/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .claude/skills/db-core/collection-setup/SKILL.md: sha256:48b9b96a10669fb61bc31e3c6ea8eb31d9258de8488ee558c14472e9943d4d4b
     .claude/skills/db-core/collection-setup/references/electric-adapter.md: sha256:691987ec5dab5672cae922997f21e15135c55a7632152ffb885a1c53529fa1b4
     .claude/skills/db-core/collection-setup/references/local-adapters.md: sha256:12637bc2b0be1a469a2c5687803f51a629019026814c702c6516e15e967c0182
@@ -1719,13 +1833,36 @@ dependencies:
     .claude/skills/db-core/collection-setup/references/schema-patterns.md: sha256:9554cc202b22296089a0d70c4ec55ee168f209fb2f48ccc4d79edb3461710de1
     .claude/skills/db-core/collection-setup/references/supabase-adapter.md: sha256:247a561bdcd464604648a2f7da07c5702ff4a5600e61c33a95698aa4943d2828
     .claude/skills/db-core/collection-setup/references/trailbase-adapter.md: sha256:95497ff8d7ca9233e0432ac8aec099df9ed2cfb7a45d72799912bf40550485fe
+    .claude/skills/db-core/custom-adapter/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .claude/skills/db-core/custom-adapter/SKILL.md: sha256:0685cd7f4753b35201e3dd7a95993fd37d38a08c5c28928567b6bf71c9a11ac3
+    .claude/skills/db-core/live-queries/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .claude/skills/db-core/live-queries/SKILL.md: sha256:1d543d60e2c6477d565f195b2bd75b1d617b1b432b0b1ab3ecf1e398017a3dd3
     .claude/skills/db-core/live-queries/references/operators.md: sha256:dd004beccc2211e052c45af7bb98d072a31292478e506672b4582facde53018c
+    .claude/skills/db-core/mutations-optimistic/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .claude/skills/db-core/mutations-optimistic/SKILL.md: sha256:47b23e6e1ddd6ab92082afa764603bf5ee46d381115ff173753e3306c8c06dae
     .claude/skills/db-core/mutations-optimistic/references/transaction-api.md: sha256:5ccc792d8ffb0b3930dc033775fa8d3705f27ecef58eb45334e11774ce959081
+    .claude/skills/db-core/persistence/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .claude/skills/db-core/persistence/SKILL.md: sha256:9b3e7687318c8583c422eb6a3d6e4976d20fba3f8dc2320ef2b517959d70de62
   content_hash: sha256:02f8afb1a17731340b9c5458b5a8e682072b1ce5d4fb2293dbd2713f8b266fca
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+  - path: collection-setup/LICENSE
+    source: LICENSE
+    hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+  - path: custom-adapter/LICENSE
+    source: LICENSE
+    hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+  - path: live-queries/LICENSE
+    source: LICENSE
+    hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+  - path: mutations-optimistic/LICENSE
+    source: LICENSE
+    hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+  - path: persistence/LICENSE
+    source: LICENSE
+    hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
 - repo_url: tanstack/db
   materialization_repo_url: TanStack/db
   name: react-db
@@ -1737,13 +1874,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/react-db
+  - .agents/skills/react-db/LICENSE
   - .agents/skills/react-db/SKILL.md
   - .claude/skills/react-db
+  - .claude/skills/react-db/LICENSE
   - .claude/skills/react-db/SKILL.md
   deployed_file_hashes:
+    .agents/skills/react-db/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .agents/skills/react-db/SKILL.md: sha256:a50748a1fb098845b20ec45a45206792135d051c30934f3b33352f7c1a13b359
+    .claude/skills/react-db/LICENSE: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
     .claude/skills/react-db/SKILL.md: sha256:a50748a1fb098845b20ec45a45206792135d051c30934f3b33352f7c1a13b359
   content_hash: sha256:641b9a0523a7043e3da9a306825ff312a172fd37264e2bd6d8046d67dbcee675
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
 - repo_url: trailofbits/skills
   name: mutation-testing
   host: github.com
@@ -1754,6 +1899,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/mutation-testing
+  - .agents/skills/mutation-testing/LICENSE
   - .agents/skills/mutation-testing/SKILL.md
   - .agents/skills/mutation-testing/agents/openai.yaml
   - .agents/skills/mutation-testing/assets/trail-of-bits-mark.svg
@@ -1767,6 +1913,7 @@ dependencies:
   - .agents/skills/mutation-testing/workflows/bug-hunter.md
   - .agents/skills/mutation-testing/workflows/configuration.md
   - .claude/skills/mutation-testing
+  - .claude/skills/mutation-testing/LICENSE
   - .claude/skills/mutation-testing/SKILL.md
   - .claude/skills/mutation-testing/agents/openai.yaml
   - .claude/skills/mutation-testing/assets/trail-of-bits-mark.svg
@@ -1780,6 +1927,7 @@ dependencies:
   - .claude/skills/mutation-testing/workflows/bug-hunter.md
   - .claude/skills/mutation-testing/workflows/configuration.md
   deployed_file_hashes:
+    .agents/skills/mutation-testing/LICENSE: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
     .agents/skills/mutation-testing/SKILL.md: sha256:20e6ee2b6cec91bad7572dea966b5fce1e50f9ef8d4bf2e4ba69ac9b679792ff
     .agents/skills/mutation-testing/agents/openai.yaml: sha256:8e1026b33d8154171e7653b206f382caf2b3ae655890fe290a16a28eca4b9fba
     .agents/skills/mutation-testing/assets/trail-of-bits-mark.svg: sha256:4bf74c789b38dcf6ad762c136b6832363d27ae19fbaa9a18ec18d66ecce6ca05
@@ -1792,6 +1940,7 @@ dependencies:
     .agents/skills/mutation-testing/workflows/analyzing-results.md: sha256:e3e17d2e66cf0dbaa359c051a00540dcdca86a4c5a18147b8268aed03fccd3f7
     .agents/skills/mutation-testing/workflows/bug-hunter.md: sha256:db4274ed9634cbe7aadef295d594ad15d163f57e6c66a896a20d80827f791a47
     .agents/skills/mutation-testing/workflows/configuration.md: sha256:f5651cd506c9eb843d25a5e468549c3f417370d9b635b779461549e4083224b0
+    .claude/skills/mutation-testing/LICENSE: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
     .claude/skills/mutation-testing/SKILL.md: sha256:20e6ee2b6cec91bad7572dea966b5fce1e50f9ef8d4bf2e4ba69ac9b679792ff
     .claude/skills/mutation-testing/agents/openai.yaml: sha256:8e1026b33d8154171e7653b206f382caf2b3ae655890fe290a16a28eca4b9fba
     .claude/skills/mutation-testing/assets/trail-of-bits-mark.svg: sha256:4bf74c789b38dcf6ad762c136b6832363d27ae19fbaa9a18ec18d66ecce6ca05
@@ -1805,6 +1954,10 @@ dependencies:
     .claude/skills/mutation-testing/workflows/bug-hunter.md: sha256:db4274ed9634cbe7aadef295d594ad15d163f57e6c66a896a20d80827f791a47
     .claude/skills/mutation-testing/workflows/configuration.md: sha256:f5651cd506c9eb843d25a5e468549c3f417370d9b635b779461549e4083224b0
   content_hash: sha256:d3d7e8ffc5e87de339ad413092e8a4275cb2ee2b32308ef42791b238c4d77583
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
 - repo_url: trailofbits/skills
   name: property-based-testing
   host: github.com
@@ -1815,6 +1968,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/property-based-testing
+  - .agents/skills/property-based-testing/LICENSE
   - .agents/skills/property-based-testing/README.md
   - .agents/skills/property-based-testing/SKILL.md
   - .agents/skills/property-based-testing/agents/openai.yaml
@@ -1825,6 +1979,7 @@ dependencies:
   - .agents/skills/property-based-testing/references/refactoring.md
   - .agents/skills/property-based-testing/references/reviewing.md
   - .claude/skills/property-based-testing
+  - .claude/skills/property-based-testing/LICENSE
   - .claude/skills/property-based-testing/README.md
   - .claude/skills/property-based-testing/SKILL.md
   - .claude/skills/property-based-testing/agents/openai.yaml
@@ -1835,6 +1990,7 @@ dependencies:
   - .claude/skills/property-based-testing/references/refactoring.md
   - .claude/skills/property-based-testing/references/reviewing.md
   deployed_file_hashes:
+    .agents/skills/property-based-testing/LICENSE: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
     .agents/skills/property-based-testing/README.md: sha256:ffbe30eec09cc64fb1eae836b07ca1d82939bda3f1e6f0dceadcdd78793a3112
     .agents/skills/property-based-testing/SKILL.md: sha256:9448cacb65c6237a7c22dc59602667177ecae405524079ae9ff92240590b995a
     .agents/skills/property-based-testing/agents/openai.yaml: sha256:51d635deefa254d8cdf6dc56450851b6ec9545cd37f88a4eb4035cf3f2262fff
@@ -1844,6 +2000,7 @@ dependencies:
     .agents/skills/property-based-testing/references/libraries.md: sha256:f7218acf8e668130ef3048983472579d04e12030c5401926f666363e5f69c686
     .agents/skills/property-based-testing/references/refactoring.md: sha256:6eb5c206f575704791f089608bb06e41d6eed91b9d3c7fb27912f969aed07a18
     .agents/skills/property-based-testing/references/reviewing.md: sha256:110b08118a1e7b1a2566def6e9d2a0bf43fc2deefce857d2ce3b4382b07bc774
+    .claude/skills/property-based-testing/LICENSE: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
     .claude/skills/property-based-testing/README.md: sha256:ffbe30eec09cc64fb1eae836b07ca1d82939bda3f1e6f0dceadcdd78793a3112
     .claude/skills/property-based-testing/SKILL.md: sha256:9448cacb65c6237a7c22dc59602667177ecae405524079ae9ff92240590b995a
     .claude/skills/property-based-testing/agents/openai.yaml: sha256:51d635deefa254d8cdf6dc56450851b6ec9545cd37f88a4eb4035cf3f2262fff
@@ -1854,6 +2011,10 @@ dependencies:
     .claude/skills/property-based-testing/references/refactoring.md: sha256:6eb5c206f575704791f089608bb06e41d6eed91b9d3c7fb27912f969aed07a18
     .claude/skills/property-based-testing/references/reviewing.md: sha256:110b08118a1e7b1a2566def6e9d2a0bf43fc2deefce857d2ce3b4382b07bc774
   content_hash: sha256:3bf05aa8714fe8d69656b55350805b4abb0eb3b037fec98fc0e25622cce27b3c
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
 - repo_url: trailofbits/skills
   name: rust-review
   host: github.com
@@ -1864,13 +2025,21 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/rust-review
+  - .agents/skills/rust-review/LICENSE
   - .agents/skills/rust-review/SKILL.md
   - .claude/skills/rust-review
+  - .claude/skills/rust-review/LICENSE
   - .claude/skills/rust-review/SKILL.md
   deployed_file_hashes:
+    .agents/skills/rust-review/LICENSE: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
     .agents/skills/rust-review/SKILL.md: sha256:52ee8b08876b0ad90ecdf4a58de8d41fb2d8627f1e4d259a806a35a6e187ae91
+    .claude/skills/rust-review/LICENSE: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
     .claude/skills/rust-review/SKILL.md: sha256:52ee8b08876b0ad90ecdf4a58de8d41fb2d8627f1e4d259a806a35a6e187ae91
   content_hash: sha256:afc6faa4730737a89ea9d916baa4b74553c54c6e3caabfa7dc10a89a9b6fa51b
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
 - repo_url: trailofbits/skills
   name: sharp-edges
   host: github.com
@@ -1881,6 +2050,7 @@ dependencies:
   package_type: claude_skill
   deployed_files:
   - .agents/skills/sharp-edges
+  - .agents/skills/sharp-edges/LICENSE
   - .agents/skills/sharp-edges/SKILL.md
   - .agents/skills/sharp-edges/agents/openai.yaml
   - .agents/skills/sharp-edges/assets/trail-of-bits-mark.svg
@@ -1901,6 +2071,7 @@ dependencies:
   - .agents/skills/sharp-edges/references/lang-swift.md
   - .agents/skills/sharp-edges/references/language-specific.md
   - .claude/skills/sharp-edges
+  - .claude/skills/sharp-edges/LICENSE
   - .claude/skills/sharp-edges/SKILL.md
   - .claude/skills/sharp-edges/agents/openai.yaml
   - .claude/skills/sharp-edges/assets/trail-of-bits-mark.svg
@@ -1921,6 +2092,7 @@ dependencies:
   - .claude/skills/sharp-edges/references/lang-swift.md
   - .claude/skills/sharp-edges/references/language-specific.md
   deployed_file_hashes:
+    .agents/skills/sharp-edges/LICENSE: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
     .agents/skills/sharp-edges/SKILL.md: sha256:3b69a709c2f8f0cfcf57d40a3186e166f307865cc8ed924be4098e549a121e9c
     .agents/skills/sharp-edges/agents/openai.yaml: sha256:d18c31ffb600df69db714161add9a1fe1dca38011b52a0c8926d4d4d3fb1ea4f
     .agents/skills/sharp-edges/assets/trail-of-bits-mark.svg: sha256:4bf74c789b38dcf6ad762c136b6832363d27ae19fbaa9a18ec18d66ecce6ca05
@@ -1940,6 +2112,7 @@ dependencies:
     .agents/skills/sharp-edges/references/lang-rust.md: sha256:3d14993ea70b2b2df3fc0f388cbd1631470895c27ccbd9d764296d1da8f5b6ee
     .agents/skills/sharp-edges/references/lang-swift.md: sha256:a64ab8692db0f3e43526088c63c7fdcb7354d1b24e6fe7ca759aea3260890e04
     .agents/skills/sharp-edges/references/language-specific.md: sha256:4522b4a37cfd7d3aa689209dfd4569f3b39074bd1f5987a36a6e819f501141b6
+    .claude/skills/sharp-edges/LICENSE: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
     .claude/skills/sharp-edges/SKILL.md: sha256:3b69a709c2f8f0cfcf57d40a3186e166f307865cc8ed924be4098e549a121e9c
     .claude/skills/sharp-edges/agents/openai.yaml: sha256:d18c31ffb600df69db714161add9a1fe1dca38011b52a0c8926d4d4d3fb1ea4f
     .claude/skills/sharp-edges/assets/trail-of-bits-mark.svg: sha256:4bf74c789b38dcf6ad762c136b6832363d27ae19fbaa9a18ec18d66ecce6ca05
@@ -1960,6 +2133,10 @@ dependencies:
     .claude/skills/sharp-edges/references/lang-swift.md: sha256:a64ab8692db0f3e43526088c63c7fdcb7354d1b24e6fe7ca759aea3260890e04
     .claude/skills/sharp-edges/references/language-specific.md: sha256:4522b4a37cfd7d3aa689209dfd4569f3b39074bd1f5987a36a6e819f501141b6
   content_hash: sha256:abaa0b6a67b157b4e532ae3d72870605698c5e3ebb01d2d4300873a03519972a
+  carried_licenses:
+  - path: LICENSE
+    source: LICENSE
+    hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
 - repo_url: vercel-labs/agent-skills
   name: vercel-react-best-practices
   host: github.com
@@ -2490,6 +2667,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/apm-usage/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide/.apm/skills/apm-usage
+  active_owner: microsoft/apm/packages/apm-guide/.apm/skills/apm-usage
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/apm-usage/SKILL.md
   runtime: null
   scope: project
@@ -2580,6 +2766,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/auth-and-authorization/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/auth-and-authorization
+  active_owner: laravel/rust/.agents/skills/auth-and-authorization
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/auth-and-authorization/SKILL.md
   runtime: null
   scope: project
@@ -2596,6 +2791,15 @@ deployments:
   - gastownhall/beads/internal/templates/skills/beads
   active_owner: gastownhall/beads/internal/templates/skills/beads
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/beads/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - gastownhall/beads/internal/templates/skills/beads
+  active_owner: gastownhall/beads/internal/templates/skills/beads
+  content_hash: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/beads/SKILL.md
@@ -2623,6 +2827,15 @@ deployments:
   - mohitmishra786/low-level-dev-skills/skills/rust/cargo-workflows
   active_owner: mohitmishra786/low-level-dev-skills/skills/rust/cargo-workflows
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/cargo-workflows/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/cargo-workflows
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/cargo-workflows
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/cargo-workflows/SKILL.md
@@ -2823,6 +3036,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/database-and-models/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/database-and-models
+  active_owner: laravel/rust/.agents/skills/database-and-models
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/database-and-models/SKILL.md
   runtime: null
   scope: project
@@ -2841,6 +3063,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/db-core/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/db-core/SKILL.md
   runtime: null
   scope: project
@@ -2848,6 +3079,15 @@ deployments:
   - tanstack/db/packages/db/skills/db-core
   active_owner: tanstack/db/packages/db/skills/db-core
   content_hash: sha256:eb4459c0c7ead45607ea2daf3cc796c1d63f74f878ebc7d95842eda69b6a102f
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/db-core/collection-setup/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/db-core/collection-setup/SKILL.md
@@ -2931,6 +3171,15 @@ deployments:
   content_hash: sha256:95497ff8d7ca9233e0432ac8aec099df9ed2cfb7a45d72799912bf40550485fe
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/db-core/custom-adapter/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/db-core/custom-adapter/SKILL.md
   runtime: null
   scope: project
@@ -2938,6 +3187,15 @@ deployments:
   - tanstack/db/packages/db/skills/db-core
   active_owner: tanstack/db/packages/db/skills/db-core
   content_hash: sha256:0685cd7f4753b35201e3dd7a95993fd37d38a08c5c28928567b6bf71c9a11ac3
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/db-core/live-queries/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/db-core/live-queries/SKILL.md
@@ -2958,6 +3216,15 @@ deployments:
   content_hash: sha256:dd004beccc2211e052c45af7bb98d072a31292478e506672b4582facde53018c
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/db-core/mutations-optimistic/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/db-core/mutations-optimistic/SKILL.md
   runtime: null
   scope: project
@@ -2974,6 +3241,15 @@ deployments:
   - tanstack/db/packages/db/skills/db-core
   active_owner: tanstack/db/packages/db/skills/db-core
   content_hash: sha256:5ccc792d8ffb0b3930dc033775fa8d3705f27ecef58eb45334e11774ce959081
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/db-core/persistence/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/db-core/persistence/SKILL.md
@@ -3000,7 +3276,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:f27326bf5e22db5cd0c06cacbbc9fefb5ce8dbbf1622cf6bdf7f2580b9442e39
+  content_hash: sha256:abc0912b84d4e8461cbc55a4b65c0a697898a6bcb3fe215a18beb40b77a48471
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/denrei/references/comments.md
@@ -3009,7 +3285,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:2eccb69e1f71db3331418b12ebb8ce279c37fe2721977d0cff39cdee3ac846e7
+  content_hash: sha256:369506eefb74def0fba91a7e73a3d056fba9d55ea942dde682c35475517f1bf0
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/denrei/references/issues-and-epics.md
@@ -3045,7 +3321,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:a2b6bbca67627fd4fd5fdb590341bd16658cad4afe760af30927ece8ff83a83f
+  content_hash: sha256:542ae7153f8432d52afa8461143cf66761d32768fc585461718984cf28804141
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/diataxis-documentation
@@ -3055,6 +3331,15 @@ deployments:
   - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
   active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/diataxis-documentation/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/diataxis-documentation/SKILL.md
@@ -3091,6 +3376,15 @@ deployments:
   - mohitmishra786/low-level-dev-skills/skills/profilers/flamegraphs
   active_owner: mohitmishra786/low-level-dev-skills/skills/profilers/flamegraphs
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/flamegraphs/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/profilers/flamegraphs
+  active_owner: mohitmishra786/low-level-dev-skills/skills/profilers/flamegraphs
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/flamegraphs/SKILL.md
@@ -3282,6 +3576,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/improve/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - shadcn/improve/skills/improve
+  active_owner: shadcn/improve/skills/improve
+  content_hash: sha256:00ff8408e93e2ecc4d90c0edeabdf434100c3aff50acc5d330e17eccd4a3faa5
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/improve/SKILL.md
   runtime: null
   scope: project
@@ -3343,6 +3646,15 @@ deployments:
   - trailofbits/skills/plugins/mutation-testing/skills/mutation-testing
   active_owner: trailofbits/skills/plugins/mutation-testing/skills/mutation-testing
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/mutation-testing/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - trailofbits/skills/plugins/mutation-testing/skills/mutation-testing
+  active_owner: trailofbits/skills/plugins/mutation-testing/skills/mutation-testing
+  content_hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/mutation-testing/SKILL.md
@@ -3498,6 +3810,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/property-based-testing/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - trailofbits/skills/plugins/property-based-testing/skills/property-based-testing
+  active_owner: trailofbits/skills/plugins/property-based-testing/skills/property-based-testing
+  content_hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/property-based-testing/README.md
   runtime: null
   scope: project
@@ -3586,6 +3907,15 @@ deployments:
   - laravel/rust/.agents/skills/queues-and-workflows
   active_owner: laravel/rust/.agents/skills/queues-and-workflows
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/queues-and-workflows/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/queues-and-workflows
+  active_owner: laravel/rust/.agents/skills/queues-and-workflows
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/queues-and-workflows/SKILL.md
@@ -4299,6 +4629,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/react-db/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/react-db/skills/react-db
+  active_owner: tanstack/db/packages/react-db/skills/react-db
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/react-db/SKILL.md
   runtime: null
   scope: project
@@ -4407,6 +4746,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/rust-best-practices/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - apollographql/skills/skills/rust-best-practices
+  active_owner: apollographql/skills/skills/rust-best-practices
+  content_hash: sha256:37fe5c19dc6b3904a11dc50b4ac4a2463625ace4d2aa3b8c417c58bd58cfb361
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/rust-best-practices/SKILL.md
   runtime: null
   scope: project
@@ -4506,6 +4854,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/rust-build-times/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/rust-build-times
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-build-times
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/rust-build-times/SKILL.md
   runtime: null
   scope: project
@@ -4522,6 +4879,15 @@ deployments:
   - mohitmishra786/low-level-dev-skills/skills/rust/rust-debugging
   active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-debugging
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/rust-debugging/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/rust-debugging
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-debugging
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/rust-debugging/SKILL.md
@@ -4551,6 +4917,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/rust-profiling/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/rust-profiling
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-profiling
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/rust-profiling/SKILL.md
   runtime: null
   scope: project
@@ -4578,6 +4953,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/rust-review/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - trailofbits/skills/plugins/rust-review/skills/rust-review
+  active_owner: trailofbits/skills/plugins/rust-review/skills/rust-review
+  content_hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/rust-review/SKILL.md
   runtime: null
   scope: project
@@ -4596,6 +4980,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/rust-security/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/rust-security
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-security
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/rust-security/SKILL.md
   runtime: null
   scope: project
@@ -4612,6 +5005,15 @@ deployments:
   - shadcn/ui/skills/shadcn
   active_owner: shadcn/ui/skills/shadcn
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/shadcn/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - shadcn/ui/skills/shadcn
+  active_owner: shadcn/ui/skills/shadcn
+  content_hash: sha256:1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/shadcn/SKILL.md
@@ -4819,6 +5221,15 @@ deployments:
   - trailofbits/skills/plugins/sharp-edges/skills/sharp-edges
   active_owner: trailofbits/skills/plugins/sharp-edges/skills/sharp-edges
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/sharp-edges/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - trailofbits/skills/plugins/sharp-edges/skills/sharp-edges
+  active_owner: trailofbits/skills/plugins/sharp-edges/skills/sharp-edges
+  content_hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/sharp-edges/SKILL.md
@@ -5073,6 +5484,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/tailwind-css/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - paulrberg/agent-skills/skills/tailwind-css
+  active_owner: paulrberg/agent-skills/skills/tailwind-css
+  content_hash: sha256:37d11b4d5c0be30fe8908a072f1d18820cf88675f958cfaae1215f2a116bcd77
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/tailwind-css/SKILL.md
   runtime: null
   scope: project
@@ -5143,6 +5563,15 @@ deployments:
   - deckardger/tanstack-agent-skills/skills/tanstack-query
   active_owner: deckardger/tanstack-agent-skills/skills/tanstack-query
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/tanstack-query/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - deckardger/tanstack-agent-skills/skills/tanstack-query
+  active_owner: deckardger/tanstack-agent-skills/skills/tanstack-query
+  content_hash: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/tanstack-query/SKILL.md
@@ -5505,6 +5934,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/tanstack-router/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - deckardger/tanstack-agent-skills/skills/tanstack-router
+  active_owner: deckardger/tanstack-agent-skills/skills/tanstack-router
+  content_hash: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/tanstack-router/SKILL.md
   runtime: null
   scope: project
@@ -5838,24 +6276,6 @@ deployments:
   content_hash: sha256:ff9ef42c135d2909f9a23c9659d86c0b0fb4d27d298fc8795af96a959ed05077
 - kind: project-relative
   target: agent-skills
-  value: .agents/skills/test-stories
-  runtime: null
-  scope: project
-  owners:
-  - storybookjs/skills/skills/test-stories
-  active_owner: storybookjs/skills/skills/test-stories
-  content_hash: null
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/test-stories/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - storybookjs/skills/skills/test-stories
-  active_owner: storybookjs/skills/skills/test-stories
-  content_hash: sha256:3feb28b1b7cc9c2d5e3a28eeeb26be5bf23ea09623f02a3c8f1730950e1a6cdb
-- kind: project-relative
-  target: agent-skills
   value: .agents/skills/testcontainers
   runtime: null
   scope: project
@@ -5863,6 +6283,15 @@ deployments:
   - dobroslavradosavljevic/skills/skills/testcontainers
   active_owner: dobroslavradosavljevic/skills/skills/testcontainers
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/testcontainers/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - dobroslavradosavljevic/skills/skills/testcontainers
+  active_owner: dobroslavradosavljevic/skills/skills/testcontainers
+  content_hash: sha256:5ca481f359dc5bf4b4f40503915723bd4100244ab02f29bd5dc5f9cb43663308
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/testcontainers/SKILL.md
@@ -5937,6 +6366,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/testing-laravel-rust-apps/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/testing-laravel-rust-apps
+  active_owner: laravel/rust/.agents/skills/testing-laravel-rust-apps
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/testing-laravel-rust-apps/SKILL.md
   runtime: null
   scope: project
@@ -5955,6 +6393,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/tokio-patterns/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-patterns
+  active_owner: geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-patterns
+  content_hash: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/tokio-patterns/SKILL.md
   runtime: null
   scope: project
@@ -5971,6 +6418,15 @@ deployments:
   - geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-troubleshooting
   active_owner: geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-troubleshooting
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/tokio-troubleshooting/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-troubleshooting
+  active_owner: geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-troubleshooting
+  content_hash: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/tokio-troubleshooting/SKILL.md
@@ -6009,6 +6465,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/upgrading-laravel-rust/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/upgrading-laravel-rust
+  active_owner: laravel/rust/.agents/skills/upgrading-laravel-rust
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/upgrading-laravel-rust/SKILL.md
   runtime: null
   scope: project
@@ -6025,6 +6490,15 @@ deployments:
   - laravel/rust/.agents/skills/validation-and-input
   active_owner: laravel/rust/.agents/skills/validation-and-input
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/validation-and-input/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/validation-and-input
+  active_owner: laravel/rust/.agents/skills/validation-and-input
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/validation-and-input/SKILL.md
@@ -6052,6 +6526,15 @@ deployments:
   - antfu/skills/skills/vite
   active_owner: antfu/skills/skills/vite
   content_hash: sha256:6617ea71d23126c7f357b61bfda7d3e2c5258cdd46a0f70e6ee8cd93d31c74cb
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/vite/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - antfu/skills/skills/vite
+  active_owner: antfu/skills/skills/vite
+  content_hash: sha256:2a596f697b619094b6f4067936e0f385027a393bce32211383db0478774c1cb2
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/vite/SKILL.md
@@ -6117,204 +6600,6 @@ deployments:
   content_hash: sha256:3e4618be20c99ad5919f7d319429052174dbb391217cfb4d7829bde2472ccfb1
 - kind: project-relative
   target: agent-skills
-  value: .agents/skills/vitest
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: null
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/GENERATION.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:d3c242c95edbbcaaef80220ed3674910742720c2d2f14b3da34816664d95268e
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:01c2da913702dcc3f944b93fe92cdc67d594c9126a6c919653d3fb353a5b8e48
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/advanced-environments.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:845c872d9f0d4fccf9b09b20e98a7528869477c3f40273b0b587f51c7ac66429
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/advanced-projects.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:a91fe2033feb5336c18d154c661fa9f417962a3673de9cc468e6dec933891ae2
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/advanced-type-testing.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:88a5c36d3510200e1ebb5181520b4dcf87939d0d49ac58ead30588689340829c
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/advanced-vi.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:48b29696590615ddff5bcf439bdf50f434182e57bb9d1ec83cfca58d344610fc
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/core-cli.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:83dd37b068b183394e60e4b153481d8f541169a98528462c820412ba35406d2c
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/core-config.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:3f3907631a15c60f7cb5876e8d6f9e560e0f6d7addfdc92efd199dbf2c8d92ee
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/core-describe.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:0c99cd75e7808b0abaaf06eb9ad3ba6046fff0054d1624c8983dfae87d1e0827
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/core-expect.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:78415bb54ab5ca1637ac61b39d11fdb277ec3660d484fa43f598f6b15ed1dd98
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/core-hooks.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:2ff9b1700579a8e734ceb1ec783b01d0bd90837094f729bc65e63d5596a172d4
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/core-test-api.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:0529b5cffcdf08fed41e84fa7cb94c1e47eb102a659621b4c81dbea129678ff7
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/features-benchmarking.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:05dcfd9ec2fa2b4cac77bb2ab3dcd09e1f22d99041d51554cb78ea0ed43b0f86
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/features-concurrency.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:c4ee8b0994270ebd97fa903bb8430faea5a823896bbda1a965dbcf93fc48810a
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/features-context.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:9cf4a1f51af7379055f30bc4b9dde72ce2d8d07037a24835d8803774bb456be8
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/features-coverage.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:6c4562fb5f32fe5671dbe593ca8188e9188244650d0d58400587748393006696
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/features-filtering.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:f9effa2a53bc91a19ea6e3efc178e3372c0baf37272344e306b947d172c06369
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/features-mocking.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:174f420516ed47f06d1a55de67d54f35e9fc141e652409e39d1096d18d1cacfc
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/features-reporters.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:62bbec975ef89f0172e0c6fc39182240c8c5bc2ba3c0f209a1e6ca0432bd326a
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/features-snapshots.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:906f5b111b747a7d1396eef82725c23a590e2ecd4c7d4889679a72f40adcc051
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/vitest/references/features-test-tags.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:6e39db1a7b622b0f325a5cec0fca1e78aab4ed14b8e1a8dbe0eb396e7a0f642d
-- kind: project-relative
-  target: agent-skills
   value: .agents/skills/web-design-guidelines
   runtime: null
   scope: project
@@ -6367,6 +6652,15 @@ deployments:
   - laravel/rust/.agents/skills/writing-laravel-rust-apps
   active_owner: laravel/rust/.agents/skills/writing-laravel-rust-apps
   content_hash: null
+- kind: project-relative
+  target: agent-skills
+  value: .agents/skills/writing-laravel-rust-apps/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/writing-laravel-rust-apps
+  active_owner: laravel/rust/.agents/skills/writing-laravel-rust-apps
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/writing-laravel-rust-apps/SKILL.md
@@ -6576,6 +6870,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/apm-usage/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - microsoft/apm/packages/apm-guide/.apm/skills/apm-usage
+  active_owner: microsoft/apm/packages/apm-guide/.apm/skills/apm-usage
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- kind: project-relative
+  target: claude
   value: .claude/skills/apm-usage/SKILL.md
   runtime: null
   scope: project
@@ -6666,6 +6969,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/auth-and-authorization/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/auth-and-authorization
+  active_owner: laravel/rust/.agents/skills/auth-and-authorization
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
+- kind: project-relative
+  target: claude
   value: .claude/skills/auth-and-authorization/SKILL.md
   runtime: null
   scope: project
@@ -6682,6 +6994,15 @@ deployments:
   - gastownhall/beads/internal/templates/skills/beads
   active_owner: gastownhall/beads/internal/templates/skills/beads
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/beads/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - gastownhall/beads/internal/templates/skills/beads
+  active_owner: gastownhall/beads/internal/templates/skills/beads
+  content_hash: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
 - kind: project-relative
   target: claude
   value: .claude/skills/beads/SKILL.md
@@ -6727,6 +7048,15 @@ deployments:
   - mohitmishra786/low-level-dev-skills/skills/rust/cargo-workflows
   active_owner: mohitmishra786/low-level-dev-skills/skills/rust/cargo-workflows
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/cargo-workflows/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/cargo-workflows
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/cargo-workflows
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - kind: project-relative
   target: claude
   value: .claude/skills/cargo-workflows/SKILL.md
@@ -6945,6 +7275,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/database-and-models/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/database-and-models
+  active_owner: laravel/rust/.agents/skills/database-and-models
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
+- kind: project-relative
+  target: claude
   value: .claude/skills/database-and-models/SKILL.md
   runtime: null
   scope: project
@@ -6963,6 +7302,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/db-core/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+- kind: project-relative
+  target: claude
   value: .claude/skills/db-core/SKILL.md
   runtime: null
   scope: project
@@ -6970,6 +7318,15 @@ deployments:
   - tanstack/db/packages/db/skills/db-core
   active_owner: tanstack/db/packages/db/skills/db-core
   content_hash: sha256:eb4459c0c7ead45607ea2daf3cc796c1d63f74f878ebc7d95842eda69b6a102f
+- kind: project-relative
+  target: claude
+  value: .claude/skills/db-core/collection-setup/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
 - kind: project-relative
   target: claude
   value: .claude/skills/db-core/collection-setup/SKILL.md
@@ -7053,6 +7410,15 @@ deployments:
   content_hash: sha256:95497ff8d7ca9233e0432ac8aec099df9ed2cfb7a45d72799912bf40550485fe
 - kind: project-relative
   target: claude
+  value: .claude/skills/db-core/custom-adapter/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+- kind: project-relative
+  target: claude
   value: .claude/skills/db-core/custom-adapter/SKILL.md
   runtime: null
   scope: project
@@ -7060,6 +7426,15 @@ deployments:
   - tanstack/db/packages/db/skills/db-core
   active_owner: tanstack/db/packages/db/skills/db-core
   content_hash: sha256:0685cd7f4753b35201e3dd7a95993fd37d38a08c5c28928567b6bf71c9a11ac3
+- kind: project-relative
+  target: claude
+  value: .claude/skills/db-core/live-queries/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
 - kind: project-relative
   target: claude
   value: .claude/skills/db-core/live-queries/SKILL.md
@@ -7080,6 +7455,15 @@ deployments:
   content_hash: sha256:dd004beccc2211e052c45af7bb98d072a31292478e506672b4582facde53018c
 - kind: project-relative
   target: claude
+  value: .claude/skills/db-core/mutations-optimistic/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+- kind: project-relative
+  target: claude
   value: .claude/skills/db-core/mutations-optimistic/SKILL.md
   runtime: null
   scope: project
@@ -7096,6 +7480,15 @@ deployments:
   - tanstack/db/packages/db/skills/db-core
   active_owner: tanstack/db/packages/db/skills/db-core
   content_hash: sha256:5ccc792d8ffb0b3930dc033775fa8d3705f27ecef58eb45334e11774ce959081
+- kind: project-relative
+  target: claude
+  value: .claude/skills/db-core/persistence/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/db/skills/db-core
+  active_owner: tanstack/db/packages/db/skills/db-core
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
 - kind: project-relative
   target: claude
   value: .claude/skills/db-core/persistence/SKILL.md
@@ -7122,7 +7515,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:f27326bf5e22db5cd0c06cacbbc9fefb5ce8dbbf1622cf6bdf7f2580b9442e39
+  content_hash: sha256:abc0912b84d4e8461cbc55a4b65c0a697898a6bcb3fe215a18beb40b77a48471
 - kind: project-relative
   target: claude
   value: .claude/skills/denrei/references/comments.md
@@ -7131,7 +7524,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:2eccb69e1f71db3331418b12ebb8ce279c37fe2721977d0cff39cdee3ac846e7
+  content_hash: sha256:369506eefb74def0fba91a7e73a3d056fba9d55ea942dde682c35475517f1bf0
 - kind: project-relative
   target: claude
   value: .claude/skills/denrei/references/issues-and-epics.md
@@ -7167,7 +7560,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:a2b6bbca67627fd4fd5fdb590341bd16658cad4afe760af30927ece8ff83a83f
+  content_hash: sha256:542ae7153f8432d52afa8461143cf66761d32768fc585461718984cf28804141
 - kind: project-relative
   target: claude
   value: .claude/skills/diataxis-documentation
@@ -7177,6 +7570,15 @@ deployments:
   - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
   active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/diataxis-documentation/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  active_owner: sammcj/agentic-coding/Skills_disabled/diataxis-documentation
+  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 - kind: project-relative
   target: claude
   value: .claude/skills/diataxis-documentation/SKILL.md
@@ -7213,6 +7615,15 @@ deployments:
   - mohitmishra786/low-level-dev-skills/skills/profilers/flamegraphs
   active_owner: mohitmishra786/low-level-dev-skills/skills/profilers/flamegraphs
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/flamegraphs/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/profilers/flamegraphs
+  active_owner: mohitmishra786/low-level-dev-skills/skills/profilers/flamegraphs
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - kind: project-relative
   target: claude
   value: .claude/skills/flamegraphs/SKILL.md
@@ -7404,6 +7815,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/improve/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - shadcn/improve/skills/improve
+  active_owner: shadcn/improve/skills/improve
+  content_hash: sha256:00ff8408e93e2ecc4d90c0edeabdf434100c3aff50acc5d330e17eccd4a3faa5
+- kind: project-relative
+  target: claude
   value: .claude/skills/improve/SKILL.md
   runtime: null
   scope: project
@@ -7473,7 +7893,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:197c585775c1ed6319045b055c593ae384dc969c14ce207ff3f688d0ead683ec
+  content_hash: sha256:44f35f6a53d1c834043ba7de3272386935fe856a696460195021cd8f43499204
 - kind: project-relative
   target: claude
   value: .claude/skills/live-testing
@@ -7491,7 +7911,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:de18646344f4072b7f4dc62c4f5e5c9e4646ca62264e3f40d04fddeb8b8db9d0
+  content_hash: sha256:c0d4b7a724c7eb8824d32cf37f1c19d0b5093b37142bb46f1ba3435a8444504e
 - kind: project-relative
   target: claude
   value: .claude/skills/logging
@@ -7519,6 +7939,15 @@ deployments:
   - trailofbits/skills/plugins/mutation-testing/skills/mutation-testing
   active_owner: trailofbits/skills/plugins/mutation-testing/skills/mutation-testing
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/mutation-testing/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - trailofbits/skills/plugins/mutation-testing/skills/mutation-testing
+  active_owner: trailofbits/skills/plugins/mutation-testing/skills/mutation-testing
+  content_hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
 - kind: project-relative
   target: claude
   value: .claude/skills/mutation-testing/SKILL.md
@@ -7680,7 +8109,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:c64da696dc0c15e9f267126206e4f2bf3867345e94094dc57ddfb827e6e9f1ab
+  content_hash: sha256:3fa5353b24b574d3042ca6edefdc835911c413bb940b407ccb3381da2d342ba9
 - kind: project-relative
   target: claude
   value: .claude/skills/property-based-testing
@@ -7690,6 +8119,15 @@ deployments:
   - trailofbits/skills/plugins/property-based-testing/skills/property-based-testing
   active_owner: trailofbits/skills/plugins/property-based-testing/skills/property-based-testing
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/property-based-testing/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - trailofbits/skills/plugins/property-based-testing/skills/property-based-testing
+  active_owner: trailofbits/skills/plugins/property-based-testing/skills/property-based-testing
+  content_hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
 - kind: project-relative
   target: claude
   value: .claude/skills/property-based-testing/README.md
@@ -7780,6 +8218,15 @@ deployments:
   - laravel/rust/.agents/skills/queues-and-workflows
   active_owner: laravel/rust/.agents/skills/queues-and-workflows
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/queues-and-workflows/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/queues-and-workflows
+  active_owner: laravel/rust/.agents/skills/queues-and-workflows
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - kind: project-relative
   target: claude
   value: .claude/skills/queues-and-workflows/SKILL.md
@@ -8493,6 +8940,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/react-db/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - tanstack/db/packages/react-db/skills/react-db
+  active_owner: tanstack/db/packages/react-db/skills/react-db
+  content_hash: sha256:dd5fd3a2e8ca256521b80e46d7fb0aa953c842ef1420fb31f4b1f08ae31d82e7
+- kind: project-relative
+  target: claude
   value: .claude/skills/react-db/SKILL.md
   runtime: null
   scope: project
@@ -8601,6 +9057,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/rust-best-practices/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - apollographql/skills/skills/rust-best-practices
+  active_owner: apollographql/skills/skills/rust-best-practices
+  content_hash: sha256:37fe5c19dc6b3904a11dc50b4ac4a2463625ace4d2aa3b8c417c58bd58cfb361
+- kind: project-relative
+  target: claude
   value: .claude/skills/rust-best-practices/SKILL.md
   runtime: null
   scope: project
@@ -8700,6 +9165,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/rust-build-times/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/rust-build-times
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-build-times
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
+- kind: project-relative
+  target: claude
   value: .claude/skills/rust-build-times/SKILL.md
   runtime: null
   scope: project
@@ -8716,6 +9190,15 @@ deployments:
   - mohitmishra786/low-level-dev-skills/skills/rust/rust-debugging
   active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-debugging
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/rust-debugging/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/rust-debugging
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-debugging
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
 - kind: project-relative
   target: claude
   value: .claude/skills/rust-debugging/SKILL.md
@@ -8745,6 +9228,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/rust-profiling/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/rust-profiling
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-profiling
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
+- kind: project-relative
+  target: claude
   value: .claude/skills/rust-profiling/SKILL.md
   runtime: null
   scope: project
@@ -8772,6 +9264,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/rust-review/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - trailofbits/skills/plugins/rust-review/skills/rust-review
+  active_owner: trailofbits/skills/plugins/rust-review/skills/rust-review
+  content_hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
+- kind: project-relative
+  target: claude
   value: .claude/skills/rust-review/SKILL.md
   runtime: null
   scope: project
@@ -8790,6 +9291,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/rust-security/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - mohitmishra786/low-level-dev-skills/skills/rust/rust-security
+  active_owner: mohitmishra786/low-level-dev-skills/skills/rust/rust-security
+  content_hash: sha256:bff4c77f3ad34eeec1f1b00dc894d8f65ec529232cf1d9cec9f6429ba39069d7
+- kind: project-relative
+  target: claude
   value: .claude/skills/rust-security/SKILL.md
   runtime: null
   scope: project
@@ -8806,6 +9316,15 @@ deployments:
   - shadcn/ui/skills/shadcn
   active_owner: shadcn/ui/skills/shadcn
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/shadcn/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - shadcn/ui/skills/shadcn
+  active_owner: shadcn/ui/skills/shadcn
+  content_hash: sha256:1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f
 - kind: project-relative
   target: claude
   value: .claude/skills/shadcn/SKILL.md
@@ -9013,6 +9532,15 @@ deployments:
   - trailofbits/skills/plugins/sharp-edges/skills/sharp-edges
   active_owner: trailofbits/skills/plugins/sharp-edges/skills/sharp-edges
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/sharp-edges/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - trailofbits/skills/plugins/sharp-edges/skills/sharp-edges
+  active_owner: trailofbits/skills/plugins/sharp-edges/skills/sharp-edges
+  content_hash: sha256:7abe19ec9bb73b36141b999b861d24ad855e808bafe0f81e84cce28556f6c297
 - kind: project-relative
   target: claude
   value: .claude/skills/sharp-edges/SKILL.md
@@ -9267,6 +9795,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/tailwind-css/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - paulrberg/agent-skills/skills/tailwind-css
+  active_owner: paulrberg/agent-skills/skills/tailwind-css
+  content_hash: sha256:37d11b4d5c0be30fe8908a072f1d18820cf88675f958cfaae1215f2a116bcd77
+- kind: project-relative
+  target: claude
   value: .claude/skills/tailwind-css/SKILL.md
   runtime: null
   scope: project
@@ -9337,6 +9874,15 @@ deployments:
   - deckardger/tanstack-agent-skills/skills/tanstack-query
   active_owner: deckardger/tanstack-agent-skills/skills/tanstack-query
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/tanstack-query/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - deckardger/tanstack-agent-skills/skills/tanstack-query
+  active_owner: deckardger/tanstack-agent-skills/skills/tanstack-query
+  content_hash: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
 - kind: project-relative
   target: claude
   value: .claude/skills/tanstack-query/SKILL.md
@@ -9699,6 +10245,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/tanstack-router/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - deckardger/tanstack-agent-skills/skills/tanstack-router
+  active_owner: deckardger/tanstack-agent-skills/skills/tanstack-router
+  content_hash: sha256:4ef8d6c636d938b332dc7311b18f06fd22c855b496bc678d5fd8608ed8301214
+- kind: project-relative
+  target: claude
   value: .claude/skills/tanstack-router/SKILL.md
   runtime: null
   scope: project
@@ -10032,24 +10587,6 @@ deployments:
   content_hash: sha256:ff9ef42c135d2909f9a23c9659d86c0b0fb4d27d298fc8795af96a959ed05077
 - kind: project-relative
   target: claude
-  value: .claude/skills/test-stories
-  runtime: null
-  scope: project
-  owners:
-  - storybookjs/skills/skills/test-stories
-  active_owner: storybookjs/skills/skills/test-stories
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/test-stories/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - storybookjs/skills/skills/test-stories
-  active_owner: storybookjs/skills/skills/test-stories
-  content_hash: sha256:3feb28b1b7cc9c2d5e3a28eeeb26be5bf23ea09623f02a3c8f1730950e1a6cdb
-- kind: project-relative
-  target: claude
   value: .claude/skills/testcontainers
   runtime: null
   scope: project
@@ -10057,6 +10594,15 @@ deployments:
   - dobroslavradosavljevic/skills/skills/testcontainers
   active_owner: dobroslavradosavljevic/skills/skills/testcontainers
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/testcontainers/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - dobroslavradosavljevic/skills/skills/testcontainers
+  active_owner: dobroslavradosavljevic/skills/skills/testcontainers
+  content_hash: sha256:5ca481f359dc5bf4b4f40503915723bd4100244ab02f29bd5dc5f9cb43663308
 - kind: project-relative
   target: claude
   value: .claude/skills/testcontainers/SKILL.md
@@ -10140,6 +10686,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/testing-laravel-rust-apps/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/testing-laravel-rust-apps
+  active_owner: laravel/rust/.agents/skills/testing-laravel-rust-apps
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
+- kind: project-relative
+  target: claude
   value: .claude/skills/testing-laravel-rust-apps/SKILL.md
   runtime: null
   scope: project
@@ -10167,6 +10722,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/tokio-patterns/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-patterns
+  active_owner: geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-patterns
+  content_hash: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
+- kind: project-relative
+  target: claude
   value: .claude/skills/tokio-patterns/SKILL.md
   runtime: null
   scope: project
@@ -10183,6 +10747,15 @@ deployments:
   - geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-troubleshooting
   active_owner: geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-troubleshooting
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/tokio-troubleshooting/LICENSE
+  runtime: null
+  scope: project
+  owners:
+  - geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-troubleshooting
+  active_owner: geoffjay/claude-plugins/plugins/rust-tokio-expert/skills/tokio-troubleshooting
+  content_hash: sha256:0c89a30af0416072e2a8a88d80207e7fa1b4b6171d7b47c6ae4cd3147e89e2e8
 - kind: project-relative
   target: claude
   value: .claude/skills/tokio-troubleshooting/SKILL.md
@@ -10221,6 +10794,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/upgrading-laravel-rust/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/upgrading-laravel-rust
+  active_owner: laravel/rust/.agents/skills/upgrading-laravel-rust
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
+- kind: project-relative
+  target: claude
   value: .claude/skills/upgrading-laravel-rust/SKILL.md
   runtime: null
   scope: project
@@ -10237,6 +10819,15 @@ deployments:
   - laravel/rust/.agents/skills/validation-and-input
   active_owner: laravel/rust/.agents/skills/validation-and-input
   content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/validation-and-input/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/validation-and-input
+  active_owner: laravel/rust/.agents/skills/validation-and-input
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
 - kind: project-relative
   target: claude
   value: .claude/skills/validation-and-input/SKILL.md
@@ -10264,6 +10855,15 @@ deployments:
   - antfu/skills/skills/vite
   active_owner: antfu/skills/skills/vite
   content_hash: sha256:6617ea71d23126c7f357b61bfda7d3e2c5258cdd46a0f70e6ee8cd93d31c74cb
+- kind: project-relative
+  target: claude
+  value: .claude/skills/vite/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - antfu/skills/skills/vite
+  active_owner: antfu/skills/skills/vite
+  content_hash: sha256:2a596f697b619094b6f4067936e0f385027a393bce32211383db0478774c1cb2
 - kind: project-relative
   target: claude
   value: .claude/skills/vite/SKILL.md
@@ -10327,204 +10927,6 @@ deployments:
   - antfu/skills/skills/vite
   active_owner: antfu/skills/skills/vite
   content_hash: sha256:3e4618be20c99ad5919f7d319429052174dbb391217cfb4d7829bde2472ccfb1
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/GENERATION.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:d3c242c95edbbcaaef80220ed3674910742720c2d2f14b3da34816664d95268e
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:01c2da913702dcc3f944b93fe92cdc67d594c9126a6c919653d3fb353a5b8e48
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/advanced-environments.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:845c872d9f0d4fccf9b09b20e98a7528869477c3f40273b0b587f51c7ac66429
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/advanced-projects.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:a91fe2033feb5336c18d154c661fa9f417962a3673de9cc468e6dec933891ae2
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/advanced-type-testing.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:88a5c36d3510200e1ebb5181520b4dcf87939d0d49ac58ead30588689340829c
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/advanced-vi.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:48b29696590615ddff5bcf439bdf50f434182e57bb9d1ec83cfca58d344610fc
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/core-cli.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:83dd37b068b183394e60e4b153481d8f541169a98528462c820412ba35406d2c
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/core-config.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:3f3907631a15c60f7cb5876e8d6f9e560e0f6d7addfdc92efd199dbf2c8d92ee
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/core-describe.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:0c99cd75e7808b0abaaf06eb9ad3ba6046fff0054d1624c8983dfae87d1e0827
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/core-expect.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:78415bb54ab5ca1637ac61b39d11fdb277ec3660d484fa43f598f6b15ed1dd98
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/core-hooks.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:2ff9b1700579a8e734ceb1ec783b01d0bd90837094f729bc65e63d5596a172d4
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/core-test-api.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:0529b5cffcdf08fed41e84fa7cb94c1e47eb102a659621b4c81dbea129678ff7
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/features-benchmarking.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:05dcfd9ec2fa2b4cac77bb2ab3dcd09e1f22d99041d51554cb78ea0ed43b0f86
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/features-concurrency.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:c4ee8b0994270ebd97fa903bb8430faea5a823896bbda1a965dbcf93fc48810a
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/features-context.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:9cf4a1f51af7379055f30bc4b9dde72ce2d8d07037a24835d8803774bb456be8
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/features-coverage.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:6c4562fb5f32fe5671dbe593ca8188e9188244650d0d58400587748393006696
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/features-filtering.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:f9effa2a53bc91a19ea6e3efc178e3372c0baf37272344e306b947d172c06369
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/features-mocking.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:174f420516ed47f06d1a55de67d54f35e9fc141e652409e39d1096d18d1cacfc
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/features-reporters.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:62bbec975ef89f0172e0c6fc39182240c8c5bc2ba3c0f209a1e6ca0432bd326a
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/features-snapshots.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:906f5b111b747a7d1396eef82725c23a590e2ecd4c7d4889679a72f40adcc051
-- kind: project-relative
-  target: claude
-  value: .claude/skills/vitest/references/features-test-tags.md
-  runtime: null
-  scope: project
-  owners:
-  - antfu/skills/skills/vitest
-  active_owner: antfu/skills/skills/vitest
-  content_hash: sha256:6e39db1a7b622b0f325a5cec0fca1e78aab4ed14b8e1a8dbe0eb396e7a0f642d
 - kind: project-relative
   target: claude
   value: .claude/skills/web-design-guidelines
@@ -10599,6 +11001,15 @@ deployments:
   content_hash: null
 - kind: project-relative
   target: claude
+  value: .claude/skills/writing-laravel-rust-apps/LICENSE.md
+  runtime: null
+  scope: project
+  owners:
+  - laravel/rust/.agents/skills/writing-laravel-rust-apps
+  active_owner: laravel/rust/.agents/skills/writing-laravel-rust-apps
+  content_hash: sha256:281080eccb42daf9a64c233280ce6e42582ce3caec2d0845bd8b3db9c4194fd4
+- kind: project-relative
+  target: claude
   value: .claude/skills/writing-laravel-rust-apps/SKILL.md
   runtime: null
   scope: project
@@ -10668,7 +11079,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:197c585775c1ed6319045b055c593ae384dc969c14ce207ff3f688d0ead683ec
+  content_hash: sha256:44f35f6a53d1c834043ba7de3272386935fe856a696460195021cd8f43499204
 - kind: project-relative
   target: codex
   value: .agents/skills/live-testing
@@ -10686,7 +11097,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:de18646344f4072b7f4dc62c4f5e5c9e4646ca62264e3f40d04fddeb8b8db9d0
+  content_hash: sha256:c0d4b7a724c7eb8824d32cf37f1c19d0b5093b37142bb46f1ba3435a8444504e
 - kind: project-relative
   target: codex
   value: .agents/skills/logging
@@ -10722,7 +11133,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:c64da696dc0c15e9f267126206e4f2bf3867345e94094dc57ddfb827e6e9f1ab
+  content_hash: sha256:3fa5353b24b574d3042ca6edefdc835911c413bb940b407ccb3381da2d342ba9
 - kind: project-relative
   target: codex
   value: .agents/skills/testing
@@ -10826,17 +11237,17 @@ local_deployed_files:
 local_deployed_file_hashes:
   .agents/skills/brr/SKILL.md: sha256:a18da2d3d4afe7acae5146bbbb19bfbf5d3313fde12b1529207156a3e1088132
   .agents/skills/code-style/SKILL.md: sha256:3a0e2faf9a9004f243c27994883bf26e23684220f30e8fcd7a73c7c56afa52e1
-  .agents/skills/list-filters/SKILL.md: sha256:197c585775c1ed6319045b055c593ae384dc969c14ce207ff3f688d0ead683ec
-  .agents/skills/live-testing/SKILL.md: sha256:de18646344f4072b7f4dc62c4f5e5c9e4646ca62264e3f40d04fddeb8b8db9d0
+  .agents/skills/list-filters/SKILL.md: sha256:44f35f6a53d1c834043ba7de3272386935fe856a696460195021cd8f43499204
+  .agents/skills/live-testing/SKILL.md: sha256:c0d4b7a724c7eb8824d32cf37f1c19d0b5093b37142bb46f1ba3435a8444504e
   .agents/skills/logging/SKILL.md: sha256:28ecc7ef2f9140bf1443e2d35c1cfa5fcd986b3132761616f9379e15a3be0d0f
-  .agents/skills/port-component/SKILL.md: sha256:c64da696dc0c15e9f267126206e4f2bf3867345e94094dc57ddfb827e6e9f1ab
+  .agents/skills/port-component/SKILL.md: sha256:3fa5353b24b574d3042ca6edefdc835911c413bb940b407ccb3381da2d342ba9
   .agents/skills/testing/SKILL.md: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026
   .agents/skills/work-loop/SKILL.md: sha256:42dbf2580cb617aa32850dce124b988e19f2c461270dda489df613e2a767123e
   .claude/skills/brr/SKILL.md: sha256:a18da2d3d4afe7acae5146bbbb19bfbf5d3313fde12b1529207156a3e1088132
   .claude/skills/code-style/SKILL.md: sha256:3a0e2faf9a9004f243c27994883bf26e23684220f30e8fcd7a73c7c56afa52e1
-  .claude/skills/list-filters/SKILL.md: sha256:197c585775c1ed6319045b055c593ae384dc969c14ce207ff3f688d0ead683ec
-  .claude/skills/live-testing/SKILL.md: sha256:de18646344f4072b7f4dc62c4f5e5c9e4646ca62264e3f40d04fddeb8b8db9d0
+  .claude/skills/list-filters/SKILL.md: sha256:44f35f6a53d1c834043ba7de3272386935fe856a696460195021cd8f43499204
+  .claude/skills/live-testing/SKILL.md: sha256:c0d4b7a724c7eb8824d32cf37f1c19d0b5093b37142bb46f1ba3435a8444504e
   .claude/skills/logging/SKILL.md: sha256:28ecc7ef2f9140bf1443e2d35c1cfa5fcd986b3132761616f9379e15a3be0d0f
-  .claude/skills/port-component/SKILL.md: sha256:c64da696dc0c15e9f267126206e4f2bf3867345e94094dc57ddfb827e6e9f1ab
+  .claude/skills/port-component/SKILL.md: sha256:3fa5353b24b574d3042ca6edefdc835911c413bb940b407ccb3381da2d342ba9
   .claude/skills/testing/SKILL.md: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026
   .claude/skills/work-loop/SKILL.md: sha256:42dbf2580cb617aa32850dce124b988e19f2c461270dda489df613e2a767123e
