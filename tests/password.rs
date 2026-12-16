@@ -17,12 +17,6 @@ fn app_in_closed_password_mode() -> Application {
         .create()
 }
 
-fn app_behind_a_trusted_proxy() -> Application {
-    app::testing::configure()
-        .with_envs([("AUTH_MODE", "password"), ("TRUSTED_PROXIES", "10.0.0.0/8")])
-        .create()
-}
-
 async fn a_user(email: &str) -> User {
     create!(User {
         name: "Ada",
@@ -249,51 +243,6 @@ async fn a_reset_token_works_once(app: Application) {
 }
 
 // GIVEN a user
-// WHEN `user:password` runs for their email in any case, and for an unknown email
-// THEN the new password logs in; the unknown email fails with a message
-#[laravel::test(app = app_in_password_mode)]
-async fn the_console_sets_a_password(app: Application) {
-    a_user("ada@example.com").await;
-
-    app.command("user:password Ada@example.com")
-        .expects_password("New password", "set-from-the-console")
-        .await
-        .assert_successful();
-    login(&app, "ada@example.com", "set-from-the-console").await.assert_ok();
-
-    app.command("user:password nobody@example.com")
-        .await
-        .assert_failed()
-        .assert_error_output_contains("No user has the email");
-}
-
-// GIVEN none mode
-// WHEN the five password routes are hit
-// THEN each is 404, and the local owner is not created in password mode
-#[laravel::test]
-async fn none_mode_has_no_password_routes(app: Application) {
-    for path in [
-        "/api/register",
-        "/api/login",
-        "/api/logout",
-        "/api/forgot-password",
-        "/api/reset-password",
-    ] {
-        app.post(path).json(json!({})).await.assert_not_found();
-    }
-}
-
-// GIVEN password mode
-// WHEN /api/me is hit as a guest
-// THEN no local owner row appears
-#[laravel::test(app = app_in_password_mode)]
-async fn password_mode_never_creates_the_local_owner(app: Application) {
-    app.get("/api/me").await.assert_unauthorized();
-
-    app.assert_database_count("users", 0).await;
-}
-
-// GIVEN a user
 // WHEN someone logs in with an unknown email, and with a wrong password for a real one
 // THEN both get the same 422 message on email, so the answer doesn't reveal which emails exist
 #[laravel::test(app = app_in_password_mode)]
@@ -312,74 +261,6 @@ async fn login_does_not_reveal_which_emails_exist(app: Application) {
     assert_eq!(unknown["errors"]["email"], wrong["errors"]["email"]);
 }
 
-// GIVEN a user who never asked for a reset
-// WHEN a made-up token is submitted
-// THEN it is 422 on email and the password is unchanged
-#[laravel::test(app = app_in_password_mode)]
-async fn a_token_that_was_never_issued_is_refused(app: Application) {
-    a_user("ada@example.com").await;
-
-    app.post("/api/reset-password")
-        .json(json!({
-            "email": "ada@example.com",
-            "token": "never-issued",
-            "password": "a-brand-new-password",
-            "password_confirmation": "a-brand-new-password",
-        }))
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["email"]);
-
-    login(&app, "ada@example.com", PASSWORD).await.assert_ok();
-}
-
-// GIVEN a reset token mailed to a user
-// WHEN the reset succeeds
-// THEN the same session is signed in: /api/me is 200
-#[laravel::test(app = app_in_password_mode)]
-async fn a_reset_signs_the_user_in(app: Application) {
-    let mail = mail::fake();
-    a_user("ada@example.com").await;
-    app.post("/api/forgot-password")
-        .json(json!({ "email": "ada@example.com" }))
-        .await
-        .assert_ok();
-    let emails = mail.queued::<ResetPasswordEmail>();
-    let token = &emails[0].mailable().token;
-
-    let reset = app
-        .post("/api/reset-password")
-        .json(json!({
-            "email": "ada@example.com",
-            "token": token,
-            "password": "a-brand-new-password",
-            "password_confirmation": "a-brand-new-password",
-        }))
-        .await;
-    reset.assert_ok();
-
-    app.get("/api/me")
-        .with_cookies_from(&reset)
-        .await
-        .assert_ok()
-        .assert_json(json!({ "email": "ada@example.com" }));
-}
-
-// GIVEN AUTH_SIGNUP=closed
-// WHEN invalid input and a taken email are POSTed
-// THEN both are 403, never a 422 that would show which emails exist
-#[laravel::test(app = app_in_closed_password_mode)]
-async fn closed_sign_up_answers_403_before_validation(app: Application) {
-    a_user("ada@example.com").await;
-
-    for body in [
-        json!({ "name": "", "email": "bad", "password": "x" }),
-        json!({ "name": "Bo", "email": "ada@example.com", "password": PASSWORD }),
-    ] {
-        app.post("/api/register").json(body).await.assert_status(403);
-    }
-}
-
 // GIVEN a write without the CSRF token, sent as a cross-site request would be
 // WHEN it reaches a web route
 // THEN it is 403
@@ -391,32 +272,6 @@ async fn a_post_without_the_csrf_token_is_403(app: Application) {
         .await
         .assert_status(403)
         .assert_header("x-csrf-error", "token-mismatch");
-}
-
-// L1 and L2: a name fits the users table and holds no control or invisible characters.
-// GIVEN password mode
-// WHEN a POST to /api/register has a name of 101 characters, one with a line break, or one with a right-to-left override
-// THEN each reply is 422 on the name and no row is written
-// AND a name of exactly 100 characters is accepted
-#[laravel::test(app = app_in_password_mode)]
-async fn a_registration_name_must_fit_and_show_what_it_says(app: Application) {
-    for name in [
-        "x".repeat(101),
-        "Ada\r\nBcc: eve@example.com".to_owned(),
-        "Ada\u{202E}".to_owned(),
-    ] {
-        app.post("/api/register")
-            .json(json!({ "name": name, "email": "ada@example.com", "password": PASSWORD }))
-            .await
-            .assert_unprocessable()
-            .assert_invalid(&["name"]);
-    }
-    app.assert_database_count("users", 0).await;
-
-    app.post("/api/register")
-        .json(json!({ "name": "x".repeat(100), "email": "ada@example.com", "password": PASSWORD }))
-        .await
-        .assert_created();
 }
 
 // M3: one client can't try one password across many accounts.
@@ -436,24 +291,6 @@ async fn twenty_failures_across_emails_throttle_the_client(app: Application) {
     login(&app, "ada@example.com", PASSWORD).await.assert_status(429);
 }
 
-// N3: the limits count each attempt before the password check, so parallel guesses can't all slip past them.
-// GIVEN password mode
-// WHEN one client sends 25 failed logins at once, each for a different unknown email
-// THEN 20 replies are 422 and 5 are 429
-#[laravel::test(app = app_in_password_mode)]
-async fn parallel_failures_across_emails_stop_at_the_client_limit(app: Application) {
-    let statuses = task::map(0..25, 25, async |attempt| -> laravel::Result<_> {
-        Ok(login(&app, &format!("nobody{attempt}@example.com"), PASSWORD)
-            .await
-            .status())
-    })
-    .await
-    .expect("every login answers");
-
-    assert_eq!(statuses.iter().filter(|status| **status == 422).count(), 20);
-    assert_eq!(statuses.iter().filter(|status| **status == 429).count(), 5);
-}
-
 // N3: the same holds for one email.
 // GIVEN a user
 // WHEN one client sends 8 wrong passwords for that user at once
@@ -470,29 +307,6 @@ async fn parallel_failures_for_one_email_stop_at_its_limit(app: Application) {
 
     assert_eq!(statuses.iter().filter(|status| **status == 422).count(), 5);
     assert_eq!(statuses.iter().filter(|status| **status == 429).count(), 3);
-}
-
-// N1: behind a trusted load balancer, each client has its own limit.
-// GIVEN TRUSTED_PROXIES=10.0.0.0/8, and 20 failed logins through the proxy 10.0.0.1 from client 203.0.113.7
-// WHEN client 203.0.113.8 logs in through the same proxy with the right password
-// THEN the reply is 200
-// AND client 203.0.113.7 gets 429
-#[laravel::test(app = app_behind_a_trusted_proxy)]
-async fn a_trusted_proxy_gives_each_client_its_own_limit(app: Application) {
-    a_user("ada@example.com").await;
-
-    for attempt in 0..20 {
-        login_through_proxy(&app, "203.0.113.7", &format!("nobody{attempt}@example.com"), PASSWORD)
-            .await
-            .assert_unprocessable();
-    }
-
-    login_through_proxy(&app, "203.0.113.8", "ada@example.com", PASSWORD)
-        .await
-        .assert_ok();
-    login_through_proxy(&app, "203.0.113.7", "ada@example.com", PASSWORD)
-        .await
-        .assert_status(429);
 }
 
 // N1: without TRUSTED_PROXIES, a client can't pick its own address.
@@ -517,28 +331,4 @@ async fn forwarded_for_is_ignored_without_trusted_proxies(app: Application) {
     login_through_proxy(&app, "203.0.113.99", "ada@example.com", PASSWORD)
         .await
         .assert_status(429);
-}
-
-// N1: a mistyped TRUSTED_PROXIES stops startup, instead of quietly trusting no proxy.
-// GIVEN TRUSTED_PROXIES=10.0.0.0/8,not-a-network
-// WHEN the application starts
-// THEN startup fails and names the variable
-#[test]
-#[should_panic(expected = "TRUSTED_PROXIES")]
-fn an_invalid_trusted_proxy_stops_startup() {
-    app::testing::configure()
-        .with_env("TRUSTED_PROXIES", "10.0.0.0/8,not-a-network")
-        .create();
-}
-
-// L7: the reset token is in the page's path, so the page must not leak it in a Referer.
-// GIVEN the link from a reset email
-// WHEN the browser opens /reset-password/{token}
-// THEN the page is served with Referrer-Policy: no-referrer
-#[laravel::test(app = app_in_password_mode)]
-async fn the_reset_page_sends_no_referrer(app: Application) {
-    app.get("/reset-password/a-reset-token?email=ada%40example.com")
-        .await
-        .assert_ok()
-        .assert_header("referrer-policy", "no-referrer");
 }

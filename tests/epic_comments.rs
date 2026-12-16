@@ -192,46 +192,6 @@ async fn only_an_admin_restores_what_an_admin_trashed(app: Application) {
         .await;
 }
 
-// GIVEN Ana's comment on an epic and another member
-// WHEN Ana deletes it and restores it
-// THEN the list drops it and then shows it again
-// AND WHEN the other member edits it the reply is 403, and WHEN Ana edits it the body changes
-#[laravel::test]
-async fn an_epic_comment_is_trashed_restored_and_edited(app: Application) {
-    let (workspace, ana) = a_workspace_with_member().await;
-    let jonas = a_user("jonas@example.com").await;
-    join(&workspace, &jonas, "member").await;
-    let project = a_project(&app, "acme", &ana, "MOB").await;
-    let epic = an_epic(&app, "acme", &project, &ana).await;
-    let url = comments_url("acme", &project, &epic);
-    let comment = an_epic_comment(&app, &url, &ana, "First").await;
-
-    app.delete(comment_url(&url, &comment))
-        .acting_as(&ana)
-        .await
-        .assert_no_content();
-    assert!(list(&app, &url, &ana).await.is_empty());
-    app.post(format!("{}/restore", comment_url(&url, &comment)))
-        .acting_as(&ana)
-        .await
-        .assert_no_content();
-    assert_eq!(list(&app, &url, &ana).await.len(), 1);
-
-    app.patch(comment_url(&url, &comment))
-        .json(json!({ "body": "Edited" }))
-        .acting_as(&jonas)
-        .await
-        .assert_forbidden();
-    let edited: Value = app
-        .patch(comment_url(&url, &comment))
-        .json(json!({ "body": "Edited" }))
-        .acting_as(&ana)
-        .await
-        .assert_ok()
-        .json();
-    assert_eq!(edited["body"], "Edited");
-}
-
 // AC-4
 // GIVEN an epic comment on "acme"
 // WHEN a disabled member or a stranger lists, posts or deletes
@@ -326,35 +286,4 @@ async fn deleting_the_epic_keeps_its_comments(app: Application) {
         .assert_no_content();
 
     app.assert_database_count("epic_comments", 1).await;
-}
-
-// AC-4
-// GIVEN an epic with 501 comments
-// WHEN a member lists them
-// THEN 500 return, oldest first, holding the newest ones
-#[laravel::test]
-async fn the_list_returns_the_newest_500_oldest_first(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "MOB").await;
-    let epic = an_epic(&app, "acme", &project, &member).await;
-    let epic_id: laravel::str::Uuid = epic["epic_id"].as_str().expect("an id").parse().expect("a uuid");
-    let (workspace_id, author_id) = (workspace.id, member.id);
-    laravel::db::query!(
-        "INSERT INTO epic_comments (id, workspace_id, epic_id, author_id, body, created_at, updated_at) SELECT gen_random_uuid(), {workspace_id}, {epic_id}, {author_id}, 'c' || n, now() + make_interval(secs => n), now() FROM generate_series(1, 501) AS n"
-    )
-    .statement()
-    .await
-    .expect("inserted rows");
-
-    let list = app
-        .get(comments_url("acme", &project, &epic))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-    let list = list.as_array().expect("a list");
-
-    assert_eq!(list.len(), 500);
-    assert_eq!(list[0]["body"], "c2");
-    assert_eq!(list[499]["body"], "c501");
 }

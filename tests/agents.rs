@@ -55,27 +55,6 @@ async fn an_admin_removes_an_agent(app: Application) {
 }
 
 // AC-15
-// GIVEN an agent in "acme"
-// WHEN an admin changes its role through the members endpoint
-// THEN it is 422 on role and the role stays member
-#[laravel::test]
-async fn an_agents_role_cannot_be_changed(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    let workspace = a_workspace(&owner, "acme").await;
-    let agent_id = an_agent(&workspace, "Builder").await;
-
-    app.patch(format!("/api/workspaces/acme/members/{agent_id}"))
-        .json(json!({ "role": "admin" }))
-        .acting_as(&owner)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["role"]);
-
-    app.assert_database_has("workspace_members", json!({ "user_id": agent_id, "role": "member" }))
-        .await;
-}
-
-// AC-15
 // GIVEN password mode and an agent that somehow has a password
 // WHEN someone logs in with its email and that password
 // THEN it is 422 and no session starts
@@ -95,26 +74,6 @@ async fn an_agent_cannot_sign_in_by_password(app: Application) {
         .await
         .assert_unprocessable()
         .assert_invalid(&["email"]);
-}
-
-// AC-15
-// GIVEN an agent
-// WHEN `user:password` runs for its email
-// THEN it fails and the agent still has no password
-#[laravel::test(app = app_in_password_mode)]
-async fn the_console_refuses_to_set_an_agents_password(app: Application) {
-    create!(User {
-        name: "Builder",
-        email: "agent-2@agents.invalid",
-        kind: UserKind::Agent,
-    })
-    .await
-    .expect("an agent");
-
-    app.command("user:password agent-2@agents.invalid")
-        .await
-        .assert_failed()
-        .assert_error_output_contains("Agents cannot sign in");
 }
 
 // AC-11

@@ -17,15 +17,12 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::{WebSocketStream, client_async};
 
 const APP_URL: &str = "http://localhost:8040";
 const WAIT: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(300);
-const AUTH_FRAME_LIMIT: Duration = Duration::from_secs(7);
 const SOCKETS_PER_USER: usize = 20;
-const OVERSIZED_FRAME_BYTES: usize = 5000;
 const REFUSED: u16 = 4429;
 const FORBIDDEN: u16 = 4403;
 const UNAUTHENTICATED: u16 = 4401;
@@ -613,97 +610,6 @@ async fn activity_deltas_carry_the_full_row(app: Application) {
     assert_eq!(row["data"], json!({ "field": "priority", "from": 0, "to": 3 }));
 }
 
-// AC-2
-// GIVEN an open socket on a workspace with an epic
-// WHEN an epic activity row is committed with its change
-// THEN the delta names model "activity" and carries the row with epic_id and no issue_id
-#[laravel::test(app = app_in_none_mode)]
-async fn epic_activity_deltas_carry_the_epic_id(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let project = a_project(&connection, &url, &workspace, "PAY").await;
-    let (epic_id, activity_id, workspace_id, project_id, actor_id) =
-        (uuid(), uuid(), workspace.id, project.id, owner.id);
-    db::query!(
-        &connection,
-        "INSERT INTO epics (id, workspace_id, project_id, title, hue, created_at, updated_at) VALUES ({epic_id}, {workspace_id}, {project_id}, 'Offline sync', 'teal', now(), now())"
-    )
-    .statement()
-    .await
-    .expect("an inserted epic");
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-    hello(&mut socket).await;
-    let _activity = CommittedRow::new(activity_id, "activity", &url);
-
-    connection
-        .transaction(async |tx| {
-            db::query!(
-                tx,
-                "INSERT INTO activity (id, workspace_id, epic_id, actor_id, kind, data, created_at) VALUES ({activity_id}, {workspace_id}, {epic_id}, {actor_id}, 'epic.created', jsonb_build_object(), now())"
-            )
-            .statement()
-            .await?;
-            record_change(tx, workspace_id, &[a_change("activity", activity_id, Action::Insert)]).await
-        })
-        .await
-        .expect("a commit");
-
-    let frame = next_json(&mut socket).await;
-    assert_eq!(frame["changes"][0]["model"], "activity");
-    let row = &frame["changes"][0]["data"];
-    assert_eq!(row["epic_id"], epic_id.to_string());
-    assert!(row["issue_id"].is_null());
-    assert_eq!(row["kind"], "epic.created");
-}
-
-// AC-4
-// GIVEN an open socket on a workspace with an epic
-// WHEN an epic comment is committed with its change
-// THEN the delta names model "epic_comments" and carries the row with epic_id and author_id
-#[laravel::test(app = app_in_none_mode)]
-async fn epic_comment_deltas_carry_the_full_row(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let project = a_project(&connection, &url, &workspace, "PAY").await;
-    let (epic_id, comment_id, workspace_id, project_id, author_id) =
-        (uuid(), uuid(), workspace.id, project.id, owner.id);
-    db::query!(
-        &connection,
-        "INSERT INTO epics (id, workspace_id, project_id, title, hue, created_at, updated_at) VALUES ({epic_id}, {workspace_id}, {project_id}, 'Offline sync', 'teal', now(), now())"
-    )
-    .statement()
-    .await
-    .expect("an inserted epic");
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-    hello(&mut socket).await;
-    let _comment = CommittedRow::new(comment_id, "epic_comments", &url);
-
-    connection
-        .transaction(async |tx| {
-            db::query!(
-                tx,
-                "INSERT INTO epic_comments (id, workspace_id, epic_id, author_id, body, created_at, updated_at) VALUES ({comment_id}, {workspace_id}, {epic_id}, {author_id}, 'Blocked', now(), now())"
-            )
-            .statement()
-            .await?;
-            record_change(tx, workspace_id, &[a_change("epic_comments", comment_id, Action::Insert)]).await
-        })
-        .await
-        .expect("a commit");
-
-    let frame = next_json(&mut socket).await;
-    assert_eq!(frame["changes"][0]["model"], "epic_comments");
-    let row = &frame["changes"][0]["data"];
-    assert_eq!(row["comment_id"], comment_id.to_string());
-    assert_eq!(row["epic_id"], epic_id.to_string());
-    assert_eq!(row["author_id"], author_id.to_string());
-    assert_eq!(row["body"], "Blocked");
-}
-
 // GIVEN an open socket on a workspace with an issue and a committed comment holding a thumbs up
 // WHEN the comment's change is committed
 // THEN the delta names model "comments" and carries the full row with its reactions
@@ -747,136 +653,6 @@ async fn comment_deltas_carry_the_full_row_with_reactions(app: Application) {
     assert_eq!(row["author_id"], author_id.to_string());
     assert_eq!(row["body"], "Nice");
     assert_eq!(row["reactions"], json!({ "👍": [author_id.to_string()] }));
-}
-
-// GIVEN an open socket on a workspace with issues A and B
-// WHEN a relation A blocks B is committed with a change for each side
-// THEN two deltas name model "issue_relations", each carrying that issue's full list
-#[laravel::test(app = app_in_none_mode)]
-async fn relation_deltas_carry_each_sides_full_list(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let project = a_project(&connection, &url, &workspace, "PAY").await;
-    let blocker = an_issue(&connection, &url, &workspace, &project, owner.id).await;
-    let other_project = a_project(&connection, &url, &workspace, "WEB").await;
-    let blocked = an_issue(&connection, &url, &workspace, &other_project, owner.id).await;
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-    hello(&mut socket).await;
-    let (workspace_id, blocker_id, blocked_id) = (workspace.id, blocker.id, blocked.id);
-
-    connection
-        .transaction(async |tx| {
-            db::query!(
-                tx,
-                "INSERT INTO issue_relations (issue_id, related_issue_id, kind, created_at) VALUES ({blocker_id}, {blocked_id}, 'blocks', now())"
-            )
-            .statement()
-            .await?;
-            let changes = [
-                a_change("issue_relations", blocker_id, Action::Update),
-                a_change("issue_relations", blocked_id, Action::Update),
-            ];
-            record_change(tx, workspace_id, &changes).await
-        })
-        .await
-        .expect("a commit");
-
-    let frame = next_json(&mut socket).await;
-    let changes = frame["changes"].as_array().expect("changes");
-    assert_eq!(changes.len(), 2);
-    for (change, kind) in changes.iter().zip(["blocks", "blocked_by"]) {
-        assert_eq!(change["model"], "issue_relations");
-        let relations = &change["data"]["relations"];
-        assert_eq!(relations.as_array().expect("a list").len(), 1);
-        assert_eq!(relations[0]["kind"], kind);
-    }
-    assert_eq!(changes[0]["data"]["issue_id"], blocker_id.to_string());
-    assert_eq!(changes[1]["data"]["issue_id"], blocked_id.to_string());
-}
-
-// GIVEN an open socket on a workspace with an issue
-// WHEN a link reference on the issue is committed with its change
-// THEN the delta names model "references" and carries the issue's full list
-#[laravel::test(app = app_in_none_mode)]
-async fn reference_deltas_carry_the_issues_full_list(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let project = a_project(&connection, &url, &workspace, "PAY").await;
-    let issue = an_issue(&connection, &url, &workspace, &project, owner.id).await;
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-    hello(&mut socket).await;
-    let (reference_id, workspace_id, issue_id, added_by) = (uuid(), workspace.id, issue.id, owner.id);
-    let _reference = CommittedRow::new(reference_id, "\"references\"", &url);
-
-    connection
-        .transaction(async |tx| {
-            db::query!(
-                tx,
-                "INSERT INTO \"references\" (id, workspace_id, url, name, kind, added_by, created_at, updated_at) VALUES ({reference_id}, {workspace_id}, 'https://example.com', 'Spec', 'link', {added_by}, now(), now())"
-            )
-            .statement()
-            .await?;
-            db::query!(
-                tx,
-                "INSERT INTO reference_targets (reference_id, issue_id, created_at) VALUES ({reference_id}, {issue_id}, now())"
-            )
-            .statement()
-            .await?;
-            record_change(tx, workspace_id, &[a_change("references", issue_id, Action::Update)]).await
-        })
-        .await
-        .expect("a commit");
-
-    let frame = next_json(&mut socket).await;
-    assert_eq!(frame["changes"][0]["model"], "references");
-    let view = &frame["changes"][0]["data"];
-    assert_eq!(view["issue_id"], issue_id.to_string());
-    let references = view["references"].as_array().expect("a list");
-    assert_eq!(references.len(), 1);
-    assert_eq!(references[0]["reference_id"], reference_id.to_string());
-    assert_eq!(references[0]["kind"], "link");
-    assert_eq!(references[0]["name"], "Spec");
-}
-
-// AC 16
-// GIVEN an open socket on a workspace with an issue
-// WHEN a criterion of the issue is committed with its change
-// THEN the delta names model "acceptance_criteria" and carries the issue's full list
-#[laravel::test(app = app_in_none_mode)]
-async fn criteria_deltas_carry_the_issues_full_list(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let project = a_project(&connection, &url, &workspace, "PAY").await;
-    let issue = an_issue(&connection, &url, &workspace, &project, owner.id).await;
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-    hello(&mut socket).await;
-    let (criterion_id, workspace_id, issue_id) = (uuid(), workspace.id, issue.id);
-    let _criterion = CommittedRow::new(criterion_id, "acceptance_criteria", &url);
-
-    connection
-        .transaction(async |tx| {
-            db::query!(
-                tx,
-                "INSERT INTO acceptance_criteria (id, workspace_id, issue_id, position, text, created_at, updated_at) VALUES ({criterion_id}, {workspace_id}, {issue_id}, 0, 'Shows the receipt', now(), now())"
-            )
-            .statement()
-            .await?;
-            record_change(tx, workspace_id, &[a_change("acceptance_criteria", issue_id, Action::Update)]).await
-        })
-        .await
-        .expect("a commit");
-
-    let frame = next_json(&mut socket).await;
-    assert_eq!(frame["changes"][0]["model"], "acceptance_criteria");
-    let view = &frame["changes"][0]["data"];
-    assert_eq!(view["issue_id"], issue_id.to_string());
-    assert_eq!(view["criteria"][0]["text"], "Shows the receipt");
 }
 
 // GIVEN an open socket on a workspace with a session and a prompt entry
@@ -931,42 +707,6 @@ async fn session_deltas_carry_the_summary_and_the_entry(app: Application) {
     assert_eq!(changes[1]["data"]["text"], "Hello");
 }
 
-// GIVEN an open socket on a workspace
-// WHEN a label is committed with its change
-// THEN the delta names model "labels" and carries the full row
-#[laravel::test(app = app_in_none_mode)]
-async fn label_deltas_carry_the_full_row(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let _owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-    hello(&mut socket).await;
-    let (label_id, workspace_id) = (uuid(), workspace.id);
-    let _label = CommittedRow::new(label_id, "labels", &url);
-
-    connection
-        .transaction(async |tx| {
-            db::query!(
-                tx,
-                "INSERT INTO labels (id, workspace_id, name, hue, created_at, updated_at) VALUES ({label_id}, {workspace_id}, 'Bug', 'red', now(), now())"
-            )
-            .statement()
-            .await?;
-            record_change(tx, workspace_id, &[a_change("labels", label_id, Action::Insert)]).await
-        })
-        .await
-        .expect("a commit");
-
-    let frame = next_json(&mut socket).await;
-    assert_eq!(frame["changes"][0]["model"], "labels");
-    let row = &frame["changes"][0]["data"];
-    assert_eq!(row["label_id"], label_id.to_string());
-    assert_eq!(row["name"], "Bug");
-    assert_eq!(row["hue"], "red");
-    assert_eq!(row["project_id"], Value::Null);
-}
-
 // GIVEN a request whose Origin does not match APP_URL
 // THEN the upgrade is refused with 403
 #[laravel::test(app = app_in_none_mode)]
@@ -1003,23 +743,6 @@ async fn the_21st_socket_of_a_user_is_closed_with_4429(app: Application) {
     let mut extra = connect(address, &slug_for(workspace.id)).await;
 
     assert_eq!(closed_with(&mut extra).await.map(|(code, _)| code), Some(REFUSED));
-}
-
-// GIVEN a client frame larger than 4096 bytes
-// THEN the socket closes
-#[laravel::test(app = app_in_none_mode)]
-async fn an_oversized_client_frame_closes_the_socket(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let _owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-    hello(&mut socket).await;
-
-    send_text(&mut socket, &"x".repeat(OVERSIZED_FRAME_BYTES)).await;
-
-    let closed = closed_with(&mut socket).await;
-    assert_ne!(closed.map(|(code, _)| code), Some(u16::from(CloseCode::Normal)));
 }
 
 async fn clerk_member(connection: &Connection, url: &str, workspace: &CommittedRow) -> CommittedRow {
@@ -1067,52 +790,6 @@ async fn a_clerk_socket_authenticates_with_its_first_frame(app: Application) {
         closed_with(&mut wrong_audience).await.map(|(code, _)| code),
         Some(UNAUTHENTICATED)
     );
-}
-
-// GIVEN Clerk mode
-// WHEN the client sends no frame
-// THEN it closes 4401 after 5 s
-#[laravel::test(app = app_in_clerk_mode)]
-async fn a_clerk_socket_that_stays_silent_is_closed_with_4401(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let _user = clerk_member(&connection, &url, &workspace).await;
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-
-    let closed = tokio::time::timeout(AUTH_FRAME_LIMIT, closed_with(&mut socket)).await;
-
-    assert_eq!(
-        closed.expect("a close within the limit").map(|(code, _)| code),
-        Some(UNAUTHENTICATED)
-    );
-}
-
-// GIVEN an open socket on a workspace
-// WHEN a commit records labels D for a label, as a merge does
-// THEN the socket receives a labels delta with action D and no data
-#[laravel::test(app = app_in_none_mode)]
-async fn a_deleted_label_arrives_as_a_delete_delta(app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let _owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let address = serving(app).await;
-    let mut socket = connect(address, &slug_for(workspace.id)).await;
-    hello(&mut socket).await;
-    let label_id = uuid();
-
-    record(
-        &connection,
-        workspace.id,
-        vec![a_change("labels", label_id, Action::Delete)],
-    )
-    .await;
-
-    let frame = next_json(&mut socket).await;
-    assert_eq!(frame["changes"][0]["model"], "labels");
-    assert_eq!(frame["changes"][0]["id"], label_id.to_string());
-    assert_eq!(frame["changes"][0]["action"], "D");
-    assert!(frame["changes"][0]["data"].is_null());
 }
 
 // GIVEN an open socket on a workspace

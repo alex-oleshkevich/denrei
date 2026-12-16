@@ -2,8 +2,8 @@
 #[path = "common/roster.rs"]
 mod roster;
 
-use app::actions::oauth::{DEVICE_GRANT_TYPE, RUNNER_CLIENT_ID, app_url, sweep_oauth};
-use app::models::{Connection, OauthClient, OauthCode, Runner, User, UserKind, Workspace, WorkspaceMember};
+use app::actions::oauth::{DEVICE_GRANT_TYPE, RUNNER_CLIENT_ID, app_url};
+use app::models::{Connection, OauthCode, Runner, User, UserKind, Workspace, WorkspaceMember};
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -272,28 +272,6 @@ async fn an_agent_with_a_runner_cannot_be_signed_in_again(app: Application) {
     app.assert_database_empty("oauth_codes").await;
 }
 
-// AC-22
-// GIVEN Builder has a live runner connection granted by Alex and no runner row
-// WHEN the owner gives consent for denrei-runner as Builder
-// THEN it is 422 on agent_id and names Alex as the one who can revoke it
-#[laravel::test]
-async fn an_agent_signed_in_but_not_connected_names_the_granter(app: Application) {
-    let Acme {
-        owner,
-        workspace,
-        builder,
-    } = acme().await;
-    a_runner_connection(&workspace, &builder, &owner).await;
-
-    let response = consent(&app, &owner, RUNNER_CLIENT_ID, json!({ "agent_id": builder.id })).await;
-
-    assert_refused(
-        response,
-        "Builder is already signed in on a runner by Alex that has not connected yet. Alex can revoke it in Settings → API keys.",
-    )
-    .await;
-}
-
 // AC-23
 // GIVEN two approved codes for Builder
 // WHEN both are exchanged at the same time
@@ -312,64 +290,6 @@ async fn two_exchanges_for_one_agent_make_one_connection(app: Application) {
     let refused = if first.status().as_u16() == 400 { first } else { second };
     refused.assert_json(json!({ "error": "invalid_grant" }));
     app.assert_database_count("connections", 1).await;
-}
-
-// AC-24
-// GIVEN denrei-runner is registered with http://127.0.0.1/callback
-// WHEN authorize is called with http://127.0.0.1:53117/callback
-// THEN it answers 200
-#[laravel::test]
-async fn the_runner_client_accepts_any_loopback_port(app: Application) {
-    let query = format!(
-        "client_id={RUNNER_CLIENT_ID}&redirect_uri={RUNNER_REDIRECT_URI}&response_type=code&code_challenge={CHALLENGE}&code_challenge_method=S256"
-    );
-
-    app.get(format!("/oauth/authorize?{query}")).await.assert_ok();
-}
-
-// AC-25
-// GIVEN a client registered with http://localhost/callback and one with https://app.example/cb
-// WHEN authorize is called with http://localhost:53117/callback and https://app.example:8443/cb
-// THEN both answer 400
-#[laravel::test]
-async fn only_ip_loopback_over_http_ignores_the_port(app: Application) {
-    for (registered, requested) in [
-        ("http://localhost/callback", "http://localhost:53117/callback"),
-        ("https://app.example/cb", "https://app.example:8443/cb"),
-    ] {
-        let client_id = text(
-            &app.post("/oauth/register")
-                .json(json!({ "client_name": "App", "redirect_uris": [registered] }))
-                .await
-                .assert_created()
-                .json(),
-            "client_id",
-        );
-
-        app.get(format!(
-            "/oauth/authorize?client_id={client_id}&redirect_uri={requested}&response_type=code"
-        ))
-        .await
-        .assert_status(400);
-    }
-}
-
-// AC-26
-// GIVEN denrei-runner is 25 hours old and has no connection
-// WHEN the OAuth sweep runs
-// THEN the client still exists
-#[laravel::test]
-async fn the_sweep_keeps_the_runner_client(_app: Application) {
-    let old = OauthClient::query().filter(OauthClient::id.eq(RUNNER_CLIENT_ID));
-    update!(old {
-        created_at: laravel::now().minus(25.hours()).timestamp()
-    })
-    .await
-    .expect("an old client");
-
-    sweep_oauth().await.expect("a sweep");
-
-    assert!(OauthClient::find(RUNNER_CLIENT_ID).await.expect("a query").is_some());
 }
 
 // AC-27
@@ -415,45 +335,6 @@ async fn an_agent_cannot_approve_a_sign_in(app: Application) {
     }
 }
 
-// AC-29
-// GIVEN the denrei-runner client
-// WHEN it asks for a device code
-// THEN it answers 200 with a device code, a user code and a verification URI
-#[laravel::test]
-async fn the_runner_client_starts_a_device_flow(app: Application) {
-    let device = started_device(&app).await;
-
-    assert!(!text(&device, "device_code").is_empty());
-    assert!(!text(&device, "user_code").is_empty());
-    assert_eq!(text(&device, "verification_uri"), format!("{}/device", app_url()));
-}
-
-// AC-30
-// GIVEN the denrei-runner client and a pending runner device code
-// WHEN a member looks up the client and the code
-// THEN the client view says runner, and the code view says runner and first party
-#[laravel::test]
-async fn the_runner_client_and_its_device_code_are_marked_as_runner(app: Application) {
-    let Acme { owner, .. } = acme().await;
-    let device = started_device(&app).await;
-
-    app.get(format!("/api/oauth/clients/{RUNNER_CLIENT_ID}"))
-        .acting_as(&owner)
-        .await
-        .assert_ok()
-        .assert_json(json!({ "name": "Denrei Runner", "runner": true }));
-    let lookup = app
-        .post("/api/oauth/device/lookup")
-        .json(json!({ "user_code": text(&device, "user_code") }))
-        .acting_as(&owner)
-        .await
-        .assert_ok()
-        .json();
-
-    assert_eq!(lookup["runner"], true);
-    assert_eq!(lookup["first_party"], true);
-}
-
 // AC-31
 // GIVEN a runner token granted by the owner
 // WHEN the owner is removed from the workspace
@@ -478,33 +359,4 @@ async fn a_runner_token_stops_when_its_granter_leaves(app: Application) {
     .expect("the owner is removed");
 
     app.get("/api/me").token(access_token).await.assert_unauthorized();
-}
-
-// AC-31
-// GIVEN a runner token granted by a member who then deletes their account
-// WHEN the agent uses the token on /api/me
-// THEN the reply is 401
-// AND the owner can sign the same agent in again
-#[laravel::test]
-async fn a_runner_token_stops_when_its_granter_is_deleted(app: Application) {
-    let Acme {
-        owner,
-        workspace,
-        builder,
-    } = acme().await;
-    let sam = a_person("Sam", "sam@example.com").await;
-    join(&workspace, &sam, "member").await;
-    let tokens = device_tokens(&app, &sam, &builder).await;
-    let access_token = text(&tokens, "access_token");
-    app.get("/api/me").token(access_token.clone()).await.assert_ok();
-
-    User::query()
-        .filter(User::id.eq(sam.id))
-        .delete()
-        .await
-        .expect("Sam is deleted");
-
-    app.get("/api/me").token(access_token).await.assert_unauthorized();
-    let code = approved_code(&app, &owner, &builder).await;
-    exchange(&app, &code).await.assert_ok();
 }

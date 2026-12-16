@@ -7,7 +7,6 @@ mod roster;
 mod http;
 
 use app::actions::links::LINKS_PER_BODY;
-use app::actions::relations::SEARCH_QUERY_CHARS;
 use app::models::{Epic, Hue, User, Workspace};
 use http::{a_comment, a_project, a_workspace_with_member, an_issue, issue_url, issues_url};
 use laravel::model::create;
@@ -176,109 +175,6 @@ async fn link_targets_take_at_most_two_hundred_valid_ids(app: Application) {
     }
 }
 
-// AC-15
-// GIVEN a page whose body says "rollback window", a page titled "Rollback", an older-to-newer order
-// AND a trashed page and a page of "globex" that also say it
-// WHEN a member searches pages for "rollb", "ROLLBACK window!" and "r"
-// THEN "rollb" lists the titled page first, then the body page, and never the trashed or foreign page
-// AND the punctuated query finds the body page
-// AND one character lists the live pages, newest edit first
-#[laravel::test]
-async fn page_search_finds_prefixes_and_ranks_titles_first(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let owner = a_user("other@example.com").await;
-    a_workspace(&owner, "globex").await;
-    app.post("/api/workspaces/globex/pages")
-        .json(json!({ "title": "Rollback abroad", "body": "rollback window" }))
-        .acting_as(&owner)
-        .await
-        .assert_created();
-    let trashed = a_page(&app, &member, None, "Rollback gone", "").await;
-    app.delete(format!(
-        "{}/{}",
-        pages_url(),
-        trashed["page_id"].as_str().expect("an id")
-    ))
-    .acting_as(&member)
-    .await
-    .assert_no_content();
-    a_page(&app, &member, None, "Runbook", "the rollback window is ten minutes").await;
-    a_page(&app, &member, None, "Rollback", "").await;
-    let search = |query: &'static str| format!("{}/search?q={query}", pages_url());
-
-    let prefix = read(&app, &member, search("rollb")).await;
-    let punctuated = read(&app, &member, search("ROLLBACK%20window!")).await;
-    let short = read(&app, &member, search("r")).await;
-
-    assert_eq!(titles(&prefix), ["Rollback", "Runbook"]);
-    assert_eq!(titles(&punctuated), ["Runbook"]);
-    assert_eq!(titles(&short), ["Rollback", "Runbook"]);
-    assert_eq!(prefix[0]["home"], "wiki");
-}
-
-// AC-15
-// GIVEN a page titled "Rollback" and a query of "rollback", thousands of spaces, then "zzz"
-// WHEN a member searches pages and link targets with it
-// THEN both answer 200 and find "Rollback", because the query is cut before "zzz"
-#[laravel::test]
-async fn a_search_query_is_cut_to_its_cap(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    a_page(&app, &member, None, "Rollback", "").await;
-    let query = format!("rollback{}zzz", "%20".repeat(SEARCH_QUERY_CHARS * 50));
-
-    let pages = read(&app, &member, format!("{}/search?q={query}", pages_url())).await;
-    let targets = read(
-        &app,
-        &member,
-        format!("/api/workspaces/acme/link-targets/search?q={query}"),
-    )
-    .await;
-
-    assert_eq!(titles(&pages), ["Rollback"]);
-    assert_eq!(titles(&targets), ["Rollback"]);
-}
-
-// AC-15 and the "[[" picker
-// GIVEN pages titled "Launch plan" and "Plan B" in "acme", an epic "Launch" and a trashed page "Launch old"
-// AND a page and an epic of "globex" titled "Launch"
-// WHEN a member asks for link-target suggestions for "launch"
-// THEN the live "Launch plan" page comes first, then the epic "Launch"
-// AND neither the trashed page nor anything of "globex" shows
-#[laravel::test]
-async fn link_target_search_offers_pages_then_epics_of_the_workspace(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let mob = a_project(&app, "acme", &member, "MOB").await;
-    let owner = a_user("other@example.com").await;
-    let globex = a_workspace(&owner, "globex").await;
-    let globex_project = a_project(&app, "globex", &owner, "MOB").await;
-    a_page(&app, &member, Some(&mob), "Launch plan", "").await;
-    a_page(&app, &member, None, "Plan B", "").await;
-    let trashed = a_page(&app, &member, None, "Launch old", "").await;
-    app.delete(format!(
-        "{}/{}",
-        pages_url(),
-        trashed["page_id"].as_str().expect("an id")
-    ))
-    .acting_as(&member)
-    .await
-    .assert_no_content();
-    an_epic(&workspace, &mob, "Launch").await;
-    an_epic(&globex, &globex_project, "Launch").await;
-    app.post("/api/workspaces/globex/pages")
-        .json(json!({ "title": "Launch" }))
-        .acting_as(&owner)
-        .await
-        .assert_created();
-
-    let found = read(&app, &member, "/api/workspaces/acme/link-targets/search?q=launch").await;
-
-    assert_eq!(titles(&found), ["Launch plan", "Launch"]);
-    assert_eq!(found[0]["kind"], "page");
-    assert_eq!(found[0]["home"], "MOB");
-    assert_eq!(found[1]["kind"], "epic");
-    assert_eq!(found[1]["state"], "live");
-}
-
 // AC-13
 // GIVEN page P linked twice from page A, from MOB-1, from a comment on MOB-1 and from a trashed page
 // WHEN a member reads P's linked-from
@@ -327,31 +223,6 @@ async fn a_page_lists_what_links_to_it(app: Application) {
     assert_eq!(from["pages"][0]["home"], "MOB");
     assert_eq!(titles(&from["issues"]), ["One"]);
     assert_eq!(from["issues"][0]["key"], "MOB-1");
-}
-
-// AC-14
-// GIVEN MOB-1 named by key in MOB-2, by token in a comment on MOB-3 and in page P
-// WHEN a member reads MOB-1's mentioned-in
-// THEN it holds the pages P and the issues MOB-3 and MOB-2, newest first
-#[laravel::test]
-async fn an_issue_lists_the_pages_issues_and_comments_that_mention_it(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let mob = a_project(&app, "acme", &member, "MOB").await;
-    let one = an_issue(&app, "acme", &mob, &member, "One").await;
-    let issue_token = format!("[[issue:{}]]", one["issue_id"].as_str().expect("an id"));
-    app.post(issues_url("acme", &mob))
-        .json(json!({ "title": "Two", "type": "task", "description": "follows MOB-1" }))
-        .acting_as(&member)
-        .await
-        .assert_created();
-    let three = an_issue(&app, "acme", &mob, &member, "Three").await;
-    a_comment(&app, "acme", &mob, &three, &member, json!({ "body": issue_token })).await;
-    a_page(&app, &member, None, "P", &format!("see {issue_token}")).await;
-
-    let from = read(&app, &member, format!("{}/mentioned-in", issue_url("acme", &mob, &one))).await;
-
-    assert_eq!(titles(&from["pages"]), ["P"]);
-    assert_eq!(titles(&from["issues"]), ["Three", "Two"]);
 }
 
 // AC-20

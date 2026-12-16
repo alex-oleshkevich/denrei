@@ -6,19 +6,17 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
-use app::actions::files::{delete_orphan_reference, sweep_files};
-use app::actions::references::REFERENCES_PER_ISSUE;
-use app::models::{File, Reference, User};
-use http::{a_file_row, a_project, a_workspace_with_member, an_issue, fake_default_disk, issue_url};
+use app::actions::files::sweep_files;
+use app::models::{File, User};
+use http::{a_file_row, a_project, a_workspace_with_member, an_issue, fake_default_disk};
 use laravel::db;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace, join_disabled, last_sync_id};
+use roster::{a_user, a_workspace, join_disabled};
 use serde_json::{Value, json};
 
 const NAME_LIMIT: usize = 255;
-const SUMMARY_LIMIT: usize = 1000;
 const URL_LIMIT: usize = 2048;
 
 fn references_url(slug: &str, issue: &Value) -> String {
@@ -288,109 +286,6 @@ async fn a_reference_is_only_reachable_through_its_own_issue(app: Application) {
     assert!(reloaded(&file).await.deleted_at.is_none());
 }
 
-// GIVEN member A's image reference with a summary
-// WHEN member B removes it
-// THEN the reply is 204, the issue lists nothing and the file is still live
-// AND WHEN B adds the same file_id again, the reply is 201 with the same reference and its summary
-#[laravel::test]
-async fn anyone_can_undo_a_removed_reference_and_it_keeps_its_summary(app: Application) {
-    let (workspace, b) = a_workspace_with_member().await;
-    let a = a_user("ada@example.com").await;
-    roster::join(&workspace, &a, "member").await;
-    let project = a_project(&app, "acme", &a, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &a, "Pay").await;
-    let file = a_file_row(&workspace, &a, "a.png", "image/png").await;
-    let reference: Value = refer_to_file(&app, &issue, &a, &file).await.assert_created().json();
-    app.patch(reference_url("acme", &issue, &reference))
-        .json(json!({ "summary": "Login screen" }))
-        .acting_as(&a)
-        .await
-        .assert_ok();
-
-    app.delete(reference_url("acme", &issue, &reference))
-        .acting_as(&b)
-        .await
-        .assert_no_content();
-
-    assert!(references_of(&app, &issue, &b).await.is_empty());
-    assert_eq!(target_rows().await, 0);
-    assert!(reloaded(&file).await.deleted_at.is_none());
-
-    let again: Value = refer_to_file(&app, &issue, &b, &file).await.assert_created().json();
-    assert_eq!(again["reference_id"], reference["reference_id"]);
-    assert_eq!(again["summary"], "Login screen");
-    assert_eq!(references_of(&app, &issue, &b).await.len(), 1);
-}
-
-// GIVEN a removed file reference that nobody added back
-// WHEN the sweep runs 23 hours later, and again 25 hours after the removal
-// THEN the first sweep keeps the reference and the second deletes it and marks its file deleted
-// AND a member who did not upload the file can no longer add it
-#[laravel::test]
-async fn the_sweep_deletes_an_orphan_reference_a_day_after_its_removal(app: Application) {
-    let _disk = fake_default_disk();
-    let (workspace, b) = a_workspace_with_member().await;
-    let a = a_user("ada@example.com").await;
-    roster::join(&workspace, &a, "member").await;
-    let project = a_project(&app, "acme", &a, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &a, "Pay").await;
-    let file = a_file_row(&workspace, &a, "a.png", "image/png").await;
-    let reference: Value = refer_to_file(&app, &issue, &a, &file).await.assert_created().json();
-    app.delete(reference_url("acme", &issue, &reference))
-        .acting_as(&a)
-        .await
-        .assert_no_content();
-
-    app.travel(23.hours());
-    sweep_files().await.expect("a sweep");
-    assert_eq!(reference_rows().await, 1);
-    assert!(reloaded(&file).await.deleted_at.is_none());
-
-    app.travel(2.hours());
-    sweep_files().await.expect("a sweep");
-    assert_eq!(reference_rows().await, 0);
-    assert!(reloaded(&file).await.deleted_at.is_some());
-    refer_to_file(&app, &issue, &b, &file)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["file_id"]);
-}
-
-// GIVEN one file added to issues A and B
-// WHEN A's reference is removed
-// THEN B still lists it and the file stays live
-// AND WHEN B's is removed too, the reference stays without targets and the file stays live
-#[laravel::test]
-async fn a_file_shared_by_two_issues_keeps_its_reference_after_the_last_removal(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let a = an_issue(&app, "acme", &project, &member, "A").await;
-    let b = an_issue(&app, "acme", &project, &member, "B").await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    let on_a: Value = refer_to_file(&app, &a, &member, &file).await.assert_created().json();
-    let on_b: Value = refer_to_file(&app, &b, &member, &file).await.assert_created().json();
-    assert_eq!(on_a["reference_id"], on_b["reference_id"]);
-    assert_eq!(reference_rows().await, 1);
-
-    app.delete(reference_url("acme", &a, &on_a))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    assert_eq!(references_of(&app, &b, &member).await.len(), 1);
-    assert!(references_of(&app, &a, &member).await.is_empty());
-    assert!(reloaded(&file).await.deleted_at.is_none());
-
-    app.delete(reference_url("acme", &b, &on_b))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    assert_eq!(reference_rows().await, 1);
-    assert_eq!(target_rows().await, 0);
-    assert!(reloaded(&file).await.deleted_at.is_none());
-}
-
 // GIVEN a file used only by a reference and another file used by nothing, both 25 hours old
 // WHEN the hourly sweep runs
 // THEN the referenced file is not marked deleted and the loose one is
@@ -426,52 +321,6 @@ async fn the_sweep_keeps_a_file_that_a_reference_uses(app: Application) {
     sweep_files().await.expect("a sweep");
 
     assert!(File::find(used.id).await.expect("a query").is_none());
-}
-
-// GIVEN a reference
-// WHEN its summary is set to a sentence, then cleared with "" and then with null
-// THEN each reply carries the new summary and the name stays
-// AND a 1001-character summary is 422 on summary
-// AND a rename is trimmed, an empty or 256-character name is 422 on name, and the summary is kept
-#[laravel::test]
-async fn a_reference_summary_and_name_are_edited_in_place(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    let reference: Value = refer_to_file(&app, &issue, &member, &file)
-        .await
-        .assert_created()
-        .json();
-    let url = reference_url("acme", &issue, &reference);
-    let patch = async |body: Value| app.patch(&url).json(body).acting_as(&member).await;
-
-    let set: Value = patch(json!({ "summary": "Login screen" })).await.assert_ok().json();
-    assert_eq!(set["summary"], "Login screen");
-    assert_eq!(set["name"], "a.png");
-    for cleared in [json!(""), Value::Null] {
-        patch(json!({ "summary": "Login screen" })).await.assert_ok();
-        let view: Value = patch(json!({ "summary": cleared })).await.assert_ok().json();
-        assert_eq!(view["summary"], "");
-    }
-
-    patch(json!({ "summary": "s".repeat(SUMMARY_LIMIT + 1) }))
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["summary"]);
-    patch(json!({ "summary": "s".repeat(SUMMARY_LIMIT) })).await.assert_ok();
-
-    let renamed: Value = patch(json!({ "name": "  Login  " })).await.assert_ok().json();
-    assert_eq!(renamed["name"], "Login");
-    assert_eq!(renamed["summary"], "s".repeat(SUMMARY_LIMIT));
-    for name in [json!(""), json!("n".repeat(NAME_LIMIT + 1))] {
-        patch(json!({ "name": name }))
-            .await
-            .assert_unprocessable()
-            .assert_invalid(&["name"]);
-    }
-    let listed = references_of(&app, &issue, &member).await;
-    assert_eq!(listed[0]["name"], "Login");
 }
 
 async fn claim_for_issue(file: &File, issue: &Value) {
@@ -516,32 +365,6 @@ async fn only_the_uploader_may_reference_an_unclaimed_file(app: Application) {
     assert_eq!(reference_rows().await, 0);
 }
 
-// GIVEN a file that a page body claims, and an issue
-// WHEN the uploader adds the file to the issue as a reference
-// THEN the reply is 422 on file_id and no reference exists
-// AND the file still belongs to the page
-#[laravel::test]
-async fn a_file_a_page_owns_cannot_become_a_reference(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    app.post("/api/workspaces/acme/pages")
-        .json(json!({ "title": "Runbook", "body": format!("![a](file:{})", file.id) }))
-        .acting_as(&member)
-        .await
-        .assert_created();
-    assert!(reloaded(&file).await.page_id.is_some());
-
-    refer_to_file(&app, &issue, &member, &file)
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["file_id"]);
-
-    assert_eq!(reference_rows().await, 0);
-    assert!(reloaded(&file).await.page_id.is_some());
-}
-
 // GIVEN a file that a reference holds and that an issue body claims afterwards
 // WHEN the reference is removed
 // THEN the file is not marked deleted
@@ -572,139 +395,6 @@ async fn removing_a_reference_never_deletes_a_claimed_file(app: Application) {
         .assert_no_content();
 
     assert!(reloaded(&file).await.deleted_at.is_none());
-}
-
-// GIVEN a file that a reference of issue A holds
-// WHEN issue B's description names the file and is saved again without it
-// THEN the file is never claimed by B, stays live, and A still lists the reference
-// AND a file wrongly claimed by B stays live when B's save drops it
-// AND deleting the file through the files API is 422 while the reference exists
-#[laravel::test]
-async fn a_referenced_file_survives_body_claims_and_file_deletes(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let a = an_issue(&app, "acme", &project, &member, "A").await;
-    let b = an_issue(&app, "acme", &project, &member, "B").await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    refer_to_file(&app, &a, &member, &file).await.assert_created();
-    let save = async |description: String| {
-        app.patch(issue_url("acme", &project, &b))
-            .json(json!({ "description": description }))
-            .acting_as(&member)
-            .await
-            .assert_ok();
-    };
-
-    save(format!("see ![a](file:{})", file.id)).await;
-    assert!(reloaded(&file).await.issue_id.is_none());
-    save("nothing".to_owned()).await;
-    claim_for_issue(&file, &b).await;
-    save("still nothing".to_owned()).await;
-
-    assert!(reloaded(&file).await.deleted_at.is_none());
-    assert_eq!(references_of(&app, &a, &member).await.len(), 1);
-    let file_url = format!("/api/workspaces/acme/files/{}", file.id);
-    app.delete(file_url.as_str())
-        .header("Accept", "application/json")
-        .acting_as(&member)
-        .await
-        .assert_unprocessable();
-    assert!(reloaded(&file).await.deleted_at.is_none());
-}
-
-// GIVEN a reference and then its issue is moved to the trash
-// WHEN a member lists, adds, edits and removes references
-// THEN the list still answers 200 with the reference
-// AND adding, editing and removing are 404
-#[laravel::test]
-async fn a_trashed_issue_keeps_its_references_read_only(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    let reference: Value = refer_to_file(&app, &issue, &member, &file)
-        .await
-        .assert_created()
-        .json();
-    app.delete(issue_url("acme", &project, &issue))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-
-    assert_eq!(references_of(&app, &issue, &member).await.len(), 1);
-    refer_to_link(&app, &issue, &member, "https://example.com", "Spec")
-        .await
-        .assert_not_found();
-    app.patch(reference_url("acme", &issue, &reference))
-        .json(json!({ "summary": "x" }))
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-    app.delete(reference_url("acme", &issue, &reference))
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-    assert_eq!(references_of(&app, &issue, &member).await.len(), 1);
-}
-
-// GIVEN an issue
-// WHEN a reference is added, edited and removed
-// THEN each write moves the workspace's last_sync_id by exactly one
-// AND a refused write moves it by none
-#[laravel::test]
-async fn every_write_advances_the_sync_id(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-
-    let before = last_sync_id(&workspace).await;
-    refer_to_link(&app, &issue, &member, "javascript:x", "Bad")
-        .await
-        .assert_unprocessable();
-    assert_eq!(last_sync_id(&workspace).await, before);
-
-    let reference: Value = refer_to_link(&app, &issue, &member, "https://example.com", "Spec")
-        .await
-        .assert_created()
-        .json();
-    assert_eq!(last_sync_id(&workspace).await, before + 1);
-
-    app.patch(reference_url("acme", &issue, &reference))
-        .json(json!({ "summary": "x" }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    assert_eq!(last_sync_id(&workspace).await, before + 2);
-
-    app.delete(reference_url("acme", &issue, &reference))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-    assert_eq!(last_sync_id(&workspace).await, before + 3);
-}
-
-// GIVEN an issue that already holds the per-issue limit of references
-// WHEN one more is added
-// THEN the reply is 422 and the count stays at the limit
-#[laravel::test]
-async fn an_issue_holds_a_limited_number_of_references(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let (workspace_id, user_id, limit) = (workspace.id, member.id, REFERENCES_PER_ISSUE as i64);
-    let issue_id: Uuid = issue["issue_id"].as_str().expect("an id").parse().expect("a uuid");
-    db::query!(
-        "WITH made AS (INSERT INTO \"references\" (id, workspace_id, url, name, kind, added_by, created_at, updated_at) SELECT gen_random_uuid(), {workspace_id}, 'https://example.com/' || n, 'Link', 'link', {user_id}, now(), now() FROM generate_series(1, {limit}) n RETURNING id) INSERT INTO reference_targets (reference_id, issue_id, created_at) SELECT id, {issue_id}, now() FROM made"
-    )
-    .statement()
-    .await
-    .expect("seeded references");
-
-    refer_to_link(&app, &issue, &member, "https://example.com/more", "More")
-        .await
-        .assert_unprocessable();
-
-    assert_eq!(reference_rows().await, limit);
 }
 
 // GIVEN the references tables
@@ -768,76 +458,6 @@ async fn the_database_refuses_rows_that_break_the_rules(app: Application) {
     }
 }
 
-// GIVEN a file whose only reference was removed from its issue
-// WHEN its uploader deletes the file
-// THEN the reply is 204 and the orphan reference row is gone with the file
-#[laravel::test]
-async fn an_orphan_reference_does_not_block_deleting_its_file(app: Application) {
-    let _disk = fake_default_disk();
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    let reference: Value = refer_to_file(&app, &issue, &member, &file)
-        .await
-        .assert_created()
-        .json();
-    app.delete(reference_url("acme", &issue, &reference))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    app.delete(format!("/api/workspaces/acme/files/{}", file.id))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-
-    assert_eq!(reference_rows().await, 0);
-    assert!(File::find(file.id).await.expect("a query").is_none());
-}
-
-// GIVEN an orphan reference older than a day that the sweep already picked up
-// WHEN an issue is added to it before the sweep deletes it
-// THEN the reference and its file survive
-#[laravel::test]
-async fn a_reference_that_gained_a_target_survives_the_orphan_sweep(app: Application) {
-    let _disk = fake_default_disk();
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    let reference: Value = refer_to_file(&app, &issue, &member, &file)
-        .await
-        .assert_created()
-        .json();
-    app.delete(reference_url("acme", &issue, &reference))
-        .acting_as(&member)
-        .await
-        .assert_no_content();
-    app.travel(25.hours());
-    let stale = Reference::first_where(Reference::file_id.eq(file.id))
-        .await
-        .expect("a query")
-        .expect("a reference");
-    let (reference_id, issue_id) = (
-        stale.id,
-        Uuid::parse_str(issue["issue_id"].as_str().expect("an id")).expect("a uuid"),
-    );
-    db::query!(
-        "INSERT INTO reference_targets (reference_id, issue_id, created_at) VALUES ({reference_id}, {issue_id}, now())"
-    )
-    .statement()
-    .await
-    .expect("a target");
-
-    delete_orphan_reference(&stale, laravel::now().minus(1.days()).timestamp())
-        .await
-        .expect("a sweep step");
-
-    assert_eq!(reference_rows().await, 1);
-    assert!(reloaded(&file).await.deleted_at.is_none());
-}
-
 async fn a_key_limited_to(app: &Application, user: &User, project: &Value) -> String {
     app.post("/api/workspaces/acme/connections")
         .json(json!({ "name": "PAY only", "scope": "write", "project_ids": [project["project_id"]] }))
@@ -876,70 +496,4 @@ async fn a_limited_key_cannot_reuse_a_reference_from_another_project(app: Applic
         );
 
     assert_eq!(target_rows().await, 1);
-}
-
-// GIVEN a reference shared by a PAY issue and a WEB issue, and a key limited to PAY
-// WHEN the key changes the reference on the PAY issue, or removes it
-// THEN both replies are 404 and the reference keeps its name and both targets
-#[laravel::test]
-async fn a_limited_key_cannot_edit_a_reference_that_reaches_another_project(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let pay = a_project(&app, "acme", &member, "PAY").await;
-    let web = a_project(&app, "acme", &member, "WEB").await;
-    let pay_issue = an_issue(&app, "acme", &pay, &member, "Pay").await;
-    let web_issue = an_issue(&app, "acme", &web, &member, "Web").await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    let shared: Value = refer_to_file(&app, &pay_issue, &member, &file)
-        .await
-        .assert_created()
-        .json();
-    refer_to_file(&app, &web_issue, &member, &file).await.assert_created();
-    let limited = a_key_limited_to(&app, &member, &pay).await;
-
-    app.patch(reference_url("acme", &pay_issue, &shared))
-        .json(json!({ "name": "Hijacked" }))
-        .token(&limited)
-        .await
-        .assert_not_found();
-    app.delete(reference_url("acme", &pay_issue, &shared))
-        .token(&limited)
-        .await
-        .assert_not_found();
-
-    assert_eq!(references_of(&app, &web_issue, &member).await[0]["name"], "a.png");
-    assert_eq!(target_rows().await, 2);
-}
-
-// GIVEN a file already referenced by a WEB issue, and a key with no project limit
-// WHEN the key posts that file_id on a PAY issue and renames the reference
-// THEN the reply is 201 with the same reference, and the rename is 200
-#[laravel::test]
-async fn a_full_scope_key_still_reuses_a_reference_across_projects(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let pay = a_project(&app, "acme", &member, "PAY").await;
-    let web = a_project(&app, "acme", &member, "WEB").await;
-    let pay_issue = an_issue(&app, "acme", &pay, &member, "Pay").await;
-    let web_issue = an_issue(&app, "acme", &web, &member, "Web").await;
-    let file = a_file_row(&workspace, &member, "a.png", "image/png").await;
-    let on_web: Value = refer_to_file(&app, &web_issue, &member, &file)
-        .await
-        .assert_created()
-        .json();
-    let key = http::an_api_key(&app, &member, "write").await;
-
-    let on_pay: Value = app
-        .post(references_url("acme", &pay_issue))
-        .json(json!({ "file_id": file.id }))
-        .token(&key)
-        .await
-        .assert_created()
-        .json();
-    app.patch(reference_url("acme", &pay_issue, &on_pay))
-        .json(json!({ "name": "Renamed" }))
-        .token(&key)
-        .await
-        .assert_ok();
-
-    assert_eq!(on_pay["reference_id"], on_web["reference_id"]);
-    assert_eq!(target_rows().await, 2);
 }

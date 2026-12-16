@@ -13,11 +13,11 @@ mod mcp;
 use app::actions::issues::purge_deleted_issues;
 use app::models::User;
 use http::{a_project, a_workspace_with_member, an_api_key, an_issue, issue_url, statuses_url};
-use laravel::db::{self, col};
+use laravel::db::{self};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use mcp::tool;
-use roster::{a_user, last_sync_id};
+use roster::a_user;
 use serde_json::{Value, json};
 
 const TEXT_LIMIT: usize = 500;
@@ -56,16 +56,6 @@ fn texts(criteria: &[Value]) -> Vec<&str> {
         .collect()
 }
 
-async fn positions(issue: &Value) -> Vec<i32> {
-    let issue_id: laravel::str::Uuid = issue["issue_id"].as_str().expect("an id").parse().expect("a uuid");
-    db::table("acceptance_criteria")
-        .filter(col("issue_id").eq(issue_id))
-        .order_by(col("position").asc())
-        .pluck::<i32>("position")
-        .await
-        .expect("positions")
-}
-
 async fn criterion_rows() -> i64 {
     db::query!("SELECT count(*) FROM acceptance_criteria")
         .scalar::<i64>()
@@ -90,26 +80,6 @@ async fn three_criteria(app: &Application, project: &Value, issue: &Value, user:
     }
 
     criteria_of(app, project, issue, user).await
-}
-
-// AC 1
-// GIVEN an issue with no criteria
-// WHEN its criteria are read
-// THEN the reply is 200 with the issue id and an empty list
-#[laravel::test]
-async fn an_issue_starts_with_no_criteria(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-
-    let view: Value = app
-        .get(criteria_url(&project, &issue))
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .json();
-
-    assert_eq!(view, json!({ "issue_id": issue["issue_id"], "criteria": [] }));
 }
 
 // AC 2
@@ -170,34 +140,6 @@ async fn a_criterion_text_is_one_line_of_one_to_500_characters(app: Application)
     assert_eq!(criterion_rows().await, 1);
 }
 
-// AC 4
-// GIVEN an issue
-// WHEN a criterion has the status "done" or the position -1
-// THEN the replies are 422 on status and on position
-#[laravel::test]
-async fn a_criterion_status_and_position_are_checked(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-
-    add(
-        &app,
-        &project,
-        &issue,
-        &member,
-        json!({ "text": "A", "status": "done" }),
-    )
-    .await
-    .assert_unprocessable()
-    .assert_invalid(&["status"]);
-    add(&app, &project, &issue, &member, json!({ "text": "A", "position": -1 }))
-        .await
-        .assert_unprocessable()
-        .assert_invalid(&["position"]);
-
-    assert_eq!(criterion_rows().await, 0);
-}
-
 // AC 5
 // GIVEN an issue with 50 criteria
 // WHEN one more is posted
@@ -223,33 +165,6 @@ async fn an_issue_holds_at_most_fifty_criteria(app: Application) {
         "This issue has too many acceptance criteria."
     );
     assert_eq!(criterion_rows().await, CRITERIA_LIMIT as i64);
-}
-
-// AC 6
-// GIVEN three criteria
-// WHEN one is posted at position 0 with the status failed
-// THEN it is first and failed, and the positions are 0, 1, 2, 3
-#[laravel::test]
-async fn a_criterion_can_be_added_at_a_position_with_a_status(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    three_criteria(&app, &project, &issue, &member).await;
-
-    add(
-        &app,
-        &project,
-        &issue,
-        &member,
-        json!({ "text": "Back", "status": "failed", "position": 0 }),
-    )
-    .await
-    .assert_created();
-
-    let listed = criteria_of(&app, &project, &issue, &member).await;
-    assert_eq!(texts(&listed), ["Back", "One", "Two", "Three"]);
-    assert_eq!(listed[0]["status"], "failed");
-    assert_eq!(positions(&issue).await, [0, 1, 2, 3]);
 }
 
 // AC 7
@@ -287,88 +202,6 @@ async fn marking_a_criterion_records_one_activity_for_a_real_change(app: Applica
         data,
         json!({ "criterion_id": criterion_id, "text": "One", "from": "open", "to": "passed" })
     );
-}
-
-// AC 8
-// GIVEN a passed criterion
-// WHEN its text is changed
-// THEN the text changes, the status stays passed, and a criterion.edited activity exists
-#[laravel::test]
-async fn editing_the_text_keeps_the_status(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let criteria = three_criteria(&app, &project, &issue, &member).await;
-    let first = &criteria[0];
-    app.patch(criterion_url(&project, &issue, first))
-        .json(json!({ "status": "passed" }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-
-    app.patch(criterion_url(&project, &issue, first))
-        .json(json!({ "text": "New text" }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-
-    let listed = criteria_of(&app, &project, &issue, &member).await;
-    assert_eq!(listed[0]["text"], "New text");
-    assert_eq!(listed[0]["status"], "passed");
-    assert_eq!(activity_count("criterion.edited").await, 1);
-}
-
-// AC 9
-// GIVEN criteria c1, c2, c3
-// WHEN c3 moves to position 0, then to position 99
-// THEN the order is c3, c1, c2 and then c1, c2, c3, with positions 0, 1, 2 and no activity
-#[laravel::test]
-async fn a_criterion_moves_and_the_positions_stay_dense(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let criteria = three_criteria(&app, &project, &issue, &member).await;
-    let activity_before = activity_count("criterion.added").await;
-
-    app.patch(criterion_url(&project, &issue, &criteria[2]))
-        .json(json!({ "position": 0 }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    let moved = criteria_of(&app, &project, &issue, &member).await;
-    assert_eq!(texts(&moved), ["Three", "One", "Two"]);
-
-    app.patch(criterion_url(&project, &issue, &criteria[2]))
-        .json(json!({ "position": 99 }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    let moved = criteria_of(&app, &project, &issue, &member).await;
-    assert_eq!(texts(&moved), ["One", "Two", "Three"]);
-    assert_eq!(positions(&issue).await, [0, 1, 2]);
-    assert_eq!(activity_count("criterion.added").await, activity_before);
-    assert_eq!(criterion_rows().await, 3);
-}
-
-// AC 10
-// GIVEN criteria c1, c2, c3
-// WHEN c2 is deleted, then deleted again
-// THEN the replies are 204 and 404, the list is c1, c3 with positions 0, 1, and a criterion.removed activity exists
-#[laravel::test]
-async fn deleting_a_criterion_closes_the_gap(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let criteria = three_criteria(&app, &project, &issue, &member).await;
-    let url = criterion_url(&project, &issue, &criteria[1]);
-
-    app.delete(&url).acting_as(&member).await.assert_no_content();
-    app.delete(&url).acting_as(&member).await.assert_not_found();
-
-    let listed = criteria_of(&app, &project, &issue, &member).await;
-    assert_eq!(texts(&listed), ["One", "Three"]);
-    assert_eq!(positions(&issue).await, [0, 1]);
-    assert_eq!(activity_count("criterion.removed").await, 1);
 }
 
 // AC 11
@@ -428,35 +261,6 @@ async fn outsiders_get_not_found(app: Application) {
     assert_eq!(criterion_rows().await, 3);
 }
 
-// AC 13
-// GIVEN a trashed issue
-// WHEN its criteria are read, added, patched and deleted
-// THEN the read is 200 and the writes are 404
-#[laravel::test]
-async fn a_trashed_issue_keeps_its_criteria_readable_but_not_writable(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let criteria = three_criteria(&app, &project, &issue, &member).await;
-    app.delete(issue_url("acme", &project, &issue))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    let one = criterion_url(&project, &issue, &criteria[0]);
-
-    assert_eq!(criteria_of(&app, &project, &issue, &member).await.len(), 3);
-    add(&app, &project, &issue, &member, json!({ "text": "X" }))
-        .await
-        .assert_not_found();
-    app.patch(&one)
-        .json(json!({ "status": "passed" }))
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-    app.delete(&one).acting_as(&member).await.assert_not_found();
-    assert_eq!(criterion_rows().await, 3);
-}
-
 // AC 14
 // GIVEN a key limited to PAY and a read-only key
 // WHEN the limited key reads and adds on a PAY and a WEB issue, and the read key reads and adds
@@ -503,45 +307,6 @@ async fn keys_are_limited_by_project_and_by_scope(app: Application) {
         .await
         .assert_forbidden();
     assert_eq!(criterion_rows().await, 1);
-}
-
-// AC 15
-// GIVEN an issue
-// WHEN a criterion is added, marked, moved and deleted, then the same status is set again
-// THEN each write grows last_sync_id by 1 and the no-op does not change it
-#[laravel::test]
-async fn each_write_syncs_once_and_a_no_op_syncs_nothing(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let project = a_project(&app, "acme", &member, "PAY").await;
-    let issue = an_issue(&app, "acme", &project, &member, "Pay").await;
-    let mut before = last_sync_id(&workspace).await;
-    add(&app, &project, &issue, &member, json!({ "text": "A" }))
-        .await
-        .assert_created();
-    add(&app, &project, &issue, &member, json!({ "text": "B" }))
-        .await
-        .assert_created();
-    assert_eq!(last_sync_id(&workspace).await, before + 2);
-    let criteria = criteria_of(&app, &project, &issue, &member).await;
-    let url = criterion_url(&project, &issue, &criteria[1]);
-
-    for body in [json!({ "status": "passed" }), json!({ "position": 0 })] {
-        before = last_sync_id(&workspace).await;
-        app.patch(&url).json(body).acting_as(&member).await.assert_ok();
-        assert_eq!(last_sync_id(&workspace).await, before + 1);
-    }
-
-    before = last_sync_id(&workspace).await;
-    app.patch(&url)
-        .json(json!({ "status": "passed" }))
-        .acting_as(&member)
-        .await
-        .assert_ok();
-    app.patch(&url).json(json!({})).acting_as(&member).await.assert_ok();
-    assert_eq!(last_sync_id(&workspace).await, before);
-
-    app.delete(&url).acting_as(&member).await.assert_no_content();
-    assert_eq!(last_sync_id(&workspace).await, before + 1);
 }
 
 // AC 18

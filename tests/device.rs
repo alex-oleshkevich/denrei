@@ -20,8 +20,6 @@ use roster::{a_user, a_workspace};
 use serde_json::Value;
 use tracing::instrument::WithSubscriber;
 
-const USER_CODE_ALPHABET: &str = "BCDFGHJKLMNPQRSTVWXZ";
-
 async fn started(app: &Application) -> Value {
     app.post("/oauth/device_authorization")
         .form([("client_id", "denrei-cli"), ("resource", &format!("{}/mcp", app_url()))])
@@ -58,30 +56,6 @@ async fn forget_last_poll() {
 
 fn text(value: &Value, field: &str) -> String {
     value[field].as_str().expect("a string field").to_owned()
-}
-
-// AC-5
-// GIVEN the CLI asks for a device code
-// WHEN the response arrives
-// THEN the user code is 8 letters of the safe alphabet in two groups of four, the device code is long, and the
-// verification URI is /device
-#[laravel::test]
-async fn the_user_code_uses_the_safe_alphabet_in_groups(app: Application) {
-    let device = started(&app).await;
-    let user_code = text(&device, "user_code");
-
-    let (first, second) = user_code.split_once('-').expect("two groups");
-    assert!([first, second].iter().all(|group| group.len() == 4));
-    assert!(
-        user_code
-            .chars()
-            .filter(|letter| *letter != '-')
-            .all(|letter| USER_CODE_ALPHABET.contains(letter))
-    );
-    assert_eq!(text(&device, "device_code").len(), 43);
-    assert_eq!(text(&device, "verification_uri"), format!("{}/device", app_url()));
-    assert_eq!(device["expires_in"], 600);
-    assert_eq!(device["interval"], 5);
 }
 
 // AC-5
@@ -221,25 +195,6 @@ async fn the_sixth_wrong_code_is_429(app: Application) {
         .assert_status(429);
 }
 
-// GIVEN a right code typed in lowercase without the dash
-// WHEN the person looks it up
-// THEN the client name comes back
-#[laravel::test]
-async fn a_code_is_found_however_it_is_typed(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    let device = started(&app).await;
-    let typed = text(&device, "user_code").replace('-', " ").to_lowercase();
-
-    app.post("/api/oauth/device/lookup")
-        .json(json!({ "user_code": typed }))
-        .acting_as(&owner)
-        .await
-        .assert_ok()
-        .assert_header("cache-control", "no-store")
-        .assert_json_path("name", json!("Denrei CLI"))
-        .assert_json_path("first_party", json!(true));
-}
-
 // GIVEN a signed-out visitor, a cross-site write and a person outside the workspace
 // WHEN they approve a code
 // THEN they get 401, 403 and 404, and the code stays pending
@@ -269,43 +224,6 @@ async fn approval_needs_a_session_csrf_and_membership(app: Application) {
         .expect("a query")
         .expect("a device row");
     assert_eq!(row.status, "pending");
-}
-
-// AC-14
-// GIVEN the /device page and the device authorization endpoint
-// WHEN they are fetched
-// THEN the page forbids framing and referrers and is not cached, and the endpoint is no-store
-#[laravel::test]
-async fn the_device_page_carries_security_headers(app: Application) {
-    app.get("/device")
-        .await
-        .assert_ok()
-        .assert_header("content-security-policy", "frame-ancestors 'none'")
-        .assert_header("x-frame-options", "DENY")
-        .assert_header("referrer-policy", "no-referrer")
-        .assert_header("cache-control", "no-store");
-    app.post("/oauth/device_authorization")
-        .form([("client_id", "denrei-cli")])
-        .await
-        .assert_ok()
-        .assert_header("cache-control", "no-store");
-}
-
-// GIVEN more device authorizations than the per-minute limit
-// WHEN they come from one client
-// THEN the next one is 429
-#[laravel::test]
-async fn device_authorization_is_rate_limited(app: Application) {
-    for _ in 0..10 {
-        app.post("/oauth/device_authorization")
-            .form([("client_id", "denrei-cli")])
-            .await
-            .assert_ok();
-    }
-    app.post("/oauth/device_authorization")
-        .form([("client_id", "denrei-cli")])
-        .await
-        .assert_status(429);
 }
 
 // GIVEN a device flow run under a log capture

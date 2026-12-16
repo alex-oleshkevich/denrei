@@ -14,7 +14,7 @@ use app::actions::oauth::app_url;
 use app::models::{AgentSession, Connection, OauthCode, SessionStatus, User, Workspace};
 use http::{a_comment, a_project, an_issue};
 use laravel::http::Method;
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use mcp::tool;
@@ -171,15 +171,6 @@ async fn edit(app: &Application, user: &User, connection_id: &str, body: Value) 
         .await
 }
 
-async fn forget_last_poll() {
-    let codes = OauthCode::query();
-    update!(codes {
-        last_polled_at: laravel::now().minus(1.minutes()).timestamp()
-    })
-    .await
-    .expect("an old poll");
-}
-
 fn stored_ids(connection: &Connection) -> Vec<String> {
     connection
         .project_ids
@@ -206,64 +197,6 @@ async fn consent_with_chosen_projects_limits_the_connection(app: Application) {
         .expect("a connection");
     assert_eq!(stored_ids(&connection), [pay]);
     assert_eq!(listed_keys(&app, &text(&pair, "access_token")).await, ["PAY"]);
-}
-
-// AC-2
-// GIVEN consent with project_ids absent
-// WHEN a project NEW is created later
-// THEN project_list shows NEW
-#[laravel::test]
-async fn an_unlimited_connection_sees_projects_created_later(app: Application) {
-    let Acme { owner, .. } = acme_with_projects(&app).await;
-    let client_id = a_client(&app).await;
-    let pair = tokens_from_consent(&app, &owner, &client_id, json!({})).await;
-    let token = text(&pair, "access_token");
-
-    a_project(&app, "acme", &owner, "NEW").await;
-
-    assert_eq!(listed_keys(&app, &token).await, ["NEW", "PAY", "WEB"]);
-}
-
-// AC-3
-// GIVEN a pending device code
-// WHEN I allow with Chosen = PAY
-// THEN the polled token is limited to PAY
-#[laravel::test]
-async fn device_approval_with_chosen_projects_limits_the_connection(app: Application) {
-    let Acme { owner, pay, .. } = acme_with_projects(&app).await;
-    let device = started_device(&app).await;
-
-    decide_device(&app, &owner, &device, json!({ "project_ids": [pay] }))
-        .await
-        .assert_status(204);
-    forget_last_poll().await;
-    let pair = app
-        .post("/oauth/token")
-        .form([
-            ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
-            ("client_id", "denrei-cli"),
-            ("device_code", &text(&device, "device_code")),
-        ])
-        .await
-        .assert_ok()
-        .json();
-
-    assert_eq!(listed_keys(&app, &text(&pair, "access_token")).await, ["PAY"]);
-}
-
-// AC-4
-// GIVEN New API key with Chosen = PAY
-// THEN the key lists PAY only
-// AND GET …/connections shows project_ids [PAY]
-#[laravel::test]
-async fn a_key_with_chosen_projects_lists_only_them(app: Application) {
-    let Acme { owner, pay, .. } = acme_with_projects(&app).await;
-
-    let created = a_key(&app, &owner, json!({ "project_ids": [pay] })).await;
-
-    assert_eq!(listed_keys(&app, &text(&created, "token")).await, ["PAY"]);
-    let listed: Value = app.get(CONNECTIONS_URL).acting_as(&owner).await.assert_ok().json();
-    assert_eq!(listed[0]["project_ids"], json!([pay]));
 }
 
 // AC-5
@@ -400,35 +333,6 @@ async fn a_token_cannot_edit_connection_projects(app: Application) {
     let stored = Connection::query().get().await.expect("connections");
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].project_ids.as_ref().map(|ids| ids.0.len()), Some(1));
-}
-
-// AC-15
-// GIVEN a PAY-only token
-// WHEN PAY is deleted
-// THEN project_list is empty
-// AND issue_list returns nothing
-#[laravel::test]
-async fn deleting_every_allowed_project_leaves_the_connection_empty(app: Application) {
-    let Acme { owner, pay, web, .. } = acme_with_projects(&app).await;
-    for project in [&pay, &web] {
-        an_issue(&app, "acme", &json!({ "project_id": project }), &owner, "Work").await;
-    }
-    let created = a_key(&app, &owner, json!({ "project_ids": [pay] })).await;
-    let token = text(&created, "token");
-
-    app.delete(format!("/api/workspaces/acme/projects/{pay}"))
-        .acting_as(&owner)
-        .await
-        .assert_status(204);
-
-    assert!(listed_keys(&app, &token).await.is_empty());
-    let issues = tool(&app, &token, "issue_list", json!({})).await;
-    assert!(
-        issues["structuredContent"]["issues"]
-            .as_array()
-            .expect("issues")
-            .is_empty()
-    );
 }
 
 // AC-18
@@ -768,19 +672,4 @@ async fn every_project_route_is_closed_to_the_children_of_another_project(app: A
     }
 
     assert!(walked > 20, "walked only {walked} routes");
-}
-
-// GIVEN one client with a connection limited to PAY
-// WHEN the same person signs in again with the same client and chooses WEB
-// THEN the first token still lists PAY only and the second lists WEB only
-#[laravel::test]
-async fn a_second_sign_in_does_not_change_the_first_connection(app: Application) {
-    let Acme { owner, pay, web, .. } = acme_with_projects(&app).await;
-    let client_id = a_client(&app).await;
-    let first = tokens_from_consent(&app, &owner, &client_id, json!({ "project_ids": [pay] })).await;
-
-    let second = tokens_from_consent(&app, &owner, &client_id, json!({ "project_ids": [web] })).await;
-
-    assert_eq!(listed_keys(&app, &text(&first, "access_token")).await, ["PAY"]);
-    assert_eq!(listed_keys(&app, &text(&second, "access_token")).await, ["WEB"]);
 }

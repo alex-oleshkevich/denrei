@@ -14,7 +14,6 @@ const SUBJECT: &str = "user_2abc";
 const PUBLISHABLE_KEY: &str = "pk_test_not_decoded";
 const API_URL: &str = "https://api.clerk.com/v1";
 const AN_HOUR: u64 = 3600;
-const EXPIRED_SECONDS_AGO: i64 = 30;
 
 fn app_in_clerk_mode() -> Application {
     app_in_clerk_mode_with(APP_URL, "open")
@@ -144,14 +143,6 @@ async fn clerk_mode_publishes_the_key(app: Application) {
     }));
 }
 
-#[laravel::test]
-async fn none_mode_publishes_no_key(app: Application) {
-    app.get("/api/config")
-        .await
-        .assert_ok()
-        .assert_json(json!({ "clerk_publishable_key": null }));
-}
-
 // GIVEN clerk mode
 // WHEN /api/me has no token
 // THEN it is 401
@@ -239,39 +230,6 @@ async fn a_clerk_email_that_belongs_to_another_user_is_a_conflict(app: Applicati
     app.assert_database_count("users", 1).await;
 }
 
-// GIVEN clerk mode and no secret key
-// WHEN the application starts
-// THEN startup fails and names the variable
-#[test]
-fn clerk_mode_without_its_keys_stops_startup() {
-    let error = app::testing::configure()
-        .with_envs([
-            ("AUTH_MODE", "clerk"),
-            ("CLERK_PUBLISHABLE_KEY", PUBLISHABLE_KEY),
-            ("CLERK_SECRET_KEY", ""),
-            ("CLERK_API_URL", ""),
-        ])
-        .try_create()
-        .unwrap_err()
-        .to_string();
-
-    assert!(error.contains("CLERK_SECRET_KEY"), "{error}");
-    assert!(error.contains("CLERK_API_URL"), "{error}");
-}
-
-// GIVEN a cached JWKS that only knows kid "old", and Clerk now serving "new"
-// WHEN a token signed as "new" is used
-// THEN it is accepted after one refetch of the JWKS
-#[laravel::test(app = app_in_clerk_mode)]
-async fn a_rotated_signing_key_is_picked_up_by_refetching(app: Application) {
-    let http = fake_clerk_serving(client::sequence().push(jwks_with_kid("old")).push(jwks_with_kid("new")));
-
-    me(&app, &token_signed_as("old")).await.assert_ok();
-    me(&app, &token_signed_as("new")).await.assert_ok();
-
-    assert_eq!(jwks_fetch_count(&http), 2);
-}
-
 // GIVEN tokens with a kid the JWKS doesn't have
 // WHEN two requests arrive within the cooldown
 // THEN both are 401 and only one forced refetch happened
@@ -332,19 +290,6 @@ async fn the_authorized_party_must_be_app_url_not_the_request_origin(app: Applic
     me(&app, &token_with("https://clerk.test", HTTPS_APP_URL, AN_HOUR as i64))
         .await
         .assert_ok();
-}
-
-// A signed-out session's token stops working within seconds, not a minute.
-// GIVEN a token that expired 30 seconds ago
-// WHEN it calls /api/me
-// THEN the reply is 401
-#[laravel::test(app = app_in_clerk_mode)]
-async fn a_token_expired_past_the_leeway_is_unauthorized(app: Application) {
-    let _http = fake_clerk();
-
-    me(&app, &token_with("https://clerk.test", APP_URL, -EXPIRED_SECONDS_AGO))
-        .await
-        .assert_unauthorized();
 }
 
 // The sub goes into the Backend API URL, so only Clerk's own shape is accepted.

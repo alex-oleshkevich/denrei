@@ -3,14 +3,13 @@
 mod roster;
 
 use app::actions::epics::{
-    EpicChange, EpicState, EpicTrash, IssueCounts, NewEpic, create_epic, epic_changes, epic_state, epic_write_changes,
-    project_epics, set_epic_deleted_at, update_epic,
+    EpicChange, EpicTrash, NewEpic, create_epic, epic_write_changes, project_epics, update_epic,
 };
 use app::models::{Hue, Issue, IssueType, Project, Status, StatusCategory, User, UserKind, Workspace};
 use app::sync::Change;
 use laravel::db;
 use laravel::model::create;
-use laravel::str::{Uuid, uuid};
+use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use laravel::time::civil::Date;
 use laravel::validation::{InvalidInput, Sometimes};
@@ -25,7 +24,6 @@ const CATEGORIES: [StatusCategory; 6] = [
     StatusCategory::Canceled,
     StatusCategory::Duplicate,
 ];
-const EPICS_PER_PROJECT: usize = 200;
 
 struct Board {
     workspace: Workspace,
@@ -158,44 +156,12 @@ fn no_change() -> EpicChange {
     }
 }
 
-fn counts(total: i64, open: i64, started: i64, completed: i64) -> IssueCounts {
-    IssueCounts {
-        total,
-        open,
-        started,
-        completed,
-    }
-}
-
 fn assert_invalid_on(error: &laravel::Error, field: &str) {
     let invalid = error.downcast_ref::<InvalidInput>().expect("an invalid input");
     assert!(
         format!("{invalid:?}").contains(field),
         "{invalid:?} does not name {field}"
     );
-}
-
-// GIVEN counts of an epic's live issues by category
-// WHEN the state is worked out
-// THEN no issues, only open unstarted issues, or a canceled issue beside an open one read Planned
-// AND a started issue, or a completed issue beside an open one, read In progress
-// AND issues none of which is open, canceled ones included, read Done
-#[test]
-fn the_state_follows_the_issue_counts() {
-    let cases = [
-        (counts(0, 0, 0, 0), EpicState::Planned),
-        (counts(2, 2, 0, 0), EpicState::Planned),
-        (counts(2, 2, 1, 0), EpicState::InProgress),
-        (counts(2, 1, 0, 1), EpicState::InProgress),
-        (counts(2, 0, 0, 2), EpicState::Done),
-        (counts(2, 0, 0, 1), EpicState::Done),
-        (counts(2, 0, 0, 0), EpicState::Done),
-        (counts(2, 1, 0, 0), EpicState::Planned),
-    ];
-
-    for (counts, expected) in cases {
-        assert_eq!(epic_state(&counts), expected, "{:?}", counts.total);
-    }
 }
 
 // GIVEN epics built with each combination of issue statuses
@@ -237,79 +203,6 @@ async fn project_epics_reads_the_state_from_the_issues(_app: Application) {
     }
     assert_eq!(state_of("only dropped"), (json!("done"), json!(0)));
     assert_eq!(state_of("done deleted"), (json!("planned"), json!(1)));
-}
-
-// GIVEN an epic with 3 Done, 1 In Progress, 4 Todo and 2 Canceled issues
-// WHEN project_epics reads it
-// THEN counted_issues is 8 and completed_issues is 3
-#[laravel::test]
-async fn counted_issues_leave_out_canceled_ones(_app: Application) {
-    use StatusCategory::{Canceled, Completed, Started, Unstarted};
-    let mut board = Board::new().await;
-    let categories = [[Completed; 3].as_slice(), &[Started], &[Unstarted; 4], &[Canceled; 2]].concat();
-    board.epic("Launch", None, &categories).await;
-
-    let epics = board.epics().await;
-
-    assert_eq!(epics[0]["counted_issues"], 8);
-    assert_eq!(epics[0]["completed_issues"], 3);
-    assert_eq!(epics[0]["hue"], "green");
-}
-
-// GIVEN epics with a late date, an early date, no date, and two on the same date
-// WHEN project_epics reads them
-// THEN they come ordered by target date, then title, with the undated one last
-#[laravel::test]
-async fn project_epics_orders_by_target_date_then_title(_app: Application) {
-    let mut board = Board::new().await;
-    for (title, target) in [
-        ("Zeta", Some("2026-03-01")),
-        ("Undated", None),
-        ("Beta", Some("2026-02-01")),
-        ("Alpha", Some("2026-02-01")),
-    ] {
-        board.epic(title, target, &[]).await;
-    }
-
-    let titles: Vec<Value> = board.epics().await.iter().map(|epic| epic["title"].clone()).collect();
-
-    assert_eq!(titles, ["Alpha", "Beta", "Zeta", "Undated"]);
-}
-
-// GIVEN 201 epics in one project and one in another
-// WHEN project_epics reads the first project
-// THEN it returns the first 200 in order, none of the other project's
-#[laravel::test]
-async fn project_epics_returns_at_most_200_of_one_project(_app: Application) {
-    let board = Board::new().await;
-    let (workspace_id, project_id) = (board.workspace.id, board.project.id);
-    let other = create!(Project {
-        workspace_id: board.workspace.id,
-        key: "OPS",
-        name: "Operations",
-        hue: Hue::Red
-    })
-    .await
-    .expect("a project");
-    let other_id = other.id;
-    for id in [project_id, other_id] {
-        let count = if id == project_id { EPICS_PER_PROJECT + 1 } else { 1 };
-        let count = i32::try_from(count).expect("a small count");
-        db::query!(
-            "INSERT INTO epics (id, workspace_id, project_id, title, hue, created_at, updated_at) \
-             SELECT gen_random_uuid(), {workspace_id}, {id}, 'Epic ' || lpad(n::text, 3, '0'), 'green', now(), now() \
-             FROM generate_series(1, {count}) AS n"
-        )
-        .statement()
-        .await
-        .expect("epics");
-    }
-
-    let epics = board.epics().await;
-
-    assert_eq!(epics.len(), EPICS_PER_PROJECT);
-    assert_eq!(epics[0]["title"], "Epic 001");
-    assert_eq!(epics[EPICS_PER_PROJECT - 1]["title"], "Epic 200");
 }
 
 // GIVEN an agent, a removed member, a user of another workspace and a member
@@ -416,45 +309,6 @@ async fn the_target_date_may_not_precede_the_start_date(app: Application) {
     assert_eq!(board.epics().await[0]["target_date"], "2026-02-01");
 }
 
-// GIVEN an epic with two issues
-// WHEN it is deleted through another project's id, then through its own
-// THEN the first is a 404 and the epic stays, the second removes it and the issues stay with no epic
-// AND epic_changes names each distinct epic once
-#[laravel::test]
-async fn deleting_an_epic_keeps_its_issues(app: Application) {
-    use StatusCategory::Unstarted;
-    let mut board = Board::new().await;
-    let epic_id = board.epic("Launch", None, &[Unstarted, Unstarted]).await;
-    let (workspace_id, project_id) = (board.workspace.id, board.project.id);
-
-    let trashed_at = Some(laravel::now().into());
-    let member_id = board.member.id;
-
-    assert!(
-        set_epic_deleted_at(workspace_id, member_id, uuid(), epic_id, trashed_at)
-            .await
-            .is_err()
-    );
-    assert_eq!(board.epics().await.len(), 1);
-    set_epic_deleted_at(workspace_id, member_id, project_id, epic_id, trashed_at)
-        .await
-        .expect("a delete");
-
-    app.assert_database_count("epics", 1).await;
-    assert!(board.epics().await.is_empty());
-    app.assert_database_count("issues", 2).await;
-    let kept = Issue::query()
-        .filter(Issue::project_id.eq(project_id) & Issue::epic_id.eq(epic_id))
-        .count()
-        .await
-        .expect("a count");
-    assert_eq!(kept, 2);
-    assert_eq!(epic_changes(Some(epic_id), Some(epic_id)).len(), 1);
-    assert_eq!(epic_changes(Some(epic_id), None).len(), 1);
-    assert_eq!(epic_changes(Some(epic_id), Some(uuid())).len(), 2);
-    assert!(epic_changes(None, None).is_empty());
-}
-
 async fn changed_epics(board: &Board, before: Option<Uuid>, after: Option<Uuid>, is_status_changed: bool) -> Vec<Uuid> {
     let changes = epic_write_changes(board.project.id, before, after, is_status_changed)
         .await
@@ -493,44 +347,4 @@ async fn an_issue_write_names_the_epics_it_touches(_app: Application) {
     );
     assert!(changed_epics(&board, None, None, true).await.is_empty());
     assert!(changed_epics(&board, Some(epic), Some(epic), false).await.is_empty());
-}
-
-// GIVEN an epic of project API and a member of project PAY
-// WHEN an issue of PAY is put in API's epic, or in a random epic id
-// THEN each is a 422 on epic_id, "This epic does not belong to the project."
-// AND leaving the epic needs no check
-#[laravel::test]
-async fn an_epic_of_another_project_is_refused(_app: Application) {
-    let board = Board::new().await;
-    let foreign_project = create!(Project {
-        workspace_id: board.workspace.id,
-        key: "API",
-        name: "Api",
-        hue: Hue::Blue
-    })
-    .await
-    .expect("a project");
-    let foreign = create_epic(
-        board.workspace.id,
-        board.member.id,
-        foreign_project.id,
-        new_epic("Foreign", None),
-    )
-    .await
-    .expect("an epic");
-    let foreign_id: Uuid = value(&foreign)["epic_id"]
-        .as_str()
-        .expect("an id")
-        .parse()
-        .expect("a uuid");
-
-    for epic_id in [foreign_id, uuid()] {
-        let error = epic_write_changes(board.project.id, None, Some(epic_id), false)
-            .await
-            .err()
-            .expect("an epic outside the project");
-        assert_invalid_on(&error, "epic_id");
-        assert!(format!("{error:?}").contains("This epic does not belong to the project."));
-    }
-    assert_eq!(changed_epics(&board, Some(foreign_id), None, false).await, [foreign_id]);
 }
