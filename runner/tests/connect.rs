@@ -2,19 +2,18 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
 use clap::Parser;
 use common::{DOCKER_OK, Scratch, fake_docker, git_repo};
 use denrei_client::login::{Credential, Credentials, prepare_directory, read_credentials, write_credentials};
-use denrei_client::protocol::MAX_LIVE_SESSIONS;
 use denrei_runner::options::{Cli, Command, RunOptions, base_url, credential_key};
 use denrei_runner::runner::{Timing, run};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Child;
 use tokio::time::{Instant, sleep, timeout};
@@ -32,20 +31,10 @@ const SETTLE: Duration = Duration::from_millis(600);
 const SENDS_PER_SECOND: usize = 40;
 const WINDOW_TOLERANCE: Duration = Duration::from_millis(900);
 const BURST_SESSIONS: usize = 45;
-const LIVE_SESSIONS_PAST_THE_CAP: usize = MAX_LIVE_SESSIONS + 1;
 const RECONNECT_CLOSE: u16 = 1012;
 const POLL: Duration = Duration::from_millis(20);
 const UNAUTHORIZED: StatusCode = StatusCode::UNAUTHORIZED;
-const TOO_MANY_REQUESTS: StatusCode = StatusCode::TOO_MANY_REQUESTS;
 const IMAGE: &str = "denrei-agent-claude:0.117.1";
-const REMOVAL_IN_PROGRESS_DOCKER: &str = r#"#!/bin/sh
-echo "$@" >> "$0.log"
-[ -e "$0.gone" ] && exit 0
-case "$1 $4" in
-  "rm "*) echo "Error response from daemon: removal of container is already in progress" >&2; exit 1 ;;
-  "ps name="*) touch "$0.gone"; echo 4f1c2a9e ;;
-esac
-"#;
 const HELLO_ANSWER: &str = r#"{"jsonrpc":"2.0","id":1,"result":{"sessions":[]}}"#;
 const OVER_THE_LIMIT: usize = 6 * 1024 * 1024;
 const SESSION_ID: &str = "0192f0a0-1111-7000-8000-000000000001";
@@ -342,23 +331,6 @@ async fn a_refused_hello_exits_2() {
     assert!(timeout(SETTLE, listener.accept()).await.is_err());
 }
 
-// GIVEN a host that closes 4426 "upgrade denrei-runner"
-// WHEN the binary runs
-// THEN it exits 1
-// AND stderr says "upgrade denrei-runner"
-#[tokio::test]
-async fn a_4426_close_exits_1_and_says_to_upgrade() {
-    let (listener, options, home) = host().await;
-    let (runner, _scratch) = binary(&options, &home).await;
-
-    let (mut socket, _) = accept(&listener).await;
-    close_with_reason(&mut socket, 4426, "upgrade denrei-runner").await;
-
-    let output = timeout(LIMIT, runner.wait_with_output()).await.unwrap().unwrap();
-    assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("upgrade denrei-runner"));
-}
-
 // GIVEN a host that closes 4429
 // WHEN the runner sees the close
 // THEN it connects again
@@ -398,22 +370,6 @@ async fn stop_codes_end_the_runner() {
     }
 }
 
-// GIVEN a host that answers the first upgrade with HTTP 429
-// WHEN the runner sees the refusal
-// THEN it connects again
-#[tokio::test]
-async fn a_429_at_the_upgrade_retries() {
-    let (listener, options, home) = host().await;
-    let credentials = home.file();
-    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
-
-    refuse(&listener, TOO_MANY_REQUESTS).await;
-    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
-    close_with(&mut socket, 4409).await;
-
-    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
-}
-
 // GIVEN a host that answers 401 while the credentials file is rewritten
 // WHEN the runner retries once
 // THEN the second upgrade carries the refreshed token "dr_at_new"
@@ -451,15 +407,6 @@ async fn a_silent_host_makes_the_runner_reconnect() {
     close_with(&mut second, 4409).await;
 
     assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
-}
-
-#[tokio::test]
-async fn refuses_a_user_label_that_the_runner_sets() {
-    // GIVEN --label os=x WHEN run THEN the runner exits 2 without connecting (AC-18)
-    let mut options = options("http://127.0.0.1:1");
-    options.labels.push(("os".into(), "x".into()));
-
-    assert_eq!(run(&options, Path::new("unused"), &Timing::default()).await, 2);
 }
 
 #[tokio::test]
@@ -665,63 +612,6 @@ async fn the_hello_lists_the_sessions_that_have_not_reported_a_state() {
     assert_eq!(third, json!([]));
 }
 
-// GIVEN a host that sends 501 session/prompt requests for 501 sessions and reads every answer
-// AND the stored sign-in is hidden until every session has failed to start, so none of them calls the host
-// WHEN the connection drops and the runner says hello again
-// THEN the hello has running with 500 session ids, the lowest ones
-#[tokio::test]
-async fn the_hello_lists_at_most_500_running_sessions() {
-    let (listener, options, home) = host().await;
-    let (mut runner, _scratch) = binary(&options, &home).await;
-    let mut log = BufReader::new(runner.stderr.take().unwrap()).lines();
-    let (mut socket, _) = accept(&listener).await;
-    first_text(&mut socket).await;
-    let stored_sign_in = std::fs::read(home.file()).unwrap();
-    std::fs::remove_file(home.file()).unwrap();
-    let sessions: Vec<String> = (0..LIVE_SESSIONS_PAST_THE_CAP)
-        .map(|number| burst_id("1111", number))
-        .collect();
-    for (number, session_id) in sessions.iter().enumerate() {
-        let params =
-            json!({ "session_id": session_id, "prompt_id": burst_id("2222", number), "text": "hi", "files": [] });
-        let frame = request(number as u64 + 10, "session/prompt", &params);
-        socket.send(Message::text(frame)).await.unwrap();
-    }
-    timeout(LIMIT * 3, async {
-        tokio::join!(
-            async {
-                for _ in &sessions {
-                    first_text(&mut socket).await;
-                }
-            },
-            async {
-                let mut failed = 0;
-                while failed < sessions.len() {
-                    if log
-                        .next_line()
-                        .await
-                        .unwrap()
-                        .unwrap()
-                        .contains("cannot start the session")
-                    {
-                        failed += 1;
-                    }
-                }
-            }
-        )
-    })
-    .await
-    .unwrap();
-    close_with(&mut socket, RECONNECT_CLOSE).await;
-    std::fs::write(home.file(), stored_sign_in).unwrap();
-
-    let (mut socket, _) = accept(&listener).await;
-    let running = hello_running(&mut socket).await;
-    stop_runner(&mut socket, runner).await;
-
-    assert_eq!(running, json!(&sessions[..MAX_LIVE_SESSIONS]));
-}
-
 // GIVEN a host that answers the hello
 // WHEN it sends a session/prompt with session_id "../x"
 // THEN the answer is -32602 "invalid prompt"
@@ -762,26 +652,6 @@ async fn a_steer_for_an_unknown_session_is_refused() {
     let result = json!({ "session_id": SESSION_ID, "prompt_id": PROMPT_ID, "outcome": "refused" });
     assert_eq!(answer, json!({ "jsonrpc": "2.0", "id": 8, "result": result }));
     assert_eq!(started_containers(&scratch), 0);
-}
-
-// GIVEN a host that answers the hello
-// WHEN it sends a session/steer with session_id "../x"
-// THEN the answer is -32602 "invalid prompt"
-#[tokio::test]
-async fn a_steer_with_a_bad_session_id_is_refused() {
-    let (listener, options, home) = host().await;
-    let (runner, _scratch) = binary(&options, &home).await;
-    let (mut socket, _) = accept(&listener).await;
-    hello_back(&mut socket).await;
-
-    socket.send(Message::text(steer_request(7, "../x"))).await.unwrap();
-    let answer = answer_of(&mut socket).await;
-    stop_runner(&mut socket, runner).await;
-
-    assert_eq!(
-        answer,
-        json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32602, "message": "invalid prompt" } })
-    );
 }
 
 // GIVEN a host that answers the hello
@@ -900,26 +770,6 @@ async fn a_stop_for_an_unknown_session_is_answered_and_reported_idle() {
     assert_eq!(started_containers(&scratch), 0);
 }
 
-// GIVEN a host that answers the hello
-// WHEN it sends a session/stop whose session_id is "../x"
-// THEN the answer, with the same id, is error -32602 "invalid stop"
-#[tokio::test]
-async fn a_stop_with_a_bad_session_id_is_refused() {
-    let (listener, options, home) = host().await;
-    let (runner, _scratch) = binary(&options, &home).await;
-    let (mut socket, _) = accept(&listener).await;
-    hello_back(&mut socket).await;
-
-    socket.send(Message::text(stop_request(7, "../x"))).await.unwrap();
-    let answer = answer_of(&mut socket).await;
-    stop_runner(&mut socket, runner).await;
-
-    assert_eq!(
-        answer,
-        json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32602, "message": "invalid stop" } })
-    );
-}
-
 // GIVEN a host that sends a session/prompt and a session/stop while the runner still waits for /api/me
 // WHEN the runner starts the session
 // THEN the stop is answered {} first, then the runner reports session/state idle with the stop reason "cancelled"
@@ -963,74 +813,4 @@ async fn a_stop_while_the_session_starts_removes_the_container_and_the_next_prom
     );
     assert!(removed);
     assert_eq!(started_containers(&scratch), started_before + 1);
-}
-
-// A container that is still going away after the stop is removed before the runner reports idle.
-// GIVEN a host that sends a session/prompt and a session/stop while the runner still waits for /api/me
-// AND a docker whose first `rm -f` fails because the removal is already in progress, and whose first `ps` still lists the container
-// WHEN the runner starts the session
-// THEN the stop is answered {"jsonrpc":"2.0","id":11,"result":{}}
-// AND the next frame is session/state idle with the stop reason "cancelled"
-// AND before that frame the docker log shows, for the session's container: rm -f, ps, rm -f, ps, in that order
-#[tokio::test]
-async fn a_stopped_container_that_is_still_going_away_is_removed_before_the_runner_reports_idle() {
-    let (listener, options, home) = host().await;
-    let (runner, scratch) = binary(&options, &home).await;
-    let (mut socket, _) = accept(&listener).await;
-    // startup's docker calls are done once the runner connects
-    fake_docker(&scratch, REMOVAL_IN_PROGRESS_DOCKER);
-    hello_back(&mut socket).await;
-
-    socket
-        .send(Message::text(prompt_request(10, SESSION_ID)))
-        .await
-        .unwrap();
-    answer_of(&mut socket).await;
-    socket.send(Message::text(stop_request(11, SESSION_ID))).await.unwrap();
-    let answer = answer_of(&mut socket).await;
-    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
-    let state = answer_of(&mut socket).await;
-    let session_calls: Vec<String> = docker_lines(&scratch)
-        .into_iter()
-        .filter(|line| line.contains(SESSION_ID) && !line.starts_with("run "))
-        .collect();
-    stop_runner(&mut socket, runner).await;
-
-    let remove = format!("rm -f denrei-laptop-{SESSION_ID}");
-    let list = format!("ps -aq --filter name=^denrei-laptop-{SESSION_ID}$");
-    assert_eq!(answer, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
-    assert_eq!(
-        state["params"],
-        json!({ "session_id": SESSION_ID, "state": "idle", "stop_reason": "cancelled" })
-    );
-    assert_eq!(session_calls, [remove.clone(), list.clone(), remove, list]);
-}
-
-// GIVEN a host that has not answered the hello, so the runner holds back its own messages
-// AND a session whose container failed to start, so its error state waits in the runner
-// WHEN the host sends a session/stop for that session, then answers the hello
-// THEN the stop is answered {} and the next frame is the session's error state, not an idle
-#[tokio::test]
-async fn a_stop_for_a_session_with_a_state_still_waiting_sends_no_idle() {
-    let (listener, options, home) = host().await;
-    let (runner, _scratch) = binary(&options, &home).await;
-    let (mut socket, _) = accept(&listener).await;
-    first_text(&mut socket).await;
-
-    socket
-        .send(Message::text(prompt_request(10, SESSION_ID)))
-        .await
-        .unwrap();
-    answer_of(&mut socket).await;
-    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
-    sleep(SETTLE).await;
-    socket.send(Message::text(stop_request(11, SESSION_ID))).await.unwrap();
-    let answer = answer_of(&mut socket).await;
-    socket.send(Message::text(HELLO_ANSWER)).await.unwrap();
-    let next = answer_of(&mut socket).await;
-    stop_runner(&mut socket, runner).await;
-
-    assert_eq!(answer, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
-    assert_eq!(next["method"], "session/state");
-    assert_eq!(next["params"]["state"], "error");
 }

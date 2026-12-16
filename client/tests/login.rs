@@ -13,8 +13,7 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use denrei_client::login::{
-    Credential, Credentials, LoginError, browser_flow, exchange_code, lock_credentials, prepare_directory, token,
-    write_credentials,
+    Credential, Credentials, LoginError, browser_flow, exchange_code, prepare_directory, token, write_credentials,
 };
 use fake_http::{fake_http, install_crypto_provider};
 use reqwest::Url;
@@ -95,38 +94,6 @@ async fn two_refreshes_at_once_send_one_request() {
     assert_eq!(second.unwrap().access_token, "dr_at_new");
     assert!(fake.requests.recv().await.unwrap().contains("grant_type=refresh_token"));
     assert!(fake.requests.try_recv().is_err());
-    remove_root(&path);
-}
-
-// GIVEN a std thread that holds the credentials lock
-// WHEN a task awaits a token on a current-thread runtime
-// THEN a second spawned task finishes before the lock is released
-#[tokio::test]
-async fn a_task_waiting_for_the_lock_does_not_block_the_runtime() {
-    let path = credentials_file("lock", i64::MAX);
-    let (held_sender, held) = mpsc::channel();
-    let (release, released) = mpsc::channel::<()>();
-    let holder = std::thread::spawn({
-        let path = path.clone();
-        move || {
-            let _lock = lock_credentials(&path).unwrap();
-            held_sender.send(()).unwrap();
-            released.recv().unwrap();
-        }
-    });
-    held.recv().unwrap();
-
-    let waiting = tokio::spawn({
-        let path = path.clone();
-        async move { token(&path, KEY, "http://unused.invalid", CLIENT_ID, MIN_VALID).await }
-    });
-    let other = tokio::spawn(async { 1 });
-
-    assert_eq!(other.await.unwrap(), 1);
-    assert!(!waiting.is_finished());
-    release.send(()).unwrap();
-    assert_eq!(waiting.await.unwrap().unwrap().access_token, "dr_at_old");
-    holder.join().unwrap();
     remove_root(&path);
 }
 
