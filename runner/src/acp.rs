@@ -13,9 +13,9 @@ use agent_client_protocol::{
     Agent, Client, Error, Lines, UntypedMessage, is_connection_terminated, is_incoming_transport_closed,
 };
 use denrei_client::protocol::{
-    Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_TITLE_CHARS, Prompt,
-    SessionState, State, SteerOutcome, SteerReply, StopReason, ToolCall, ToolContent, ToolKind, ToolLocation,
-    ToolStatus,
+    Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_LOCATIONS,
+    MAX_TITLE_CHARS, Prompt, SessionState, State, SteerOutcome, SteerReply, StopReason, ToolCall, ToolContent,
+    ToolKind, ToolLocation, ToolStatus,
 };
 use futures_util::{Sink, Stream, sink, stream};
 use serde_json::{Value, json};
@@ -34,11 +34,8 @@ pub const MAX_RUN_BYTES: usize = 1_048_576;
 pub const CUT_NOTE: &str = "Output cut at 1 MiB.";
 pub const MAX_TURN_ENTRIES: usize = 1_000;
 pub const MAX_TURN_BYTES: usize = 32 * 1024 * 1024;
-pub const MAX_TOOL_ITEMS: usize = 100;
-pub const LOG_TEXT_CHARS: usize = 200;
+const LOG_TEXT_CHARS: usize = 200;
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
-const MAX_TOOL_LOCATIONS: usize = 20;
-const MAX_PATH_CHARS: usize = 1_000;
 const MAX_BATCH_BYTES: usize = 4 * 1024 * 1024;
 const PERMISSIVE_MODES: [&str; 2] = ["bypassPermissions", "agent-full-access"];
 const API_KEY_METHOD: &str = "api-key";
@@ -684,13 +681,9 @@ async fn flush_turn(session_id: &str, outbound: &mpsc::Sender<Outbound>, fold: &
 }
 
 fn stop_reason(reason: &schema::StopReason) -> StopReason {
-    match reason {
-        schema::StopReason::MaxTokens => StopReason::MaxTokens,
-        schema::StopReason::MaxTurnRequests => StopReason::MaxTurnRequests,
-        schema::StopReason::Refusal => StopReason::Refusal,
-        schema::StopReason::Cancelled => StopReason::Cancelled,
-        _ => StopReason::EndTurn,
-    }
+    serde_json::to_value(reason)
+        .and_then(serde_json::from_value)
+        .unwrap_or(StopReason::EndTurn)
 }
 
 fn session_state(session_id: &str, state: State) -> SessionState {
@@ -743,10 +736,12 @@ async fn send_batches(outbound: &mpsc::Sender<Outbound>, session_id: &str, fold:
     }
 }
 
-fn logged(error: &Error) -> String {
-    let message: String = error.message.chars().take(LOG_TEXT_CHARS).collect();
+pub fn capped(text: &str) -> String {
+    text.chars().take(LOG_TEXT_CHARS).collect()
+}
 
-    format!("{} {message}", error.code)
+fn logged(error: &Error) -> String {
+    format!("{} {}", error.code, capped(&error.message))
 }
 
 fn line_sink<W>(writer: W) -> LineSink
@@ -1133,7 +1128,7 @@ fn tool_content(items: &[schema::ToolCallContent]) -> (Vec<ToolContent>, bool) {
     let mut room = MAX_TOOL_TEXT_BYTES;
     let mut is_cut = false;
 
-    for item in items.iter().take(MAX_TOOL_ITEMS) {
+    for item in items.iter() {
         match item {
             schema::ToolCallContent::Content(block) => {
                 let schema::ContentBlock::Text(text) = &block.content else {
@@ -1171,12 +1166,11 @@ fn tool_content(items: &[schema::ToolCallContent]) -> (Vec<ToolContent>, bool) {
         }
     }
 
-    let is_truncated = is_cut || items.len() > MAX_TOOL_ITEMS;
-    if is_truncated {
+    if is_cut {
         mark_cut(&mut content);
     }
 
-    (content, is_truncated)
+    (content, is_cut)
 }
 
 fn mark_cut(content: &mut Vec<ToolContent>) {
@@ -1194,7 +1188,7 @@ fn mark_cut(content: &mut Vec<ToolContent>) {
 fn tool_locations(locations: &[schema::ToolCallLocation]) -> Vec<ToolLocation> {
     locations
         .iter()
-        .take(MAX_TOOL_LOCATIONS)
+        .take(MAX_LOCATIONS)
         .map(|location| ToolLocation {
             path: path_text(&location.path),
             line: location.line,
@@ -1203,7 +1197,7 @@ fn tool_locations(locations: &[schema::ToolCallLocation]) -> Vec<ToolLocation> {
 }
 
 fn path_text(path: &Path) -> String {
-    clean(&path.to_string_lossy()).chars().take(MAX_PATH_CHARS).collect()
+    clean(&path.to_string_lossy())
 }
 
 fn title(text: &str) -> String {
@@ -1219,23 +1213,14 @@ fn escaped_len(text: &str) -> usize {
 }
 
 fn cut(text: &str, room: usize) -> &str {
-    let mut fitted = prefix(text, room);
+    let mut fitted = &text[..text.floor_char_boundary(room)];
     loop {
         let escaped = escaped_len(fitted);
         if escaped <= room {
             return fitted;
         }
-        fitted = prefix(fitted, fitted.len() * room / escaped);
+        fitted = &fitted[..fitted.floor_char_boundary(fitted.len() * room / escaped)];
     }
-}
-
-fn prefix(text: &str, bytes: usize) -> &str {
-    let mut end = bytes.min(text.len());
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-
-    &text[..end]
 }
 
 fn now() -> String {

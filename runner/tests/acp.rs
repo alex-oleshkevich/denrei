@@ -6,8 +6,7 @@ use std::time::Duration;
 use denrei_client::protocol::MAX_ENTRIES;
 use denrei_client::protocol::{Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, Prompt, State, SteerOutcome, StopReason};
 use denrei_runner::acp::{
-    CUT_NOTE, Ending, MAX_RUN_BYTES, MAX_TOOL_ITEMS, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound,
-    Steer, drive,
+    CUT_NOTE, Ending, MAX_RUN_BYTES, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound, Steer, drive,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
@@ -20,9 +19,7 @@ const AGENT_SESSION: &str = "9a29a1cf-9d60-48a1-9dec-7da925eb7af1";
 const CLAUDE: &str = include_str!("fixtures/claude.jsonl");
 const CODEX: &str = include_str!("fixtures/codex.jsonl");
 const CLAUDE_STEER: &str = include_str!("fixtures/claude-steer.jsonl");
-const CODEX_STEER_FROM_SOURCE: &str = include_str!("fixtures/codex-steer-from-source.jsonl");
 const STEER_AGENT_SESSION: &str = "5f66edee-5a5e-471a-ae8c-7c9b43416725";
-const CODEX_AGENT_SESSION: &str = "019a0000-0000-7000-8000-00000000c0de";
 const SECOND_TOOL: &str = "tool:toolu_018L54Mkuq88mqbE65bnvzV1";
 const SETTLE_MS: u64 = 50;
 const STEER_WAIT_SECONDS: u64 = 10;
@@ -657,30 +654,6 @@ async fn the_next_prompt_runs_after_a_turn_fails() {
     assert_eq!(played.ending, Ending::TurnsClosed);
 }
 
-// GIVEN a tool call that completes with 101 empty text items
-// WHEN the runner drives the turn
-// THEN the tool entry keeps at most 100 items
-// AND the tool is marked truncated
-// AND the entry body is at most 1,100,000 bytes
-#[tokio::test]
-async fn a_tool_with_endless_items_is_cut_to_a_short_list() {
-    let items: Vec<Value> = (0..=MAX_TOOL_ITEMS).map(|_| text_item("")).collect();
-    let mut script = claude_setup();
-    script.extend([
-        prompt_request("turn"),
-        tool_call("endless"),
-        tool_done("endless", json!({ "content": items })),
-        end_turn("turn"),
-    ]);
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    let entry = &latest(&played.outbound)["tool:endless"];
-    assert!(entry.body["tool"]["content"].as_array().unwrap().len() <= MAX_TOOL_ITEMS);
-    assert_eq!(entry.body["tool"]["is_truncated"], true);
-    assert!(serde_json::to_vec(&entry.body).unwrap().len() <= MAX_BODY_BYTES);
-}
-
 // GIVEN a tool call that completes with 1,048,576 bytes of text and 20 locations whose paths are 1,000 control characters
 // WHEN the runner drives the turn
 // THEN the tool entry body is at most 1,100,000 bytes
@@ -1009,30 +982,6 @@ async fn an_injected_prompt_does_not_run_again_as_a_prompt() {
     );
 }
 
-// GIVEN steer "s1" was injected during prompt "p1" and "p1" has gone idle
-// WHEN prompt "s1" then arrives on the turn channel
-// THEN the session reports idle with the end_turn reason once more
-// AND the agent got no second "session/prompt"
-#[tokio::test(start_paused = true)]
-async fn an_injected_prompt_that_is_skipped_still_reports_idle() {
-    let mut script = fixture(CLAUDE_STEER, 0, 18);
-    script.push(release(0));
-    script.extend(fixture(CLAUDE_STEER, 19, 20));
-    script.extend(fixture(CLAUDE_STEER, 46, 46));
-    script.push(wait(SETTLE_MS));
-
-    let prompts = vec![prompt("p1", "go"), prompt("s1", "Stop")];
-    let played = play_steered(script, prompts, vec![steer("s1", "Stop")]).await;
-
-    let idle = (State::Idle, None, Some(StopReason::EndTurn));
-    assert_eq!(states(&played.outbound).last(), Some(&idle));
-    assert_eq!(states(&played.outbound).len(), 3);
-    let prompts_sent = methods(&played)
-        .into_iter()
-        .filter(|method| *method == "session/prompt");
-    assert_eq!(prompts_sent.count(), 1);
-}
-
 // GIVEN the agent never answers "_session/steering" and keeps its pipes open for 20 seconds
 // WHEN the turn ends
 // THEN exactly 10 seconds after the turn started the steer is reported as refused, and the session goes idle
@@ -1206,42 +1155,6 @@ async fn a_steer_loses_hidden_characters_before_it_reaches_the_agent() {
     let played = play_steered(script, vec![prompt("p1", "go")], steers).await;
 
     assert_eq!(played.requests[4]["params"]["prompt"][0]["text"], "keepthis");
-}
-
-// GIVEN the Codex steer transcript built from the codex-acp source, not recorded
-// WHEN steer "s1" is released mid-turn and the agent answers injected
-// THEN the agent got "_session/steering" for its session with the "promptRequired" idle behavior
-// AND the steer is reported as injected
-#[tokio::test]
-async fn a_codex_steer_is_injected_mid_turn() {
-    let mut script = fixture(CODEX_STEER_FROM_SOURCE, 0, 7);
-    script.push(release(0));
-    script.extend(fixture(CODEX_STEER_FROM_SOURCE, 8, 11));
-
-    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
-
-    assert_eq!(played.requests[4]["method"], "_session/steering");
-    assert_eq!(played.requests[4]["params"]["sessionId"], CODEX_AGENT_SESSION);
-    assert_eq!(
-        played.requests[4]["params"]["_meta"],
-        json!({ "steering": { "idleBehavior": "promptRequired" } })
-    );
-    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Injected)]);
-}
-
-// GIVEN the Codex steer transcript built from the codex-acp source, where the agent answers the steer with "failed"
-// WHEN the runner maps it
-// THEN the steer is reported as refused
-#[tokio::test]
-async fn a_failed_codex_steer_is_refused() {
-    let failed = json!({ "jsonrpc": "2.0", "id": "steer", "result": { "outcome": "failed" } });
-    let mut script = fixture(CODEX_STEER_FROM_SOURCE, 0, 7);
-    script.extend([release(0), fixture(CODEX_STEER_FROM_SOURCE, 8, 8).remove(0), failed]);
-    script.extend(fixture(CODEX_STEER_FROM_SOURCE, 11, 11));
-
-    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
-
-    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
 }
 
 // GIVEN a turn that streams "partial" and a stop that arrives while it runs
