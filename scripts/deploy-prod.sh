@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname -- "$0")/.." || exit 1
 
 set -a
-. ./.env.prod
+. <(sops decrypt --input-type binary --output-type binary deploy/secrets/prod.env.enc)
 set +a
 
 : "${DEPLOY_SSH:?set DEPLOY_SSH}"

@@ -194,7 +194,7 @@ deploy-dev *args:
     scripts/deploy-dev.sh "$@"
 
 [group("deploy")]
-[doc("Deploy the committed HEAD to https://denrei.dev on Uncloud. Reads secrets from .env.prod")]
+[doc("Deploy the committed HEAD to https://denrei.dev on Uncloud. Reads secrets from deploy/secrets/prod.env.enc with sops")]
 deploy-prod *args:
     scripts/deploy-prod.sh "$@"
 

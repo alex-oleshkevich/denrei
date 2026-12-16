@@ -1,0 +1,6 @@
+creation_rules:
+  # The owner's key, then the key GitHub Actions holds as SOPS_AGE_KEY.
+  - path_regex: ^deploy/secrets/
+    age: >-
+      age1u7yj3etxy9qg4flxzppqf5v0eu39hxxf4nrd99x7mmn8a9z5lfwq5hctt5,
+      age1dhca2kzsd4zz6ajnfkpxj7kz5avqnu08mhcg3y30x4c7096q5gjqmxtfqu
