@@ -13,6 +13,7 @@ use crate::actions::agents::find_active_agent;
 use crate::actions::connections::revoke;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
+use crate::actions::runner_sessions::interrupt_lost_turns;
 use crate::http::principal::is_active_member;
 use crate::models::{AgentSession, Connection, Runner, SessionStatus};
 use crate::runner::{AgentOptions, AgentState, CLOSE_UNAUTHENTICATED, Close, RunnerKey, RunnerRegistry};
@@ -320,12 +321,15 @@ pub async fn register(key: &RunnerKey, hello: &Hello, close: mpsc::Sender<Close>
             status_changed_at: laravel::now(),
         })
         .await?;
-        release_dispatched(key).await?;
-        let changes = [Change {
+        let mut changes = vec![Change {
             model: "runners",
             id: runner.id,
             action: Action::Update,
         }];
+        if let Some(running) = &hello.running {
+            changes.extend(interrupt_lost_turns(key, running).await?);
+        }
+        release_dispatched(key).await?;
         record_change(tx, key.workspace_id, &changes).await?;
 
         Ok(Some(registry.register(key.clone(), close.clone())))

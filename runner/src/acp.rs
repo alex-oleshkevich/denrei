@@ -252,7 +252,9 @@ async fn run_turns(
     let mut live = start_agent(cx).await?;
 
     loop {
-        if !live.injected.contains(&prompt.prompt_id) {
+        if live.injected.contains(&prompt.prompt_id) {
+            send(outbound, Outbound::State(idle_state(session_id, StopReason::EndTurn))).await;
+        } else {
             *phase = Phase::Turn;
             run_turn(cx, &mut live, &prompt, session_id, steers, outbound, fold).await?;
         }
@@ -560,10 +562,7 @@ async fn finish_turn(
     held: Option<Steer>,
 ) -> Result<(), Error> {
     let state = match response {
-        Ok(response) => SessionState {
-            stop_reason: Some(stop_reason(&response.stop_reason)),
-            ..session_state(session_id, State::Idle)
-        },
+        Ok(response) => idle_state(session_id, stop_reason(&response.stop_reason)),
         Err(error) if is_connection_terminated(&error) || is_incoming_transport_closed(&error) => return Err(error),
         Err(error) => {
             warn!(session_id, error = %logged(&error), "the agent failed the turn");
@@ -597,6 +596,13 @@ fn session_state(session_id: &str, state: State) -> SessionState {
         state,
         error_reason: None,
         stop_reason: None,
+    }
+}
+
+fn idle_state(session_id: &str, stop_reason: StopReason) -> SessionState {
+    SessionState {
+        stop_reason: Some(stop_reason),
+        ..session_state(session_id, State::Idle)
     }
 }
 
