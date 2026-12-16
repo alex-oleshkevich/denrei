@@ -17,11 +17,10 @@ test("a title that starts with the query ranks first", () => {
 test("keywords find commands", () => {
     const first = (query: string) => rankItems(commands, query)[0]?.id
 
-    expect([first("logout"), first("dark"), first("help"), first("remove"), first("trash")]).toEqual([
+    expect([first("logout"), first("dark"), first("help"), first("trash")]).toEqual([
         "sign-out",
         "toggle-theme",
         "show-shortcuts",
-        "issue-delete",
         "issue-delete",
     ])
 })

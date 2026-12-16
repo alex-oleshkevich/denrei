@@ -7,6 +7,7 @@ const ROW_ESTIMATE_PX = 48
 const OVERSCAN_ROWS = 8
 const AT_BOTTOM_PX = 80
 const CLOCK_TICK_MS = 1000
+export const CHAT_SCROLLBAR_VAR = "--chat-scrollbar"
 
 type ChatRow =
     | { key: string; type: "earlier" }
@@ -20,7 +21,9 @@ function chatRows(session: SessionDetail): ChatRow[] {
     for (const entry of entries) rows.push({ key: entry.entry_id, type: "entry", entry })
 
     if (session.status === "running") {
-        const lastPrompt = entries.map((entry) => entry.kind).lastIndexOf("prompt")
+        const lastPrompt = entries
+            .map((entry) => entry.kind === "prompt" && entry.steer !== "requested")
+            .lastIndexOf(true)
         const prompt = entries[lastPrompt]
         rows.push({
             key: "working",
@@ -69,6 +72,21 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
             if (element && atBottom.current) element.scrollTop = element.scrollHeight
         },
     })
+
+    useEffect(() => {
+        const element = scrollRef.current
+        if (!element) return
+        const observer = new ResizeObserver(() => {
+            // the dock below reads this width so its content edge matches the timeline's
+            element.parentElement?.style.setProperty(
+                CHAT_SCROLLBAR_VAR,
+                `${element.offsetWidth - element.clientWidth}px`,
+            )
+            if (atBottom.current) element.scrollTop = element.scrollHeight
+        })
+        observer.observe(element)
+        return () => observer.disconnect()
+    }, [])
 
     const last = rows.length - 1
     useEffect(() => {

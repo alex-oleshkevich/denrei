@@ -4,7 +4,7 @@ import { mockUploads } from "@/test/session-handlers"
 import { sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import type { RunnerRef, SessionEntry } from "./sessions-data"
-import { EntryView, type EntryViewProps, WorkingRow } from "./timeline-items"
+import { EntryView, type EntryViewProps, Thumbnail, WorkingRow } from "./timeline-items"
 import { resetTime } from "./usage-format"
 
 const entryOf = (entryId: string): SessionEntry => {
@@ -98,17 +98,10 @@ export const PromptWithAttachments = meta.story({
     },
 })
 
-export const PromptQueued = meta.story({
-    args: { entry: entryOf("s3-e3"), runner: offline },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Waiting for Claude Code's runner.")).toBeVisible()
-    },
-})
-
-export const PromptQueuedRunnerOnline = meta.story({
-    args: { entry: entryOf("s3-e3"), runner: online },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Queued.")).toBeVisible()
+export const FileThumbnail = meta.story({
+    render: () => <Thumbnail workspace="acme" fileId="file-a" />,
+    play: async ({ canvasElement }) => {
+        await waitFor(() => expect(canvasElement.querySelector("img")).not.toBeNull())
     },
 })
 

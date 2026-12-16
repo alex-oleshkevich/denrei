@@ -26,12 +26,17 @@ export type CommandScope =
     | "page"
     | "session"
     | "sessionOptions"
+    | "sessionSend"
+    | "sessionEdit"
+    | "waitingMessage"
     | "epics"
     | "epic"
     | "labels"
     | "shell"
 
 export type SessionPickerKind = "model" | "effort"
+
+export type SendMode = "queue" | "steer"
 
 export type IssuePickerKind =
     | "status"
@@ -68,6 +73,19 @@ export type CommandContext = {
     sessionList?: { isShown: true }
     session?: { title: string; canStop: boolean; stop(): void }
     sessionOptions?: { openPicker(kind: SessionPickerKind): void }
+    sessionSend?: { mode: SendMode; send(mode: SendMode): void }
+    sessionEdit?: { cancel(): void }
+    waitingMessage?: {
+        canSteer: boolean
+        canEdit: boolean
+        canRemove: boolean
+        isFirst: boolean
+        isLast: boolean
+        steer(): void
+        edit(): void
+        move(offset: -1 | 1): void
+        remove(): void
+    }
     issueList?: { moveCursor(step: 1 | -1): void; openFocused(): void; peekFocused(): void }
     issue?: {
         key: string
@@ -364,6 +382,81 @@ export const commands: readonly Command[] = [
         section: "Session",
         scope: "sessionOptions",
         run: ({ sessionOptions }) => sessionOptions.openPicker("effort"),
+    },
+    {
+        id: "session-send-steer",
+        title: "Send as steer",
+        section: "Session",
+        hotkey: "Mod+Shift+Enter",
+        hotkeyWhen: ({ sessionSend }) => sessionSend?.mode === "queue",
+        scope: "sessionSend",
+        checked: ({ sessionSend }) => sessionSend?.mode === "steer",
+        run: ({ sessionSend }) => sessionSend.send("steer"),
+    },
+    {
+        id: "session-send-queue",
+        title: "Send to queue",
+        section: "Session",
+        hotkey: "Mod+Shift+Enter",
+        hotkeyWhen: ({ sessionSend }) => sessionSend?.mode === "steer",
+        scope: "sessionSend",
+        checked: ({ sessionSend }) => sessionSend?.mode === "queue",
+        run: ({ sessionSend }) => sessionSend.send("queue"),
+    },
+    {
+        id: "session-edit-cancel",
+        title: "Cancel editing",
+        section: "Session",
+        scope: "sessionEdit",
+        run: ({ sessionEdit }) => sessionEdit.cancel(),
+    },
+    {
+        id: "waiting-message-steer",
+        title: "Steer now",
+        section: "Session",
+        hotkey: "Mod+Enter",
+        scope: "waitingMessage",
+        when: ({ waitingMessage }) => waitingMessage?.canSteer === true,
+        run: ({ waitingMessage }) => waitingMessage.steer(),
+    },
+    {
+        id: "waiting-message-edit",
+        title: "Edit message",
+        section: "Session",
+        hotkey: "Enter",
+        movesFocus: true,
+        scope: "waitingMessage",
+        when: ({ waitingMessage }) => waitingMessage?.canEdit === true,
+        run: ({ waitingMessage }) => waitingMessage.edit(),
+    },
+    {
+        id: "waiting-message-move-up",
+        title: "Move message up",
+        section: "Session",
+        hotkey: "Alt+ArrowUp",
+        scope: "waitingMessage",
+        when: ({ waitingMessage }) => waitingMessage?.isFirst === false,
+        run: ({ waitingMessage }) => waitingMessage.move(-1),
+    },
+    {
+        id: "waiting-message-move-down",
+        title: "Move message down",
+        section: "Session",
+        hotkey: "Alt+ArrowDown",
+        scope: "waitingMessage",
+        when: ({ waitingMessage }) => waitingMessage?.isLast === false,
+        run: ({ waitingMessage }) => waitingMessage.move(1),
+    },
+    {
+        id: "waiting-message-remove",
+        title: "Remove message",
+        section: "Session",
+        hotkey: "Mod+Backspace",
+        destructive: true,
+        startsGroup: true,
+        scope: "waitingMessage",
+        when: ({ waitingMessage }) => waitingMessage?.canRemove === true,
+        run: ({ waitingMessage }) => waitingMessage.remove(),
     },
     {
         id: "list-next",

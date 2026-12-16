@@ -12,6 +12,7 @@ import { type AuthAdapter, sessionAdapter } from "@/auth/adapter"
 import { type AppConfig, type CurrentUser, configQuery, meQueryKey } from "@/auth/queries"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { ShellDrawerProvider } from "@/layouts/shell-drawer"
+import { mutationDefaults } from "@/lib/query-client"
 import { RouteError, RouteNotFound } from "@/router"
 import { routeTree } from "@/routeTree.gen"
 import { sampleConfigs } from "./sample-data"
@@ -41,7 +42,7 @@ export function AppAt({
     user,
 }: AppAtProps) {
     const [{ queryClient, router }] = useState(() => {
-        const queryClient = new QueryClient()
+        const queryClient = new QueryClient({ defaultOptions: mutationDefaults })
         queryClient.setQueryData(configQuery.queryKey, config)
         if (user !== undefined) queryClient.setQueryData(meQueryKey, user)
 
@@ -73,7 +74,7 @@ export type ScreenAtProps = { path: string; historyRef?: { current?: RouterHisto
 
 export function ScreenAt({ path, historyRef, children }: ScreenAtProps) {
     const [{ queryClient, router }] = useState(() => {
-        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        const queryClient = new QueryClient({ defaultOptions: { ...mutationDefaults, queries: { retry: false } } })
         const history = createMemoryHistory({ initialEntries: [path] })
         if (historyRef) historyRef.current = history
         const router = createRouter({

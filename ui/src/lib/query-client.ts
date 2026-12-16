@@ -1,4 +1,4 @@
-import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query"
+import { type DefaultOptions, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query"
 import { meQueryKey } from "@/auth/queries"
 import { ApiError } from "./api"
 
@@ -21,7 +21,10 @@ function invalidateMeOnUnauthorized(error: Error) {
     }
 }
 
+export const mutationDefaults: DefaultOptions = { mutations: { networkMode: "always" } }
+
 export const queryClient = new QueryClient({
     queryCache: new QueryCache({ onError: invalidateMeOnUnauthorized }),
     mutationCache: new MutationCache({ onError: invalidateMeOnUnauthorized }),
+    defaultOptions: mutationDefaults,
 })

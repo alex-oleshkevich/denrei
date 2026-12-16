@@ -1,17 +1,39 @@
 import { HttpResponse, http } from "msw"
-import type { MemberRef, SessionDetail, SessionSummary } from "@/features/sessions"
+import {
+    type MemberRef,
+    type SendInput,
+    type SessionDetail,
+    type SessionEntry,
+    type SessionSummary,
+    waitingMessages,
+} from "@/features/sessions"
 import { sampleAgentChoices, sampleImageUrl } from "./session-samples"
 
 const SESSIONS_PATH = "/api/workspaces/:slug/sessions"
 const SESSION_PATH = `${SESSIONS_PATH}/:session_id`
-const SIGNED_PUT_URL = "https://files.test/put"
+export const SIGNED_PUT_URL = "https://files.test/put"
 const CREATED = 201
 const ACCEPTED = 202
-const NOT_FOUND = 404
+const NO_CONTENT = 204
+export const NOT_FOUND = 404
+export const CONFLICT = 409
 const SERVER_ERROR = 500
 const FALLBACK_MEMBER: MemberRef = { user_id: "01900000-0000-7000-8000-0000000007a9", name: "Dana" }
 
 export type RecordRequest = (name: string, body: unknown) => void
+
+type MessageEdit = { text?: string; position?: number }
+
+function reorderWaiting(entries: SessionEntry[], entry_id: string, position: number): SessionEntry[] {
+    const order = waitingMessages(entries).filter((entry) => entry.entry_id !== entry_id)
+    const moved = entries.find((entry) => entry.entry_id === entry_id)
+    if (moved?.kind !== "prompt") return entries
+    order.splice(position, 0, moved)
+    return entries.map((entry) => {
+        const index = order.findIndex((waiting) => waiting.entry_id === entry.entry_id)
+        return entry.kind === "prompt" && index >= 0 ? { ...entry, queue_position: index } : entry
+    })
+}
 
 const fileLink = http.get("/api/workspaces/:slug/files/:file_id", ({ params }) =>
     HttpResponse.json({
@@ -45,10 +67,11 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
                 : new HttpResponse(null, { status: NOT_FOUND }),
         ),
         http.post(`${SESSION_PATH}/messages`, async ({ request }) => {
-            const body = (await request.json()) as { text: string }
+            const body = (await request.json()) as SendInput
             record?.("messages", body)
             nextEntry += 1
             const isQueued = session.status === "running"
+            const isSteer = isQueued && body.mode === "steer"
             session = {
                 ...session,
                 entries: [
@@ -60,14 +83,46 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
                         text: body.text,
                         attachments: [],
                         is_queued: isQueued,
-                        queue_position: 0,
-                        steer: null,
+                        queue_position: isSteer ? 0 : waitingMessages(session.entries).length,
+                        steer: isSteer ? "requested" : null,
                         at: new Date().toISOString(),
                         sent_at: isQueued ? null : new Date().toISOString(),
                     },
                 ],
             }
             return HttpResponse.json({}, { status: ACCEPTED })
+        }),
+        http.patch(`${SESSION_PATH}/messages/:entry_id`, async ({ params, request }) => {
+            const body = (await request.json()) as MessageEdit
+            record?.(`message:${params.entry_id}`, body)
+            const entry_id = params.entry_id as string
+            const entries =
+                body.position === undefined
+                    ? session.entries.map((entry) =>
+                          entry.kind === "prompt" && entry.entry_id === entry_id
+                              ? { ...entry, text: body.text ?? entry.text, steer: null }
+                              : entry,
+                      )
+                    : reorderWaiting(session.entries, entry_id, body.position)
+            session = { ...session, entries }
+            return HttpResponse.json(entries.find((entry) => entry.entry_id === entry_id))
+        }),
+        http.delete(`${SESSION_PATH}/messages/:entry_id`, ({ params }) => {
+            record?.(`remove:${params.entry_id}`, null)
+            session = { ...session, entries: session.entries.filter((entry) => entry.entry_id !== params.entry_id) }
+            return new HttpResponse(null, { status: NO_CONTENT })
+        }),
+        http.post(`${SESSION_PATH}/messages/:entry_id/steer`, ({ params }) => {
+            record?.(`steer:${params.entry_id}`, null)
+            session = {
+                ...session,
+                entries: reorderWaiting(session.entries, params.entry_id as string, 0).map((entry) =>
+                    entry.kind === "prompt" && entry.entry_id === params.entry_id
+                        ? { ...entry, steer: "requested" }
+                        : entry,
+                ),
+            }
+            return HttpResponse.json({})
         }),
         http.patch(SESSION_PATH, async ({ request }) => {
             record?.("options", await request.json())

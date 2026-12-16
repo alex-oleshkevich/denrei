@@ -508,7 +508,7 @@ export const ClearsAfterSend = meta.story({
     },
 })
 
-export const KeepsTextTypedWhileSending = meta.story({
+export const KeepsOnlyTheNewTextTypedWhileSending = meta.story({
     args: {
         onSubmit: fn(async () => {
             const field = document.querySelector("textarea") as HTMLTextAreaElement
@@ -518,7 +518,7 @@ export const KeepsTextTypedWhileSending = meta.story({
     play: async ({ canvas, userEvent }) => {
         const field = canvas.getByRole("textbox", { name: "Message" })
         await userEvent.type(field, "First{Enter}")
-        await waitFor(() => expect(field).toHaveValue("First and more"))
+        await waitFor(() => expect(field).toHaveValue(" and more"))
     },
 })
 
@@ -528,6 +528,45 @@ export const Mobile = meta.story({
     args: { ...WithChips.input.args, ...WithAttachments.input.args, commands, hint: "Runs in a temporary folder." },
     globals: MOBILE,
 })
+
+const overlaps = (a: DOMRect, b: DOMRect) =>
+    a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+
+export const EditingMobile = meta.story({
+    args: {
+        chips: (
+            <>
+                <Chip label="Default model" />
+                <Chip label="Default effort" />
+            </>
+        ),
+        onAddFiles: fn(),
+        sendLabel: "Update message",
+        showsSendLabel: true,
+        onCancel: fn(),
+    },
+    globals: MOBILE,
+    play: async ({ canvas }) => {
+        const parts = [
+            canvas.getByText("Default model"),
+            canvas.getByText("Default effort"),
+            canvas.getByRole("button", { name: "Attach files" }),
+            canvas.getByRole("button", { name: "Cancel" }),
+            canvas.getByRole("button", { name: "Update message" }),
+        ]
+        const boxes = parts.map((part) => part.getBoundingClientRect())
+        const group = (
+            canvas.getByRole("textbox", { name: "Message" }).closest("[data-slot=input-group]") as HTMLElement
+        ).getBoundingClientRect()
+        for (const [index, box] of boxes.entries()) {
+            await expect(box.left).toBeGreaterThanOrEqual(group.left)
+            await expect(box.right).toBeLessThanOrEqual(group.right + 1)
+            for (const other of boxes.slice(index + 1)) await expect(overlaps(box, other)).toBe(false)
+        }
+    },
+})
+
+export const EditingMobileDark = meta.story({ ...EditingMobile.input, globals: { ...MOBILE, theme: "dark" } })
 
 const typeInto = (field: HTMLTextAreaElement, text: string) => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(field, text)

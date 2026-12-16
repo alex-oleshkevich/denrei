@@ -7,12 +7,12 @@ import { Bubble, BubbleContent } from "@denrei/kit/components/ui/bubble"
 import { Message, MessageContent, MessageHeader } from "@denrei/kit/components/ui/message"
 import { CircleX } from "lucide-react"
 import { type ComponentProps, memo, useCallback } from "react"
+import { OVERLAY_SELECTOR } from "@/commands"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { ago } from "@/lib/dates"
 import { isRunnerOnline, type PromptEntry, type RunnerRef } from "./sessions-data"
 import { PromptFile } from "./timeline-items"
 
-const OVERLAY_SELECTOR = '[role="menu"]'
 const CLAMPED_LINES = 3
 
 export type WaitingMessagesProps = {
@@ -31,10 +31,11 @@ type WaitingRowProps = Omit<ComponentProps<"li">, "children"> &
         message: PromptEntry
         isEditing: boolean
         isLocked: boolean
+        hasMenu: boolean
     }
 
 function RowStatus({ message, isEditing, isLocked }: Pick<WaitingRowProps, "message" | "isEditing" | "isLocked">) {
-    if (isEditing) return <p className="text-fg-secondary text-ui">Editing below.</p>
+    if (isEditing) return <p className="text-right text-fg-secondary text-ui">Editing below.</p>
     if (message.steer === "refused")
         return (
             <p className="flex items-center justify-end gap-1.5 text-error text-ui">
@@ -42,7 +43,7 @@ function RowStatus({ message, isEditing, isLocked }: Pick<WaitingRowProps, "mess
                 Could not steer. It stays in the queue.
             </p>
         )
-    if (isLocked) return <p className="text-fg-secondary text-ui">Steering…</p>
+    if (isLocked) return <p className="text-right text-fg-secondary text-ui">Steering…</p>
     return null
 }
 
@@ -51,6 +52,7 @@ function WaitingRow({
     workspace,
     isEditing,
     isLocked,
+    hasMenu,
     getActions,
     onFocusChange,
     ...rowProps
@@ -79,7 +81,7 @@ function WaitingRow({
                         <Person person={{ name: message.author.name, hue: hueFor(message.author.user_id) }} size={16} />
                         {message.author.name}
                         <span className="font-normal">{ago(message.at)}</span>
-                        {!isLocked && <RowMenu label="Message actions" getActions={menuActions} className="-mr-1.5" />}
+                        {hasMenu && <RowMenu label="Message actions" getActions={menuActions} className="-mr-1.5" />}
                     </MessageHeader>
                     <Bubble align="end" variant="muted">
                         <BubbleContent className="border-dashed border-fg-quaternary">
@@ -118,10 +120,14 @@ export const WaitingMessages = memo(function WaitingMessages({
 
     return (
         <div className="@container flex flex-col gap-2">
-            <ul aria-label="Waiting messages" className="-m-1 flex max-h-[40vh] flex-col overflow-y-auto p-1">
+            <ul
+                aria-label="Waiting messages"
+                className="-m-1.5 flex max-h-[40vh] flex-col overflow-x-hidden overflow-y-auto p-1.5"
+            >
                 {messages.map((message) => {
                     const isLocked = message.steer === "requested" && isWorking && isRunnerOnline(runner)
-                    const Row = isLocked ? WaitingRow : MenuRow
+                    const hasMenu = !isLocked && getActions(message).length > 0
+                    const Row = hasMenu ? MenuRow : WaitingRow
                     return (
                         <Row
                             key={message.entry_id}
@@ -129,6 +135,7 @@ export const WaitingMessages = memo(function WaitingMessages({
                             workspace={workspace}
                             isEditing={message.entry_id === editingId}
                             isLocked={isLocked}
+                            hasMenu={hasMenu}
                             getActions={getActions}
                             onFocusChange={onFocusChange}
                         />

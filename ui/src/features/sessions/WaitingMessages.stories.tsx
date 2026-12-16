@@ -178,7 +178,30 @@ export const Editing = meta.story({
         const items = canvas.getAllByRole("listitem")
         await expect(canvas.getAllByText("Editing below.")).toHaveLength(1)
         await expect(items[1]).toHaveTextContent("Editing below.")
+        await expect(getComputedStyle(canvas.getByText("Editing below.")).textAlign).toBe("right")
     },
+})
+
+const crowded = rows([
+    waiting("w-steer", "Use the staging database.", -3, { steer: "requested" }),
+    waiting("w-refused", "Check the retry path.", -2, { steer: "refused" }),
+    waiting("w-long", LONG_TEXT, -1, { attachments: withFiles.attachments }),
+    ...sorted,
+])
+
+export const FitsWithoutHorizontalScroll = meta.story({
+    args: crowded,
+    play: async ({ canvas }) => {
+        const list = canvas.getByRole("list")
+        await expect(list.scrollWidth).toBe(list.clientWidth)
+        await expect(getComputedStyle(canvas.getByText("Steering…")).textAlign).toBe("right")
+    },
+})
+
+export const FitsWithoutHorizontalScrollMobile = meta.story({
+    args: crowded,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+    play: FitsWithoutHorizontalScroll.input.play,
 })
 
 export const MenuFirst = meta.story({

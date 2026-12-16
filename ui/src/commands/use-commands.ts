@@ -20,6 +20,9 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     epic: 0,
     session: 0,
     sessionOptions: 0,
+    sessionSend: 0,
+    sessionEdit: 0,
+    waitingMessage: 0,
     issueList: 1,
     shell: 1,
     pages: 1,
@@ -36,22 +39,27 @@ type ContextRef = { current: CommandContext }
 const mountedPages = new Set<ContextRef>()
 const mountedShells = new Set<ContextRef>()
 const pageListeners = new Set<() => void>()
-let mountedPagesVersion = 0
+
+function notifyPages() {
+    for (const listener of pageListeners) listener()
+}
+
+function subscribeToPages(listener: () => void) {
+    pageListeners.add(listener)
+    return () => pageListeners.delete(listener)
+}
 
 function trackPage(page: ContextRef, isMounted: boolean, mounted: Set<ContextRef>) {
     if (isMounted) mounted.add(page)
     else mounted.delete(page)
-    mountedPagesVersion++
-    for (const listener of pageListeners) listener()
+    notifyPages()
 }
 
-export function useMountedPagesVersion() {
-    return useSyncExternalStore(
-        (listener) => {
-            pageListeners.add(listener)
-            return () => pageListeners.delete(listener)
-        },
-        () => mountedPagesVersion,
+export function useBoundCommandIds(env: CommandEnv) {
+    return useSyncExternalStore(subscribeToPages, () =>
+        boundCommands(getCommandContext(env))
+            .map(({ id }) => id)
+            .join(),
     )
 }
 
@@ -59,6 +67,7 @@ export function usePageCommandContext(ctx: CommandContext, layer: "screen" | "sh
     const ref = useRef(ctx)
     useLayoutEffect(() => {
         ref.current = ctx
+        notifyPages()
     })
     useEffect(() => {
         const mounted = layer === "shell" ? mountedShells : mountedPages
@@ -138,7 +147,10 @@ export function commandActions(ids: readonly string[], ctx: CommandContext & Par
             destructive: command.destructive,
             checked: command.checked?.(runContext),
             movesFocus: command.movesFocus ?? command.title.endsWith("…"),
-            shortcut: command.hotkey && createElement(HotkeyHint, { hotkey: command.hotkey }),
+            shortcut:
+                command.hotkey &&
+                command.hotkeyWhen?.(runContext) !== false &&
+                createElement(HotkeyHint, { hotkey: command.hotkey }),
             onSelect: () => command.run(runContext),
         })
     }
