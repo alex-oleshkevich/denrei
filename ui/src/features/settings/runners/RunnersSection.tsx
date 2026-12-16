@@ -44,7 +44,7 @@ export function RunnersSection({
         [runners, selected],
     )
     const clear = () => setSelected([])
-    const command = `denrei-runner login --url ${appUrl} && denrei-runner run --url ${appUrl} -- npx -y @agentclientprotocol/claude-agent-acp`
+    const command = `denrei-runner login --url ${appUrl} && denrei-runner run --url ${appUrl} --workspace . --image ghcr.io/alex-oleshkevich/denrei-agent-claude:0.117.1 --env CLAUDE_CODE_OAUTH_TOKEN`
 
     return (
         <div className="@container/panel flex flex-col gap-4">
