@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 pub const HELLO: &str = "runner/hello";
 pub const SESSION_PROMPT: &str = "session/prompt";
 pub const SESSION_STEER: &str = "session/steer";
+pub const SESSION_STOP: &str = "session/stop";
 pub const SESSION_STATE: &str = "session/state";
 pub const SESSION_ENTRIES: &str = "session/entries";
 pub const INVALID_PARAMS: i64 = -32602;
@@ -105,6 +106,11 @@ pub struct SteerReply {
     pub session_id: String,
     pub prompt_id: String,
     pub outcome: SteerOutcome,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Stop {
+    pub session_id: String,
 }
 
 #[derive(Serialize, Deserialize)]

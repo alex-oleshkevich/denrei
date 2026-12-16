@@ -181,6 +181,11 @@ fn session_routes(route: &mut Router) {
         "/workspaces/{slug}/sessions/{session_id}/messages",
         agent_sessions::message,
     );
+    route.post("/workspaces/{slug}/sessions/{session_id}/stop", agent_sessions::stop);
+    route.post(
+        "/workspaces/{slug}/sessions/{session_id}/release",
+        agent_sessions::release,
+    );
     route.patch(
         "/workspaces/{slug}/sessions/{session_id}/messages/{entry_id}",
         agent_sessions::update_message,

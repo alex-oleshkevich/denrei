@@ -1,5 +1,5 @@
 use denrei_client::protocol::{
-    Entries, EntryKind, ErrorReason, Prompt, PromptFile, SESSION_STATE, SessionState, State, StopReason,
+    Entries, EntryKind, ErrorReason, Prompt, PromptFile, SESSION_STATE, SessionState, State, Stop, StopReason,
 };
 use laravel::db;
 use laravel::model::{create, row, update};
@@ -7,7 +7,7 @@ use laravel::str::Uuid;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::actions::agent_sessions::{entry_change, find_prompt, session_change};
+use crate::actions::agent_sessions::{clear_stop_flag, entry_change, find_prompt, session_change};
 use crate::actions::members::lock_workspace;
 use crate::actions::runners::{refresh_state, running_count};
 use crate::models::{AgentSession, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState};
@@ -21,6 +21,12 @@ struct QueuedPrompt {
     body: Value,
     model: Option<String>,
     effort: Option<String>,
+}
+
+#[derive(db::FromRow)]
+struct PendingStop {
+    id: Uuid,
+    session_id: Uuid,
 }
 
 #[derive(db::FromRow)]
@@ -38,6 +44,7 @@ struct PromptBody {
 pub struct Dispatch {
     pub prompts: Vec<Prompt>,
     pub steers: Vec<Prompt>,
+    pub stops: Vec<Stop>,
 }
 
 pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> laravel::Result<Dispatch> {
@@ -50,8 +57,20 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
         }
 
         let (steer_rows, prompt_rows) = waiting_rows(key, max_running).await?;
-        let prompt_ids: Vec<Uuid> = steer_rows.iter().chain(&prompt_rows).map(|row| row.id).collect();
+        let stop_rows = pending_stops(key).await?;
+        let dispatched_ids: Vec<Uuid> = steer_rows
+            .iter()
+            .chain(&prompt_rows)
+            .map(|row| row.id)
+            .chain(stop_rows.iter().map(|row| row.id))
+            .collect();
         let dispatched = Dispatch {
+            stops: stop_rows
+                .into_iter()
+                .map(|row| Stop {
+                    session_id: row.session_id.to_string(),
+                })
+                .collect(),
             steers: steer_rows
                 .into_iter()
                 .map(into_prompt)
@@ -62,9 +81,9 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
                 .collect::<laravel::Result<_>>()?,
         };
 
-        if !prompt_ids.is_empty() {
+        if !dispatched_ids.is_empty() {
             SessionEntry::query()
-                .filter(SessionEntry::id.is_in(prompt_ids))
+                .filter(SessionEntry::id.is_in(dispatched_ids))
                 .update()
                 .dispatched_at(Some(laravel::now()))
                 .await?;
@@ -79,7 +98,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
     let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
 
     let steers = db::query!(
-        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) ORDER BY e.session_id, e.queue_position, e.id"
+        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -98,12 +117,22 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
 
     let limit = free as i64;
     let prompts = db::query!(
-        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
+        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
     )
     .select_as::<QueuedPrompt>()
     .await?;
 
     Ok((steers, prompts))
+}
+
+async fn pending_stops(key: &RunnerKey) -> laravel::Result<Vec<PendingStop>> {
+    let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
+
+    db::query!(
+        "SELECT e.id, e.session_id FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE e.workspace_id = {workspace_id} AND s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.closed_at IS NULL AND e.kind = 'stop' AND e.dispatched_at IS NULL AND e.body ->> 'is_pending' = 'true' ORDER BY e.id"
+    )
+    .select_as::<PendingStop>()
+    .await
 }
 
 pub async fn accept_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, prompt_id: Uuid) -> laravel::Result<()> {
@@ -293,6 +322,10 @@ pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) 
                 changes.push(entry_change(error.id, Action::Insert));
             }
         }
+        if !matches!(state.state, State::Running) {
+            let ended = clear_stop_flag(key.workspace_id, session.id, "is_pending").await?;
+            changes.extend(ended.into_iter().map(|id| entry_change(id, Action::Update)));
+        }
         record_change(tx, key.workspace_id, &changes).await?;
 
         Ok(true)
@@ -306,6 +339,23 @@ pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) 
     refresh_state(key, generation).await?;
 
     Ok(true)
+}
+
+pub async fn abandon_stop(key: &RunnerKey, session_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(key.workspace_id).await?;
+        let Some(session) = agent_session(key, &session_id.to_string()).await? else {
+            return Ok(());
+        };
+        let ended = clear_stop_flag(key.workspace_id, session.id, "is_pending").await?;
+        if !ended.is_empty() {
+            let changes: Vec<Change> = ended.into_iter().map(|id| entry_change(id, Action::Update)).collect();
+            record_change(tx, key.workspace_id, &changes).await?;
+        }
+
+        Ok(())
+    })
+    .await
 }
 
 pub async fn interrupt_lost_turns(key: &RunnerKey, running: &[String]) -> laravel::Result<Vec<Change>> {
@@ -328,6 +378,8 @@ pub async fn interrupt_lost_turns(key: &RunnerKey, running: &[String]) -> larave
         changes.push(session_change(session.id, Action::Update));
         changes.push(entry_change(error.id, Action::Insert));
         changes.extend(fail_open_tools(key.workspace_id, session.id).await?);
+        let ended = clear_stop_flag(key.workspace_id, session.id, "is_pending").await?;
+        changes.extend(ended.into_iter().map(|id| entry_change(id, Action::Update)));
     }
 
     Ok(changes)

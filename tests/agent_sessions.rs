@@ -10,7 +10,8 @@ use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
 use app::models::{
-    AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionStatus, SteerState, User, UserKind, Workspace,
+    AgentSession, File, Reference, ReferenceKind, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User,
+    UserKind, Workspace,
 };
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
 use http::{a_project, an_issue, an_uploaded_file, confirm, issue_url, put_bytes, request_upload};
@@ -1893,4 +1894,370 @@ async fn steering_the_front_message_again_writes_nothing(app: Application) {
         .assert_ok();
 
     assert_eq!(last_sync_id(&acme).await, before);
+}
+
+async fn stop(app: &Application, user: &User, session: &Value) -> TestResponse {
+    app.post(format!("{}/stop", session_target(session)))
+        .acting_as(user)
+        .await
+}
+
+async fn release(app: &Application, user: &User, session: &Value) -> TestResponse {
+    app.post(format!("{}/release", session_target(session)))
+        .acting_as(user)
+        .await
+}
+
+async fn stop_entry(session: &Value) -> SessionEntry {
+    let session_id: Uuid = session["session_id"].as_str().expect("an id").parse().expect("a uuid");
+
+    SessionEntry::first_where(SessionEntry::session_id.eq(session_id) & SessionEntry::kind.eq(SessionEntryKind::Stop))
+        .await
+        .expect("a query")
+        .expect("a stop entry")
+}
+
+async fn held_session(app: &Application, ada: &User, acme: &Workspace, builder: &User, is_settled: bool) -> Value {
+    let session = working_session(app, ada, acme, builder).await;
+    queue(app, ada, &session, "B").await;
+    stop(app, ada, &session).await.assert_status(204);
+    if is_settled {
+        let session_id: Uuid = session["session_id"].as_str().expect("an id").parse().expect("a uuid");
+        set_session_status(&session, "idle").await;
+        db::query!(
+            "UPDATE session_entries SET body = body || jsonb_build_object('is_pending', false) WHERE session_id = {session_id} AND kind = 'stop'"
+        )
+        .statement()
+        .await
+        .expect("a settled stop");
+    }
+
+    session
+}
+
+fn stop_flags(holds_queue: bool, is_pending: bool) -> Value {
+    json!({ "holds_queue": holds_queue, "is_pending": is_pending })
+}
+
+// GIVEN a running session with an online runner, and waiting B marked as a steer that is not sent yet
+// WHEN Ada stops it
+// THEN the answer is 204 and one stop entry by Ada has a sent time and both flags true
+// AND B is still waiting with no steer mark
+#[laravel::test]
+async fn a_stop_holds_the_queue_and_clears_unsent_steers(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = working_session(&app, &ada, &acme, &builder).await;
+    let entry_id = send_message(
+        &app,
+        &ada,
+        &session,
+        json!({ "text": "B", "file_ids": [], "mode": "steer" }),
+    )
+    .await
+    .assert_status(202)
+    .json()["entry_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    stop(&app, &ada, &session).await.assert_status(204);
+
+    let entry = stop_entry(&session).await;
+    assert_eq!(entry.body, stop_flags(true, true));
+    assert_eq!(entry.author_id, Some(ada.id));
+    assert!(entry.sent_at.is_some());
+    let waiting = entry_row(&entry_id).await.expect("B");
+    assert!(waiting.sent_at.is_none() && waiting.steer.is_none());
+}
+
+// GIVEN an idle session, an error session, a running session that is stopped once, and a closed session
+// WHEN Ada stops each, and releases the closed one
+// THEN the idle and error ones are 409 "The session is not running."
+// AND the second stop is 409 "The session is already stopping."
+// AND both calls on the closed session are 409
+#[laravel::test]
+async fn a_stop_needs_a_running_session_that_is_not_stopping(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let idle = start(&app, &ada, &builder, "A").await;
+    let failed = start(&app, &ada, &builder, "A").await;
+    set_session_status(&failed, "error").await;
+    let running = working_session(&app, &ada, &acme, &builder).await;
+    let closed = start(&app, &ada, &builder, "A").await;
+    close_session(&closed).await;
+
+    for session in [&idle, &failed] {
+        let response = stop(&app, &ada, session).await;
+        response.assert_status(409);
+        assert!(response.text().contains("The session is not running."));
+    }
+    stop(&app, &ada, &running).await.assert_status(204);
+    let response = stop(&app, &ada, &running).await;
+    response.assert_status(409);
+    assert!(response.text().contains("The session is already stopping."));
+    stop(&app, &ada, &closed).await.assert_status(409);
+    release(&app, &ada, &closed).await.assert_status(409);
+}
+
+// GIVEN a running session of acme
+// WHEN Eve, a member of globex only, stops and releases it, by acme's slug and by her own
+// THEN every answer is 404 and the session has no stop entry
+// AND Ada's own stop of it is 204
+#[laravel::test]
+async fn stop_and_release_are_scoped_to_the_workspace(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let eve = a_user("eve@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    a_workspace(&eve, "globex").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = working_session(&app, &ada, &acme, &builder).await;
+    let session_id = session["session_id"].as_str().expect("an id");
+
+    for action in ["stop", "release"] {
+        post_is_not_found(&app, &eve, &format!("{}/{action}", session_target(&session))).await;
+        post_is_not_found(&app, &eve, &format!("{}/{session_id}/{action}", sessions_url("globex"))).await;
+    }
+
+    let entries = SessionEntry::query().get().await.expect("entries");
+    assert!(entries.iter().all(|entry| entry.kind != SessionEntryKind::Stop));
+    stop(&app, &ada, &session).await.assert_status(204);
+}
+
+async fn post_is_not_found(app: &Application, user: &User, url: &str) {
+    app.post(url).acting_as(user).await.assert_status(404);
+}
+
+// GIVEN a running session whose runner is offline
+// WHEN Ada stops it
+// THEN the answer is 204 and the session reads idle at once
+// AND the timeline holds the prompt and one stop entry with both flags true, and no error entry
+#[laravel::test]
+async fn an_offline_stop_idles_the_session_at_once(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "A").await;
+    set_session_status(&session, "running").await;
+
+    stop(&app, &ada, &session).await.assert_status(204);
+
+    assert_eq!(session_row(&session).await.status, SessionStatus::Idle);
+    assert_eq!(stop_entry(&session).await.body, stop_flags(true, true));
+    let kinds: Vec<_> = SessionEntry::query()
+        .order_by(SessionEntry::id.asc())
+        .pluck(SessionEntry::kind)
+        .await
+        .expect("kinds");
+    assert_eq!(kinds, [SessionEntryKind::Prompt, SessionEntryKind::Stop]);
+}
+
+// GIVEN a held session that has gone idle, and a held session whose stop is still pending
+// WHEN Ada sends "C" in queue mode to the first, and "C" then "D" in steer mode to the second
+// THEN both hold flags turn false and the second stop stays pending
+// AND every new message waits with no steer mark behind A and B
+#[laravel::test]
+async fn a_new_message_releases_the_hold_and_only_queues(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let settled = held_session(&app, &ada, &acme, &builder, true).await;
+    let pending = held_session(&app, &ada, &acme, &builder, false).await;
+
+    queue(&app, &ada, &settled, "C").await;
+    for text in ["C", "D"] {
+        let steer = json!({ "text": text, "file_ids": [], "mode": "steer" });
+        let sent = send_message(&app, &ada, &pending, steer).await;
+        assert_eq!(sent.assert_status(202).json()["steer"], Value::Null);
+    }
+
+    assert_eq!(stop_entry(&settled).await.body, stop_flags(false, false));
+    assert_eq!(stop_entry(&pending).await.body, stop_flags(false, true));
+    assert_eq!(
+        waiting_order(&app, &ada, &settled).await,
+        order(&[("A", 0), ("B", 1), ("C", 2)])
+    );
+    assert_eq!(
+        waiting_order(&app, &ada, &pending).await,
+        order(&[("A", 0), ("B", 1), ("C", 2), ("D", 3)])
+    );
+}
+
+// GIVEN a held session that has gone idle, and a held session whose stop is still pending, each with waiting A and B
+// WHEN Ben steers B now in each
+// THEN B is first with no steer mark in both, and both holds are released
+// AND steering A now afterwards still leaves no steer mark
+#[laravel::test]
+async fn steering_now_releases_the_hold_without_a_steer(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+
+    for is_settled in [true, false] {
+        let session = held_session(&app, &ada, &acme, &builder, is_settled).await;
+        let waiting = waiting_order(&app, &ada, &session).await;
+        assert_eq!(waiting, order(&[("A", 0), ("B", 1)]));
+        let entry_id = entry_id_by_text(&app, &ada, &session, "B").await;
+
+        let entry = app
+            .post(format!("{}/steer", message_url(&session, &entry_id)))
+            .acting_as(&ada)
+            .await
+            .assert_ok()
+            .json();
+
+        assert_eq!(entry["steer"], Value::Null);
+        assert_eq!(waiting_order(&app, &ada, &session).await, order(&[("B", -1), ("A", 0)]));
+        assert_eq!(stop_entry(&session).await.body["holds_queue"], false);
+        let entry_id = entry_id_by_text(&app, &ada, &session, "A").await;
+        let url = format!("{}/steer", message_url(&session, &entry_id));
+        let again = app.post(url).acting_as(&ada).await;
+        assert_eq!(again.assert_ok().json()["steer"], Value::Null);
+    }
+}
+
+async fn entry_id_by_text(app: &Application, user: &User, session: &Value, text: &str) -> String {
+    let detail = app
+        .get(session_target(session))
+        .acting_as(user)
+        .await
+        .assert_ok()
+        .json();
+
+    detail["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .find(|entry| entry["text"] == text)
+        .and_then(|entry| entry["entry_id"].as_str())
+        .expect("an entry id")
+        .to_owned()
+}
+
+// GIVEN a held session with waiting A and B
+// WHEN Ada edits A, moves B to the front and removes A
+// THEN the stop entry still holds the queue
+#[laravel::test]
+async fn editing_moving_or_removing_a_message_keeps_the_hold(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = held_session(&app, &ada, &acme, &builder, true).await;
+    let (first, second) = (
+        entry_id_by_text(&app, &ada, &session, "A").await,
+        entry_id_by_text(&app, &ada, &session, "B").await,
+    );
+
+    app.patch(message_url(&session, &first))
+        .json(json!({ "text": "A2", "file_ids": [] }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    app.patch(message_url(&session, &second))
+        .json(json!({ "position": 0 }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    app.delete(message_url(&session, &first))
+        .acting_as(&ada)
+        .await
+        .assert_status(204);
+
+    assert_eq!(stop_entry(&session).await.body["holds_queue"], true);
+}
+
+// GIVEN a held session, and a session that is not held
+// WHEN Ada releases each
+// THEN both answers are 204 and the held one stops holding
+// AND releasing the second time changes nothing, not even the workspace's sync id
+#[laravel::test]
+async fn releasing_a_held_queue_clears_the_hold_and_a_second_release_does_nothing(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let held = held_session(&app, &ada, &acme, &builder, true).await;
+    let plain = start(&app, &ada, &builder, "A").await;
+
+    release(&app, &ada, &held).await.assert_status(204);
+    let before = last_sync_id(&acme).await;
+    release(&app, &ada, &held).await.assert_status(204);
+    release(&app, &ada, &plain).await.assert_status(204);
+
+    assert_eq!(stop_entry(&held).await.body, stop_flags(false, false));
+    assert_eq!(last_sync_id(&acme).await, before);
+}
+
+// GIVEN a held session on an issue, started by delegating the issue to an agent
+// WHEN the agent comments mentioning itself, and then Ada comments mentioning the agent
+// THEN the agent's comment changes nothing and the session still holds
+// AND Ada's comment releases the hold and waits as a prompt
+#[laravel::test]
+async fn only_a_members_mention_releases_the_hold(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    go_online(&acme, &builder).await;
+    let project = a_project(&app, "acme", &ada, "PAY").await;
+    let issue = an_issue(&app, "acme", &project, &ada, "Fix the login").await;
+    app.patch(issue_url("acme", &project, &issue))
+        .json(json!({ "delegate_id": builder.id }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    let session_id = AgentSession::query().get().await.expect("sessions")[0].id;
+    let session = json!({ "session_id": session_id });
+    set_session_status(&session, "running").await;
+    stop(&app, &ada, &session).await.assert_status(204);
+    let mention = json!({ "body": format!("[[user:{}]] please add tests", builder.id) });
+
+    http::a_comment(&app, "acme", &project, &issue, &builder, mention.clone()).await;
+    assert_eq!(stop_entry(&session).await.body["holds_queue"], true);
+    assert_eq!(waiting_order(&app, &ada, &session).await.len(), 1);
+    http::a_comment(&app, "acme", &project, &issue, &ada, mention).await;
+
+    assert_eq!(stop_entry(&session).await.body["holds_queue"], false);
+    assert_eq!(waiting_order(&app, &ada, &session).await.len(), 2);
+}
+
+// GIVEN a held session
+// WHEN its agent sends a message through the API
+// THEN the message waits and the session still holds
+#[laravel::test]
+async fn a_message_from_an_agent_keeps_the_hold(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = held_session(&app, &ada, &acme, &builder, true).await;
+
+    queue(&app, &builder, &session, "C").await;
+
+    assert_eq!(stop_entry(&session).await.body["holds_queue"], true);
+    assert_eq!(
+        waiting_order(&app, &ada, &session).await,
+        order(&[("A", 0), ("B", 1), ("C", 2)])
+    );
+}
+
+// GIVEN a held session with waiting A and B
+// WHEN its agent releases the queue, and steers B now
+// THEN both answers are 403 and the session still holds
+// AND the waiting messages stay in order
+#[laravel::test]
+async fn an_agent_cannot_lift_a_members_hold(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = held_session(&app, &ada, &acme, &builder, true).await;
+    let entry_id = entry_id_by_text(&app, &ada, &session, "B").await;
+
+    release(&app, &builder, &session).await.assert_status(403);
+    app.post(format!("{}/steer", message_url(&session, &entry_id)))
+        .acting_as(&builder)
+        .await
+        .assert_status(403);
+
+    assert_eq!(stop_entry(&session).await.body["holds_queue"], true);
+    assert_eq!(waiting_order(&app, &ada, &session).await, order(&[("A", 0), ("B", 1)]));
 }

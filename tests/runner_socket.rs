@@ -6,8 +6,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use app::actions::agent_sessions::{
-    NewSession, PromptChange, SendMode, change_prompt, remove_prompt, send_prompt, session_detail, start_session,
-    steer_prompt,
+    NewSession, PromptChange, SendMode, change_prompt, release_queue, remove_prompt, send_prompt, session_detail,
+    start_session, steer_prompt, stop_session,
 };
 use app::actions::agents::create_agent;
 use app::actions::connections::{
@@ -2368,4 +2368,342 @@ async fn an_answer_from_a_replaced_socket_changes_nothing(app: Application) {
     assert_eq!(session_status(session.id).await, SessionStatus::Idle);
     answer(&mut second, &request, json!({})).await;
     when_status(session.id, SessionStatus::Running).await;
+}
+
+async fn stop_entry(session_id: Uuid) -> SessionEntry {
+    entry_rows(session_id)
+        .await
+        .into_iter()
+        .find(|entry| entry.kind == SessionEntryKind::Stop)
+        .expect("a stop entry")
+}
+
+async fn stop_flags(session_id: Uuid) -> Value {
+    stop_entry(session_id).await.body
+}
+
+async fn stop_by_owner(world: &World, session: &AgentSession) {
+    stop_session(world.workspace.id, session.id, world.owner_id)
+        .await
+        .expect("a stop");
+}
+
+async fn next_stop(socket: &mut Socket) -> Value {
+    let frame = next_json(socket).await;
+    assert_eq!(frame["method"], "session/stop", "{frame}");
+
+    frame
+}
+
+async fn report_cancelled(socket: &mut Socket, session: &AgentSession) {
+    send_state(
+        socket,
+        json!({ "session_id": session.id, "state": "idle", "stop_reason": "cancelled" }),
+    )
+    .await;
+}
+
+async fn when_stop_ended(session_id: Uuid) {
+    eventually(async || (stop_flags(session_id).await["is_pending"] == false).then_some(())).await;
+}
+
+// GIVEN an online runner with two running sessions
+// WHEN a member stops each
+// THEN the runner gets one session/stop request for each, with the session id, and the stop entries read sent
+// AND nothing more arrives
+// AND when the runner reports idle for the first and error for the second, is_pending is false and holds_queue true
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_stop_goes_to_the_runner_once_and_the_runners_end_of_turn_ends_it(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (first, second) = (
+        running_session(&world, agent.id).await,
+        running_session(&world, agent.id).await,
+    );
+
+    stop_by_owner(&world, &first).await;
+    let request = next_stop(&mut runner).await;
+    stop_by_owner(&world, &second).await;
+    next_stop(&mut runner).await;
+
+    assert_eq!(
+        request,
+        json!({
+            "jsonrpc": "2.0",
+            "id": request["id"],
+            "method": "session/stop",
+            "params": { "session_id": first.id },
+        })
+    );
+    assert!(stop_entry(first.id).await.dispatched_at.is_some());
+    nothing_within_quiet(&mut runner).await;
+    report_cancelled(&mut runner, &first).await;
+    send_state(&mut runner, json!({ "session_id": second.id, "state": "error" })).await;
+    when_stop_ended(first.id).await;
+    when_stop_ended(second.id).await;
+    assert_eq!(
+        stop_flags(first.id).await,
+        json!({ "holds_queue": true, "is_pending": false })
+    );
+}
+
+// GIVEN a running session whose runner is offline, stopped by a member, who then sends "Next"
+// WHEN the runner says hello listing that session
+// THEN session/stop is the first frame and the prompt "Next" stays back
+// AND after the runner reports idle, session/prompt for "Next" goes out and the stop is no longer pending
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_waits_for_the_runners_idle_after_an_offline_stop(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let session = running_session(&world, agent.id).await;
+    stop_by_owner(&world, &session).await;
+    let prompt_id = send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Next",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut runner, hello_listing(json!([session.id]))).await;
+    assert!(next_json(&mut runner).await["result"].is_object());
+    next_stop(&mut runner).await;
+    nothing_within_quiet(&mut runner).await;
+    report_cancelled(&mut runner, &session).await;
+
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(prompt_id));
+    assert_eq!(
+        stop_flags(session.id).await,
+        json!({ "holds_queue": false, "is_pending": false })
+    );
+}
+
+// GIVEN a running session with a steer in flight and two waiting messages
+// WHEN a member stops it and the runner reports idle
+// THEN the steer ends waiting with steer refused and no sent mark
+// AND no session/prompt or session/steer follows, for the two messages or the refused steer
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_held_queue_sends_nothing_when_the_stopped_turn_ends(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (steer_id, _) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+    for text in ["B", "C"] {
+        send_prompt(
+            world.workspace.id,
+            session.id,
+            world.owner_id,
+            text,
+            &[],
+            SendMode::Queue,
+        )
+        .await
+        .expect("a waiting message");
+    }
+
+    stop_by_owner(&world, &session).await;
+    next_stop(&mut runner).await;
+    report_cancelled(&mut runner, &session).await;
+
+    let refused = when_entry(steer_id, |entry| entry.steer == Some(SteerState::Refused)).await;
+    assert!(refused.sent_at.is_none() && refused.dispatched_at.is_none());
+    nothing_within_quiet(&mut runner).await;
+}
+
+// GIVEN a pending stop that was sent to a runner
+// WHEN the socket drops and the runner says hello again
+// THEN the new socket gets session/stop again
+// AND after the startup sweep, which a server restart runs, the next hello gets it once more
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_pending_stop_is_sent_again_after_a_drop_or_a_restart(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut first = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    stop_by_owner(&world, &session).await;
+    next_stop(&mut first).await;
+
+    drop(first);
+    let mut second = world.online(&token, "laptop").await;
+    next_stop(&mut second).await;
+    sweep_runners().await.expect("a sweep");
+    drop(second);
+    let mut third = world.online(&token, "laptop").await;
+
+    next_stop(&mut third).await;
+}
+
+// GIVEN a pending stop that was sent to the runner
+// WHEN the runner answers it with {}
+// THEN the stop is still pending and still holds the queue, and the socket stays open
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_runners_empty_answer_to_a_stop_leaves_it_pending(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    stop_by_owner(&world, &session).await;
+    let request = next_stop(&mut runner).await;
+
+    answer(&mut runner, &request, json!({})).await;
+    probe(&mut runner).await;
+
+    assert_eq!(
+        stop_flags(session.id).await,
+        json!({ "holds_queue": true, "is_pending": true })
+    );
+}
+
+// GIVEN a session stopped while its runner was offline, then a member sends "Next"
+// WHEN an old runner that does not know session/stop answers the stop with -32601
+// THEN the stop is no longer pending and session/prompt for "Next" goes out
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_runner_that_does_not_know_stop_does_not_block_the_session(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let session = running_session(&world, agent.id).await;
+    stop_by_owner(&world, &session).await;
+    let prompt_id = send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Next",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut runner, hello_listing(json!([]))).await;
+    assert!(next_json(&mut runner).await["result"].is_object());
+    let request = next_stop(&mut runner).await;
+    fail(&mut runner, &request, -32601, "unknown method").await;
+
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(prompt_id));
+    assert_eq!(
+        stop_flags(session.id).await,
+        json!({ "holds_queue": false, "is_pending": false })
+    );
+}
+
+// GIVEN two running sessions with a waiting message each, both stopped
+// WHEN the runner reports idle for both, then a member releases the first and steers the second now
+// THEN nothing is sent before the release
+// AND the first message goes out as session/prompt, and the second goes out as session/prompt, never as session/steer
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_stopped_sessions_messages_go_out_only_after_a_release_or_a_steer_now(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = online_with_limit(&world, &token, 4).await;
+    let (released, steered) = (
+        running_session(&world, agent.id).await,
+        running_session(&world, agent.id).await,
+    );
+    let mut waiting = Vec::new();
+    for session in [&released, &steered] {
+        let entry_id = send_prompt(
+            world.workspace.id,
+            session.id,
+            world.owner_id,
+            "Next",
+            &[],
+            SendMode::Queue,
+        )
+        .await
+        .expect("a waiting message");
+        stop_by_owner(&world, session).await;
+        next_stop(&mut runner).await;
+        waiting.push(entry_id);
+    }
+
+    steer_prompt(world.workspace.id, steered.id, waiting[1])
+        .await
+        .expect("a steer now");
+    nothing_within_quiet(&mut runner).await;
+    report_cancelled(&mut runner, &released).await;
+    report_cancelled(&mut runner, &steered).await;
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["prompt_id"], json!(waiting[1]));
+    nothing_within_quiet(&mut runner).await;
+    release_queue(world.workspace.id, released.id).await.expect("a release");
+
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(waiting[0]));
+}
+
+// GIVEN a pending stop on Reviewer's session and an online runner for Builder with a waiting prompt
+// WHEN Builder's runner is sent its prompt
+// THEN Builder's runner gets no session/stop
+#[laravel::test(app = app_with_slow_pings)]
+async fn another_agents_pending_stop_never_reaches_this_runner(app: Application) {
+    let world = world(app).await;
+    let (builder, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let (reviewer, _) = offline_agent(&world, "Reviewer").await;
+    let others = running_session(&world, reviewer.id).await;
+    stop_by_owner(&world, &others).await;
+    let mut runner = world.online(&token, "laptop").await;
+
+    let (_, entry) = queued(&world, builder.id, "Say hello").await;
+
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry.id));
+    nothing_within_quiet(&mut runner).await;
+}
+
+// GIVEN a running session with a pending stop that no runner ever got
+// WHEN its runner says hello listing no sessions
+// THEN the session reads idle with the "interrupted" error entry
+// AND the stop is no longer pending, still holds the queue, and no session/stop is sent
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_lost_turn_ends_its_pending_stop(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let session = running_session(&world, agent.id).await;
+    create!(SessionEntry {
+        workspace_id: world.workspace.id,
+        session_id: session.id,
+        kind: SessionEntryKind::Stop,
+        author_id: world.owner_id,
+        body: json!({ "holds_queue": true, "is_pending": true }),
+        sent_at: laravel::now(),
+    })
+    .await
+    .expect("a stop entry");
+
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut runner, hello_listing(json!([]))).await;
+    assert!(next_json(&mut runner).await["result"].is_object());
+
+    assert_interrupted(session.id).await;
+    assert_eq!(
+        stop_flags(session.id).await,
+        json!({ "holds_queue": true, "is_pending": false })
+    );
+    nothing_within_quiet(&mut runner).await;
+}
+
+// GIVEN a steer sent to a running session, and then a member stops the session
+// WHEN the socket drops before the steer is answered and the runner says hello again
+// THEN the new socket gets session/stop
+// AND no session/steer follows for the steer that was in flight
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_in_flight_at_a_stop_is_not_sent_again_after_a_reconnect(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut first = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    steer_into(&world, &mut first, &session, "Use staging.").await;
+    stop_by_owner(&world, &session).await;
+    next_stop(&mut first).await;
+
+    drop(first);
+    let mut second = world.online(&token, "laptop").await;
+
+    next_stop(&mut second).await;
+    nothing_within_quiet(&mut second).await;
 }

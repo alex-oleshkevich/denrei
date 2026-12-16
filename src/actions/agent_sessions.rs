@@ -337,9 +337,7 @@ pub async fn send_prompt(
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
         let files = attachable_files(workspace_id, user_id, file_ids, None).await?;
-        let registry = laravel::resolve::<RunnerRegistry>().await?;
-        let is_steer = mode == SendMode::Steer && can_steer(&session, &registry);
-        let changes = append_prompt(workspace_id, session, user_id, text, &files, is_steer).await?;
+        let changes = append_prompt(workspace_id, session, user_id, text, &files, mode).await?;
 
         record_change(tx, workspace_id, &changes).await?;
 
@@ -354,11 +352,12 @@ pub async fn steer_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid) 
         let session = open_session(workspace_id, session_id).await?;
         let mut entry = waiting_prompt(workspace_id, &session, entry_id).await?;
         let registry = laravel::resolve::<RunnerRegistry>().await?;
-        let is_steer = can_steer(&session, &registry);
+        let is_steer = can_steer(&session, &registry) && !has_pending_stop(workspace_id, session.id).await?;
         let steer = is_steer.then_some(SteerState::Requested);
+        let released = clear_stop_flag(workspace_id, session.id, "holds_queue").await?;
         let mut waiting = waiting_prompts(workspace_id, session_id).await?;
         let is_front = waiting.first().is_some_and(|front| front.id == entry.id);
-        if entry.steer == steer && (is_front || is_steer) {
+        if entry.steer == steer && (is_front || is_steer) && released.is_empty() {
             return Ok(());
         }
 
@@ -375,8 +374,74 @@ pub async fn steer_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid) 
             Vec::new()
         };
         changed.push(entry.id);
+        changed.extend(released);
         record_updates(tx, workspace_id, &changed).await?;
         registry.wake(&RunnerKey {
+            workspace_id,
+            user_id: session.agent_id,
+        });
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn stop_session(workspace_id: Uuid, session_id: Uuid, user_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut session = open_session(workspace_id, session_id).await?;
+        if has_pending_stop(workspace_id, session.id).await? {
+            return Err(laravel::abort_with(409, "The session is already stopping."));
+        }
+        if !matches!(session.status, SessionStatus::Running | SessionStatus::Asking) {
+            return Err(laravel::abort_with(409, "The session is not running."));
+        }
+
+        let entry = create!(SessionEntry {
+            workspace_id,
+            session_id,
+            kind: SessionEntryKind::Stop,
+            author_id: user_id,
+            body: json!({ "holds_queue": true, "is_pending": true }),
+            sent_at: laravel::now(),
+        })
+        .await?;
+        let mut changes = vec![entry_change(entry.id, Action::Insert)];
+        changes.extend(
+            clear_waiting_steers(workspace_id, session.id)
+                .await?
+                .into_iter()
+                .map(|id| entry_change(id, Action::Update)),
+        );
+
+        let key = RunnerKey {
+            workspace_id,
+            user_id: session.agent_id,
+        };
+        let registry = laravel::resolve::<RunnerRegistry>().await?;
+        if !registry.accepts_work(&key) {
+            update!(session {
+                status: SessionStatus::Idle,
+                last_activity_at: laravel::now(),
+            })
+            .await?;
+            changes.push(session_change(session.id, Action::Update));
+        }
+        record_change(tx, workspace_id, &changes).await?;
+        registry.wake(&key);
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn release_queue(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let session = open_session(workspace_id, session_id).await?;
+        let released = clear_stop_flag(workspace_id, session.id, "holds_queue").await?;
+        record_updates(tx, workspace_id, &released).await?;
+        laravel::resolve::<RunnerRegistry>().await?.wake(&RunnerKey {
             workspace_id,
             user_id: session.agent_id,
         });
@@ -535,9 +600,8 @@ pub async fn continue_mentioned_sessions(
     };
     for agent in agents {
         match open_sessions.remove(&agent.id) {
-            Some(session) => {
-                changes.extend(append_prompt(workspace_id, session, author_id, &comment_prompt, &[], false).await?)
-            }
+            Some(session) => changes
+                .extend(append_prompt(workspace_id, session, author_id, &comment_prompt, &[], SendMode::Queue).await?),
             None => {
                 changes.extend(open_issue_session(workspace_id, author_id, agent.id, issue, Some(comment_body)).await?)
             }
@@ -748,9 +812,19 @@ async fn append_prompt(
     user_id: Uuid,
     text: &str,
     files: &[File],
-    is_steer: bool,
+    mode: SendMode,
 ) -> laravel::Result<Vec<Change>> {
     let waiting = waiting_prompts(workspace_id, session.id).await?;
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+    let is_steer = mode == SendMode::Steer
+        && can_steer(&session, &registry)
+        && !has_pending_stop(workspace_id, session.id).await?;
+    let is_agent = User::find_or_fail(user_id).await?.kind == UserKind::Agent;
+    let released = if is_agent {
+        Vec::new()
+    } else {
+        clear_stop_flag(workspace_id, session.id, "holds_queue").await?
+    };
     let (queue_position, steer) = if is_steer {
         (steer_position(&waiting), Some(SteerState::Requested))
     } else {
@@ -765,6 +839,7 @@ async fn append_prompt(
         let shifted = shift_behind_steers(workspace_id, session.id, entry.id, &waiting).await?;
         changes.extend(shifted.into_iter().map(|id| entry_change(id, Action::Update)));
     }
+    changes.extend(released.into_iter().map(|id| entry_change(id, Action::Update)));
     update!(session {
         last_activity_at: laravel::now(),
     })
@@ -874,6 +949,36 @@ async fn shift_behind_steers(
     .await?;
 
     Ok(shifted.into_iter().map(|entry| entry.id).collect())
+}
+
+async fn has_pending_stop(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<bool> {
+    let is_pending = db::query!(
+        "SELECT EXISTS (SELECT 1 FROM session_entries WHERE workspace_id = {workspace_id} AND session_id = {session_id} AND kind = 'stop' AND body ->> 'is_pending' = 'true')"
+    )
+    .scalar::<bool>()
+    .await?;
+
+    Ok(is_pending.unwrap_or_default())
+}
+
+pub(crate) async fn clear_stop_flag(workspace_id: Uuid, session_id: Uuid, flag: &str) -> laravel::Result<Vec<Uuid>> {
+    let cleared = db::query!(
+        "UPDATE session_entries SET body = body || jsonb_build_object({flag}::text, false) WHERE workspace_id = {workspace_id} AND session_id = {session_id} AND kind = 'stop' AND body ->> {flag}::text = 'true' RETURNING id"
+    )
+    .update_returning_all_as::<ShiftedEntry>()
+    .await?;
+
+    Ok(cleared.into_iter().map(|entry| entry.id).collect())
+}
+
+async fn clear_waiting_steers(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Vec<Uuid>> {
+    let cleared = db::query!(
+        "UPDATE session_entries SET steer = NULL WHERE workspace_id = {workspace_id} AND session_id = {session_id} AND kind = 'prompt' AND sent_at IS NULL AND dispatched_at IS NULL AND steer = 'requested' RETURNING id"
+    )
+    .update_returning_all_as::<ShiftedEntry>()
+    .await?;
+
+    Ok(cleared.into_iter().map(|entry| entry.id).collect())
 }
 
 async fn reorder(waiting: &[SessionEntry], entry_id: Uuid, index: usize) -> laravel::Result<Vec<Uuid>> {
