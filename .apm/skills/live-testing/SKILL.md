@@ -91,7 +91,7 @@ Measure 20 samples and report p50 and p95. Budgets:
 
 - keystroke or click to next frame: 8.3 ms p95; opening a popover, menu or drawer: 16.7 ms p95;
   opening a value picker (status, people, labels, dates and the like): 33.3 ms p95;
-  opening a dialog or the command palette: 25 ms p95 (`just ui-perf` on the Perf story gives the trusted number; a headless probe has a
+  opening a dialog or the command palette: 25 ms p95 (a headless probe has a
   floor near 15 ms, so report the floor beside the number). The kit dialog and menu backdrop
   blur and open animation stay by decision. Headless Chrome has no GPU, so they add about
   25–30 ms to each open there; report that cost beside a dialog or menu number;

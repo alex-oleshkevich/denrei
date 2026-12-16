@@ -23,5 +23,5 @@ Original sections: §3.
 | Dates | `date-fns`, `chrono-node` | Natural-language due dates ("next fri") |
 | Code / diagrams | Shiki (via shadcn code-block), `mermaid` (lazy-loaded) | Pages |
 | Auth UI | `@clerk/react` (Clerk mode only, lazy chunk) | `AuthAdapter` from `docs/spec/auth-modes.md` §5 |
-| Lint / format | Biome 2. Design rules (no raw colors, no arbitrary text sizes, feature boundaries, story coverage) as Vitest guard tests, ported from the prototype | Replaces the oxlint/eslint mention in `docs/ui/design/implementation-rules-and-checklists.md` §10 |
-| Tests | Vitest + Testing Library, Playwright, MSW for the frontend lane before APIs exist | |
+| Lint / format | Biome 2. Design rules (no raw colors, no arbitrary text sizes, feature boundaries) stay in review | Replaces the oxlint/eslint mention in `docs/ui/design/implementation-rules-and-checklists.md` §10 |
+| Tests | No UI tests; Storybook stories are visual only, with MSW mocks | |

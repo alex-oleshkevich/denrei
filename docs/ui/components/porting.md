@@ -9,8 +9,6 @@ component goes through the `port-component` skill: find, plan, write, story and 
 
 1. Theme: `theme/generate.ts`, `theme-provider.tsx`, `theme-scope.tsx`, the `@theme` mapping in
    `index.css`, and their tests. Everything else depends on the tokens.
-2. Guard tests: `theme/tokens.test.ts`, `theme/typography.test.ts`,
-   `feature-boundaries.test.ts`, `stories-coverage.test.ts`. They enforce the rules from day one.
 3. Primitives (`components/ui`), then the missing ones the prototype hand-rolled in the app layer:
    select, checkbox, tabs, avatar, badge, separator, scroll-area, skeleton.
 4. Pure app components (`components/app`): chrome, list, board, properties, pickers, responsive.
