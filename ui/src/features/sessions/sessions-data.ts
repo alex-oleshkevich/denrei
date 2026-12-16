@@ -156,7 +156,7 @@ type EntryBody =
           at: string
       }
     | { kind: "options"; entry_id: string; by: MemberRef; before: string; after: string; at: string }
-    | { kind: "stop"; entry_id: string; by: MemberRef; at: string }
+    | { kind: "stop"; entry_id: string; by: MemberRef; holds_queue: boolean; is_pending: boolean; at: string }
 
 export type SessionEntry = EntryBody & { sent_at: string | null }
 export type PromptEntry = Extract<SessionEntry, { kind: "prompt" }>
@@ -166,6 +166,9 @@ export const queuedPrompts = (entries: readonly SessionEntry[]) =>
 
 export const waitingMessages = (entries: readonly SessionEntry[]) =>
     queuedPrompts(entries).sort((a, b) => a.queue_position - b.queue_position || a.entry_id.localeCompare(b.entry_id))
+
+export const isQueueHeld = (entries: readonly SessionEntry[]) =>
+    entries.some((entry) => entry.kind === "stop" && entry.holds_queue)
 
 const sentTime = (entry: SessionEntry) => Date.parse(entry.sent_at ?? "")
 
@@ -286,6 +289,7 @@ export function useSession(slug: string, sessionId: string) {
         onRemoveMessage: (entry_id: string) =>
             send.mutateAsync({ method: "DELETE", path: `/messages/${encodeURIComponent(entry_id)}` }),
         onStop: () => send.mutateAsync({ method: "POST", path: "/stop" }),
+        onRelease: () => send.mutateAsync({ method: "POST", path: "/release" }),
         onSetOptions: (options: SessionOptions) => send.mutateAsync({ method: "PATCH", path: "", body: options }),
     }
 }

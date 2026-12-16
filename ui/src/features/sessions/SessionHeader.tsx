@@ -7,6 +7,7 @@ import { useState } from "react"
 import { usePageCommandContext } from "@/commands"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import type { SessionStatus, SessionSummary } from "./sessions-data"
+import { reportFailure } from "./WaitingMessagesConnected"
 
 const STOPPABLE: readonly SessionStatus[] = ["running", "asking"]
 
@@ -14,6 +15,8 @@ export type SessionHeaderProps = {
     workspace: string
     session: SessionSummary
     onStop: () => Promise<void>
+    canRelease: boolean
+    onRelease: () => Promise<void>
 }
 
 export const sessionsCrumb = (workspace: string) => ({
@@ -21,8 +24,9 @@ export const sessionsCrumb = (workspace: string) => ({
     render: <Link to="/$workspace/sessions" params={{ workspace }} />,
 })
 
-export function SessionHeader({ workspace, session, onStop }: SessionHeaderProps) {
+export function SessionHeader({ workspace, session, onStop, canRelease, onRelease }: SessionHeaderProps) {
     const [stoppedFrom, setStoppedFrom] = useState<SessionStatus | null>(null)
+    if (stoppedFrom !== null && stoppedFrom !== session.status) setStoppedFrom(null)
     const isStopping = stoppedFrom === session.status
 
     const canStop = STOPPABLE.includes(session.status) && !isStopping
@@ -35,7 +39,11 @@ export function SessionHeader({ workspace, session, onStop }: SessionHeaderProps
         })
     }
 
-    usePageCommandContext({ session: { title: session.title, canStop, stop } })
+    const release = () => {
+        onRelease().catch(reportFailure)
+    }
+
+    usePageCommandContext({ session: { title: session.title, canStop, stop, canRelease, release } })
 
     return (
         <ShellHeader

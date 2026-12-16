@@ -67,6 +67,8 @@ const meta = preview.meta({
         workspace: "acme",
         editingId: undefined,
         isWorking: true,
+        isHeld: false,
+        onRelease: fn(),
         onFocusChange: fn(),
     },
     beforeEach({ msw }) {
@@ -127,6 +129,22 @@ export const LongWithFiles = meta.story({
         await expect(await canvas.findByText("Show more")).toBeVisible()
         await expect(canvas.getByText("safari-15.png")).toBeVisible()
         await expect(canvas.getByText("console.log")).toBeVisible()
+    },
+})
+
+export const Held = meta.story({
+    args: { isHeld: true, isWorking: false },
+    play: async ({ args, canvas, userEvent }) => {
+        await expect(canvas.getByText("Held after the stop.")).toBeVisible()
+        await userEvent.click(canvas.getByRole("button", { name: "Send waiting messages" }))
+        await expect(args.onRelease).toHaveBeenCalled()
+    },
+})
+
+export const NotHeld = meta.story({
+    play: async ({ canvas }) => {
+        await expect(canvas.queryByText("Held after the stop.")).toBeNull()
+        await expect(canvas.queryByRole("button", { name: "Send waiting messages" })).toBeNull()
     },
 })
 

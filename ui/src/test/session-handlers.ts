@@ -146,6 +146,16 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
             record?.("stop", null)
             return HttpResponse.json({}, { status: ACCEPTED })
         }),
+        http.post(`${SESSION_PATH}/release`, () => {
+            record?.("release", null)
+            session = {
+                ...session,
+                entries: session.entries.map((entry) =>
+                    entry.kind === "stop" ? { ...entry, holds_queue: false } : entry,
+                ),
+            }
+            return new HttpResponse(null, { status: NO_CONTENT })
+        }),
         fileLink,
     ]
 }

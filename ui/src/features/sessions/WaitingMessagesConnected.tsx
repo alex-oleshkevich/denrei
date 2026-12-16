@@ -2,7 +2,14 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { type CommandContext, commandActions, usePageCommandContext } from "@/commands"
 import { apiErrorMessage } from "@/lib/api"
-import { agentNameOf, isRunnerOnline, type PromptEntry, type SessionDetail, waitingMessages } from "./sessions-data"
+import {
+    agentNameOf,
+    isQueueHeld,
+    isRunnerOnline,
+    type PromptEntry,
+    type SessionDetail,
+    waitingMessages,
+} from "./sessions-data"
 import { WaitingMessages } from "./WaitingMessages"
 
 const WAITING_MESSAGE_COMMAND_IDS = [
@@ -15,7 +22,7 @@ const WAITING_MESSAGE_COMMAND_IDS = [
 
 type WaitingMessageContext = NonNullable<CommandContext["waitingMessage"]>
 
-const reportFailure = (failure: unknown) => toast.add({ title: apiErrorMessage(failure, "text"), type: "error" })
+export const reportFailure = (failure: unknown) => toast.add({ title: apiErrorMessage(failure, "text"), type: "error" })
 
 type PendingFocus = { focusId: string | undefined; isDone: (waiting: readonly PromptEntry[]) => boolean }
 
@@ -34,6 +41,7 @@ export type WaitingMessagesConnectedProps = {
     onSteer: (entry_id: string) => Promise<unknown>
     onMove: (entry_id: string, position: number) => Promise<unknown>
     onRemove: (entry_id: string) => Promise<unknown>
+    onRelease: () => Promise<unknown>
     onFocusComposer: () => void
 }
 
@@ -45,11 +53,13 @@ export function WaitingMessagesConnected({
     onSteer,
     onMove,
     onRemove,
+    onRelease,
     onFocusComposer,
 }: WaitingMessagesConnectedProps) {
     const messages = waitingMessages(session.entries)
     const [focusedId, setFocusedId] = useState<string>()
     const isWorking = session.status === "running"
+    const isClosed = session.status === "closed"
     const isRunnerUp = isRunnerOnline(session.runner)
 
     const pendingFocus = useRef<PendingFocus>(undefined)
@@ -130,6 +140,8 @@ export function WaitingMessagesConnected({
                 getActions={(message) =>
                     commandActions(WAITING_MESSAGE_COMMAND_IDS, { waitingMessage: contextOf(message) })
                 }
+                isHeld={!isClosed && isQueueHeld(session.entries)}
+                onRelease={() => void onRelease().catch(reportFailure)}
                 onFocusChange={setFocusedId}
             />
         </>

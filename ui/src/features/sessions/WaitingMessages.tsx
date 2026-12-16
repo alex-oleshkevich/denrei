@@ -4,6 +4,7 @@ import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu
 import { ShowMore } from "@denrei/kit/components/app/show-more"
 import { AttachmentGroup } from "@denrei/kit/components/ui/attachment"
 import { Bubble, BubbleContent } from "@denrei/kit/components/ui/bubble"
+import { Button } from "@denrei/kit/components/ui/button"
 import { Message, MessageContent, MessageHeader } from "@denrei/kit/components/ui/message"
 import { CircleX } from "lucide-react"
 import { type ComponentProps, memo, useCallback } from "react"
@@ -22,6 +23,8 @@ export type WaitingMessagesProps = {
     workspace: string
     editingId: string | undefined
     isWorking: boolean
+    isHeld: boolean
+    onRelease: () => void
     getActions: (message: PromptEntry) => readonly RowMenuAction[]
     onFocusChange: (entry_id: string | undefined) => void
 }
@@ -113,6 +116,8 @@ export const WaitingMessages = memo(function WaitingMessages({
     workspace,
     editingId,
     isWorking,
+    isHeld,
+    onRelease,
     getActions,
     onFocusChange,
 }: WaitingMessagesProps) {
@@ -142,6 +147,14 @@ export const WaitingMessages = memo(function WaitingMessages({
                     )
                 })}
             </ul>
+            {isHeld && (
+                <div className="flex flex-wrap items-center justify-end gap-x-3">
+                    <p className="text-fg-secondary text-ui">Held after the stop.</p>
+                    <Button variant="outline" size="sm" onClick={onRelease}>
+                        Send waiting messages
+                    </Button>
+                </div>
+            )}
             {!isRunnerOnline(runner) && (
                 <p className="text-right text-fg-secondary text-ui">{`Waiting for ${agentName}'s runner.`}</p>
             )}

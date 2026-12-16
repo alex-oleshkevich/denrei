@@ -44,6 +44,7 @@ const meta = preview.meta({
         onSteer: fn(async () => undefined),
         onMove: fn(async () => undefined),
         onRemove: fn(async () => undefined),
+        onRelease: fn(async () => undefined),
         onFocusComposer: fn(),
     },
     beforeEach({ msw }) {
