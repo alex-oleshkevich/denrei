@@ -301,14 +301,13 @@ impl Agents {
     }
 
     fn stop(&mut self, request_id: &Value, session_id: &str) -> Vec<String> {
+        info!(session_id, "session stop taken");
         let mut frames = vec![protocol::reply(request_id, &json!({}))];
-        let is_signaled = self.live.contains(session_id)
-            && self
-                .sessions
-                .get(session_id)
-                .is_some_and(|channels| channels.stops.send(()).is_ok());
-        if !is_signaled {
+
+        if !self.live.contains(session_id) {
             frames.push(state_frame(&acp::cancelled_state(session_id)));
+        } else if let Some(channels) = self.sessions.get(session_id) {
+            let _ = channels.stops.send(());
         }
 
         frames

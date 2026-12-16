@@ -1407,3 +1407,104 @@ async fn an_error_answer_after_a_cancel_still_ends_idle_as_cancelled() {
         ]
     );
 }
+
+fn open_tool() -> Value {
+    update(
+        json!({ "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "cat", "kind": "execute", "status": "in_progress" }),
+    )
+}
+
+fn last_tool_status(played: &Played) -> Value {
+    let tools: Vec<_> = latest(&played.outbound)
+        .into_values()
+        .filter(|entry| entry.kind == EntryKind::Tool)
+        .collect();
+    assert_eq!(tools.len(), 1);
+
+    tools[0].body["tool"]["status"].clone()
+}
+
+// GIVEN a tool call that is still in progress when a stop arrives
+// WHEN the agent answers the prompt with "cancelled"
+// THEN the last body sent for that tool entry has the status "failed"
+#[tokio::test(start_paused = true)]
+async fn a_tool_left_open_by_a_cancelled_turn_is_sent_as_failed() {
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("turn"),
+        open_tool(),
+        wait(SETTLE_MS),
+        stop(),
+        expect_cancel(),
+        cancelled("turn"),
+    ]);
+
+    let played = play(script, vec![prompt("p1", "go")]).await;
+
+    assert_eq!(last_tool_status(&played), "failed");
+}
+
+// GIVEN a tool call that is still in progress when a stop arrives and the agent never answers the cancel
+// WHEN 35 seconds pass
+// THEN the last body sent for that tool entry has the status "failed"
+#[tokio::test(start_paused = true)]
+async fn a_tool_left_open_by_an_abandoned_turn_is_sent_as_failed() {
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("turn"),
+        open_tool(),
+        wait(SETTLE_MS),
+        stop(),
+        expect_cancel(),
+        wait(IGNORED_CANCEL_PIPES_MS),
+    ]);
+
+    let played = play(script, vec![prompt("p1", "go")]).await;
+
+    assert_eq!(played.ending, Ending::Abandoned);
+    assert_eq!(last_tool_status(&played), "failed");
+}
+
+// GIVEN a stop that is sent twice while the agent cancels
+// AND one more stop and prompt "p2" that arrive together after the first turn ended
+// WHEN the session starts the next turn
+// THEN the second turn runs to its end with the reply "two"
+// AND the agent gets "session/cancel" once
+#[tokio::test(start_paused = true)]
+async fn a_repeated_stop_does_not_cancel_the_next_turn() {
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("first"),
+        chunk("one"),
+        stop(),
+        expect_cancel(),
+        stop(),
+        cancelled("first"),
+        wait(SETTLE_MS),
+        stop(),
+        json!({ "release_prompt": 0 }),
+        prompt_request("second"),
+        chunk("two"),
+        end_turn("second"),
+    ]);
+
+    let played = play_fed(script, vec![prompt("p1", "one")], Vec::new(), vec![prompt("p2", "two")]).await;
+
+    assert_eq!(
+        states(&played.outbound),
+        [
+            (State::Running, None, None),
+            (State::Idle, None, Some(StopReason::Cancelled)),
+            (State::Running, None, None),
+            (State::Idle, None, Some(StopReason::EndTurn)),
+        ]
+    );
+    assert_eq!(reply_text(&latest(&played.outbound), "p2:0"), "two");
+    assert_eq!(
+        methods(&played)
+            .iter()
+            .filter(|method| **method == "session/cancel")
+            .count(),
+        1
+    );
+}

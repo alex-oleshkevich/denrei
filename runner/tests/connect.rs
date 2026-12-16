@@ -956,3 +956,32 @@ async fn a_stop_while_the_session_starts_removes_the_container_and_the_next_prom
     assert!(removed);
     assert_eq!(started_containers(&scratch), started_before + 1);
 }
+
+// GIVEN a host that has not answered the hello, so the runner holds back its own messages
+// AND a session whose container failed to start, so its error state waits in the runner
+// WHEN the host sends a session/stop for that session, then answers the hello
+// THEN the stop is answered {} and the next frame is the session's error state, not an idle
+#[tokio::test]
+async fn a_stop_for_a_session_with_a_state_still_waiting_sends_no_idle() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    first_text(&mut socket).await;
+
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    answer_of(&mut socket).await;
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    sleep(SETTLE).await;
+    socket.send(Message::text(stop_request(11, SESSION_ID))).await.unwrap();
+    let answer = answer_of(&mut socket).await;
+    socket.send(Message::text(HELLO_ANSWER)).await.unwrap();
+    let next = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(answer, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
+    assert_eq!(next["method"], "session/state");
+    assert_eq!(next["params"]["state"], "error");
+}
