@@ -76,6 +76,8 @@ const prompt = (
     text,
     attachments: [],
     is_queued: false,
+    queue_position: 0,
+    steer: null,
     at: minutesAgo(minutes),
     sent_at: minutesAgo(minutes),
     ...extra,

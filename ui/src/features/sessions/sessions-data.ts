@@ -131,6 +131,8 @@ type EntryBody =
           text: string
           attachments: AttachmentRef[]
           is_queued: boolean
+          queue_position: number
+          steer: "requested" | "refused" | null
           at: string
       }
     | { kind: "reply"; entry_id: string; text: string; at: string }
@@ -158,8 +160,11 @@ type EntryBody =
 export type SessionEntry = EntryBody & { sent_at: string | null }
 export type PromptEntry = Extract<SessionEntry, { kind: "prompt" }>
 
-export const queuedPrompts = (entries: SessionEntry[]) =>
+export const queuedPrompts = (entries: readonly SessionEntry[]) =>
     entries.filter((entry): entry is PromptEntry => entry.kind === "prompt" && entry.sent_at === null)
+
+export const waitingMessages = (entries: readonly SessionEntry[]) =>
+    queuedPrompts(entries).sort((a, b) => a.queue_position - b.queue_position || a.entry_id.localeCompare(b.entry_id))
 
 const sentTime = (entry: SessionEntry) => Date.parse(entry.sent_at ?? "")
 

@@ -60,6 +60,8 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
                         text: body.text,
                         attachments: [],
                         is_queued: isQueued,
+                        queue_position: 0,
+                        steer: null,
                         at: new Date().toISOString(),
                         sent_at: isQueued ? null : new Date().toISOString(),
                     },

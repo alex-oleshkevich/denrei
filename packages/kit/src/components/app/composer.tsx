@@ -1,11 +1,16 @@
+import type { Menu } from "@base-ui/react/menu"
+import type { BaseUIEvent } from "@base-ui/react/types"
 import { ArrowUp, Mic, Paperclip } from "lucide-react"
 import {
     type ClipboardEvent,
     type KeyboardEvent,
+    type MouseEvent,
     memo,
     type ReactNode,
+    type Ref,
     useEffect,
     useId,
+    useImperativeHandle,
     useMemo,
     useRef,
     useState,
@@ -13,8 +18,10 @@ import {
 import { useDictation } from "../../lib/use-dictation"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu"
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "../ui/input-group"
 import { toast } from "../ui/toast"
+import { type RowMenuAction, RowMenuItems } from "./row-menu"
 
 export type ComposerCommand = { name: string; description: string }
 
@@ -31,12 +38,87 @@ export type ComposerProps = {
     onAddFiles?: (files: File[]) => void
     accept?: string
     commands?: readonly ComposerCommand[]
+    sendLabel?: string
+    showsSendLabel?: boolean
+    sendMenu?: () => readonly RowMenuAction[]
+    onCancel?: () => void
+    ref?: Ref<ComposerHandle>
 }
 
+export type ComposerHandle = { submit(): void; getText(): string; setText(text: string): void; focus(): void }
+
+const IGNORE_CHOICE = () => undefined
 const NO_COMMANDS: readonly ComposerCommand[] = []
 const MENU_CLASS =
     "absolute inset-x-0 bottom-full z-10 mb-1.5 max-h-60 overflow-y-auto rounded-card border border-line-secondary bg-popover p-1 shadow-high"
 const SLASH_QUERY = /^\/(\S*)$/
+
+type SendButtonProps = {
+    label: string
+    showsLabel: boolean
+    isDisabled: boolean
+    onSend: () => void
+    getMenu?: () => readonly RowMenuAction[]
+}
+
+function SendButton({ label, showsLabel, isDisabled, onSend, getMenu }: SendButtonProps) {
+    const [isOpen, setOpen] = useState(false)
+
+    const handle = {
+        openChange(next: boolean, details: Menu.Root.ChangeEventDetails) {
+            if (next && details.reason === "trigger-press") return
+            setOpen(next)
+        },
+        contextMenu(event: MouseEvent<HTMLButtonElement>) {
+            event.preventDefault()
+            setOpen(true)
+        },
+        // Base UI opens at the last item on ArrowUp; the menu opens at its first
+        keyDown(event: BaseUIEvent<KeyboardEvent<HTMLButtonElement>>) {
+            if (event.key !== "ArrowUp") return
+            event.preventDefault()
+            event.preventBaseUIHandler()
+            event.currentTarget.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+        },
+    }
+
+    const menuProps = {
+        onContextMenu: handle.contextMenu,
+        onKeyDown: handle.keyDown,
+    }
+
+    const button = (
+        <Button
+            size={showsLabel ? "sm" : "icon-sm"}
+            aria-label={label}
+            disabled={isDisabled}
+            onClick={onSend}
+            className={cn(
+                "rounded-full",
+                showsLabel &&
+                    "disabled:border-line-secondary disabled:bg-transparent disabled:text-fg-secondary disabled:opacity-100",
+                getMenu && "select-none [-webkit-touch-callout:none]",
+            )}
+            {...(getMenu && menuProps)}
+        >
+            <ArrowUp />
+            {showsLabel && label}
+        </Button>
+    )
+
+    if (!getMenu) return button
+
+    return (
+        <DropdownMenu open={isOpen} onOpenChange={handle.openChange}>
+            <DropdownMenuTrigger render={button} />
+            {isOpen && (
+                <DropdownMenuContent align="end" side="top" className="w-auto min-w-56 max-w-80">
+                    <RowMenuItems actions={getMenu()} onChoose={IGNORE_CHOICE} />
+                </DropdownMenuContent>
+            )}
+        </DropdownMenu>
+    )
+}
 
 export const Composer = memo(function Composer({
     "aria-label": ariaLabel,
@@ -51,6 +133,11 @@ export const Composer = memo(function Composer({
     onAddFiles,
     accept,
     commands = NO_COMMANDS,
+    sendLabel = "Send",
+    showsSendLabel = false,
+    sendMenu,
+    onCancel,
+    ref,
 }: ComposerProps) {
     const [text, setText] = useState("")
     const [isSending, setSending] = useState(false)
@@ -80,14 +167,22 @@ export const Composer = memo(function Composer({
     const send = () => {
         const value = text.trim()
         if (!value || disabled || isSending || !canSubmit) return
+        const sent = text
         setSending(true)
         Promise.resolve(onSubmit(value))
             .then(
-                () => setText(""),
+                () => setText((current) => (current === sent ? "" : current)),
                 () => undefined,
             )
             .finally(() => setSending(false))
     }
+
+    useImperativeHandle(ref, () => ({
+        submit: send,
+        getText: () => text,
+        setText,
+        focus: () => textarea.current?.focus(),
+    }))
 
     const insert = (command: ComposerCommand) => setText(`/${command.name} `)
 
@@ -116,6 +211,11 @@ export const Composer = memo(function Composer({
                 insert(active)
                 return
             }
+        }
+        if (event.key === "Escape" && onCancel) {
+            event.preventDefault()
+            onCancel()
+            return
         }
         if (event.key !== "Enter" || event.shiftKey) return
         event.preventDefault()
@@ -222,15 +322,18 @@ export const Composer = memo(function Composer({
                                 </Button>
                             </>
                         )}
-                        <Button
-                            size="icon-sm"
-                            aria-label="Send"
-                            disabled={disabled || isSending || !canSubmit || !text.trim()}
-                            onClick={send}
-                            className="rounded-full"
-                        >
-                            <ArrowUp />
-                        </Button>
+                        {onCancel && (
+                            <Button variant="ghost" size="sm" disabled={disabled} onClick={onCancel}>
+                                Cancel
+                            </Button>
+                        )}
+                        <SendButton
+                            label={sendLabel}
+                            showsLabel={showsSendLabel}
+                            isDisabled={Boolean(disabled) || isSending || !canSubmit || !text.trim()}
+                            onSend={send}
+                            getMenu={sendMenu}
+                        />
                     </span>
                 </InputGroupAddon>
             </InputGroup>
