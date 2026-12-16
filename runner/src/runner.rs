@@ -199,7 +199,7 @@ impl Launch {
                 .await
             }
             Err(error) => {
-                warn!(%session_id, error = ?capped(&error), "cannot start the session");
+                warn!(%session_id, error = ?acp::capped(&error), "cannot start the session");
                 let state = acp::error_state(&session_id, ErrorReason::TurnFailed);
                 let _ = self.outbound.send(Outbound::State(state)).await;
             }
@@ -387,10 +387,6 @@ impl SendWindow {
     }
 }
 
-fn capped(text: &str) -> String {
-    text.chars().take(acp::LOG_TEXT_CHARS).collect()
-}
-
 fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
     let Ok(message) = serde_json::from_str::<Incoming>(text) else {
         return Vec::new();
@@ -402,7 +398,7 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
         *answered = true;
     } else if let Some(error) = message.error {
-        warn!(code = error.code, reason = ?capped(&error.message), "host refused a message");
+        warn!(code = error.code, reason = ?acp::capped(&error.message), "host refused a message");
     }
 
     Vec::new()
@@ -546,7 +542,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
     if !agents.sessions.is_empty()
         && let Err(error) = sandbox::sweep(&agents.launch.runner).await
     {
-        warn!(error = ?capped(&error), "cannot remove the session containers");
+        warn!(error = ?acp::capped(&error), "cannot remove the session containers");
     }
 
     drop(stop_refreshing);
@@ -712,10 +708,7 @@ fn websocket_config() -> WebSocketConfig {
 
 fn log_refusal(response: &Response<Option<Vec<u8>>>) {
     let body = response.body().as_deref().unwrap_or_default();
-    let body: String = String::from_utf8_lossy(body)
-        .chars()
-        .take(acp::LOG_TEXT_CHARS)
-        .collect();
+    let body = acp::capped(&String::from_utf8_lossy(body));
 
     error!(status = response.status().as_u16(), body = ?body, "host refused the connection");
 }
@@ -766,7 +759,7 @@ fn hello_refusal(text: &str) -> Option<String> {
         return None;
     }
 
-    Some(error.message.chars().take(acp::LOG_TEXT_CHARS).collect())
+    Some(acp::capped(&error.message))
 }
 
 async fn session(
