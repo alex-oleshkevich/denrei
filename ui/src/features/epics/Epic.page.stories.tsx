@@ -362,6 +362,7 @@ const openCommandMenu = async ({ userEvent }: Pick<StoryContext, "userEvent">) =
 
 const runCommandByName = async (context: Pick<StoryContext, "userEvent">, name: string) => {
     await context.userEvent.type(await openCommandMenu(context), name)
+    await documentScreen.findByRole("option", { name: new RegExp(name, "i") }, WAIT)
     await context.userEvent.keyboard("{Enter}")
 }
 
