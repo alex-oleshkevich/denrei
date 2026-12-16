@@ -506,6 +506,12 @@ fn prompt_request(id: u64, session_id: &str) -> String {
     request(id, "session/prompt", &params)
 }
 
+fn steer_request(id: u64, session_id: &str) -> String {
+    let params = json!({ "session_id": session_id, "prompt_id": PROMPT_ID, "text": "stop", "files": [] });
+
+    request(id, "session/steer", &params)
+}
+
 async fn answer_of(socket: &mut HostSocket) -> Value {
     serde_json::from_str(&first_text(socket).await).unwrap()
 }
@@ -591,6 +597,46 @@ async fn a_prompt_with_a_bad_session_id_is_refused() {
         json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32602, "message": "invalid prompt" } })
     );
     assert_eq!(started_containers(&scratch), 0);
+}
+
+// GIVEN a host that answers the hello
+// WHEN it sends a session/steer for a session the runner never started
+// THEN the answer, with the same id, says the steer is refused for that session and prompt
+// AND the fake docker log has no line that starts with "run "
+#[tokio::test]
+async fn a_steer_for_an_unknown_session_is_refused() {
+    let (listener, options, home) = host().await;
+    let (runner, scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket.send(Message::text(steer_request(8, SESSION_ID))).await.unwrap();
+    let answer = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    let result = json!({ "session_id": SESSION_ID, "prompt_id": PROMPT_ID, "outcome": "refused" });
+    assert_eq!(answer, json!({ "jsonrpc": "2.0", "id": 8, "result": result }));
+    assert_eq!(started_containers(&scratch), 0);
+}
+
+// GIVEN a host that answers the hello
+// WHEN it sends a session/steer with session_id "../x"
+// THEN the answer is -32602 "invalid prompt"
+#[tokio::test]
+async fn a_steer_with_a_bad_session_id_is_refused() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket.send(Message::text(steer_request(7, "../x"))).await.unwrap();
+    let answer = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(
+        answer,
+        json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32602, "message": "invalid prompt" } })
+    );
 }
 
 // GIVEN a host that answers the hello
