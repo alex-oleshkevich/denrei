@@ -87,9 +87,7 @@ export const Codex = meta.story({
         await expect(aside.getByText("ci-box-3")).toBeVisible()
         await expect(aside.getAllByText("Offline").length).toBeGreaterThan(0)
         await expect(canvas.queryByText("Idle")).toBeNull()
-        await expect(
-            canvas.getByText("Not sent yet. Codex is offline. This prompt goes when it connects."),
-        ).toBeVisible()
+        await expect(canvas.getByText("Waiting for Codex's runner.")).toBeVisible()
         await expect(canvas.queryByText("$0.00")).toBeNull()
     },
 })
