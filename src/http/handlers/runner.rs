@@ -7,8 +7,8 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
 use denrei_client::protocol::{
     self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, METHOD_NOT_FOUND, Prompt,
-    SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE, SESSION_STEER, SessionState, State, SteerOutcome, SteerReply,
-    is_valid_id, parse_version,
+    SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE, SESSION_STEER, SESSION_STOP, SessionState, State, SteerOutcome,
+    SteerReply, Stop, is_valid_id, parse_version,
 };
 use laravel::context::Context;
 use laravel::prelude::*;
@@ -21,7 +21,7 @@ use tokio::time::{Instant, interval_at, sleep, timeout};
 use crate::actions::agents::find_active_agent;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runner_sessions::{
-    accept_prompt, accept_steer, apply_state, dispatch, fail_prompt, refuse_steer, store_entries,
+    abandon_stop, accept_prompt, accept_steer, apply_state, dispatch, fail_prompt, refuse_steer, store_entries,
 };
 use crate::actions::runners::{connect, connection_is_live, disconnect, open_sessions, register};
 use crate::http::principal::{Principal, principal, unauthorized};
@@ -57,6 +57,7 @@ struct Link {
     wake: Arc<Notify>,
     max_running: u8,
     in_flight: HashMap<u64, InFlight>,
+    stops: HashMap<u64, Uuid>,
     next_request_id: u64,
 }
 
@@ -293,6 +294,7 @@ async fn say_hello(
         wake,
         max_running: hello.max_running,
         in_flight: HashMap::new(),
+        stops: HashMap::new(),
         next_request_id: 1,
     });
 
@@ -354,12 +356,19 @@ async fn handle_reply(key: &RunnerKey, link: &mut Link, message: Incoming) -> Re
         return apply_steer_reply(key, link, reply).await;
     }
 
-    let Some(in_flight) = message
-        .id
-        .as_ref()
-        .and_then(Value::as_u64)
-        .and_then(|id| link.in_flight.remove(&id))
-    else {
+    let request_id = message.id.as_ref().and_then(Value::as_u64);
+    if let Some(session_id) = request_id.and_then(|id| link.stops.remove(&id)) {
+        if message.error.is_some() {
+            abandon_stop(key, session_id)
+                .await
+                .map_err(|error| server_error(&error))?;
+            link.wake.notify_one();
+        }
+
+        return Ok(());
+    }
+
+    let Some(in_flight) = request_id.and_then(|id| link.in_flight.remove(&id)) else {
         return Ok(());
     };
 
@@ -427,13 +436,28 @@ async fn send_prompts(
         .await
         .map_err(|error| server_error(&error))?;
 
-    let mut frames = request_frames(link, dispatched.steers, true)?;
+    let mut frames = stop_frames(link, dispatched.stops)?;
+    frames.extend(request_frames(link, dispatched.steers, true)?);
     frames.extend(request_frames(link, dispatched.prompts, false)?);
     for frame in frames {
         send_frame(socket, Message::Text(frame.into()), session.config.heartbeat_timeout).await?;
     }
 
     Ok(())
+}
+
+fn stop_frames(link: &mut Link, stops: Vec<Stop>) -> Result<Vec<String>, Close> {
+    stops
+        .into_iter()
+        .map(|stop| {
+            let session_id = Uuid::parse_str(&stop.session_id).map_err(|error| server_error(&error.into()))?;
+            let request_id = link.next_request_id;
+            link.next_request_id += 1;
+            link.stops.insert(request_id, session_id);
+
+            Ok(protocol::request(request_id, SESSION_STOP, &stop))
+        })
+        .collect()
 }
 
 fn request_frames(link: &mut Link, prompts: Vec<Prompt>, is_steer: bool) -> Result<Vec<String>, Close> {

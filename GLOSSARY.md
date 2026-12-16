@@ -208,6 +208,9 @@ only. A new term goes here before a schema or code uses it.
 : Send a message into the agent's running turn, which the agent reads at its next step.
   _Avoid_: interrupt
 
+**Held queue**
+: The waiting messages of a session after a member stops its turn. None reaches the agent until a member sends a message, sends one now, or chooses Send waiting messages.
+
 **Tool call**
 : One action the agent took in a session, such as reading a file, editing, searching or running a
   command, with its output. Denrei keeps up to 1 MiB of output per tool call.

@@ -138,6 +138,12 @@ pub async fn sweep_runners() -> laravel::Result<()> {
         )
         .statement()
         .await?;
+        db::query!(
+            tx,
+            "UPDATE session_entries SET dispatched_at = NULL WHERE kind = 'stop' AND body ->> 'is_pending' = 'true' AND dispatched_at IS NOT NULL"
+        )
+        .statement()
+        .await?;
         let mut swept = db::query!(
             tx,
             "UPDATE runners SET status = 'disconnected', status_reason = 'host restarted', status_changed_at = now() WHERE status = 'online' RETURNING id, workspace_id"
@@ -342,6 +348,11 @@ pub async fn release_dispatched(key: &RunnerKey) -> laravel::Result<()> {
 
     db::query!(
         "UPDATE session_entries SET dispatched_at = NULL WHERE workspace_id = {workspace_id} AND kind = 'prompt' AND sent_at IS NULL AND dispatched_at IS NOT NULL AND session_id IN (SELECT id FROM agent_sessions WHERE workspace_id = {workspace_id} AND agent_id = {agent_id})"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "UPDATE session_entries SET dispatched_at = NULL WHERE workspace_id = {workspace_id} AND kind = 'stop' AND body ->> 'is_pending' = 'true' AND dispatched_at IS NOT NULL AND session_id IN (SELECT id FROM agent_sessions WHERE workspace_id = {workspace_id} AND agent_id = {agent_id})"
     )
     .statement()
     .await?;

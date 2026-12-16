@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use crate::actions::agent_sessions::{
     AgentChoiceView, NewSession, PromptChange, SendMode, SessionDetail, SessionSummary, agent_choices, change_prompt,
-    find_session, remove_prompt, send_prompt, session_detail, session_entry_view, session_summaries, set_options,
-    start_session, steer_prompt,
+    find_session, release_queue, remove_prompt, send_prompt, session_detail, session_entry_view, session_summaries,
+    set_options, start_session, steer_prompt, stop_session,
 };
 use crate::actions::projects::find_project_by_key;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
@@ -157,6 +157,36 @@ pub async fn message(
         .ok_or_else(|| laravel::abort(404))?;
 
     Ok((StatusCode::ACCEPTED, Json(entry)))
+}
+
+pub async fn stop(
+    Authenticated(user): Authenticated<User>,
+    Params(SessionParams {
+        slug: SlugParam(slug),
+        session_id,
+    }): Params<SessionParams>,
+) -> laravel::Result<NoContent> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    stop_session(workspace.id, session_id, user.id).await?;
+
+    Ok(NoContent)
+}
+
+pub async fn release(
+    Authenticated(user): Authenticated<User>,
+    Params(SessionParams {
+        slug: SlugParam(slug),
+        session_id,
+    }): Params<SessionParams>,
+) -> laravel::Result<NoContent> {
+    let (workspace, _) = active_membership(&slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    release_queue(workspace.id, session_id).await?;
+
+    Ok(NoContent)
 }
 
 pub async fn update_message(
