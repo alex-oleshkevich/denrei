@@ -26,9 +26,12 @@ const CODEX_AGENT_SESSION: &str = "019a0000-0000-7000-8000-00000000c0de";
 const SECOND_TOOL: &str = "tool:toolu_018L54Mkuq88mqbE65bnvzV1";
 const SETTLE_MS: u64 = 50;
 const STEER_WAIT_SECONDS: u64 = 10;
+const STOP_WAIT_SECONDS: u64 = 35;
+const IGNORED_CANCEL_PIPES_MS: u64 = 40_000;
+const OPEN_PIPES_MS: u64 = 2 * STEER_WAIT_SECONDS * 1000;
 const PIPE_BYTES: usize = 8 * 1024 * 1024;
 const OUTBOUND_CAPACITY: usize = 1024;
-const LIMIT: Duration = Duration::from_secs(30);
+const LIMIT: Duration = Duration::from_secs(60);
 const SLOW_STEP_MS: u64 = 600;
 const CHUNK_STEP_MS: u64 = 100;
 const BIG_TOOL_BYTES: usize = 2_097_152;
@@ -48,6 +51,7 @@ const BATCHES_WAIT_MS: u64 = 1_200;
 
 struct Played {
     ending: Ending,
+    ended_at: Instant,
     outbound: Vec<Outbound>,
     times: Vec<Instant>,
     requests: Vec<Value>,
@@ -85,6 +89,18 @@ fn prompt_request(id: &str) -> Value {
 
 fn end_turn(id: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": { "stopReason": "end_turn" } })
+}
+
+fn cancelled(id: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "result": { "stopReason": "cancelled" } })
+}
+
+fn stop() -> Value {
+    json!({ "release_stop": true })
+}
+
+fn expect_cancel() -> Value {
+    json!({ "expect_notification": "session/cancel" })
 }
 
 fn update(update: Value) -> Value {
@@ -130,6 +146,8 @@ struct Feeds {
     steers: Vec<Option<Steer>>,
     steer_sender: mpsc::UnboundedSender<Steer>,
     turn_sender: mpsc::UnboundedSender<Prompt>,
+    stop_sender: mpsc::UnboundedSender<()>,
+    late_prompts: Vec<Option<Prompt>>,
 }
 
 async fn replay(script: Vec<Value>, pipe: DuplexStream, mut feeds: Feeds) -> Vec<Value> {
@@ -152,6 +170,16 @@ async fn replay(script: Vec<Value>, pipe: DuplexStream, mut feeds: Feeds) -> Vec
         } else if let Some(index) = line.get("release_steer").and_then(Value::as_u64) {
             let steer = feeds.steers[usize::try_from(index).unwrap()].take().unwrap();
             feeds.steer_sender.send(steer).unwrap();
+        } else if line.get("release_stop").is_some() {
+            feeds.stop_sender.send(()).unwrap();
+        } else if let Some(index) = line.get("release_prompt").and_then(Value::as_u64) {
+            let prompt = feeds.late_prompts[usize::try_from(index).unwrap()].take().unwrap();
+            feeds.turn_sender.send(prompt).unwrap();
+        } else if let Some(method) = line.get("expect_notification") {
+            let Some(notification) = lines.recv().await else { break };
+
+            assert_eq!(&notification["method"], method);
+            requests.push(notification);
         } else if line.get("method").is_some() && line.get("id").is_some() {
             let Some(request) = lines.recv().await else { break };
 
@@ -184,8 +212,13 @@ async fn play(script: Vec<Value>, prompts: Vec<Prompt>) -> Played {
 }
 
 async fn play_steered(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Steer>) -> Played {
+    play_fed(script, prompts, steers, Vec::new()).await
+}
+
+async fn play_fed(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Steer>, late_prompts: Vec<Prompt>) -> Played {
     let (drive_end, agent_end) = tokio::io::duplex(PIPE_BYTES);
     let (steer_sender, mut steer_receiver) = mpsc::unbounded_channel();
+    let (stop_sender, mut stop_receiver) = mpsc::unbounded_channel();
     let (turn_sender, mut turns) = mpsc::unbounded_channel();
     for prompt in prompts {
         turn_sender.send(prompt).unwrap();
@@ -194,6 +227,8 @@ async fn play_steered(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Stee
         steers: steers.into_iter().map(Some).collect(),
         steer_sender,
         turn_sender,
+        stop_sender,
+        late_prompts: late_prompts.into_iter().map(Some).collect(),
     };
     let agent = tokio::spawn(replay(script, agent_end, feeds));
     let (reader, writer) = tokio::io::split(drive_end);
@@ -208,6 +243,7 @@ async fn play_steered(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Stee
                 SESSION,
                 &mut turns,
                 &mut steer_receiver,
+                &mut stop_receiver,
                 &outbound_sender,
             ),
         )
@@ -215,7 +251,7 @@ async fn play_steered(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Stee
         .unwrap();
         drop(outbound_sender);
 
-        ending
+        (ending, Instant::now())
     };
     let collecting = async {
         let mut outbound = Vec::new();
@@ -227,10 +263,11 @@ async fn play_steered(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Stee
 
         (outbound, times)
     };
-    let (ending, (outbound, times)) = tokio::join!(driving, collecting);
+    let ((ending, ended_at), (outbound, times)) = tokio::join!(driving, collecting);
 
     Played {
         ending,
+        ended_at,
         outbound,
         times,
         requests: agent.await.unwrap(),
@@ -1125,10 +1162,19 @@ async fn a_steer_with_no_running_turn_is_refused() {
     let (reader, writer) = tokio::io::split(drive_end);
     let (turn_sender, mut turns) = mpsc::unbounded_channel();
     let (steer_sender, mut steers) = mpsc::unbounded_channel();
+    let (_stop_sender, mut stops) = mpsc::unbounded_channel();
     let (outbound_sender, mut outbound_receiver) = mpsc::channel(OUTBOUND_CAPACITY);
     steer_sender.send(steer("s1", "Stop")).unwrap();
 
-    let driving = drive(reader, writer, SESSION, &mut turns, &mut steers, &outbound_sender);
+    let driving = drive(
+        reader,
+        writer,
+        SESSION,
+        &mut turns,
+        &mut steers,
+        &mut stops,
+        &outbound_sender,
+    );
     let answering = async {
         let answer = outbound_receiver.recv().await;
         drop(turn_sender);
@@ -1196,4 +1242,168 @@ async fn a_failed_codex_steer_is_refused() {
     let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
 
     assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
+}
+
+// GIVEN a turn that streams "partial" and a stop that arrives while it runs
+// WHEN the agent answers the prompt with the stop reason "cancelled"
+// THEN the agent gets "session/cancel" with its own session id
+// AND the session reports running, then idle with the stop reason "cancelled"
+// AND the reply "partial" is sent
+#[tokio::test(start_paused = true)]
+async fn a_stop_cancels_the_agent_and_the_turn_goes_idle_as_cancelled() {
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("turn"),
+        chunk("partial"),
+        wait(SETTLE_MS),
+        stop(),
+        expect_cancel(),
+        cancelled("turn"),
+    ]);
+
+    let played = play(script, vec![prompt("p1", "go")]).await;
+
+    let cancel = played.requests.last().unwrap();
+    assert_eq!(cancel["method"], "session/cancel");
+    assert_eq!(cancel["params"]["sessionId"], AGENT_SESSION);
+    assert_eq!(
+        states(&played.outbound),
+        [
+            (State::Running, None, None),
+            (State::Idle, None, Some(StopReason::Cancelled))
+        ]
+    );
+    assert_eq!(reply_text(&latest(&played.outbound), "p1:0"), "partial");
+    assert_eq!(played.ending, Ending::TurnsClosed);
+}
+
+// GIVEN a stop and then a prompt "p2" that both arrive after the agent finished its first turn
+// WHEN the session waits for the next prompt
+// THEN the stop is dropped and the agent gets no "session/cancel"
+// AND the second turn runs and ends idle with the reply "two"
+#[tokio::test(start_paused = true)]
+async fn a_stop_between_turns_is_dropped_and_the_next_prompt_runs() {
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("first"),
+        chunk("one"),
+        end_turn("first"),
+        wait(SETTLE_MS),
+        stop(),
+        wait(SETTLE_MS),
+        json!({ "release_prompt": 0 }),
+        prompt_request("second"),
+        chunk("two"),
+        end_turn("second"),
+    ]);
+
+    let played = play_fed(script, vec![prompt("p1", "one")], Vec::new(), vec![prompt("p2", "two")]).await;
+
+    assert!(!methods(&played).contains(&"session/cancel"));
+    assert_eq!(
+        states(&played.outbound),
+        [
+            (State::Running, None, None),
+            (State::Idle, None, Some(StopReason::EndTurn)),
+            (State::Running, None, None),
+            (State::Idle, None, Some(StopReason::EndTurn)),
+        ]
+    );
+    assert_eq!(reply_text(&latest(&played.outbound), "p2:0"), "two");
+}
+
+// GIVEN the agent never answers the prompt after "session/cancel" and keeps its pipes open for 40 seconds
+// WHEN 35 seconds pass after the stop
+// THEN the session ends as abandoned, with the reply "partial" sent in its last batch
+// AND the session reports running and nothing after it, so no crash is reported
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_ignores_the_cancel_is_abandoned_after_35_seconds() {
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("turn"),
+        chunk("partial"),
+        stop(),
+        expect_cancel(),
+        wait(IGNORED_CANCEL_PIPES_MS),
+    ]);
+
+    let played = play(script, vec![prompt("p1", "go")]).await;
+
+    assert_eq!(played.ending, Ending::Abandoned);
+    assert_eq!(states(&played.outbound), [(State::Running, None, None)]);
+    assert_eq!(reply_text(&latest(&played.outbound), "p1:0"), "partial");
+    assert_eq!(
+        played.ended_at - played.times[0],
+        Duration::from_secs(STOP_WAIT_SECONDS)
+    );
+}
+
+// GIVEN a stop that arrives while the agent has not answered "initialize"
+// WHEN the session waits for the agent
+// THEN the session ends as abandoned
+// AND the agent got no "session/new"
+#[tokio::test(start_paused = true)]
+async fn a_stop_while_the_agent_starts_abandons_it_before_any_prompt() {
+    let mut script = fixture(CLAUDE, 0, 0);
+    script.extend([stop(), wait(SETTLE_MS)]);
+
+    let played = play(script, vec![prompt("p1", "go")]).await;
+
+    assert_eq!(played.ending, Ending::Abandoned);
+    assert!(!methods(&played).contains(&"session/new"));
+}
+
+// GIVEN the agent was asked "_session/steering" for steer "s1", has not answered, and keeps its pipes open
+// WHEN a stop arrives, and then steer "s2" arrives
+// THEN "s1" is refused at once, not 10 seconds later
+// AND "s2" is refused too, and the agent gets no "_session/steering" after "session/cancel"
+#[tokio::test(start_paused = true)]
+async fn a_stop_refuses_the_steers_that_are_waiting_and_the_ones_that_follow() {
+    let mut script = fixture(CLAUDE_STEER, 0, 10);
+    script.extend([
+        release(0),
+        steering_request(),
+        stop(),
+        expect_cancel(),
+        release(1),
+        cancelled("b3735045-b05a-45dc-965b-94afbbff2c68"),
+        wait(OPEN_PIPES_MS),
+    ]);
+
+    let steers = vec![steer("s1", "Stop"), steer("s2", "Other")];
+    let played = play_steered(script, vec![prompt("p1", "go")], steers).await;
+
+    assert_eq!(
+        steered(&played.outbound),
+        [("s1", SteerOutcome::Refused), ("s2", SteerOutcome::Refused)]
+    );
+    let reported = steered_at(&played.outbound)[0];
+    assert_eq!(played.times[reported] - played.times[0], Duration::ZERO);
+    let order = methods(&played);
+    let cancelled_at = order.iter().position(|method| *method == "session/cancel").unwrap();
+    assert!(!order[cancelled_at..].contains(&"_session/steering"));
+}
+
+// GIVEN a turn that was cancelled by a stop
+// WHEN the agent answers the prompt with an error instead of "cancelled"
+// THEN the session goes idle with the stop reason "cancelled", not error
+#[tokio::test(start_paused = true)]
+async fn an_error_answer_after_a_cancel_still_ends_idle_as_cancelled() {
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("turn"),
+        stop(),
+        expect_cancel(),
+        json!({ "jsonrpc": "2.0", "id": "turn", "error": { "code": -32603, "message": "aborted" } }),
+    ]);
+
+    let played = play(script, vec![prompt("p1", "go")]).await;
+
+    assert_eq!(
+        states(&played.outbound),
+        [
+            (State::Running, None, None),
+            (State::Idle, None, Some(StopReason::Cancelled))
+        ]
+    );
 }
