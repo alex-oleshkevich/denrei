@@ -1,27 +1,30 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::convert::Infallible;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
 use denrei_client::protocol::{
-    self, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, METHOD_NOT_FOUND, is_valid_id, parse_version,
+    self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, METHOD_NOT_FOUND, SESSION_ENTRIES,
+    SESSION_PROMPT, SESSION_STATE, SessionState, is_valid_id, parse_version,
 };
 use laravel::context::Context;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, interval_at, sleep, timeout};
 
 use crate::actions::agents::find_active_agent;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
+use crate::actions::runner_sessions::{accept_prompt, apply_state, dispatch, fail_prompt, store_entries};
 use crate::actions::runners::{connect, connection_is_live, disconnect, open_sessions, register};
 use crate::http::principal::{Principal, principal, unauthorized};
 use crate::models::UserKind;
 use crate::runner::{
-    CLOSE_AGENT_REMOVED, CLOSE_TOO_MANY, CLOSE_UNAUTHENTICATED, CLOSE_UPGRADE, Close, MIN_RUNNER_VERSION, RunnerConfig,
-    RunnerKey, RunnerRegistry,
+    CLOSE_AGENT_REMOVED, CLOSE_REPLACED, CLOSE_TOO_MANY, CLOSE_UNAUTHENTICATED, CLOSE_UPGRADE, Close,
+    MIN_RUNNER_VERSION, RunnerConfig, RunnerKey, RunnerRegistry,
 };
 
 const MAX_RUNNER_FRAME_BYTES: usize = MAX_MESSAGE_BYTES;
@@ -37,6 +40,14 @@ struct Session {
     principal: Principal,
     config: Inject<RunnerConfig>,
     registry: Inject<RunnerRegistry>,
+}
+
+struct Link {
+    generation: u64,
+    wake: Arc<Notify>,
+    max_running: u8,
+    in_flight: HashMap<u64, (Uuid, Uuid)>,
+    next_request_id: u64,
 }
 
 struct SocketSlot {
@@ -125,13 +136,13 @@ async fn run(socket: &mut WebSocket, session: &Session) -> Close {
         socket_id,
     };
 
-    let mut generation = None;
-    let Err(close) = drive(socket, session, &key, &mut generation, &close_sender, close_receiver).await;
+    let mut link = None;
+    let Err(close) = drive(socket, session, &key, &mut link, &close_sender, close_receiver).await;
     drop(open);
 
-    if let Some(generation) = generation {
+    if let Some(link) = link {
         let is_removed = close.code == CLOSE_AGENT_REMOVED;
-        if let Err(error) = disconnect(&key, generation, &close.reason, is_removed).await {
+        if let Err(error) = disconnect(&key, link.generation, &close.reason, is_removed).await {
             tracing::error!(%error, "could not record a runner disconnect");
         }
     }
@@ -143,7 +154,7 @@ async fn drive(
     socket: &mut WebSocket,
     session: &Session,
     key: &RunnerKey,
-    generation: &mut Option<u64>,
+    link: &mut Option<Link>,
     close_sender: &mpsc::Sender<Close>,
     mut close_receiver: mpsc::Receiver<Close>,
 ) -> Result<Infallible, Close> {
@@ -157,6 +168,7 @@ async fn drive(
     let mut recent = VecDeque::new();
 
     loop {
+        let wake = link.as_ref().map(|link| link.wake.clone()).unwrap_or_default();
         tokio::select! {
             biased;
             Some(close) = close_receiver.recv() => return Err(close),
@@ -171,10 +183,15 @@ async fn drive(
 
                 match message {
                     Message::Text(text) => {
-                        handle_text(socket, session, key, generation, close_sender, text.as_str()).await?;
+                        handle_text(socket, session, key, link, close_sender, text.as_str()).await?;
                     }
                     Message::Close(frame) => return Err(runner_close(frame)),
                     Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => {}
+                }
+            }
+            () = wake.notified(), if link.is_some() => {
+                if let Some(link) = link.as_mut() {
+                    send_prompts(socket, session, key, link).await?;
                 }
             }
             _ = ping.tick() => {
@@ -182,7 +199,7 @@ async fn drive(
                 send_frame(socket, Message::Ping(Vec::new().into()), config.heartbeat_timeout).await?;
             }
             () = &mut heartbeat => return Err(Close::new(CLOSE_SERVER_ERROR, "heartbeat timed out")),
-            () = &mut hello_deadline, if generation.is_none() => {
+            () = &mut hello_deadline, if link.is_none() => {
                 return Err(Close::new(CLOSE_NO_HELLO, "no hello in time"));
             }
         }
@@ -193,39 +210,50 @@ async fn handle_text(
     socket: &mut WebSocket,
     session: &Session,
     key: &RunnerKey,
-    generation: &mut Option<u64>,
+    link: &mut Option<Link>,
     close_sender: &mpsc::Sender<Close>,
     text: &str,
 ) -> Result<(), Close> {
     let Ok(message) = serde_json::from_str::<Incoming>(text) else {
         return Ok(());
     };
-    let (Some(method), Some(id)) = (message.method.as_deref(), message.id.as_ref()) else {
-        return Ok(());
-    };
-    if message.jsonrpc != "2.0" || !is_valid_id(id) {
+    if message.jsonrpc != "2.0" {
         return Ok(());
     }
 
-    let reply = if method == HELLO {
-        say_hello(session, key, generation, close_sender, id, message.params).await?
-    } else {
-        protocol::error(id, METHOD_NOT_FOUND, "Method not found")
-    };
+    match (message.method.as_deref(), message.id.as_ref()) {
+        (Some(method), Some(id)) if is_valid_id(id) => {
+            let is_linked = link.is_some();
+            let reply = match method {
+                HELLO => say_hello(session, key, link, close_sender, id, message.params).await?,
+                SESSION_ENTRIES if is_linked => handle_entries(key, id, message.params).await?,
+                _ => protocol::error(id, METHOD_NOT_FOUND, "Method not found"),
+            };
 
-    send_frame(socket, Message::Text(reply.into()), session.config.heartbeat_timeout).await
+            send_frame(socket, Message::Text(reply.into()), session.config.heartbeat_timeout).await
+        }
+        (Some(SESSION_STATE), None) => match link.as_ref() {
+            Some(link) => handle_state(key, link, message.params).await,
+            None => Ok(()),
+        },
+        (None, Some(_)) => match link.as_mut() {
+            Some(link) => handle_reply(key, link, message).await,
+            None => Ok(()),
+        },
+        _ => Ok(()),
+    }
 }
 
 async fn say_hello(
     session: &Session,
     key: &RunnerKey,
-    generation: &mut Option<u64>,
+    link: &mut Option<Link>,
     close_sender: &mpsc::Sender<Close>,
     id: &Value,
     params: Option<Value>,
 ) -> Result<String, Close> {
     let refuse = |reason: &str| Ok(protocol::error(id, INVALID_PARAMS, reason));
-    if generation.is_some() {
+    if link.is_some() {
         return refuse("hello already received");
     }
     let Ok(hello) = serde_json::from_value::<Hello>(params.unwrap_or(Value::Null)) else {
@@ -241,15 +269,109 @@ async fn say_hello(
     connect(key, &session.principal.connection, &hello)
         .await
         .map_err(|error| server_error(&error))??;
-    let registered = register(key, &hello, close_sender.clone())
+    let generation = register(key, &hello, close_sender.clone())
         .await
         .map_err(|error| server_error(&error))?
         .ok_or_else(|| Close::new(CLOSE_AGENT_REMOVED, "agent removed"))?;
-    *generation = Some(registered);
+    let wake = session
+        .registry
+        .waker(key, generation)
+        .ok_or_else(|| Close::new(CLOSE_REPLACED, "replaced by a new connection"))?;
+    wake.notify_one();
+    *link = Some(Link {
+        generation,
+        wake,
+        max_running: hello.max_running,
+        in_flight: HashMap::new(),
+        next_request_id: 1,
+    });
 
     let sessions = open_sessions(key).await.map_err(|error| server_error(&error))?;
 
     Ok(protocol::reply(id, &json!({ "sessions": sessions })))
+}
+
+async fn handle_entries(key: &RunnerKey, id: &Value, params: Option<Value>) -> Result<String, Close> {
+    let Some(entries) = params.and_then(|params| serde_json::from_value::<Entries>(params).ok()) else {
+        return Ok(protocol::error(id, INVALID_PARAMS, "invalid entries"));
+    };
+
+    match store_entries(key, entries)
+        .await
+        .map_err(|error| server_error(&error))?
+    {
+        Ok(()) => Ok(protocol::reply(id, &json!({}))),
+        Err(reason) => {
+            tracing::warn!(method = SESSION_ENTRIES, reason, "runner entries refused");
+
+            Ok(protocol::error(id, INVALID_PARAMS, reason))
+        }
+    }
+}
+
+async fn handle_state(key: &RunnerKey, link: &Link, params: Option<Value>) -> Result<(), Close> {
+    let Some(state) = params.and_then(|params| serde_json::from_value::<SessionState>(params).ok()) else {
+        tracing::warn!(method = SESSION_STATE, "runner state refused");
+
+        return Ok(());
+    };
+
+    apply_state(key, link.generation, state)
+        .await
+        .map_err(|error| server_error(&error))?;
+    link.wake.notify_one();
+
+    Ok(())
+}
+
+async fn handle_reply(key: &RunnerKey, link: &mut Link, message: Incoming) -> Result<(), Close> {
+    if message.result.is_none() && message.error.is_none() {
+        return Ok(());
+    }
+    let Some((session_id, prompt_id)) = message
+        .id
+        .as_ref()
+        .and_then(Value::as_u64)
+        .and_then(|id| link.in_flight.remove(&id))
+    else {
+        return Ok(());
+    };
+
+    let outcome = if message.error.is_some() {
+        fail_prompt(key, link.generation, session_id, prompt_id).await
+    } else {
+        accept_prompt(key, link.generation, session_id, prompt_id).await
+    };
+    outcome.map_err(|error| server_error(&error))?;
+    link.wake.notify_one();
+
+    Ok(())
+}
+
+async fn send_prompts(
+    socket: &mut WebSocket,
+    session: &Session,
+    key: &RunnerKey,
+    link: &mut Link,
+) -> Result<(), Close> {
+    let busy_sessions: HashSet<Uuid> = link.in_flight.values().map(|(session_id, _)| *session_id).collect();
+    let prompts = dispatch(key, link.max_running, &busy_sessions)
+        .await
+        .map_err(|error| server_error(&error))?;
+
+    for prompt in prompts {
+        let ids = Uuid::parse_str(&prompt.session_id)
+            .and_then(|session_id| Uuid::parse_str(&prompt.prompt_id).map(|prompt_id| (session_id, prompt_id)))
+            .map_err(|error| server_error(&error.into()))?;
+        let request_id = link.next_request_id;
+        link.next_request_id += 1;
+
+        let frame = protocol::request(request_id, SESSION_PROMPT, &prompt);
+        send_frame(socket, Message::Text(frame.into()), session.config.heartbeat_timeout).await?;
+        link.in_flight.insert(request_id, ids);
+    }
+
+    Ok(())
 }
 
 async fn check_credentials(session: &Session, key: &RunnerKey) -> Result<(), Close> {

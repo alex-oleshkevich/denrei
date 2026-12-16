@@ -36,7 +36,7 @@ pub struct LoginOptions {
     pub name: Option<String>,
 }
 
-#[derive(Debug, Parser)]
+#[derive(Debug, Clone, Parser)]
 pub struct RunOptions {
     /// Denrei address, e.g. https://denrei.dev; http is accepted only for a loopback host
     #[arg(long, value_parser = parse_url)]
@@ -65,6 +65,14 @@ pub struct RunOptions {
     /// Sessions that may run a turn at once, 1 to 16
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=i64::from(MAX_RUNNING)))]
     pub max_running: u8,
+
+    /// CPUs each session container may use, as Docker's --cpus
+    #[arg(long, default_value = "2")]
+    pub cpus: String,
+
+    /// Memory each session container may use, as Docker's --memory
+    #[arg(long, default_value = "4g")]
+    pub memory: String,
 }
 
 impl RunOptions {

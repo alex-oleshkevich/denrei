@@ -1,17 +1,20 @@
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Display;
 use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use denrei_client::login::{self as oauth, LoginError};
-use denrei_client::protocol::{self, Hello, Incoming};
+use denrei_client::protocol::{self, ErrorReason, Hello, Incoming, Prompt, is_valid_id};
 use futures_util::{SinkExt, StreamExt};
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::signal::unix::{Signal, SignalKind, signal};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, Request, Response, header};
@@ -21,7 +24,9 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_conf
 use tracing::{error, info, warn};
 use url::Url;
 
+use crate::acp::{self, Outbound};
 use crate::options::{LoginOptions, RunOptions, base_url, credential_key, host_name};
+use crate::sandbox::{self, SandboxSpec};
 
 pub const CLIENT_ID: &str = "denrei-runner";
 
@@ -36,9 +41,12 @@ const UNAUTHORIZED: u16 = 401;
 const CLOSE_UNAUTHENTICATED: u16 = 4401;
 const CLOSE_NORMAL: u16 = 1000;
 const STOP_STATUSES: [u16; 3] = [400, 401, 403];
-const REFUSAL_LOG_CHARS: usize = 200;
 const STOP_CLOSE_CODES: [u16; 6] = [CLOSE_UNAUTHENTICATED, 4403, 4409, 4422, 4426, 1009];
 const HELLO_ID: u64 = 1;
+const OUTBOUND_CAPACITY: usize = 256;
+const MAX_SENDS_PER_SECOND: usize = 40;
+const SEND_WINDOW: Duration = Duration::from_secs(1);
+const INVALID_PROMPT: &str = "invalid prompt";
 const JITTER_FLOOR: f64 = 0.5;
 const FRACTION_BITS: u32 = 53;
 const RESERVED_LABELS: [&str; 2] = ["os", "arch"];
@@ -146,6 +154,171 @@ impl Account {
     }
 }
 
+async fn agent_identity(account: &Account) -> Result<(String, String), LoginError> {
+    let credential = account.token(CONNECT_MIN_VALID).await?;
+    let name = oauth::user_name(&base_url(&account.url), &credential.access_token).await?;
+    let email = format!(
+        "{}@agents.{}",
+        sandbox::slug(&name),
+        account.url.host_str().unwrap_or_default()
+    );
+
+    Ok((name, email))
+}
+
+#[derive(Clone)]
+struct Launch {
+    account: Arc<Account>,
+    options: RunOptions,
+    runner: String,
+    data_dir: PathBuf,
+    outbound: mpsc::Sender<Outbound>,
+}
+
+impl Launch {
+    async fn run(self, session_id: String, turns: mpsc::UnboundedReceiver<Prompt>) {
+        match self.spec(&session_id).await {
+            Ok(spec) => acp::run_session(self.options.workspace.clone(), spec, turns, self.outbound).await,
+            Err(error) => {
+                warn!(%session_id, error = ?capped(&error), "cannot start the session");
+                let state = acp::error_state(&session_id, ErrorReason::TurnFailed);
+                let _ = self.outbound.send(Outbound::State(state)).await;
+            }
+        }
+    }
+
+    async fn spec(&self, session_id: &str) -> Result<SandboxSpec, String> {
+        let (agent_name, agent_email) = agent_identity(&self.account).await.map_err(|error| error.to_string())?;
+        let owner = tokio::fs::metadata(&self.data_dir)
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(SandboxSpec {
+            runner: self.runner.clone(),
+            session_id: session_id.to_owned(),
+            data_dir: self.data_dir.clone(),
+            uid: owner.uid(),
+            gid: owner.gid(),
+            cpus: self.options.cpus.clone(),
+            memory: self.options.memory.clone(),
+            image: self.options.image.clone(),
+            agent_name,
+            agent_email,
+            env: self.options.env.clone(),
+        })
+    }
+}
+
+struct Agents {
+    sessions: HashMap<String, mpsc::UnboundedSender<Prompt>>,
+    seen_prompts: HashSet<String>,
+    tasks: JoinSet<()>,
+    launch: Launch,
+    inbox: mpsc::Receiver<Outbound>,
+}
+
+impl Agents {
+    fn prompt(&mut self, mut prompt: Prompt) {
+        if !self.seen_prompts.insert(prompt.prompt_id.clone()) {
+            return;
+        }
+
+        if let Some(turns) = self.sessions.get(&prompt.session_id) {
+            match turns.send(prompt) {
+                Ok(()) => return,
+                Err(returned) => prompt = returned.0,
+            }
+        }
+
+        let (turns, receiver) = mpsc::unbounded_channel();
+        let session_id = prompt.session_id.clone();
+        let _ = turns.send(prompt);
+        self.sessions.insert(session_id.clone(), turns);
+        while self.tasks.try_join_next().is_some() {}
+        self.tasks.spawn(self.launch.clone().run(session_id, receiver));
+    }
+}
+
+fn handle_request(agents: &mut Agents, message: Incoming) -> Option<String> {
+    let id = message.id.filter(is_valid_id)?;
+    let method = message.method?;
+    if method != protocol::SESSION_PROMPT {
+        return Some(protocol::error(&id, protocol::METHOD_NOT_FOUND, "Method not found"));
+    }
+
+    let Some(prompt) = checked_prompt(message.params) else {
+        return Some(protocol::error(&id, protocol::INVALID_PARAMS, INVALID_PROMPT));
+    };
+    agents.prompt(prompt);
+
+    Some(protocol::reply(&id, &json!({})))
+}
+
+fn checked_prompt(params: Option<Value>) -> Option<Prompt> {
+    let prompt: Prompt = serde_json::from_value(params?).ok()?;
+    sandbox::check_session_id(&prompt.session_id).ok()?;
+    sandbox::check_session_id(&prompt.prompt_id).ok()?;
+
+    Some(prompt)
+}
+
+struct SendWindow {
+    sent: VecDeque<Instant>,
+}
+
+impl SendWindow {
+    fn new() -> Self {
+        Self { sent: VecDeque::new() }
+    }
+
+    async fn send(&mut self, socket: &mut Socket, text: String) -> Result<(), Error> {
+        while self.sent.front().is_some_and(|at| at.elapsed() >= SEND_WINDOW) {
+            self.sent.pop_front();
+        }
+        if self.sent.len() >= MAX_SENDS_PER_SECOND
+            && let Some(oldest) = self.sent.pop_front()
+        {
+            sleep_until(oldest + SEND_WINDOW).await;
+        }
+        self.sent.push_back(Instant::now());
+
+        socket.send(Message::text(text)).await
+    }
+}
+
+fn capped(text: &str) -> String {
+    text.chars().take(acp::LOG_TEXT_CHARS).collect()
+}
+
+fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Option<String> {
+    let message: Incoming = serde_json::from_str(text).ok()?;
+    if message.method.is_some() {
+        return handle_request(agents, message);
+    }
+
+    if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
+        *answered = true;
+    } else if let Some(error) = message.error {
+        warn!(code = error.code, reason = ?capped(&error.message), "host refused a message");
+    }
+
+    None
+}
+
+fn outbound_frame(message: &Outbound, next_id: &mut u64) -> String {
+    match message {
+        Outbound::State(state) => {
+            json!({ "jsonrpc": "2.0", "method": protocol::SESSION_STATE, "params": state }).to_string()
+        }
+        Outbound::Entries(entries) => {
+            let id = *next_id;
+            *next_id += 1;
+
+            protocol::request(id, protocol::SESSION_ENTRIES, entries)
+        }
+    }
+}
+
 pub async fn login(options: &LoginOptions, credentials: &Path) -> i32 {
     let name = match name_or_host(options.name.as_deref()).await {
         Ok(name) => name,
@@ -229,15 +402,44 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         Err(code) => return code,
     };
 
+    let runner = sandbox::slug(&name);
+    let data_dir = match sandbox::data_dir(&runner) {
+        Ok(data_dir) => data_dir,
+        Err(error) => {
+            error!("{error}");
+            return 2;
+        }
+    };
     let account = Arc::new(Account {
         url: options.url.clone(),
         name,
         credentials: credentials.to_owned(),
     });
+    let (outbound, inbox) = mpsc::channel(OUTBOUND_CAPACITY);
+    let mut agents = Agents {
+        sessions: HashMap::new(),
+        seen_prompts: HashSet::new(),
+        tasks: JoinSet::new(),
+        launch: Launch {
+            account: Arc::clone(&account),
+            options: options.clone(),
+            runner,
+            data_dir,
+            outbound,
+        },
+        inbox,
+    };
     let (stop_refreshing, stopped) = oneshot::channel();
     let refresher = tokio::spawn(keep_fresh(Arc::clone(&account), timing.refresh_every, stopped));
 
-    let code = connect_loop(options, &account, timing, &mut stop).await;
+    let code = connect_loop(options, &account, timing, &mut stop, &mut agents).await;
+
+    agents.tasks.shutdown().await;
+    if !agents.sessions.is_empty()
+        && let Err(error) = sandbox::sweep(&agents.launch.runner).await
+    {
+        warn!(error = ?capped(&error), "cannot remove the session containers");
+    }
 
     drop(stop_refreshing);
     let _ = refresher.await;
@@ -258,11 +460,17 @@ async fn keep_fresh(account: Arc<Account>, every: Duration, mut stopped: oneshot
     }
 }
 
-async fn connect_loop(options: &RunOptions, account: &Account, timing: &Timing, stop: &mut Stop) -> i32 {
+async fn connect_loop(
+    options: &RunOptions,
+    account: &Account,
+    timing: &Timing,
+    stop: &mut Stop,
+    agents: &mut Agents,
+) -> i32 {
     let mut backoff = Backoff::new();
     let mut unauthorized = false;
     loop {
-        let uptime = match attempt(options, account, timing, stop, &mut unauthorized).await {
+        let uptime = match attempt(options, account, timing, stop, &mut unauthorized, agents).await {
             Ok(uptime) => uptime,
             Err(code) => return code,
         };
@@ -279,6 +487,7 @@ async fn attempt(
     timing: &Timing,
     stop: &mut Stop,
     unauthorized: &mut bool,
+    agents: &mut Agents,
 ) -> Result<Duration, i32> {
     let min_valid = if *unauthorized {
         Duration::MAX
@@ -304,7 +513,7 @@ async fn attempt(
             info!("connected");
             *unauthorized = false;
             let connected_at = Instant::now();
-            match session(socket, options, &account.name, timing, stop, &hint).await {
+            match session(socket, options, &account.name, timing, stop, &hint, agents).await {
                 End::Exit(code) => Err(code),
                 End::Reconnect => Ok(connected_at.elapsed()),
             }
@@ -395,7 +604,10 @@ fn websocket_config() -> WebSocketConfig {
 
 fn log_refusal(response: &Response<Option<Vec<u8>>>) {
     let body = response.body().as_deref().unwrap_or_default();
-    let body: String = String::from_utf8_lossy(body).chars().take(REFUSAL_LOG_CHARS).collect();
+    let body: String = String::from_utf8_lossy(body)
+        .chars()
+        .take(acp::LOG_TEXT_CHARS)
+        .collect();
 
     error!(status = response.status().as_u16(), body = ?body, "host refused the connection");
 }
@@ -445,7 +657,7 @@ fn hello_refusal(text: &str) -> Option<String> {
         return None;
     }
 
-    Some(error.message.chars().take(REFUSAL_LOG_CHARS).collect())
+    Some(error.message.chars().take(acp::LOG_TEXT_CHARS).collect())
 }
 
 async fn session(
@@ -455,13 +667,17 @@ async fn session(
     timing: &Timing,
     stop: &mut Stop,
     hint: &str,
+    agents: &mut Agents,
 ) -> End {
     let message = protocol::request(HELLO_ID, protocol::HELLO, &hello(options, name));
-    if let Err(error) = socket.send(Message::text(message)).await {
+    let mut window = SendWindow::new();
+    if let Err(error) = window.send(&mut socket, message).await {
         return connection_failed(&error);
     }
 
     let mut last_seen = Instant::now();
+    let mut answered = false;
+    let mut next_id = HELLO_ID + 1;
     loop {
         tokio::select! {
             frame = socket.next() => {
@@ -473,11 +689,22 @@ async fn session(
                             close(&mut socket, "runner stopped", timing).await;
                             return End::Exit(2);
                         }
+                        if let Some(reply) = route(agents, &text, &mut answered)
+                            && let Err(error) = window.send(&mut socket, reply).await
+                        {
+                            return connection_failed(&error);
+                        }
                     }
                     Some(Ok(Message::Close(frame))) => return host_closed(frame, hint),
                     Some(Ok(_)) => {}
                     Some(Err(error)) => return connection_failed(&error),
                     None => return connection_failed(&"host dropped the connection"),
+                }
+            }
+            Some(message) = agents.inbox.recv(), if answered => {
+                let frame = outbound_frame(&message, &mut next_id);
+                if let Err(error) = window.send(&mut socket, frame).await {
+                    return connection_failed(&error);
                 }
             }
             () = sleep_until(last_seen + timing.ping_timeout) => return connection_failed(&"host went silent"),

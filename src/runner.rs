@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use laravel::container::singleton;
 use laravel::str::Uuid;
 use serde::Serialize;
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 
 const PING_EVERY: Duration = Duration::from_secs(15);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -88,6 +88,7 @@ type OpenSockets = HashMap<RunnerKey, Vec<(u64, mpsc::Sender<Close>)>>;
 struct RunnerHandle {
     generation: u64,
     close: mpsc::Sender<Close>,
+    wake: Arc<Notify>,
     state: AgentState,
     options: Option<AgentOptions>,
 }
@@ -149,6 +150,7 @@ impl RunnerRegistry {
         let handle = RunnerHandle {
             generation,
             close,
+            wake: Arc::new(Notify::new()),
             state: AgentState::Idle,
             options: None,
         };
@@ -159,6 +161,19 @@ impl RunnerRegistry {
         }
 
         generation
+    }
+
+    pub fn waker(&self, key: &RunnerKey, generation: u64) -> Option<Arc<Notify>> {
+        lock(&self.active)
+            .get(key)
+            .filter(|handle| handle.generation == generation)
+            .map(|handle| handle.wake.clone())
+    }
+
+    pub fn wake(&self, key: &RunnerKey) {
+        if let Some(handle) = lock(&self.active).get(key) {
+            handle.wake.notify_one();
+        }
     }
 
     pub fn close(&self, key: &RunnerKey, close: Close) {

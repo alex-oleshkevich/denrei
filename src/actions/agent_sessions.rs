@@ -293,7 +293,7 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             started_at: &now,
         })
         .await?;
-        let entry = insert_prompt(workspace_id, session.id, user_id, &input.text, &files).await?;
+        let entry = insert_prompt(workspace_id, &session, user_id, &input.text, &files).await?;
         let changes = [
             session_change(session.id, Action::Insert),
             entry_change(entry.id, Action::Insert),
@@ -581,7 +581,7 @@ async fn open_issue_session(
         started_at: &now,
     })
     .await?;
-    let entry = insert_prompt(workspace_id, session.id, user_id, &prompt, &[]).await?;
+    let entry = insert_prompt(workspace_id, &session, user_id, &prompt, &[]).await?;
 
     Ok(vec![
         session_change(session.id, Action::Insert),
@@ -607,7 +607,7 @@ async fn append_prompt(
     text: &str,
     files: &[File],
 ) -> laravel::Result<[Change; 2]> {
-    let entry = insert_prompt(workspace_id, session.id, user_id, text, files).await?;
+    let entry = insert_prompt(workspace_id, &session, user_id, text, files).await?;
     update!(session {
         last_activity_at: laravel::now(),
     })
@@ -621,7 +621,7 @@ async fn append_prompt(
 
 async fn insert_prompt(
     workspace_id: Uuid,
-    session_id: Uuid,
+    session: &AgentSession,
     user_id: Uuid,
     text: &str,
     files: &[File],
@@ -629,7 +629,7 @@ async fn insert_prompt(
     let attachments: Vec<AttachmentRef> = files.iter().map(AttachmentRef::from).collect();
     let entry = create!(SessionEntry {
         workspace_id,
-        session_id,
+        session_id: session.id,
         kind: SessionEntryKind::Prompt,
         author_id: user_id,
         body: json!({ "text": text, "attachments": attachments }),
@@ -637,6 +637,13 @@ async fn insert_prompt(
     })
     .await?;
     attach_files_to_entry(entry.id, files).await?;
+
+    // Dispatch takes the workspace lock first, so it waits for the caller's commit and then sees this row.
+    let key = RunnerKey {
+        workspace_id,
+        user_id: session.agent_id,
+    };
+    laravel::resolve::<RunnerRegistry>().await?.wake(&key);
 
     Ok(entry)
 }
@@ -720,7 +727,7 @@ fn option_label(model: Option<&str>, effort: Option<&str>) -> String {
     if label.is_empty() { "default".to_owned() } else { label }
 }
 
-fn session_change(id: Uuid, action: Action) -> Change {
+pub(crate) fn session_change(id: Uuid, action: Action) -> Change {
     Change {
         model: "agent_sessions",
         id,
@@ -728,7 +735,7 @@ fn session_change(id: Uuid, action: Action) -> Change {
     }
 }
 
-fn entry_change(id: Uuid, action: Action) -> Change {
+pub(crate) fn entry_change(id: Uuid, action: Action) -> Change {
     Change {
         model: "session_entries",
         id,

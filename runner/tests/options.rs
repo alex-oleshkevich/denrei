@@ -109,6 +109,31 @@ fn max_running_is_1_to_16() {
     }
 }
 
+// GIVEN run with no --cpus and no --memory, then run with --cpus 4 --memory 8g
+// WHEN the arguments are parsed
+// THEN cpus is "2" and memory is "4g" for the first
+// AND cpus is "4" and memory is "8g" for the second
+#[test]
+fn cpus_and_memory_default_to_2_and_4g() {
+    let with_limits = parse_run(&[
+        "--url",
+        URL,
+        "--workspace",
+        "/tmp/app",
+        "--image",
+        IMAGE,
+        "--cpus",
+        "4",
+        "--memory",
+        "8g",
+    ])
+    .unwrap();
+    let defaults = parse(URL).unwrap();
+
+    assert_eq!((defaults.cpus.as_str(), defaults.memory.as_str()), ("2", "4g"));
+    assert_eq!((with_limits.cpus.as_str(), with_limits.memory.as_str()), ("4", "8g"));
+}
+
 #[test]
 fn refuses_a_label_without_a_key_or_equals() {
     for label in ["novalue", "=value"] {
