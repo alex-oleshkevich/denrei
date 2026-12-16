@@ -1,19 +1,22 @@
 #![expect(clippy::unwrap_used, reason = "test helpers panic on failure")]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use clap::Parser;
+use common::{DOCKER_OK, Scratch, fake_docker, git_repo};
 use denrei_client::login::{Credential, Credentials, prepare_directory, read_credentials, write_credentials};
 use denrei_runner::options::{Cli, Command, RunOptions, base_url, credential_key};
 use denrei_runner::runner::{Timing, run};
 use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::time::timeout;
+use tokio::process::Child;
+use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
@@ -25,7 +28,17 @@ const NAME: &str = "laptop";
 const FAR_FUTURE: i64 = i64::MAX;
 const LIMIT: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_millis(600);
+const SENDS_PER_SECOND: usize = 40;
+const WINDOW_TOLERANCE: Duration = Duration::from_millis(900);
+const BURST_SESSIONS: usize = 45;
+const POLL: Duration = Duration::from_millis(20);
 const UNAUTHORIZED: StatusCode = StatusCode::UNAUTHORIZED;
+const TOO_MANY_REQUESTS: StatusCode = StatusCode::TOO_MANY_REQUESTS;
+const IMAGE: &str = "denrei-agent-claude:0.117.1";
+const HELLO_ANSWER: &str = r#"{"jsonrpc":"2.0","id":1,"result":{"sessions":[]}}"#;
+const OVER_THE_LIMIT: usize = 6 * 1024 * 1024;
+const SESSION_ID: &str = "0192f0a0-1111-7000-8000-000000000001";
+const PROMPT_ID: &str = "0192f0a0-2222-7000-8000-000000000002";
 
 type HostSocket = WebSocketStream<TcpStream>;
 
@@ -79,14 +92,14 @@ async fn host() -> (TcpListener, RunOptions, Home) {
     install_crypto_provider();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
-    let options = options(&url, &["cat"]);
+    let options = options(&url);
     let home = Home::new(&options);
 
     (listener, options, home)
 }
 
-fn options(url: &str, agent: &[&str]) -> RunOptions {
-    let mut arguments = vec![
+fn options(url: &str) -> RunOptions {
+    let arguments = [
         "denrei-runner",
         "run",
         "--url",
@@ -95,9 +108,11 @@ fn options(url: &str, agent: &[&str]) -> RunOptions {
         NAME,
         "--label",
         "team=infra",
-        "--",
+        "--workspace",
+        "/tmp",
+        "--image",
+        IMAGE,
     ];
-    arguments.extend(agent);
 
     match Cli::parse_from(arguments).command {
         Command::Run(options) => options,
@@ -105,19 +120,29 @@ fn options(url: &str, agent: &[&str]) -> RunOptions {
     }
 }
 
-fn binary(options: &RunOptions, home: &Home, agent: &[&str]) -> tokio::process::Command {
-    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"));
-    command
-        .args(["run", "--url", options.url.as_str(), "--name", NAME, "--"])
-        .args(agent)
-        .env("XDG_CONFIG_HOME", &home.root)
-        .env("DENREI_TOKEN", "dr_key_test")
-        .env("PATH", "/usr/bin:/bin")
-        .env("HOME", "/tmp/runner-home")
-        .stdout(Stdio::null())
-        .kill_on_drop(true);
+async fn binary(options: &RunOptions, home: &Home) -> (Child, Scratch) {
+    let scratch = Scratch::new(&format!("connect-{}", options.url.port().unwrap()));
+    let path = fake_docker(&scratch, DOCKER_OK);
+    let workspace = scratch.root.join("workspace");
+    std::fs::create_dir_all(&workspace).unwrap();
+    git_repo(&workspace, 1).await;
 
-    command
+    let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
+        .args(["run", "--url", options.url.as_str(), "--name", NAME])
+        .arg("--workspace")
+        .arg(&workspace)
+        .args(["--image", IMAGE])
+        .env("XDG_CONFIG_HOME", &home.root)
+        .env("XDG_DATA_HOME", scratch.root.join("data"))
+        .env("HOME", &scratch.root)
+        .env("PATH", path)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+
+    (runner, scratch)
 }
 
 #[expect(deprecated, reason = "the only ring provider rustls 0.23.48 offers")]
@@ -151,8 +176,21 @@ async fn answer_refresh(listener: &TcpListener, accepted_refresh_token: &str) ->
     received
 }
 
-fn shell(script: &str) -> Vec<String> {
-    vec!["sh".into(), "-c".into(), script.into()]
+async fn answer_me(listener: &TcpListener, name: &str) {
+    let (mut stream, _) = listener.accept().await.unwrap();
+    let mut received = String::new();
+    let mut chunk = [0; 1024];
+    while !received.contains("\r\n\r\n") {
+        let read = stream.read(&mut chunk).await.unwrap();
+        received.push_str(&String::from_utf8_lossy(&chunk[..read]));
+    }
+    let body = json!({ "name": name }).to_string();
+    let response = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(response.as_bytes()).await.unwrap();
+    stream.shutdown().await.unwrap();
 }
 
 async fn accept(listener: &TcpListener) -> (HostSocket, Request) {
@@ -184,148 +222,204 @@ async fn refuse_after(listener: &TcpListener, status: StatusCode, before_answeri
 }
 
 async fn close_with(socket: &mut HostSocket, code: u16) {
+    close_with_reason(socket, code, "").await;
+}
+
+async fn close_with_reason(socket: &mut HostSocket, code: u16, reason: &str) {
     let frame = CloseFrame {
         code: code.into(),
-        reason: "".into(),
+        reason: reason.into(),
     };
     socket.send(Message::Close(Some(frame))).await.unwrap();
     while let Some(Ok(_)) = socket.next().await {}
 }
 
-fn runs(path: &Path) -> usize {
-    std::fs::read_to_string(path)
-        .map(|text| text.lines().count())
-        .unwrap_or(0)
-}
-
-async fn started(path: &Path, count: usize) {
+async fn first_text(socket: &mut HostSocket) -> String {
     timeout(LIMIT, async {
-        while runs(path) < count {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+        loop {
+            if let Message::Text(text) = socket.next().await.unwrap().unwrap() {
+                break text.to_string();
+            }
         }
     })
     .await
-    .unwrap();
+    .unwrap()
 }
 
+async fn hello_back(socket: &mut HostSocket) {
+    first_text(socket).await;
+    socket.send(Message::text(HELLO_ANSWER)).await.unwrap();
+}
+
+// GIVEN a host that accepts the connection
+// WHEN the runner connects
+// THEN the upgrade carries "Authorization: Bearer dr_at_stored" and no denrei-runner header
+// AND the first text frame is a runner/hello request with the name, the labels, the version and max_running 2
 #[tokio::test]
-async fn sends_the_key_and_hello_then_pipes_lines_both_ways() {
-    // GIVEN a host that accepts WHEN the runner connects THEN it sends the key and the hello, and frames reach the agent and come back (AC-4)
+async fn sends_the_key_then_the_hello_message() {
     let (listener, options, home) = host().await;
     let credentials = home.file();
     let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
 
     let (mut socket, request) = accept(&listener).await;
+    let hello = first_text(&mut socket).await;
+
     assert_eq!(request.uri().path(), "/runner/ws");
     assert_eq!(request.headers()["authorization"], format!("Bearer {ACCESS_TOKEN}"));
-    let hello = URL_SAFE_NO_PAD
-        .decode(request.headers()["denrei-runner"].as_bytes())
-        .unwrap();
-    let hello: serde_json::Value = serde_json::from_slice(&hello).unwrap();
-    assert!(hello.get("agent").is_none());
-    assert_eq!(hello["name"], "laptop");
-    assert_eq!(hello["labels"][0], format!("os={}", std::env::consts::OS));
-    assert_eq!(hello["labels"][1], format!("arch={}", std::env::consts::ARCH));
-    assert_eq!(hello["labels"][2], "team=infra");
-
-    socket.send(Message::text(r#"{"jsonrpc":"2.0","id":1}"#)).await.unwrap();
-    let echoed = timeout(LIMIT, socket.next()).await.unwrap().unwrap().unwrap();
-    assert_eq!(echoed, Message::text(r#"{"jsonrpc":"2.0","id":1}"#));
+    assert!(request.headers().get("denrei-runner").is_none());
+    assert_eq!(
+        serde_json::from_str::<Value>(&hello).unwrap(),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "runner/hello",
+            "params": {
+                "name": "laptop",
+                "labels": [
+                    format!("os={}", std::env::consts::OS),
+                    format!("arch={}", std::env::consts::ARCH),
+                    "team=infra",
+                ],
+                "runner_version": "0.2.0",
+                "max_running": 2,
+            },
+        })
+    );
 
     close_with(&mut socket, 4403).await;
     assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
 }
 
+// GIVEN a host that answers the hello
+// WHEN it then sends one 6 MiB text frame
+// THEN the runner drops that connection
+// AND connects again
 #[tokio::test]
-async fn exits_with_the_agent_code_and_reports_it() {
-    // GIVEN an agent that exits with 3 WHEN it ends THEN the runner closes with "agent exited (code 3)" and exits 3 (AC-4)
-    let (listener, mut options, home) = host().await;
-    options.agent_command = shell("exit 3");
+async fn a_message_over_5_mib_from_the_host_drops_the_connection() {
+    let (listener, options, home) = host().await;
     let credentials = home.file();
     let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
 
-    let (mut socket, _) = accept(&listener).await;
-    let close = timeout(LIMIT, async {
-        loop {
-            if let Message::Close(frame) = socket.next().await.unwrap().unwrap() {
-                break frame.unwrap();
-            }
-        }
-    })
-    .await
-    .unwrap();
-
-    assert_eq!(u16::from(close.code), 1000);
-    assert_eq!(close.reason.as_str(), "agent exited (code 3)");
-    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 3);
-}
-
-#[tokio::test]
-async fn sends_the_last_agent_output_before_closing() {
-    // GIVEN an agent that prints a line and exits WHEN it ends THEN the line arrives before the close frame (AC-4)
-    let (listener, mut options, home) = host().await;
-    options.agent_command = shell("echo '{\"last\":1}'");
-    let credentials = home.file();
-    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
-
-    let (mut socket, _) = accept(&listener).await;
-    let first = timeout(LIMIT, socket.next()).await.unwrap().unwrap().unwrap();
-
-    assert_eq!(first, Message::text(r#"{"last":1}"#));
-    while let Ok(Some(Ok(_))) = timeout(LIMIT, socket.next()).await {}
-    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 0);
-}
-
-#[tokio::test]
-async fn exits_128_plus_the_signal_when_a_signal_ends_the_agent() {
-    // GIVEN an agent killed by signal 9 WHEN it ends THEN the runner exits 137 (AC-4)
-    let (listener, mut options, home) = host().await;
-    options.agent_command = shell("kill -9 $$");
-    let credentials = home.file();
-    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
-
-    let (mut socket, _) = accept(&listener).await;
-    while let Ok(Some(Ok(_))) = timeout(LIMIT, socket.next()).await {}
-
-    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 137);
-}
-
-#[tokio::test]
-async fn a_rejected_attempt_starts_no_agent_and_stops() {
-    // GIVEN a host that answers 401 WHEN the runner connects THEN no agent starts and the runner exits (AC-5)
-    let (listener, mut options, home) = host().await;
-    let marker = std::env::temp_dir().join(format!("denrei-runner-refused-{}", std::process::id()));
-    options.agent_command = shell(&format!("echo started >> {}; cat", marker.display()));
-    let credentials = home.file();
-    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
-
-    refuse(&listener, UNAUTHORIZED).await;
-    answer_refresh(&listener, "dr_rt_stored").await;
-    refuse(&listener, UNAUTHORIZED).await;
-
-    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
-    assert_eq!(runs(&marker), 0);
-}
-
-#[tokio::test]
-async fn reconnects_after_a_drop_and_starts_a_fresh_agent() {
-    // GIVEN a dropped connection WHEN the runner backs off THEN it reconnects and starts the agent again (AC-5)
-    let (listener, mut options, home) = host().await;
-    let marker = std::env::temp_dir().join(format!("denrei-runner-reconnect-{}", std::process::id()));
-    options.agent_command = shell(&format!("echo started >> {}; cat", marker.display()));
-    let credentials = home.file();
-    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
-
-    let (first, _) = accept(&listener).await;
-    started(&marker, 1).await;
-    drop(first);
+    let (mut first, _) = accept(&listener).await;
+    hello_back(&mut first).await;
+    let _ = first.send(Message::text("a".repeat(OVER_THE_LIMIT))).await;
     let (mut second, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
-    started(&marker, 2).await;
     close_with(&mut second, 4409).await;
 
     assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
-    assert_eq!(runs(&marker), 2);
-    let _ = std::fs::remove_file(&marker);
+}
+
+// GIVEN a host that answers the hello with -32602 "too many labels"
+// WHEN the runner reads the answer
+// THEN run returns 2
+// AND the runner makes no second connection
+#[tokio::test]
+async fn a_refused_hello_exits_2() {
+    let (listener, options, home) = host().await;
+    let credentials = home.file();
+    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
+
+    let (mut socket, _) = accept(&listener).await;
+    first_text(&mut socket).await;
+    let refusal = r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"too many labels"}}"#;
+    socket.send(Message::text(refusal)).await.unwrap();
+    while let Some(Ok(_)) = socket.next().await {}
+
+    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 2);
+    assert!(timeout(SETTLE, listener.accept()).await.is_err());
+}
+
+// GIVEN a host that closes 4426 "upgrade denrei-runner"
+// WHEN the binary runs
+// THEN it exits 1
+// AND stderr says "upgrade denrei-runner"
+#[tokio::test]
+async fn a_4426_close_exits_1_and_says_to_upgrade() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+
+    let (mut socket, _) = accept(&listener).await;
+    close_with_reason(&mut socket, 4426, "upgrade denrei-runner").await;
+
+    let output = timeout(LIMIT, runner.wait_with_output()).await.unwrap().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("upgrade denrei-runner"));
+}
+
+// GIVEN a host that closes 4429
+// WHEN the runner sees the close
+// THEN it connects again
+// AND its first text frame is a runner/hello request
+#[tokio::test]
+async fn a_4429_close_reconnects_and_says_hello_again() {
+    let (listener, options, home) = host().await;
+    let credentials = home.file();
+    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
+
+    let (mut first, _) = accept(&listener).await;
+    close_with(&mut first, 4429).await;
+    let (mut second, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    let hello: Value = serde_json::from_str(&first_text(&mut second).await).unwrap();
+    close_with(&mut second, 4409).await;
+
+    assert_eq!(hello["method"], "runner/hello");
+    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
+}
+
+// GIVEN a host that closes with 4401, 4403, 4409, 4422, 4426 and 1009 in turn
+// WHEN the runner sees each close
+// THEN run returns 1
+// AND the runner makes no second connection within 600 ms
+#[tokio::test]
+async fn stop_codes_end_the_runner() {
+    for code in [4401, 4403, 4409, 4422, 4426, 1009] {
+        let (listener, options, home) = host().await;
+        let credentials = home.file();
+        let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
+
+        let (mut socket, _) = accept(&listener).await;
+        close_with(&mut socket, code).await;
+
+        assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1, "{code}");
+        assert!(timeout(SETTLE, listener.accept()).await.is_err(), "{code}");
+    }
+}
+
+// GIVEN a host that answers the first upgrade with HTTP 429
+// WHEN the runner sees the refusal
+// THEN it connects again
+#[tokio::test]
+async fn a_429_at_the_upgrade_retries() {
+    let (listener, options, home) = host().await;
+    let credentials = home.file();
+    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
+
+    refuse(&listener, TOO_MANY_REQUESTS).await;
+    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    close_with(&mut socket, 4409).await;
+
+    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
+}
+
+// GIVEN a host that answers 401 while the credentials file is rewritten
+// WHEN the runner retries once
+// THEN the second upgrade carries the refreshed token "dr_at_new"
+#[tokio::test]
+async fn retries_once_with_a_rotated_token() {
+    let (listener, options, home) = host().await;
+    let credentials = home.file();
+    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
+
+    refuse_after(&listener, UNAUTHORIZED, || {
+        home.write("dr_at_rotated", "dr_rt_rotated", FAR_FUTURE);
+    })
+    .await;
+    answer_refresh(&listener, "dr_rt_rotated").await;
+    let (mut socket, request) = timeout(LIMIT, accept(&listener)).await.unwrap();
+
+    assert_eq!(request.headers()["authorization"], "Bearer dr_at_new");
+    close_with(&mut socket, 4403).await;
+    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
 }
 
 #[tokio::test]
@@ -347,92 +441,19 @@ async fn a_silent_host_makes_the_runner_reconnect() {
 }
 
 #[tokio::test]
-async fn an_agent_line_over_the_limit_stops_the_agent() {
-    // GIVEN an agent that writes 300000 bytes with no newline WHEN read THEN the runner stops (AC-18)
-    let (listener, mut options, home) = host().await;
-    options.agent_command = shell("head -c 300000 /dev/zero | tr '\\0' a; sleep 30");
-    let credentials = home.file();
-    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
-
-    let (mut socket, _) = accept(&listener).await;
-    while let Ok(Some(Ok(_))) = timeout(LIMIT, socket.next()).await {}
-
-    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
-}
-
-#[tokio::test]
 async fn refuses_a_user_label_that_the_runner_sets() {
     // GIVEN --label os=x WHEN run THEN the runner exits 2 without connecting (AC-18)
-    let mut options = options("http://127.0.0.1:1", &["cat"]);
+    let mut options = options("http://127.0.0.1:1");
     options.labels.push(("os".into(), "x".into()));
 
     assert_eq!(run(&options, Path::new("unused"), &Timing::default()).await, 2);
 }
 
 #[tokio::test]
-async fn the_agent_never_sees_denrei_token() {
-    // GIVEN DENREI_TOKEN in the environment and a stored sign-in WHEN the agent prints its environment THEN no line carries DENREI_TOKEN= or the stored access token, and PATH and HOME arrive (AC-1, AC-2, AC-51)
-    let (listener, options, home) = host().await;
-    let mut runner = binary(&options, &home, &["sh", "-c", "env; echo done; cat"])
-        .spawn()
-        .unwrap();
-
-    let (mut socket, _) = accept(&listener).await;
-    let mut lines = Vec::new();
-    timeout(LIMIT, async {
-        while let Some(Ok(Message::Text(line))) = socket.next().await {
-            if line.as_str() == "done" {
-                break;
-            }
-            lines.push(line.to_string());
-        }
-    })
-    .await
-    .unwrap();
-
-    assert!(
-        !lines
-            .iter()
-            .any(|line| line.contains("DENREI_TOKEN=") || line.contains(ACCESS_TOKEN))
-    );
-    assert!(lines.contains(&"PATH=/usr/bin:/bin".to_string()));
-    assert!(lines.contains(&"HOME=/tmp/runner-home".to_string()));
-
-    close_with(&mut socket, 4403).await;
-    timeout(LIMIT, runner.wait()).await.unwrap().unwrap();
-}
-
-#[tokio::test]
-async fn retries_once_with_a_rotated_token() {
-    // GIVEN a host that answers 401 and a credentials file rewritten before the second attempt WHEN the runner retries THEN it sends the new token and starts the agent (AC-41)
-    let (listener, mut options, home) = host().await;
-    let marker = std::env::temp_dir().join(format!("denrei-runner-rotated-{}", std::process::id()));
-    options.agent_command = shell(&format!("echo started >> {}; cat", marker.display()));
-    let credentials = home.file();
-    let runner = tokio::spawn(async move { run(&options, &credentials, &Timing::default()).await });
-
-    refuse_after(&listener, UNAUTHORIZED, || {
-        home.write("dr_at_rotated", "dr_rt_rotated", FAR_FUTURE);
-    })
-    .await;
-    answer_refresh(&listener, "dr_rt_rotated").await;
-    let (mut socket, request) = timeout(LIMIT, accept(&listener)).await.unwrap();
-    started(&marker, 1).await;
-
-    assert_eq!(request.headers()["authorization"], "Bearer dr_at_new");
-    close_with(&mut socket, 4403).await;
-    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
-    let _ = std::fs::remove_file(&marker);
-}
-
-#[tokio::test]
 async fn a_second_401_exits_1_and_says_how_to_sign_in_again() {
     // GIVEN a host that answers 401 twice WHEN the binary runs THEN it exits 1 and stderr has the sign-in hint (AC-42)
     let (listener, options, home) = host().await;
-    let runner = binary(&options, &home, &["cat"])
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let (runner, _scratch) = binary(&options, &home).await;
 
     refuse(&listener, UNAUTHORIZED).await;
     answer_refresh(&listener, "dr_rt_stored").await;
@@ -445,10 +466,7 @@ async fn a_second_401_exits_1_and_says_how_to_sign_in_again() {
 async fn a_4401_close_exits_1_and_says_how_to_sign_in_again() {
     // GIVEN a host that closes the socket with 4401 WHEN the binary runs THEN it exits 1 and stderr has the sign-in hint (AC-42)
     let (listener, options, home) = host().await;
-    let runner = binary(&options, &home, &["cat"])
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let (runner, _scratch) = binary(&options, &home).await;
 
     let (mut socket, _) = accept(&listener).await;
     close_with(&mut socket, 4401).await;
@@ -476,6 +494,228 @@ async fn refreshes_while_connected() {
     assert_eq!(home.access_token(), "dr_at_new");
     close_with(&mut socket, 4403).await;
     assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
+}
+
+fn request(id: u64, method: &str, params: &Value) -> String {
+    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()
+}
+
+fn prompt_request(id: u64, session_id: &str) -> String {
+    let params = json!({ "session_id": session_id, "prompt_id": PROMPT_ID, "text": "hi", "files": [] });
+
+    request(id, "session/prompt", &params)
+}
+
+fn steer_request(id: u64, session_id: &str) -> String {
+    let params = json!({ "session_id": session_id, "prompt_id": PROMPT_ID, "text": "stop", "files": [] });
+
+    request(id, "session/steer", &params)
+}
+
+async fn answer_of(socket: &mut HostSocket) -> Value {
+    serde_json::from_str(&first_text(socket).await).unwrap()
+}
+
+async fn stop_runner(socket: &mut HostSocket, mut runner: Child) {
+    close_with(socket, 4403).await;
+
+    assert_eq!(timeout(LIMIT, runner.wait()).await.unwrap().unwrap().code(), Some(1));
+}
+
+fn docker_lines(scratch: &Scratch) -> Vec<String> {
+    std::fs::read_to_string(scratch.root.join("bin").join("docker.log"))
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn started_containers(scratch: &Scratch) -> usize {
+    docker_lines(scratch)
+        .iter()
+        .filter(|line| line.starts_with("run "))
+        .count()
+}
+
+async fn wait_for_stop(scratch: &Scratch) {
+    while !docker_lines(scratch).iter().any(|line| line.starts_with("stop ")) {
+        sleep(POLL).await;
+    }
+}
+
+// GIVEN a host that answers the hello, sends a session/prompt, and sends it again after the fake docker log shows the container stopped
+// WHEN the runner answers both
+// THEN both answers are {"jsonrpc":"2.0","id":<id>,"result":{}}
+// AND the runner asks /api/me only once
+// AND the fake docker log has exactly one line that starts with "run "
+#[tokio::test]
+async fn the_same_prompt_twice_starts_one_container() {
+    let (listener, options, home) = host().await;
+    let (runner, scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    let first = answer_of(&mut socket).await;
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    let state = answer_of(&mut socket).await;
+    timeout(LIMIT, wait_for_stop(&scratch)).await.unwrap();
+    socket
+        .send(Message::text(prompt_request(11, SESSION_ID)))
+        .await
+        .unwrap();
+    let second = answer_of(&mut socket).await;
+
+    assert_eq!(state["method"], "session/state");
+    assert_eq!(first, json!({ "jsonrpc": "2.0", "id": 10, "result": {} }));
+    assert_eq!(second, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
+    assert!(timeout(SETTLE, answer_me(&listener, "Builder")).await.is_err());
+    assert_eq!(started_containers(&scratch), 1);
+    stop_runner(&mut socket, runner).await;
+}
+
+// GIVEN a host that answers the hello
+// WHEN it sends a session/prompt with session_id "../x"
+// THEN the answer is -32602 "invalid prompt"
+// AND the fake docker log has no line that starts with "run "
+#[tokio::test]
+async fn a_prompt_with_a_bad_session_id_is_refused() {
+    let (listener, options, home) = host().await;
+    let (runner, scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket.send(Message::text(prompt_request(7, "../x"))).await.unwrap();
+    let answer = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(
+        answer,
+        json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32602, "message": "invalid prompt" } })
+    );
+    assert_eq!(started_containers(&scratch), 0);
+}
+
+// GIVEN a host that answers the hello
+// WHEN it sends a session/steer for a session the runner never started
+// THEN the answer, with the same id, says the steer is refused for that session and prompt
+// AND the fake docker log has no line that starts with "run "
+#[tokio::test]
+async fn a_steer_for_an_unknown_session_is_refused() {
+    let (listener, options, home) = host().await;
+    let (runner, scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket.send(Message::text(steer_request(8, SESSION_ID))).await.unwrap();
+    let answer = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    let result = json!({ "session_id": SESSION_ID, "prompt_id": PROMPT_ID, "outcome": "refused" });
+    assert_eq!(answer, json!({ "jsonrpc": "2.0", "id": 8, "result": result }));
+    assert_eq!(started_containers(&scratch), 0);
+}
+
+// GIVEN a host that answers the hello
+// WHEN it sends a session/steer with session_id "../x"
+// THEN the answer is -32602 "invalid prompt"
+#[tokio::test]
+async fn a_steer_with_a_bad_session_id_is_refused() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket.send(Message::text(steer_request(7, "../x"))).await.unwrap();
+    let answer = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(
+        answer,
+        json!({ "jsonrpc": "2.0", "id": 7, "error": { "code": -32602, "message": "invalid prompt" } })
+    );
+}
+
+// GIVEN a host that answers the hello
+// WHEN it sends a request "session/answer" with id 9
+// THEN the answer is -32601 "Method not found"
+#[tokio::test]
+async fn an_unknown_request_gets_method_not_found() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+
+    socket
+        .send(Message::text(request(9, "session/answer", &json!({}))))
+        .await
+        .unwrap();
+    let answer = answer_of(&mut socket).await;
+    stop_runner(&mut socket, runner).await;
+
+    assert_eq!(
+        answer,
+        json!({ "jsonrpc": "2.0", "id": 9, "error": { "code": -32601, "message": "Method not found" } })
+    );
+}
+
+fn burst_id(group: &str, number: usize) -> String {
+    format!("0192f0a0-{group}-7000-8000-{number:012}")
+}
+
+async fn arrival_times(socket: &mut HostSocket, count: usize) -> Vec<Instant> {
+    let mut times = Vec::new();
+    while times.len() < count {
+        first_text(socket).await;
+        times.push(Instant::now());
+    }
+
+    times
+}
+
+async fn serve_identities(listener: &TcpListener, count: usize) {
+    for _ in 0..count {
+        answer_me(listener, "Builder").await;
+    }
+}
+
+// GIVEN a host that answers the hello and then sends 45 session/prompt requests for 45 sessions at once
+// WHEN the runner answers each and each session ends with a session/state error
+// THEN the host receives 90 messages
+// AND any 41 messages in a row span at least 900 ms
+#[tokio::test]
+async fn the_runner_sends_at_most_40_messages_in_one_second() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+    for number in 0..BURST_SESSIONS {
+        let params = json!({
+            "session_id": burst_id("1111", number),
+            "prompt_id": burst_id("2222", number),
+            "text": "hi",
+            "files": [],
+        });
+        let frame = request(number as u64 + 10, "session/prompt", &params);
+        socket.send(Message::text(frame)).await.unwrap();
+    }
+
+    let (_, times) = timeout(LIMIT * 3, async {
+        tokio::join!(
+            serve_identities(&listener, BURST_SESSIONS),
+            arrival_times(&mut socket, 2 * BURST_SESSIONS)
+        )
+    })
+    .await
+    .unwrap();
+
+    for burst in times.windows(SENDS_PER_SECOND + 1) {
+        assert!(burst[SENDS_PER_SECOND] - burst[0] >= WINDOW_TOLERANCE);
+    }
+    stop_runner(&mut socket, runner).await;
 }
 
 async fn assert_sign_in_hint(runner: tokio::process::Child, options: &RunOptions) {

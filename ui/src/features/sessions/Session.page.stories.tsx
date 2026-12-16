@@ -87,10 +87,29 @@ export const Codex = meta.story({
         await expect(aside.getByText("ci-box-3")).toBeVisible()
         await expect(aside.getAllByText("Offline").length).toBeGreaterThan(0)
         await expect(canvas.queryByText("Idle")).toBeNull()
-        await expect(
-            canvas.getByText("Not sent yet. Codex is offline. This prompt goes when it connects."),
-        ).toBeVisible()
+        await expect(canvas.getByText("Waiting for Codex's runner.")).toBeVisible()
         await expect(canvas.queryByText("$0.00")).toBeNull()
+    },
+})
+
+const onlineQueued: SessionDetail = { ...sessionNamed("session-3"), runner: sessionNamed("session-1").runner }
+
+export const QueuedPrompt = meta.story({
+    render: sessionPage("session-3"),
+    beforeEach({ msw }) {
+        msw.use(...handlersFor(onlineQueued))
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas } = context
+        const queued = await canvas.findByText("Now compare it with last week.", undefined, WAIT)
+        await expect(queued).toBeVisible()
+        await expect(canvas.getByText("Queued.")).toBeVisible()
+        await expect(within(canvas.getByRole("log")).queryByText("Now compare it with last week.")).toBeNull()
+        await expect(
+            queued.compareDocumentPosition(canvas.getByRole("textbox", { name: "Message" })) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy()
     },
 })
 

@@ -111,6 +111,21 @@ export const Execute = meta.story({
     },
 })
 
+export const ExecuteFencedOutput = meta.story({
+    args: {
+        open: true,
+        tool: toolCall({
+            title: "Run ls",
+            kind: "execute",
+            content: [{ type: "text", text: "```console\nREADME.md\napp.py\n```" }],
+        }),
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText(/README\.md/)).toBeVisible()
+        await expect(canvas.getByText(/README\.md/).textContent).not.toContain("```")
+    },
+})
+
 export const Search = meta.story({
     args: {
         open: true,

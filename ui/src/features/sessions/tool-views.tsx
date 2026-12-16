@@ -93,7 +93,14 @@ function HighlightedLines({ text, path }: HighlightedLinesProps) {
 
 type TextViewProps = { tool: ToolCall; text: string }
 
-function TextView({ tool, text }: TextViewProps) {
+const FENCED_TEXT = /^```[^\n`]*\n([\s\S]*?)\n?```\s*$/
+
+function unfenced(text: string): string {
+    return FENCED_TEXT.exec(text)?.[1] ?? text
+}
+
+function TextView({ tool, text: rawText }: TextViewProps) {
+    const text = unfenced(rawText)
     const path = tool.locations[0]?.path ?? ""
 
     switch (tool.kind) {

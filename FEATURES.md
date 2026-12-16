@@ -72,7 +72,7 @@
 - ✅ MCP endpoint: project, issue, comment, epic, label, page, relation and memory tools
 - ✅ MCP list tools take a limit and a cursor and return `next_cursor`
 - ✅ Device login and `denrei token` for CLI agents
-- 🚧 Runner: spawn an ACP agent, live agent state on Settings -> Runners
+- ✅ Runner: Denrei's runner protocol, a hardened Docker container per session on a clone of the workspace, and text prompts delivered to the agent with the reply, thoughts and tool calls streamed back
 - ✅ Runner sign-in: add agents in Settings → Agents, `denrei-runner login` with OAuth and "Act as", one runner per agent, delete or revoke stops it at once
 - ✅ Agent images: Dockerfiles for Claude Code and Codex in `images/`, built with `just agent-image <agent> <adapter version>`
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent
@@ -80,7 +80,8 @@
 - ✅ Per-project MCP URL: `/mcp/<KEY>` limits every call to that project and gets its own sign-in, so agents on one machine keep separate projects
 - ✅ Agent memories: project decisions agents record through MCP tools; people read, filter and delete them on a settings page
 - ✅ Denrei agent skill: `resources/agent-skill/denrei`, installable with apm (plan `docs/plans/agent-skill.md`)
-- 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, aside and dock, mentions that start sessions, close after idle days, live updates. Agents cannot run sessions yet: the runner does not forward updates, so prompts stay queued (plan `docs/plans/session-mockups.md`)
+- 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, aside and dock, mentions that start sessions, close after idle days, live updates (plan `docs/plans/session-mockups.md`)
+- 🚧 Sessions: send to the queue or steer into the running turn; steer, edit, move and remove waiting messages
 - 📋 Serve the agent skill from each instance: MCP instructions, skills over MCP and a `/.well-known/agent-skills` index
 - 📋 Redesigned Connect an agent page with steps for each client
 

@@ -11,7 +11,8 @@ import { SessionAside, SessionAsideSummary } from "./SessionAside"
 import { SessionChat } from "./SessionChat"
 import { SessionDock } from "./SessionDock"
 import { SessionHeader, sessionsCrumb } from "./SessionHeader"
-import { useAgentChoices, useSession } from "./sessions-data"
+import { agentNameOf, queuedPrompts, useAgentChoices, useSession } from "./sessions-data"
+import { QueuedPrompts } from "./timeline-items"
 
 export type SessionPageProps = { workspace: string; sessionId: string }
 
@@ -53,6 +54,12 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                             />
                             <div className="@container shrink-0 px-4 pb-4 @md:px-8">
                                 <div className="mx-auto w-full max-w-doc">
+                                    <QueuedPrompts
+                                        entries={queuedPrompts(session.entries)}
+                                        runner={session.runner}
+                                        agentName={agentNameOf(session)}
+                                        workspace={workspace}
+                                    />
                                     <SessionDock
                                         key={session.session_id}
                                         session={session}

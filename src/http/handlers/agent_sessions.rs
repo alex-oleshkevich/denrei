@@ -1,12 +1,13 @@
-use laravel::http::{Created, StatusCode};
+use laravel::http::{Created, NoContent, StatusCode};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::actions::agent_sessions::{
-    AgentChoiceView, NewSession, SessionDetail, SessionSummary, agent_choices, find_session, send_prompt,
-    session_detail, session_entry_view, session_summaries, set_options, start_session,
+    AgentChoiceView, NewSession, PromptChange, SendMode, SessionDetail, SessionSummary, agent_choices, change_prompt,
+    find_session, remove_prompt, send_prompt, session_detail, session_entry_view, session_summaries, set_options,
+    start_session, steer_prompt,
 };
 use crate::actions::projects::find_project_by_key;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
@@ -16,6 +17,13 @@ use crate::models::User;
 pub struct SessionParams {
     slug: SlugParam,
     session_id: Uuid,
+}
+
+#[derive(Deserialize)]
+pub struct MessageParams {
+    slug: SlugParam,
+    session_id: Uuid,
+    entry_id: Uuid,
 }
 
 #[derive(Serialize)]
@@ -44,6 +52,7 @@ pub struct SendInput {
     #[validate(required)]
     text: String,
     file_ids: Vec<Uuid>,
+    mode: Option<SendMode>,
 }
 
 #[laravel::input]
@@ -134,12 +143,65 @@ pub async fn message(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let entry_id = send_prompt(workspace.id, session_id, user.id, &input.text, &input.file_ids).await?;
+    let entry_id = send_prompt(
+        workspace.id,
+        session_id,
+        user.id,
+        &input.text,
+        &input.file_ids,
+        input.mode.unwrap_or(SendMode::Queue),
+    )
+    .await?;
     let entry = session_entry_view(workspace.id, entry_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
     Ok((StatusCode::ACCEPTED, Json(entry)))
+}
+
+pub async fn update_message(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<MessageParams>,
+    Valid(change): Valid<PromptChange>,
+) -> laravel::Result<Json<Value>> {
+    let (workspace, _) = active_membership(&params.slug.0, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    change_prompt(workspace.id, params.session_id, user.id, params.entry_id, change).await?;
+
+    message_view(workspace.id, params.entry_id).await
+}
+
+pub async fn destroy_message(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<MessageParams>,
+) -> laravel::Result<NoContent> {
+    let (workspace, _) = active_membership(&params.slug.0, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    remove_prompt(workspace.id, params.session_id, params.entry_id).await?;
+
+    Ok(NoContent)
+}
+
+pub async fn steer_message(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<MessageParams>,
+) -> laravel::Result<Json<Value>> {
+    let (workspace, _) = active_membership(&params.slug.0, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    steer_prompt(workspace.id, params.session_id, params.entry_id).await?;
+
+    message_view(workspace.id, params.entry_id).await
+}
+
+async fn message_view(workspace_id: Uuid, entry_id: Uuid) -> laravel::Result<Json<Value>> {
+    let entry = session_entry_view(workspace_id, entry_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(Json(entry))
 }
 
 pub async fn update(

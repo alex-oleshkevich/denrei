@@ -181,6 +181,18 @@ fn session_routes(route: &mut Router) {
         "/workspaces/{slug}/sessions/{session_id}/messages",
         agent_sessions::message,
     );
+    route.patch(
+        "/workspaces/{slug}/sessions/{session_id}/messages/{entry_id}",
+        agent_sessions::update_message,
+    );
+    route.delete(
+        "/workspaces/{slug}/sessions/{session_id}/messages/{entry_id}",
+        agent_sessions::destroy_message,
+    );
+    route.post(
+        "/workspaces/{slug}/sessions/{session_id}/messages/{entry_id}/steer",
+        agent_sessions::steer_message,
+    );
     route.get("/workspaces/{slug}/agent-choices", agent_sessions::choices);
 }
 

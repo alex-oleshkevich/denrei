@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
+use denrei_client::protocol::Hello;
 use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -12,15 +13,12 @@ use crate::actions::agents::find_active_agent;
 use crate::actions::connections::revoke;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
-use crate::models::{Connection, Runner, User, UserKind};
-use crate::runner::{
-    AgentChoice, AgentOptions, AgentState, CLOSE_AGENT_REMOVED, CLOSE_UNAUTHENTICATED, Close, RunnerHello, RunnerKey,
-    RunnerRegistry,
-};
+use crate::http::principal::is_active_member;
+use crate::models::{AgentSession, Connection, Runner, SessionStatus};
+use crate::runner::{AgentOptions, AgentState, CLOSE_UNAUTHENTICATED, Close, RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
 
-const MAX_INFO_CHARS: usize = 100;
-const MAX_CHOICES: usize = 50;
+const MAX_OPEN_SESSIONS: i64 = 500;
 
 #[derive(Serialize, Deserialize)]
 pub struct AgentInfo {
@@ -47,6 +45,11 @@ pub struct RunnerView {
 pub struct AgentRow {
     pub id: Uuid,
     pub name: String,
+}
+
+#[derive(db::FromRow, Serialize)]
+pub struct OpenSession {
+    pub session_id: Uuid,
 }
 
 #[derive(db::FromRow)]
@@ -128,6 +131,12 @@ pub async fn runner_views(workspace_id: Uuid) -> laravel::Result<Vec<RunnerView>
 
 pub async fn sweep_runners() -> laravel::Result<()> {
     db::transaction(async |tx| {
+        db::query!(
+            tx,
+            "UPDATE session_entries SET dispatched_at = NULL WHERE kind = 'prompt' AND sent_at IS NULL AND dispatched_at IS NOT NULL"
+        )
+        .statement()
+        .await?;
         let mut swept = db::query!(
             tx,
             "UPDATE runners SET status = 'disconnected', status_reason = 'host restarted', status_changed_at = now() WHERE status = 'online' RETURNING id, workspace_id"
@@ -217,88 +226,46 @@ pub async fn delete_runner(workspace_id: Uuid, runner_id: Uuid) -> laravel::Resu
     Ok(sync_id)
 }
 
-pub fn agent_info(result: &Value) -> Option<AgentInfo> {
-    let info = result.get("agentInfo")?;
+pub async fn open_sessions(key: &RunnerKey) -> laravel::Result<Vec<OpenSession>> {
+    let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
 
-    Some(AgentInfo {
-        name: info_text(info.get("name"))??,
-        title: info_text(info.get("title"))?,
-        version: info_text(info.get("version"))?,
-    })
+    db::query!(
+        "SELECT id AS session_id FROM agent_sessions WHERE workspace_id = {workspace_id} AND agent_id = {agent_id} AND closed_at IS NULL ORDER BY started_at DESC, id DESC LIMIT {MAX_OPEN_SESSIONS}"
+    )
+    .select_as::<OpenSession>()
+    .await
 }
 
-pub fn agent_options(reply: &Value) -> AgentOptions {
-    let entries = reply
-        .pointer("/result/configOptions")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
-
-    AgentOptions {
-        models: choices(entries, "model"),
-        efforts: choices(entries, "thought_level"),
-        modes: choices(entries, "mode"),
-    }
-}
-
-fn choices(entries: &[Value], category: &str) -> Vec<AgentChoice> {
-    let Some(entry) = entries
-        .iter()
-        .find(|entry| entry["category"] == category && entry["type"] == "select")
-    else {
-        return Vec::new();
+pub async fn connection_is_live(held: &Connection) -> laravel::Result<bool> {
+    let Some(connection) = Connection::find(held.id).await? else {
+        return Ok(false);
     };
-    let options = entry["options"].as_array().map_or(&[][..], Vec::as_slice);
-
-    options
-        .iter()
-        .flat_map(|option| match option["options"].as_array() {
-            Some(group) => group.as_slice(),
-            None => std::slice::from_ref(option),
-        })
-        .filter_map(choice)
-        .take(MAX_CHOICES)
-        .collect()
-}
-
-fn choice(option: &Value) -> Option<AgentChoice> {
-    let id = info_text(option.get("value"))??;
-    let name = info_text(option.get("name"))??;
-
-    (!id.is_empty() && !name.is_empty()).then_some(AgentChoice { id, name })
-}
-
-fn info_text(value: Option<&Value>) -> Option<Option<String>> {
-    let Some(text) = value.and_then(Value::as_str) else {
-        return Some(None);
-    };
-    if text.chars().any(char::is_control) {
-        return None;
+    let is_open = connection.revoked_at.is_none()
+        && connection
+            .expires_at
+            .is_none_or(|expires_at| expires_at > laravel::now().timestamp());
+    if !is_open {
+        return Ok(false);
     }
 
-    Some(Some(text.chars().take(MAX_INFO_CHARS).collect()))
+    match connection.granted_by {
+        Some(granter) => is_active_member(connection.workspace_id, granter).await,
+        None => Ok(false),
+    }
 }
 
 async fn find_runner(key: &RunnerKey) -> laravel::Result<Option<Runner>> {
     Runner::first_where(Runner::workspace_id.eq(key.workspace_id) & Runner::user_id.eq(key.user_id)).await
 }
 
-pub async fn connect(
-    workspace_id: Uuid,
-    agent: &User,
-    hello: &RunnerHello,
-) -> laravel::Result<Result<RunnerKey, Close>> {
-    if agent.kind != UserKind::Agent {
-        return Ok(Err(Close::new(CLOSE_AGENT_REMOVED, "not an agent")));
-    }
-    let registry = laravel::resolve::<RunnerRegistry>().await?;
-    let key = RunnerKey {
-        workspace_id,
-        user_id: agent.id,
-    };
-
+pub async fn connect(key: &RunnerKey, connection: &Connection, hello: &Hello) -> laravel::Result<Result<(), Close>> {
     db::transaction(async |tx| {
-        lock_workspace(workspace_id).await?;
-        let change = match find_runner(&key).await? {
+        lock_workspace(key.workspace_id).await?;
+        if !connection_is_live(connection).await? {
+            return Ok(Err(Close::new(CLOSE_UNAUTHENTICATED, "token revoked or expired")));
+        }
+
+        let change = match find_runner(key).await? {
             Some(mut runner) if runner.name != hello.name => {
                 update!(runner {
                     name: hello.name.as_str(),
@@ -314,8 +281,8 @@ pub async fn connect(
             Some(_) => None,
             None => {
                 let runner = create!(Runner {
-                    workspace_id,
-                    user_id: agent.id,
+                    workspace_id: key.workspace_id,
+                    user_id: key.user_id,
                     name: hello.name.as_str(),
                     labels: json!(hello.label_map()),
                     status: "disconnected",
@@ -330,38 +297,30 @@ pub async fn connect(
                 })
             }
         };
-        record_change(tx, workspace_id, change.as_slice()).await?;
+        record_change(tx, key.workspace_id, change.as_slice()).await?;
 
-        Ok(())
+        Ok(Ok(()))
     })
-    .await?;
-    registry.start(key.clone());
-
-    Ok(Ok(key))
+    .await
 }
 
-pub async fn register(
-    key: &RunnerKey,
-    hello: &RunnerHello,
-    info: Option<AgentInfo>,
-    close: mpsc::Sender<Close>,
-) -> laravel::Result<Option<(u64, Uuid)>> {
+pub async fn register(key: &RunnerKey, hello: &Hello, close: mpsc::Sender<Close>) -> laravel::Result<Option<u64>> {
     let registry = laravel::resolve::<RunnerRegistry>().await?;
-    let agent_info = info.map(serde_json::to_value).transpose()?;
 
-    let runner_id = db::transaction(async |tx| {
+    db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
         let Some(mut runner) = find_runner(key).await? else {
             return Ok(None);
         };
         update!(runner {
             labels: json!(hello.label_map()),
-            agent_info,
+            agent_info: None::<Value>,
             status: "online",
             status_reason: None::<String>,
             status_changed_at: laravel::now(),
         })
         .await?;
+        release_dispatched(key).await?;
         let changes = [Change {
             model: "runners",
             id: runner.id,
@@ -369,27 +328,32 @@ pub async fn register(
         }];
         record_change(tx, key.workspace_id, &changes).await?;
 
-        Ok(Some(runner.id))
+        Ok(Some(registry.register(key.clone(), close.clone())))
     })
-    .await?;
-
-    Ok(runner_id.map(|runner_id| (registry.register(key.clone(), close), runner_id)))
+    .await
 }
 
-pub async fn disconnect(
-    key: &RunnerKey,
-    generation: Option<u64>,
-    reason: &str,
-    is_removed: bool,
-) -> laravel::Result<()> {
+pub async fn release_dispatched(key: &RunnerKey) -> laravel::Result<()> {
+    let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
+
+    db::query!(
+        "UPDATE session_entries SET dispatched_at = NULL WHERE workspace_id = {workspace_id} AND kind = 'prompt' AND sent_at IS NULL AND dispatched_at IS NOT NULL AND session_id IN (SELECT id FROM agent_sessions WHERE workspace_id = {workspace_id} AND agent_id = {agent_id})"
+    )
+    .statement()
+    .await?;
+
+    Ok(())
+}
+
+pub async fn disconnect(key: &RunnerKey, generation: u64, reason: &str, is_removed: bool) -> laravel::Result<()> {
     let registry = laravel::resolve::<RunnerRegistry>().await?;
 
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
-        let owns_runner = match generation {
-            Some(generation) => registry.unregister(key, generation),
-            None => registry.fail_start(key),
-        };
+        let owns_runner = registry.unregister(key, generation);
+        if owns_runner {
+            release_dispatched(key).await?;
+        }
         let Some(mut runner) = find_runner(key).await?.filter(|_| owns_runner) else {
             return Ok(());
         };
@@ -418,6 +382,34 @@ pub async fn disconnect(
         Ok(())
     })
     .await
+}
+
+pub async fn running_count(key: &RunnerKey) -> laravel::Result<u64> {
+    AgentSession::query()
+        .filter(
+            AgentSession::workspace_id.eq(key.workspace_id)
+                & AgentSession::agent_id.eq(key.user_id)
+                & AgentSession::status.is_in([SessionStatus::Running, SessionStatus::Asking]),
+        )
+        .count()
+        .await
+}
+
+pub async fn refresh_state(key: &RunnerKey, generation: u64) -> laravel::Result<()> {
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+    let state = if running_count(key).await? > 0 {
+        AgentState::Working
+    } else {
+        AgentState::Idle
+    };
+    if registry.state(key) == state || !registry.set_state(key, generation, state) {
+        return Ok(());
+    }
+
+    match find_runner(key).await? {
+        Some(runner) => publish_state(key.workspace_id, runner.id).await,
+        None => Ok(()),
+    }
 }
 
 pub async fn publish_state(workspace_id: Uuid, runner_id: Uuid) -> laravel::Result<()> {

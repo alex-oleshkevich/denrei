@@ -17,6 +17,7 @@ pub mod pages;
 pub mod projects;
 pub mod references;
 pub mod relations;
+pub mod runner_sessions;
 pub mod runners;
 pub mod search;
 pub mod trash;

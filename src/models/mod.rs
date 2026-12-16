@@ -37,7 +37,7 @@ pub use page::Page;
 pub use project::{Hue, Project};
 pub use reference::{Reference, ReferenceKind};
 pub use runner::Runner;
-pub use session_entry::{SessionEntry, SessionEntryKind};
+pub use session_entry::{SessionEntry, SessionEntryKind, SteerState};
 pub use status::{Status, StatusCategory};
 pub use user::{User, UserFactory, UserKind};
 pub use workspace::Workspace;

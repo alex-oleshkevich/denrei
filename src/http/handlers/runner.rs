@@ -1,51 +1,63 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
+use denrei_client::protocol::{
+    self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, METHOD_NOT_FOUND, Prompt,
+    SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE, SESSION_STEER, SessionState, State, SteerOutcome, SteerReply,
+    is_valid_id, parse_version,
+};
 use laravel::context::Context;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, interval_at, sleep, timeout};
 
 use crate::actions::agents::find_active_agent;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
-use crate::actions::runners::{agent_info, connect, disconnect, publish_state, register};
-use crate::http::principal::{Principal, is_active_member, principal, unauthorized};
-use crate::models::Connection;
+use crate::actions::runner_sessions::{
+    accept_prompt, accept_steer, apply_state, dispatch, fail_prompt, refuse_steer, store_entries,
+};
+use crate::actions::runners::{connect, connection_is_live, disconnect, open_sessions, register};
+use crate::http::principal::{Principal, principal, unauthorized};
+use crate::models::UserKind;
 use crate::runner::{
-    AcpTraffic, AgentState, CLOSE_AGENT_REMOVED, CLOSE_TOO_MANY, CLOSE_UNAUTHENTICATED, Close, RunnerConfig,
-    RunnerHello, RunnerKey, RunnerRegistry, request_id,
+    CLOSE_AGENT_REMOVED, CLOSE_REPLACED, CLOSE_TOO_MANY, CLOSE_UNAUTHENTICATED, CLOSE_UPGRADE, Close,
+    MIN_RUNNER_VERSION, RunnerConfig, RunnerKey, RunnerRegistry,
 };
 
-const MAX_RUNNER_FRAME_BYTES: usize = 256 * 1024;
+const MAX_RUNNER_FRAME_BYTES: usize = MAX_MESSAGE_BYTES;
 const MAX_MESSAGES_PER_SECOND: usize = 50;
 const MESSAGE_WINDOW: Duration = Duration::from_secs(1);
-const INITIALIZE_ID: i64 = 1;
-const PROTOCOL_VERSION: i64 = 1;
-const METHOD_NOT_FOUND: i64 = -32601;
 
 const CLOSE_NORMAL: u16 = 1000;
-const CLOSE_UNSUPPORTED: u16 = 1003;
 const CLOSE_TOO_BIG: u16 = 1009;
 const CLOSE_SERVER_ERROR: u16 = 1011;
-const CLOSE_NOT_INITIALIZED: u16 = 4422;
+const CLOSE_NO_HELLO: u16 = 4422;
 
 struct Session {
     principal: Principal,
-    hello: RunnerHello,
     config: Inject<RunnerConfig>,
     registry: Inject<RunnerRegistry>,
 }
 
-struct Registered {
+struct InFlight {
+    session_id: Uuid,
+    prompt_id: Uuid,
+    is_steer: bool,
+}
+
+struct Link {
     generation: u64,
-    runner_id: Uuid,
-    traffic: AcpTraffic,
-    published: AgentState,
+    wake: Arc<Notify>,
+    max_running: u8,
+    in_flight: HashMap<u64, InFlight>,
+    next_request_id: u64,
 }
 
 struct SocketSlot {
@@ -56,6 +68,18 @@ struct SocketSlot {
 impl Drop for SocketSlot {
     fn drop(&mut self) {
         self.registry.close_socket(self.connection_id);
+    }
+}
+
+struct OpenSocket {
+    registry: Inject<RunnerRegistry>,
+    key: RunnerKey,
+    socket_id: u64,
+}
+
+impl Drop for OpenSocket {
+    fn drop(&mut self) {
+        self.registry.forget(&self.key, self.socket_id);
     }
 }
 
@@ -74,12 +98,6 @@ pub async fn show(socket: WebSocketUpgrade, request: Request) -> laravel::Result
         return Err(laravel::abort(403));
     }
 
-    let mut hellos = request.headers().get_all("denrei-runner").iter();
-    let hello = match (hellos.next().and_then(|value| value.to_str().ok()), hellos.next()) {
-        (Some(header), None) => RunnerHello::parse(header).map_err(|message| laravel::abort_with(400, message))?,
-        _ => return Err(laravel::abort_with(400, "send one Denrei-Runner header")),
-    };
-
     let registry = laravel::resolve::<RunnerRegistry>().await?;
     if !registry.open_socket(principal.connection.id) {
         return Err(laravel::abort(429));
@@ -90,7 +108,6 @@ pub async fn show(socket: WebSocketUpgrade, request: Request) -> laravel::Result
     };
     let session = Session {
         principal,
-        hello,
         config: laravel::resolve::<RunnerConfig>().await?,
         registry,
     };
@@ -103,21 +120,10 @@ pub async fn show(socket: WebSocketUpgrade, request: Request) -> laravel::Result
 }
 
 async fn serve(mut socket: WebSocket, session: Session, _slot: SocketSlot) {
-    let workspace_id = session.principal.connection.workspace_id;
-    let close = match connect(workspace_id, &session.principal.user, &session.hello).await {
-        Err(error) => server_error(&error),
-        Ok(Err(close)) => close,
-        Ok(Ok(key)) => {
-            let mut registered = None;
-            let Err(close) = drive(&mut socket, &session, &key, &mut registered).await;
-            let generation = registered.map(|registered: Registered| registered.generation);
-            let is_removed = close.code == CLOSE_AGENT_REMOVED;
-            if let Err(error) = disconnect(&key, generation, &close.reason, is_removed).await {
-                tracing::error!(%error, "could not record a runner disconnect");
-            }
-
-            close
-        }
+    let close = if session.principal.user.kind == UserKind::Agent {
+        run(&mut socket, &session).await
+    } else {
+        Close::new(CLOSE_AGENT_REMOVED, "not an agent")
     };
 
     let frame = Message::Close(Some(CloseFrame {
@@ -127,24 +133,55 @@ async fn serve(mut socket: WebSocket, session: Session, _slot: SocketSlot) {
     let _ = send_frame(&mut socket, frame, session.config.heartbeat_timeout).await;
 }
 
+async fn run(socket: &mut WebSocket, session: &Session) -> Close {
+    let key = RunnerKey {
+        workspace_id: session.principal.connection.workspace_id,
+        user_id: session.principal.user.id,
+    };
+    let (close_sender, close_receiver) = mpsc::channel(1);
+    let socket_id = session.registry.start(key.clone(), close_sender.clone());
+    let open = OpenSocket {
+        registry: session.registry.clone(),
+        key: key.clone(),
+        socket_id,
+    };
+
+    let mut link = None;
+    let Err(close) = drive(socket, session, &key, &mut link, &close_sender, close_receiver).await;
+    drop(open);
+
+    if let Some(link) = link {
+        let is_removed = close.code == CLOSE_AGENT_REMOVED;
+        if let Err(error) = disconnect(&key, link.generation, &close.reason, is_removed).await {
+            tracing::error!(%error, "could not record a runner disconnect");
+        }
+    }
+
+    close
+}
+
 async fn drive(
     socket: &mut WebSocket,
     session: &Session,
     key: &RunnerKey,
-    registered: &mut Option<Registered>,
+    link: &mut Option<Link>,
+    close_sender: &mpsc::Sender<Close>,
+    mut close_receiver: mpsc::Receiver<Close>,
 ) -> Result<Infallible, Close> {
-    let config = &session.config;
-    let (close_sender, mut close_receiver) = mpsc::channel(1);
-    send(socket, config, initialize_request()).await?;
+    check_credentials(session, key).await?;
 
+    let config = &session.config;
     let mut ping = interval_at(Instant::now() + config.ping_every, config.ping_every);
     let heartbeat = sleep(config.heartbeat_timeout);
-    let initialize_deadline = sleep(config.initialize_timeout);
-    tokio::pin!(heartbeat, initialize_deadline);
+    let hello_deadline = sleep(config.hello_timeout);
+    tokio::pin!(heartbeat, hello_deadline);
     let mut recent = VecDeque::new();
 
     loop {
+        let wake = link.as_ref().map(|link| link.wake.clone()).unwrap_or_default();
         tokio::select! {
+            biased;
+            Some(close) = close_receiver.recv() => return Err(close),
             frame = socket.recv() => {
                 let message = frame
                     .ok_or_else(connection_lost)?
@@ -156,12 +193,15 @@ async fn drive(
 
                 match message {
                     Message::Text(text) => {
-                        handle_text(socket, session, key, registered, &close_sender, text.as_str()).await?;
-                        publish_change(session, key, registered).await;
+                        handle_text(socket, session, key, link, close_sender, text.as_str()).await?;
                     }
-                    Message::Binary(_) => return Err(Close::new(CLOSE_UNSUPPORTED, "binary frame")),
                     Message::Close(frame) => return Err(runner_close(frame)),
-                    Message::Ping(_) | Message::Pong(_) => {}
+                    Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => {}
+                }
+            }
+            () = wake.notified(), if link.is_some() => {
+                if let Some(link) = link.as_mut() {
+                    send_prompts(socket, session, key, link).await?;
                 }
             }
             _ = ping.tick() => {
@@ -169,10 +209,9 @@ async fn drive(
                 send_frame(socket, Message::Ping(Vec::new().into()), config.heartbeat_timeout).await?;
             }
             () = &mut heartbeat => return Err(Close::new(CLOSE_SERVER_ERROR, "heartbeat timed out")),
-            () = &mut initialize_deadline, if registered.is_none() => {
-                return Err(Close::new(CLOSE_NOT_INITIALIZED, "agent did not initialize"));
+            () = &mut hello_deadline, if link.is_none() => {
+                return Err(Close::new(CLOSE_NO_HELLO, "no hello in time"));
             }
-            Some(close) = close_receiver.recv() => return Err(close),
         }
     }
 }
@@ -181,87 +220,245 @@ async fn handle_text(
     socket: &mut WebSocket,
     session: &Session,
     key: &RunnerKey,
-    registered: &mut Option<Registered>,
+    link: &mut Option<Link>,
     close_sender: &mpsc::Sender<Close>,
     text: &str,
 ) -> Result<(), Close> {
-    let Ok(message) = serde_json::from_str::<Value>(text) else {
+    let Ok(message) = serde_json::from_str::<Incoming>(text) else {
         return Ok(());
     };
-    if message.get("jsonrpc") != Some(&json!("2.0")) {
+    if message.jsonrpc != "2.0" {
         return Ok(());
     }
-    let has_method = message.get("method").is_some_and(Value::is_string);
 
-    match (has_method, message.get("id")) {
-        (true, Some(id)) if request_id(&message).is_some() => {
-            let reply = json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "error": { "code": METHOD_NOT_FOUND, "message": "Method not found" },
-            });
-            if let Some(registered) = registered {
-                registered.traffic.agent_sent(&message);
-                registered.traffic.host_sent(&reply);
-            }
-            send(socket, &session.config, reply).await?;
+    match (message.method.as_deref(), message.id.as_ref()) {
+        (Some(method), Some(id)) if is_valid_id(id) => {
+            let is_linked = link.is_some();
+            let reply = match method {
+                HELLO => say_hello(session, key, link, close_sender, id, message.params).await?,
+                SESSION_ENTRIES if is_linked => handle_entries(key, id, message.params).await?,
+                _ => protocol::error(id, METHOD_NOT_FOUND, "Method not found"),
+            };
+
+            send_frame(socket, Message::Text(reply.into()), session.config.heartbeat_timeout).await
         }
-        (false, Some(id)) => match registered {
-            Some(registered) => registered.traffic.agent_sent(&message),
-            None if id == &json!(INITIALIZE_ID) => {
-                let result = initialize_result(&message)?;
-                let info = agent_info(result);
-                let (generation, runner_id) = register(key, &session.hello, info, close_sender.clone())
-                    .await
-                    .map_err(|error| server_error(&error))?
-                    .ok_or_else(|| Close::new(CLOSE_AGENT_REMOVED, "agent removed"))?;
-                *registered = Some(Registered {
-                    generation,
-                    runner_id,
-                    traffic: AcpTraffic::default(),
-                    published: AgentState::Idle,
-                });
-            }
-            None => {}
+        (Some(SESSION_STATE), None) => match link.as_mut() {
+            Some(link) => handle_state(key, link, message.params).await,
+            None => Ok(()),
         },
-        _ => {}
+        (None, Some(_)) => match link.as_mut() {
+            Some(link) => handle_reply(key, link, message).await,
+            None => Ok(()),
+        },
+        _ => Ok(()),
+    }
+}
+
+async fn say_hello(
+    session: &Session,
+    key: &RunnerKey,
+    link: &mut Option<Link>,
+    close_sender: &mpsc::Sender<Close>,
+    id: &Value,
+    params: Option<Value>,
+) -> Result<String, Close> {
+    let refuse = |reason: &str| Ok(protocol::error(id, INVALID_PARAMS, reason));
+    if link.is_some() {
+        return refuse("hello already received");
+    }
+    let Ok(hello) = serde_json::from_value::<Hello>(params.unwrap_or(Value::Null)) else {
+        return refuse("hello is not the expected JSON");
+    };
+    if let Err(reason) = hello.validate() {
+        return refuse(reason);
+    }
+    if parse_version(&hello.runner_version).is_some_and(|version| version < MIN_RUNNER_VERSION) {
+        return Err(Close::new(CLOSE_UPGRADE, "upgrade denrei-runner"));
+    }
+
+    connect(key, &session.principal.connection, &hello)
+        .await
+        .map_err(|error| server_error(&error))??;
+    let generation = register(key, &hello, close_sender.clone())
+        .await
+        .map_err(|error| server_error(&error))?
+        .ok_or_else(|| Close::new(CLOSE_AGENT_REMOVED, "agent removed"))?;
+    let wake = session
+        .registry
+        .waker(key, generation)
+        .ok_or_else(|| Close::new(CLOSE_REPLACED, "replaced by a new connection"))?;
+    wake.notify_one();
+    *link = Some(Link {
+        generation,
+        wake,
+        max_running: hello.max_running,
+        in_flight: HashMap::new(),
+        next_request_id: 1,
+    });
+
+    let sessions = open_sessions(key).await.map_err(|error| server_error(&error))?;
+
+    Ok(protocol::reply(id, &json!({ "sessions": sessions })))
+}
+
+async fn handle_entries(key: &RunnerKey, id: &Value, params: Option<Value>) -> Result<String, Close> {
+    let Some(entries) = params.and_then(|params| serde_json::from_value::<Entries>(params).ok()) else {
+        return Ok(protocol::error(id, INVALID_PARAMS, "invalid entries"));
+    };
+
+    match store_entries(key, entries)
+        .await
+        .map_err(|error| server_error(&error))?
+    {
+        Ok(()) => Ok(protocol::reply(id, &json!({}))),
+        Err(reason) => {
+            tracing::warn!(method = SESSION_ENTRIES, reason, "runner entries refused");
+
+            Ok(protocol::error(id, INVALID_PARAMS, reason))
+        }
+    }
+}
+
+async fn handle_state(key: &RunnerKey, link: &mut Link, params: Option<Value>) -> Result<(), Close> {
+    let Some(state) = params.and_then(|params| serde_json::from_value::<SessionState>(params).ok()) else {
+        tracing::warn!(method = SESSION_STATE, "runner state refused");
+
+        return Ok(());
+    };
+
+    let session_id = Uuid::parse_str(&state.session_id).ok();
+    let ends_turn = matches!(state.state, State::Idle | State::Error);
+    apply_state(key, link.generation, state)
+        .await
+        .map_err(|error| server_error(&error))?;
+    if let Some(session_id) = session_id.filter(|_| ends_turn) {
+        refuse_steers_of(key, link, session_id)
+            .await
+            .map_err(|error| server_error(&error))?;
+    }
+    link.wake.notify_one();
+
+    Ok(())
+}
+
+async fn handle_reply(key: &RunnerKey, link: &mut Link, message: Incoming) -> Result<(), Close> {
+    if message.result.is_none() && message.error.is_none() {
+        return Ok(());
+    }
+
+    let steer_reply = message
+        .result
+        .as_ref()
+        .and_then(|result| SteerReply::deserialize(result).ok());
+    if let Some(reply) = steer_reply {
+        return apply_steer_reply(key, link, reply).await;
+    }
+
+    let Some(in_flight) = message
+        .id
+        .as_ref()
+        .and_then(Value::as_u64)
+        .and_then(|id| link.in_flight.remove(&id))
+    else {
+        return Ok(());
+    };
+
+    let InFlight {
+        session_id,
+        prompt_id,
+        is_steer,
+    } = in_flight;
+    let outcome = if is_steer {
+        refuse_steer(key, session_id, prompt_id).await
+    } else if message.error.is_some() {
+        fail_prompt(key, link.generation, session_id, prompt_id).await
+    } else {
+        accept_prompt(key, link.generation, session_id, prompt_id).await
+    };
+    outcome.map_err(|error| server_error(&error))?;
+    link.wake.notify_one();
+
+    Ok(())
+}
+
+async fn apply_steer_reply(key: &RunnerKey, link: &mut Link, reply: SteerReply) -> Result<(), Close> {
+    let (Ok(session_id), Ok(prompt_id)) = (Uuid::parse_str(&reply.session_id), Uuid::parse_str(&reply.prompt_id))
+    else {
+        return Ok(());
+    };
+
+    link.in_flight.retain(|_, in_flight| {
+        !(in_flight.is_steer && in_flight.session_id == session_id && in_flight.prompt_id == prompt_id)
+    });
+    let outcome = match reply.outcome {
+        SteerOutcome::Injected => accept_steer(key, session_id, prompt_id).await,
+        SteerOutcome::Refused => refuse_steer(key, session_id, prompt_id).await,
+    };
+    outcome.map_err(|error| server_error(&error))?;
+    link.wake.notify_one();
+
+    Ok(())
+}
+
+async fn refuse_steers_of(key: &RunnerKey, link: &mut Link, session_id: Uuid) -> laravel::Result<()> {
+    let dropped: Vec<u64> = link
+        .in_flight
+        .iter()
+        .filter(|(_, in_flight)| in_flight.is_steer && in_flight.session_id == session_id)
+        .map(|(request_id, _)| *request_id)
+        .collect();
+
+    for request_id in dropped {
+        if let Some(in_flight) = link.in_flight.remove(&request_id) {
+            refuse_steer(key, session_id, in_flight.prompt_id).await?;
+        }
     }
 
     Ok(())
 }
 
-fn initialize_result(message: &Value) -> Result<&Value, Close> {
-    let not_initialized = || Close::new(CLOSE_NOT_INITIALIZED, "agent did not initialize");
-    let result = message.get("result").ok_or_else(not_initialized)?;
-    let version = result
-        .get("protocolVersion")
-        .and_then(Value::as_i64)
-        .ok_or_else(not_initialized)?;
-    if version != PROTOCOL_VERSION {
-        return Err(Close::new(
-            CLOSE_NOT_INITIALIZED,
-            format!("unsupported protocol version {version}"),
-        ));
+async fn send_prompts(
+    socket: &mut WebSocket,
+    session: &Session,
+    key: &RunnerKey,
+    link: &mut Link,
+) -> Result<(), Close> {
+    let dispatched = dispatch(key, link.generation, link.max_running)
+        .await
+        .map_err(|error| server_error(&error))?;
+
+    let mut frames = request_frames(link, dispatched.steers, true)?;
+    frames.extend(request_frames(link, dispatched.prompts, false)?);
+    for frame in frames {
+        send_frame(socket, Message::Text(frame.into()), session.config.heartbeat_timeout).await?;
     }
 
-    Ok(result)
+    Ok(())
 }
 
-async fn publish_change(session: &Session, key: &RunnerKey, registered: &mut Option<Registered>) {
-    let Some(registered) = registered else {
-        return;
-    };
-    let state = registered.traffic.state();
-    if state == registered.published {
-        return;
-    }
-    registered.published = state;
+fn request_frames(link: &mut Link, prompts: Vec<Prompt>, is_steer: bool) -> Result<Vec<String>, Close> {
+    let method = if is_steer { SESSION_STEER } else { SESSION_PROMPT };
 
-    if session.registry.set_state(key, registered.generation, state)
-        && let Err(error) = publish_state(key.workspace_id, registered.runner_id).await
-    {
-        tracing::error!(%error, "could not publish a runner state");
-    }
+    prompts
+        .into_iter()
+        .map(|prompt| {
+            let (session_id, prompt_id) = Uuid::parse_str(&prompt.session_id)
+                .and_then(|session_id| Uuid::parse_str(&prompt.prompt_id).map(|prompt_id| (session_id, prompt_id)))
+                .map_err(|error| server_error(&error.into()))?;
+            let request_id = link.next_request_id;
+            link.next_request_id += 1;
+            link.in_flight.insert(
+                request_id,
+                InFlight {
+                    session_id,
+                    prompt_id,
+                    is_steer,
+                },
+            );
+
+            Ok(protocol::request(request_id, method, &prompt))
+        })
+        .collect()
 }
 
 async fn check_credentials(session: &Session, key: &RunnerKey) -> Result<(), Close> {
@@ -280,24 +477,6 @@ async fn check_credentials(session: &Session, key: &RunnerKey) -> Result<(), Clo
     Ok(())
 }
 
-async fn connection_is_live(held: &Connection) -> laravel::Result<bool> {
-    let Some(connection) = Connection::find(held.id).await? else {
-        return Ok(false);
-    };
-    let is_open = connection.revoked_at.is_none()
-        && connection
-            .expires_at
-            .is_none_or(|expires_at| expires_at > laravel::now().timestamp());
-    if !is_open {
-        return Ok(false);
-    }
-
-    match connection.granted_by {
-        Some(granter) => is_active_member(connection.workspace_id, granter).await,
-        None => Ok(false),
-    }
-}
-
 fn within_rate(recent: &mut VecDeque<Instant>) -> bool {
     let now = Instant::now();
     while recent
@@ -312,28 +491,6 @@ fn within_rate(recent: &mut VecDeque<Instant>) -> bool {
     recent.push_back(now);
 
     true
-}
-
-fn initialize_request() -> Value {
-    json!({
-        "jsonrpc": "2.0",
-        "id": INITIALIZE_ID,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": PROTOCOL_VERSION,
-            "clientCapabilities": { "fs": { "readTextFile": false, "writeTextFile": false }, "terminal": false },
-            "clientInfo": { "name": "denrei", "title": "Denrei", "version": env!("CARGO_PKG_VERSION") },
-        },
-    })
-}
-
-async fn send(socket: &mut WebSocket, config: &RunnerConfig, message: Value) -> Result<(), Close> {
-    send_frame(
-        socket,
-        Message::Text(message.to_string().into()),
-        config.heartbeat_timeout,
-    )
-    .await
 }
 
 async fn send_frame(socket: &mut WebSocket, message: Message, limit: Duration) -> Result<(), Close> {
@@ -362,15 +519,9 @@ fn server_error(error: &laravel::Error) -> Close {
 }
 
 fn runner_close(frame: Option<CloseFrame>) -> Close {
-    let reason = frame.as_ref().map_or("", |frame| frame.reason.as_str());
-    let exit_code = reason
-        .strip_prefix("agent exited (code ")
-        .and_then(|rest| rest.strip_suffix(')'))
-        .and_then(|code| code.parse::<i32>().ok());
-    let reason = match (reason, exit_code) {
-        ("runner stopped" | "agent killed by signal", _) => reason.to_owned(),
-        (_, Some(code)) => format!("agent exited (code {code})"),
-        _ => "runner closed".to_owned(),
+    let reason = match frame.as_ref().map_or("", |frame| frame.reason.as_str()) {
+        "runner stopped" => "runner stopped",
+        _ => "runner closed",
     };
 
     Close::new(CLOSE_NORMAL, reason)

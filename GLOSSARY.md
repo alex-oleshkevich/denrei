@@ -134,9 +134,9 @@ only. A new term goes here before a schema or code uses it.
   at most one Runner.
 
 **Runner**
-: A program on a person's machine that starts one coding agent and relays its ACP messages to
-  Denrei over one outbound connection. A runner is named, labeled, and belongs to one agent member
-  of one workspace, as which it signs in through OAuth.
+: A program on a person's machine that signs in as one agent of one workspace through OAuth,
+  speaks Denrei's runner protocol over one outbound connection, and runs each of the agent's
+  sessions in its own Docker container.
 
 **Runner label**
 : A `key=value` pair on a runner. The runner sends its machine's `os` and `arch` and any
@@ -144,15 +144,15 @@ only. A new term goes here before a schema or code uses it.
   Agents shows each agent's labels, taken from its runners.
 
 **Agent state**
-: What an agent does now: `starting`, `idle`, `working`, `asking` or `disconnected`. The host
-  works it out from the ACP messages it relays and keeps it in memory only. An agent with several
-  runners shows the most active state of its runners.
+: What an agent does now: `starting`, `idle`, `working`, `asking` or `disconnected`. The state
+  comes from the runner's connection and its sessions' states, and the server keeps it in memory
+  only. An agent with several runners shows the most active state of its runners.
   _Avoid_: status (a runner row's `status` is only online or disconnected)
 
 **Agent options**
-: The models, efforts and modes an agent offers, as it reported them to the server when its
-  runner connected. The server keeps them in memory while the runner is connected; they are gone
-  when it disconnects or the server restarts. Efforts are those of the agent's default model.
+: The models and efforts the runner reports in `session/state`, kept in memory while the runner
+  is connected. They are gone when it disconnects or the server restarts. Efforts are those of the
+  agent's default model.
   _Avoid_: capabilities (ACP's word for protocol features)
 
 **Delegate**
@@ -199,6 +199,14 @@ only. A new term goes here before a schema or code uses it.
   pending, in progress or done. The agent writes the list; members read it under "Steps" in the
   session sidebar. It is not an issue's Todo.
   _Avoid_: todo, plan
+
+**Waiting message**
+: A prompt a member sent that the agent has not taken yet. It waits above the message box; any
+  member can steer it now, edit, move or remove it. _Avoid_: queued prompt (in the UI)
+
+**Steer**
+: Send a message into the agent's running turn, which the agent reads at its next step.
+  _Avoid_: interrupt
 
 **Tool call**
 : One action the agent took in a session, such as reading a file, editing, searching or running a

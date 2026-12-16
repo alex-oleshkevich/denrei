@@ -1,29 +1,23 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::container::singleton;
 use laravel::str::Uuid;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use tokio::sync::mpsc;
+use serde::Serialize;
+use tokio::sync::{Notify, mpsc};
 
 const PING_EVERY: Duration = Duration::from_secs(15);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(30);
-const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(60);
+const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_SOCKETS_PER_CONNECTION: usize = 20;
-const MAX_LABELS: usize = 16;
-const MAX_HELLO_BYTES: usize = 2048;
-const MAX_RESPONSE_ID_BYTES: usize = 128;
 pub const CLOSE_UNAUTHENTICATED: u16 = 4401;
 pub const CLOSE_AGENT_REMOVED: u16 = 4403;
 pub const CLOSE_REPLACED: u16 = 4409;
+pub const CLOSE_UPGRADE: u16 = 4426;
 pub const CLOSE_TOO_MANY: u16 = 4429;
-const MAX_NAME_CHARS: usize = 64;
-const MAX_LABEL_KEY_CHARS: usize = 32;
+pub const MIN_RUNNER_VERSION: [u64; 3] = [0, 2, 0];
 
 pub struct Close {
     pub code: u16,
@@ -42,7 +36,7 @@ impl Close {
 pub struct RunnerConfig {
     pub ping_every: Duration,
     pub heartbeat_timeout: Duration,
-    pub initialize_timeout: Duration,
+    pub hello_timeout: Duration,
 }
 
 impl Default for RunnerConfig {
@@ -50,7 +44,7 @@ impl Default for RunnerConfig {
         Self {
             ping_every: PING_EVERY,
             heartbeat_timeout: HEARTBEAT_TIMEOUT,
-            initialize_timeout: INITIALIZE_TIMEOUT,
+            hello_timeout: HELLO_TIMEOUT,
         }
     }
 }
@@ -89,9 +83,12 @@ pub struct AgentOptions {
     pub modes: Vec<AgentChoice>,
 }
 
+type OpenSockets = HashMap<RunnerKey, Vec<(u64, mpsc::Sender<Close>)>>;
+
 struct RunnerHandle {
     generation: u64,
     close: mpsc::Sender<Close>,
+    wake: Arc<Notify>,
     state: AgentState,
     options: Option<AgentOptions>,
 }
@@ -99,7 +96,7 @@ struct RunnerHandle {
 #[derive(Default)]
 pub struct RunnerRegistry {
     active: Mutex<HashMap<RunnerKey, RunnerHandle>>,
-    starting: Mutex<HashSet<RunnerKey>>,
+    open: Mutex<OpenSockets>,
     sockets: Mutex<HashMap<Uuid, usize>>,
     generations: AtomicU64,
 }
@@ -131,16 +128,29 @@ impl RunnerRegistry {
         }
     }
 
-    pub fn start(&self, key: RunnerKey) {
-        lock(&self.starting).insert(key);
+    pub fn start(&self, key: RunnerKey, close: mpsc::Sender<Close>) -> u64 {
+        let socket_id = self.generations.fetch_add(1, Ordering::Relaxed) + 1;
+        lock(&self.open).entry(key).or_default().push((socket_id, close));
+
+        socket_id
+    }
+
+    pub fn forget(&self, key: &RunnerKey, socket_id: u64) {
+        let mut open = lock(&self.open);
+        if let Some(sockets) = open.get_mut(key) {
+            sockets.retain(|(id, _)| *id != socket_id);
+            if sockets.is_empty() {
+                open.remove(key);
+            }
+        }
     }
 
     pub fn register(&self, key: RunnerKey, close: mpsc::Sender<Close>) -> u64 {
         let generation = self.generations.fetch_add(1, Ordering::Relaxed) + 1;
-        lock(&self.starting).remove(&key);
         let handle = RunnerHandle {
             generation,
             close,
+            wake: Arc::new(Notify::new()),
             state: AgentState::Idle,
             options: None,
         };
@@ -153,7 +163,25 @@ impl RunnerRegistry {
         generation
     }
 
+    pub fn waker(&self, key: &RunnerKey, generation: u64) -> Option<Arc<Notify>> {
+        lock(&self.active)
+            .get(key)
+            .filter(|handle| handle.generation == generation)
+            .map(|handle| handle.wake.clone())
+    }
+
+    pub fn wake(&self, key: &RunnerKey) {
+        if let Some(handle) = lock(&self.active).get(key) {
+            handle.wake.notify_one();
+        }
+    }
+
     pub fn close(&self, key: &RunnerKey, close: Close) {
+        if let Some(sockets) = lock(&self.open).get(key) {
+            for (_, sender) in sockets {
+                let _ = sender.try_send(Close::new(close.code, close.reason.clone()));
+            }
+        }
         if let Some(handle) = lock(&self.active).get(key) {
             let _ = handle.close.try_send(close);
         }
@@ -169,18 +197,12 @@ impl RunnerRegistry {
         true
     }
 
-    pub fn fail_start(&self, key: &RunnerKey) -> bool {
-        lock(&self.starting).remove(key);
-
-        !lock(&self.active).contains_key(key)
-    }
-
     pub fn state(&self, key: &RunnerKey) -> AgentState {
         if let Some(handle) = lock(&self.active).get(key) {
             return handle.state;
         }
 
-        if lock(&self.starting).contains(key) {
+        if lock(&self.open).contains_key(key) {
             return AgentState::Starting;
         }
 
@@ -214,132 +236,6 @@ impl RunnerRegistry {
             _ => false,
         }
     }
-}
-
-#[derive(Default)]
-pub struct AcpTraffic {
-    prompts: HashSet<String>,
-    permissions: HashSet<String>,
-}
-
-impl AcpTraffic {
-    pub fn host_sent(&mut self, message: &Value) {
-        match (request_id(message), method(message)) {
-            (Some(id), Some("session/prompt")) => {
-                self.prompts.insert(id);
-            }
-            (Some(id), None) => {
-                self.permissions.remove(&id);
-            }
-            _ => {}
-        }
-    }
-
-    pub fn agent_sent(&mut self, message: &Value) {
-        match (request_id(message), method(message)) {
-            (Some(id), Some("session/request_permission")) => {
-                self.permissions.insert(id);
-            }
-            (Some(id), None) => {
-                self.prompts.remove(&id);
-            }
-            _ => {}
-        }
-    }
-
-    pub fn state(&self) -> AgentState {
-        if !self.permissions.is_empty() {
-            AgentState::Asking
-        } else if !self.prompts.is_empty() {
-            AgentState::Working
-        } else {
-            AgentState::Idle
-        }
-    }
-}
-
-fn method(message: &Value) -> Option<&str> {
-    message.get("method")?.as_str()
-}
-
-pub fn request_id(message: &Value) -> Option<String> {
-    match message.get("id")? {
-        id @ Value::Number(_) => Some(id.to_string()),
-        id @ Value::String(text) if text.len() <= MAX_RESPONSE_ID_BYTES => Some(id.to_string()),
-        _ => None,
-    }
-}
-
-#[derive(Deserialize)]
-pub struct RunnerHello {
-    pub name: String,
-    pub labels: Vec<String>,
-}
-
-impl RunnerHello {
-    pub fn parse(header: &str) -> Result<Self, &'static str> {
-        if header.len() > MAX_HELLO_BYTES {
-            return Err("hello is too large");
-        }
-
-        let json = URL_SAFE_NO_PAD.decode(header).map_err(|_| "hello is not base64url")?;
-        let hello: Self = serde_json::from_slice(&json).map_err(|_| "hello is not the expected JSON")?;
-
-        if !is_name(&hello.name) {
-            return Err("bad runner name");
-        }
-        if hello.labels.len() > MAX_LABELS {
-            return Err("too many labels");
-        }
-
-        let mut keys = HashSet::new();
-        for label in &hello.labels {
-            let (key, value) = split_label(label).ok_or("bad label")?;
-            if !keys.insert(key) {
-                return Err("repeated label key");
-            }
-            if !is_label_key(key) || !is_label_value(value) {
-                return Err("bad label");
-            }
-        }
-
-        Ok(hello)
-    }
-
-    pub fn label_map(&self) -> BTreeMap<String, String> {
-        self.labels
-            .iter()
-            .filter_map(|label| split_label(label))
-            .map(|(key, value)| (key.to_owned(), value.to_owned()))
-            .collect()
-    }
-}
-
-fn split_label(label: &str) -> Option<(&str, &str)> {
-    label.split_once('=')
-}
-
-fn is_name(name: &str) -> bool {
-    let mut chars = name.chars();
-
-    (1..=MAX_NAME_CHARS).contains(&name.chars().count())
-        && chars.next().is_some_and(|first| first.is_ascii_alphanumeric())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
-}
-
-fn is_label_key(key: &str) -> bool {
-    let mut chars = key.chars();
-
-    key.len() <= MAX_LABEL_KEY_CHARS
-        && chars.next().is_some_and(|first| first.is_ascii_lowercase())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '.' | '-'))
-}
-
-fn is_label_value(value: &str) -> bool {
-    (1..=MAX_NAME_CHARS).contains(&value.len())
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '@' | '/' | ':' | '+' | '-'))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

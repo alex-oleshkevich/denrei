@@ -1,22 +1,23 @@
 use std::collections::{HashMap, HashSet};
 
-use laravel::db::{self, Transaction};
+use laravel::db::{self, Condition, Transaction};
 use laravel::model::{create, update};
+use laravel::prelude::Enum;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::validation::invalid;
-use serde::Serialize;
+use laravel::validation::{Sometimes, invalid};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::actions::agents::find_active_agent;
-use crate::actions::files::{attach_files_to_entry, attachable_files};
+use crate::actions::files::{attach_files_to_entry, attachable_files, detach_files_from_entry};
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
 use crate::actions::projects::{ProjectView, find_project};
 use crate::actions::runners::{AgentRow, active_agents};
 use crate::models::{
-    AgentSession, File, Issue, Project, Runner, SessionEntry, SessionEntryKind, SessionStatus, User, UserKind,
-    Workspace,
+    AgentSession, File, Issue, Project, Runner, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User,
+    UserKind, Workspace,
 };
 use crate::runner::{AgentChoice as Choice, AgentOptions, RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
@@ -31,6 +32,22 @@ const MENTION_OPEN: &str = "[[user:";
 const UUID_LENGTH: usize = 36;
 const MICRO_USD_PER_USD: f64 = 1_000_000.0;
 pub const CLOSE_DAY_CHOICES: [i16; 5] = [1, 3, 7, 14, 30];
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum SendMode {
+    Queue,
+    Steer,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct PromptChange {
+    pub text: Sometimes<String>,
+    pub file_ids: Sometimes<Vec<Uuid>>,
+    #[validate(min_value(0))]
+    pub position: Sometimes<i32>,
+}
 
 #[derive(Clone, Serialize)]
 pub struct MemberRef {
@@ -182,6 +199,7 @@ pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDet
     let working_ms = session.active_ms;
     let mut entries = SessionEntry::query()
         .filter(SessionEntry::workspace_id.eq(workspace_id) & SessionEntry::session_id.eq(session.id))
+        .order_by(SessionEntry::sent_at.desc())
         .order_by(SessionEntry::id.desc())
         .limit(MAX_LOADED_ENTRIES + 1)
         .get()
@@ -278,7 +296,7 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
         {
             invalid!(agent_id => "The agent has no runner.");
         }
-        let files = attachable_files(workspace_id, user_id, &input.file_ids).await?;
+        let files = attachable_files(workspace_id, user_id, &input.file_ids, None).await?;
         let now = laravel::now();
         let session = create!(AgentSession {
             workspace_id,
@@ -293,7 +311,7 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             started_at: &now,
         })
         .await?;
-        let entry = insert_prompt(workspace_id, session.id, user_id, &input.text, &files).await?;
+        let entry = insert_prompt(workspace_id, &session, user_id, &input.text, &files, 0, None).await?;
         let changes = [
             session_change(session.id, Action::Insert),
             entry_change(entry.id, Action::Insert),
@@ -311,18 +329,141 @@ pub async fn send_prompt(
     user_id: Uuid,
     text: &str,
     file_ids: &[Uuid],
+    mode: SendMode,
 ) -> laravel::Result<Uuid> {
     first_line(text)?;
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let session = open_session(workspace_id, session_id).await?;
-        let files = attachable_files(workspace_id, user_id, file_ids).await?;
-        let changes = append_prompt(workspace_id, session, user_id, text, &files).await?;
+        let files = attachable_files(workspace_id, user_id, file_ids, None).await?;
+        let registry = laravel::resolve::<RunnerRegistry>().await?;
+        let is_steer = mode == SendMode::Steer && can_steer(&session, &registry);
+        let changes = append_prompt(workspace_id, session, user_id, text, &files, is_steer).await?;
 
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(changes[1].id)
+    })
+    .await
+}
+
+pub async fn steer_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let session = open_session(workspace_id, session_id).await?;
+        let mut entry = waiting_prompt(workspace_id, &session, entry_id).await?;
+        let registry = laravel::resolve::<RunnerRegistry>().await?;
+        let is_steer = can_steer(&session, &registry);
+        let steer = is_steer.then_some(SteerState::Requested);
+        let mut waiting = waiting_prompts(workspace_id, session_id).await?;
+        let is_front = waiting.first().is_some_and(|front| front.id == entry.id);
+        if entry.steer == steer && (is_front || is_steer) {
+            return Ok(());
+        }
+
+        waiting.retain(|other| other.id != entry.id);
+        let queue_position = if is_steer {
+            steer_position(&waiting)
+        } else {
+            front_position(&waiting)
+        };
+        update!(entry { queue_position, steer }).await?;
+        let mut changed = if is_steer {
+            shift_behind_steers(workspace_id, session_id, entry.id, &waiting).await?
+        } else {
+            Vec::new()
+        };
+        changed.push(entry.id);
+        record_updates(tx, workspace_id, &changed).await?;
+        registry.wake(&RunnerKey {
+            workspace_id,
+            user_id: session.agent_id,
+        });
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn change_prompt(
+    workspace_id: Uuid,
+    session_id: Uuid,
+    editor_id: Uuid,
+    entry_id: Uuid,
+    change: PromptChange,
+) -> laravel::Result<()> {
+    let (text, file_ids, position) = (
+        change.text.present(),
+        change.file_ids.present(),
+        change.position.present(),
+    );
+    if let Some(text) = text {
+        first_line(text)?;
+    }
+    if text.is_none() && file_ids.is_none() && position.is_none() {
+        invalid!(text => "Send a text, files or a position.");
+    }
+
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let session = open_session(workspace_id, session_id).await?;
+        let mut entry = changeable_prompt(workspace_id, &session, entry_id).await?;
+        let is_edit = text.is_some() || file_ids.is_some();
+        let steer = if is_edit || entry.steer == Some(SteerState::Requested) {
+            None
+        } else {
+            entry.steer
+        };
+        let mut changed = Vec::new();
+
+        if is_edit {
+            let text = text
+                .cloned()
+                .unwrap_or_else(|| entry.body["text"].as_str().unwrap_or_default().to_owned());
+            let file_ids = file_ids.cloned().unwrap_or_else(|| attached_file_ids(&entry.body));
+            let files = attachable_files(workspace_id, editor_id, &file_ids, Some(entry.id)).await?;
+            detach_files_from_entry(entry.id, &file_ids).await?;
+            attach_files_to_entry(entry.id, &files).await?;
+            let body = prompt_body(&text, &files);
+            update!(entry {
+                body,
+                author_id: editor_id,
+                steer,
+            })
+            .await?;
+            changed.push(entry.id);
+        } else if steer != entry.steer {
+            update!(entry { steer }).await?;
+            changed.push(entry.id);
+        }
+
+        if let Some(position) = position {
+            let waiting = waiting_prompts(workspace_id, session_id).await?;
+            for id in reorder(&waiting, entry.id, *position as usize).await? {
+                if !changed.contains(&id) {
+                    changed.push(id);
+                }
+            }
+        }
+
+        record_updates(tx, workspace_id, &changed).await
+    })
+    .await
+}
+
+pub async fn remove_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let session = open_session(workspace_id, session_id).await?;
+        let entry = changeable_prompt(workspace_id, &session, entry_id).await?;
+        SessionEntry::query()
+            .filter(SessionEntry::id.eq(entry.id))
+            .delete()
+            .await?;
+        record_change(tx, workspace_id, &[entry_change(entry.id, Action::Delete)]).await?;
+
+        Ok(())
     })
     .await
 }
@@ -395,7 +536,7 @@ pub async fn continue_mentioned_sessions(
     for agent in agents {
         match open_sessions.remove(&agent.id) {
             Some(session) => {
-                changes.extend(append_prompt(workspace_id, session, author_id, &comment_prompt, &[]).await?)
+                changes.extend(append_prompt(workspace_id, session, author_id, &comment_prompt, &[], false).await?)
             }
             None => {
                 changes.extend(open_issue_session(workspace_id, author_id, agent.id, issue, Some(comment_body)).await?)
@@ -435,6 +576,7 @@ pub async fn set_options(
             kind: SessionEntryKind::Options,
             author_id: user_id,
             body,
+            sent_at: laravel::now(),
         })
         .await?;
         update!(session {
@@ -581,7 +723,7 @@ async fn open_issue_session(
         started_at: &now,
     })
     .await?;
-    let entry = insert_prompt(workspace_id, session.id, user_id, &prompt, &[]).await?;
+    let entry = insert_prompt(workspace_id, &session, user_id, &prompt, &[], 0, None).await?;
 
     Ok(vec![
         session_change(session.id, Action::Insert),
@@ -606,37 +748,216 @@ async fn append_prompt(
     user_id: Uuid,
     text: &str,
     files: &[File],
-) -> laravel::Result<[Change; 2]> {
-    let entry = insert_prompt(workspace_id, session.id, user_id, text, files).await?;
+    is_steer: bool,
+) -> laravel::Result<Vec<Change>> {
+    let waiting = waiting_prompts(workspace_id, session.id).await?;
+    let (queue_position, steer) = if is_steer {
+        (steer_position(&waiting), Some(SteerState::Requested))
+    } else {
+        (waiting.last().map_or(0, |last| last.queue_position + 1), None)
+    };
+    let entry = insert_prompt(workspace_id, &session, user_id, text, files, queue_position, steer).await?;
+    let mut changes = vec![
+        session_change(session.id, Action::Update),
+        entry_change(entry.id, Action::Insert),
+    ];
+    if is_steer {
+        let shifted = shift_behind_steers(workspace_id, session.id, entry.id, &waiting).await?;
+        changes.extend(shifted.into_iter().map(|id| entry_change(id, Action::Update)));
+    }
     update!(session {
         last_activity_at: laravel::now(),
     })
     .await?;
 
-    Ok([
-        session_change(session.id, Action::Update),
-        entry_change(entry.id, Action::Insert),
-    ])
+    Ok(changes)
 }
 
 async fn insert_prompt(
     workspace_id: Uuid,
-    session_id: Uuid,
+    session: &AgentSession,
     user_id: Uuid,
     text: &str,
     files: &[File],
+    queue_position: i32,
+    steer: Option<SteerState>,
 ) -> laravel::Result<SessionEntry> {
-    let attachments: Vec<AttachmentRef> = files.iter().map(AttachmentRef::from).collect();
     let entry = create!(SessionEntry {
         workspace_id,
-        session_id,
+        session_id: session.id,
         kind: SessionEntryKind::Prompt,
         author_id: user_id,
-        body: json!({ "text": text, "attachments": attachments }),
-        is_queued: true,
+        body: prompt_body(text, files),
+        queue_position,
+        steer,
     })
     .await?;
     attach_files_to_entry(entry.id, files).await?;
+
+    // Dispatch takes the workspace lock first, so it waits for the caller's commit and then sees this row.
+    let key = RunnerKey {
+        workspace_id,
+        user_id: session.agent_id,
+    };
+    laravel::resolve::<RunnerRegistry>().await?.wake(&key);
+
+    Ok(entry)
+}
+
+fn prompt_body(text: &str, files: &[File]) -> Value {
+    let attachments: Vec<AttachmentRef> = files.iter().map(AttachmentRef::from).collect();
+
+    json!({ "text": text, "attachments": attachments })
+}
+
+fn attached_file_ids(body: &Value) -> Vec<Uuid> {
+    body["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|attachment| attachment["file_id"].as_str()?.parse().ok())
+        .collect()
+}
+
+fn is_waiting(workspace_id: Uuid, session_id: Uuid) -> Condition {
+    SessionEntry::workspace_id.eq(workspace_id)
+        & SessionEntry::session_id.eq(session_id)
+        & SessionEntry::kind.eq(SessionEntryKind::Prompt)
+        & SessionEntry::sent_at.is_null()
+}
+
+async fn waiting_prompts(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Vec<SessionEntry>> {
+    SessionEntry::query()
+        .filter(is_waiting(workspace_id, session_id))
+        .order_by(SessionEntry::queue_position.asc())
+        .order_by(SessionEntry::id.asc())
+        .get()
+        .await
+}
+
+fn front_position(waiting: &[SessionEntry]) -> i32 {
+    waiting.first().map_or(0, |front| front.queue_position - 1)
+}
+
+fn last_steer(waiting: &[SessionEntry]) -> Option<&SessionEntry> {
+    waiting
+        .iter()
+        .rev()
+        .find(|entry| entry.steer == Some(SteerState::Requested))
+}
+
+// A steer goes after the steers already waiting, so they reach the agent in the order they were sent.
+fn steer_position(waiting: &[SessionEntry]) -> i32 {
+    last_steer(waiting).map_or_else(|| front_position(waiting), |last| last.queue_position + 1)
+}
+
+#[derive(db::FromRow)]
+struct ShiftedEntry {
+    id: Uuid,
+}
+
+async fn shift_behind_steers(
+    workspace_id: Uuid,
+    session_id: Uuid,
+    entry_id: Uuid,
+    waiting: &[SessionEntry],
+) -> laravel::Result<Vec<Uuid>> {
+    let Some(last) = last_steer(waiting) else {
+        return Ok(Vec::new());
+    };
+    let position = last.queue_position + 1;
+
+    let shifted = db::query!(
+        "UPDATE session_entries SET queue_position = queue_position + 1 WHERE workspace_id = {workspace_id} AND session_id = {session_id} AND kind = 'prompt' AND sent_at IS NULL AND queue_position >= {position} AND id <> {entry_id} RETURNING id"
+    )
+    .update_returning_all_as::<ShiftedEntry>()
+    .await?;
+
+    Ok(shifted.into_iter().map(|entry| entry.id).collect())
+}
+
+async fn reorder(waiting: &[SessionEntry], entry_id: Uuid, index: usize) -> laravel::Result<Vec<Uuid>> {
+    let mut rows: Vec<(Uuid, i32)> = waiting.iter().map(|entry| (entry.id, entry.queue_position)).collect();
+    if let Some(from) = rows.iter().position(|(id, _)| *id == entry_id) {
+        let moved = rows.remove(from);
+        rows.insert(index.min(rows.len()), moved);
+    }
+
+    let mut changed = Vec::new();
+    for (position, (id, queue_position)) in rows.into_iter().enumerate() {
+        let position = position as i32;
+        if queue_position != position {
+            set_position(id, position).await?;
+            changed.push(id);
+        }
+    }
+
+    Ok(changed)
+}
+
+async fn set_position(entry_id: Uuid, queue_position: i32) -> laravel::Result<()> {
+    SessionEntry::query()
+        .filter(SessionEntry::id.eq(entry_id))
+        .update()
+        .queue_position(queue_position)
+        .await?;
+
+    Ok(())
+}
+
+async fn record_updates(tx: &mut Transaction<'_>, workspace_id: Uuid, entry_ids: &[Uuid]) -> laravel::Result<()> {
+    if entry_ids.is_empty() {
+        return Ok(());
+    }
+    let changes: Vec<Change> = entry_ids.iter().map(|id| entry_change(*id, Action::Update)).collect();
+    record_change(tx, workspace_id, &changes).await?;
+
+    Ok(())
+}
+
+fn can_steer(session: &AgentSession, registry: &RunnerRegistry) -> bool {
+    session.status == SessionStatus::Running
+        && registry.accepts_work(&RunnerKey {
+            workspace_id: session.workspace_id,
+            user_id: session.agent_id,
+        })
+}
+
+pub async fn find_prompt(
+    workspace_id: Uuid,
+    session_id: Uuid,
+    entry_id: Uuid,
+) -> laravel::Result<Option<SessionEntry>> {
+    SessionEntry::first_where(
+        SessionEntry::workspace_id.eq(workspace_id)
+            & SessionEntry::session_id.eq(session_id)
+            & SessionEntry::kind.eq(SessionEntryKind::Prompt)
+            & SessionEntry::id.eq(entry_id),
+    )
+    .await
+}
+
+async fn waiting_prompt(workspace_id: Uuid, session: &AgentSession, entry_id: Uuid) -> laravel::Result<SessionEntry> {
+    let entry = find_prompt(workspace_id, session.id, entry_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if entry.sent_at.is_some() || entry.dispatched_at.is_some() {
+        return Err(laravel::abort_with(409, "The agent already took this message."));
+    }
+
+    Ok(entry)
+}
+
+async fn changeable_prompt(
+    workspace_id: Uuid,
+    session: &AgentSession,
+    entry_id: Uuid,
+) -> laravel::Result<SessionEntry> {
+    let entry = waiting_prompt(workspace_id, session, entry_id).await?;
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+    if entry.steer == Some(SteerState::Requested) && can_steer(session, &registry) {
+        return Err(laravel::abort_with(409, "This message is being steered."));
+    }
 
     Ok(entry)
 }
@@ -720,7 +1041,7 @@ fn option_label(model: Option<&str>, effort: Option<&str>) -> String {
     if label.is_empty() { "default".to_owned() } else { label }
 }
 
-fn session_change(id: Uuid, action: Action) -> Change {
+pub(crate) fn session_change(id: Uuid, action: Action) -> Change {
     Change {
         model: "agent_sessions",
         id,
@@ -728,7 +1049,7 @@ fn session_change(id: Uuid, action: Action) -> Change {
     }
 }
 
-fn entry_change(id: Uuid, action: Action) -> Change {
+pub(crate) fn entry_change(id: Uuid, action: Action) -> Change {
     Change {
         model: "session_entries",
         id,
@@ -884,11 +1205,14 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
             view.insert("entry_id".into(), json!(entry.id));
             view.insert("session_id".into(), json!(entry.session_id));
             view.insert("at".into(), json!(entry.created_at));
+            view.insert("sent_at".into(), json!(entry.sent_at));
             let author = json!(entry.author_id.and_then(|author_id| people.get(&author_id)));
             match entry.kind {
                 SessionEntryKind::Prompt => {
                     view.insert("author".into(), author);
-                    view.insert("is_queued".into(), json!(entry.is_queued));
+                    view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
+                    view.insert("queue_position".into(), json!(entry.queue_position));
+                    view.insert("steer".into(), json!(entry.steer));
                 }
                 SessionEntryKind::Options | SessionEntryKind::Stop => {
                     view.insert("by".into(), author);

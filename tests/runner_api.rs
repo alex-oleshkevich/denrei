@@ -188,7 +188,7 @@ async fn an_admin_deletes_a_runner_in_any_state(app: Application) {
     laravel::resolve::<RunnerRegistry>()
         .await
         .expect("a registry")
-        .start(key(&starting));
+        .start(key(&starting), tokio::sync::mpsc::channel(1).0);
     let before = last_sync_id(&acme).await;
 
     app.delete(target(&live)).acting_as(&member).await.assert_forbidden();

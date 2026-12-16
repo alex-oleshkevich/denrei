@@ -5,17 +5,25 @@ mod roster;
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use app::actions::agent_sessions::{
+    NewSession, PromptChange, SendMode, change_prompt, remove_prompt, send_prompt, session_detail, start_session,
+    steer_prompt,
+};
 use app::actions::agents::create_agent;
 use app::actions::connections::{
-    SECRET_LENGTH, TokenKind, create_api_key, format_token, hash_secret, parse_token, revoke, revoke_visible,
+    SECRET_LENGTH, TokenKind, close_runners, create_api_key, format_token, hash_secret, parse_token, revoke,
+    revoke_granted_runners, revoke_visible,
 };
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
-use app::actions::runners::{delete_runner, publish_state, runner_view};
-use app::models::{Connection, Runner, User, Workspace, WorkspaceMember};
+use app::actions::runner_sessions::{accept_prompt, dispatch};
+use app::actions::runners::{delete_runner, publish_state, release_dispatched, runner_view, sweep_runners};
+use app::models::{
+    AgentSession, Connection, Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState,
+    User, Workspace, WorkspaceMember,
+};
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use denrei_client::protocol::{MAX_BODY_BYTES, MAX_ENTRIES};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -32,7 +40,10 @@ use tokio_tungstenite::{WebSocketStream, client_async};
 
 const WAIT: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(300);
-const FRAME_LIMIT: usize = 256 * 1024;
+const FRAME_LIMIT: usize = 5 * 1024 * 1024;
+const SERIALIZED_REPLY_OVERHEAD: usize = 11;
+const SLOW_PING: Duration = Duration::from_secs(60);
+const MESSAGE_CAP: usize = 50;
 const FIN_BIT: u8 = 0x80;
 const MASK_BIT: u8 = 0x80;
 const TEXT_OPCODE: u8 = 1;
@@ -50,7 +61,19 @@ fn app_with_fast_timings() -> Application {
             app.instance(RunnerConfig {
                 ping_every: Duration::from_millis(200),
                 heartbeat_timeout: Duration::from_secs(2),
-                initialize_timeout: Duration::from_secs(1),
+                hello_timeout: Duration::from_secs(1),
+            });
+        })
+        .create()
+}
+
+fn app_with_slow_pings() -> Application {
+    app::testing::configure()
+        .with_services(|app| {
+            app.instance(RunnerConfig {
+                ping_every: SLOW_PING,
+                heartbeat_timeout: SLOW_PING * 2,
+                hello_timeout: SLOW_PING,
             });
         })
         .create()
@@ -119,18 +142,20 @@ impl World {
             .1
     }
 
-    async fn runner(&self, token: &str, name: &str) -> Result<Socket, u16> {
-        let hello = serde_json::json!({ "name": name, "labels": ["os=linux"] }).to_string();
+    async fn agent_connection(&self, name: &str, granted_by: Uuid) -> (User, Connection, String) {
+        let agent = self.an_agent(name).await;
+        let (connection, token) = self.access_token(RUNNER_CLIENT_ID, agent.id, Some(granted_by)).await;
+
+        (agent, connection, token)
+    }
+
+    async fn runner(&self, token: &str) -> Result<Socket, u16> {
         let mut request = "ws://localhost:8040/runner/ws"
             .into_client_request()
             .expect("a request");
         request
             .headers_mut()
             .insert("authorization", format!("Bearer {token}").parse().expect("a header"));
-        request.headers_mut().insert(
-            "denrei-runner",
-            URL_SAFE_NO_PAD.encode(hello).parse().expect("a header"),
-        );
         let stream = TcpStream::connect(self.address).await.expect("a connection");
 
         match client_async(request, stream).await {
@@ -140,16 +165,29 @@ impl World {
         }
     }
 
-    async fn agent_count(&self) -> i64 {
-        let workspace_id = self.workspace.id;
+    async fn online(&self, token: &str, name: &str) -> Socket {
+        let mut socket = self.runner(token).await.expect("an upgrade");
+        let reply = say_hello(&mut socket, name).await;
+        assert!(reply["result"].is_object(), "{reply}");
 
-        db::query!(
-            "SELECT count(*) FROM users u JOIN workspace_members m ON m.user_id = u.id WHERE m.workspace_id = {workspace_id} AND u.kind = 'agent'"
-        )
-        .scalar::<i64>()
+        socket
+    }
+
+    async fn a_session(&self, agent_id: Uuid, hours_ago: i64) -> AgentSession {
+        let started = laravel::now().minus(hours_ago.hours());
+        let now = laravel::now();
+
+        create!(AgentSession {
+            workspace_id: self.workspace.id,
+            agent_id,
+            started_by_id: self.owner_id,
+            title: "A session",
+            status: SessionStatus::Idle,
+            last_activity_at: &now,
+            started_at: &started,
+        })
         .await
-        .expect("a count")
-        .unwrap_or(0)
+        .expect("a session")
     }
 
     async fn runner_row(&self, name: &str) -> Option<Runner> {
@@ -209,7 +247,7 @@ async fn next_close(socket: &mut Socket) -> (u16, String) {
     }
 }
 
-async fn send_frame(socket: &mut Socket, opcode: u8, payload: &[u8]) {
+async fn write_frame(socket: &mut Socket, opcode: u8, payload: &[u8]) -> std::io::Result<()> {
     let mut frame = vec![FIN_BIT | opcode];
     match payload.len() {
         length if length < usize::from(SIXTEEN_BIT_LENGTH) => frame.push(MASK_BIT | length as u8),
@@ -225,39 +263,78 @@ async fn send_frame(socket: &mut Socket, opcode: u8, payload: &[u8]) {
     frame.extend(ZERO_MASK_KEY);
     frame.extend(payload);
 
-    socket.get_mut().write_all(&frame).await.expect("a written frame");
+    socket.get_mut().write_all(&frame).await
+}
+
+async fn send_frame(socket: &mut Socket, opcode: u8, payload: &[u8]) {
+    write_frame(socket, opcode, payload).await.expect("a written frame");
 }
 
 async fn send_text(socket: &mut Socket, text: String) {
     send_frame(socket, TEXT_OPCODE, text.as_bytes()).await;
 }
 
-async fn initialize(runner: &mut Socket, mut reply: Value) {
-    let request = next_json(runner).await;
-    assert_eq!(request["method"], "initialize");
-    assert_eq!(request["params"]["protocolVersion"], 1);
-    reply["jsonrpc"] = "2.0".into();
-    reply["id"] = request["id"].clone();
-    send_text(runner, reply.to_string()).await;
+fn hello_params(name: &str) -> Value {
+    json!({ "name": name, "labels": ["os=linux"], "runner_version": "0.2.0", "max_running": 2 })
 }
 
-fn initialized() -> Value {
-    json!({ "result": { "protocolVersion": 1, "agentInfo": { "name": "fake", "version": "1.0" } } })
+async fn send_hello(socket: &mut Socket, params: Value) {
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "runner/hello", "params": params });
+    send_text(socket, request.to_string()).await;
 }
 
-// AC-1, AC-2, AC-3, AC-20, AC-21
-// GIVEN a write key
-// WHEN a runner connects, answers initialize, then closes
-// THEN the agent exists and the row reads starting, idle with its agent info, then disconnected
+async fn probe(socket: &mut Socket) {
+    let request = json!({ "jsonrpc": "2.0", "id": 2, "method": "probe", "params": {} });
+    send_text(socket, request.to_string()).await;
+
+    let reply = next_json(socket).await;
+    assert_eq!(reply["error"]["code"], -32601, "{reply}");
+}
+
+async fn say_hello(socket: &mut Socket, name: &str) -> Value {
+    send_hello(socket, hello_params(name)).await;
+
+    next_json(socket).await
+}
+
+// GIVEN an agent with open sessions A (started first) and B, a closed session C, and a runner row with agent info
+// from an old runner
+// WHEN a runner of that agent says hello
+// THEN the reply lists B then A and not C
+// AND the row reads online, the view reads idle and the old agent info is gone
 #[laravel::test(app = app_with_fast_timings)]
-async fn a_runner_goes_from_starting_to_idle_to_disconnected(app: Application) {
+async fn a_hello_registers_the_runner_idle_and_lists_open_sessions(app: Application) {
     let world = world(app).await;
-    let key = world.agent_token("Builder").await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    create!(Runner {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+        name: "laptop",
+        agent_info: Some(json!({ "name": "Claude Code", "version": "0.115.1" })),
+        status: "disconnected",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("a runner");
+    let first = world.a_session(agent.id, 2).await;
+    let second = world.a_session(agent.id, 1).await;
+    let closed = world.a_session(agent.id, 3).await.id;
+    db::query!("UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE id = {closed}")
+        .statement()
+        .await
+        .expect("a closed session");
 
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    let row = world.when_row("laptop", "disconnected").await;
-    assert_eq!(world.state(&row).await, AgentState::Starting);
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    let reply = say_hello(&mut runner, "laptop").await;
+
+    assert_eq!(reply["id"], 1);
+    assert_eq!(
+        reply["result"],
+        json!({ "sessions": [
+            { "session_id": second.id },
+            { "session_id": first.id },
+        ] })
+    );
     let row = world.when_row("laptop", "online").await;
     assert_eq!(world.state(&row).await, AgentState::Idle);
     let view = runner_view(world.workspace.id, row.id)
@@ -265,40 +342,39 @@ async fn a_runner_goes_from_starting_to_idle_to_disconnected(app: Application) {
         .expect("a view")
         .expect("a runner");
     let view = serde_json::to_value(view).expect("JSON");
-    assert_eq!(
-        (view["state"].as_str(), view["agent_name"].as_str()),
-        (Some("idle"), Some("Builder"))
-    );
-    assert_eq!(view["agent_info"]["name"], "fake");
+    assert_eq!(view["state"], "idle");
+    assert_eq!(view["agent_info"], Value::Null);
     assert_eq!(view["labels"]["os"], "linux");
+}
 
-    let _other = world
-        .runner(&world.agent_token("Reviewer").await, "desktop")
-        .await
-        .expect("an upgrade");
-    world.when_row("desktop", "disconnected").await;
-    assert_eq!(world.agent_count().await, 2);
+// GIVEN an online runner
+// WHEN it closes the socket
+// THEN the row reads disconnected with "runner closed"
+#[laravel::test(app = app_with_fast_timings)]
+async fn a_closed_runner_reads_disconnected(app: Application) {
+    let world = world(app).await;
+    let key = world.agent_token("Builder").await;
+    let mut runner = world.online(&key, "laptop").await;
+    world.when_row("laptop", "online").await;
 
     send_frame(&mut runner, CLOSE_OPCODE, &1000_u16.to_be_bytes()).await;
+
     let row = world.when_row("laptop", "disconnected").await;
     assert_eq!(row.status_reason.as_deref(), Some("runner closed"));
     assert_eq!(world.state(&row).await, AgentState::Disconnected);
 }
 
-// AC-9
 // GIVEN runner "laptop" online
-// WHEN a second "laptop" of the same agent initializes
-// THEN the first closes 4409 and the row stays online
+// WHEN a second socket of the same agent says hello as "laptop"
+// THEN the first closes 4409 and the row stays online and idle
 #[laravel::test(app = app_with_fast_timings)]
-async fn a_second_connection_replaces_the_first(app: Application) {
+async fn a_second_hello_replaces_the_first_socket(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut first = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut first, initialized()).await;
+    let mut first = world.online(&key, "laptop").await;
     world.when_row("laptop", "online").await;
 
-    let mut second = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut second, initialized()).await;
+    let _second = world.online(&key, "laptop").await;
 
     assert_eq!(
         next_close(&mut first).await,
@@ -309,76 +385,206 @@ async fn a_second_connection_replaces_the_first(app: Application) {
     assert_eq!(world.state(&row).await, AgentState::Idle);
 }
 
-// AC-12
-// GIVEN a runner whose agent answers protocolVersion 2, and one that never answers
-// WHEN initialize completes or times out
-// THEN each socket closes 4422 with its reason, the row reads disconnected and one agent stays
+// GIVEN a socket that sends no hello
+// WHEN the hello timeout of 1 second passes
+// THEN the socket closes 4422 "no hello in time" and no runner row exists
 #[laravel::test(app = app_with_fast_timings)]
-async fn a_failed_initialize_closes_4422(app: Application) {
+async fn no_hello_in_time_closes_4422(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
+    let mut socket = world.runner(&key).await.expect("an upgrade");
 
-    let mut wrong = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut wrong, json!({ "result": { "protocolVersion": 2 } })).await;
-    assert_eq!(
-        next_close(&mut wrong).await,
-        (4422, "unsupported protocol version 2".to_owned())
-    );
-    let row = world.when_row("laptop", "disconnected").await;
-    assert_eq!(row.status_reason.as_deref(), Some("unsupported protocol version 2"));
-    assert_eq!(world.state(&row).await, AgentState::Disconnected);
-
-    let mut silent = world
-        .runner(&world.agent_token("Reviewer").await, "desktop")
-        .await
-        .expect("an upgrade");
-    assert_eq!(next_json(&mut silent).await["method"], "initialize");
-    assert_eq!(
-        next_close(&mut silent).await,
-        (4422, "agent did not initialize".to_owned())
-    );
-    assert_eq!(world.agent_count().await, 2);
+    assert_eq!(next_close(&mut socket).await, (4422, "no hello in time".to_owned()));
+    assert!(world.runner_row("laptop").await.is_none());
 }
 
-// AC-11, AC-13
-// GIVEN an initialized runner
-// WHEN it sends noise, a request, a binary frame and an oversized frame
-// THEN noise is dropped, the request gets -32601, the binary frame closes 1003 and the big one 1009
+// GIVEN a socket
+// WHEN it sends a hello with 17 labels, then a good hello, then a second good hello
+// THEN the first gets -32602 "too many labels" and the socket stays open
+// AND the good one registers the runner
+// AND the second good one gets -32602 "hello already received"
 #[laravel::test(app = app_with_fast_timings)]
-async fn bad_frames_are_dropped_or_closed(app: Application) {
+async fn a_bad_hello_gets_32602_and_a_second_hello_too(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
-    for noise in [
-        "npx: warming up",
-        "[]",
-        r#"{"id":4,"method":"x"}"#,
-        r#"{"jsonrpc":"2.0","method":"note"}"#,
-    ] {
-        send_text(&mut runner, noise.to_owned()).await;
+    let mut runner = world.runner(&key).await.expect("an upgrade");
+
+    let labels: Vec<String> = (0..17).map(|index| format!("k{index}=v")).collect();
+    send_hello(
+        &mut runner,
+        json!({ "name": "laptop", "labels": labels, "runner_version": "0.2.0", "max_running": 2 }),
+    )
+    .await;
+    let refused = next_json(&mut runner).await;
+    assert_eq!(refused["id"], 1);
+    assert_eq!(refused["error"]["code"], -32602);
+    assert_eq!(refused["error"]["message"], "too many labels");
+    assert!(world.runner_row("laptop").await.is_none());
+
+    let accepted = say_hello(&mut runner, "laptop").await;
+    assert!(accepted["result"].is_object());
+    world.when_row("laptop", "online").await;
+
+    let again = say_hello(&mut runner, "laptop").await;
+    assert_eq!(again["error"]["code"], -32602);
+    assert_eq!(again["error"]["message"], "hello already received");
+}
+
+// GIVEN a socket
+// WHEN it says hello with runner_version "0.1.9"
+// THEN the socket closes 4426 "upgrade denrei-runner" and no runner row is written
+#[laravel::test(app = app_with_fast_timings)]
+async fn an_old_runner_closes_4426(app: Application) {
+    let world = world(app).await;
+    let key = world.agent_token("Builder").await;
+    let mut runner = world.runner(&key).await.expect("an upgrade");
+
+    send_hello(
+        &mut runner,
+        json!({ "name": "laptop", "labels": [], "runner_version": "0.1.9", "max_running": 2 }),
+    )
+    .await;
+
+    assert_eq!(
+        next_close(&mut runner).await,
+        (4426, "upgrade denrei-runner".to_owned())
+    );
+    assert!(world.runner_row("laptop").await.is_none());
+}
+
+// GIVEN a registered runner
+// WHEN it sends 51 text messages at once
+// THEN the socket closes 4429 "too many messages"
+#[laravel::test(app = app_with_slow_pings)]
+async fn fifty_one_messages_in_a_second_close_4429(app: Application) {
+    let world = world(app).await;
+    let key = world.agent_token("Builder").await;
+    let mut runner = world.online(&key, "laptop").await;
+
+    for _ in 1..MESSAGE_CAP {
+        send_text(&mut runner, "{}".to_owned()).await;
     }
+    assert!(tokio::time::timeout(QUIET, next_close(&mut runner)).await.is_err());
+    send_text(&mut runner, "{}".to_owned()).await;
+
+    assert_eq!(next_close(&mut runner).await, (4429, "too many messages".to_owned()));
+}
+
+// GIVEN a registered runner and a second registered runner
+// WHEN the first sends "not json", a binary frame and a request for the unknown method "runner/nothing" with id 7
+// THEN "not json" gets nothing, the binary frame is ignored and the socket stays open
+// AND the request gets -32601 "Method not found" with id 7
+// AND a text frame over 5 MiB from the second closes 1009 "frame too large"
+#[laravel::test(app = app_with_fast_timings)]
+async fn bad_frames_after_hello_are_answered_ignored_or_closed(app: Application) {
+    let world = world(app).await;
+    let key = world.agent_token("Builder").await;
+    let mut runner = world.online(&key, "laptop").await;
+
+    send_text(&mut runner, "not json".to_owned()).await;
+    send_frame(&mut runner, BINARY_OPCODE, &[1]).await;
     send_text(
         &mut runner,
-        json!({ "jsonrpc": "2.0", "id": "p1", "method": "fs/read" }).to_string(),
+        json!({ "jsonrpc": "2.0", "id": 7, "method": "runner/nothing", "params": {} }).to_string(),
     )
     .await;
 
     let reply = next_json(&mut runner).await;
-    assert_eq!(reply["id"], "p1");
+    assert_eq!(reply["id"], 7);
     assert_eq!(reply["error"]["code"], -32601);
+    assert_eq!(reply["error"]["message"], "Method not found");
     assert!(tokio::time::timeout(QUIET, next_json(&mut runner)).await.is_err());
 
-    send_frame(&mut runner, BINARY_OPCODE, &[1]).await;
-    assert_eq!(next_close(&mut runner).await.0, 1003);
+    let mut big = world.online(&world.agent_token("Reviewer").await, "desktop").await;
+    let _ = write_frame(&mut big, TEXT_OPCODE, "x".repeat(FRAME_LIMIT + 1).as_bytes()).await;
+    assert_eq!(next_close(&mut big).await, (1009, "frame too large".to_owned()));
+}
 
-    let mut big = world
-        .runner(&world.agent_token("Reviewer").await, "desktop")
+// GIVEN four agents with one socket each that have not said hello, one with a runner row and one whose key a member granted
+// WHEN the runner is deleted, a connection is revoked, an agent is removed and the granter is disabled
+// THEN each socket closes 4401 within a second, "runner deleted" for the first and "connection revoked" for the others
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_socket_before_its_hello_closes_4401_at_once(app: Application) {
+    let world = world(app).await;
+    let owner = User::find(world.owner_id).await.expect("a query").expect("an owner");
+    let granter = a_user("granter@example.com").await;
+    join(&world.workspace, &granter, "member").await;
+    let (first, _, first_token) = world.agent_connection("First", world.owner_id).await;
+    let (_, second_connection, second_token) = world.agent_connection("Second", world.owner_id).await;
+    let (third, _, third_token) = world.agent_connection("Third", world.owner_id).await;
+    let (_, _, fourth_token) = world.agent_connection("Fourth", granter.id).await;
+    let row = create!(Runner {
+        workspace_id: world.workspace.id,
+        user_id: first.id,
+        name: "laptop",
+        status: "disconnected",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("a runner");
+    let key = |agent: &User| RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+    let mut sockets = Vec::new();
+    for token in [&first_token, &second_token, &third_token, &fourth_token] {
+        let mut socket = world.runner(token).await.expect("an upgrade");
+        probe(&mut socket).await;
+        sockets.push(socket);
+    }
+
+    delete_runner(world.workspace.id, row.id).await.expect("a delete");
+    revoke_visible(world.workspace.id, &owner, second_connection.id)
         .await
-        .expect("an upgrade");
-    initialize(&mut big, initialized()).await;
-    send_text(&mut big, "x".repeat(FRAME_LIMIT + 1)).await;
-    assert_eq!(next_close(&mut big).await.0, 1009);
+        .expect("a revoked connection");
+    revoke(Connection::user_id.eq(third.id) & Connection::client_id.eq(RUNNER_CLIENT_ID))
+        .await
+        .expect("a revoked key");
+    close_runners(&[key(&third)]).await.expect("a push");
+    let membership = WorkspaceMember::query().filter(WorkspaceMember::user_id.eq(granter.id));
+    update!(membership {
+        removed_at: laravel::now()
+    })
+    .await
+    .expect("a removed granter");
+    let granted = revoke_granted_runners(world.workspace.id, granter.id)
+        .await
+        .expect("granted runners");
+    close_runners(&granted).await.expect("a push");
+
+    let reasons = [
+        "runner deleted",
+        "connection revoked",
+        "connection revoked",
+        "connection revoked",
+    ];
+    for (socket, reason) in sockets.iter_mut().zip(reasons) {
+        let closed = tokio::time::timeout(Duration::from_secs(1), next_close(socket))
+            .await
+            .expect("a close within a second");
+        assert_eq!(closed, (4401, reason.to_owned()));
+    }
+}
+
+// GIVEN a socket whose connection is revoked without any push
+// WHEN it then says hello
+// THEN the socket closes 4401 "token revoked or expired" and no runner row is written
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_after_a_revoke_writes_no_row(app: Application) {
+    let world = world(app).await;
+    let token = world.agent_token("Builder").await;
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    probe(&mut runner).await;
+    let (_, connection_id, _) = parse_token(&token).expect("a token");
+    revoke(Connection::id.eq(connection_id)).await.expect("a revoked key");
+
+    send_hello(&mut runner, hello_params("laptop")).await;
+
+    assert_eq!(
+        next_close(&mut runner).await,
+        (4401, "token revoked or expired".to_owned())
+    );
+    assert!(world.runner_row("laptop").await.is_none());
 }
 
 // AC-7
@@ -389,8 +595,7 @@ async fn bad_frames_are_dropped_or_closed(app: Application) {
 async fn a_revoked_key_closes_4401(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&key, "laptop").await;
     world.when_row("laptop", "online").await;
 
     let (_, connection_id, _) = parse_token(&key).expect("a key");
@@ -412,8 +617,7 @@ async fn a_revoked_key_closes_4401(app: Application) {
 async fn a_removed_agent_closes_4403_and_loses_its_row(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&key, "laptop").await;
     let row = world.when_row("laptop", "online").await;
 
     let membership = WorkspaceMember::query().filter(WorkspaceMember::user_id.eq(row.user_id));
@@ -440,12 +644,10 @@ async fn a_removed_agent_closes_4403_and_loses_its_row(app: Application) {
 async fn a_second_hello_renames_the_agents_one_runner(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut first = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut first, initialized()).await;
+    let mut first = world.online(&key, "laptop").await;
     world.when_row("laptop", "online").await;
 
-    let mut second = world.runner(&key, "desktop").await.expect("an upgrade");
-    initialize(&mut second, initialized()).await;
+    let _second = world.online(&key, "desktop").await;
 
     assert_eq!(
         next_close(&mut first).await,
@@ -464,8 +666,7 @@ async fn a_second_hello_renames_the_agents_one_runner(app: Application) {
 async fn a_state_change_is_published(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let _runner = world.online(&key, "laptop").await;
     let row = world.when_row("laptop", "online").await;
     let runner_key = RunnerKey {
         workspace_id: world.workspace.id,
@@ -497,35 +698,12 @@ async fn a_state_change_is_published(app: Application) {
 async fn a_silent_runner_is_disconnected(app: Application) {
     let world = world(app).await;
     let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let _runner = world.online(&key, "laptop").await;
     world.when_row("laptop", "online").await;
 
     let row = world.when_row("laptop", "disconnected").await;
 
     assert_eq!(row.status_reason.as_deref(), Some("heartbeat timed out"));
-}
-
-// AC-15
-// GIVEN a runner whose row is deleted while it is Starting
-// WHEN its initialize succeeds
-// THEN the socket closes 4403 and no row exists
-#[laravel::test(app = app_with_fast_timings)]
-async fn a_row_deleted_while_starting_closes_4403(app: Application) {
-    let world = world(app).await;
-    let key = world.agent_token("Builder").await;
-    let mut runner = world.runner(&key, "laptop").await.expect("an upgrade");
-    let row = world.when_row("laptop", "disconnected").await;
-    Runner::query()
-        .filter(Runner::id.eq(row.id))
-        .delete()
-        .await
-        .expect("a deleted row");
-
-    initialize(&mut runner, initialized()).await;
-
-    assert_eq!(next_close(&mut runner).await, (4403, "agent removed".to_owned()));
-    assert!(world.runner_row("laptop").await.is_none());
 }
 
 // AC-37
@@ -542,15 +720,15 @@ async fn only_a_runner_token_connects(app: Application) {
     let (_, cli) = world.access_token(CLI_CLIENT_ID, agent.id, None).await;
 
     for token in [key, cli] {
-        assert_eq!(world.runner(&token, "laptop").await.err(), Some(403));
+        assert_eq!(world.runner(&token).await.err(), Some(403));
     }
-    assert_eq!(world.runner("dr_key_nope", "laptop").await.err(), Some(401));
+    assert_eq!(world.runner("dr_key_nope").await.err(), Some(401));
     assert!(world.runner_row("laptop").await.is_none());
 
     let (_, token) = world
         .access_token(RUNNER_CLIENT_ID, agent.id, Some(world.owner_id))
         .await;
-    assert!(world.runner(&token, "laptop").await.is_ok());
+    assert!(world.runner(&token).await.is_ok());
 }
 
 // AC-39
@@ -564,7 +742,7 @@ async fn a_persons_token_closes_4403(app: Application) {
         .access_token(RUNNER_CLIENT_ID, world.owner_id, Some(world.owner_id))
         .await;
 
-    let mut socket = world.runner(&token, "laptop").await.expect("an upgrade");
+    let mut socket = world.runner(&token).await.expect("an upgrade");
 
     assert_eq!(next_close(&mut socket).await, (4403, "not an agent".to_owned()));
     assert!(world.runner_row("laptop").await.is_none());
@@ -574,12 +752,11 @@ async fn a_persons_token_closes_4403(app: Application) {
 // GIVEN an online runner
 // WHEN its runner is deleted
 // THEN the socket closes 4401 "runner deleted" within a second, the agent's runner connection is revoked and the row is gone
-#[laravel::test(app = app_with_fast_timings)]
+#[laravel::test(app = app_with_slow_pings)]
 async fn deleting_a_runner_closes_its_socket_4401(app: Application) {
     let world = world(app).await;
     let token = world.agent_token("Builder").await;
-    let mut runner = world.runner(&token, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&token, "laptop").await;
     let row = world.when_row("laptop", "online").await;
     let (_, connection_id, _) = parse_token(&token).expect("a token");
 
@@ -598,12 +775,11 @@ async fn deleting_a_runner_closes_its_socket_4401(app: Application) {
 // GIVEN an online runner signed in by the owner
 // WHEN the owner revokes its connection
 // THEN the socket closes 4401 "connection revoked" within a second and the row reads disconnected with that reason
-#[laravel::test(app = app_with_fast_timings)]
+#[laravel::test(app = app_with_slow_pings)]
 async fn revoking_the_connection_closes_the_socket_4401(app: Application) {
     let world = world(app).await;
     let token = world.agent_token("Builder").await;
-    let mut runner = world.runner(&token, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&token, "laptop").await;
     world.when_row("laptop", "online").await;
     let (_, connection_id, _) = parse_token(&token).expect("a token");
     let owner = User::find(world.owner_id).await.expect("a query").expect("an owner");
@@ -632,10 +808,8 @@ async fn a_granter_who_left_or_an_expired_window_closes_4401(app: Application) {
     let builder = world.an_agent("Builder").await;
     let (_, granted) = world.access_token(RUNNER_CLIENT_ID, builder.id, Some(granter.id)).await;
     let expiring = world.agent_token("Reviewer").await;
-    let mut first = world.runner(&granted, "laptop").await.expect("an upgrade");
-    let mut second = world.runner(&expiring, "desktop").await.expect("an upgrade");
-    initialize(&mut first, initialized()).await;
-    initialize(&mut second, initialized()).await;
+    let mut first = world.online(&granted, "laptop").await;
+    let mut second = world.online(&expiring, "desktop").await;
     world.when_row("laptop", "online").await;
     world.when_row("desktop", "online").await;
 
@@ -668,12 +842,1293 @@ async fn a_delete_from_another_workspace_sends_no_close(app: Application) {
     let globex_owner = a_user("globex@example.com").await;
     let globex = a_workspace(&globex_owner, "globex").await;
     let token = world.agent_token("Builder").await;
-    let mut runner = world.runner(&token, "laptop").await.expect("an upgrade");
-    initialize(&mut runner, initialized()).await;
+    let mut runner = world.online(&token, "laptop").await;
     let row = world.when_row("laptop", "online").await;
 
     assert!(delete_runner(globex.id, row.id).await.is_err());
 
     assert!(tokio::time::timeout(QUIET, next_close(&mut runner)).await.is_err());
     world.when_row("laptop", "online").await;
+}
+
+async fn eventually<T>(mut check: impl AsyncFnMut() -> Option<T>) -> T {
+    for _ in 0..100 {
+        if let Some(found) = check().await {
+            return found;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the condition never held");
+}
+
+async fn when_status(session_id: Uuid, status: SessionStatus) -> AgentSession {
+    eventually(async || {
+        AgentSession::find(session_id)
+            .await
+            .expect("a query")
+            .filter(|session| session.status == status)
+    })
+    .await
+}
+
+async fn when_view_state(world: &World, runner: &Runner, state: &str) {
+    eventually(async || {
+        let view = runner_view(world.workspace.id, runner.id)
+            .await
+            .expect("a view")
+            .expect("a runner");
+
+        (serde_json::to_value(view).expect("JSON")["state"] == state).then_some(())
+    })
+    .await;
+}
+
+async fn offline_agent(world: &World, name: &str) -> (User, String) {
+    let (agent, _, token) = world.agent_connection(name, world.owner_id).await;
+    create!(Runner {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+        name: "laptop",
+        status: "disconnected",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("a runner");
+
+    (agent, token)
+}
+
+async fn running_session(world: &World, agent_id: Uuid) -> AgentSession {
+    let session = world.a_session(agent_id, 1).await;
+    let session_id = session.id;
+    db::query!("UPDATE agent_sessions SET status = 'running' WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("a running session");
+
+    session
+}
+
+async fn entry_rows(session_id: Uuid) -> Vec<SessionEntry> {
+    SessionEntry::query()
+        .filter(SessionEntry::session_id.eq(session_id))
+        .order_by(SessionEntry::id.asc())
+        .get()
+        .await
+        .expect("entries")
+}
+
+async fn error_bodies(session_id: Uuid) -> Vec<Value> {
+    entry_rows(session_id)
+        .await
+        .into_iter()
+        .filter(|entry| entry.kind == SessionEntryKind::Error)
+        .map(|entry| entry.body)
+        .collect()
+}
+
+async fn queued(world: &World, agent_id: Uuid, text: &str) -> (AgentSession, SessionEntry) {
+    let session_id = start_session(
+        world.workspace.id,
+        world.owner_id,
+        NewSession {
+            project_id: None,
+            agent_id,
+            text: text.to_owned(),
+            file_ids: Vec::new(),
+            model: None,
+            effort: None,
+        },
+    )
+    .await
+    .expect("a session");
+    let session = AgentSession::find_or_fail(session_id).await.expect("a session");
+    let entry = entry_rows(session_id).await.remove(0);
+
+    (session, entry)
+}
+
+async fn timeline(session_id: Uuid) -> Vec<Value> {
+    let session = AgentSession::find_or_fail(session_id).await.expect("a session");
+    let detail = serde_json::to_value(session_detail(session).await.expect("a detail")).expect("JSON");
+
+    detail["entries"].as_array().expect("entries").clone()
+}
+
+async fn next_prompt(socket: &mut Socket) -> Value {
+    let frame = next_json(socket).await;
+    assert_eq!(frame["method"], "session/prompt", "{frame}");
+
+    frame
+}
+
+async fn nothing_within_quiet(socket: &mut Socket) {
+    assert!(tokio::time::timeout(QUIET, next_json(socket)).await.is_err());
+}
+
+async fn answer(socket: &mut Socket, request: &Value, result: Value) {
+    let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "result": result });
+    send_text(socket, reply.to_string()).await;
+}
+
+async fn fail(socket: &mut Socket, request: &Value, code: i32, message: &str) {
+    let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "error": { "code": code, "message": message } });
+    send_text(socket, reply.to_string()).await;
+}
+
+async fn send_entries(socket: &mut Socket, id: u64, session_id: Uuid, entries: Value) -> Value {
+    let request = json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "session/entries",
+        "params": { "session_id": session_id, "entries": entries },
+    });
+    send_text(socket, request.to_string()).await;
+
+    next_json(socket).await
+}
+
+async fn send_state(socket: &mut Socket, params: Value) {
+    let notification = json!({ "jsonrpc": "2.0", "method": "session/state", "params": params });
+    send_text(socket, notification.to_string()).await;
+}
+
+fn a_reply(entry_id: &str, text: &str) -> Value {
+    json!([{ "entry_id": entry_id, "kind": "reply", "body": { "text": text } }])
+}
+
+// GIVEN an online runner and an idle session
+// WHEN the runner sends the thought entry "p:0" and then the same entry as a reply with the text "Hello"
+// THEN the session has one entry "p:0", a reply with the text "Hello"
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_entry_sent_again_with_another_kind_keeps_kind_and_body_together(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = world.a_session(agent.id, 1).await;
+    let thought = json!([{
+        "entry_id": "p:0",
+        "kind": "thought",
+        "body": { "text": "Hmm", "started_at": "2026-12-15T10:00:00Z", "ended_at": null },
+    }]);
+
+    send_entries(&mut runner, 2, session.id, thought).await;
+    send_entries(&mut runner, 3, session.id, a_reply("p:0", "Hello")).await;
+
+    let rows = entry_rows(session.id).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].kind, SessionEntryKind::Reply);
+    assert_eq!(rows[0].body, json!({ "text": "Hello" }));
+}
+
+// GIVEN an online runner
+// WHEN a member starts a session with the text "Say hello"
+// THEN the runner gets a session/prompt request with request id 1, the session, the prompt entry and the text
+// AND the request has no files, model or effort
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_started_session_sends_its_prompt_to_the_online_runner(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+
+    let (session, entry) = queued(&world, agent.id, "Say hello").await;
+
+    assert_eq!(
+        next_json(&mut runner).await,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "session/prompt",
+            "params": {
+                "session_id": session.id,
+                "prompt_id": entry.id,
+                "text": "Say hello",
+                "files": [],
+            },
+        })
+    );
+}
+
+// GIVEN a session with model "sonnet" and effort "low" and a queued prompt, and an agent whose runner is offline
+// WHEN the runner says hello
+// THEN the prompt arrives right after the hello reply, with model "sonnet" and effort "low"
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_queued_prompt_carries_the_sessions_model_and_effort(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (session, entry) = queued(&world, agent.id, "Say hello").await;
+    let session_id = session.id;
+    db::query!("UPDATE agent_sessions SET model = 'sonnet', effort = 'low' WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("options");
+
+    let mut runner = world.online(&token, "laptop").await;
+
+    assert_eq!(
+        next_prompt(&mut runner).await["params"],
+        json!({
+            "session_id": session.id,
+            "prompt_id": entry.id,
+            "text": "Say hello",
+            "files": [],
+            "model": "sonnet",
+            "effort": "low",
+        })
+    );
+}
+
+// GIVEN an online runner that got a prompt
+// WHEN the runner answers the request with an empty result
+// THEN the prompt is no longer queued, the session reads running and the sync id moves
+// AND the runner view reads working
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_answered_prompt_starts_the_session_and_the_runner_works(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let row = world.when_row("laptop", "online").await;
+    let (session, entry) = queued(&world, agent.id, "Say hello").await;
+    let request = next_prompt(&mut runner).await;
+    let before = last_sync_id(&world.workspace).await;
+
+    answer(&mut runner, &request, json!({})).await;
+
+    when_status(session.id, SessionStatus::Running).await;
+    assert!(
+        SessionEntry::find_or_fail(entry.id)
+            .await
+            .expect("an entry")
+            .sent_at
+            .is_some()
+    );
+    assert!(last_sync_id(&world.workspace).await > before);
+    when_view_state(&world, &row, "working").await;
+}
+
+// GIVEN a running session
+// WHEN a member sends it a second prompt "Next"
+// THEN the runner gets nothing for 300 ms
+// AND after the runner reports the session idle, the prompt "Next" arrives and the session still reads idle
+// AND once the runner answers it, the session reads running
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_running_session_gets_its_next_prompt_only_after_it_goes_idle(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Next",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+    nothing_within_quiet(&mut runner).await;
+
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "idle", "stop_reason": "end_turn" }),
+    )
+    .await;
+    when_status(session.id, SessionStatus::Idle).await;
+    let request = next_prompt(&mut runner).await;
+
+    assert_eq!(request["params"]["text"], "Next");
+    assert_eq!(request["params"]["session_id"], json!(session.id));
+    let current = AgentSession::find_or_fail(session.id).await.expect("a session");
+    assert_eq!(current.status, SessionStatus::Idle);
+    answer(&mut runner, &request, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
+}
+
+// GIVEN a runner that runs two sessions at its limit of two, and a prompt queued in a third session
+// WHEN the runner has been quiet for 300 ms and then reports one session idle
+// THEN nothing was sent during the quiet time
+// AND the third session's prompt arrives after the idle report
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_waits_while_the_runner_is_at_its_running_limit(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let first = running_session(&world, agent.id).await;
+    running_session(&world, agent.id).await;
+    let (third, _) = queued(&world, agent.id, "Third").await;
+
+    nothing_within_quiet(&mut runner).await;
+    send_state(&mut runner, json!({ "session_id": first.id, "state": "idle" })).await;
+
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["session_id"], json!(third.id));
+    assert_eq!(request["params"]["text"], "Third");
+}
+
+// GIVEN an online runner and an idle session
+// WHEN the runner sends the reply entry "p:0" with the text "Hel" and then the same entry with the text "Hello"
+// THEN both answers are an empty result with their request ids
+// AND the session has one entry "p:0", a reply with the text "Hello", and its last activity moved
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_growing_entry_is_stored_once_with_its_latest_text(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = world.a_session(agent.id, 1).await;
+    let session_id = session.id;
+    db::query!("UPDATE agent_sessions SET last_activity_at = now() - interval '1 hour' WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("an old activity");
+    let before = AgentSession::find_or_fail(session.id)
+        .await
+        .expect("a session")
+        .last_activity_at;
+
+    let first = send_entries(&mut runner, 2, session.id, a_reply("p:0", "Hel")).await;
+    let second = send_entries(&mut runner, 3, session.id, a_reply("p:0", "Hello")).await;
+
+    assert_eq!(first, json!({ "jsonrpc": "2.0", "id": 2, "result": {} }));
+    assert_eq!(second, json!({ "jsonrpc": "2.0", "id": 3, "result": {} }));
+    let rows = entry_rows(session.id).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].acp_id.as_deref(), Some("p:0"));
+    assert_eq!(rows[0].kind, SessionEntryKind::Reply);
+    assert_eq!(rows[0].body, json!({ "text": "Hello" }));
+    let after = AgentSession::find_or_fail(session.id)
+        .await
+        .expect("a session")
+        .last_activity_at;
+    assert!(after > before);
+}
+
+// GIVEN agent Builder online, a session of agent Reviewer and a closed session of Builder
+// WHEN Builder's runner sends reply entries for each of them
+// THEN each answer is -32602 "unknown session"
+// AND no entry is written and the sync id does not move
+#[laravel::test(app = app_with_slow_pings)]
+async fn entries_for_a_foreign_or_closed_session_are_refused(app: Application) {
+    let world = world(app).await;
+    let (builder, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let reviewer = world.an_agent("Reviewer").await;
+    let mut runner = world.online(&token, "laptop").await;
+    let foreign = world.a_session(reviewer.id, 1).await;
+    let closed = world.a_session(builder.id, 1).await;
+    let closed_id = closed.id;
+    db::query!("UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE id = {closed_id}")
+        .statement()
+        .await
+        .expect("a closed session");
+    let before = last_sync_id(&world.workspace).await;
+
+    for (id, session) in [(2, &foreign), (3, &closed)] {
+        let reply = send_entries(&mut runner, id, session.id, a_reply("p:0", "Hello")).await;
+
+        assert_eq!(reply["id"], id);
+        assert_eq!(reply["error"]["code"], -32602);
+        assert_eq!(reply["error"]["message"], "unknown session");
+        assert!(entry_rows(session.id).await.is_empty());
+    }
+    assert_eq!(last_sync_id(&world.workspace).await, before);
+}
+
+// GIVEN an online runner and an idle session
+// WHEN the runner sends a reply entry whose body is 1,100,001 bytes
+// THEN the answer is -32602 "entry too large"
+// AND no entry is written
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_entry_over_the_body_limit_is_refused(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = world.a_session(agent.id, 1).await;
+    let text = "x".repeat(MAX_BODY_BYTES + 1 - SERIALIZED_REPLY_OVERHEAD);
+
+    let reply = send_entries(&mut runner, 2, session.id, a_reply("p:0", &text)).await;
+
+    assert_eq!(reply["error"]["code"], -32602);
+    assert_eq!(reply["error"]["message"], "entry too large");
+    assert!(entry_rows(session.id).await.is_empty());
+}
+
+// GIVEN an online runner that got a prompt
+// WHEN the runner answers the request with the error "boom"
+// THEN the prompt is no longer queued and the session reads error with the reason turn_failed
+// AND the session has one error entry with the reason turn_failed and no reset time
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_failed_prompt_puts_the_session_in_error(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, entry) = queued(&world, agent.id, "Say hello").await;
+    let request = next_prompt(&mut runner).await;
+
+    fail(&mut runner, &request, -32603, "boom").await;
+
+    let failed = when_status(session.id, SessionStatus::Error).await;
+    assert_eq!(failed.error_reason, Some(SessionErrorReason::TurnFailed));
+    assert!(
+        SessionEntry::find_or_fail(entry.id)
+            .await
+            .expect("an entry")
+            .sent_at
+            .is_some()
+    );
+    assert_eq!(
+        error_bodies(session.id).await,
+        [json!({ "reason": "turn_failed", "resets_at": null })]
+    );
+}
+
+// GIVEN an online runner and an idle session
+// WHEN the runner reports the session in error with the reason agent_crashed
+// THEN the session reads error with the reason agent_crashed
+// AND the session has one error entry with the reason agent_crashed and no reset time
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_crash_report_puts_the_session_in_error(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = world.a_session(agent.id, 1).await;
+
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "error", "error_reason": "agent_crashed" }),
+    )
+    .await;
+
+    let failed = when_status(session.id, SessionStatus::Error).await;
+    assert_eq!(failed.error_reason, Some(SessionErrorReason::AgentCrashed));
+    assert_eq!(
+        error_bodies(session.id).await,
+        [json!({ "reason": "agent_crashed", "resets_at": null })]
+    );
+}
+
+// GIVEN an online runner and an idle session
+// WHEN the runner reports it idle with the stop reasons max_tokens, end_turn and cancelled, and then running
+// THEN the session has one error entry, for max_tokens, with the reason turn_failed and no reset time
+// AND end_turn and cancelled wrote no entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn only_an_abnormal_stop_reason_leaves_an_error_entry(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = world.a_session(agent.id, 1).await;
+
+    for stop_reason in ["max_tokens", "end_turn", "cancelled"] {
+        send_state(
+            &mut runner,
+            json!({ "session_id": session.id, "state": "idle", "stop_reason": stop_reason }),
+        )
+        .await;
+    }
+    send_state(&mut runner, json!({ "session_id": session.id, "state": "running" })).await;
+
+    when_status(session.id, SessionStatus::Running).await;
+    assert_eq!(
+        error_bodies(session.id).await,
+        [json!({ "reason": "turn_failed", "resets_at": null, "stop_reason": "max_tokens" })]
+    );
+}
+
+// GIVEN agent Builder online and an idle session of agent Reviewer
+// WHEN Builder's runner reports Reviewer's session running
+// THEN the session still reads idle with no entry
+// AND no frame comes back for the report
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_state_report_for_a_foreign_session_changes_nothing(app: Application) {
+    let world = world(app).await;
+    let (builder, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let reviewer = world.an_agent("Reviewer").await;
+    let mut runner = world.online(&token, "laptop").await;
+    let foreign = world.a_session(reviewer.id, 1).await;
+    let own = world.a_session(builder.id, 1).await;
+
+    send_state(&mut runner, json!({ "session_id": foreign.id, "state": "running" })).await;
+    let sentinel = send_entries(&mut runner, 2, own.id, a_reply("p:0", "Hello")).await;
+
+    assert_eq!(sentinel, json!({ "jsonrpc": "2.0", "id": 2, "result": {} }));
+    let current = AgentSession::find_or_fail(foreign.id).await.expect("a session");
+    assert_eq!(current.status, SessionStatus::Idle);
+    assert!(entry_rows(foreign.id).await.is_empty());
+}
+
+// GIVEN an agent whose runner is offline and a member who starts a session with it
+// WHEN the session starts and then the runner says hello
+// THEN the prompt stays queued until the hello
+// AND after the hello the session/prompt request arrives with the text
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_queued_for_an_offline_runner_is_sent_at_hello(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (session, entry) = queued(&world, agent.id, "Say hello").await;
+    assert!(entry.sent_at.is_none());
+
+    let mut runner = world.online(&token, "laptop").await;
+
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["session_id"], json!(session.id));
+    assert_eq!(request["params"]["prompt_id"], json!(entry.id));
+    assert_eq!(request["params"]["text"], "Say hello");
+}
+
+// GIVEN a runner at its limit of two running turns that was sent two prompts and answered neither
+// WHEN a member queues a prompt in a third session, and then in a fourth
+// THEN the runner gets neither of them within 300 ms
+#[laravel::test(app = app_with_slow_pings)]
+async fn unanswered_prompts_count_toward_the_running_limit(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    queued(&world, agent.id, "First").await;
+    next_prompt(&mut runner).await;
+    queued(&world, agent.id, "Second").await;
+    next_prompt(&mut runner).await;
+
+    queued(&world, agent.id, "Third").await;
+    nothing_within_quiet(&mut runner).await;
+    queued(&world, agent.id, "Fourth").await;
+
+    nothing_within_quiet(&mut runner).await;
+}
+
+// GIVEN a runner that was sent the prompt of one session and has not answered it
+// WHEN a member sends that session a second prompt
+// THEN the runner gets nothing within 300 ms, so the first prompt is not sent again
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_unanswered_prompt_is_not_sent_again(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, _) = queued(&world, agent.id, "First").await;
+    next_prompt(&mut runner).await;
+
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Again",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+
+    nothing_within_quiet(&mut runner).await;
+}
+
+// GIVEN an online runner and an idle session
+// WHEN the runner sends entries with the kind "prompt", and then 101 reply entries
+// THEN the first answer is -32602 "invalid entries" with its request id
+// AND the second answer is -32602 "too many entries" with its request id
+// AND no entry is written
+#[laravel::test(app = app_with_slow_pings)]
+async fn malformed_entries_are_refused_with_the_reason(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = world.a_session(agent.id, 1).await;
+    let not_entries = json!([{ "entry_id": "p:0", "kind": "prompt", "body": { "text": "Hi" } }]);
+    let too_many: Vec<Value> = (0..=MAX_ENTRIES)
+        .map(|index| json!({ "entry_id": format!("p:{index}"), "kind": "reply", "body": { "text": "Hi" } }))
+        .collect();
+
+    let invalid = send_entries(&mut runner, 2, session.id, not_entries).await;
+    let crowded = send_entries(&mut runner, 3, session.id, json!(too_many)).await;
+
+    assert_eq!(invalid["id"], 2);
+    assert_eq!(invalid["error"]["code"], -32602);
+    assert_eq!(invalid["error"]["message"], "invalid entries");
+    assert_eq!(crowded["id"], 3);
+    assert_eq!(crowded["error"]["code"], -32602);
+    assert_eq!(crowded["error"]["message"], "too many entries");
+    assert!(entry_rows(session.id).await.is_empty());
+}
+
+// GIVEN a running turn and a second prompt "Next" queued during it
+// WHEN the turn's reply "Hello" is stored and then the runner takes the second prompt
+// THEN the session detail lists the first prompt, the reply, then "Next", in that order
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_takes_its_place_in_the_timeline_when_the_runner_takes_it(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, _) = queued(&world, agent.id, "First").await;
+    let first = next_prompt(&mut runner).await;
+    answer(&mut runner, &first, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Next",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+    send_entries(&mut runner, 2, session.id, a_reply("p:0", "Hello")).await;
+
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "idle", "stop_reason": "end_turn" }),
+    )
+    .await;
+    let second = next_prompt(&mut runner).await;
+    answer(&mut runner, &second, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
+
+    let texts: Vec<_> = timeline(session.id)
+        .await
+        .iter()
+        .map(|entry| entry["text"].clone())
+        .collect();
+    assert_eq!(texts, [json!("First"), json!("Hello"), json!("Next")]);
+}
+
+// GIVEN a running turn
+// WHEN a member queues the prompt "Next" and then the runner stores the reply "Hello"
+// THEN the session detail ends with "Next", queued and with no sent time, after the reply
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_queued_prompt_is_last_in_the_timeline(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Next",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+
+    send_entries(&mut runner, 2, session.id, a_reply("p:0", "Hello")).await;
+
+    let entries = timeline(session.id).await;
+    assert_eq!(entries[0]["kind"], "reply");
+    assert_eq!(entries[1]["text"], "Next");
+    assert_eq!(entries[1]["is_queued"], true);
+    assert_eq!(entries[1]["sent_at"], Value::Null);
+}
+
+// GIVEN an online runner that got a prompt
+// WHEN the runner answers the request with the error "boom"
+// THEN the session detail lists the prompt with a sent time, then the error entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_failed_prompt_sits_before_its_error_in_the_timeline(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, _) = queued(&world, agent.id, "Say hello").await;
+    let request = next_prompt(&mut runner).await;
+
+    fail(&mut runner, &request, -32603, "boom").await;
+
+    when_status(session.id, SessionStatus::Error).await;
+    let entries = timeline(session.id).await;
+    assert_eq!(entries[0]["kind"], "prompt");
+    assert_eq!(entries[0]["is_queued"], false);
+    assert!(entries[0]["sent_at"].is_string());
+    assert_eq!(entries[1]["kind"], "error");
+}
+
+async fn online_with_limit(world: &World, token: &str, max_running: u8) -> Socket {
+    let mut socket = world.runner(token).await.expect("an upgrade");
+    let mut params = hello_params("laptop");
+    params["max_running"] = json!(max_running);
+    send_hello(&mut socket, params).await;
+    let reply = next_json(&mut socket).await;
+    assert!(reply["result"].is_object(), "{reply}");
+
+    socket
+}
+
+async fn next_steer(socket: &mut Socket) -> Value {
+    let frame = next_json(socket).await;
+    assert_eq!(frame["method"], "session/steer", "{frame}");
+
+    frame
+}
+
+async fn steer_into(world: &World, runner: &mut Socket, session: &AgentSession, text: &str) -> (Uuid, Value) {
+    let entry_id = send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        text,
+        &[],
+        SendMode::Steer,
+    )
+    .await
+    .expect("a steer");
+
+    (entry_id, next_steer(runner).await)
+}
+
+fn steer_result(session_id: Uuid, entry_id: Uuid, outcome: &str) -> Value {
+    json!({ "session_id": session_id, "prompt_id": entry_id, "outcome": outcome })
+}
+
+async fn reply_with_id(socket: &mut Socket, id: u64, result: Value) {
+    send_text(
+        socket,
+        json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string(),
+    )
+    .await;
+}
+
+async fn entry(entry_id: Uuid) -> SessionEntry {
+    SessionEntry::find_or_fail(entry_id).await.expect("an entry")
+}
+
+async fn when_entry(entry_id: Uuid, check: impl Fn(&SessionEntry) -> bool) -> SessionEntry {
+    eventually(async || Some(entry(entry_id).await).filter(&check)).await
+}
+
+async fn request_steer(entry_id: Uuid) {
+    db::query!("UPDATE session_entries SET steer = 'requested' WHERE id = {entry_id}")
+        .statement()
+        .await
+        .expect("a requested steer");
+}
+
+// GIVEN a runner with a limit of 1 whose one session is running
+// WHEN a member sends "Use staging." in steer mode
+// THEN the runner gets a session/steer request with the session, the prompt entry, the text and no files
+// AND the request carries no model or effort
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_is_sent_to_a_running_session_even_with_no_free_slot(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = online_with_limit(&world, &token, 1).await;
+    let session = running_session(&world, agent.id).await;
+
+    let (entry_id, request) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    assert_eq!(
+        request,
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "session/steer",
+            "params": {
+                "session_id": session.id,
+                "prompt_id": entry_id,
+                "text": "Use staging.",
+                "files": [],
+            },
+        })
+    );
+}
+
+// GIVEN a steer in flight, and the reply "Before." stored before the runner answers
+// WHEN the runner answers the steer with the outcome injected and then stores the reply "After."
+// THEN the entry has a sent time and still reads steer requested, and the session still runs
+// AND the timeline reads "Before.", "Use staging.", "After." in that order
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_injected_steer_takes_its_place_inside_the_turn(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, request) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+    send_entries(&mut runner, 2, session.id, a_reply("s:0", "Before.")).await;
+
+    answer(&mut runner, &request, steer_result(session.id, entry_id, "injected")).await;
+    let taken = when_entry(entry_id, |entry| entry.sent_at.is_some()).await;
+    send_entries(&mut runner, 3, session.id, a_reply("s:1", "After.")).await;
+
+    assert_eq!(taken.steer, Some(SteerState::Requested));
+    let current = AgentSession::find_or_fail(session.id).await.expect("a session");
+    assert_eq!(current.status, SessionStatus::Running);
+    let texts: Vec<_> = timeline(session.id)
+        .await
+        .iter()
+        .map(|entry| entry["text"].clone())
+        .collect();
+    assert_eq!(texts, [json!("Before."), json!("Use staging."), json!("After.")]);
+}
+
+// GIVEN a steer in flight
+// WHEN the runner answers it with the outcome refused
+// THEN the entry has no sent time and reads steer refused
+// AND after the runner reports the session idle, the next request is session/prompt for that entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_refused_steer_stays_waiting_and_goes_as_a_prompt_when_the_turn_ends(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, request) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    answer(&mut runner, &request, steer_result(session.id, entry_id, "refused")).await;
+
+    let refused = when_entry(entry_id, |entry| entry.steer == Some(SteerState::Refused)).await;
+    assert!(refused.sent_at.is_none());
+    nothing_within_quiet(&mut runner).await;
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "idle", "stop_reason": "end_turn" }),
+    )
+    .await;
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry_id));
+}
+
+// GIVEN a steer in flight
+// WHEN the runner answers it with the error -32601 "Method not found"
+// THEN the entry has no sent time and reads steer refused
+// AND after the runner reports the session idle, the next request is session/prompt for that entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_an_old_runner_does_not_know_counts_as_refused(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, request) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    fail(&mut runner, &request, -32601, "Method not found").await;
+
+    let refused = when_entry(entry_id, |entry| entry.steer == Some(SteerState::Refused)).await;
+    assert!(refused.sent_at.is_none());
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "idle", "stop_reason": "end_turn" }),
+    )
+    .await;
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry_id));
+}
+
+// GIVEN a steer in flight
+// WHEN the runner answers with request id 999, which is not in flight, and the outcome injected
+// THEN the entry has a sent time
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_reply_is_matched_by_its_ids_not_its_request_id(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, _) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    reply_with_id(&mut runner, 999, steer_result(session.id, entry_id, "injected")).await;
+
+    when_entry(entry_id, |entry| entry.sent_at.is_some()).await;
+}
+
+// GIVEN a steer in flight for a session and no reply
+// WHEN the runner reports that session in error with the reason agent_crashed
+// THEN the entry reads steer refused and has no sent time
+// AND the next request is session/prompt for that entry
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_session_that_ends_its_turn_drops_its_steer_in_flight(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, _) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "error", "error_reason": "agent_crashed" }),
+    )
+    .await;
+
+    let refused = when_entry(entry_id, |entry| entry.steer == Some(SteerState::Refused)).await;
+    assert!(refused.sent_at.is_none());
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry_id));
+}
+
+// GIVEN a waiting prompt of another agent's session, marked for a steer
+// WHEN this agent's runner sends a steer reply naming that session and prompt with the outcome injected
+// THEN the other agent's prompt has no sent time and still reads steer requested
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_reply_for_another_agents_session_changes_nothing(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let (other, _) = offline_agent(&world, "Reviewer").await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (foreign, foreign_entry) = queued(&world, other.id, "Not yours").await;
+    request_steer(foreign_entry.id).await;
+    running_session(&world, agent.id).await;
+
+    reply_with_id(&mut runner, 999, steer_result(foreign.id, foreign_entry.id, "injected")).await;
+    probe(&mut runner).await;
+
+    let current = entry(foreign_entry.id).await;
+    assert!(current.sent_at.is_none());
+    assert_eq!(current.steer, Some(SteerState::Requested));
+}
+
+// GIVEN a steer in flight for a session
+// WHEN a member asks to steer a second waiting prompt of that session
+// THEN the runner gets no second session/steer within 300 ms
+// AND after the first reply, the second steer arrives
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_session_has_one_steer_in_flight_at_a_time(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (first_id, first) = steer_into(&world, &mut runner, &session, "First").await;
+
+    let second_id = send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Second",
+        &[],
+        SendMode::Steer,
+    )
+    .await
+    .expect("a steer");
+    nothing_within_quiet(&mut runner).await;
+    answer(&mut runner, &first, steer_result(session.id, first_id, "injected")).await;
+
+    let second = next_steer(&mut runner).await;
+    assert_eq!(second["params"]["prompt_id"], json!(second_id));
+}
+
+// GIVEN an idle session with one waiting prompt marked for a steer
+// WHEN the runner says hello
+// THEN the runner gets a session/prompt request for it and no session/steer
+// AND after the runner answers with an empty result, its steer is null
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_idle_session_gets_a_marked_prompt_as_a_normal_prompt(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (session, entry_id) = {
+        let (session, entry) = queued(&world, agent.id, "Use staging.").await;
+        (session, entry.id)
+    };
+    request_steer(entry_id).await;
+
+    let mut runner = world.online(&token, "laptop").await;
+
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["prompt_id"], json!(entry_id));
+    answer(&mut runner, &request, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
+    let taken = entry(entry_id).await;
+    assert!(taken.sent_at.is_some());
+    assert_eq!(taken.steer, None);
+    nothing_within_quiet(&mut runner).await;
+}
+
+// GIVEN a runner with a limit of 2, a running session with a steer in flight, and an idle session with a waiting prompt
+// WHEN dispatch runs
+// THEN the runner gets session/prompt for the idle session
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_steer_in_flight_does_not_take_a_running_slot(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let running = running_session(&world, agent.id).await;
+    steer_into(&world, &mut runner, &running, "Use staging.").await;
+
+    let (idle, _) = queued(&world, agent.id, "Next").await;
+
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["session_id"], json!(idle.id));
+}
+
+// GIVEN an idle session with waiting prompts A at position 1 and B at position 0
+// WHEN the runner says hello
+// THEN the runner gets session/prompt for B
+#[laravel::test(app = app_with_slow_pings)]
+async fn an_idle_session_sends_its_first_waiting_prompt_by_position(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (session, first) = queued(&world, agent.id, "A").await;
+    let second_id = send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "B",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+    let first_id = first.id;
+    db::query!("UPDATE session_entries SET queue_position = 1 WHERE id = {first_id}")
+        .statement()
+        .await
+        .expect("a position");
+    db::query!("UPDATE session_entries SET queue_position = 0 WHERE id = {second_id}")
+        .statement()
+        .await
+        .expect("a position");
+
+    let mut runner = world.online(&token, "laptop").await;
+
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["prompt_id"], json!(second_id));
+    assert_eq!(request["params"]["text"], "B");
+}
+
+// GIVEN a runner that was sent the prompt of one session and has not answered it
+// WHEN a member removes that prompt
+// THEN the answer is 409 "The agent already took this message." and the prompt row stays
+// AND once the runner answers, the session reads running
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_in_flight_to_the_runner_cannot_be_removed(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, entry) = queued(&world, agent.id, "Say hello").await;
+    let request = next_prompt(&mut runner).await;
+    assert!(
+        SessionEntry::find_or_fail(entry.id)
+            .await
+            .expect("an entry")
+            .dispatched_at
+            .is_some()
+    );
+
+    let error = remove_prompt(world.workspace.id, session.id, entry.id)
+        .await
+        .expect_err("a refusal");
+
+    assert_eq!(error.to_string(), "The agent already took this message.");
+    assert!(SessionEntry::find(entry.id).await.expect("a query").is_some());
+    answer(&mut runner, &request, json!({})).await;
+    when_status(session.id, SessionStatus::Running).await;
+}
+
+// GIVEN a steer in flight for a session and no reply
+// WHEN the runner reports that session in error, and then sends a late injected reply for the steer
+// THEN the entry still reads steer refused and has no sent time
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_late_injected_reply_for_a_dropped_steer_changes_nothing(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    let (entry_id, _) = steer_into(&world, &mut runner, &session, "Use staging.").await;
+    send_state(
+        &mut runner,
+        json!({ "session_id": session.id, "state": "error", "error_reason": "agent_crashed" }),
+    )
+    .await;
+    when_entry(entry_id, |entry| entry.steer == Some(SteerState::Refused)).await;
+    next_prompt(&mut runner).await;
+
+    reply_with_id(&mut runner, 999, steer_result(session.id, entry_id, "injected")).await;
+    probe(&mut runner).await;
+
+    let current = entry(entry_id).await;
+    assert!(current.sent_at.is_none());
+    assert_eq!(current.steer, Some(SteerState::Refused));
+}
+
+// GIVEN a prompt and a steer sent to a runner and not answered
+// WHEN the runner's socket closes
+// THEN neither one is marked as sent any more
+#[laravel::test(app = app_with_slow_pings)]
+async fn closing_the_socket_releases_the_prompts_in_flight(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let running = running_session(&world, agent.id).await;
+    let (steer_id, _) = steer_into(&world, &mut runner, &running, "Use staging.").await;
+    let (_, prompt) = queued(&world, agent.id, "Say hello").await;
+    next_prompt(&mut runner).await;
+    assert!(entry(steer_id).await.dispatched_at.is_some() && entry(prompt.id).await.dispatched_at.is_some());
+
+    drop(runner);
+
+    when_entry(steer_id, |entry| entry.dispatched_at.is_none()).await;
+    when_entry(prompt.id, |entry| entry.dispatched_at.is_none()).await;
+}
+
+// GIVEN a waiting prompt marked as sent to a runner that never answered, as after a server restart
+// WHEN the agent's runner says hello
+// THEN the runner gets session/prompt for that prompt again, with the same prompt id
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_after_a_restart_sends_a_dispatched_prompt_again(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (_, entry) = queued(&world, agent.id, "Say hello").await;
+    let entry_id = entry.id;
+    db::query!("UPDATE session_entries SET dispatched_at = now() WHERE id = {entry_id}")
+        .statement()
+        .await
+        .expect("a dispatched prompt");
+
+    let mut runner = world.online(&token, "laptop").await;
+
+    assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry_id));
+}
+
+async fn mark_dispatched() {
+    db::query!("UPDATE session_entries SET dispatched_at = now() WHERE sent_at IS NULL")
+        .statement()
+        .await
+        .expect("dispatched prompts");
+}
+
+// GIVEN a runner that was sent a prompt and has not answered it
+// WHEN the agent's runner connects a second socket, which gets the prompt, and the first socket closes
+// THEN the second socket got the prompt once, the first socket's close does not release it, and it still reads as sent
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_replaced_socket_does_not_release_the_prompt_the_new_socket_took(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut first = world.online(&token, "laptop").await;
+    let (_, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    next_prompt(&mut first).await;
+
+    let mut second = world.online(&token, "laptop").await;
+    let request = next_prompt(&mut second).await;
+    let (code, _) = next_close(&mut first).await;
+
+    assert_eq!(code, 4409);
+    assert_eq!(request["params"]["prompt_id"], json!(queued_entry.id));
+    assert!(entry(queued_entry.id).await.dispatched_at.is_some());
+    nothing_within_quiet(&mut second).await;
+}
+
+// GIVEN an agent without a runner connected and a waiting prompt
+// WHEN a socket that no longer owns the runner dispatches
+// THEN it gets nothing and the prompt is not marked as sent
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_dispatch_from_a_socket_that_lost_the_runner_sends_nothing(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let (_, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+
+    let dispatched = dispatch(&key, u64::MAX, 2).await.expect("a dispatch");
+
+    assert!(dispatched.prompts.is_empty() && dispatched.steers.is_empty());
+    assert!(entry(queued_entry.id).await.dispatched_at.is_none());
+}
+
+// GIVEN sent prompts of two agents in one workspace and of an agent in another workspace
+// WHEN the first agent's prompts are released
+// THEN the first agent's prompt is no longer marked as sent
+// AND the other agent's prompt and the other workspace's prompt still are
+#[laravel::test(app = app_with_slow_pings)]
+async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let (other_agent, _) = offline_agent(&world, "Reviewer").await;
+    let (_, mine) = queued(&world, agent.id, "Mine").await;
+    let (_, colleagues) = queued(&world, other_agent.id, "Colleague's").await;
+    let stranger = a_user("stranger@example.com").await;
+    let other_workspace = a_workspace(&stranger, "globex").await;
+    let other_workspace_id = other_workspace.id;
+    let (foreign_agent, _) = db::transaction(async |tx| {
+        lock_workspace(other_workspace_id).await?;
+        create_agent(tx, other_workspace_id, "Builder").await
+    })
+    .await
+    .expect("an agent");
+    create!(Runner {
+        workspace_id: other_workspace_id,
+        user_id: foreign_agent.id,
+        name: "laptop",
+        status: "disconnected",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("a runner");
+    let foreign_session_id = start_session(
+        other_workspace_id,
+        stranger.id,
+        NewSession {
+            project_id: None,
+            agent_id: foreign_agent.id,
+            text: "Elsewhere".to_owned(),
+            file_ids: Vec::new(),
+            model: None,
+            effort: None,
+        },
+    )
+    .await
+    .expect("a session");
+    let foreign = entry_rows(foreign_session_id).await.remove(0);
+    mark_dispatched().await;
+
+    release_dispatched(&RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    })
+    .await
+    .expect("a release");
+
+    assert!(entry(mine.id).await.dispatched_at.is_none());
+    assert!(entry(colleagues.id).await.dispatched_at.is_some());
+    assert!(entry(foreign.id).await.dispatched_at.is_some());
+}
+
+// GIVEN an idle session whose prompt the agent already took
+// WHEN a late accept for that prompt arrives
+// THEN the session still reads idle
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_late_accept_for_a_sent_prompt_leaves_an_idle_session_idle(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let (session, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    let entry_id = queued_entry.id;
+    db::query!("UPDATE session_entries SET sent_at = now() WHERE id = {entry_id}")
+        .statement()
+        .await
+        .expect("a sent prompt");
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+
+    accept_prompt(&key, 1, session.id, entry_id).await.expect("an accept");
+
+    let current = AgentSession::find_or_fail(session.id).await.expect("a session");
+    assert_eq!(current.status, SessionStatus::Idle);
+}
+
+// GIVEN a runner that was sent a prompt and has not answered it
+// WHEN a member edits that prompt, and then asks to steer it now
+// THEN both answers are 409 "The agent already took this message."
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_in_flight_to_the_runner_cannot_be_edited_or_steered(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    next_prompt(&mut runner).await;
+    let change: PromptChange = serde_json::from_value(json!({ "text": "Fixed" })).expect("a change");
+
+    let edit = change_prompt(world.workspace.id, session.id, world.owner_id, queued_entry.id, change)
+        .await
+        .expect_err("a refusal");
+    let steer = steer_prompt(world.workspace.id, session.id, queued_entry.id)
+        .await
+        .expect_err("a refusal");
+
+    assert_eq!(edit.to_string(), "The agent already took this message.");
+    assert_eq!(steer.to_string(), "The agent already took this message.");
+}
+
+// GIVEN a waiting prompt marked as sent, and a runner row left online by a server that crashed
+// WHEN the server starts and sweeps the runners
+// THEN the prompt is no longer marked as sent
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_startup_sweep_releases_prompts_marked_as_sent(app: Application) {
+    let world = world(app).await;
+    let (agent, _) = offline_agent(&world, "Builder").await;
+    let (_, queued_entry) = queued(&world, agent.id, "Say hello").await;
+    mark_dispatched().await;
+
+    sweep_runners().await.expect("a sweep");
+
+    assert!(entry(queued_entry.id).await.dispatched_at.is_none());
 }

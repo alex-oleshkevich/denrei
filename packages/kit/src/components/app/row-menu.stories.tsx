@@ -3,7 +3,9 @@ import { type ComponentProps, useState } from "react"
 import { expect, fn, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
-import { RowMenu, type RowMenuAction } from "./row-menu"
+import { Button } from "../ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu"
+import { RowMenu, type RowMenuAction, RowMenuItems } from "./row-menu"
 
 const Anchor = (props: ComponentProps<"a">) => <a {...props} />
 
@@ -86,6 +88,20 @@ export const LinkItem = meta.story({
         const item = await within(document.body).findByRole("menuitem", { name: "Next" })
         await expect(item).toHaveAttribute("href", "/issues/MOB-3")
         await expect(item.querySelector("span.grid")).toBeNull()
+    },
+})
+
+export const ItemsInOtherMenu = meta.story({
+    render: () => (
+        <DropdownMenu defaultOpen>
+            <DropdownMenuTrigger render={<Button variant="outline" />}>Send options</DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto min-w-56">
+                <RowMenuItems actions={memberActions("Member")} onChoose={() => undefined} />
+            </DropdownMenuContent>
+        </DropdownMenu>
+    ),
+    play: async () => {
+        await expect(await within(document.body).findByRole("menuitem", { name: "Copy email" })).toBeVisible()
     },
 })
 

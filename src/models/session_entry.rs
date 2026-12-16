@@ -18,6 +18,13 @@ pub enum SessionEntryKind {
     Stop,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum SteerState {
+    Requested,
+    Refused,
+}
+
 #[model]
 pub struct SessionEntry {
     pub id: Uuid,
@@ -27,8 +34,11 @@ pub struct SessionEntry {
     pub author_id: Option<Uuid>,
     pub acp_id: Option<String>,
     pub body: Value,
+    pub sent_at: Option<Timestamp>,
     #[default]
-    pub is_queued: bool,
+    pub queue_position: i32,
+    pub steer: Option<SteerState>,
+    pub dispatched_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

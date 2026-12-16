@@ -1,3 +1,5 @@
+Superseded: the runner protocol and sandbox are on the Runner Connection page (Denrei, project DEN).
+
 # Plan: agent runner (presence)
 
 Status: approved by the user 2026-12-07: idea (runner pipes ACP, host speaks ACP, presence only, builds after dn-vn7), the `runners` schema, the runner crate dependencies and the binary name `denrei-runner`. Reworked 2026-12-07: a runner signs in with a person's credential and creates its agent by name at connect. Extended 2026-12-08 with agent state (bd memory `agent-state-approved`); the extension needs the user's review. No code yet.

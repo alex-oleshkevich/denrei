@@ -48,6 +48,7 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
             const body = (await request.json()) as { text: string }
             record?.("messages", body)
             nextEntry += 1
+            const isQueued = session.status === "running"
             session = {
                 ...session,
                 entries: [
@@ -58,8 +59,11 @@ export const mockSession = (initial: SessionDetail, record?: RecordRequest) => {
                         author: session.started_by ?? FALLBACK_MEMBER,
                         text: body.text,
                         attachments: [],
-                        is_queued: session.status === "running",
+                        is_queued: isQueued,
+                        queue_position: 0,
+                        steer: null,
                         at: new Date().toISOString(),
+                        sent_at: isQueued ? null : new Date().toISOString(),
                     },
                 ],
             }
