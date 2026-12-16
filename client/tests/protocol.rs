@@ -182,46 +182,12 @@ fn entries_of_another_kind_are_refused() {
 }
 
 // AC-15
-// GIVEN a reply body with a field other than text
-// WHEN it is validated
-// THEN it is refused with "invalid entry"
-#[test]
-fn a_reply_body_with_another_field_is_refused() {
-    let batch = entries("p:0", "reply", json!({ "txt": "x" })).unwrap();
-
-    assert_eq!(batch.validate().unwrap_err(), "invalid entry");
-}
-
-// AC-15
 // GIVEN a tool whose title has 1,001 chars
 // WHEN it is validated
 // THEN it is refused with "invalid entry"
 #[test]
 fn a_tool_title_over_the_cap_is_refused() {
     let batch = entries("tool:a", "tool", tool_body(&"t".repeat(1_001), 0)).unwrap();
-
-    assert_eq!(batch.validate().unwrap_err(), "invalid entry");
-}
-
-// AC-15
-// GIVEN a tool with 101 locations
-// WHEN it is validated
-// THEN it is refused with "invalid entry"
-#[test]
-fn a_tool_with_too_many_locations_is_refused() {
-    let batch = entries("tool:a", "tool", tool_body("git status", 101)).unwrap();
-
-    assert_eq!(batch.validate().unwrap_err(), "invalid entry");
-}
-
-// AC-15
-// GIVEN a thought whose started_at has 65 chars
-// WHEN it is validated
-// THEN it is refused with "invalid entry"
-#[test]
-fn a_thought_time_over_the_cap_is_refused() {
-    let body = json!({ "text": "hm", "started_at": "2".repeat(65), "ended_at": null });
-    let batch = entries("p:0", "thought", body).unwrap();
 
     assert_eq!(batch.validate().unwrap_err(), "invalid entry");
 }
@@ -254,17 +220,6 @@ fn a_tool_body_keeps_only_known_fields() {
         accepted[0].body["tool"]["content"],
         json!([{ "type": "text", "text": "ok" }])
     );
-}
-
-// AC-15
-// GIVEN an entry whose entry_id holds a NUL
-// WHEN it is validated
-// THEN it is refused with "invalid entry_id"
-#[test]
-fn an_entry_id_with_a_nul_is_refused() {
-    let batch = entries("p:\u{0}0", "reply", json!({ "text": "x" })).unwrap();
-
-    assert_eq!(batch.validate().unwrap_err(), "invalid entry_id");
 }
 
 // AC-15

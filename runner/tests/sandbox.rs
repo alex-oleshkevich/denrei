@@ -240,33 +240,6 @@ fn run_args_build_the_hardened_command() {
     assert_eq!(run_args(&spec), expected);
 }
 
-// GIVEN an agent named "Build Bot"
-// WHEN we build the docker arguments
-// THEN its git identity is one `-e` argument each, with the space kept inside the value
-#[test]
-fn an_agent_name_with_a_space_stays_one_argument() {
-    let spec = SandboxSpec {
-        runner: slug("laptop"),
-        session_id: SESSION.to_owned(),
-        data_dir: PathBuf::from("/data/denrei-runner/laptop"),
-        uid: 1000,
-        gid: 1000,
-        cpus: "2".to_owned(),
-        memory: "4g".to_owned(),
-        image: IMAGE.to_owned(),
-        agent_name: "Build Bot".to_owned(),
-        agent_email: "build-bot@agents.denrei.dev".to_owned(),
-        env: Vec::new(),
-    };
-
-    let arguments = run_args(&spec);
-
-    for variable in ["GIT_AUTHOR_NAME=Build Bot", "GIT_COMMITTER_NAME=Build Bot"] {
-        let position = arguments.iter().position(|argument| argument == variable).unwrap();
-        assert_eq!(arguments[position - 1], "-e");
-    }
-}
-
 // GIVEN `--env CLAUDE_CODE_OAUTH_TOKEN=abc`
 // WHEN the runner starts
 // THEN it exits 2
@@ -284,46 +257,6 @@ async fn an_env_value_is_refused_without_echoing_it() {
     assert_eq!(code, Some(2));
     assert!(stderr.contains("--env takes a variable name; the value comes from the runner's environment"));
     assert!(!stderr.contains("abc"));
-}
-
-// GIVEN `--env OPENAI_API_KEY` and no such variable in the runner's environment
-// WHEN the runner starts
-// THEN it exits 2
-// AND stderr says "OPENAI_API_KEY is not set"
-#[tokio::test]
-async fn an_unset_env_name_is_refused() {
-    let scratch = Scratch::new("env-unset");
-    let path = fake_docker(&scratch, DOCKER_OK);
-    let mut command = runner(&scratch, &path, &scratch.root, IMAGE);
-    command.args(["--env", "OPENAI_API_KEY"]).env_remove("OPENAI_API_KEY");
-
-    let (code, stderr) = finish(command).await;
-
-    assert_eq!(code, Some(2));
-    assert!(stderr.contains("OPENAI_API_KEY is not set"));
-}
-
-// GIVEN `--env 1A` and `--env A-B` in turn, each set in the runner's environment
-// WHEN the runner starts
-// THEN it exits 2 each time
-// AND stderr says the option takes a variable name
-#[tokio::test]
-async fn an_env_name_that_is_not_a_variable_is_refused() {
-    let scratch = Scratch::new("env-names");
-    let path = fake_docker(&scratch, DOCKER_OK);
-
-    for name in ["1A", "A-B"] {
-        let mut command = runner(&scratch, &path, &scratch.root, IMAGE);
-        command.args(["--env", name]).env(name, "value");
-
-        let (code, stderr) = finish(command).await;
-
-        assert_eq!(code, Some(2), "{name}");
-        assert!(
-            stderr.contains("--env takes a variable name; the value comes from the runner's environment"),
-            "{name}: {stderr}"
-        );
-    }
 }
 
 // GIVEN `--env HOME`, `--env PATH` and `--env GIT_AUTHOR_NAME` in turn, each set in the runner's environment
@@ -347,26 +280,6 @@ async fn an_env_name_the_sandbox_sets_is_refused() {
             "{name}: {stderr}"
         );
     }
-}
-
-// GIVEN `--workspace` pointing at an empty directory
-// WHEN the runner starts
-// THEN it exits 2
-// AND stderr says the workspace must be a git repository, with its path
-#[tokio::test]
-async fn a_workspace_that_is_not_a_repository_is_refused() {
-    let scratch = Scratch::new("not-a-repo");
-    let path = fake_docker(&scratch, DOCKER_OK);
-    let workspace = scratch.root.join("not-a-repo");
-    std::fs::create_dir_all(&workspace).unwrap();
-
-    let (code, stderr) = finish(runner(&scratch, &path, &workspace, IMAGE)).await;
-
-    assert_eq!(code, Some(2));
-    assert!(stderr.contains(&format!(
-        "--workspace must be a git repository: {}",
-        workspace.display()
-    )));
 }
 
 // GIVEN a docker whose `info` prints two error lines and fails

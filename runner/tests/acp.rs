@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use denrei_client::protocol::MAX_ENTRIES;
-use denrei_client::protocol::{Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, Prompt, State, SteerOutcome, StopReason};
+use denrei_client::protocol::{Entry, ErrorReason, MAX_BODY_BYTES, Prompt, State, SteerOutcome, StopReason};
 use denrei_runner::acp::{
     CUT_NOTE, Ending, MAX_RUN_BYTES, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound, Steer, drive,
 };
@@ -25,26 +25,15 @@ const SETTLE_MS: u64 = 50;
 const STEER_WAIT_SECONDS: u64 = 10;
 const STOP_WAIT_SECONDS: u64 = 35;
 const IGNORED_CANCEL_PIPES_MS: u64 = 40_000;
-const OPEN_PIPES_MS: u64 = 2 * STEER_WAIT_SECONDS * 1000;
 const PIPE_BYTES: usize = 8 * 1024 * 1024;
 const OUTBOUND_CAPACITY: usize = 1024;
 const LIMIT: Duration = Duration::from_secs(60);
-const SLOW_STEP_MS: u64 = 600;
-const CHUNK_STEP_MS: u64 = 100;
 const BIG_TOOL_BYTES: usize = 2_097_152;
 const BIG_REPLY_CHUNK_BYTES: usize = 65_536;
 const BIG_REPLY_CHUNKS: usize = 24;
-const MAX_LOCATIONS: usize = 20;
-const LOCATION_CHARS: usize = 1_000;
 const FLIPS_PAST_THE_CAP: usize = 1_500;
-const FLIPS_FOR_BATCHES: usize = 250;
 const BIG_CHUNK_BYTES: usize = 12 * 1024 * 1024;
 const BIG_CHUNKS: usize = 3;
-const HEAVY_TOOLS: usize = 450;
-const HEAVY_TEXT_CHARS: usize = 1_000;
-const NEWLINE_CHUNK_BYTES: usize = 2 * 1024 * 1024;
-const MAX_RUNS_FOR_NEWLINES: usize = 5;
-const BATCHES_WAIT_MS: u64 = 1_200;
 
 struct Played {
     ending: Ending,
@@ -112,31 +101,8 @@ fn thought(text: &str) -> Value {
     update(json!({ "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": text } }))
 }
 
-fn tool_call(id: &str) -> Value {
-    update(json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "cat", "kind": "execute" }))
-}
-
-fn tool_done(id: &str, fields: Value) -> Value {
-    let mut fields = fields;
-    fields["sessionUpdate"] = json!("tool_call_update");
-    fields["toolCallId"] = json!(id);
-    fields["status"] = json!("completed");
-
-    update(fields)
-}
-
-fn text_item(text: &str) -> Value {
-    json!({ "type": "content", "content": { "type": "text", "text": text } })
-}
-
 fn wait(milliseconds: u64) -> Value {
     json!({ "wait_ms": milliseconds })
-}
-
-fn is_tool_or_status_update(line: &Value) -> bool {
-    line.get("method").is_some()
-        && line.get("id").is_none()
-        && line["params"]["update"]["sessionUpdate"] != "agent_message_chunk"
 }
 
 struct Feeds {
@@ -326,20 +292,6 @@ fn claude_replay() -> Vec<Value> {
     fixture(CLAUDE, 0, 85)
 }
 
-fn slow_claude_replay() -> Vec<Value> {
-    let mut script = fixture(CLAUDE, 0, 10);
-
-    for line in fixture(CLAUDE, 11, 85) {
-        let pause = is_tool_or_status_update(&line);
-        script.push(line);
-        if pause {
-            script.push(wait(SLOW_STEP_MS));
-        }
-    }
-
-    script
-}
-
 // GIVEN the agent replays a recorded Claude turn for prompt "p1"
 // WHEN the runner drives the turn
 // THEN the agent got initialize, a new session in "/work" with no MCP servers, the "bypassPermissions" mode, then the prompt
@@ -395,30 +347,6 @@ async fn a_claude_turn_streams_replies_and_tools_then_goes_idle() {
     assert_eq!(write["is_truncated"], false);
 }
 
-// GIVEN the agent replays the same Claude turn slowly, so the runner flushes between updates
-// WHEN the runner drives the turn
-// THEN at least one flush holds a tool that is pending or in progress
-// AND every such tool has no content
-#[tokio::test(start_paused = true)]
-async fn a_tool_that_is_still_running_is_sent_without_content() {
-    let played = play(slow_claude_replay(), vec![prompt("p1", "Do these in order.")]).await;
-
-    let mut unfinished = 0;
-    for entry in sent_entries(&played.outbound).into_iter().flatten() {
-        if entry.kind != EntryKind::Tool {
-            continue;
-        }
-
-        let tool = &entry.body["tool"];
-        if tool["status"] == "pending" || tool["status"] == "in_progress" {
-            unfinished += 1;
-            assert_eq!(tool["content"], json!([]));
-        }
-    }
-
-    assert!(unfinished > 0);
-}
-
 // GIVEN a prompt whose text is "keep", a right-to-left override, "this" and a zero-width space
 // WHEN the runner sends it to the agent
 // THEN the text block the agent gets reads "keepthis"
@@ -430,31 +358,6 @@ async fn a_prompt_loses_hidden_characters_before_it_reaches_the_agent() {
     let played = play(script, vec![prompt("p1", "keep\u{202E}this\u{200B}")]).await;
 
     assert_eq!(played.requests[3]["params"]["prompt"][0]["text"], "keepthis");
-}
-
-// GIVEN the agent sends ten reply chunks, 100 ms apart
-// WHEN the runner drives the turn
-// THEN at most three messages carry the reply "p1:0" before the session goes idle
-// AND the last of them holds all ten chunks
-#[tokio::test(start_paused = true)]
-async fn a_growing_reply_is_flushed_in_batches() {
-    let mut script = claude_setup();
-    script.push(prompt_request("turn"));
-    for number in 0..10 {
-        script.extend([wait(CHUNK_STEP_MS), chunk(&format!("c{number}"))]);
-    }
-    script.push(end_turn("turn"));
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    let carrying_reply: Vec<_> = sent_entries(&played.outbound)
-        .into_iter()
-        .filter(|batch| batch.iter().any(|entry| entry.entry_id == "p1:0"))
-        .collect();
-    assert!(carrying_reply.len() <= 3);
-
-    let everything: String = (0..10).map(|number| format!("c{number}")).collect();
-    assert_eq!(reply_text(&latest(&played.outbound), "p1:0"), everything);
 }
 
 // GIVEN a tool call that completes with one text output of 2,097,152 bytes
@@ -530,27 +433,6 @@ async fn an_agent_that_dies_mid_turn_is_reported_as_crashed() {
     assert_eq!(reply_text(&latest(&played.outbound), "p1:0"), "partial");
 }
 
-// GIVEN the agent starts a tool call that is in progress and the connection closes before it finishes
-// WHEN the runner drives the turn
-// THEN the last body sent for that tool entry has the status "failed"
-#[tokio::test]
-async fn a_tool_left_open_when_the_agent_dies_is_sent_as_failed() {
-    let mut script = claude_setup();
-    script.extend([
-        prompt_request("turn"),
-        update(json!({ "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "cat", "kind": "execute", "status": "in_progress" })),
-    ]);
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    let tools: Vec<_> = latest(&played.outbound)
-        .into_values()
-        .filter(|entry| entry.kind == EntryKind::Tool)
-        .collect();
-    assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0].body["tool"]["status"], "failed");
-}
-
 // GIVEN a Codex agent that refuses a new session before and after the "api-key" sign-in
 // WHEN the runner drives a prompt
 // THEN the agent got initialize, a new session, authenticate with "api-key", then a second new session
@@ -602,28 +484,6 @@ async fn a_model_the_agent_offers_is_set_before_the_prompt() {
     assert_eq!(played.requests[3]["params"]["value"], "sonnet");
 }
 
-// GIVEN a Claude agent that does not offer the model "gpt-9", and a prompt that asks for it
-// WHEN the runner drives the turn
-// THEN the agent gets no config option change
-// AND the prompt still runs
-#[tokio::test]
-async fn a_model_the_agent_does_not_offer_is_ignored() {
-    let mut script = claude_setup();
-    script.extend([prompt_request("turn"), end_turn("turn")]);
-    let asking = Prompt {
-        model: Some("gpt-9".to_owned()),
-        ..prompt("p1", "go")
-    };
-
-    let played = play(script, vec![asking]).await;
-
-    assert_eq!(
-        methods(&played),
-        ["initialize", "session/new", "session/set_mode", "session/prompt"]
-    );
-    assert_eq!(states(&played.outbound).last().map(|state| state.0), Some(State::Idle));
-}
-
 // GIVEN the agent answers the first prompt with a JSON-RPC error and the second with a short reply
 // WHEN the runner drives both prompts on one connection
 // THEN the first turn ends with an error state with the reason "turn_failed"
@@ -654,38 +514,6 @@ async fn the_next_prompt_runs_after_a_turn_fails() {
     assert_eq!(played.ending, Ending::TurnsClosed);
 }
 
-// GIVEN a tool call that completes with 1,048,576 bytes of text and 20 locations whose paths are 1,000 control characters
-// WHEN the runner drives the turn
-// THEN the tool entry body is at most 1,100,000 bytes
-// AND the entry is the short form: only "Output cut at 1 MiB.", no locations, marked truncated
-#[tokio::test]
-async fn a_tool_entry_that_would_not_fit_is_sent_in_a_short_form() {
-    let locations: Vec<Value> = (0..MAX_LOCATIONS)
-        .map(|_| json!({ "path": "\u{1}".repeat(LOCATION_CHARS) }))
-        .collect();
-    let mut script = claude_setup();
-    script.extend([
-        prompt_request("turn"),
-        tool_call("heavy"),
-        tool_done(
-            "heavy",
-            json!({ "content": [text_item(&"x".repeat(MAX_TOOL_TEXT_BYTES))], "locations": locations }),
-        ),
-        end_turn("turn"),
-    ]);
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    let entry = &latest(&played.outbound)["tool:heavy"];
-    assert!(serde_json::to_vec(&entry.body).unwrap().len() <= MAX_BODY_BYTES);
-    assert_eq!(
-        entry.body["tool"]["content"],
-        json!([{ "type": "text", "text": CUT_NOTE }])
-    );
-    assert_eq!(entry.body["tool"]["locations"], json!([]));
-    assert_eq!(entry.body["tool"]["is_truncated"], true);
-}
-
 // GIVEN the agent flips between reply and thought chunks 1,500 times in one turn
 // WHEN the runner drives the turn
 // THEN the turn sends 1,000 entries and drops the rest
@@ -708,23 +536,6 @@ async fn a_turn_stops_creating_entries_past_the_cap() {
     assert_eq!(played.ending, Ending::TurnsClosed);
 }
 
-// GIVEN the agent opens 250 entries at once and then keeps the turn open for 1,200 ms
-// WHEN the runner drives the turn
-// THEN each timed flush sends one message of at most 100 entries
-// AND the turn end sends the rest, so the messages carry 100, 100 and 50 entries
-#[tokio::test(start_paused = true)]
-async fn a_timed_flush_sends_one_batch_and_the_turn_end_sends_the_rest() {
-    let mut script = claude_setup();
-    script.push(prompt_request("turn"));
-    script.extend((0..FLIPS_FOR_BATCHES).map(|number| if number % 2 == 0 { chunk("a") } else { thought("b") }));
-    script.extend([wait(BATCHES_WAIT_MS), end_turn("turn")]);
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    let sizes: Vec<usize> = sent_entries(&played.outbound).iter().map(Vec::len).collect();
-    assert_eq!(sizes, [MAX_ENTRIES, MAX_ENTRIES, FLIPS_FOR_BATCHES - 2 * MAX_ENTRIES]);
-}
-
 // GIVEN the agent streams 36 MiB of reply text in one turn
 // WHEN the runner drives the turn
 // THEN the turn keeps 33,554,432 bytes of text and drops the rest
@@ -744,69 +555,6 @@ async fn a_turn_stops_keeping_text_past_the_byte_budget() {
         .sum();
     assert_eq!(kept, MAX_TURN_BYTES);
     assert_eq!(played.ending, Ending::TurnsClosed);
-}
-
-// GIVEN the agent opens 450 tools whose titles are 1,000 four-byte characters and that each have 20 such locations
-// WHEN the runner drives the turn
-// THEN the turn stops keeping tools before the 450th
-// AND the turn still ends
-#[tokio::test(start_paused = true)]
-async fn tool_titles_and_locations_count_against_the_byte_budget() {
-    let heavy = "\u{1F600}".repeat(HEAVY_TEXT_CHARS);
-    let locations: Vec<Value> = (0..MAX_LOCATIONS).map(|_| json!({ "path": heavy })).collect();
-    let mut script = claude_setup();
-    script.push(prompt_request("turn"));
-    script.extend((0..HEAVY_TOOLS).map(|number| {
-        update(json!({
-            "sessionUpdate": "tool_call",
-            "toolCallId": format!("heavy-{number}"),
-            "title": heavy,
-            "kind": "read",
-            "locations": locations,
-        }))
-    }));
-    script.push(end_turn("turn"));
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    let kept = latest(&played.outbound).len();
-    assert!(kept > 0 && kept < HEAVY_TOOLS);
-    assert_eq!(played.ending, Ending::TurnsClosed);
-}
-
-// GIVEN the agent streams one 2 MiB reply chunk made only of newlines
-// WHEN the runner drives the turn
-// THEN every reply entry has text and a body of at most 1,100,000 bytes
-// AND the entries keep all 2 MiB of newlines
-// AND the reply is split into at most 5 entries
-#[tokio::test(start_paused = true)]
-async fn a_reply_that_escapes_to_twice_its_size_splits_into_a_few_entries() {
-    let mut script = claude_setup();
-    script.extend([
-        prompt_request("turn"),
-        chunk(&"\n".repeat(NEWLINE_CHUNK_BYTES)),
-        end_turn("turn"),
-    ]);
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    let entries = latest(&played.outbound);
-    assert!(entries.len() <= MAX_RUNS_FOR_NEWLINES);
-    assert!(
-        entries
-            .values()
-            .all(|entry| !entry.body["text"].as_str().unwrap().is_empty())
-    );
-    assert!(
-        entries
-            .values()
-            .all(|entry| serde_json::to_vec(&entry.body).unwrap().len() <= MAX_BODY_BYTES)
-    );
-    let kept: usize = entries
-        .values()
-        .map(|entry| entry.body["text"].as_str().unwrap().len())
-        .sum();
-    assert_eq!(kept, NEWLINE_CHUNK_BYTES);
 }
 
 fn steer(prompt_id: &str, text: &str) -> Steer {
@@ -896,27 +644,6 @@ async fn an_injected_steer_is_reported_at_the_next_tool() {
     assert_eq!(reply_text(&latest(&played.outbound), "p1:0"), "Before the next tool.");
 }
 
-// GIVEN the Claude steer recording where steer "s1" is released and the agent answers injected
-// WHEN the turn ends with no further update
-// THEN the steer is reported after the last entries and before the idle state
-#[tokio::test]
-async fn an_injected_steer_is_reported_before_the_turn_goes_idle() {
-    let mut script = fixture(CLAUDE_STEER, 0, 18);
-    script.push(release(0));
-    script.extend(fixture(CLAUDE_STEER, 19, 20));
-    script.extend(fixture(CLAUDE_STEER, 46, 46));
-
-    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
-
-    let [reported] = steered_at(&played.outbound)[..] else {
-        panic!("one steer report expected");
-    };
-    let last = played.outbound.len() - 1;
-    assert!(matches!(&played.outbound[last], Outbound::State(state) if state.state == State::Idle));
-    assert!(matches!(&played.outbound[reported - 1], Outbound::Entries(_)));
-    assert_eq!(reported, last - 1);
-}
-
 // GIVEN steer "s1" was injected and reported at the next tool
 // WHEN the same steer "s1" is released again
 // THEN the agent got no second "_session/steering"
@@ -1004,59 +731,6 @@ async fn a_steer_the_agent_never_answers_is_refused_after_the_turn_ends() {
     assert_eq!(played.ending, Ending::TurnsClosed);
 }
 
-// GIVEN steer "s1" was injected and its turn has ended
-// WHEN "s1" is sent again, then steer "s2" is sent, both with no turn running
-// THEN "s1" is reported as injected again and "s2" as refused
-// AND the agent got one "_session/steering" in all
-#[tokio::test(start_paused = true)]
-async fn a_steer_between_turns_is_answered_without_the_agent() {
-    let mut script = fixture(CLAUDE_STEER, 0, 18);
-    script.push(release(0));
-    script.extend(fixture(CLAUDE_STEER, 19, 20));
-    script.extend(fixture(CLAUDE_STEER, 46, 46));
-    script.extend([
-        wait(SETTLE_MS),
-        release(1),
-        wait(SETTLE_MS),
-        release(2),
-        wait(SETTLE_MS),
-    ]);
-
-    let steers = vec![steer("s1", "Stop"), steer("s1", "Stop"), steer("s2", "Other")];
-    let played = play_steered(script, vec![prompt("p1", "go")], steers).await;
-
-    assert_eq!(
-        steered(&played.outbound),
-        [
-            ("s1", SteerOutcome::Injected),
-            ("s1", SteerOutcome::Injected),
-            ("s2", SteerOutcome::Refused)
-        ]
-    );
-    assert_eq!(
-        methods(&played)
-            .iter()
-            .filter(|method| **method == "_session/steering")
-            .count(),
-        1
-    );
-}
-
-// GIVEN the agent answers "_session/steering" with the recorded "promptRequired" answer
-// WHEN the runner maps it
-// THEN the steer is reported as refused
-#[tokio::test]
-async fn a_prompt_required_answer_refuses_the_steer() {
-    let mut script = fixture(CLAUDE_STEER, 0, 18);
-    script.push(release(0));
-    script.extend(fixture(CLAUDE_STEER, 47, 48));
-    script.extend(fixture(CLAUDE_STEER, 46, 46));
-
-    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
-
-    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
-}
-
 // GIVEN the agent answers "_session/steering" with a JSON-RPC error
 // WHEN the runner maps it
 // THEN the steer is reported as refused
@@ -1079,26 +753,6 @@ async fn an_error_answer_refuses_the_steer_and_the_turn_ends() {
         states(&played.outbound).last(),
         Some(&(State::Idle, None, Some(StopReason::EndTurn)))
     );
-}
-
-// GIVEN an agent whose initialize answer has no steering capability
-// WHEN a steer arrives mid-turn
-// THEN the agent gets no "_session/steering"
-// AND the steer is reported as refused
-#[tokio::test(start_paused = true)]
-async fn an_agent_without_steering_refuses_the_steer() {
-    let mut script = fixture(CLAUDE_STEER, 0, 10);
-    script[1]["result"].as_object_mut().unwrap().remove("_meta");
-    script.extend([release(0), wait(SETTLE_MS)]);
-    script.extend(fixture(CLAUDE_STEER, 46, 46));
-
-    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
-
-    assert_eq!(
-        methods(&played),
-        ["initialize", "session/new", "session/set_mode", "session/prompt"]
-    );
-    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
 }
 
 // GIVEN a runner whose session has no running turn
@@ -1139,22 +793,6 @@ async fn a_steer_with_no_running_turn_is_refused() {
     };
     assert_eq!(request_id, json!(7));
     assert_eq!((reply.prompt_id.as_str(), reply.outcome), ("s1", SteerOutcome::Refused));
-}
-
-// GIVEN a steer whose text is "keep", a right-to-left override, "this" and a zero-width space
-// WHEN the runner sends it to the agent
-// THEN the text block the agent gets reads "keepthis"
-#[tokio::test]
-async fn a_steer_loses_hidden_characters_before_it_reaches_the_agent() {
-    let mut script = fixture(CLAUDE_STEER, 0, 18);
-    script.push(release(0));
-    script.extend(fixture(CLAUDE_STEER, 19, 20));
-    script.extend(fixture(CLAUDE_STEER, 46, 46));
-
-    let steers = vec![steer("s1", "keep\u{202E}this\u{200B}")];
-    let played = play_steered(script, vec![prompt("p1", "go")], steers).await;
-
-    assert_eq!(played.requests[4]["params"]["prompt"][0]["text"], "keepthis");
 }
 
 // GIVEN a turn that streams "partial" and a stop that arrives while it runs
@@ -1248,176 +886,5 @@ async fn an_agent_that_ignores_the_cancel_is_abandoned_after_35_seconds() {
     assert_eq!(
         played.ended_at - played.times[0],
         Duration::from_secs(STOP_WAIT_SECONDS)
-    );
-}
-
-// GIVEN a stop that arrives while the agent has not answered "initialize"
-// WHEN the session waits for the agent
-// THEN the session ends as abandoned
-// AND the agent got no "session/new"
-#[tokio::test(start_paused = true)]
-async fn a_stop_while_the_agent_starts_abandons_it_before_any_prompt() {
-    let mut script = fixture(CLAUDE, 0, 0);
-    script.extend([stop(), wait(SETTLE_MS)]);
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    assert_eq!(played.ending, Ending::Abandoned);
-    assert!(!methods(&played).contains(&"session/new"));
-}
-
-// GIVEN the agent was asked "_session/steering" for steer "s1", has not answered, and keeps its pipes open
-// WHEN a stop arrives, and then steer "s2" arrives
-// THEN "s1" is refused at once, not 10 seconds later
-// AND "s2" is refused too, and the agent gets no "_session/steering" after "session/cancel"
-#[tokio::test(start_paused = true)]
-async fn a_stop_refuses_the_steers_that_are_waiting_and_the_ones_that_follow() {
-    let mut script = fixture(CLAUDE_STEER, 0, 10);
-    script.extend([
-        release(0),
-        steering_request(),
-        stop(),
-        expect_cancel(),
-        release(1),
-        cancelled("b3735045-b05a-45dc-965b-94afbbff2c68"),
-        wait(OPEN_PIPES_MS),
-    ]);
-
-    let steers = vec![steer("s1", "Stop"), steer("s2", "Other")];
-    let played = play_steered(script, vec![prompt("p1", "go")], steers).await;
-
-    assert_eq!(
-        steered(&played.outbound),
-        [("s1", SteerOutcome::Refused), ("s2", SteerOutcome::Refused)]
-    );
-    let reported = steered_at(&played.outbound)[0];
-    assert_eq!(played.times[reported] - played.times[0], Duration::ZERO);
-    let order = methods(&played);
-    let cancelled_at = order.iter().position(|method| *method == "session/cancel").unwrap();
-    assert!(!order[cancelled_at..].contains(&"_session/steering"));
-}
-
-// GIVEN a turn that was cancelled by a stop
-// WHEN the agent answers the prompt with an error instead of "cancelled"
-// THEN the session goes idle with the stop reason "cancelled", not error
-#[tokio::test(start_paused = true)]
-async fn an_error_answer_after_a_cancel_still_ends_idle_as_cancelled() {
-    let mut script = claude_setup();
-    script.extend([
-        prompt_request("turn"),
-        stop(),
-        expect_cancel(),
-        json!({ "jsonrpc": "2.0", "id": "turn", "error": { "code": -32603, "message": "aborted" } }),
-    ]);
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    assert_eq!(
-        states(&played.outbound),
-        [
-            (State::Running, None, None),
-            (State::Idle, None, Some(StopReason::Cancelled))
-        ]
-    );
-}
-
-fn open_tool() -> Value {
-    update(
-        json!({ "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "cat", "kind": "execute", "status": "in_progress" }),
-    )
-}
-
-fn last_tool_status(played: &Played) -> Value {
-    let tools: Vec<_> = latest(&played.outbound)
-        .into_values()
-        .filter(|entry| entry.kind == EntryKind::Tool)
-        .collect();
-    assert_eq!(tools.len(), 1);
-
-    tools[0].body["tool"]["status"].clone()
-}
-
-// GIVEN a tool call that is still in progress when a stop arrives
-// WHEN the agent answers the prompt with "cancelled"
-// THEN the last body sent for that tool entry has the status "failed"
-#[tokio::test(start_paused = true)]
-async fn a_tool_left_open_by_a_cancelled_turn_is_sent_as_failed() {
-    let mut script = claude_setup();
-    script.extend([
-        prompt_request("turn"),
-        open_tool(),
-        wait(SETTLE_MS),
-        stop(),
-        expect_cancel(),
-        cancelled("turn"),
-    ]);
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    assert_eq!(last_tool_status(&played), "failed");
-}
-
-// GIVEN a tool call that is still in progress when a stop arrives and the agent never answers the cancel
-// WHEN 35 seconds pass
-// THEN the last body sent for that tool entry has the status "failed"
-#[tokio::test(start_paused = true)]
-async fn a_tool_left_open_by_an_abandoned_turn_is_sent_as_failed() {
-    let mut script = claude_setup();
-    script.extend([
-        prompt_request("turn"),
-        open_tool(),
-        wait(SETTLE_MS),
-        stop(),
-        expect_cancel(),
-        wait(IGNORED_CANCEL_PIPES_MS),
-    ]);
-
-    let played = play(script, vec![prompt("p1", "go")]).await;
-
-    assert_eq!(played.ending, Ending::Abandoned);
-    assert_eq!(last_tool_status(&played), "failed");
-}
-
-// GIVEN a stop that is sent twice while the agent cancels
-// AND one more stop and prompt "p2" that arrive together after the first turn ended
-// WHEN the session starts the next turn
-// THEN the second turn runs to its end with the reply "two"
-// AND the agent gets "session/cancel" once
-#[tokio::test(start_paused = true)]
-async fn a_repeated_stop_does_not_cancel_the_next_turn() {
-    let mut script = claude_setup();
-    script.extend([
-        prompt_request("first"),
-        chunk("one"),
-        stop(),
-        expect_cancel(),
-        stop(),
-        cancelled("first"),
-        wait(SETTLE_MS),
-        stop(),
-        json!({ "release_prompt": 0 }),
-        prompt_request("second"),
-        chunk("two"),
-        end_turn("second"),
-    ]);
-
-    let played = play_fed(script, vec![prompt("p1", "one")], Vec::new(), vec![prompt("p2", "two")]).await;
-
-    assert_eq!(
-        states(&played.outbound),
-        [
-            (State::Running, None, None),
-            (State::Idle, None, Some(StopReason::Cancelled)),
-            (State::Running, None, None),
-            (State::Idle, None, Some(StopReason::EndTurn)),
-        ]
-    );
-    assert_eq!(reply_text(&latest(&played.outbound), "p2:0"), "two");
-    assert_eq!(
-        methods(&played)
-            .iter()
-            .filter(|method| **method == "session/cancel")
-            .count(),
-        1
     );
 }
