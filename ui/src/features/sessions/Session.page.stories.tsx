@@ -1295,11 +1295,15 @@ export const StopAgainOnTheNextTurn = meta.story({
         await context.userEvent.click(await context.canvas.findByRole("button", { name: "Stop" }, WAIT))
         await expect(await context.canvas.findByRole("button", { name: "Stopping…" })).toBeDisabled()
         liveChange.isRunning = false
-        refetch()
-        await waitFor(() => expect(context.canvas.queryByRole("button", { name: "Stopping…" })).toBeNull(), WAIT)
+        await waitFor(() => {
+            refetch()
+            expect(context.canvas.queryByRole("button", { name: "Stopping…" })).toBeNull()
+        }, WAIT)
         liveChange.isRunning = true
-        refetch()
-        await expect(await context.canvas.findByRole("button", { name: "Stop" }, WAIT)).toBeEnabled()
+        await waitFor(() => {
+            refetch()
+            expect(context.canvas.getByRole("button", { name: "Stop" })).toBeEnabled()
+        }, WAIT)
         await context.userEvent.keyboard("{Control>}k{/Control}")
         await context.userEvent.type(await screen.findByRole("combobox"), "stop")
         await expect(await screen.findByText("Stop session")).toBeVisible()
