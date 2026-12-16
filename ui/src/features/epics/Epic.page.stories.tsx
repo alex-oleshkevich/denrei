@@ -362,6 +362,7 @@ const openCommandMenu = async ({ userEvent }: Pick<StoryContext, "userEvent">) =
 
 const runCommandByName = async (context: Pick<StoryContext, "userEvent">, name: string) => {
     await context.userEvent.type(await openCommandMenu(context), name)
+    await documentScreen.findByRole("option", { name: new RegExp(name, "i") }, WAIT)
     await context.userEvent.keyboard("{Enter}")
 }
 
@@ -382,11 +383,13 @@ export const CommandMenuListsEpicCommandsFirst = meta.story({
         // THEN the Epic group comes first, in registry order
         await waitFor(() => expect(headings()[0]).toBe("Epic"))
         const group = document.querySelector("[cmdk-group]") as HTMLElement
-        await expect(
-            within(group)
-                .getAllByRole("option")
-                .map((option) => option.textContent),
-        ).toEqual(EPIC_COMMAND_TITLES)
+        await waitFor(() =>
+            expect(
+                within(group)
+                    .getAllByRole("option")
+                    .map((option) => option.textContent),
+            ).toEqual(EPIC_COMMAND_TITLES),
+        )
     },
 })
 
