@@ -82,8 +82,8 @@
 - ✅ Denrei agent skill: `resources/agent-skill/denrei`, installable with apm (plan `docs/plans/agent-skill.md`)
 - 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, aside and dock, mentions that start sessions, close after idle days, live updates (plan `docs/plans/session-mockups.md`)
 - 🚧 Sessions: send to the queue or steer into the running turn; steer, edit, move and remove waiting messages; stop a running turn
-- 📋 Serve the agent skill from each instance: MCP instructions, skills over MCP and a `/.well-known/agent-skills` index
-- 📋 Redesigned Connect an agent page with steps for each client
+- ✅ Serve the agent skill from each instance: MCP instructions, skills over MCP and a `/.well-known/agent-skills` index
+- ✅ Redesigned Connect an agent page with steps for each client
 
 ## Navigation and commands
 
@@ -113,9 +113,8 @@
 - ✅ Google sign-in published and brand-verified
 - ✅ Daily scheduler (purge of deleted issues and pages)
 - ✅ Queue worker on dev and prod
-- ✅ Interaction speed checks (Perf stories)
 - 📋 Theme tokens on first paint
 - 📋 Content-Security-Policy for SPA and API
 - 📋 Dark-mode axe checks in stories
-- 🚧 CI: a GitHub workflow runs Rust and frontend checks; it does not run `just verify` yet
+- ✅ CI: a GitHub workflow runs `just verify` on every push, then deploys main to production
 - 📋 Focus the first invalid field after a failed submit
