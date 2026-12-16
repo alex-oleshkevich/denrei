@@ -105,6 +105,13 @@ export const PromptQueued = meta.story({
     },
 })
 
+export const PromptQueuedRunnerOnline = meta.story({
+    args: { entry: entryOf("s3-e3"), runner: online },
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("Queued.")).toBeVisible()
+    },
+})
+
 export const Reply = meta.story({ args: { entry: entryOf("s1-e6") } })
 
 export const Thought = meta.story({
@@ -117,7 +124,14 @@ export const Thought = meta.story({
 
 export const Thinking = meta.story({
     args: {
-        entry: { kind: "thought", entry_id: "e-thinking", text: "", started_at: resetsAt, ended_at: null },
+        entry: {
+            kind: "thought",
+            entry_id: "e-thinking",
+            text: "",
+            started_at: resetsAt,
+            sent_at: resetsAt,
+            ended_at: null,
+        },
     },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Thinking…")).toBeVisible()
@@ -171,7 +185,14 @@ export const ApprovalRejected = meta.story({
 
 export const ErrorTurnFailed = meta.story({
     args: {
-        entry: { kind: "error", entry_id: "e-failed", reason: "turn_failed", resets_at: null, at: resetsAt },
+        entry: {
+            kind: "error",
+            entry_id: "e-failed",
+            reason: "turn_failed",
+            resets_at: null,
+            at: resetsAt,
+            sent_at: resetsAt,
+        },
     },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Claude Code could not finish the prompt. Send the prompt again.")).toBeVisible()
@@ -180,7 +201,14 @@ export const ErrorTurnFailed = meta.story({
 
 export const ErrorAgentCrashed = meta.story({
     args: {
-        entry: { kind: "error", entry_id: "e-crashed", reason: "agent_crashed", resets_at: null, at: resetsAt },
+        entry: {
+            kind: "error",
+            entry_id: "e-crashed",
+            reason: "agent_crashed",
+            resets_at: null,
+            at: resetsAt,
+            sent_at: resetsAt,
+        },
     },
     play: async ({ canvas }) => {
         await expect(canvas.getByText("Claude Code stopped unexpectedly. Send the prompt again.")).toBeVisible()
@@ -196,6 +224,7 @@ export const ErrorMaxTokens = meta.story({
             resets_at: null,
             stop_reason: "max_tokens",
             at: resetsAt,
+            sent_at: resetsAt,
         },
     },
     play: async ({ canvas }) => {
@@ -212,6 +241,7 @@ export const ErrorMaxTurnRequests = meta.story({
             resets_at: null,
             stop_reason: "max_turn_requests",
             at: resetsAt,
+            sent_at: resetsAt,
         },
     },
     play: async ({ canvas }) => {
@@ -228,6 +258,7 @@ export const ErrorRefusal = meta.story({
             resets_at: null,
             stop_reason: "refusal",
             at: resetsAt,
+            sent_at: resetsAt,
         },
     },
     play: async ({ canvas }) => {
@@ -244,6 +275,7 @@ export const ErrorInterrupted = meta.story({
             resets_at: null,
             stop_reason: "interrupted",
             at: resetsAt,
+            sent_at: resetsAt,
         },
     },
     play: async ({ canvas }) => {
@@ -274,6 +306,7 @@ export const Stop = meta.story({
             entry_id: "e-stop",
             by: { user_id: "user-1", name: "Sample User" },
             at: resetsAt,
+            sent_at: resetsAt,
         },
     },
     play: async ({ canvas }) => {

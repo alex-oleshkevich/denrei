@@ -44,7 +44,7 @@ pub async fn dispatch(key: &RunnerKey, max_running: u8, in_flight: &HashSet<Uuid
 
         let limit = (free + in_flight.len()) as i64;
         let queued = db::query!(
-            "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.is_queued AND e.kind = 'prompt' ORDER BY e.session_id, e.id) q ORDER BY q.id LIMIT {limit}"
+            "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL ORDER BY e.session_id, e.id) q ORDER BY q.id LIMIT {limit}"
         )
         .select_as::<QueuedPrompt>()
         .await?;
@@ -134,6 +134,7 @@ pub async fn store_entries(key: &RunnerKey, entries: Entries) -> laravel::Result
                 kind: entry_kind(entry.kind),
                 acp_id: entry.entry_id.as_str(),
                 body: entry.body.clone(),
+                sent_at: laravel::now(),
             })
         });
         SessionEntry::upsert(
@@ -226,13 +227,16 @@ async fn dequeue(session: &AgentSession, prompt_id: Uuid) -> laravel::Result<boo
         SessionEntry::id.eq(prompt_id)
             & SessionEntry::session_id.eq(session.id)
             & SessionEntry::kind.eq(SessionEntryKind::Prompt)
-            & SessionEntry::is_queued.eq(true),
+            & SessionEntry::sent_at.is_null(),
     )
     .await?;
     let Some(mut prompt) = queued else {
         return Ok(false);
     };
-    update!(prompt { is_queued: false }).await?;
+    update!(prompt {
+        sent_at: laravel::now(),
+    })
+    .await?;
 
     Ok(true)
 }
@@ -267,6 +271,7 @@ async fn insert_error(
         session_id: session.id,
         kind: SessionEntryKind::Error,
         body,
+        sent_at: laravel::now(),
     })
     .await
 }

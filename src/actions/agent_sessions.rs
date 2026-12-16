@@ -182,6 +182,7 @@ pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDet
     let working_ms = session.active_ms;
     let mut entries = SessionEntry::query()
         .filter(SessionEntry::workspace_id.eq(workspace_id) & SessionEntry::session_id.eq(session.id))
+        .order_by(SessionEntry::sent_at.desc())
         .order_by(SessionEntry::id.desc())
         .limit(MAX_LOADED_ENTRIES + 1)
         .get()
@@ -435,6 +436,7 @@ pub async fn set_options(
             kind: SessionEntryKind::Options,
             author_id: user_id,
             body,
+            sent_at: laravel::now(),
         })
         .await?;
         update!(session {
@@ -633,7 +635,6 @@ async fn insert_prompt(
         kind: SessionEntryKind::Prompt,
         author_id: user_id,
         body: json!({ "text": text, "attachments": attachments }),
-        is_queued: true,
     })
     .await?;
     attach_files_to_entry(entry.id, files).await?;
@@ -891,11 +892,12 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
             view.insert("entry_id".into(), json!(entry.id));
             view.insert("session_id".into(), json!(entry.session_id));
             view.insert("at".into(), json!(entry.created_at));
+            view.insert("sent_at".into(), json!(entry.sent_at));
             let author = json!(entry.author_id.and_then(|author_id| people.get(&author_id)));
             match entry.kind {
                 SessionEntryKind::Prompt => {
                     view.insert("author".into(), author);
-                    view.insert("is_queued".into(), json!(entry.is_queued));
+                    view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
                 }
                 SessionEntryKind::Options | SessionEntryKind::Stop => {
                     view.insert("by".into(), author);

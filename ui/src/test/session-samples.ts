@@ -77,6 +77,7 @@ const prompt = (
     attachments: [],
     is_queued: false,
     at: minutesAgo(minutes),
+    sent_at: minutesAgo(minutes),
     ...extra,
 })
 
@@ -85,6 +86,7 @@ const reply = (entry_id: string, text: string, minutes: number): SessionEntry =>
     entry_id,
     text,
     at: minutesAgo(minutes),
+    sent_at: minutesAgo(minutes),
 })
 
 const thought = (entry_id: string, text: string, minutes: number): SessionEntry => ({
@@ -92,6 +94,7 @@ const thought = (entry_id: string, text: string, minutes: number): SessionEntry 
     entry_id,
     text,
     started_at: minutesAgo(minutes),
+    sent_at: minutesAgo(minutes),
     ended_at: new Date(NOW - minutes * MS_PER_MINUTE + THOUGHT_SECONDS * MS_PER_SECOND).toISOString(),
 })
 
@@ -103,6 +106,7 @@ const tool = (
     kind: "tool",
     entry_id,
     at: minutesAgo(minutes),
+    sent_at: minutesAgo(minutes),
     tool: { status: "completed", content: [], locations: [], is_truncated: false, ...call },
 })
 
@@ -111,7 +115,14 @@ const error = (
     reason: Extract<SessionEntry, { kind: "error" }>["reason"],
     minutes: number,
     resets_at: string | null = null,
-): SessionEntry => ({ kind: "error", entry_id, reason, resets_at, at: minutesAgo(minutes) })
+): SessionEntry => ({
+    kind: "error",
+    entry_id,
+    reason,
+    resets_at,
+    at: minutesAgo(minutes),
+    sent_at: minutesAgo(minutes),
+})
 
 const runningTool = tool("s1-e30", 1.2, {
     title: "Run pnpm vitest run src/auth",
@@ -201,6 +212,7 @@ const longThreadEntries: SessionEntry[] = [
         options: approvalOptions,
         answer: { option_id: allowOnce.option_id, by: reviewer },
         at: minutesAgo(31),
+        sent_at: minutesAgo(31),
     },
     tool("s1-e14", 30, {
         title: "Run pnpm install --force",
@@ -222,6 +234,7 @@ const longThreadEntries: SessionEntry[] = [
         before: "opus-4.5 high",
         after: "sonnet-4.5 medium",
         at: minutesAgo(16),
+        sent_at: minutesAgo(16),
     },
     prompt("s1-e19", user, "Thanks. Can you add a test for the Safari 15 fallback too?", 15, {
         attachments: [
@@ -331,6 +344,7 @@ const session2 = detail(
             options: approvalOptions,
             answer: null,
             at: minutesAgo(1),
+            sent_at: minutesAgo(1),
         },
     ],
     1,
@@ -352,7 +366,7 @@ const session3 = detail(
     [
         prompt("s3-e1", user, "Summarize this week's payment failures and group them by cause.", 12),
         reply("s3-e2", "Card declines are 62% of failures, then expired cards and network timeouts.", 10),
-        prompt("s3-e3", user, "Now compare it with last week.", 2, { is_queued: true }),
+        prompt("s3-e3", user, "Now compare it with last week.", 2, { is_queued: true, sent_at: null }),
     ],
     2,
 )

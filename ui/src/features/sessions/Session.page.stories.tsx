@@ -92,6 +92,27 @@ export const Codex = meta.story({
     },
 })
 
+const onlineQueued: SessionDetail = { ...sessionNamed("session-3"), runner: sessionNamed("session-1").runner }
+
+export const QueuedPrompt = meta.story({
+    render: sessionPage("session-3"),
+    beforeEach({ msw }) {
+        msw.use(...handlersFor(onlineQueued))
+    },
+    play: async (context) => {
+        await settled(context)
+        const { canvas } = context
+        const queued = await canvas.findByText("Now compare it with last week.", undefined, WAIT)
+        await expect(queued).toBeVisible()
+        await expect(canvas.getByText("Queued.")).toBeVisible()
+        await expect(within(canvas.getByRole("log")).queryByText("Now compare it with last week.")).toBeNull()
+        await expect(
+            queued.compareDocumentPosition(canvas.getByRole("textbox", { name: "Message" })) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy()
+    },
+})
+
 const offlineAsking: SessionDetail = { ...sessionNamed("session-2"), runner: sessionNamed("session-3").runner }
 
 export const RunnerOffline = meta.story({

@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { agentNameOf, type SessionDetail, type SessionEntry } from "./sessions-data"
+import { agentNameOf, type SessionDetail, type SessionEntry, sentEntries } from "./sessions-data"
 import { EntryView, WorkingRow } from "./timeline-items"
 
 const ROW_ESTIMATE_PX = 48
@@ -15,17 +15,18 @@ type ChatRow =
 
 function chatRows(session: SessionDetail): ChatRow[] {
     const rows: ChatRow[] = []
+    const entries = sentEntries(session.entries)
     if (session.has_earlier) rows.push({ key: "earlier", type: "earlier" })
-    for (const entry of session.entries) rows.push({ key: entry.entry_id, type: "entry", entry })
+    for (const entry of entries) rows.push({ key: entry.entry_id, type: "entry", entry })
 
     if (session.status === "running") {
-        const lastPrompt = session.entries.map((entry) => entry.kind).lastIndexOf("prompt")
-        const prompt = session.entries[lastPrompt]
+        const lastPrompt = entries.map((entry) => entry.kind).lastIndexOf("prompt")
+        const prompt = entries[lastPrompt]
         rows.push({
             key: "working",
             type: "working",
             startedAt: prompt && "at" in prompt ? prompt.at : session.last_activity_at,
-            hasActivity: lastPrompt < session.entries.length - 1,
+            hasActivity: lastPrompt < entries.length - 1,
         })
     }
     return rows

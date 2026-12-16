@@ -123,7 +123,7 @@ export type PermissionOption = {
 export type StopReason = "max_tokens" | "max_turn_requests" | "refusal" | "interrupted"
 export type ErrorReason = "turn_failed" | "agent_crashed" | "usage_limit" | "context_full"
 
-export type SessionEntry =
+type EntryBody =
     | {
           kind: "prompt"
           entry_id: string
@@ -154,6 +154,17 @@ export type SessionEntry =
       }
     | { kind: "options"; entry_id: string; by: MemberRef; before: string; after: string; at: string }
     | { kind: "stop"; entry_id: string; by: MemberRef; at: string }
+
+export type SessionEntry = EntryBody & { sent_at: string | null }
+export type PromptEntry = Extract<SessionEntry, { kind: "prompt" }>
+
+export const queuedPrompts = (entries: SessionEntry[]) =>
+    entries.filter((entry): entry is PromptEntry => entry.kind === "prompt" && entry.sent_at === null)
+
+const sentTime = (entry: SessionEntry) => Date.parse(entry.sent_at ?? "")
+
+export const sentEntries = (entries: SessionEntry[]) =>
+    entries.filter((entry) => entry.sent_at !== null).sort((a, b) => sentTime(a) - sentTime(b))
 
 export type SessionDetail = SessionSummary & {
     working_ms: number

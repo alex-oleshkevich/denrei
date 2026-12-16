@@ -103,10 +103,28 @@ export const Asking = meta.story({
     },
 })
 
-export const RunnerOffline = meta.story({
+export const QueuedPromptStaysOutOfTimeline = meta.story({
     args: { session: sessionNamed("session-3") },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Waiting for Codex's runner.")).toBeVisible()
+        await expect(await canvas.findByText(/Card declines are 62% of failures/)).toBeVisible()
+        await expect(canvas.queryByText("Now compare it with last week.")).toBeNull()
+    },
+})
+
+export const OrderedBySentTime = meta.story({
+    args: {
+        session: {
+            ...sessionNamed("session-3"),
+            entries: [
+                { kind: "reply", entry_id: "late", text: "Sent last.", at: secondsAgo(60), sent_at: secondsAgo(10) },
+                { kind: "reply", entry_id: "early", text: "Sent first.", at: secondsAgo(5), sent_at: secondsAgo(30) },
+            ],
+        },
+    },
+    play: async ({ canvas }) => {
+        const [first, second] = await canvas.findAllByText(/^Sent (first|last)\.$/)
+        await expect(first).toHaveTextContent("Sent first.")
+        await expect(second).toHaveTextContent("Sent last.")
     },
 })
 
