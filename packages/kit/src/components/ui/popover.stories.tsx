@@ -1,4 +1,3 @@
-import { expect, screen, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "./button"
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "./popover"
@@ -20,9 +19,4 @@ const meta = preview.meta({
     ),
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Details" }))
-        await waitFor(() => expect(screen.getByRole("dialog", { name: "Limit" })).toBeVisible())
-    },
-})
+export const Default = meta.story({})

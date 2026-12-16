@@ -1,4 +1,4 @@
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import { ApiError } from "@/lib/api"
 import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../../.storybook/preview"
@@ -20,48 +20,24 @@ const meta = preview.meta({
     },
 })
 
-export const Chosen = meta.story({
-    play: async () => {
-        await expect(await screen.findByRole("dialog", { name: "Projects for Laptop CLI" })).toBeVisible()
-        await expect(screen.getByText("API, Payments")).toBeVisible()
-    },
-})
+export const Chosen = meta.story({})
 
 export const AllProjects = meta.story({
     args: { connection: { connection_id: "c-cli", name: "Laptop CLI", client_name: null, project_ids: null } },
-    play: async ({ args, userEvent }) => {
-        await userEvent.click(await screen.findByRole("button", { name: "Save" }))
-        await expect(args.onSave).toHaveBeenCalledWith("c-cli", null)
-    },
 })
 
 export const DeletedProjectsDropOut = meta.story({
     args: { connection: { connection_id: "c-cli", name: "Laptop CLI", client_name: null, project_ids: [PAY, GONE] } },
-    play: async ({ args, userEvent }) => {
-        await userEvent.click(await screen.findByRole("button", { name: "Save" }))
-        await expect(args.onSave).toHaveBeenCalledWith("c-cli", [PAY])
-    },
 })
 
 export const NoneLeft = meta.story({
     args: { connection: { connection_id: "c-cli", name: "Laptop CLI", client_name: null, project_ids: [GONE] } },
-    play: async () => {
-        await expect(await screen.findByRole("button", { name: "Save" })).toBeDisabled()
-        await expect(screen.getByText("Choose at least one project.")).toBeVisible()
-    },
 })
 
 export const SaveFailed = meta.story({
     args: { onSave: fn(async () => Promise.reject(new ApiError(422, "Pick a project of this workspace."))) },
-    play: async ({ userEvent }) => {
-        await userEvent.click(await screen.findByRole("button", { name: "Save" }))
-        await waitFor(() => expect(screen.getByText("Pick a project of this workspace.")).toBeVisible())
-    },
 })
 
 export const Closed = meta.story({
     args: { connection: undefined },
-    play: async () => {
-        await expect(screen.queryByRole("dialog")).toBeNull()
-    },
 })

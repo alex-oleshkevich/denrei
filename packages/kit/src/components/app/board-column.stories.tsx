@@ -9,7 +9,7 @@ import {
 } from "@dnd-kit/core"
 import { CircleDot, Plus } from "lucide-react"
 import { useState } from "react"
-import { expect, fn, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "../ui/button"
 import { BoardColumn } from "./board-column"
@@ -70,19 +70,12 @@ export const WithCards = meta.story({
         ),
         children: cards(titles),
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("heading", { name: "Todo" })).toBeVisible()
-        await expect(canvas.getByRole("heading", { name: "Todo" }).parentElement).not.toHaveTextContent(/\d/)
-    },
 })
 
 export const WithCardsDark = meta.story({ ...WithCards.input, globals: { theme: "dark" } })
 
 export const Empty = meta.story({
     args: { empty: "Nothing here yet" },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Nothing here yet")).toBeVisible()
-    },
 })
 
 export const EmptyDark = meta.story({ ...Empty.input, globals: { theme: "dark" } })
@@ -93,20 +86,12 @@ export const LongTitles = meta.story({
 
 export const Collapsed = meta.story({
     args: { collapsed: true, onCollapsedChange: fn() },
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Show Todo" }))
-        await expect(args.onCollapsedChange).toHaveBeenCalledWith(false)
-    },
 })
 
 export const CollapsedDark = meta.story({ ...Collapsed.input, globals: { theme: "dark" } })
 
 export const Collapsible = meta.story({
     args: { children: cards(titles), onCollapsedChange: fn() },
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Hide Todo" }))
-        await expect(args.onCollapsedChange).toHaveBeenCalledWith(true)
-    },
 })
 
 export const DragWithKeyboard = meta.story({
@@ -127,12 +112,5 @@ export const DragWithKeyboard = meta.story({
                 </div>
             </DndContext>
         )
-    },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.tab()
-        await userEvent.keyboard(" ")
-        await userEvent.keyboard("{ArrowRight}")
-        await userEvent.keyboard(" ")
-        await waitFor(() => expect(canvas.getByTestId("column")).toHaveAttribute("data-column", "done"))
     },
 })

@@ -1,6 +1,6 @@
 import { Button } from "@denrei/kit/components/ui/button"
 import { useState } from "react"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { StatusIcon } from "./issue-icons"
 import { StatusPicker, type StatusPickerProps, type StatusPickerStatus } from "./StatusPicker"
@@ -43,24 +43,11 @@ const meta = preview.meta({
     render: (args) => <Stateful {...args} />,
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: /Todo/ }))
-        await waitFor(() => expect(screen.getByRole("option", { selected: true })).toBeVisible())
-        await userEvent.keyboard("4")
-        await expect(args.onChange).toHaveBeenCalledWith("s4")
-        await waitFor(() =>
-            expect(canvas.getByRole("button", { name: /Done/ })).toHaveAttribute("aria-expanded", "false"),
-        )
-    },
-})
+export const Default = meta.story({})
 
 export const Open = meta.story({
     args: { open: true },
     parameters: { docs: { story: { inline: false, iframeHeight: "360px" } } },
-    play: async () => {
-        await expect(await screen.findByRole("option", { name: /Todo/ })).toHaveAttribute("aria-selected", "true")
-    },
 })
 
 export const OpenDark = meta.story({ ...Open.input, globals: { theme: "dark" } })

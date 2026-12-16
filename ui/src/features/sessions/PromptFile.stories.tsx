@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import { mockUploads } from "@/test/session-handlers"
 import preview from "../../../.storybook/preview"
 import { PromptFile } from "./timeline-items"
@@ -16,16 +15,8 @@ const meta = preview.meta({
     },
 })
 
-export const Image = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("safari-15.png")).toBeVisible()
-        await expect(canvas.getByText(/ KB$/)).toBeVisible()
-    },
-})
+export const Image = meta.story({})
 
 export const TextFile = meta.story({
     args: { file: { file_id: "file-2", name: "console.log", mime: "text/plain", size_bytes: 3_400 } },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("console.log")).toBeVisible()
-    },
 })

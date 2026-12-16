@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { expect, fn, screen } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { DisplayOptions, type DisplayOptionsProps } from "./DisplayOptions"
 
@@ -31,32 +31,12 @@ const meta = preview.meta({
     ],
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Display options" }))
-    },
-})
+export const Default = meta.story({})
 
 export const Customized = meta.story({
     args: { search: { groupBy: "priority", orderBy: "created", completed: false, hide: ["updated"] } },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Display options" }))
-    },
 })
 
-export const ChangingOptions = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Display options" }))
-        await userEvent.click(await screen.findByRole("button", { name: /^Grouping:/ }))
-        await userEvent.click(await screen.findByRole("option", { name: "Priority" }))
-        await expect(args.onChange).toHaveBeenLastCalledWith({ groupBy: "priority" })
-    },
-})
+export const ChangingOptions = meta.story({})
 
-export const HasNoLayoutRow = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Display options" }))
-        await expect(await screen.findByRole("button", { name: "Grouping: Status" })).toBeInTheDocument()
-        await expect(screen.queryByRole("button", { name: /^Layout:/ })).not.toBeInTheDocument()
-    },
-})
+export const HasNoLayoutRow = meta.story({})

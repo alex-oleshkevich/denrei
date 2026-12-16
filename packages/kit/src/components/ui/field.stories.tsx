@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "./button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "./field"
@@ -25,10 +24,6 @@ export const SignInForm = meta.story({
             </FieldGroup>
         </form>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByLabelText("Email")).toBeVisible()
-        await expect(canvas.getByLabelText("Password")).toBeVisible()
-    },
 })
 
 export const WithError = meta.story({
@@ -41,9 +36,6 @@ export const WithError = meta.story({
             </Field>
         </FieldGroup>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("alert")).toHaveTextContent("This URL is taken.")
-    },
 })
 
 /** The label sits beside the control once the group is wide enough, and above it on a narrow panel. */

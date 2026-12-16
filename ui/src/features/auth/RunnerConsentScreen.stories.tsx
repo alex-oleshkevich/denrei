@@ -1,5 +1,5 @@
 import { HttpResponse, http } from "msw"
-import { expect, fn, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import { queryClient } from "@/lib/query-client"
 import { Route } from "@/routes/oauth.authorize"
 import { sampleProjects, sampleUser } from "@/test/sample-data"
@@ -52,18 +52,10 @@ const meta = preview.meta({
     },
 })
 
-export const Loaded = meta.story({
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("button", { name: "Act as: Builder" })).toBeVisible())
-    },
-})
+export const Loaded = meta.story({})
 
 export const AgentsFailed = meta.story({
     beforeEach({ msw }) {
         msw.use(membersReply(() => HttpResponse.json({ message: "Server error" }, { status: 500 })))
-    },
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByText("Could not load agents. Try again.")).toBeVisible())
-        await expect(canvas.queryByText(/No agents yet/)).toBeNull()
     },
 })

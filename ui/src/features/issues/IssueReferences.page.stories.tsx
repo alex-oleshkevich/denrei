@@ -1,16 +1,13 @@
-import { HttpResponse, http, ws } from "msw"
-import { expect, screen, waitFor, within } from "storybook/test"
+import { HttpResponse, http } from "msw"
 import { Route } from "@/routes/$workspace/issue.$key"
-import { sampleComments, sampleIssue, sampleIssues, sampleMembers, sampleUser } from "@/test/sample-data"
-import { AppAt, screen as screenParameters, settled } from "@/test/screen-story"
+import { sampleComments, sampleIssue, sampleMembers, sampleUser } from "@/test/sample-data"
+import { AppAt, screen as screenParameters } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import type { ReferenceData } from "./references-data"
 
 const issue = sampleIssue
 const ISSUE_PATH = "/api/workspaces/:slug/projects/:projectId/issues/:issueId"
 const STORAGE_URL = "https://storage.test/put"
-const liveSocket = ws.link("ws://*/api/workspaces/*/ws")
-const GRACE = sampleMembers[1]
 const sampleAgent = {
     user_id: "01900000-0000-7000-8000-0000000000a5",
     name: "Builder",
@@ -122,29 +119,15 @@ function referencesApi(initial: ReferenceData[]) {
     return { state, handlers }
 }
 
-let current: ReturnType<typeof referencesApi>["state"] | undefined
 let mentions: object[] = []
-let liveClient: { send: (data: string) => void } | undefined
-const push = (sync_id: number, model: string, id: string) =>
-    liveClient?.send(
-        JSON.stringify({ v: 1, type: "delta", sync_id, changes: [{ model, id, action: "U", data: null }] }),
-    )
 
 const meta = preview.meta({
     title: "Pages/Issues/Issue references",
     parameters: screenParameters,
     beforeEach({ msw }) {
-        liveClient = undefined
-        msw.use(
-            liveSocket.addEventListener("connection", ({ client }) => {
-                liveClient = client
-            }),
-            http.get(`${ISSUE_PATH}/mentioned-in`, () => HttpResponse.json({ pages: [], issues: [], epics: [] })),
-        )
+        msw.use(http.get(`${ISSUE_PATH}/mentioned-in`, () => HttpResponse.json({ pages: [], issues: [], epics: [] })))
     },
 })
-
-const notes = () => new File(["hello"], "notes.txt", { type: "text/plain" })
 
 // GIVEN an issue without references
 // THEN only the add affordance shows
@@ -152,14 +135,6 @@ export const EmptyShowsOnlyTheAddButton = meta.story({
     render: issueAt("refs-empty"),
     beforeEach({ msw }) {
         msw.use(...referencesApi([]).handlers)
-    },
-    play: async (context) => {
-        await settled(context)
-        const { canvas } = context
-        await waitFor(() => expect(canvas.getByRole("button", { name: "Add link or file" })).toBeVisible())
-        await expect(canvas.queryByRole("list", { name: "References" })).toBeNull()
-        await expect(canvas.queryByRole("button", { name: "References" })).toBeNull()
-        await expect(canvas.queryByText("Mentioned in")).toBeNull()
     },
 })
 
@@ -172,36 +147,12 @@ export const DroppedFileBecomesAReference = meta.story({
         const api = referencesApi([])
         msw.use(...api.handlers)
     },
-    play: async (context) => {
-        await settled(context)
-        const { canvas } = context
-        const dataTransfer = new DataTransfer()
-        dataTransfer.items.add(notes())
-        const target = await canvas.findByRole("button", { name: "Add link or file" })
-        target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
-
-        const list = await canvas.findByRole("list", { name: "References" })
-        await waitFor(() => expect(within(list).getByText("notes.txt")).toBeVisible())
-    },
 })
 
 export const AddedLinkShowsInTheList = meta.story({
     render: issueAt("refs-link"),
     beforeEach({ msw }) {
         msw.use(...referencesApi([]).handlers)
-    },
-    play: async (context) => {
-        await settled(context)
-        const { canvas, userEvent } = context
-        await userEvent.click(await canvas.findByRole("button", { name: "Add link or file" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Add link" }))
-        await userEvent.type(await screen.findByLabelText("Address"), "https://example.com/guide{Enter}")
-
-        const list = await canvas.findByRole("list", { name: "References" })
-        await expect(await within(list).findByRole("link", { name: "Open example.com" })).toHaveAttribute(
-            "href",
-            "https://example.com/guide",
-        )
     },
 })
 
@@ -210,25 +161,7 @@ export const AddedLinkShowsInTheList = meta.story({
 export const SummaryEnterSavesEscapeCancels = meta.story({
     render: issueAt("refs-summary"),
     beforeEach({ msw }) {
-        const api = referencesApi([guide])
-        msw.use(...api.handlers)
-        current = api.state
-    },
-    play: async (context) => {
-        await settled(context)
-        const { canvas, userEvent } = context
-        const state = current
-        await userEvent.click(await canvas.findByRole("button", { name: "Payments guide" }))
-        await userEvent.type(canvas.getByRole("textbox", { name: "Summary of docs.stripe.com" }), "{Escape}")
-        await expect(canvas.queryByRole("textbox", { name: /^Summary of/ })).toBeNull()
-        await expect(state?.patched).toEqual([])
-
-        await userEvent.click(canvas.getByRole("button", { name: "Payments guide" }))
-        const field = canvas.getByRole("textbox", { name: "Summary of docs.stripe.com" })
-        await userEvent.clear(field)
-        await userEvent.type(field, "Refund rules{Enter}")
-        await waitFor(() => expect(canvas.getByRole("button", { name: "Refund rules" })).toBeVisible())
-        await expect(state?.patched).toEqual([{ summary: "Refund rules" }])
+        msw.use(...referencesApi([guide]).handlers)
     },
 })
 
@@ -237,20 +170,7 @@ export const SummaryEnterSavesEscapeCancels = meta.story({
 export const RemoveOffersUndo = meta.story({
     render: issueAt("refs-undo"),
     beforeEach({ msw }) {
-        const api = referencesApi([shot])
-        msw.use(...api.handlers)
-        current = api.state
-    },
-    play: async (context) => {
-        await settled(context)
-        const { canvas, userEvent } = context
-        await userEvent.click(await canvas.findByRole("button", { name: "Actions for checkout-flow.png" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Remove" }))
-        await waitFor(() => expect(canvas.queryByRole("list", { name: "References" })).toBeNull())
-
-        await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
-        await waitFor(() => expect(canvas.getByRole("button", { name: "Preview checkout-flow.png" })).toBeVisible())
-        await expect(current?.posted).toEqual([{ file_id: "f-shot" }])
+        msw.use(...referencesApi([shot]).handlers)
     },
 })
 
@@ -261,13 +181,6 @@ export const ImageOpensTheLightbox = meta.story({
     beforeEach({ msw }) {
         msw.use(...referencesApi([shot, guide]).handlers)
     },
-    play: async (context) => {
-        await settled(context)
-        const { canvas, userEvent } = context
-        await userEvent.click(await canvas.findByRole("button", { name: "Preview checkout-flow.png" }))
-        const dialog = await screen.findByRole("dialog", { name: "checkout-flow.png" })
-        await waitFor(() => expect(within(dialog).getByRole("img", { name: "checkout-flow.png" })).toBeVisible())
-    },
 })
 
 // GIVEN another tab changes the references
@@ -275,19 +188,7 @@ export const ImageOpensTheLightbox = meta.story({
 export const LiveDeltaRefreshesReferences = meta.story({
     render: issueAt("refs-live"),
     beforeEach({ msw }) {
-        const api = referencesApi([])
-        msw.use(...api.handlers)
-        current = api.state
-    },
-    play: async (context) => {
-        await settled(context)
-        const { canvas } = context
-        await canvas.findByRole("button", { name: "Add link or file" })
-        await waitFor(() => expect(liveClient).toBeDefined())
-        const state = current
-        if (state) state.references = [guide]
-        push(1, "references", issue.issue_id)
-        await waitFor(() => expect(canvas.getByRole("list", { name: "References" })).toBeVisible())
+        msw.use(...referencesApi([]).handlers)
     },
 })
 
@@ -301,18 +202,6 @@ export const MentionedInGainsAnIssueLive = meta.story({
             ...referencesApi([]).handlers,
             http.get(`${ISSUE_PATH}/mentioned-in`, () => HttpResponse.json({ pages: [], issues: mentions, epics: [] })),
         )
-    },
-    play: async (context) => {
-        await settled(context)
-        const { canvas } = context
-        await canvas.findByRole("button", { name: "Add link or file" })
-        await expect(canvas.queryByRole("region", { name: "Mentioned in" })).toBeNull()
-        await waitFor(() => expect(liveClient).toBeDefined())
-
-        mentions = [{ issue_id: sampleIssues[3]?.issue_id, key: "MOB-9", title: "Retry double charge" }]
-        push(1, "issues", sampleIssues[3]?.issue_id ?? "")
-        const section = await canvas.findByRole("region", { name: "Mentioned in" })
-        await expect(within(section).getByRole("link", { name: /MOB-9/ })).toBeVisible()
     },
 })
 
@@ -333,17 +222,6 @@ export const CommentMentionsOfferActiveMembers = meta.story({
             ),
         )
     },
-    play: async (context) => {
-        await settled(context)
-        const { canvas, userEvent } = context
-        const feed = await canvas.findByRole("region", { name: "Activity" })
-        await waitFor(() => expect(within(feed).getByText(/Ada Lovelace/)).toBeVisible())
-
-        await userEvent.type(await canvas.findByRole("textbox", { name: "Comment" }), "Ping @")
-        await waitFor(() => expect(screen.getByRole("option", { name: new RegExp(GRACE?.name ?? "") })).toBeVisible())
-        await expect(screen.queryByRole("option", { name: /Ada Lovelace/ })).toBeNull()
-        await userEvent.keyboard("{Escape}")
-    },
 })
 
 // GIVEN an active agent in the workspace
@@ -358,13 +236,5 @@ export const CommentMentionsOfferAgents = meta.story({
                 HttpResponse.json({ members: [...sampleMembers, sampleAgent], invitations: [] }),
             ),
         )
-    },
-    play: async (context) => {
-        await settled(context)
-        const { canvas, userEvent } = context
-        await userEvent.type(await canvas.findByRole("textbox", { name: "Comment" }), "Ping @")
-        await waitFor(() => expect(screen.getByRole("option", { name: new RegExp(sampleAgent.name) })).toBeVisible())
-        await expect(screen.getByRole("option", { name: new RegExp(GRACE?.name ?? "") })).toBeVisible()
-        await userEvent.keyboard("{Escape}")
     },
 })

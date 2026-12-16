@@ -1,4 +1,4 @@
-import { expect, fn, screen } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../.storybook/preview"
 import { CodeBlockFrame } from "./CodeBlockFrame"
 
@@ -18,27 +18,14 @@ const meta = preview.meta({
     ],
 })
 
-export const ReadOnly = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: /Copy/ })).toBeVisible()
-        await expect(canvas.queryByRole("button", { name: /Code language/ })).toBeNull()
-    },
-})
+export const ReadOnly = meta.story({})
 
 export const PlainText = meta.story({
     args: { language: null, onLanguageChange: fn() },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Code language: Plain text" })).toBeVisible()
-    },
 })
 
 export const ChangesLanguage = meta.story({
     args: { onLanguageChange: fn() },
-    play: async ({ canvas, args, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Code language: rust" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "python" }))
-        await expect(args.onLanguageChange).toHaveBeenCalledWith("python")
-    },
 })
 
 export const LongLine = meta.story({

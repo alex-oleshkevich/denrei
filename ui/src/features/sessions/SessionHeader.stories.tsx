@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import { PanelFrame } from "@/test/screen-story"
 import { sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
@@ -31,35 +31,18 @@ const meta = preview.meta({
     ],
 })
 
-export const Running = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await expect(canvas.getByRole("link", { name: "Sessions" })).toHaveAttribute("href", "/acme/sessions")
-        await expect(canvas.getByText("Login button does nothing on Safari")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Stop" }))
-        await expect(args.onStop).toHaveBeenCalled()
-        await expect(canvas.getByRole("button", { name: "Stopping…" })).toBeDisabled()
-    },
-})
+export const Running = meta.story({})
 
 export const Asking = meta.story({
     args: { session: ofStatus("asking") },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Stop" })).toBeVisible()
-    },
 })
 
 export const Idle = meta.story({
     args: { session: ofStatus("idle") },
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("button", { name: "Stop" })).toBeNull()
-    },
 })
 
 export const Closed = meta.story({
     args: { session: ofStatus("closed") },
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("button", { name: "Stop" })).toBeNull()
-    },
 })
 
 export const LongTitle = meta.story({

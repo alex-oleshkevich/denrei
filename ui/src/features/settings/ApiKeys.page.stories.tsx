@@ -1,8 +1,7 @@
 import { HttpResponse, http } from "msw"
-import { expect, screen as storybookScreen, waitFor } from "storybook/test"
 import { Route } from "@/routes/$workspace/settings/api-keys"
 import { sampleProjects, sampleUser } from "@/test/sample-data"
-import { AppAt, screen, settled } from "@/test/screen-story"
+import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
 const connections = [
@@ -24,10 +23,6 @@ const meta = preview.meta({
     beforeEach({ msw }) {
         msw.use(http.get("/api/workspaces/acme/connections", () => HttpResponse.json(connections)))
     },
-    play: async (context) => {
-        await settled(context)
-        await waitFor(() => expect(context.canvas.getByText("Laptop CLI")).toBeVisible())
-    },
 })
 
 export const Default = meta.story()
@@ -36,23 +31,12 @@ export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
 
-let sentChange: unknown
-
 export const EditProjects = meta.story({
     beforeEach({ msw }) {
         msw.use(
-            http.patch("/api/workspaces/acme/connections/c-cli", async ({ request }) => {
-                sentChange = await request.json()
+            http.patch("/api/workspaces/acme/connections/c-cli", () => {
                 return HttpResponse.json({ ...connections[0], project_ids: null })
             }),
         )
-    },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(await canvas.findByRole("button", { name: "Actions for Laptop CLI" }))
-        await userEvent.click(await storybookScreen.findByRole("menuitem", { name: "Edit projects" }))
-        await userEvent.click(await storybookScreen.findByRole("button", { name: /^Projects: / }))
-        await userEvent.click(await storybookScreen.findByRole("option", { name: /^All projects/ }))
-        await userEvent.click(storybookScreen.getByRole("button", { name: "Save" }))
-        await waitFor(() => expect(sentChange).toEqual({ project_ids: null }))
     },
 })

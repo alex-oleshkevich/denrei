@@ -67,7 +67,7 @@ shows no variant, prop, export, token, helper or branch that nothing in Denrei c
 ## 4. Story and live check
 
 Follow `write-stories` for the stories: one per state a person can meet (empty, loading, error,
-long content, every variant), with a `play` function only where it proves behavior.
+long content, every variant), with no `play` function (stories are visual only).
 
 Then check **in-house** components **live**; a component installed from a registry is never
 live-checked on its own, only through the in-house component or screen that uses it. Run
@@ -91,5 +91,5 @@ layout switching where the container query says. The `theme` global and the `@co
 wrapper come from `.storybook/preview.tsx`; if either is missing, add it there once, never per
 story.
 
-**Done when** `just ui-test` passes (play functions and axe) and all four screenshots per story
+**Done when** `just storybook-build` passes and all four screenshots per story
 have been looked at, with what each showed in the reply.

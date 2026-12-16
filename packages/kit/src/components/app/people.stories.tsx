@@ -1,5 +1,4 @@
 import { Bot, ShieldCheck } from "lucide-react"
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { type AvatarSize, Person, type PersonData } from "./people"
 
@@ -21,17 +20,10 @@ const meta = preview.meta({
     args: { person: member, size: 28 },
 })
 
-export const Member = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "Ada Lovelace" })).toHaveTextContent("AL")
-    },
-})
+export const Member = meta.story({})
 
 export const Agent = meta.story({
     args: { person: agent },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "Review Bot · agent" })).toBeInTheDocument()
-    },
 })
 
 /** Initials come from the first and last word of the name, however long. */
@@ -43,11 +35,6 @@ export const WithBadge = meta.story({
 
 /** At 16 and 18 px the avatar shows one initial; larger sizes show two. */
 export const AllSizes = meta.story({
-    play: async ({ canvas }) => {
-        const [small, medium] = canvas.getAllByRole("img", { name: "Ada Lovelace" })
-        await expect(small).toHaveTextContent(/^A$/)
-        await expect(medium).toHaveTextContent(/^A$/)
-    },
     render: () => (
         <div className="flex flex-col gap-3">
             {SIZES.map((size) => (
@@ -66,16 +53,8 @@ export const Dark = meta.story({ ...AllSizes.input, globals: { theme: "dark" } }
 
 export const Unassigned = meta.story({
     render: () => <Person size={28} />,
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("img", { name: "Unassigned" })).toBeVisible()
-    },
 })
 
 export const WithIcon = meta.story({
     args: { person: { name: "Review Bot", hue: "green", agent: true, icon: <Bot className="size-[70%]" /> }, size: 32 },
-    play: async ({ canvas }) => {
-        const avatar = canvas.getByRole("img", { name: "Review Bot · agent" })
-        await expect(avatar.querySelector("svg")).not.toBeNull()
-        await expect(avatar).not.toHaveTextContent("R")
-    },
 })

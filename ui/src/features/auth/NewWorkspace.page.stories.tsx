@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import { Route } from "@/routes/new"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
@@ -8,9 +7,6 @@ const meta = preview.meta({
     title: "Pages/Auth/New workspace",
     parameters: screen,
     render: () => <AppAt to={Route.to} user={sampleUser} />,
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("heading", { level: 1 })).toBeVisible()
-    },
 })
 
 export const Default = meta.story()

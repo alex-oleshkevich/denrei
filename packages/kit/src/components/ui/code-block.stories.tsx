@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { useHighlightedCode } from "../../hooks/use-highlighted-code"
 import {
@@ -51,9 +50,6 @@ export const Default = meta.story({
             <CodeBlockContent>{SOURCE}</CodeBlockContent>
         </CodeBlock>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Copy" })).toBeVisible()
-    },
 })
 
 // The GitHub shiki themes of the registry highlighter fall under 4.5:1 for a few token colors.
@@ -67,9 +63,6 @@ export const Highlighted = meta.story({
             <HighlightedLines code={SOURCE} language="typescript" />
         </CodeBlock>
     ),
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("preventDefault")).toBeVisible()
-    },
 })
 
 export const PlainText = meta.story({

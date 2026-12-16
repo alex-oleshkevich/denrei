@@ -1,5 +1,5 @@
 import { Bug, Check, Circle, CircleDot, Flag, X } from "lucide-react"
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { List } from "./list"
 import { Person } from "./people"
@@ -24,12 +24,7 @@ const meta = preview.meta({
     ),
 })
 
-export const Default = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("heading", { name: "Properties" })).toBeVisible()
-        await expect(canvas.getByRole("button", { name: /High/ })).toBeVisible()
-    },
-})
+export const Default = meta.story({})
 
 export const LongValue = meta.story({
     render: () => (
@@ -82,18 +77,6 @@ const itemRows = (
 export const ItemRows = meta.story({
     beforeEach: () => onIndicatorClick.mockClear(),
     render: () => itemRows,
-    play: async ({ canvas, userEvent }) => {
-        const rows = canvas.getAllByRole("button", { name: /Mark/ })
-        await expect(rows).toHaveLength(3)
-        await userEvent.click(rows[0] as HTMLElement)
-        await expect(onIndicatorClick).toHaveBeenCalledTimes(1)
-
-        const list = canvas.getByRole("group", { name: "Items" })
-        const [first, second] = list.querySelectorAll<HTMLElement>("[data-list-row]")
-        first?.focus()
-        await userEvent.keyboard("{ArrowDown}")
-        await expect(second).toHaveFocus()
-    },
 })
 
 export const ItemRowLongText = meta.story({
@@ -113,11 +96,6 @@ export const ItemRowLongText = meta.story({
             </List>
         </div>
     ),
-    play: async ({ canvas }) => {
-        const row = canvas.getByRole("group", { name: "Items" }).querySelector<HTMLElement>("[data-list-row]")
-        await expect(row?.scrollWidth).toBeLessThanOrEqual(row?.clientWidth ?? 0)
-        await expect(row?.clientHeight).toBeGreaterThan(60)
-    },
 })
 
 export const ItemRowsDark = meta.story({ ...ItemRows.input, globals: { theme: "dark" } })

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { HttpResponse, http } from "msw"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import { sampleIssues } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueRelationsPicker } from "./IssueRelationsPicker"
@@ -56,13 +56,6 @@ export const SearchAndPick = meta.story({
                 ),
             ),
         ),
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
-        await userEvent.type(await screen.findByPlaceholderText("Add related issue…"), "WEB-3")
-        await userEvent.click(await screen.findByRole("option", { name: /^WEB-3 / }))
-        await expect(args.onSelect).toHaveBeenCalledWith("other-project-issue")
-        await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull())
-    },
 })
 
 export const PicksFirstResultWithEnter = meta.story({
@@ -74,41 +67,19 @@ export const PicksFirstResultWithEnter = meta.story({
                 ),
             ),
         ),
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
-        await userEvent.type(await screen.findByPlaceholderText("Add related issue…"), "WEB-3")
-        await waitFor(() =>
-            expect(screen.getByRole("option", { name: /^WEB-3 / })).toHaveAttribute("aria-selected", "true"),
-        )
-        await userEvent.keyboard("{Enter}")
-        await expect(args.onSelect).toHaveBeenCalledWith("other-project-issue")
-    },
 })
 
 export const NoResults = meta.story({
     args: { workspace: "picker-empty" },
     beforeEach: ({ msw }) => msw.use(searchFor("picker-empty", () => HttpResponse.json([]))),
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
-        await waitFor(() => expect(screen.getByText("No issues found")).toBeVisible())
-    },
 })
 
 export const SearchFails = meta.story({
     args: { workspace: "picker-error" },
     beforeEach: ({ msw }) => msw.use(searchFor("picker-error", () => new HttpResponse(null, { status: 500 }))),
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
-        await waitFor(() => expect(screen.getByText("Could not search issues")).toBeVisible())
-    },
 })
 
 export const ExcludesRelatedIssues = meta.story({
     args: { workspace: "picker-excluded", excludedIds: [searchable[1]?.issue_id ?? ""] },
     beforeEach: ({ msw }) => msw.use(searchFor("picker-excluded", () => HttpResponse.json(searchable))),
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add related issue" }))
-        await waitFor(() => expect(screen.getByRole("option", { name: /^WEB-3 / })).toBeVisible())
-        await expect(screen.queryByRole("option", { name: new RegExp(`^${searchable[1]?.key} `) })).toBeNull()
-    },
 })

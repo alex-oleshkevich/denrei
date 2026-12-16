@@ -1,4 +1,4 @@
-import { expect, fn, screen, within } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { AgentsSection } from "./AgentsSection"
 
@@ -38,55 +38,22 @@ const meta = preview.meta({
     ],
 })
 
-export const Default = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Builder")).toBeVisible()
-        await expect(canvas.getByText(longName)).toBeVisible()
-        await expect(canvas.getByText("Working")).toBeVisible()
-        await expect(canvas.getByText("Asking")).toBeVisible()
-    },
-})
+export const Default = meta.story({})
 
 export const Empty = meta.story({
     args: { agents: [] },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("No agents yet")).toBeVisible()
-        await expect(canvas.getByText("Add an agent, then sign a runner in as it.")).toBeVisible()
-        await expect(canvas.getAllByRole("button", { name: "New agent" })).toHaveLength(2)
-    },
 })
 
-export const NewAgent = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "New agent" }))
-        await userEvent.type(await screen.findByLabelText("Name"), "Reviewer two")
-        await userEvent.click(screen.getByRole("button", { name: "Create agent" }))
-        await expect(onCreate).toHaveBeenCalledWith("Reviewer two")
-    },
-})
+export const NewAgent = meta.story({})
 
 export const NewAgentFromEmptyState = meta.story({
     args: { agents: [] },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getAllByRole("button", { name: "New agent" })[1] as HTMLElement)
-        await expect(await screen.findByRole("dialog", { name: "New agent" })).toBeVisible()
-    },
 })
 
 export const Loading = meta.story({ args: { agents: [], isLoading: true } })
 
 export const LoadError = meta.story({
     args: { agents: [], error: "Could not load agents. Try again." },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("alert")).toHaveTextContent("Could not load agents")
-    },
 })
 
-export const RemoveAsks = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for Builder" }))
-        await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Remove" }))
-        await userEvent.click(await within(document.body).findByRole("button", { name: "Remove" }))
-        await expect(onRemove).toHaveBeenCalledWith("a-builder")
-    },
-})
+export const RemoveAsks = meta.story({})

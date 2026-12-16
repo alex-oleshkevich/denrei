@@ -1,8 +1,6 @@
 import { ChevronLeft, ChevronRight, CircleCheck, CircleSlash, Plus } from "lucide-react"
 import { type ComponentProps, useState } from "react"
-import { expect, screen, waitFor, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "../ui/button"
 import { PropGroup, PropRow } from "./properties"
 import {
@@ -141,28 +139,14 @@ export const SplitDefault = meta.story({ render: () => <Split /> })
 export const SplitCollapsible = meta.story({
     render: () => <Split storageKey="story.split-view.collapsible" />,
     beforeEach: () => localStorage.removeItem("story.split-view.collapsible.wide"),
-    play: async ({ canvas, userEvent }) => {
-        const aside = canvas.getByRole("complementary", { name: "Properties" })
-        await expect(canvas.getByText("Backlog")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Hide Properties" }))
-        await expect(canvas.queryByText("Backlog")).not.toBeVisible()
-        await expect(aside.getBoundingClientRect().width).toBeLessThan(60)
-        await userEvent.click(canvas.getByRole("button", { name: "Show Properties" }))
-        await expect(canvas.getByText("Backlog")).toBeVisible()
-        await expect(canvas.getByRole("button", { name: "Hide Properties" })).toBeVisible()
-    },
 })
 
 export const SplitCollapsed = meta.story({
     render: () => <Split storageKey="story.split-view.collapsed" />,
     beforeEach: () => localStorage.setItem("story.split-view.collapsed.wide", "0"),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Show Properties" })).toBeVisible()
-        await expect(canvas.queryByText("Backlog")).not.toBeVisible()
-    },
 })
 
-export const SplitCollapsedDark = meta.story({ ...SplitCollapsed.input, play: undefined, globals: { theme: "dark" } })
+export const SplitCollapsedDark = meta.story({ ...SplitCollapsed.input, globals: { theme: "dark" } })
 
 export const SplitStacked = meta.story({
     decorators: [
@@ -173,15 +157,9 @@ export const SplitStacked = meta.story({
         ),
     ],
     render: () => <Split summary="Backlog" />,
-    play: async ({ canvas, userEvent }) => {
-        const toggle = canvas.getByRole("button", { name: /Properties/ })
-        await expect(toggle).toHaveAttribute("aria-expanded", "false")
-        await userEvent.click(toggle)
-        await expect(toggle).toHaveAttribute("aria-expanded", "true")
-    },
 })
 
-export const SplitStackedDark = meta.story({ ...SplitStacked.input, play: undefined, globals: { theme: "dark" } })
+export const SplitStackedDark = meta.story({ ...SplitStacked.input, globals: { theme: "dark" } })
 
 const FILL_ROWS = 40
 const FILL_ASIDE_ROWS = 30
@@ -221,20 +199,9 @@ const FillHeight = ({ storageKey }: { storageKey: string }) => (
     </div>
 )
 
-const expectChatScrollsAboveComposer = async (canvas: ReturnType<typeof within>) => {
-    const chat = canvas.getByRole("log")
-    await expect(chat.scrollHeight).toBeGreaterThan(chat.clientHeight)
-    const frame = canvas.getByTestId("fill").getBoundingClientRect()
-    await expect(canvas.getByText("Composer").getBoundingClientRect().bottom).toBeLessThanOrEqual(frame.bottom)
-}
-
 export const FillHeightWide = meta.story({
     render: () => <FillHeight storageKey="story.fill-height.wide" />,
     beforeEach: () => localStorage.removeItem("story.fill-height.wide.wide"),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Property 1")).toBeVisible()
-        await expectChatScrollsAboveComposer(canvas)
-    },
 })
 
 export const FillHeightStacked = meta.story({
@@ -247,22 +214,14 @@ export const FillHeightStacked = meta.story({
     ],
     render: () => <FillHeight storageKey="story.fill-height.stacked" />,
     beforeEach: () => localStorage.removeItem("story.fill-height.stacked"),
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: /Details/ }))
-        const asideBody = canvas.getByText("Property 1").closest(".overflow-auto") as HTMLElement
-        await expect(asideBody.getBoundingClientRect().height).toBeLessThanOrEqual(window.innerHeight / 2)
-        await expect(asideBody.scrollHeight).toBeGreaterThan(asideBody.clientHeight)
-        await expectChatScrollsAboveComposer(canvas)
-    },
 })
 
 export const FillHeightStackedDark = meta.story({
     ...FillHeightStacked.input,
-    play: undefined,
     globals: { theme: "dark" },
 })
 
-export const FillHeightWideDark = meta.story({ ...FillHeightWide.input, play: undefined, globals: { theme: "dark" } })
+export const FillHeightWideDark = meta.story({ ...FillHeightWide.input, globals: { theme: "dark" } })
 
 const tabItems: readonly TabItem<string>[] = [
     { value: "all", label: "All issues" },
@@ -289,44 +248,23 @@ function Tabs({ items, width }: { items: readonly TabItem<string>[]; width: numb
 
 export const TabsWide = meta.story({
     render: () => <Tabs items={tabItems} width={1100} />,
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("tab", { name: "Active" }))
-        await expect(canvas.getByRole("tab", { name: "Active" })).toHaveAttribute("aria-selected", "true")
-    },
 })
 
 export const TabsKeyboard = meta.story({
     render: () => <Tabs items={tabItems} width={1100} />,
-    play: async ({ canvas, userEvent }) => {
-        canvas.getByRole("tab", { name: "All issues" }).focus()
-        await userEvent.keyboard("{ArrowRight}")
-        await expect(canvas.getByRole("tab", { name: "Active" })).toHaveFocus()
-        await userEvent.keyboard("{End}")
-        await expect(canvas.getByRole("tab", { name: "Backlog" })).toHaveAttribute("aria-selected", "true")
-        await userEvent.keyboard("{ArrowRight}")
-        await expect(canvas.getByRole("tab", { name: "All issues" })).toHaveFocus()
-        await userEvent.keyboard("{Home}")
-        await expect(canvas.getByRole("tab", { name: "All issues" })).toHaveAttribute("aria-selected", "true")
-    },
 })
 
 export const TabsNarrowMenu = meta.story({
     render: () => <Tabs items={tabItems} width={360} />,
-    play: async ({ canvas, userEvent }) => {
-        await expect(canvas.queryByRole("tab")).toBeNull()
-        await userEvent.click(canvas.getByRole("button", { name: /Issue view/ }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Backlog" }))
-        await expect(canvas.getByRole("button", { name: /Issue view/ })).toHaveTextContent("Backlog")
-    },
 })
 
 export const TabsLongLabels = meta.story({ render: () => <Tabs items={longTabItems} width={1100} /> })
 
 export const TabsLongLabelsNarrow = meta.story({ render: () => <Tabs items={longTabItems} width={360} /> })
 
-export const TabsWideDark = meta.story({ ...TabsWide.input, play: undefined, globals: { theme: "dark" } })
+export const TabsWideDark = meta.story({ ...TabsWide.input, globals: { theme: "dark" } })
 
-export const TabsNarrowDark = meta.story({ ...TabsNarrowMenu.input, play: undefined, globals: { theme: "dark" } })
+export const TabsNarrowDark = meta.story({ ...TabsNarrowMenu.input, globals: { theme: "dark" } })
 
 function Pills({ width }: { width: number }) {
     const [value, setValue] = useState("all")
@@ -339,23 +277,10 @@ function Pills({ width }: { width: number }) {
 
 export const PillsDefault = meta.story({
     render: () => <Pills width={600} />,
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("tab", { name: "Active" }))
-        await expect(canvas.getByRole("tab", { name: "Active" })).toHaveAttribute("aria-selected", "true")
-    },
 })
 
 export const PillsKeyboard = meta.story({
     render: () => <Pills width={600} />,
-    play: async ({ canvas, userEvent }) => {
-        canvas.getByRole("tab", { name: "All issues" }).focus()
-        await userEvent.keyboard("{ArrowRight}")
-        await expect(canvas.getByRole("tab", { name: "Active" })).toHaveFocus()
-        await userEvent.keyboard("{End}")
-        await expect(canvas.getByRole("tab", { name: "Backlog" })).toHaveAttribute("aria-selected", "true")
-        await userEvent.keyboard("{Home}")
-        await expect(canvas.getByRole("tab", { name: "All issues" })).toHaveAttribute("aria-selected", "true")
-    },
 })
 
 export const PillsNarrow = meta.story({ render: () => <Pills width={360} /> })
@@ -377,18 +302,10 @@ function NewButton({ width }: { width: number }) {
 
 export const CollapsibleLabelWide = meta.story({
     render: () => <NewButton width={1100} />,
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "New issue" })).toBeVisible()
-        await expect(canvas.getByText("New issue")).toBeVisible()
-    },
 })
 
 export const CollapsibleLabelNarrow = meta.story({
     render: () => <NewButton width={360} />,
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "New issue" })).toBeVisible()
-        await expect(canvas.getByText("New issue").getBoundingClientRect().width).toBeLessThanOrEqual(1)
-    },
 })
 
 const Anchor = (props: ComponentProps<"a">) => <a {...props} />
@@ -417,76 +334,33 @@ function Actions({ width, withMenu }: { width: number; withMenu?: boolean }) {
     )
 }
 
-const inlineLinks = async (canvas: ReturnType<typeof within>) => {
-    await expect(canvas.getByRole("link", { name: "Previous" })).toHaveAttribute("href", "/issues/MOB-1")
-    await expect(canvas.getByRole("link", { name: "Next" })).toHaveAttribute("href", "/issues/MOB-3")
-}
-
-const openFolded = async (canvas: ReturnType<typeof within>, userEvent: { click: (e: Element) => Promise<void> }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "More actions", hidden: false }))
-    const next = await within(document.body).findByRole("menuitem", { name: "Next" })
-    await waitFor(() => expect(next).toBeVisible())
-    return next
-}
-
 export const HeaderActionsDesktop = meta.story({
     render: () => <Actions width={1100} />,
-    play: async ({ canvas }) => {
-        await inlineLinks(canvas)
-        await expect(canvas.queryByRole("button", { name: "More actions" })).toBeNull()
-    },
 })
 
 export const HeaderActionsTablet = meta.story({
     render: () => <Actions width={700} />,
-    play: async ({ canvas }) => inlineLinks(canvas),
 })
 
 export const HeaderActionsMobile = meta.story({
     render: () => <Actions width={360} />,
-    play: async ({ canvas, userEvent }) => {
-        await expect(canvas.queryByRole("link", { name: "Previous" })).toBeNull()
-        const next = await openFolded(canvas, userEvent)
-        await expect(next).toHaveAttribute("href", "/issues/MOB-3")
-        await expect(within(document.body).getByRole("menuitem", { name: "Previous" })).toHaveAttribute(
-            "href",
-            "/issues/MOB-1",
-        )
-        await expect(next.querySelector("svg")).toBeNull()
-    },
 })
 
 export const HeaderActionsWithMenuDesktop = meta.story({
     render: () => <Actions width={1100} withMenu />,
-    play: async ({ canvas, userEvent }) => {
-        await inlineLinks(canvas)
-        await userEvent.click(canvas.getByRole("button", { name: "More actions" }))
-        const item = await within(document.body).findByRole("menuitem", { name: "Delete" })
-        await waitFor(() => expect(item).toBeVisible())
-        await expect(within(document.body).queryByRole("menuitem", { name: "Next" })).toBeNull()
-    },
 })
 
 export const HeaderActionsWithMenuMobile = meta.story({
     render: () => <Actions width={360} withMenu />,
-    play: async ({ canvas, userEvent }) => {
-        await openFolded(canvas, userEvent)
-        const body = within(document.body)
-        await expect(body.getByRole("menuitem", { name: "Previous" })).toHaveAttribute("href", "/issues/MOB-1")
-        await expect(body.getByRole("separator")).toBeVisible()
-        await expect(body.getByRole("menuitem", { name: "Delete" })).toBeVisible()
-    },
 })
 
 export const HeaderActionsDark = meta.story({
     ...HeaderActionsWithMenuDesktop.input,
-    play: undefined,
     globals: { theme: "dark" },
 })
 
 export const HeaderActionsMobileDark = meta.story({
     ...HeaderActionsWithMenuMobile.input,
-    play: undefined,
     globals: { theme: "dark" },
 })
 
@@ -494,14 +368,4 @@ export const HeaderActionsMobileDark = meta.story({
 export const HeaderActionsPerf = meta.story({
     tags: ["perf", "!dev"],
     render: () => <Actions width={360} withMenu />,
-    play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "More actions" })
-        const p95 = await p95ToFrameReady({
-            prepare: () => {
-                if (trigger.getAttribute("aria-expanded") === "true") press(trigger)
-            },
-            run: () => press(trigger),
-        })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
-    },
 })

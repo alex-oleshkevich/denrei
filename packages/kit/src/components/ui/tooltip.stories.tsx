@@ -1,5 +1,4 @@
 import { PlusIcon } from "lucide-react"
-import { expect, screen } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "./button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
@@ -19,16 +18,7 @@ const meta = preview.meta({
     ),
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        // Keyboard focus opens the tooltip, like hover does.
-        await userEvent.tab()
-        await expect(canvas.getByRole("button", { name: "New issue" })).toHaveFocus()
-        await expect(
-            await screen.findByText("New issue", { selector: "[data-slot=tooltip-content]" }),
-        ).toBeInTheDocument()
-    },
-})
+export const Default = meta.story({})
 
 /** Rendered open, for visual review. */
 export const Open = meta.story({

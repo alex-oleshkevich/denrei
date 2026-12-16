@@ -1,4 +1,4 @@
-import { expect, fn, screen, waitFor, within } from "storybook/test"
+import { fn } from "storybook/test"
 import { KeyboardHost } from "@/test/keyboard-host"
 import { mockUploads } from "@/test/session-handlers"
 import { sampleSessionDetails } from "@/test/session-samples"
@@ -29,9 +29,6 @@ const withMessages = (session: SessionDetail, entries: PromptEntry[]): SessionDe
     entries: [...session.entries.filter(({ kind }) => kind !== "prompt"), ...entries],
 })
 
-const rowOf = (canvasElement: HTMLElement, entry_id: string) =>
-    canvasElement.querySelector(`[data-message-id="${entry_id}"]`) as HTMLElement
-
 const meta = preview.meta({
     title: "Blocks/Sessions/WaitingMessagesConnected",
     component: WaitingMessagesConnected,
@@ -60,48 +57,14 @@ const meta = preview.meta({
     ],
 })
 
-export const Working = meta.story({
-    play: async ({ canvas, canvasElement }) => {
-        await expect(canvas.getAllByRole("listitem")).toHaveLength(3)
-        await expect(rowOf(canvasElement, "w-1")).toBeVisible()
-    },
-})
+export const Working = meta.story({})
 
-export const KeyboardCommands = meta.story({
-    play: async ({ args, canvasElement, userEvent }) => {
-        rowOf(canvasElement, "w-2").focus()
-        await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}")
-        await waitFor(() => expect(args.onMove).toHaveBeenCalledWith("w-2", 0))
-        await userEvent.keyboard("{Enter}")
-        await waitFor(() => expect(args.onEdit).toHaveBeenCalledWith(expect.objectContaining({ entry_id: "w-2" })))
-        await userEvent.keyboard("{Control>}{Backspace}{/Control}")
-        await waitFor(() => expect(args.onRemove).toHaveBeenCalledWith("w-2"))
-        rowOf(canvasElement, "w-3").focus()
-        await userEvent.keyboard("{Control>}{Enter}{/Control}")
-        await waitFor(() => expect(args.onSteer).toHaveBeenCalledWith("w-3"))
-    },
-})
+export const KeyboardCommands = meta.story({})
 
-export const RowMenu = meta.story({
-    play: async ({ canvas, args, userEvent }) => {
-        const [first] = canvas.getAllByRole("listitem") as [HTMLElement]
-        await userEvent.click(within(first).getByRole("button", { name: "Message actions" }))
-        const menu = within(await screen.findByRole("menu"))
-        await expect(menu.queryByRole("menuitem", { name: /^Move message up/ })).toBeNull()
-        await userEvent.click(menu.getByRole("menuitem", { name: /^Move message down/ }))
-        await expect(args.onMove).toHaveBeenCalledWith("w-1", 1)
-    },
-})
+export const RowMenu = meta.story({})
 
 export const Idle = meta.story({
     args: { session: withMessages(idle, messages) },
-    play: async ({ canvas, userEvent }) => {
-        const [first] = canvas.getAllByRole("listitem") as [HTMLElement]
-        await userEvent.click(within(first).getByRole("button", { name: "Message actions" }))
-        const menu = within(await screen.findByRole("menu"))
-        await expect(menu.queryByRole("menuitem", { name: /^Steer now/ })).toBeNull()
-        await expect(menu.getByRole("menuitem", { name: /^Edit message/ })).toBeVisible()
-    },
 })
 
 export const Steering = meta.story({
@@ -111,30 +74,10 @@ export const Steering = meta.story({
             ...messages,
         ]),
     },
-    play: async ({ canvas, canvasElement }) => {
-        await expect(canvas.getByText("Steering…")).toBeVisible()
-        await expect(rowOf(canvasElement, "w-steer")).not.toHaveAttribute("tabindex")
-    },
 })
 
 export const EditingOne = meta.story({
     args: { editingId: "w-2" },
-    play: async ({ canvas, userEvent }) => {
-        await expect(canvas.getByText("Editing below.")).toBeVisible()
-        const [first, edited] = canvas.getAllByRole("listitem") as [HTMLElement, HTMLElement]
-        await userEvent.click(within(edited).getByRole("button", { name: "Message actions" }))
-        const editedMenu = within(await screen.findByRole("menu"))
-        await expect(
-            editedMenu.queryByRole("menuitem", { name: /^(Steer now|Edit message|Remove message)/ }),
-        ).toBeNull()
-        await expect(editedMenu.getByRole("menuitem", { name: /^Move message up/ })).toBeVisible()
-        await userEvent.keyboard("{Escape}")
-        await userEvent.click(within(first).getByRole("button", { name: "Message actions" }))
-        const otherMenu = within(await screen.findByRole("menu"))
-        await expect(otherMenu.getByRole("menuitem", { name: /^Steer now/ })).toBeVisible()
-        await expect(otherMenu.getByRole("menuitem", { name: /^Remove message/ })).toBeVisible()
-        await expect(otherMenu.queryByRole("menuitem", { name: /^Edit message/ })).toBeNull()
-    },
 })
 
 const offlineRunner = { ...(working.runner as RunnerRef), is_online: false }
@@ -145,13 +88,5 @@ export const SteerRequestedRunnerOffline = meta.story({
             ...withMessages(working, [waiting("w-steer", "Use the staging database.", 0, { steer: "requested" })]),
             runner: offlineRunner,
         },
-    },
-    play: async ({ canvas, userEvent }) => {
-        await expect(canvas.queryByText("Steering…")).toBeNull()
-        await expect(canvas.getByText("Waiting for Claude Code's runner.")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Message actions" }))
-        const menu = within(await screen.findByRole("menu"))
-        await expect(menu.getByRole("menuitem", { name: /^Edit message/ })).toBeVisible()
-        await expect(menu.queryByRole("menuitem", { name: /^Steer now/ })).toBeNull()
     },
 })

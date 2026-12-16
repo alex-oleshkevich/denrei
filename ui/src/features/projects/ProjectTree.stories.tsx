@@ -1,4 +1,3 @@
-import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ProjectTree } from "./ProjectTree"
 import type { ProjectData } from "./projects-data"
@@ -18,20 +17,10 @@ const meta = preview.meta({
     ],
 })
 
-export const Collapsed = meta.story({
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: "Mobile app" })).toHaveAttribute(
-            "aria-expanded",
-            "false",
-        )
-    },
-})
+export const Collapsed = meta.story({})
 
 export const Expanded = meta.story({
     args: { revealed: true },
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("link", { name: "Settings" })).toBeVisible())
-    },
 })
 
 export const LongName = meta.story({

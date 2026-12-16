@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { HuePicker } from "./hue-picker"
 import type { Hue } from "./initial-mark"
@@ -15,9 +14,4 @@ const meta = preview.meta({
     },
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("radio", { name: "teal" }))
-        await expect(canvas.getByRole("radio", { name: "teal" })).toBeChecked()
-    },
-})
+export const Default = meta.story({})

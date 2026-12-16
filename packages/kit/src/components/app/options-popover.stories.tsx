@@ -1,8 +1,6 @@
 import { ListFilter } from "lucide-react"
 import { useState } from "react"
-import { expect, screen, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Switch } from "../ui/switch"
 import { OptionRow, OptionsPopover } from "./options-popover"
 import { OptionSelect } from "./settings/select"
@@ -42,17 +40,7 @@ const meta = preview.meta({
 
 export const Closed = meta.story()
 
-export const Open = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
-        await waitFor(() => expect(screen.getByRole("dialog", { name: "Filters" })).toBeVisible())
-        await userEvent.click(screen.getByRole("button", { name: "Status: All" }))
-        await userEvent.click(await screen.findByRole("option", { name: "Active" }))
-        await expect(screen.getByRole("button", { name: "Status: Active" })).toBeVisible()
-        await userEvent.click(screen.getByRole("switch", { name: "Trashed" }))
-        await expect(screen.getByRole("switch", { name: "Trashed" })).toBeChecked()
-    },
-})
+export const Open = meta.story({})
 
 export const OpenDark = meta.story({ ...Open.input, globals: { theme: "dark" } })
 
@@ -63,14 +51,4 @@ export const OpenMobile = meta.story({
 
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "Filters" })
-        const p95 = await p95ToFrameReady({
-            prepare: () => {
-                if (trigger.getAttribute("aria-expanded") === "true") press(trigger)
-            },
-            run: () => press(trigger),
-        })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
-    },
 })

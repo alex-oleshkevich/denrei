@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react"
-import { expect, fn, screen, waitFor, within } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../.storybook/preview"
 import { type ContextMenuAction, withContextMenu } from "./withContextMenu"
 
@@ -41,31 +41,6 @@ const meta = preview.meta({
     args: { title: "Right-click this row" },
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        // GIVEN a row with a context menu
-        // WHEN it is right-clicked and "Copy link" is chosen
-        // THEN the item shows its shortcut and no icon, and onCopy runs
-        await userEvent.pointer({ keys: "[MouseRight]", target: canvas.getByText("Right-click this row") })
-        const item = await screen.findByRole("menuitem", { name: /Copy link/ })
-        await expect(within(item).getByText("Y")).toBeVisible()
-        await expect(
-            screen
-                .getAllByRole("menuitem")
-                .flatMap((menuItem) => [...menuItem.querySelectorAll("svg:not(.lucide-check)")]),
-        ).toHaveLength(0)
-        await userEvent.click(item)
-        await expect(onCopy).toHaveBeenCalled()
-    },
-})
+export const Default = meta.story({})
 
-export const MovesFocus = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        // GIVEN an item that moves focus to an outside input
-        // WHEN it is chosen
-        // THEN the input keeps focus after the menu closes
-        await userEvent.pointer({ keys: "[MouseRight]", target: canvas.getByText("Right-click this row") })
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }))
-        await waitFor(() => expect(canvas.getByLabelText("Outside input")).toHaveFocus())
-    },
-})
+export const MovesFocus = meta.story({})

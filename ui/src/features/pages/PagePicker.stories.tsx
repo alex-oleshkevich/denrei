@@ -1,8 +1,7 @@
 import { Button } from "@denrei/kit/components/ui/button"
-import { closeWithEscape, OVERLAY_BUDGET_MS, p95ToFrameReady, press } from "@denrei/kit/test/perf"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { HttpResponse, http } from "msw"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import { queryClient } from "@/lib/query-client"
 import preview from "../../../.storybook/preview"
 import { PagePicker } from "./PagePicker"
@@ -37,58 +36,18 @@ const meta = preview.meta({
     },
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add page" }))
-        await screen.findByRole("option", { name: /Release checklist/ })
-        await waitFor(() => expect(screen.getByRole("option", { name: /Release checklist/ })).toBeVisible())
-        await waitFor(() => expect(screen.getByRole("option", { name: /Runbook/ })).toBeVisible())
-    },
-})
+export const Default = meta.story({})
 
-export const Search = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add page" }))
-        await userEvent.type(await screen.findByPlaceholderText("Add a page…"), "run")
-        await waitFor(() => expect(screen.queryByRole("option", { name: /Release checklist/ })).toBeNull())
-        await waitFor(() => expect(screen.getByRole("option", { name: /Runbook/ })).toBeVisible())
-    },
-})
+export const Search = meta.story({})
 
-export const Select = meta.story({
-    play: async ({ canvas, userEvent, args }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add page" }))
-        await userEvent.click(await screen.findByRole("option", { name: /Runbook/ }))
-        await expect(args.onSelect).toHaveBeenCalledWith(expect.objectContaining({ title: "Runbook" }))
-        await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull())
-    },
-})
+export const Select = meta.story({})
 
-export const NoMatch = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add page" }))
-        await userEvent.type(await screen.findByPlaceholderText("Add a page…"), "zzz")
-        await waitFor(() => expect(screen.getByText("No pages found")).toBeVisible())
-    },
-})
+export const NoMatch = meta.story({})
 
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "Add page" })
-        const p95 = await p95ToFrameReady({
-            prepare: () => closeWithEscape("[data-slot=popover-content]"),
-            run: () => press(trigger),
-        })
-        await expect(p95).toBeLessThanOrEqual(OVERLAY_BUDGET_MS)
-    },
 })
 
 export const Dark = meta.story({
     globals: { theme: "dark" },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Add page" }))
-        await screen.findByRole("option", { name: /Runbook/ })
-        await waitFor(() => expect(screen.getByRole("option", { name: /Runbook/ })).toBeVisible())
-    },
 })

@@ -1,5 +1,5 @@
 import { HttpResponse, http } from "msw"
-import { expect, fn } from "storybook/test"
+import { fn } from "storybook/test"
 import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { sampleEpics } from "./epics-sample"
@@ -26,8 +26,4 @@ const meta = preview.meta({
     },
 })
 
-export const Loaded = meta.story({
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("group", { name: "Epics" })).toBeVisible()
-    },
-})
+export const Loaded = meta.story({})

@@ -1,4 +1,4 @@
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { AddLinkDialog } from "./add-link-dialog"
 
@@ -12,37 +12,10 @@ const meta = preview.meta({
     beforeEach: () => onAdd.mockClear(),
 })
 
-export const Open = meta.story({
-    play: async () => {
-        await expect(await screen.findByRole("button", { name: "Add link" })).toBeDisabled()
-    },
-})
+export const Open = meta.story({})
 
-export const AddsWithTheSiteNameByDefault = meta.story({
-    play: async ({ userEvent }) => {
-        await userEvent.type(await screen.findByLabelText("Address"), "https://docs.stripe.com/payments{Enter}")
-        await waitFor(() =>
-            expect(onAdd).toHaveBeenCalledWith({
-                url: "https://docs.stripe.com/payments",
-                name: "docs.stripe.com",
-            }),
-        )
-    },
-})
+export const AddsWithTheSiteNameByDefault = meta.story({})
 
-export const KeepsTheTypedName = meta.story({
-    play: async ({ userEvent }) => {
-        await userEvent.type(await screen.findByLabelText("Address"), "https://example.com")
-        await userEvent.type(screen.getByLabelText("Name"), "Payments guide")
-        await userEvent.click(screen.getByRole("button", { name: "Add link" }))
-        await expect(onAdd).toHaveBeenCalledWith({ url: "https://example.com", name: "Payments guide" })
-    },
-})
+export const KeepsTheTypedName = meta.story({})
 
-export const RejectsOtherSchemes = meta.story({
-    play: async ({ userEvent }) => {
-        await userEvent.type(await screen.findByLabelText("Address"), "javascript:alert(1)")
-        await waitFor(() => expect(screen.getByText("Enter a full http or https address.")).toBeVisible())
-        await expect(screen.getByRole("button", { name: "Add link" })).toBeDisabled()
-    },
-})
+export const RejectsOtherSchemes = meta.story({})

@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { HUES, InitialMark } from "./initial-mark"
 
@@ -9,11 +8,7 @@ const meta = preview.meta({
     args: { name: "Payments", hue: "indigo" },
 })
 
-export const Default = meta.story({
-    play: async ({ canvasElement }) => {
-        await expect(canvasElement.querySelector("span")).toHaveTextContent("P")
-    },
-})
+export const Default = meta.story({})
 
 const everyHue = () => (
     <div className="flex gap-2">

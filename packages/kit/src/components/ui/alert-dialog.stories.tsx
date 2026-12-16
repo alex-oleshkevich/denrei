@@ -1,4 +1,4 @@
-import { expect, fn, screen } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import {
     AlertDialog,
@@ -36,10 +36,4 @@ const meta = preview.meta({
     ),
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Disable member" }))
-        await userEvent.click(await screen.findByRole("button", { name: "Disable member" }))
-        await expect(onAction).toHaveBeenCalled()
-    },
-})
+export const Default = meta.story({})

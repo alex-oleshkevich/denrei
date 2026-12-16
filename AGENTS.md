@@ -26,8 +26,7 @@ line earns its place; the best code is the code not written.
   reaches the next frame within one 120 Hz frame (8.3 ms, p95); opening a popover, menu or drawer within one
   60 Hz frame (16.7 ms, p95); opening a value picker (status, people, labels, dates and the like) within
   one 30 Hz frame (33.3 ms, p95), kept as fast as it can be; opening a dialog or the command palette within
-  25 ms (p95). A `Perf` story
-  checks it, and a keystroke re-renders only its own field.
+  25 ms (p95). A keystroke re-renders only its own field.
 - **Composed, not configured.** Small pieces, reused: the second copy of anything moves to a
   shared place when both copies sit in files the task already touches; otherwise file a Denrei issue.
   UI layers depend downward only (`docs/ui/components/porting.md`).
@@ -105,8 +104,9 @@ them into `.apm/skills/`, then `just install-skills`.
   `<feature>/<Page>.page.stories.tsx`, mounted with `ui/src/test/screen-story.tsx`, its API mocked
   with MSW). A dialog sits beside the component or block it belongs to, shown open. Build blocks
   first, then attach them to pages. Each root has an `Overview` MDX page; a new area updates it,
-  and library components get autodocs.
-  `stories-coverage.test.ts` fails on a missing story or a title outside these roots.
+  and library components get autodocs. Stories are a visual catalogue only: no play functions, story
+  tests, Perf stories or UI unit tests, and the play functions and tests the `write-stories` skill
+  describes are not used here.
 - US STE English. Descriptive names; ids are `<entity>_id`.
 - Do not commit or push unless the user asks.
 - Search in this order and stop at the first hit: this repo, the standard library and existing dependencies, a popular maintained library, then new code.

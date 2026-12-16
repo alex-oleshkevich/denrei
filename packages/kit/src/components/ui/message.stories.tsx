@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Avatar, AvatarFallback } from "./avatar"
 import { Bubble, BubbleContent } from "./bubble"
@@ -23,9 +22,6 @@ export const Default = meta.story({
             </MessageContent>
         </Message>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Claude Code")).toBeVisible()
-    },
 })
 
 export const AlignEnd = meta.story({

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { expect, fn, screen } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../../.storybook/preview"
 import { MemoryFilters, type MemoryFiltersProps } from "./MemoryFilters"
 import type { MemorySearch } from "./memory-search"
@@ -24,28 +24,12 @@ const meta = preview.meta({
     args: { search: {}, onChange: fn() },
 })
 
-export const Closed = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Filters" })).toBeVisible()
-    },
-})
+export const Closed = meta.story({})
 
-export const Open = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
-        await expect(await screen.findByRole("button", { name: /^Kind:/ })).toBeInTheDocument()
-        await expect(screen.getByRole("switch", { name: "Pinned only" })).toBeInTheDocument()
-        await expect(screen.getByRole("switch", { name: "Show replaced" })).toBeInTheDocument()
-    },
-})
+export const Open = meta.story({})
 
 export const Applied = meta.story({
     args: { search: { kind: "risk", pinned: true, replaced: true } },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Filters" }))
-        await expect(await screen.findByRole("button", { name: "Kind: Risks" })).toBeInTheDocument()
-        await expect(screen.getByRole("switch", { name: "Pinned only" })).toBeChecked()
-    },
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })

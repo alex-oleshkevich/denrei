@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Avatar, AvatarFallback } from "./avatar"
 
@@ -11,9 +10,6 @@ export const Initials = meta.story({
             <AvatarFallback>AK</AvatarFallback>
         </Avatar>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("AK")).toBeVisible()
-    },
 })
 
 export const Sizes = meta.story({

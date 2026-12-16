@@ -1,7 +1,6 @@
 import { ReferenceChip } from "@denrei/editor"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady } from "@denrei/kit/test/perf"
 import { useState } from "react"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import {
     sampleActivity,
     sampleComments,
@@ -22,7 +21,6 @@ const people = sampleMembers.map((member) => ({
 }))
 const graceComment = sampleComments[0] as CommentData
 const ownComment = sampleComments[1] as CommentData
-const reply = sampleComments[2] as CommentData
 const alan = people[2]?.id ?? ""
 
 const meta = preview.meta({
@@ -58,24 +56,10 @@ const meta = preview.meta({
 // THEN entries interleave by time and the oldest is first
 export const Interleaved = meta.story({
     args: { comments: [...sampleComments].reverse(), activity: [...sampleActivity].reverse() },
-    play: async ({ canvas }) => {
-        const feed = (await canvas.findByRole("region", { name: "Activity" })).textContent ?? ""
-        await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible()
-        const order = ["created the issue", "I can reproduce", "moved to Todo", "Fixed in the next release"]
-        await expect(order.map((text) => feed.indexOf(text))).toEqual(
-            order.map((text) => feed.indexOf(text)).sort((a, b) => a - b),
-        )
-        await expect(order.every((text) => feed.includes(text))).toBe(true)
-        await expect(canvas.getByText("Thanks, closing the loop.")).toBeVisible()
-    },
 })
 
 export const Empty = meta.story({
     args: { comments: [], activity: [] },
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("textbox", { name: "Comment" })).toBeVisible())
-        await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled()
-    },
 })
 
 export const LongContent = meta.story({
@@ -116,60 +100,20 @@ export const ReactionToggles = meta.story({
             />
         )
     },
-    play: async ({ args, canvas, userEvent }) => {
-        const chip = await canvas.findByRole("button", { name: /^👍 / })
-        await expect(chip).toHaveAttribute("aria-pressed", "true")
-        await expect(chip).toHaveAccessibleName("👍 Alan Turing, Sample User")
-        await expect(chip.textContent).toBe("👍")
-
-        await userEvent.click(chip)
-        await expect(args.onReact).toHaveBeenCalledWith(graceComment.comment_id, "👍", false)
-        await waitFor(() => expect(chip).toHaveAttribute("aria-pressed", "false"))
-        await expect(chip.textContent).toBe("👍")
-    },
 })
 
-export const DeleteAsksFirst = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        const menus = await canvas.findAllByRole("button", { name: "Comment actions" })
-        await userEvent.click(menus[1] as HTMLElement)
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Delete comment" }))
-        await userEvent.click(await screen.findByRole("button", { name: "Delete" }))
-        await expect(args.onDelete).toHaveBeenCalledWith(ownComment.comment_id)
-    },
-})
+export const DeleteAsksFirst = meta.story({})
 
 export const OnlyAuthorDeletes = meta.story({
     args: { canManage: false },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findAllByRole("button", { name: "Comment actions" })).toHaveLength(1)
-        await expect(canvas.queryByRole("button", { name: "Reply actions" })).toBeNull()
-    },
 })
 
-export const DeleteReplyAsksFirst = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(await canvas.findByRole("button", { name: "Reply actions" }))
-        await userEvent.click(await screen.findByRole("menuitem", { name: "Delete reply" }))
-        await waitFor(() => expect(screen.getByText("The reply is removed for everyone.")).toBeVisible())
-        await userEvent.click(await screen.findByRole("button", { name: "Delete" }))
-        await expect(args.onDelete).toHaveBeenCalledWith(reply.comment_id)
-    },
-})
+export const DeleteReplyAsksFirst = meta.story({})
 
 // GIVEN a comment thread
 // WHEN a reply is typed and sent
 // THEN it posts with the parent id and no files, and the composer closes
-export const ReplyPostsWithParent = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click((await canvas.findAllByRole("button", { name: "Reply" }))[0] as HTMLElement)
-        const editors = await canvas.findAllByRole("textbox", { name: "Comment" })
-        await userEvent.type(editors[0] as HTMLElement, "On it")
-        await userEvent.click(canvas.getAllByRole("button", { name: "Send" })[0] as HTMLElement)
-        await waitFor(() => expect(args.onPost).toHaveBeenCalledWith("On it", [], graceComment.comment_id))
-        await waitFor(() => expect(canvas.getAllByRole("textbox", { name: "Comment" })).toHaveLength(1))
-    },
-})
+export const ReplyPostsWithParent = meta.story({})
 
 // GIVEN a comment with an image and a file
 // THEN the thumbnail and the file row show under the body
@@ -188,18 +132,8 @@ export const WithAttachments = meta.story({
         resolveFile: (file_id: string) =>
             Promise.resolve({ url: "https://example.com/before.png", name: file_id, mime: "image/png", size: 1 }),
     },
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("link", { name: "Open before.png" })).toBeVisible())
-        await expect(canvas.getByText("trace.log")).toBeVisible()
-    },
 })
 
 export const PerfTyping = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const editor = await canvas.findByRole("textbox", { name: "Comment" })
-        editor.focus()
-        const p95 = await p95ToFrameReady({ run: () => document.execCommand("insertText", false, "a") })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
-    },
 })

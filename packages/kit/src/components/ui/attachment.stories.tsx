@@ -1,5 +1,4 @@
 import { FileTextIcon, XIcon } from "lucide-react"
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import {
     Attachment,
@@ -40,9 +39,6 @@ export const States = meta.story({
             ))}
         </AttachmentGroup>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Remove error" })).toBeVisible()
-    },
 })
 
 export const Sizes = meta.story({
@@ -71,9 +67,6 @@ export const LongName = meta.story({
             </Attachment>
         </div>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText(".png")).toBeVisible()
-    },
 })
 
 export const Dark = meta.story({ ...States.input, globals: { theme: "dark" } })

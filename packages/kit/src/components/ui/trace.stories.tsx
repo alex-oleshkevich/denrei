@@ -1,5 +1,4 @@
 import { CheckIcon, CircleAlertIcon, CircleDashedIcon, LoaderCircleIcon, PencilIcon, SearchIcon } from "lucide-react"
-import { expect, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import {
     Trace,
@@ -96,10 +95,4 @@ export const Collapsible = meta.story({
             </TraceCollapsible>
         </Trace>
     ),
-    play: async ({ canvas, userEvent }) => {
-        const trigger = canvas.getByRole("button", { name: /Ran just test-ui/ })
-        await expect(trigger).toHaveAttribute("aria-expanded", "false")
-        await userEvent.click(trigger)
-        await waitFor(() => expect(canvas.getByText(/stories-coverage.test.ts/)).toBeVisible())
-    },
 })

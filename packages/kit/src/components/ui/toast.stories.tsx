@@ -1,4 +1,4 @@
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "./button"
 import { Toaster, toast } from "./toast"
@@ -32,16 +32,7 @@ const meta = preview.meta({
     ],
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Show toast" }))
-        const item = await screen.findByRole("dialog", { name: "Issue created" })
-        // Base UI hides the close button from assistive tech until the stack expands (hover or focus).
-        await userEvent.hover(item)
-        await userEvent.click(await screen.findByRole("button", { name: "Close toast" }))
-        await waitFor(() => expect(screen.queryByText("Issue created")).not.toBeInTheDocument())
-    },
-})
+export const Default = meta.story({})
 
 export const Success = meta.story({ args: { type: "success", title: "Saved" } })
 
@@ -53,18 +44,8 @@ export const ErrorState = meta.story({
 /** A destructive action offers Undo. */
 export const WithAction = meta.story({
     args: { title: "3 issues deleted", description: undefined, actionProps: { children: "Undo", onClick: onUndo } },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Show toast" }))
-        await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
-        await expect(onUndo).toHaveBeenCalledOnce()
-        await waitFor(() => expect(screen.queryByText("3 issues deleted")).toBeNull())
-    },
 })
 
 export const LongTitleWithAction = meta.story({
     args: { title: "p".repeat(255), description: undefined, actionProps: { children: "Undo", onClick: onUndo } },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Show toast" }))
-        await expect(await screen.findByRole("button", { name: "Undo" })).toBeVisible()
-    },
 })

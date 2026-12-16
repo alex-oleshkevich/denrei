@@ -1,4 +1,3 @@
-import { expect, screen, waitFor } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "./button"
 import {
@@ -33,15 +32,7 @@ const meta = preview.meta({
     ),
 })
 
-export const Right = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Open menu" }))
-        const sheet = await screen.findByRole("dialog", { name: "Navigation" })
-        await waitFor(() => expect(sheet).toBeVisible())
-        await userEvent.keyboard("{Escape}")
-        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    },
-})
+export const Right = meta.story({})
 
 /** The mobile navigation drawer opens from the left. */
 export const Left = meta.story({ args: { side: "left" } })

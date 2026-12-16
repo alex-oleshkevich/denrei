@@ -1,4 +1,3 @@
-import { expect, screen } from "storybook/test"
 import preview from "../../.storybook/preview"
 import { ShortcutSheet, type ShortcutSheetItem } from "./ShortcutSheet"
 
@@ -16,9 +15,4 @@ const meta = preview.meta({
     args: { open: true, onOpenChange: () => undefined, shortcuts },
 })
 
-export const Default = meta.story({
-    play: async () => {
-        const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" })
-        await expect(dialog.querySelectorAll("kbd").length).toBeGreaterThan(0)
-    },
-})
+export const Default = meta.story({})

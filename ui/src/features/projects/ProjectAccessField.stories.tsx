@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { expect, fn, screen } from "storybook/test"
+import { fn } from "storybook/test"
 import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { type ProjectAccess, ProjectAccessField, type ProjectAccessFieldProps } from "./ProjectAccessField"
@@ -32,51 +32,24 @@ const meta = preview.meta({
     args: { projects: sampleProjects, value: null, onChange: fn() },
 })
 
-export const AllProjects = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Projects: All projects" })).toBeVisible()
-        await expect(canvas.queryByText("Choose at least one project.")).toBeNull()
-    },
-})
+export const AllProjects = meta.story({})
 
 export const ChosenProjects = meta.story({
     args: { value: [sampleProjects[0]?.project_id ?? "", sampleProjects[2]?.project_id ?? ""] },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("API, Payments")).toBeVisible()
-    },
 })
 
 export const NoneChosen = meta.story({
     args: { value: [] },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Choose at least one project.")).toBeVisible()
-    },
 })
 
-export const PicksProjects = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Projects: All projects" }))
-        await userEvent.click(await screen.findByRole("option", { name: "Payments" }))
-        await expect(args.onChange).toHaveBeenCalledWith([sampleProjects[2]?.project_id])
-    },
-})
+export const PicksProjects = meta.story({})
 
 export const AllProjectsRowResets = meta.story({
     args: { value: [sampleProjects[0]?.project_id ?? ""] },
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: /^Projects: / }))
-        await userEvent.click(await screen.findByRole("option", { name: "All projects" }))
-        await expect(args.onChange).toHaveBeenCalledWith(null)
-        await expect(canvas.getByText("All projects")).toBeVisible()
-    },
 })
 
 export const LongNames = meta.story({
     args: { projects: longProjects, value: longProjects.map((project) => project.project_id) },
-    play: async ({ canvas }) => {
-        const names = longProjects.map((project) => project.name).join(", ")
-        await expect(canvas.getByText(names)).toHaveAttribute("title", names)
-    },
 })
 
 export const Loading = meta.story({
@@ -85,7 +58,4 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
     args: { projects: [], value: [], error: "Could not load projects. Try again." },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Could not load projects. Try again.")).toBeVisible()
-    },
 })

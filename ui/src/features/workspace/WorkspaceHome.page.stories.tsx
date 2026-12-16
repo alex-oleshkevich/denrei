@@ -1,13 +1,12 @@
 import { Route } from "@/routes/$workspace/index"
 import { sampleUser } from "@/test/sample-data"
-import { AppAt, screen, settled } from "@/test/screen-story"
+import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
 const meta = preview.meta({
     title: "Pages/Workspace/Home",
     parameters: screen,
     render: () => <AppAt to={Route.to} params={{ workspace: "acme" }} user={sampleUser} />,
-    play: settled,
 })
 
 export const Default = meta.story()

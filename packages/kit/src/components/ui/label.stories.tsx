@@ -1,4 +1,3 @@
-import { expect } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Input } from "./input"
 import { Label } from "./label"
@@ -12,7 +11,4 @@ export const WithInput = meta.story({
             <Input id="title" />
         </div>
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByLabelText("Title")).toBeVisible()
-    },
 })

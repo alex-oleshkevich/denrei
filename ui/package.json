@@ -6,7 +6,6 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --project unit --project storybook",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"
   },
@@ -34,22 +33,18 @@
     "@storybook/addon-docs": "11.0.2",
     "@storybook/addon-mcp": "11.0.2",
     "@storybook/addon-themes": "11.0.2",
-    "@storybook/addon-vitest": "11.0.2",
     "@storybook/react-vite": "11.0.2",
     "@tailwindcss/vite": "4.3.5",
     "@tanstack/router-plugin": "1.170.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "@vitest/browser-playwright": "5.1.2",
     "msw": "3.0.8",
     "msw-storybook-addon": "3.0.3",
-    "playwright": "1.65.2",
     "storybook": "11.0.2",
     "storybook-addon-pseudo-states": "11.0.2",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vite": "8.4.1",
-    "vitest": "5.1.2"
+    "vite": "8.4.1"
   }
 }

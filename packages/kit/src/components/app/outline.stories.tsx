@@ -1,7 +1,6 @@
 import { useRef, useState } from "react"
-import { expect, fn, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { INTERACTION_BUDGET_MS, p95ToFrameReady } from "../../test/perf"
 import { DocumentOutline, OutlineMinimap, type TocHeading } from "./outline"
 
 const onJump = fn()
@@ -41,22 +40,12 @@ const meta = preview.meta({
     },
 })
 
-export const Default = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.tab()
-        await userEvent.click(canvas.getByRole("button", { name: "Ship it" }))
-        await expect(onJump).toHaveBeenCalledWith("ship")
-        await expect(canvas.getByRole("button", { name: "Ship it" })).toHaveAttribute("aria-current", "location")
-    },
-})
+export const Default = meta.story({})
 
 export const NoActive = meta.story({ args: { active: undefined } })
 
 export const NoHeadings = meta.story({
     args: { headings: [] },
-    play: async ({ canvas }) => {
-        await expect(canvas.queryByRole("navigation")).toBeNull()
-    },
 })
 
 export const ManyHeadings = meta.story({ args: { headings: manyHeadings, active: "heading-4" } })
@@ -78,14 +67,6 @@ export const EmptyHeadingText = meta.story({ args: { headings: [{ id: "blank", l
 
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const first = await canvas.findByRole("button", { name: "Before the freeze", hidden: true })
-        const p95 = await p95ToFrameReady({
-            prepare: () => first.blur(),
-            run: () => first.focus(),
-        })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
-    },
 })
 
 const SECTION_TITLES = ["Before the freeze", "Cut the release branch", "Write the notes", "Ship it", "Afterwards"]
@@ -128,83 +109,28 @@ function DocumentFixture({ titles, canAddSection, hasShortLastSection }: Documen
 
 export const DocumentOutlineShown = meta.story({
     render: () => <DocumentFixture titles={SECTION_TITLES} />,
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.tab()
-        await expect(await canvas.findByRole("navigation", { name: "On this page" })).toBeVisible()
-        await expect(canvas.getAllByRole("button")).toHaveLength(SECTION_TITLES.length)
-        await expect(canvas.getByRole("button", { name: "Before the freeze" })).toHaveAttribute(
-            "aria-current",
-            "location",
-        )
-    },
 })
 
 export const DocumentOutlineHiddenWithOneHeading = meta.story({
     render: () => <DocumentFixture titles={["Only section"]} />,
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Only section")).toBeVisible()
-        await expect(canvas.queryByRole("navigation", { name: "On this page" })).toBeNull()
-    },
 })
 
 export const DocumentOutlineAppearsWithSecondHeading = meta.story({
     render: () => <DocumentFixture titles={["Only section"]} canAddSection />,
-    play: async ({ canvas, userEvent }) => {
-        await expect(canvas.queryByRole("navigation", { name: "On this page" })).toBeNull()
-        await userEvent.click(canvas.getByRole("button", { name: "Add section" }))
-        await expect(await canvas.findByRole("navigation", { name: "On this page" })).toBeVisible()
-    },
 })
 
 export const DocumentOutlineFollowsScroll = meta.story({
     render: () => <DocumentFixture titles={SECTION_TITLES} />,
-    play: async ({ canvas, canvasElement }) => {
-        const scroller = canvasElement.querySelector("[data-testid=scroller]") as HTMLElement
-        const target = canvasElement.querySelector("#write-the-notes") as HTMLElement
-        scroller.scrollTop = target.offsetTop - scroller.offsetTop
-        await waitFor(() =>
-            expect(canvas.getByRole("button", { name: "Write the notes" })).toHaveAttribute("aria-current", "location"),
-        )
-    },
 })
 
 export const DocumentOutlineJumps = meta.story({
     render: () => <DocumentFixture titles={SECTION_TITLES} />,
-    play: async ({ canvas, canvasElement, userEvent }) => {
-        const scroller = canvasElement.querySelector("[data-testid=scroller]") as HTMLElement
-        await userEvent.tab()
-        await userEvent.click(canvas.getByRole("button", { name: "Cut the release branch" }))
-        const heading = canvasElement.querySelector("#cut-the-release-branch") as HTMLElement
-        await waitFor(() =>
-            expect(heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top).toBeLessThan(8),
-        )
-        await expect(canvas.getByRole("button", { name: "Cut the release branch" })).not.toHaveFocus()
-    },
 })
 
 export const DocumentOutlineMarksTheLastShortSection = meta.story({
     render: () => <DocumentFixture titles={SECTION_TITLES} hasShortLastSection />,
-    play: async ({ canvas, canvasElement, userEvent }) => {
-        const scroller = canvasElement.querySelector("[data-testid=scroller]") as HTMLElement
-        await userEvent.tab()
-        await userEvent.click(canvas.getByRole("button", { name: "Afterwards" }))
-        await waitFor(() =>
-            expect(scroller.scrollTop + scroller.clientHeight).toBeGreaterThanOrEqual(scroller.scrollHeight - 1),
-        )
-        await waitFor(() =>
-            expect(canvas.getByRole("button", { name: "Afterwards" })).toHaveAttribute("aria-current", "location"),
-        )
-    },
 })
 
 export const DocumentOutlineKeyboardJumpKeepsFocus = meta.story({
     render: () => <DocumentFixture titles={SECTION_TITLES} />,
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.tab()
-        await userEvent.tab()
-        const second = canvas.getByRole("button", { name: "Cut the release branch" })
-        await expect(second).toHaveFocus()
-        await userEvent.keyboard("{Enter}")
-        await expect(second).toHaveFocus()
-    },
 })

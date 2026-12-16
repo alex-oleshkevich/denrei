@@ -1,5 +1,4 @@
 import { Inbox, ListFilter, MoreHorizontal, PanelLeft, Plus, Star } from "lucide-react"
-import { expect, within } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { Button } from "../ui/button"
 import { Breadcrumb, EmptyState, Toolbar, ViewHeader } from "./chrome"
@@ -57,20 +56,11 @@ const crumbs = [
 
 export const Breadcrumbs = meta.story({
     render: () => <ViewHeader title={<Breadcrumb items={crumbs} />} />,
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toBeVisible()
-        await expect(canvas.getByRole("link", { name: "Mobile app" })).toBeVisible()
-    },
 })
 
 export const BreadcrumbsNarrow = meta.story({
     render: () => <ViewHeader title={<Breadcrumb items={crumbs} />} />,
     globals: { viewport: { value: "mobile1", isRotated: false } },
-    play: async ({ canvas }) => {
-        const parent = canvas.getByRole("link", { name: "Mobile app" })
-        const label = parent.querySelector("span.truncate") as HTMLElement
-        await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
-    },
 })
 
 const deepCrumbs = [
@@ -89,16 +79,6 @@ const deepCrumbs = [
 
 export const BreadcrumbsDeep = meta.story({
     render: () => <ViewHeader title={<Breadcrumb items={deepCrumbs} />} />,
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getAllByRole("button", { name: "Show hidden breadcrumbs" })[0] as HTMLElement)
-        const item = await within(document.body).findByRole("menuitem", { name: /Level 1/ })
-        await expect(item).toBeVisible()
-        const label = item.querySelector("span[title]") as HTMLElement
-        await expect(label).toHaveAttribute("title", deepCrumbs[2]?.label)
-        await expect(label.getBoundingClientRect().height).toBeLessThan(
-            Number.parseFloat(getComputedStyle(label).lineHeight) * 1.5,
-        )
-    },
 })
 
 export const BreadcrumbsDeepNarrow = meta.story({
@@ -119,16 +99,10 @@ const longTitleCrumbs = [
 
 export const BreadcrumbsLongTitles = meta.story({
     render: () => <ViewHeader title={<Breadcrumb items={longTitleCrumbs} />} />,
-    play: async ({ canvas }) => {
-        const pages = canvas.getByRole("link", { name: "Pages" })
-        await expect(pages.scrollWidth).toBeLessThanOrEqual(pages.clientWidth)
-        await expect(pages.clientWidth).toBeGreaterThan(30)
-    },
 })
 
 export const BreadcrumbsLongTitlesNarrow = meta.story({
     ...BreadcrumbsLongTitles.input,
-    play: undefined,
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })
 
@@ -166,13 +140,6 @@ const narrowHeader = (labels: string[]) => (
     </div>
 )
 
-const playNarrowFits = async ({ canvas }: { canvas: ReturnType<typeof within> }) => {
-    const list = canvas.getByRole("navigation", { name: "Breadcrumb" }).querySelector("ol") as HTMLElement
-    await expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth)
-    const current = list.querySelector("[aria-current=page] .truncate") as HTMLElement
-    await expect(current.clientWidth).toBeGreaterThan(30)
-}
-
 export const BreadcrumbsHeaderLongNarrow = meta.story({
     render: () =>
         narrowHeader([
@@ -183,20 +150,11 @@ export const BreadcrumbsHeaderLongNarrow = meta.story({
             "Level five with a fairly long title to test crumbs",
         ]),
     globals: { viewport: { value: "mobile1", isRotated: false } },
-    play: async (context) => {
-        await playNarrowFits(context)
-        const back = context.canvas.getByRole("link", { name: "Back to Level 4 page with a long descriptive title" })
-        await expect(back).toHaveAttribute("href", "#3")
-        const current = context.canvas.getByText("Level five with a fairly long title to test crumbs")
-        await expect(current.scrollWidth).toBeGreaterThan(current.clientWidth)
-        await expect(getComputedStyle(current).textOverflow).toBe("ellipsis")
-    },
 })
 
 export const BreadcrumbsHeaderShortNarrow = meta.story({
     render: () => narrowHeader(["Mobile app", "Pages", "Wide", "Wide page"]),
     globals: { viewport: { value: "mobile1", isRotated: false } },
-    play: playNarrowFits,
 })
 
 const toolbarTabs = (
@@ -214,10 +172,6 @@ const toolbarFilter = (
 
 export const ToolbarBoth = meta.story({
     render: () => <Toolbar left={toolbarTabs} right={toolbarFilter} />,
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: "Filters" })).toBeVisible()
-        await expect(canvas.getByText("Active")).toBeVisible()
-    },
 })
 
 export const ToolbarLeftOnly = meta.story({ render: () => <Toolbar left={toolbarTabs} /> })

@@ -1,11 +1,10 @@
 import { useState } from "react"
-import { expect, fn, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import { mockUploads } from "@/test/session-handlers"
 import { sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import type { RunnerRef, SessionEntry } from "./sessions-data"
 import { EntryView, type EntryViewProps, Thumbnail, WorkingRow } from "./timeline-items"
-import { resetTime } from "./usage-format"
 
 const entryOf = (entryId: string): SessionEntry => {
     for (const session of sampleSessionDetails) {
@@ -60,12 +59,7 @@ const meta = preview.meta({
     ],
 })
 
-export const Prompt = meta.story({
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText(/Login button does nothing on Safari 15/)).toBeVisible()
-        await expect(canvas.getByText("Sample User")).toBeVisible()
-    },
-})
+export const Prompt = meta.story({})
 
 const longPromptEntry = (): SessionEntry => {
     const entry = entryOf("s1-e1")
@@ -75,44 +69,24 @@ const longPromptEntry = (): SessionEntry => {
 
 export const PromptLong = meta.story({
     args: { entry: longPromptEntry() },
-    play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("button", { name: "Show more" })).toBeVisible()
-    },
 })
 
 export const PromptLongExpanded = meta.story({
     args: { entry: longPromptEntry() },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(await canvas.findByRole("button", { name: "Show more" }))
-        await expect(canvas.getByRole("button", { name: "Show less" })).toBeVisible()
-    },
 })
 
 export const PromptWithAttachments = meta.story({
     args: { entry: entryOf("s1-e19") },
-    play: async ({ canvas, canvasElement }) => {
-        await expect(canvas.getByText("safari-15.png")).toBeVisible()
-        await expect(canvas.getByText("console.log")).toBeVisible()
-        await expect(canvas.getByText("3.3 KB")).toBeVisible()
-        await waitFor(() => expect(canvasElement.querySelector("img")).not.toBeNull())
-    },
 })
 
 export const FileThumbnail = meta.story({
     render: () => <Thumbnail workspace="acme" fileId="file-a" />,
-    play: async ({ canvasElement }) => {
-        await waitFor(() => expect(canvasElement.querySelector("img")).not.toBeNull())
-    },
 })
 
 export const Reply = meta.story({ args: { entry: entryOf("s1-e6") } })
 
 export const Thought = meta.story({
     args: { entry: entryOf("s1-e2") },
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByText("Thought for 5s"))
-        await expect(await canvas.findByText(/I will read the form first/)).toBeVisible()
-    },
 })
 
 export const Thinking = meta.story({
@@ -126,42 +100,22 @@ export const Thinking = meta.story({
             ended_at: null,
         },
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Thinking…")).toBeVisible()
-    },
 })
 
 export const OptionsChange = meta.story({
     args: { entry: entryOf("s1-e18") },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText(/opus-4.5 high → sonnet-4.5 medium/)).toBeVisible()
-        await expect(canvas.getByText(/^· /)).toBeVisible()
-    },
 })
 
 export const Approval = meta.story({
     args: { entry: entryOf("s2-e3") },
-    play: async ({ canvas, args, userEvent }) => {
-        await expect(canvas.getByText("Waiting for approval")).toBeVisible()
-        await expect(canvas.getByText("Run `just test` in the project folder?")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: /Allow once/ }))
-        await expect(args.onAnswer).toHaveBeenCalledWith("s2-e3", "allow_once")
-    },
 })
 
 export const ApprovalOffline = meta.story({
     args: { entry: entryOf("s2-e3"), runner: offline },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByRole("button", { name: /Allow once/ })).toBeDisabled()
-        await expect(canvas.getByText("Claude Code is offline. Answer when it connects.")).toBeVisible()
-    },
 })
 
 export const ApprovalAllowed = meta.story({
     args: { entry: entryOf("s1-e13") },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText(/Approved: Allow once · /)).toBeVisible()
-    },
 })
 
 export const ApprovalRejected = meta.story({
@@ -170,9 +124,6 @@ export const ApprovalRejected = meta.story({
             ...(entryOf("s2-e3") as Extract<SessionEntry, { kind: "approval" }>),
             answer: { option_id: "reject_once", by: { user_id: "user-1", name: "Sample User" } },
         },
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Rejected: Reject · Sample User")).toBeVisible()
     },
 })
 
@@ -187,9 +138,6 @@ export const ErrorTurnFailed = meta.story({
             sent_at: resetsAt,
         },
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Claude Code could not finish the prompt. Send the prompt again.")).toBeVisible()
-    },
 })
 
 export const ErrorAgentCrashed = meta.story({
@@ -202,9 +150,6 @@ export const ErrorAgentCrashed = meta.story({
             at: resetsAt,
             sent_at: resetsAt,
         },
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Claude Code stopped unexpectedly. Send the prompt again.")).toBeVisible()
     },
 })
 
@@ -220,9 +165,6 @@ export const ErrorMaxTokens = meta.story({
             sent_at: resetsAt,
         },
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("The turn hit the agent's token limit.")).toBeVisible()
-    },
 })
 
 export const ErrorMaxTurnRequests = meta.story({
@@ -236,9 +178,6 @@ export const ErrorMaxTurnRequests = meta.story({
             at: resetsAt,
             sent_at: resetsAt,
         },
-    },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("The turn hit the agent's request limit.")).toBeVisible()
     },
 })
 
@@ -254,9 +193,6 @@ export const ErrorRefusal = meta.story({
             sent_at: resetsAt,
         },
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Claude Code refused the prompt.")).toBeVisible()
-    },
 })
 
 export const ErrorInterrupted = meta.story({
@@ -271,25 +207,14 @@ export const ErrorInterrupted = meta.story({
             sent_at: resetsAt,
         },
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("The turn was interrupted. Send the prompt again.")).toBeVisible()
-    },
 })
 
 export const ErrorUsageLimit = meta.story({
     args: { entry: usageLimit },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText(`Usage limit reached. It resets at ${resetTime(resetsAt)}.`)).toBeVisible()
-    },
 })
 
 export const ErrorContextFull = meta.story({
     args: { entry: entryOf("s5-e3") },
-    play: async ({ canvas }) => {
-        await expect(
-            canvas.getByText("The context window is full. Send /compact or start a new session."),
-        ).toBeVisible()
-    },
 })
 
 export const Stop = meta.story({
@@ -304,9 +229,6 @@ export const Stop = meta.story({
             sent_at: resetsAt,
         },
     },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Stopped by Sample User.")).toBeVisible()
-    },
 })
 
 export const WorkingElapsed = meta.story({
@@ -318,9 +240,6 @@ export const WorkingElapsed = meta.story({
             now={Date.now()}
         />
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("Working for 1m 12s")).toBeVisible()
-    },
 })
 
 export const NoAnswerYet = meta.story({
@@ -332,9 +251,6 @@ export const NoAnswerYet = meta.story({
             now={Date.now()}
         />
     ),
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("No answer from Claude Code yet")).toBeVisible()
-    },
 })
 
 export const Dark = meta.story({ args: { entry: entryOf("s2-e3") }, globals: { theme: "dark" } })

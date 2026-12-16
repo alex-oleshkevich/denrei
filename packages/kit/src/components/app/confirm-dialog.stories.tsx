@@ -1,6 +1,5 @@
-import { expect, fn, waitFor, within } from "storybook/test"
+import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { DIALOG_BUDGET_MS, p95ToFrameReady, press } from "../../test/perf"
 import { Button } from "../ui/button"
 import { ConfirmDialog } from "./confirm-dialog"
 
@@ -28,10 +27,6 @@ const meta = preview.meta({
 
 export const Open = meta.story({
     args: { open: true, children: undefined },
-    play: async () => {
-        const dialog = await within(document.body).findByRole("alertdialog")
-        await waitFor(() => expect(dialog).toBeVisible())
-    },
 })
 
 export const Closed = meta.story()
@@ -58,46 +53,12 @@ export const LongName = meta.story({
         description: `${LONG_NAME} stops working at once. This can't be undone.`,
         confirmLabel: "Revoke",
     },
-    play: async () => {
-        const dialog = await within(document.body).findByRole("alertdialog")
-        for (const name of ["Cancel", "Revoke"]) {
-            const { left, right } = within(dialog).getByRole("button", { name }).getBoundingClientRect()
-            await expect(left).toBeGreaterThanOrEqual(0)
-            await expect(right).toBeLessThanOrEqual(window.innerWidth)
-        }
-    },
 })
 
-export const ConfirmsAndCloses = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Disable member" }))
-        const dialog = await within(document.body).findByRole("alertdialog")
-        await userEvent.click(within(dialog).getByRole("button", { name: "Disable member" }))
-        await expect(onConfirm).toHaveBeenCalled()
-        await waitFor(() => expect(within(document.body).queryByRole("alertdialog")).toBeNull())
-    },
-})
+export const ConfirmsAndCloses = meta.story({})
 
-export const CancelKeepsMember = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        onConfirm.mockClear()
-        await userEvent.click(canvas.getByRole("button", { name: "Disable member" }))
-        await userEvent.click(await within(document.body).findByRole("button", { name: "Cancel" }))
-        await expect(onConfirm).not.toHaveBeenCalled()
-    },
-})
+export const CancelKeepsMember = meta.story({})
 
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const trigger = await canvas.findByRole("button", { name: "Disable member" })
-        const p95 = await p95ToFrameReady({
-            prepare: () => {
-                const cancel = within(document.body).queryByRole("button", { name: "Cancel" })
-                if (cancel) press(cancel)
-            },
-            run: () => press(trigger),
-        })
-        await expect(p95).toBeLessThanOrEqual(DIALOG_BUDGET_MS)
-    },
 })

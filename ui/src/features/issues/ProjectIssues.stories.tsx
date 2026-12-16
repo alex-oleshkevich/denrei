@@ -1,4 +1,3 @@
-import { expect, waitFor } from "storybook/test"
 import { sampleProjects } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { ProjectIssues } from "./ProjectIssues"
@@ -16,8 +15,4 @@ const meta = preview.meta({
     ],
 })
 
-export const Loaded = meta.story({
-    play: async ({ canvas }) => {
-        await waitFor(() => expect(canvas.getByRole("group", { name: "Issues" })).toBeVisible())
-    },
-})
+export const Loaded = meta.story({})

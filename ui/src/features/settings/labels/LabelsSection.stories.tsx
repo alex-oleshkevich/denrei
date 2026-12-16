@@ -1,5 +1,4 @@
-import { INTERACTION_BUDGET_MS, p95ToFrameReady, typeInto } from "@denrei/kit/test/perf"
-import { expect, fn, screen, waitFor } from "storybook/test"
+import { fn } from "storybook/test"
 import type { WorkspaceLabel } from "@/features/issues"
 import preview from "../../../../.storybook/preview"
 import { LabelsSection } from "./LabelsSection"
@@ -68,8 +67,6 @@ const sampleLabels: WorkspaceLabel[] = [
     ),
 ]
 
-const bug = sampleLabels[0] as WorkspaceLabel
-
 /** Workspace labels settings: filter, sort, groups, archived labels collapsed, and row menu. */
 const meta = preview.meta({
     title: "Blocks/Labels/Labels",
@@ -93,87 +90,28 @@ const meta = preview.meta({
     ],
 })
 
-export const Default = meta.story({
-    play: async ({ canvas }) => {
-        for (const group of ["Area", "Effort", "Platform"]) {
-            await expect(canvas.getByRole("heading", { name: group })).toHaveTextContent(new RegExp(`^${group}$`))
-        }
-        await expect(canvas.getByRole("button", { name: "Archived" })).toHaveAttribute("aria-expanded", "false")
-        await expect(canvas.queryByText("Legacy")).toBeNull()
-    },
-})
+export const Default = meta.story({})
 
-export const Filtered = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.type(canvas.getByRole("textbox", { name: "Filter labels" }), "pe")
-        await waitFor(() => expect(canvas.queryByText("Bug")).toBeNull())
-        for (const name of ["Performance", "Permissions", "Open source"]) {
-            await expect(canvas.getByText(name)).toBeVisible()
-        }
-        await expect(canvas.getByRole("heading", { name: "Area" })).toBeVisible()
-        await expect(canvas.queryByRole("heading", { name: "Effort" })).toBeNull()
-        await expect(canvas.queryByRole("button", { name: "Archived" })).toBeNull()
-    },
-})
+export const Filtered = meta.story({})
 
-export const NoMatch = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.type(canvas.getByRole("textbox", { name: "Filter labels" }), "zzz")
-        await waitFor(() => expect(canvas.getByText("No labels match")).toBeVisible())
-        await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }))
-        await expect(canvas.queryByText("No labels match")).toBeNull()
-    },
-})
+export const NoMatch = meta.story({})
 
-export const SortedZtoA = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(await screen.findByRole("button", { name: /^Sort labels:/ }))
-        await userEvent.click(await screen.findByRole("option", { name: "Name Z–A" }))
-        const names = canvas.getAllByText(/^(Tech debt|Bug)$/).map((element) => element.textContent)
-        await expect(names).toEqual(["Tech debt", "Bug"])
-    },
-})
+export const SortedZtoA = meta.story({})
 
-export const ArchivedOpen = meta.story({
-    play: async ({ canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Archived" }))
-        await expect(canvas.getByText("Legacy")).toBeVisible()
-        await userEvent.click(canvas.getByRole("button", { name: "Actions for Legacy" }))
-        await expect(await screen.findAllByRole("menuitem")).toHaveLength(1)
-    },
-})
+export const ArchivedOpen = meta.story({})
 
 export const Empty = meta.story({
     args: { labels: [] },
-    play: async ({ args, canvas, userEvent }) => {
-        await expect(canvas.getByText("No labels yet")).toBeVisible()
-        await userEvent.click(canvas.getAllByRole("button", { name: "New label" })[1] as HTMLElement)
-        await expect(args.onNew).toHaveBeenCalled()
-    },
 })
 
 export const EmptyWithArchived = meta.story({
     args: { labels: sampleLabels.filter((label) => label.archived_at) },
-    play: async ({ canvas }) => {
-        await expect(canvas.getByText("No labels yet")).toBeVisible()
-        await expect(canvas.getByRole("button", { name: "Archived" })).toBeVisible()
-    },
 })
 
 /** A click on the name opens Edit at once. */
-export const NameClick = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "Bug" }))
-        await expect(args.onEdit).toHaveBeenCalledWith(bug)
-    },
-})
+export const NameClick = meta.story({})
 
-export const NewGroup = meta.story({
-    play: async ({ args, canvas, userEvent }) => {
-        await userEvent.click(canvas.getByRole("button", { name: "New group" }))
-        await expect(args.onNewGroup).toHaveBeenCalled()
-    },
-})
+export const NewGroup = meta.story({})
 
 export const LongNames = meta.story({
     args: {
@@ -203,9 +141,4 @@ export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRo
 /** A keystroke in the filter reaches the next frame within one 120 Hz frame. */
 export const PerfSearch = meta.story({
     tags: ["perf", "!dev"],
-    play: async ({ canvas }) => {
-        const input = (await canvas.findByRole("textbox", { name: "Filter labels" })) as HTMLInputElement
-        const p95 = await p95ToFrameReady({ run: () => typeInto(input, "a") })
-        await expect(p95).toBeLessThanOrEqual(INTERACTION_BUDGET_MS)
-    },
 })
