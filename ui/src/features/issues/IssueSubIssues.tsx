@@ -169,7 +169,7 @@ export const IssueSubIssues = memo(function IssueSubIssues({
 
     if (!subIssues.length && !isAdding)
         return (
-            <div className="mt-6 flex items-center gap-1 self-start">
+            <div className="mt-2 flex items-center gap-1 self-start">
                 <Button ref={addButton} variant="ghost" size="sm" onClick={() => setAdding(true)}>
                     <Plus /> Add sub-issues
                 </Button>
@@ -182,7 +182,7 @@ export const IssueSubIssues = memo(function IssueSubIssues({
     }).length
 
     return (
-        <div className="mt-6">
+        <div className="mt-2">
             <CollapsibleSection
                 title="Sub-issues"
                 storageKey="denrei.issue.sub-issues"

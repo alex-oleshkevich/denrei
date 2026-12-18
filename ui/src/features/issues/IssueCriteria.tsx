@@ -271,12 +271,15 @@ export const IssueCriteria = memo(function IssueCriteria({
             </div>
         )
 
+    const passedCount = criteria.filter((criterion) => criterion.status === "passed").length
+
     return (
-        <div className="mt-6">
+        <div className="mt-2">
             <CollapsibleSection
                 title="Acceptance criteria"
                 storageKey="denrei.issue.criteria"
                 forceOpen={isAdding || editingId !== undefined}
+                progress={criteria.length ? { value: passedCount, max: criteria.length } : undefined}
                 actions={
                     !isLoadingError && (
                         <Button
