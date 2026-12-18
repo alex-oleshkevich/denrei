@@ -92,6 +92,9 @@ html[data-look="relay"] {
         main.bg-panel {
             border-left: 1px solid var(--line-secondary);
         }
+        aside[aria-label="Sidebar"] {
+            width: clamp(248px, 19.5vw, 276px);
+        }
     }
     header.h-header {
         box-shadow: inset 0 -1px var(--line-secondary);
@@ -156,7 +159,10 @@ html[data-look="relay"] {
     }
 
     aside[aria-label="Properties"] {
-        background: color-mix(in srgb, var(--panel) 55%, var(--frame));
+        border: 0;
+        @container panel (min-width: 64rem) {
+            width: clamp(308px, 23.5vw, 344px);
+        }
         h2 {
             font-weight: 540;
             font-size: 12px;
@@ -169,6 +175,10 @@ html[data-look="relay"] {
         }
         section {
             margin-bottom: 16px;
+        }
+        /* IssueProperties renders the relation groups after its label picker. */
+        section:has(button.flex-wrap[data-slot="popover-trigger"]) ~ section {
+            display: none;
         }
     }
     article.doc-column {
