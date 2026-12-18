@@ -20,7 +20,6 @@ use denrei_client::protocol::{
 use futures_util::{Sink, Stream, sink, stream};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::process::Child;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until, timeout};
 use tracing::{info, warn};
@@ -84,10 +83,10 @@ enum Phase {
     Turn,
 }
 
-struct Channels<'a> {
-    turns: &'a mut mpsc::UnboundedReceiver<Prompt>,
-    steers: &'a mut mpsc::UnboundedReceiver<Steer>,
-    stops: &'a mut mpsc::UnboundedReceiver<()>,
+pub struct Channels<'a> {
+    pub turns: &'a mut mpsc::UnboundedReceiver<Prompt>,
+    pub steers: &'a mut mpsc::UnboundedReceiver<Steer>,
+    pub stops: &'a mut mpsc::UnboundedReceiver<()>,
 }
 
 struct Live {
@@ -134,37 +133,30 @@ pub async fn run_session(
 ) {
     let session_id = spec.session_id.clone();
 
-    let Sandbox {
+    let Some(Sandbox {
         mut child,
         stdin,
         stdout,
-    } = match sandbox::start(&spec) {
-        Ok(sandbox) => sandbox,
-        Err(error) => {
-            warn!(%session_id, %error, "cannot start the agent container");
-            send(
-                &outbound,
-                Outbound::State(error_state(&session_id, ErrorReason::TurnFailed)),
-            )
-            .await;
-            return;
-        }
+    }) = start_process(&spec, &outbound).await
+    else {
+        return;
     };
 
-    let ending = drive(
-        stdout,
-        stdin,
-        &session_id,
-        &mut turns,
-        &mut steers,
-        &mut stops,
-        &outbound,
-    )
-    .await;
+    let channels = Channels {
+        turns: &mut turns,
+        steers: &mut steers,
+        stops: &mut stops,
+    };
+    let ending = spec
+        .backend
+        .until_shutdown(drive(stdout, stdin, &session_id, spec.cwd(), channels, &outbound))
+        .await
+        .unwrap_or(Ending::Abandoned);
     info!(%session_id, ?ending, "agent session ended");
 
-    let container = sandbox::container_name(&spec.runner, &session_id);
-    release_container(&ending, &mut child, &container).await;
+    if let Err(error) = spec.finish(&mut child, ending == Ending::Abandoned).await {
+        warn!(%session_id, error = %capped(&error.to_string()), "cannot clean up the agent process");
+    }
 
     fail_leftovers(&mut turns, &mut steers, &outbound).await;
     if ending == Ending::Abandoned {
@@ -172,16 +164,19 @@ pub async fn run_session(
     }
 }
 
-async fn release_container(ending: &Ending, child: &mut Child, container: &str) {
-    if *ending != Ending::Abandoned {
-        let _ = sandbox::stop(container).await;
-        let _ = child.kill().await;
-        return;
-    }
-
-    let _ = child.kill().await;
-    if let Err(error) = sandbox::remove(container).await {
-        warn!(container, error = %error, "cannot remove the abandoned container");
+async fn start_process(spec: &SandboxSpec, outbound: &mpsc::Sender<Outbound>) -> Option<Sandbox> {
+    match sandbox::start(spec) {
+        Ok(sandbox) => Some(sandbox),
+        Err(error) => {
+            let session_id = &spec.session_id;
+            warn!(session_id, error = %capped(&error.to_string()), "cannot start the agent process");
+            send(
+                outbound,
+                Outbound::State(error_state(session_id, ErrorReason::TurnFailed)),
+            )
+            .await;
+            None
+        }
     }
 }
 
@@ -206,9 +201,8 @@ pub async fn drive<R, W>(
     reader: R,
     writer: W,
     session_id: &str,
-    turns: &mut mpsc::UnboundedReceiver<Prompt>,
-    steers: &mut mpsc::UnboundedReceiver<Steer>,
-    stops: &mut mpsc::UnboundedReceiver<()>,
+    cwd: &Path,
+    mut channels: Channels<'_>,
     outbound: &mpsc::Sender<Outbound>,
 ) -> Ending
 where
@@ -216,14 +210,13 @@ where
     W: AsyncWrite + Unpin + Send + 'static,
 {
     let transport = Lines::new(line_sink(writer), line_stream(reader));
-    let mut channels = Channels { turns, steers, stops };
     let mut phase = Phase::Waiting;
     let mut fold = Fold::default();
 
     let result = Client
         .v1()
         .connect_with(transport, async |cx: ConnectionTo<Agent>| {
-            run_turns(&cx, session_id, &mut channels, outbound, &mut phase, &mut fold).await
+            run_turns(&cx, session_id, cwd, &mut channels, outbound, &mut phase, &mut fold).await
         })
         .await;
 
@@ -265,6 +258,7 @@ where
 async fn run_turns(
     cx: &ConnectionTo<Agent>,
     session_id: &str,
+    cwd: &Path,
     channels: &mut Channels<'_>,
     outbound: &mpsc::Sender<Outbound>,
     phase: &mut Phase,
@@ -279,7 +273,7 @@ async fn run_turns(
     let mut live = tokio::select! {
         biased;
         Some(()) = channels.stops.recv() => return Ok(Ending::Abandoned),
-        live = start_agent(cx) => live?,
+        live = start_agent(cx, cwd) => live?,
     };
 
     loop {
@@ -325,7 +319,7 @@ async fn next_prompt(
     }
 }
 
-async fn start_agent(cx: &ConnectionTo<Agent>) -> Result<Live, Error> {
+async fn start_agent(cx: &ConnectionTo<Agent>, cwd: &Path) -> Result<Live, Error> {
     let initialized = cx
         .send_request(schema::InitializeRequest::new(ProtocolVersion::V1))
         .block_task()
@@ -336,14 +330,14 @@ async fn start_agent(cx: &ConnectionTo<Agent>) -> Result<Live, Error> {
         .iter()
         .any(|method| &*method.id().0 == API_KEY_METHOD);
 
-    let started = match new_session(cx).await {
+    let started = match new_session(cx, cwd).await {
         Err(error) if accepts_api_key => {
             warn!(error = %logged(&error), "the agent needs a sign-in; sending the API key method");
             let _ = cx
                 .send_request(schema::AuthenticateRequest::new(API_KEY_METHOD))
                 .block_task()
                 .await;
-            new_session(cx).await?
+            new_session(cx, cwd).await?
         }
         started => started?,
     };
@@ -381,8 +375,9 @@ fn can_steer(initialized: &schema::InitializeResponse) -> bool {
 
 async fn new_session(
     cx: &ConnectionTo<Agent>,
+    cwd: &Path,
 ) -> Result<SessionSetup<'static, Agent, schema::NewSessionResponse>, Error> {
-    cx.build_session("/work").block_task().start_session().await
+    cx.build_session(cwd).block_task().start_session().await
 }
 
 async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt) {

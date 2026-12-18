@@ -28,7 +28,7 @@ use url::Url;
 
 use crate::acp::{self, Outbound, Steer};
 use crate::options::{LoginOptions, RunOptions, base_url, credential_key, host_name};
-use crate::sandbox::{self, SandboxSpec};
+use crate::sandbox::{self, Backend, SandboxSpec};
 
 pub const CLIENT_ID: &str = "denrei-runner";
 
@@ -52,7 +52,8 @@ const INVALID_PROMPT: &str = "invalid prompt";
 const INVALID_STOP: &str = "invalid stop";
 const JITTER_FLOOR: f64 = 0.5;
 const FRACTION_BITS: u32 = 53;
-const RESERVED_LABELS: [&str; 2] = ["os", "arch"];
+const RESERVED_LABELS: [&str; 3] = ["os", "arch", "sandbox"];
+const MAX_CUSTOM_LABELS: usize = 13;
 
 type Connected = (Socket, Response<Option<Vec<u8>>>);
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -172,7 +173,8 @@ async fn agent_identity(account: &Account) -> Result<(String, String), LoginErro
 #[derive(Clone)]
 struct Launch {
     account: Arc<Account>,
-    options: RunOptions,
+    workspace: PathBuf,
+    backend: Arc<Backend>,
     runner: String,
     outbound: mpsc::Sender<Outbound>,
 }
@@ -185,7 +187,10 @@ impl Launch {
         steers: mpsc::UnboundedReceiver<Steer>,
         stops: mpsc::UnboundedReceiver<()>,
     ) {
-        match self.spec(&session_id).await {
+        let Some(spec) = self.backend.until_shutdown(self.spec(&session_id)).await else {
+            return;
+        };
+        match spec {
             Ok(spec) => acp::run_session(spec, turns, steers, stops, self.outbound).await,
             Err(error) => {
                 warn!(%session_id, error = ?error, "cannot start the session");
@@ -199,22 +204,19 @@ impl Launch {
         let (agent_name, agent_email) = agent_identity(&self.account)
             .await
             .map_err(|error| acp::capped(&error.to_string()))?;
-        let (work_dir, owner) = sandbox::prepare_session(&self.options.workspace, session_id)
+        let (work_dir, owner) = sandbox::prepare_session(&self.workspace, session_id)
             .await
             .map_err(|error| error.to_string())?;
 
         Ok(SandboxSpec {
+            backend: Arc::clone(&self.backend),
             runner: self.runner.clone(),
             session_id: session_id.to_owned(),
             work_dir,
             uid: owner.uid(),
             gid: owner.gid(),
-            cpus: self.options.cpus.clone(),
-            memory: self.options.memory.clone(),
-            image: self.options.image.clone(),
             agent_name,
             agent_email,
-            env: self.options.env.clone(),
         })
     }
 }
@@ -465,7 +467,10 @@ pub fn check_labels(options: &RunOptions) -> Result<(), String> {
         .any(|(key, _)| RESERVED_LABELS.contains(&key.as_str()));
 
     if is_reserved {
-        return Err("the labels os and arch are set by the runner".into());
+        return Err("the labels os, arch and sandbox are set by the runner".into());
+    }
+    if options.label_map().len() > MAX_CUSTOM_LABELS {
+        return Err("too many labels".into());
     }
 
     Ok(())
@@ -490,6 +495,13 @@ async fn prepare(options: &RunOptions) -> Result<(String, Stop), i32> {
 }
 
 pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i32 {
+    let backend = match Backend::from_options(options) {
+        Ok(backend) => Arc::new(backend),
+        Err(error) => {
+            error!("{error}");
+            return 2;
+        }
+    };
     let (name, mut stop) = match prepare(options).await {
         Ok(prepared) => prepared,
         Err(code) => return code,
@@ -510,7 +522,8 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         tasks: JoinSet::new(),
         launch: Launch {
             account: Arc::clone(&account),
-            options: options.clone(),
+            workspace: options.workspace.clone(),
+            backend,
             runner,
             outbound,
         },
@@ -521,11 +534,20 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
 
     let code = connect_loop(options, &account, timing, &mut stop, &mut agents).await;
 
-    agents.tasks.shutdown().await;
-    if !agents.sessions.is_empty()
-        && let Err(error) = sandbox::sweep(&agents.launch.runner).await
-    {
-        warn!(error = ?acp::capped(&error), "cannot remove the session containers");
+    match agents.launch.backend.as_ref() {
+        Backend::Host(host) => {
+            host.shutdown();
+            agents.inbox.close();
+            while agents.tasks.join_next().await.is_some() {}
+        }
+        Backend::Docker(_) => {
+            agents.tasks.shutdown().await;
+            if !agents.sessions.is_empty()
+                && let Err(error) = sandbox::sweep(&agents.launch.runner).await
+            {
+                warn!(error = ?acp::capped(&error), "cannot remove the session containers");
+            }
+        }
     }
 
     drop(stop_refreshing);
@@ -718,6 +740,7 @@ fn hello(options: &RunOptions, name: &str, running: Vec<String>) -> Hello {
     let mut labels = vec![
         format!("os={}", std::env::consts::OS),
         format!("arch={}", std::env::consts::ARCH),
+        options.sandbox.label().to_owned(),
     ];
     labels.extend(
         options

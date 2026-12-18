@@ -1,8 +1,12 @@
+mod host;
+
 use std::fs::Metadata;
+use std::future::Future;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::fs::{self, DirBuilder};
@@ -11,7 +15,9 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::time::{sleep, timeout};
 use tracing::info;
 
-use crate::options::RunOptions;
+pub use host::Host;
+
+use crate::options::{RunOptions, SandboxMode};
 
 const PIDS_LIMIT: u32 = 1024;
 const STOP_SECONDS: u32 = 10;
@@ -33,18 +39,90 @@ const SANDBOX_ENV_NAMES: [&str; 6] = [
 const UUID_LENGTH: usize = 36;
 const UUID_HYPHENS: [usize; 4] = [8, 13, 18, 23];
 
+pub enum Backend {
+    Docker(Docker),
+    Host(Host),
+}
+
+pub struct Docker {
+    pub image: String,
+    pub env: Vec<String>,
+    pub cpus: String,
+    pub memory: String,
+}
+
+impl Backend {
+    pub fn from_options(options: &RunOptions) -> Result<Self, String> {
+        options.check_sandbox()?;
+
+        match &options.image {
+            Some(image) => Ok(Self::Docker(Docker {
+                image: image.clone(),
+                env: options.env.clone(),
+                cpus: options.cpus.clone(),
+                memory: options.memory.clone(),
+            })),
+            None => Host::new(options.agent_command.clone())
+                .map(Self::Host)
+                .map_err(|error| error.to_string()),
+        }
+    }
+
+    pub async fn until_shutdown<T>(&self, work: impl Future<Output = T>) -> Option<T> {
+        match self {
+            Self::Host(host) => tokio::select! {
+                biased;
+                () = host.shutting_down() => None,
+                output = work => Some(output),
+            },
+            Self::Docker(_) => Some(work.await),
+        }
+    }
+}
+
 pub struct SandboxSpec {
+    pub backend: Arc<Backend>,
     pub runner: String,
     pub session_id: String,
     pub work_dir: PathBuf,
     pub uid: u32,
     pub gid: u32,
-    pub cpus: String,
-    pub memory: String,
-    pub image: String,
     pub agent_name: String,
     pub agent_email: String,
-    pub env: Vec<String>,
+}
+
+impl SandboxSpec {
+    pub fn cwd(&self) -> &Path {
+        match self.backend.as_ref() {
+            Backend::Docker(_) => Path::new("/work"),
+            Backend::Host(_) => &self.work_dir,
+        }
+    }
+
+    fn git_identity(&self) -> [(&'static str, &str); 4] {
+        [
+            ("GIT_AUTHOR_NAME", &self.agent_name),
+            ("GIT_AUTHOR_EMAIL", &self.agent_email),
+            ("GIT_COMMITTER_NAME", &self.agent_name),
+            ("GIT_COMMITTER_EMAIL", &self.agent_email),
+        ]
+    }
+
+    pub async fn finish(&self, child: &mut Child, abandoned: bool) -> io::Result<()> {
+        if let Backend::Host(host) = self.backend.as_ref() {
+            return host.finish(child, abandoned).await;
+        }
+
+        let name = container_name(&self.runner, &self.session_id);
+        if abandoned {
+            let _ = child.kill().await;
+            return remove(&name).await;
+        }
+
+        let _ = stop(&name).await;
+        let _ = child.kill().await;
+        Ok(())
+    }
 }
 
 pub struct Sandbox {
@@ -75,15 +153,14 @@ pub fn home_volume(runner: &str, session_id: &str) -> String {
     format!("{}-home", container_name(runner, session_id))
 }
 
-pub fn run_args(spec: &SandboxSpec) -> Vec<String> {
-    let identity = |field: &str, value: &str| format!("GIT_{field}={value}");
+pub fn run_args(spec: &SandboxSpec, docker: &Docker) -> Vec<String> {
     let flags = [
         ("--name", container_name(&spec.runner, &spec.session_id)),
         ("--label", format!("denrei.runner={}", spec.runner)),
         ("--label", format!("denrei.session={}", spec.session_id)),
         ("--user", format!("{}:{}", spec.uid, spec.gid)),
-        ("--cpus", spec.cpus.clone()),
-        ("--memory", spec.memory.clone()),
+        ("--cpus", docker.cpus.clone()),
+        ("--memory", docker.memory.clone()),
         ("--pids-limit", PIDS_LIMIT.to_string()),
         ("--cap-drop", "ALL".to_owned()),
         ("--security-opt", "no-new-privileges".to_owned()),
@@ -93,27 +170,36 @@ pub fn run_args(spec: &SandboxSpec) -> Vec<String> {
             format!("{}:/home/agent", home_volume(&spec.runner, &spec.session_id)),
         ),
         ("-e", "HOME=/home/agent".to_owned()),
-        ("-w", "/work".to_owned()),
-        ("-e", identity("AUTHOR_NAME", &spec.agent_name)),
-        ("-e", identity("AUTHOR_EMAIL", &spec.agent_email)),
-        ("-e", identity("COMMITTER_NAME", &spec.agent_name)),
-        ("-e", identity("COMMITTER_EMAIL", &spec.agent_email)),
+        ("-w", spec.cwd().display().to_string()),
     ];
 
     ["run", "-i", "--init", "--rm"]
         .into_iter()
         .map(String::from)
         .chain(flags.into_iter().flat_map(|(flag, value)| [flag.to_owned(), value]))
-        .chain(spec.env.iter().flat_map(|name| ["-e".to_owned(), name.clone()]))
-        .chain([spec.image.clone()])
+        .chain(
+            spec.git_identity()
+                .map(|(key, value)| format!("{key}={value}"))
+                .into_iter()
+                .flat_map(|value| ["-e".to_owned(), value]),
+        )
+        .chain(docker.env.iter().flat_map(|name| ["-e".to_owned(), name.clone()]))
+        .chain([docker.image.clone()])
         .collect()
 }
 
 pub fn start(spec: &SandboxSpec) -> io::Result<Sandbox> {
     check_session_id(&spec.session_id)?;
     check_mount_path(&spec.work_dir)?;
-    let mut child = Command::new("docker")
-        .args(run_args(spec))
+    let mut command = match spec.backend.as_ref() {
+        Backend::Docker(docker) => {
+            let mut command = Command::new("docker");
+            command.args(run_args(spec, docker));
+            command
+        }
+        Backend::Host(host) => host.command(spec),
+    };
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -122,7 +208,7 @@ pub fn start(spec: &SandboxSpec) -> io::Result<Sandbox> {
 
     let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {
-        return Err(io::Error::other("docker did not open its pipes"));
+        return Err(io::Error::other("the agent process did not open its pipes"));
     };
     tokio::spawn(log_stderr(spec.session_id.clone(), stderr));
 
@@ -194,19 +280,26 @@ pub async fn prepare_session(workspace: &Path, session_id: &str) -> io::Result<(
 }
 
 pub async fn prepare_host(options: &mut RunOptions, runner_name: &str) -> Result<(), String> {
-    check_env(&options.env)?;
+    if options.sandbox == SandboxMode::Docker {
+        check_env(&options.env)?;
+    }
 
     let runner = slug(runner_name);
     options.workspace = prepare_workspace(&options.workspace)
         .await
         .map_err(|error| format!("cannot prepare --workspace {}: {error}", options.workspace.display()))?;
 
-    docker(&["info"])
-        .await
-        .map_err(|error| format!("Docker is not running: {error}"))?;
-    ensure_image(&options.image).await?;
+    if options.sandbox == SandboxMode::Docker
+        && let Some(image) = &options.image
+    {
+        docker(&["info"])
+            .await
+            .map_err(|error| format!("Docker is not running: {error}"))?;
+        ensure_image(image).await?;
+        sweep(&runner).await?;
+    }
 
-    sweep(&runner).await
+    Ok(())
 }
 
 pub fn check_session_id(session_id: &str) -> io::Result<()> {
@@ -252,9 +345,7 @@ fn is_variable_name(name: &str) -> bool {
 
 async fn prepare_workspace(workspace: &Path) -> io::Result<PathBuf> {
     if workspace.to_str().is_none_or(|path| path.contains(':')) {
-        return Err(io::Error::other(
-            "Docker bind mount paths must be UTF-8 paths without ':'",
-        ));
+        return Err(io::Error::other("workspace paths must be UTF-8 paths without ':'"));
     }
 
     let mut existing = workspace;
@@ -310,7 +401,7 @@ async fn check_outside_checkout(path: &Path) -> io::Result<()> {
 fn check_mount_path(path: &Path) -> io::Result<()> {
     if !path.is_absolute() || path.to_str().is_none_or(|path| path.contains(':')) {
         return Err(io::Error::other(
-            "Docker bind mount paths must be absolute UTF-8 paths without ':'",
+            "workspace and session paths must be absolute UTF-8 paths without ':'",
         ));
     }
     Ok(())

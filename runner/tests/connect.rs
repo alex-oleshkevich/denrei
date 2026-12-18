@@ -276,6 +276,7 @@ async fn sends_the_key_then_the_hello_message() {
                 "labels": [
                     format!("os={}", std::env::consts::OS),
                     format!("arch={}", std::env::consts::ARCH),
+                    "sandbox=docker",
                     "team=infra",
                 ],
                 "runner_version": "0.3.0",

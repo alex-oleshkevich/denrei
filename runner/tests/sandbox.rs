@@ -4,11 +4,13 @@ mod common;
 
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::{DOCKER_OK, Scratch, fake_docker};
 use denrei_runner::sandbox::{
-    Sandbox, SandboxSpec, container_name, home_volume, prepare_session, remove, run_args, slug, start, stop, sweep,
+    Backend, Docker, Sandbox, SandboxSpec, container_name, home_volume, prepare_session, remove, run_args, slug,
+    start, stop, sweep,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -82,17 +84,19 @@ async fn docker_output(arguments: &[&str]) -> String {
 async fn start_sandbox(scratch: &Scratch, runner: &str) -> (SandboxSpec, Sandbox) {
     let (work_dir, owner) = prepare_session(&scratch.root, SESSION).await.unwrap();
     let spec = SandboxSpec {
+        backend: Arc::new(Backend::Docker(Docker {
+            cpus: "1".to_owned(),
+            memory: "1g".to_owned(),
+            image: IMAGE.to_owned(),
+            env: Vec::new(),
+        })),
         runner: runner.to_owned(),
         session_id: SESSION.to_owned(),
         work_dir,
         uid: owner.uid(),
         gid: owner.gid(),
-        cpus: "1".to_owned(),
-        memory: "1g".to_owned(),
-        image: IMAGE.to_owned(),
         agent_name: "Builder".to_owned(),
         agent_email: "builder@agents.denrei.dev".to_owned(),
-        env: Vec::new(),
     };
     let sandbox = start(&spec).unwrap();
 
@@ -149,17 +153,19 @@ async fn remove_home_volume(spec: &SandboxSpec) {
 #[test]
 fn run_args_build_the_hardened_command() {
     let spec = SandboxSpec {
+        backend: Arc::new(Backend::Docker(Docker {
+            cpus: "2".to_owned(),
+            memory: "4g".to_owned(),
+            image: IMAGE.to_owned(),
+            env: vec!["CLAUDE_CODE_OAUTH_TOKEN".to_owned()],
+        })),
         runner: slug("Alex Laptop"),
         session_id: SESSION.to_owned(),
         work_dir: PathBuf::from(format!("/workspace/sessions/{SESSION}")),
         uid: 1000,
         gid: 1000,
-        cpus: "2".to_owned(),
-        memory: "4g".to_owned(),
-        image: IMAGE.to_owned(),
         agent_name: "Builder".to_owned(),
         agent_email: "builder@agents.denrei.dev".to_owned(),
-        env: vec!["CLAUDE_CODE_OAUTH_TOKEN".to_owned()],
     };
 
     let work_mount = format!("/workspace/sessions/{SESSION}:/work");
@@ -206,7 +212,10 @@ fn run_args_build_the_hardened_command() {
         "CLAUDE_CODE_OAUTH_TOKEN",
         IMAGE,
     ];
-    assert_eq!(run_args(&spec), expected);
+    let Backend::Docker(docker) = spec.backend.as_ref() else {
+        unreachable!("Docker fixture")
+    };
+    assert_eq!(run_args(&spec, docker), expected);
 }
 
 // GIVEN `--env CLAUDE_CODE_OAUTH_TOKEN=abc`
