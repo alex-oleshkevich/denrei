@@ -119,9 +119,8 @@ export function generateTheme(input: ThemeInput): ThemeResult {
     const selected = make(base.l + dir * ladder.selected, Math.min(accent.c, mode === "dark" ? 0.02 : 0.01), accent.h)
 
     const onSolid = make(1, 0, 0)
-    const onAccent = mode === "dark" ? make(0.25, Math.min(accent.c, 0.03), accent.h) : onSolid
-    const brand = ensureContrast(accent, [onAccent], MIN_CONTRAST_TEXT, dir)
-    const accentHover = make(brand.l + dir * 0.055, accent.c, accent.h)
+    const brand = ensureContrast(accent, [onSolid], MIN_CONTRAST_TEXT, -1)
+    const accentHover = make(brand.l - 0.055, accent.c, accent.h)
 
     // Hue fills under on-solid text (avatars, project marks): lightness pushed down until white meets AA.
     const hueSolids = Object.entries(HUE_ANGLE).map(
@@ -187,7 +186,7 @@ export function generateTheme(input: ThemeInput): ThemeResult {
         // semantic: accent
         "--brand": fmt(brand),
         "--brand-hover": fmt(accentHover),
-        "--brand-foreground": fmt(onAccent),
+        "--brand-foreground": fmt(onSolid),
         "--brand-text": fmt(brandText),
         // text / icons on saturated solids
         "--on-solid": fmt(onSolid),
@@ -230,6 +229,6 @@ export function generateTheme(input: ThemeInput): ThemeResult {
 }
 
 export const PRESETS = {
-    light: { base: "oklch(0.997 0.0005 254)", accent: "#287561", mode: "light" },
-    dark: { base: "oklch(0.19 0.0042 254)", accent: "#88ccba", mode: "dark" },
+    light: { base: "oklch(0.997 0.0005 254)", accent: "oklch(54.6% 0.245 262.881)", mode: "light" },
+    dark: { base: "oklch(0.19 0.0042 254)", accent: "oklch(54.6% 0.245 262.881)", mode: "dark" },
 } as const satisfies Record<ThemeMode, ThemeInput>
