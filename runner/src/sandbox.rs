@@ -190,7 +190,7 @@ pub async fn sweep(runner: &str) -> Result<(), String> {
 pub async fn prepare_session(workspace: &Path, runner: &str, session_id: &str) -> io::Result<(PathBuf, Metadata)> {
     check_session_id(session_id)?;
     check_mount_path(workspace)?;
-    let owner = check_managed_dir(workspace, OTHER_WRITE).await?;
+    let owner = check_managed_dir(workspace, OTHER_WRITE, None).await?;
     let sessions = workspace.join("sessions");
     prepare_sessions(&sessions, owner.uid()).await?;
     let work_dir = sessions.join(session_id);
@@ -208,7 +208,7 @@ pub async fn prepare_session(workspace: &Path, runner: &str, session_id: &str) -
         create_private_dir(&work_dir, false).await?;
     }
 
-    let owner = check_owner(&work_dir, OTHER_WRITE, owner.uid()).await?;
+    let owner = check_managed_dir(&work_dir, OTHER_WRITE, Some(owner.uid())).await?;
 
     Ok((work_dir, owner))
 }
@@ -271,23 +271,60 @@ fn is_variable_name(name: &str) -> bool {
 }
 
 async fn prepare_workspace(workspace: &Path) -> io::Result<PathBuf> {
-    if workspace.as_os_str().as_encoded_bytes().contains(&b':') {
-        return Err(io::Error::other("Docker bind mount paths cannot contain ':'"));
+    if workspace.to_str().is_none_or(|path| path.contains(':')) {
+        return Err(io::Error::other(
+            "Docker bind mount paths must be UTF-8 paths without ':'",
+        ));
     }
-    create_private_dir(workspace, true).await?;
+
+    let mut existing = workspace;
+    while !existing.as_os_str().is_empty() && !path_exists(existing).await? {
+        if existing.ends_with("..") {
+            return Err(io::Error::other(
+                "use a --workspace path without '..' after a missing directory",
+            ));
+        }
+        if existing.ends_with(".git") {
+            return Err(io::Error::other(
+                "this path would create a Git checkout marker. Use a separate directory for --workspace",
+            ));
+        }
+        existing = existing.parent().unwrap_or(Path::new(""));
+    }
+
+    if existing != workspace {
+        if existing.as_os_str().is_empty() {
+            existing = Path::new(".");
+        }
+        let parent = fs::canonicalize(existing).await?;
+        check_mount_path(&parent)?;
+        check_outside_checkout(&parent).await?;
+        create_private_dir(workspace, true).await?;
+    }
+
     let workspace = fs::canonicalize(workspace).await?;
     check_mount_path(&workspace)?;
-    for ancestor in workspace.ancestors() {
+    if let Err(error) = check_outside_checkout(&workspace).await {
+        if error.kind() == io::ErrorKind::PermissionDenied {
+            check_managed_dir(&workspace, OTHER_WRITE, None).await?;
+        }
+        return Err(error);
+    }
+    let owner = check_managed_dir(&workspace, OTHER_WRITE, None).await?;
+    prepare_sessions(&workspace.join("sessions"), owner.uid()).await?;
+
+    Ok(workspace)
+}
+
+async fn check_outside_checkout(path: &Path) -> io::Result<()> {
+    for ancestor in path.ancestors() {
         if path_exists(&ancestor.join(".git")).await? {
             return Err(io::Error::other(
                 "this path is inside a Git checkout. Use a separate directory for --workspace, such as ~/denrei-work",
             ));
         }
     }
-    let owner = check_managed_dir(&workspace, OTHER_WRITE).await?;
-    prepare_sessions(&workspace.join("sessions"), owner.uid()).await?;
-
-    Ok(workspace)
+    Ok(())
 }
 
 fn check_mount_path(path: &Path) -> io::Result<()> {
@@ -312,29 +349,30 @@ async fn create_private_dir(path: &Path, recursive: bool) -> io::Result<()> {
 }
 
 async fn prepare_sessions(sessions: &Path, uid: u32) -> io::Result<()> {
-    if uid == 0 {
-        return Err(io::Error::other("the workspace must be owned by a normal user"));
-    }
     create_private_dir(sessions, false).await?;
-    check_owner(sessions, OTHER_ACCESS, uid).await.map(drop)
+    check_managed_dir(sessions, OTHER_ACCESS, Some(uid)).await.map(drop)
 }
 
-async fn check_owner(path: &Path, forbidden_mode: u32, uid: u32) -> io::Result<Metadata> {
-    let metadata = check_managed_dir(path, forbidden_mode).await?;
-    if metadata.uid() != uid {
+async fn check_managed_dir(path: &Path, forbidden_mode: u32, uid: Option<u32>) -> io::Result<Metadata> {
+    let metadata = fs::symlink_metadata(path).await?;
+    if !metadata.is_dir() {
+        return Err(io::Error::other(format!(
+            "{} must be a directory without a symlink",
+            path.display()
+        )));
+    }
+    if uid.is_none() && metadata.uid() == 0 {
+        return Err(io::Error::other("the workspace must be owned by a normal user"));
+    }
+    if uid.is_some_and(|uid| metadata.uid() != uid) {
         return Err(io::Error::other(format!(
             "{} must have the same owner as --workspace",
             path.display()
         )));
     }
-    Ok(metadata)
-}
-
-async fn check_managed_dir(path: &Path, forbidden_mode: u32) -> io::Result<Metadata> {
-    let metadata = fs::symlink_metadata(path).await?;
-    if !metadata.is_dir() || metadata.mode() & forbidden_mode != 0 {
+    if metadata.mode() & (DATA_DIR_MODE | forbidden_mode) != DATA_DIR_MODE {
         return Err(io::Error::other(format!(
-            "{} must be a directory with restricted permissions and no symlink",
+            "{} has unsafe or insufficient permissions. If you own this directory, run chmod 700 on it, or choose another --workspace",
             path.display()
         )));
     }

@@ -103,7 +103,7 @@ async fn start_up_checks_run_before_the_sign_in_check() {
     let scratch = Scratch::new("start-up");
     fake_docker(&scratch, DOCKER_OK);
     let path = fake_uname(&scratch, "#!/bin/sh\n[ \"$1\" = -n ] || exit 1\necho nobody\n");
-    let workspace = scratch.root.join("workspace");
+    let workspace = scratch.root.join("nested/workspace");
 
     let output = runner(&scratch.root.join("config"))
         .args(["run", "--url", "http://127.0.0.1:1", "--workspace"])
@@ -121,14 +121,12 @@ async fn start_up_checks_run_before_the_sign_in_check() {
         String::from_utf8_lossy(&output.stderr)
             .contains("Not signed in. Run `denrei-runner login --url http://127.0.0.1:1 --name nobody`.")
     );
-    assert_eq!(
-        std::fs::metadata(workspace.join("sessions"))
-            .unwrap()
-            .permissions()
-            .mode()
-            & PERMISSION_BITS,
-        0o700
-    );
+    for directory in [workspace.join("sessions"), workspace] {
+        assert_eq!(
+            std::fs::metadata(directory).unwrap().permissions().mode() & PERMISSION_BITS,
+            0o700
+        );
+    }
     assert_eq!(
         docker_log.lines().collect::<Vec<_>>(),
         [

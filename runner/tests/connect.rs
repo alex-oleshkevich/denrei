@@ -125,7 +125,6 @@ async fn binary(options: &RunOptions, home: &Home) -> (Child, Scratch) {
     let scratch = Scratch::new(&format!("connect-{}", options.url.port().unwrap()));
     let path = fake_docker(&scratch, DOCKER_OK);
     let workspace = scratch.root.join("workspace");
-    tokio::fs::create_dir_all(&workspace).await.unwrap();
 
     let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
         .args(["run", "--url", options.url.as_str(), "--name", NAME])

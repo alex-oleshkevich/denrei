@@ -1,9 +1,10 @@
 use std::fs::Permissions;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const EXECUTABLE_MODE: u32 = 0o755;
+const SCRATCH_MODE: u32 = 0o700;
 
 pub const DOCKER_OK: &str = "#!/bin/sh\necho \"$@\" >> \"$0.log\"\n";
 
@@ -17,7 +18,7 @@ impl Scratch {
     pub fn new(label: &str) -> Self {
         let number = SCRATCH_COUNT.fetch_add(1, Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!("denrei-runner-{label}-{}-{number}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
+        std::fs::DirBuilder::new().mode(SCRATCH_MODE).create(&root).unwrap();
 
         Self { root }
     }

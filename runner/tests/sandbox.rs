@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::os::unix::fs::{MetadataExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -22,6 +22,10 @@ const BINARY_LIMIT: Duration = Duration::from_secs(30);
 const REPLY_LIMIT: Duration = Duration::from_secs(30);
 const REMOVE_LIMIT: Duration = Duration::from_secs(15);
 const REMOVE_POLL: Duration = Duration::from_millis(200);
+const PERMISSION_BITS: u32 = 0o777;
+const GROUP_WRITABLE_MODE: u32 = 0o775;
+const READ_ONLY_DIR_MODE: u32 = 0o500;
+const NO_SEARCH_DIR_MODE: u32 = 0o600;
 
 const STOPPED_DOCKER: &str = r#"#!/bin/sh
 if [ "$1" = info ]; then
@@ -314,31 +318,73 @@ async fn a_git_checkout_is_refused_as_the_workspace() {
     assert!(output.status.success());
 
     let path = fake_docker(&scratch, DOCKER_OK);
-    let (code, stderr) = finish(runner(&scratch, &path, &workspace, IMAGE)).await;
+    for candidate in [
+        &workspace,
+        &workspace.join("missing/nested"),
+        &scratch.root.join("new/.git/in"),
+    ] {
+        let (code, stderr) = finish(runner(&scratch, &path, candidate, IMAGE)).await;
 
-    assert_eq!(code, Some(2));
-    assert!(
-        stderr.contains("--workspace") && stderr.contains("Git checkout"),
-        "{stderr}"
-    );
+        assert_eq!(code, Some(2));
+        assert!(
+            stderr.contains("--workspace") && stderr.contains("Git checkout"),
+            "{stderr}"
+        );
+    }
+
+    assert!(!workspace.join("missing").exists());
+    assert!(!scratch.root.join("new").exists());
     assert!(!workspace.join("sessions").exists());
+    assert!(!scratch.root.join("bin/docker.log").exists());
+}
+
+#[tokio::test]
+async fn unsafe_workspace_or_sessions_permissions_are_refused_before_docker() {
+    let scratch = Scratch::new("workspace-permissions");
+    let path = fake_docker(&scratch, DOCKER_OK);
+    let sessions = scratch.root.join("sessions");
+    std::fs::create_dir(&sessions).unwrap();
+
+    for (directory, mode) in [
+        (&scratch.root, GROUP_WRITABLE_MODE),
+        (&scratch.root, NO_SEARCH_DIR_MODE),
+        (&sessions, READ_ONLY_DIR_MODE),
+        (&sessions, NO_SEARCH_DIR_MODE),
+    ] {
+        let canonical_directory = directory.canonicalize().unwrap();
+        let original = std::fs::metadata(directory).unwrap().permissions();
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).unwrap();
+
+        let (code, stderr) = finish(runner(&scratch, &path, &scratch.root, IMAGE)).await;
+        let actual_mode = std::fs::metadata(directory).unwrap().permissions().mode();
+        std::fs::set_permissions(directory, original).unwrap();
+
+        assert_eq!(code, Some(2));
+        assert!(
+            stderr.contains("chmod 700") && stderr.contains(canonical_directory.to_str().unwrap()),
+            "{stderr}"
+        );
+        assert_eq!(actual_mode & PERMISSION_BITS, mode);
+        assert!(!scratch.root.join("bin/docker.log").exists());
+    }
 }
 
 #[tokio::test]
 async fn symlinks_are_refused_in_managed_session_paths() {
     let scratch = Scratch::new("symlink-workspace");
-    let workspace = scratch.root.join("workspace");
-    std::fs::create_dir(&workspace).unwrap();
+    let workspace = &scratch.root;
     let sessions = workspace.join("sessions");
     let outside = scratch.root.join("outside");
     std::fs::create_dir(&outside).unwrap();
 
     symlink(&outside, &sessions).unwrap();
-    assert!(prepare_session(&workspace, "laptop", SESSION).await.is_err());
+    let error = prepare_session(workspace, "laptop", SESSION).await.unwrap_err();
+    assert!(error.to_string().contains("without a symlink"), "{error}");
     std::fs::remove_file(&sessions).unwrap();
-    prepare_session(&workspace, "laptop", OTHER_SESSION).await.unwrap();
+    prepare_session(workspace, "laptop", OTHER_SESSION).await.unwrap();
     symlink(&outside, sessions.join(SESSION)).unwrap();
-    assert!(prepare_session(&workspace, "laptop", SESSION).await.is_err());
+    let error = prepare_session(workspace, "laptop", SESSION).await.unwrap_err();
+    assert!(error.to_string().contains("without a symlink"), "{error}");
     assert_eq!(std::fs::read_dir(outside).unwrap().count(), 0);
 }
 
