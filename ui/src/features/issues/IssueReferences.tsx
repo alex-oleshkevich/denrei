@@ -86,7 +86,7 @@ export const IssueReferences = memo(function IssueReferences({
                 setDragging(false)
                 onDropFiles([...event.dataTransfer.files])
             }}
-            className={cn(items.length ? "mt-6" : "mt-2", isDragging && "rounded-lg ring-2 ring-brand")}
+            className={cn("mt-2", isDragging && "rounded-lg ring-2 ring-brand")}
         >
             {items.length === 0 ? (
                 menu(

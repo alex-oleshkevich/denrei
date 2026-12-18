@@ -320,7 +320,6 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                             issue_id={issue.issue_id}
                             statuses={statuses}
                         />
-                        {subIssuesSection}
                         <IssueCriteriaConnected
                             workspace={workspace}
                             project_id={project.project_id}
@@ -328,6 +327,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                             isAdding={isAddingCriterion}
                             onAddingChange={setAddingCriterion}
                         />
+                        {subIssuesSection}
                         <SectionStatus
                             label="attachments"
                             isLoading={attachments.isLoading}
