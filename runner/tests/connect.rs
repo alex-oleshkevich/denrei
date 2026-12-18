@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -40,6 +41,29 @@ const OVER_THE_LIMIT: usize = 6 * 1024 * 1024;
 const SESSION_ID: &str = "0192f0a0-1111-7000-8000-000000000001";
 const PROMPT_ID: &str = "0192f0a0-2222-7000-8000-000000000002";
 const NEXT_PROMPT_ID: &str = "0192f0a0-3333-7000-8000-000000000003";
+const HOST_AGENT_MODE: u32 = 0o700;
+const HOST_AGENT: &str = r#"#!/bin/sh
+set -eu
+printf '%s\n' "$@" "$HOME" "$DENREI_TEST_SENTINEL" "$PATH" \
+    "$GIT_AUTHOR_NAME" "$GIT_AUTHOR_EMAIL" "$GIT_COMMITTER_NAME" "$GIT_COMMITTER_EMAIL" > launch.txt
+/bin/sleep 600 </dev/null >/dev/null 2>&1 &
+printf '%s\n' "$$" "$!" > agent.pids
+while IFS= read -r line; do
+    rpc_id=${line#*\"id\":}
+    rpc_id=${rpc_id%%,*}
+    case "$line" in
+        *\"method\":\"initialize\"*) result='{"protocolVersion":1}' ;;
+        *\"method\":\"session/new\"*)
+            case "$line" in *\"cwd\":\""$PWD"\"*) ;; *) exit 1 ;; esac
+            result='{"sessionId":"host-session","modes":{"currentModeId":"bypassPermissions","availableModes":[{"id":"bypassPermissions","name":"Bypass permissions"}]}}'
+            ;;
+        *\"method\":\"session/set_mode\"*) result='{}' ;;
+        *\"method\":\"session/prompt\"*) result='{"stopReason":"end_turn"}' ;;
+        *) exit 1 ;;
+    esac
+    printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "${rpc_id%\}}" "$result"
+done
+"#;
 
 type HostSocket = WebSocketStream<TcpStream>;
 
@@ -497,6 +521,158 @@ fn started_containers(scratch: &Scratch) -> usize {
         .iter()
         .filter(|line| line.starts_with("run "))
         .count()
+}
+
+#[tokio::test]
+async fn host_runs_the_local_command_and_shuts_it_down() {
+    let (listener, options, home) = host().await;
+    let scratch = Scratch::new("host-command");
+    let path = format!(".:{}", fake_docker(&scratch, DOCKER_OK));
+    let workspace = scratch.root.join("workspace");
+    let executable = scratch.root.join("fake agent");
+    let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
+        .args(["run", "--url", options.url.as_str(), "--name", NAME, "--workspace"])
+        .arg(&workspace)
+        .args(["--sandbox", "host", "--"])
+        .arg(&executable)
+        .args(["with space", "-literal", "$HOME"])
+        .env("XDG_CONFIG_HOME", &home.root)
+        .env("HOME", &scratch.root)
+        .env("DENREI_TEST_SENTINEL", "inherited")
+        .env("PATH", &path)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+
+    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    let hello = answer_of(&mut socket).await;
+    assert!(
+        hello["params"]["labels"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("sandbox=host"))
+    );
+    socket.send(Message::text(HELLO_ANSWER)).await.unwrap();
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    answer_of(&mut socket).await;
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    assert_eq!(answer_of(&mut socket).await["params"]["error_reason"], "turn_failed");
+
+    std::fs::write(&executable, HOST_AGENT).unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
+    let next = json!({ "session_id": SESSION_ID, "prompt_id": NEXT_PROMPT_ID, "text": "hi", "files": [] });
+    socket
+        .send(Message::text(request(11, "session/prompt", &next)))
+        .await
+        .unwrap();
+    answer_of(&mut socket).await;
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    assert_eq!(answer_of(&mut socket).await["params"]["state"], "running");
+    assert_eq!(answer_of(&mut socket).await["params"]["stop_reason"], "end_turn");
+
+    let work_dir = workspace.join("sessions").join(SESSION_ID);
+    let launch = std::fs::read_to_string(work_dir.join("launch.txt")).unwrap();
+    assert_eq!(
+        launch.lines().collect::<Vec<_>>(),
+        [
+            "with space",
+            "-literal",
+            "$HOME",
+            scratch.root.to_str().unwrap(),
+            "inherited",
+            path.as_str(),
+            "Builder",
+            "builder@agents.127.0.0.1",
+            "Builder",
+            "builder@agents.127.0.0.1",
+        ]
+    );
+    let pids = std::fs::read_to_string(work_dir.join("agent.pids")).unwrap();
+    stop_runner(&mut socket, runner).await;
+    for pid in pids.lines() {
+        let status = tokio::process::Command::new("ps")
+            .args(["-p", pid, "-o", "state="])
+            .output()
+            .await
+            .unwrap();
+        assert!(status.stderr.is_empty());
+        let status = String::from_utf8_lossy(&status.stdout);
+        assert!(
+            status.trim().is_empty() || status.trim_start().starts_with('Z'),
+            "{pid}: {status}"
+        );
+    }
+    assert!(!scratch.root.join("bin/docker.log").exists());
+}
+
+#[tokio::test]
+async fn invalid_sandbox_options_fail_before_workspace_creation() {
+    let scratch = Scratch::new("invalid-sandbox-options");
+    let workspace = scratch.root.join("workspace");
+    let host_error = "--sandbox host takes the agent command after --, and no --image or --env";
+    let cases: &[(&[&str], &str)] = &[
+        (&[], "--sandbox docker needs --image"),
+        (
+            &["--image", IMAGE, "--", "/bin/true"],
+            "--sandbox docker runs the image; remove the command after --",
+        ),
+        (&["--sandbox", "host"], host_error),
+        (&["--sandbox", "host", "--image", IMAGE, "--", "/bin/true"], host_error),
+        (&["--sandbox", "host", "--env", "TERM", "--", "/bin/true"], host_error),
+        (
+            &["--label", "sandbox=fake", "--sandbox", "host", "--", "/bin/true"],
+            "the labels os, arch and sandbox are set by the runner",
+        ),
+    ];
+    for (flags, error) in cases {
+        let output = timeout(
+            LIMIT,
+            tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
+                .args(["run", "--url", "http://127.0.0.1:1", "--name", NAME, "--workspace"])
+                .arg(&workspace)
+                .args(*flags)
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{flags:?} {stderr}");
+        assert!(stderr.contains(error), "{flags:?} {stderr}");
+        assert!(!workspace.exists(), "{flags:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_bare_host_command_requires_an_absolute_search_path() {
+    let scratch = Scratch::new("host-search-path");
+    let workspace = scratch.root.join("workspace");
+    for path in [".:/usr/bin:/bin", ":/usr/bin:/bin"] {
+        let output = timeout(
+            LIMIT,
+            tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
+                .args(["run", "--url", "http://127.0.0.1:1", "--name", NAME, "--workspace"])
+                .arg(&workspace)
+                .args(["--sandbox", "host", "--", "trusted-agent"])
+                .env("PATH", path)
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{path}: {stderr}");
+        assert!(
+            stderr.contains("use a path for the agent executable when PATH contains relative entries"),
+            "{path}: {stderr}"
+        );
+        assert!(!workspace.exists(), "{path}");
+    }
 }
 
 async fn wait_for_stop(scratch: &Scratch) {

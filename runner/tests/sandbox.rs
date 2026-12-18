@@ -9,13 +9,83 @@ use std::time::Duration;
 
 use common::{DOCKER_OK, Scratch, fake_docker};
 use denrei_runner::sandbox::{
-    Backend, Docker, Sandbox, SandboxSpec, container_name, home_volume, prepare_session, remove, run_args, slug,
+    Backend, Docker, Host, Sandbox, SandboxSpec, container_name, home_volume, prepare_session, remove, run_args, slug,
     start, stop, sweep,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::time::{sleep, timeout};
+
+#[tokio::test]
+async fn host_cleanup_is_scoped_to_one_group() {
+    let scratch = Scratch::new("host-process-groups");
+    let backend = Arc::new(Backend::Host(
+        Host::new(
+            [
+                "/bin/sh",
+                "-c",
+                r#"if [ "${PWD##*/}" = "$1" ]; then /bin/sleep 600 >/dev/null & printf '%s\n' "$!"; else exec /bin/sleep 600; fi"#,
+                "agent",
+                SESSION,
+            ]
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+        )
+        .unwrap(),
+    ));
+    let spec = |session_id: &str, work_dir, uid, gid| SandboxSpec {
+        backend: Arc::clone(&backend),
+        runner: "laptop".to_owned(),
+        session_id: session_id.to_owned(),
+        work_dir,
+        uid,
+        gid,
+        agent_name: "Builder".to_owned(),
+        agent_email: "builder@agents.denrei.dev".to_owned(),
+    };
+    let (work_dir, owner) = prepare_session(&scratch.root, SESSION).await.unwrap();
+    let first = spec(SESSION, work_dir, owner.uid(), owner.gid());
+    let (work_dir, owner) = prepare_session(&scratch.root, OTHER_SESSION).await.unwrap();
+    let other = spec(OTHER_SESSION, work_dir, owner.uid(), owner.gid());
+    let mut first_agent = start(&first).unwrap();
+    let mut other_agent = start(&other).unwrap();
+    let mut lines = BufReader::new(&mut first_agent.stdout).lines();
+    let descendant = timeout(REPLY_LIMIT, lines.next_line()).await.unwrap().unwrap().unwrap();
+    let leader_pid = first_agent.child.id().unwrap().to_string();
+    timeout(REPLY_LIMIT, async {
+        while !process_state(&leader_pid).await.starts_with('Z') {
+            sleep(REMOVE_POLL).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    timeout(REMOVE_LIMIT, first.finish(&mut first_agent.child, true))
+        .await
+        .unwrap()
+        .unwrap();
+    let other_was_running = other_agent.child.try_wait().unwrap().is_none();
+    timeout(REMOVE_LIMIT, other.finish(&mut other_agent.child, false))
+        .await
+        .unwrap()
+        .unwrap();
+
+    let state = process_state(&descendant).await;
+    assert!(state.is_empty() || state.starts_with('Z'), "{state}");
+    assert!(other_was_running);
+}
+
+async fn process_state(pid: &str) -> String {
+    let status = Command::new("ps")
+        .args(["-p", pid, "-o", "state="])
+        .output()
+        .await
+        .unwrap();
+    assert!(status.stderr.is_empty());
+    String::from_utf8_lossy(&status.stdout).trim().to_owned()
+}
 
 const SESSION: &str = "0b1e2c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
 const OTHER_SESSION: &str = "1b1e2c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
