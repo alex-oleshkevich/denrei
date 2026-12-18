@@ -44,9 +44,10 @@ export function RunnersSection({
         [runners, selected],
     )
     const clear = () => setSelected([])
+    const urlOption = appUrl === "https://denrei.dev" ? "" : ` --url ${appUrl}`
     const command = `just agent-image claude 0.117.1 &&
-denrei-runner login --url ${appUrl} &&
-denrei-runner run --url ${appUrl} --workspace ~/denrei-work --image denrei-agent-claude:0.117.1 --env CLAUDE_CODE_OAUTH_TOKEN`
+denrei-runner login${urlOption} &&
+denrei-runner run${urlOption} --workspace ~/denrei-work --sandbox docker --env CLAUDE_CODE_OAUTH_TOKEN -- denrei-agent-claude:0.117.1`
 
     return (
         <div className="@container/panel flex flex-col gap-4">
