@@ -199,7 +199,7 @@ impl Launch {
         let (agent_name, agent_email) = agent_identity(&self.account)
             .await
             .map_err(|error| acp::capped(&error.to_string()))?;
-        let (work_dir, owner) = sandbox::prepare_session(&self.options.workspace, &self.runner, session_id)
+        let (work_dir, owner) = sandbox::prepare_session(&self.options.workspace, session_id)
             .await
             .map_err(|error| error.to_string())?;
 

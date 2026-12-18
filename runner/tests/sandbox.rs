@@ -54,7 +54,6 @@ fn runner(scratch: &Scratch, path: &str, workspace: &Path, image: &str) -> Comma
         .env("PATH", path)
         .env("HOME", &scratch.root)
         .env("XDG_CONFIG_HOME", scratch.root.join("config"))
-        .env("XDG_DATA_HOME", scratch.root.join("data"))
         .kill_on_drop(true);
 
     command
@@ -81,7 +80,7 @@ async fn docker_output(arguments: &[&str]) -> String {
 }
 
 async fn start_sandbox(scratch: &Scratch, runner: &str) -> (SandboxSpec, Sandbox) {
-    let (work_dir, owner) = prepare_session(&scratch.root, runner, SESSION).await.unwrap();
+    let (work_dir, owner) = prepare_session(&scratch.root, SESSION).await.unwrap();
     let spec = SandboxSpec {
         runner: runner.to_owned(),
         session_id: SESSION.to_owned(),
@@ -293,19 +292,19 @@ async fn an_image_that_exists_nowhere_is_refused() {
 }
 
 #[tokio::test]
-async fn two_runners_share_persistent_and_isolated_session_directories() {
+async fn session_directories_are_persistent_and_isolated() {
     let scratch = Scratch::new("shared-workspace");
     let workspace = &scratch.root;
 
-    let (first, _) = prepare_session(workspace, "laptop", SESSION).await.unwrap();
+    let (first, _) = prepare_session(workspace, SESSION).await.unwrap();
     assert_eq!(first, workspace.join("sessions").join(SESSION));
     assert_eq!(std::fs::read_dir(&first).unwrap().count(), 0);
     std::fs::write(first.join("kept.txt"), "work\n").unwrap();
 
-    let (other, _) = prepare_session(workspace, "desktop", OTHER_SESSION).await.unwrap();
+    let (other, _) = prepare_session(workspace, OTHER_SESSION).await.unwrap();
     assert_eq!(other, workspace.join("sessions").join(OTHER_SESSION));
     assert_eq!(std::fs::read_dir(other).unwrap().count(), 0);
-    let (reused, _) = prepare_session(workspace, "desktop", SESSION).await.unwrap();
+    let (reused, _) = prepare_session(workspace, SESSION).await.unwrap();
     assert_eq!(reused, first);
     assert_eq!(std::fs::read_to_string(reused.join("kept.txt")).unwrap(), "work\n");
 }
@@ -378,12 +377,12 @@ async fn symlinks_are_refused_in_managed_session_paths() {
     std::fs::create_dir(&outside).unwrap();
 
     symlink(&outside, &sessions).unwrap();
-    let error = prepare_session(workspace, "laptop", SESSION).await.unwrap_err();
+    let error = prepare_session(workspace, SESSION).await.unwrap_err();
     assert!(error.to_string().contains("without a symlink"), "{error}");
     std::fs::remove_file(&sessions).unwrap();
-    prepare_session(workspace, "laptop", OTHER_SESSION).await.unwrap();
+    prepare_session(workspace, OTHER_SESSION).await.unwrap();
     symlink(&outside, sessions.join(SESSION)).unwrap();
-    let error = prepare_session(workspace, "laptop", SESSION).await.unwrap_err();
+    let error = prepare_session(workspace, SESSION).await.unwrap_err();
     assert!(error.to_string().contains("without a symlink"), "{error}");
     assert_eq!(std::fs::read_dir(outside).unwrap().count(), 0);
 }
@@ -393,7 +392,7 @@ async fn a_session_id_that_is_not_a_uuid_is_refused() {
     let scratch = Scratch::new("bad-session");
 
     for session_id in ["../escape", "a:b", ""] {
-        let error = prepare_session(&scratch.root, "laptop", session_id).await.unwrap_err();
+        let error = prepare_session(&scratch.root, session_id).await.unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
     }
     assert!(!scratch.root.join("sessions").exists());

@@ -132,7 +132,6 @@ async fn binary(options: &RunOptions, home: &Home) -> (Child, Scratch) {
         .arg(&workspace)
         .args(["--image", IMAGE])
         .env("XDG_CONFIG_HOME", &home.root)
-        .env("XDG_DATA_HOME", scratch.root.join("data"))
         .env("HOME", &scratch.root)
         .env("PATH", path)
         .stdout(Stdio::null())
@@ -555,51 +554,6 @@ async fn the_same_prompt_twice_starts_one_container() {
             .any(|line| line.starts_with("run ") && line.contains(&format!("-v {}:/work", work_dir.display())))
     );
     stop_runner(&mut socket, runner).await;
-}
-
-#[tokio::test]
-async fn a_legacy_session_requires_a_manual_move() {
-    let (listener, options, home) = host().await;
-    let (runner, scratch) = binary(&options, &home).await;
-    let legacy = scratch
-        .root
-        .join("data/denrei-runner")
-        .join(NAME)
-        .join("sessions")
-        .join(SESSION_ID);
-    std::fs::create_dir_all(&legacy).unwrap();
-    std::fs::write(legacy.join("kept.txt"), "work\n").unwrap();
-    let work_dir = scratch
-        .root
-        .canonicalize()
-        .unwrap()
-        .join("workspace/sessions")
-        .join(SESSION_ID);
-
-    let (mut socket, _) = accept(&listener).await;
-    hello_back(&mut socket).await;
-    socket
-        .send(Message::text(prompt_request(10, SESSION_ID)))
-        .await
-        .unwrap();
-    assert_eq!(
-        answer_of(&mut socket).await,
-        json!({ "jsonrpc": "2.0", "id": 10, "result": {} })
-    );
-    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
-    let state = answer_of(&mut socket).await;
-    assert_eq!(state["method"], "session/state");
-    assert_eq!(state["params"]["state"], "error");
-    assert_eq!(started_containers(&scratch), 0);
-    assert!(!work_dir.exists());
-    assert_eq!(std::fs::read_to_string(legacy.join("kept.txt")).unwrap(), "work\n");
-
-    close_with(&mut socket, 4403).await;
-    let output = timeout(LIMIT, runner.wait_with_output()).await.unwrap().unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("manually"), "{stderr}");
-    assert!(stderr.contains(legacy.to_str().unwrap()), "{stderr}");
-    assert!(stderr.contains(work_dir.to_str().unwrap()), "{stderr}");
 }
 
 // GIVEN a host that answers the hello, sends a session/prompt, and sends it again after the runner sent the session/state

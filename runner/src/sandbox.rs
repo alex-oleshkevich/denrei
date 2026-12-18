@@ -75,14 +75,6 @@ pub fn home_volume(runner: &str, session_id: &str) -> String {
     format!("{}-home", container_name(runner, session_id))
 }
 
-fn legacy_data_dir(runner: &str) -> Option<PathBuf> {
-    let data_home = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share")))?;
-
-    Some(data_home.join("denrei-runner").join(runner))
-}
-
 pub fn run_args(spec: &SandboxSpec) -> Vec<String> {
     let identity = |field: &str, value: &str| format!("GIT_{field}={value}");
     let flags = [
@@ -187,27 +179,15 @@ pub async fn sweep(runner: &str) -> Result<(), String> {
     })
 }
 
-pub async fn prepare_session(workspace: &Path, runner: &str, session_id: &str) -> io::Result<(PathBuf, Metadata)> {
+pub async fn prepare_session(workspace: &Path, session_id: &str) -> io::Result<(PathBuf, Metadata)> {
     check_session_id(session_id)?;
     check_mount_path(workspace)?;
     let owner = check_managed_dir(workspace, OTHER_WRITE, None).await?;
     let sessions = workspace.join("sessions");
     prepare_sessions(&sessions, owner.uid()).await?;
+
     let work_dir = sessions.join(session_id);
-
-    if !path_exists(&work_dir).await? {
-        if let Some(old_dir) = legacy_data_dir(runner).map(|path| path.join("sessions").join(session_id))
-            && path_exists(&old_dir).await?
-        {
-            return Err(io::Error::other(format!(
-                "Move the existing session workspace manually from {} to {} to reuse it.",
-                old_dir.display(),
-                work_dir.display()
-            )));
-        }
-        create_private_dir(&work_dir, false).await?;
-    }
-
+    create_private_dir(&work_dir, false).await?;
     let owner = check_managed_dir(&work_dir, OTHER_WRITE, Some(owner.uid())).await?;
 
     Ok((work_dir, owner))
