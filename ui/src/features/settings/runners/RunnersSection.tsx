@@ -97,7 +97,15 @@ export function RunnersSection({
                     action={
                         <div className="flex w-full max-w-xl items-start gap-1.5 rounded-lg bg-band p-3 text-left">
                             <code className="min-w-0 flex-1 wrap-anywhere font-mono text-fg-secondary text-meta">
-                                {command}
+                                {Array.from(command.matchAll(/\S+|\s+/g), ({ 0: word, index }) =>
+                                    word.startsWith("--") ? (
+                                        <span key={index} className="whitespace-nowrap">
+                                            {word}
+                                        </span>
+                                    ) : (
+                                        word
+                                    ),
+                                )}
                             </code>
                             <CopyButton text={command} what="command" label="Copy command" />
                         </div>
