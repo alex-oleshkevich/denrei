@@ -7,7 +7,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use clap::Parser;
-use common::{DOCKER_OK, Scratch, fake_docker, git_repo};
+use common::{DOCKER_OK, Scratch, fake_docker};
 use denrei_client::login::{Credential, Credentials, prepare_directory, read_credentials, write_credentials};
 use denrei_runner::options::{Cli, Command, RunOptions, base_url, credential_key};
 use denrei_runner::runner::{Timing, run};
@@ -125,8 +125,7 @@ async fn binary(options: &RunOptions, home: &Home) -> (Child, Scratch) {
     let scratch = Scratch::new(&format!("connect-{}", options.url.port().unwrap()));
     let path = fake_docker(&scratch, DOCKER_OK);
     let workspace = scratch.root.join("workspace");
-    std::fs::create_dir_all(&workspace).unwrap();
-    git_repo(&workspace, 1).await;
+    tokio::fs::create_dir_all(&workspace).await.unwrap();
 
     let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
         .args(["run", "--url", options.url.as_str(), "--name", NAME])
@@ -544,7 +543,64 @@ async fn the_same_prompt_twice_starts_one_container() {
     assert_eq!(second, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
     assert!(timeout(SETTLE, answer_me(&listener, "Builder")).await.is_err());
     assert_eq!(started_containers(&scratch), 1);
+    let work_dir = scratch
+        .root
+        .canonicalize()
+        .unwrap()
+        .join("workspace/sessions")
+        .join(SESSION_ID);
+    assert!(work_dir.is_dir());
+    assert!(
+        docker_lines(&scratch)
+            .iter()
+            .any(|line| line.starts_with("run ") && line.contains(&format!("-v {}:/work", work_dir.display())))
+    );
     stop_runner(&mut socket, runner).await;
+}
+
+#[tokio::test]
+async fn a_legacy_session_requires_a_manual_move() {
+    let (listener, options, home) = host().await;
+    let (runner, scratch) = binary(&options, &home).await;
+    let legacy = scratch
+        .root
+        .join("data/denrei-runner")
+        .join(NAME)
+        .join("sessions")
+        .join(SESSION_ID);
+    std::fs::create_dir_all(&legacy).unwrap();
+    std::fs::write(legacy.join("kept.txt"), "work\n").unwrap();
+    let work_dir = scratch
+        .root
+        .canonicalize()
+        .unwrap()
+        .join("workspace/sessions")
+        .join(SESSION_ID);
+
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    assert_eq!(
+        answer_of(&mut socket).await,
+        json!({ "jsonrpc": "2.0", "id": 10, "result": {} })
+    );
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    let state = answer_of(&mut socket).await;
+    assert_eq!(state["method"], "session/state");
+    assert_eq!(state["params"]["state"], "error");
+    assert_eq!(started_containers(&scratch), 0);
+    assert!(!work_dir.exists());
+    assert_eq!(std::fs::read_to_string(legacy.join("kept.txt")).unwrap(), "work\n");
+
+    close_with(&mut socket, 4403).await;
+    let output = timeout(LIMIT, runner.wait_with_output()).await.unwrap().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("manually"), "{stderr}");
+    assert!(stderr.contains(legacy.to_str().unwrap()), "{stderr}");
+    assert!(stderr.contains(work_dir.to_str().unwrap()), "{stderr}");
 }
 
 // GIVEN a host that answers the hello, sends a session/prompt, and sends it again after the runner sent the session/state

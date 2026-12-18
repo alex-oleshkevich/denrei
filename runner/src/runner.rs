@@ -174,7 +174,6 @@ struct Launch {
     account: Arc<Account>,
     options: RunOptions,
     runner: String,
-    data_dir: PathBuf,
     outbound: mpsc::Sender<Outbound>,
 }
 
@@ -187,19 +186,9 @@ impl Launch {
         stops: mpsc::UnboundedReceiver<()>,
     ) {
         match self.spec(&session_id).await {
-            Ok(spec) => {
-                acp::run_session(
-                    self.options.workspace.clone(),
-                    spec,
-                    turns,
-                    steers,
-                    stops,
-                    self.outbound,
-                )
-                .await
-            }
+            Ok(spec) => acp::run_session(spec, turns, steers, stops, self.outbound).await,
             Err(error) => {
-                warn!(%session_id, error = ?acp::capped(&error), "cannot start the session");
+                warn!(%session_id, error = ?error, "cannot start the session");
                 let state = acp::error_state(&session_id, ErrorReason::TurnFailed);
                 let _ = self.outbound.send(Outbound::State(state)).await;
             }
@@ -207,15 +196,17 @@ impl Launch {
     }
 
     async fn spec(&self, session_id: &str) -> Result<SandboxSpec, String> {
-        let (agent_name, agent_email) = agent_identity(&self.account).await.map_err(|error| error.to_string())?;
-        let owner = tokio::fs::metadata(&self.data_dir)
+        let (agent_name, agent_email) = agent_identity(&self.account)
+            .await
+            .map_err(|error| acp::capped(&error.to_string()))?;
+        let (work_dir, owner) = sandbox::prepare_session(&self.options.workspace, &self.runner, session_id)
             .await
             .map_err(|error| error.to_string())?;
 
         Ok(SandboxSpec {
             runner: self.runner.clone(),
             session_id: session_id.to_owned(),
-            data_dir: self.data_dir.clone(),
+            work_dir,
             uid: owner.uid(),
             gid: owner.gid(),
             cpus: self.options.cpus.clone(),
@@ -505,13 +496,6 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
     };
 
     let runner = sandbox::slug(&name);
-    let data_dir = match sandbox::data_dir(&runner) {
-        Ok(data_dir) => data_dir,
-        Err(error) => {
-            error!("{error}");
-            return 2;
-        }
-    };
     let account = Arc::new(Account {
         url: options.url.clone(),
         name,
@@ -528,7 +512,6 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
             account: Arc::clone(&account),
             options: options.clone(),
             runner,
-            data_dir,
             outbound,
         },
         inbox,

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::{Future, pending};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -126,7 +126,6 @@ struct Run {
 }
 
 pub async fn run_session(
-    workspace: PathBuf,
     spec: SandboxSpec,
     mut turns: mpsc::UnboundedReceiver<Prompt>,
     mut steers: mpsc::UnboundedReceiver<Steer>,
@@ -135,16 +134,11 @@ pub async fn run_session(
 ) {
     let session_id = spec.session_id.clone();
 
-    let started: io::Result<Sandbox> = async {
-        sandbox::prepare_clone(&workspace, &spec.data_dir, &session_id).await?;
-        sandbox::start(&spec)
-    }
-    .await;
     let Sandbox {
         mut child,
         stdin,
         stdout,
-    } = match started {
+    } = match sandbox::start(&spec) {
         Ok(sandbox) => sandbox,
         Err(error) => {
             warn!(%session_id, %error, "cannot start the agent container");

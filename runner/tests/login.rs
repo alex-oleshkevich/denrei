@@ -12,13 +12,14 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use common::{DOCKER_OK, Scratch, fake_docker, git_repo};
+use common::{DOCKER_OK, Scratch, fake_docker};
 use denrei_client::login::read_credentials;
 use fake_http::fake_http;
 use serde_json::json;
 use tokio::process::Command;
 
 const PERMISSION_BITS: u32 = 0o777;
+const EXECUTABLE_MODE: u32 = 0o700;
 
 fn config_home(label: &str) -> PathBuf {
     std::env::temp_dir().join(format!("denrei-runner-login-{label}-{}", std::process::id()))
@@ -31,10 +32,16 @@ fn runner(config_home: &Path) -> Command {
     command
 }
 
-// GIVEN a host that answers a device code, a token and the signed-in name
-// WHEN `denrei-runner login --device --name laptop` runs
-// THEN stdout says "Signed in as Builder. Runner name: laptop."
-// AND runners.json holds the credential under "<url> laptop" with mode 0600
+fn fake_uname(scratch: &Scratch, script: &str) -> PathBuf {
+    let bin = scratch.root.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let uname = bin.join("uname");
+    std::fs::write(&uname, script).unwrap();
+    std::fs::set_permissions(&uname, std::fs::Permissions::from_mode(EXECUTABLE_MODE)).unwrap();
+
+    bin
+}
+
 #[tokio::test]
 async fn login_with_a_device_code_stores_the_credential() {
     let fake = fake_http(vec![
@@ -50,9 +57,12 @@ async fn login_with_a_device_code_stores_the_credential() {
     ])
     .await;
     let home = config_home("device");
+    let scratch = Scratch::new("login-host");
+    let path = fake_uname(&scratch, "#!/bin/sh\n[ \"$1\" = -n ] || exit 1\necho '  laptop  '\n");
 
     let output = runner(&home)
-        .args(["login", "--url", &fake.url, "--device", "--name", "laptop"])
+        .args(["login", "--url", &fake.url, "--device"])
+        .env("PATH", path)
         .output()
         .await
         .unwrap();
@@ -72,33 +82,39 @@ async fn login_with_a_device_code_stores_the_credential() {
     std::fs::remove_dir_all(&home).unwrap();
 }
 
-// GIVEN a passing fake docker, a git repo, an XDG data dir and no stored credential for "<url> nobody"
-// WHEN `denrei-runner run --url <url> --name nobody --workspace <repo> --image denrei-agent-claude:0.117.1` runs
-// THEN it exits 2
-// AND stderr says to run `denrei-runner login --url <url> --name nobody`
-// AND <data>/denrei-runner/nobody exists with mode 0700
-// AND the fake docker saw `info`, `image inspect denrei-agent-claude:0.117.1` and `ps -aq --filter label=denrei.runner=nobody`, in that order
 #[tokio::test]
-async fn start_up_checks_run_before_the_sign_in_check() {
-    let scratch = Scratch::new("start-up");
-    let path = fake_docker(&scratch, DOCKER_OK);
-    let repo = scratch.root.join("repo");
-    std::fs::create_dir_all(&repo).unwrap();
-    git_repo(&repo, 1).await;
-    let data_home = scratch.root.join("data");
+async fn failed_host_name_detection_requires_an_explicit_name() {
+    let scratch = Scratch::new("invalid-host");
+    let path = fake_uname(&scratch, "#!/bin/sh\necho laptop\nexit 1\n");
 
     let output = runner(&scratch.root.join("config"))
-        .args(["run", "--url", "http://127.0.0.1:1", "--name", "nobody", "--workspace"])
-        .arg(&repo)
-        .args(["--image", "denrei-agent-claude:0.117.1"])
+        .args(["login", "--url", "http://127.0.0.1:1", "--device"])
         .env("PATH", path)
-        .env("HOME", &scratch.root)
-        .env("XDG_DATA_HOME", &data_home)
         .output()
         .await
         .unwrap();
 
-    let data_dir = data_home.join("denrei-runner").join("nobody");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot read the host name, pass --name"));
+}
+
+#[tokio::test]
+async fn start_up_checks_run_before_the_sign_in_check() {
+    let scratch = Scratch::new("start-up");
+    fake_docker(&scratch, DOCKER_OK);
+    let path = fake_uname(&scratch, "#!/bin/sh\n[ \"$1\" = -n ] || exit 1\necho nobody\n");
+    let workspace = scratch.root.join("workspace");
+
+    let output = runner(&scratch.root.join("config"))
+        .args(["run", "--url", "http://127.0.0.1:1", "--workspace"])
+        .arg(&workspace)
+        .args(["--image", "denrei-agent-claude:0.117.1"])
+        .env("PATH", path)
+        .env("HOME", &scratch.root)
+        .output()
+        .await
+        .unwrap();
+
     let docker_log = std::fs::read_to_string(scratch.root.join("bin").join("docker.log")).unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(
@@ -106,7 +122,11 @@ async fn start_up_checks_run_before_the_sign_in_check() {
             .contains("Not signed in. Run `denrei-runner login --url http://127.0.0.1:1 --name nobody`.")
     );
     assert_eq!(
-        std::fs::metadata(&data_dir).unwrap().permissions().mode() & PERMISSION_BITS,
+        std::fs::metadata(workspace.join("sessions"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & PERMISSION_BITS,
         0o700
     );
     assert_eq!(

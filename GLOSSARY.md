@@ -178,8 +178,9 @@ only. A new term goes here before a schema or code uses it.
 
 **Session**
 : A chat between the workspace's members and one agent, run on the agent's one runner. It
-  works in its project's folder, or in a temporary folder when it has no project. Its agent
-  is fixed; its model and effort can change. Every member can read it, prompt, answer and
+  works in a private folder under `DIR/sessions/<uuid>` in the runner's working directory.
+  Repositories can be cloned inside this folder as needed. Its agent is fixed; its model and
+  effort can change. Every member can read it, prompt, answer and
   stop it. It closes after the workspace's inactivity limit (3 days by default); a closed
   session is read-only.
   _Avoid_: run, job, thread, conversation

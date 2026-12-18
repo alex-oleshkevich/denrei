@@ -1,9 +1,7 @@
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-
-use tokio::process::Command;
 
 const EXECUTABLE_MODE: u32 = 0o755;
 
@@ -40,45 +38,4 @@ pub fn fake_docker(scratch: &Scratch, script: &str) -> String {
     std::fs::set_permissions(&docker, Permissions::from_mode(EXECUTABLE_MODE)).unwrap();
 
     format!("{}:/usr/bin:/bin", bin.display())
-}
-
-pub async fn git_repo(dir: &Path, commits: usize) {
-    std::fs::create_dir_all(dir).unwrap();
-    git(dir, &["init"]).await;
-
-    for number in 1..=commits {
-        std::fs::write(dir.join(format!("file-{number}.txt")), format!("file {number}\n")).unwrap();
-        git(dir, &["add", "."]).await;
-        git(
-            dir,
-            &[
-                "-c",
-                "user.name=Test",
-                "-c",
-                "user.email=test@example.com",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-m",
-                &format!("commit {number}"),
-            ],
-        )
-        .await;
-    }
-}
-
-async fn git(dir: &Path, arguments: &[&str]) {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(arguments)
-        .output()
-        .await
-        .unwrap();
-
-    assert!(
-        output.status.success(),
-        "git {arguments:?} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 }
