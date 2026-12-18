@@ -135,7 +135,9 @@ fn options(url: &str) -> RunOptions {
         "team=infra",
         "--workspace",
         "/tmp",
-        "--image",
+        "--sandbox",
+        "docker",
+        "--",
         IMAGE,
     ];
 
@@ -154,7 +156,7 @@ async fn binary(options: &RunOptions, home: &Home) -> (Child, Scratch) {
         .args(["run", "--url", options.url.as_str(), "--name", NAME])
         .arg("--workspace")
         .arg(&workspace)
-        .args(["--image", IMAGE])
+        .args(["--sandbox", "docker", "--", IMAGE, "--privileged", "$HOME"])
         .env("XDG_CONFIG_HOME", &home.root)
         .env("HOME", &scratch.root)
         .env("PATH", path)
@@ -530,10 +532,11 @@ async fn host_runs_the_local_command_and_shuts_it_down() {
     let path = format!(".:{}", fake_docker(&scratch, DOCKER_OK));
     let workspace = scratch.root.join("workspace");
     let executable = scratch.root.join("fake agent");
+    std::fs::create_dir(&workspace).unwrap();
+    std::fs::set_permissions(&workspace, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
     let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
-        .args(["run", "--url", options.url.as_str(), "--name", NAME, "--workspace"])
-        .arg(&workspace)
-        .args(["--sandbox", "host", "--"])
+        .args(["run", "--url", options.url.as_str(), "--name", NAME, "--"])
+        .current_dir(&workspace)
         .arg(&executable)
         .args(["with space", "-literal", "$HOME"])
         .env("XDG_CONFIG_HOME", &home.root)
@@ -612,15 +615,16 @@ async fn host_runs_the_local_command_and_shuts_it_down() {
 async fn invalid_sandbox_options_fail_before_workspace_creation() {
     let scratch = Scratch::new("invalid-sandbox-options");
     let workspace = scratch.root.join("workspace");
-    let host_error = "--sandbox host takes the agent command after --, and no --image or --env";
+    let host_error = "--sandbox host takes the agent command after --, and no --env";
     let cases: &[(&[&str], &str)] = &[
-        (&[], "--sandbox docker needs --image"),
+        (&[], "required arguments"),
+        (&["/bin/true"], "unexpected argument"),
+        (&["--sandbox", "docker", "--"], "required arguments"),
         (
-            &["--image", IMAGE, "--", "/bin/true"],
-            "--sandbox docker runs the image; remove the command after --",
+            &["--sandbox", "docker", "--", "--privileged"],
+            "--sandbox docker takes an image after --",
         ),
-        (&["--sandbox", "host"], host_error),
-        (&["--sandbox", "host", "--image", IMAGE, "--", "/bin/true"], host_error),
+        (&["--image", IMAGE, "--", "/bin/true"], "unexpected argument '--image'"),
         (&["--sandbox", "host", "--env", "TERM", "--", "/bin/true"], host_error),
         (
             &["--label", "sandbox=fake", "--sandbox", "host", "--", "/bin/true"],
@@ -725,11 +729,11 @@ async fn the_same_prompt_twice_starts_one_container() {
         .join("workspace/sessions")
         .join(SESSION_ID);
     assert!(work_dir.is_dir());
-    assert!(
-        docker_lines(&scratch)
-            .iter()
-            .any(|line| line.starts_with("run ") && line.contains(&format!("-v {}:/work", work_dir.display())))
-    );
+    assert!(docker_lines(&scratch).iter().any(|line| {
+        line.starts_with("run ")
+            && line.contains(&format!("-v {}:/work", work_dir.display()))
+            && line.ends_with(&format!("{IMAGE} --privileged $HOME"))
+    }));
     stop_runner(&mut socket, runner).await;
 }
 

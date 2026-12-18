@@ -1,5 +1,6 @@
 mod host;
 
+use std::ffi::OsString;
 use std::fs::Metadata;
 use std::future::Future;
 use std::io;
@@ -46,6 +47,7 @@ pub enum Backend {
 
 pub struct Docker {
     pub image: String,
+    pub args: Vec<OsString>,
     pub env: Vec<String>,
     pub cpus: String,
     pub memory: String,
@@ -53,18 +55,20 @@ pub struct Docker {
 
 impl Backend {
     pub fn from_options(options: &RunOptions) -> Result<Self, String> {
-        options.check_sandbox()?;
-
-        match &options.image {
-            Some(image) => Ok(Self::Docker(Docker {
-                image: image.clone(),
+        match options.sandbox {
+            SandboxMode::Docker => Ok(Self::Docker(Docker {
+                image: options.docker_image()?.to_owned(),
+                args: options.agent_command[1..].to_vec(),
                 env: options.env.clone(),
                 cpus: options.cpus.clone(),
                 memory: options.memory.clone(),
             })),
-            None => Host::new(options.agent_command.clone())
-                .map(Self::Host)
-                .map_err(|error| error.to_string()),
+            SandboxMode::Host => {
+                options.check_sandbox()?;
+                Host::new(options.agent_command.clone())
+                    .map(Self::Host)
+                    .map_err(|error| error.to_string())
+            }
         }
     }
 
@@ -153,7 +157,7 @@ pub fn home_volume(runner: &str, session_id: &str) -> String {
     format!("{}-home", container_name(runner, session_id))
 }
 
-pub fn run_args(spec: &SandboxSpec, docker: &Docker) -> Vec<String> {
+pub fn run_args(spec: &SandboxSpec, docker: &Docker) -> Vec<OsString> {
     let flags = [
         ("--name", container_name(&spec.runner, &spec.session_id)),
         ("--label", format!("denrei.runner={}", spec.runner)),
@@ -185,6 +189,8 @@ pub fn run_args(spec: &SandboxSpec, docker: &Docker) -> Vec<String> {
         )
         .chain(docker.env.iter().flat_map(|name| ["-e".to_owned(), name.clone()]))
         .chain([docker.image.clone()])
+        .map(OsString::from)
+        .chain(docker.args.iter().cloned())
         .collect()
 }
 
@@ -289,9 +295,8 @@ pub async fn prepare_host(options: &mut RunOptions, runner_name: &str) -> Result
         .await
         .map_err(|error| format!("cannot prepare --workspace {}: {error}", options.workspace.display()))?;
 
-    if options.sandbox == SandboxMode::Docker
-        && let Some(image) = &options.image
-    {
+    if options.sandbox == SandboxMode::Docker {
+        let image = options.docker_image()?;
         docker(&["info"])
             .await
             .map_err(|error| format!("Docker is not running: {error}"))?;
