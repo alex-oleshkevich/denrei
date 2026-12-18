@@ -147,6 +147,13 @@ The `codebase-memory` MCP server answers questions about code structure: definit
    plain words, no tables, no history.
 6. Hand off: changed files, what was verified, issue status, git commands left for the user.
 
+## Pull requests
+
+For UI changes, embed a screenshot collage in the PR body. Match the state, viewport, theme and
+data across both branches. For CLI changes, include the commands you ran on each branch and
+their actual output in the PR body. Label each comparison **Before** (base) and **After** (PR).
+Include both comparisons when both interfaces change. Redact sensitive data before publishing.
+
 ## Tracking
 
 Track all work as Denrei issues and epics in project `DEN`, through the `mcp__denrei__*` tools: no
