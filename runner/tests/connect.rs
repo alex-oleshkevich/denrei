@@ -7,7 +7,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use clap::Parser;
-use common::{DOCKER_OK, Scratch, fake_docker, git_repo};
+use common::{DOCKER_OK, Scratch, fake_docker};
 use denrei_client::login::{Credential, Credentials, prepare_directory, read_credentials, write_credentials};
 use denrei_runner::options::{Cli, Command, RunOptions, base_url, credential_key};
 use denrei_runner::runner::{Timing, run};
@@ -125,8 +125,6 @@ async fn binary(options: &RunOptions, home: &Home) -> (Child, Scratch) {
     let scratch = Scratch::new(&format!("connect-{}", options.url.port().unwrap()));
     let path = fake_docker(&scratch, DOCKER_OK);
     let workspace = scratch.root.join("workspace");
-    std::fs::create_dir_all(&workspace).unwrap();
-    git_repo(&workspace, 1).await;
 
     let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
         .args(["run", "--url", options.url.as_str(), "--name", NAME])
@@ -134,7 +132,6 @@ async fn binary(options: &RunOptions, home: &Home) -> (Child, Scratch) {
         .arg(&workspace)
         .args(["--image", IMAGE])
         .env("XDG_CONFIG_HOME", &home.root)
-        .env("XDG_DATA_HOME", scratch.root.join("data"))
         .env("HOME", &scratch.root)
         .env("PATH", path)
         .stdout(Stdio::null())
@@ -544,6 +541,18 @@ async fn the_same_prompt_twice_starts_one_container() {
     assert_eq!(second, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
     assert!(timeout(SETTLE, answer_me(&listener, "Builder")).await.is_err());
     assert_eq!(started_containers(&scratch), 1);
+    let work_dir = scratch
+        .root
+        .canonicalize()
+        .unwrap()
+        .join("workspace/sessions")
+        .join(SESSION_ID);
+    assert!(work_dir.is_dir());
+    assert!(
+        docker_lines(&scratch)
+            .iter()
+            .any(|line| line.starts_with("run ") && line.contains(&format!("-v {}:/work", work_dir.display())))
+    );
     stop_runner(&mut socket, runner).await;
 }
 

@@ -2,14 +2,13 @@
 
 mod common;
 
-use std::collections::HashSet;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use common::{DOCKER_OK, Scratch, fake_docker, git_repo};
+use common::{DOCKER_OK, Scratch, fake_docker};
 use denrei_runner::sandbox::{
-    Sandbox, SandboxSpec, container_name, home_volume, prepare_clone, remove, run_args, slug, start, stop, sweep,
+    Sandbox, SandboxSpec, container_name, home_volume, prepare_session, remove, run_args, slug, start, stop, sweep,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -17,11 +16,16 @@ use tokio::process::Command;
 use tokio::time::{sleep, timeout};
 
 const SESSION: &str = "0b1e2c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
+const OTHER_SESSION: &str = "1b1e2c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
 const IMAGE: &str = "denrei-agent-claude:0.117.1";
 const BINARY_LIMIT: Duration = Duration::from_secs(30);
 const REPLY_LIMIT: Duration = Duration::from_secs(30);
 const REMOVE_LIMIT: Duration = Duration::from_secs(15);
 const REMOVE_POLL: Duration = Duration::from_millis(200);
+const PERMISSION_BITS: u32 = 0o777;
+const GROUP_WRITABLE_MODE: u32 = 0o775;
+const READ_ONLY_DIR_MODE: u32 = 0o500;
+const NO_SEARCH_DIR_MODE: u32 = 0o600;
 
 const STOPPED_DOCKER: &str = r#"#!/bin/sh
 if [ "$1" = info ]; then
@@ -50,7 +54,6 @@ fn runner(scratch: &Scratch, path: &str, workspace: &Path, image: &str) -> Comma
         .env("PATH", path)
         .env("HOME", &scratch.root)
         .env("XDG_CONFIG_HOME", scratch.root.join("config"))
-        .env("XDG_DATA_HOME", scratch.root.join("data"))
         .kill_on_drop(true);
 
     command
@@ -77,17 +80,11 @@ async fn docker_output(arguments: &[&str]) -> String {
 }
 
 async fn start_sandbox(scratch: &Scratch, runner: &str) -> (SandboxSpec, Sandbox) {
-    let repo = scratch.root.join("repo");
-    git_repo(&repo, 1).await;
-    let data_dir = scratch.root.join("data");
-    std::fs::create_dir_all(&data_dir).unwrap();
-    prepare_clone(&repo, &data_dir, SESSION).await.unwrap();
-
-    let owner = std::fs::metadata(&data_dir).unwrap();
+    let (work_dir, owner) = prepare_session(&scratch.root, SESSION).await.unwrap();
     let spec = SandboxSpec {
         runner: runner.to_owned(),
         session_id: SESSION.to_owned(),
-        data_dir,
+        work_dir,
         uid: owner.uid(),
         gid: owner.gid(),
         cpus: "1".to_owned(),
@@ -129,34 +126,6 @@ async fn initialize(sandbox: &mut Sandbox) -> Value {
     .unwrap()
 }
 
-fn object_inodes(dir: &Path) -> HashSet<u64> {
-    let mut inodes = HashSet::new();
-
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let entry = entry.unwrap();
-        let metadata = entry.metadata().unwrap();
-        if metadata.is_dir() {
-            inodes.extend(object_inodes(&entry.path()));
-        } else {
-            inodes.insert(metadata.ino());
-        }
-    }
-
-    inodes
-}
-
-async fn head(dir: &Path) -> String {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["rev-parse", "HEAD"])
-        .output()
-        .await
-        .unwrap();
-
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
-}
-
 async fn wait_until_gone(name: &str) {
     let filter = format!("name={name}");
     timeout(REMOVE_LIMIT, async {
@@ -175,14 +144,14 @@ async fn remove_home_volume(spec: &SandboxSpec) {
 // GIVEN runner "Alex Laptop", a session, uid:gid 1000:1000, 2 cpus, 4g, agent "Builder" and env name CLAUDE_CODE_OAUTH_TOKEN
 // WHEN we build the docker arguments
 // THEN they are exactly the hardened command: init, no tty, dropped capabilities, no-new-privileges, pids limit
-// AND the only mounts are the session clone and the session's home volume
+// AND the only mounts are the session work directory and the session's home volume
 // AND the env variable follows `-e` as a bare name
 #[test]
 fn run_args_build_the_hardened_command() {
     let spec = SandboxSpec {
         runner: slug("Alex Laptop"),
         session_id: SESSION.to_owned(),
-        data_dir: PathBuf::from("/data/denrei-runner/alex-laptop"),
+        work_dir: PathBuf::from(format!("/workspace/sessions/{SESSION}")),
         uid: 1000,
         gid: 1000,
         cpus: "2".to_owned(),
@@ -193,7 +162,7 @@ fn run_args_build_the_hardened_command() {
         env: vec!["CLAUDE_CODE_OAUTH_TOKEN".to_owned()],
     };
 
-    let clone_mount = format!("/data/denrei-runner/alex-laptop/sessions/{SESSION}:/work");
+    let work_mount = format!("/workspace/sessions/{SESSION}:/work");
     let expected = [
         "run",
         "-i",
@@ -218,7 +187,7 @@ fn run_args_build_the_hardened_command() {
         "--security-opt",
         "no-new-privileges",
         "-v",
-        &clone_mount,
+        &work_mount,
         "-v",
         &format!("denrei-alex-laptop-{SESSION}-home:/home/agent"),
         "-e",
@@ -290,8 +259,7 @@ async fn an_env_name_the_sandbox_sets_is_refused() {
 async fn a_stopped_docker_is_refused() {
     let scratch = Scratch::new("stopped-docker");
     let path = fake_docker(&scratch, STOPPED_DOCKER);
-    let workspace = scratch.root.join("repo");
-    git_repo(&workspace, 1).await;
+    let workspace = scratch.root.join("workspace");
 
     let (code, stderr) = finish(runner(&scratch, &path, &workspace, IMAGE)).await;
 
@@ -311,8 +279,7 @@ async fn a_stopped_docker_is_refused() {
 async fn an_image_that_exists_nowhere_is_refused() {
     let scratch = Scratch::new("no-image");
     let path = fake_docker(&scratch, NO_SUCH_IMAGE_DOCKER);
-    let workspace = scratch.root.join("repo");
-    git_repo(&workspace, 1).await;
+    let workspace = scratch.root.join("workspace");
 
     let (code, stderr) = finish(runner(&scratch, &path, &workspace, "denrei-agent-claude:0.0.0-none")).await;
 
@@ -324,50 +291,111 @@ async fn an_image_that_exists_nowhere_is_refused() {
     assert!(!stderr.contains("second line"));
 }
 
-// GIVEN a repo with two commits and an uncommitted notes.txt
-// WHEN we prepare a clone for a session
-// THEN the clone's HEAD equals the repo's HEAD
-// AND the clone has no notes.txt
-// AND no file under the clone's .git/objects shares an inode with the repo's
-// AND a second call returns the same path and keeps a file written into the clone
 #[tokio::test]
-async fn a_clone_starts_at_head_with_no_shared_objects() {
-    let scratch = Scratch::new("clone");
-    let repo = scratch.root.join("repo");
-    git_repo(&repo, 2).await;
-    std::fs::write(repo.join("notes.txt"), "draft\n").unwrap();
-    let data_dir = scratch.root.join("data");
+async fn session_directories_are_persistent_and_isolated() {
+    let scratch = Scratch::new("shared-workspace");
+    let workspace = &scratch.root;
 
-    let clone = prepare_clone(&repo, &data_dir, SESSION).await.unwrap();
-    std::fs::write(clone.join("kept.txt"), "work\n").unwrap();
-    let again = prepare_clone(&repo, &data_dir, SESSION).await.unwrap();
+    let (first, _) = prepare_session(workspace, SESSION).await.unwrap();
+    assert_eq!(first, workspace.join("sessions").join(SESSION));
+    assert_eq!(std::fs::read_dir(&first).unwrap().count(), 0);
+    std::fs::write(first.join("kept.txt"), "work\n").unwrap();
 
-    let clone_objects = object_inodes(&clone.join(".git").join("objects"));
-    let repo_objects = object_inodes(&repo.join(".git").join("objects"));
-    assert_eq!(head(&clone).await, head(&repo).await);
-    assert!(!clone.join("notes.txt").exists());
-    assert!(!clone_objects.is_empty());
-    assert!(clone_objects.is_disjoint(&repo_objects));
-    assert_eq!(again, clone);
-    assert!(again.join("kept.txt").exists());
+    let (other, _) = prepare_session(workspace, OTHER_SESSION).await.unwrap();
+    assert_eq!(other, workspace.join("sessions").join(OTHER_SESSION));
+    assert_eq!(std::fs::read_dir(other).unwrap().count(), 0);
+    let (reused, _) = prepare_session(workspace, SESSION).await.unwrap();
+    assert_eq!(reused, first);
+    assert_eq!(std::fs::read_to_string(reused.join("kept.txt")).unwrap(), "work\n");
 }
 
-// GIVEN session ids that are not UUIDs: "../escape", "a:b" and an empty one
-// WHEN we prepare a clone for each
-// THEN each is refused as invalid input
-// AND nothing is written under the data dir
+#[tokio::test]
+async fn a_git_checkout_is_refused_as_the_workspace() {
+    let scratch = Scratch::new("git-workspace");
+    let workspace = scratch.root.join("checkout");
+    let output = Command::new("git").arg("init").arg(&workspace).output().await.unwrap();
+    assert!(output.status.success());
+
+    let path = fake_docker(&scratch, DOCKER_OK);
+    for candidate in [
+        &workspace,
+        &workspace.join("missing/nested"),
+        &scratch.root.join("new/.git/in"),
+    ] {
+        let (code, stderr) = finish(runner(&scratch, &path, candidate, IMAGE)).await;
+
+        assert_eq!(code, Some(2));
+        assert!(
+            stderr.contains("--workspace") && stderr.contains("Git checkout"),
+            "{stderr}"
+        );
+    }
+
+    assert!(!workspace.join("missing").exists());
+    assert!(!scratch.root.join("new").exists());
+    assert!(!workspace.join("sessions").exists());
+    assert!(!scratch.root.join("bin/docker.log").exists());
+}
+
+#[tokio::test]
+async fn unsafe_workspace_or_sessions_permissions_are_refused_before_docker() {
+    let scratch = Scratch::new("workspace-permissions");
+    let path = fake_docker(&scratch, DOCKER_OK);
+    let sessions = scratch.root.join("sessions");
+    std::fs::create_dir(&sessions).unwrap();
+
+    for (directory, mode) in [
+        (&scratch.root, GROUP_WRITABLE_MODE),
+        (&scratch.root, NO_SEARCH_DIR_MODE),
+        (&sessions, READ_ONLY_DIR_MODE),
+        (&sessions, NO_SEARCH_DIR_MODE),
+    ] {
+        let canonical_directory = directory.canonicalize().unwrap();
+        let original = std::fs::metadata(directory).unwrap().permissions();
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).unwrap();
+
+        let (code, stderr) = finish(runner(&scratch, &path, &scratch.root, IMAGE)).await;
+        let actual_mode = std::fs::metadata(directory).unwrap().permissions().mode();
+        std::fs::set_permissions(directory, original).unwrap();
+
+        assert_eq!(code, Some(2));
+        assert!(
+            stderr.contains("chmod 700") && stderr.contains(canonical_directory.to_str().unwrap()),
+            "{stderr}"
+        );
+        assert_eq!(actual_mode & PERMISSION_BITS, mode);
+        assert!(!scratch.root.join("bin/docker.log").exists());
+    }
+}
+
+#[tokio::test]
+async fn symlinks_are_refused_in_managed_session_paths() {
+    let scratch = Scratch::new("symlink-workspace");
+    let workspace = &scratch.root;
+    let sessions = workspace.join("sessions");
+    let outside = scratch.root.join("outside");
+    std::fs::create_dir(&outside).unwrap();
+
+    symlink(&outside, &sessions).unwrap();
+    let error = prepare_session(workspace, SESSION).await.unwrap_err();
+    assert!(error.to_string().contains("without a symlink"), "{error}");
+    std::fs::remove_file(&sessions).unwrap();
+    prepare_session(workspace, OTHER_SESSION).await.unwrap();
+    symlink(&outside, sessions.join(SESSION)).unwrap();
+    let error = prepare_session(workspace, SESSION).await.unwrap_err();
+    assert!(error.to_string().contains("without a symlink"), "{error}");
+    assert_eq!(std::fs::read_dir(outside).unwrap().count(), 0);
+}
+
 #[tokio::test]
 async fn a_session_id_that_is_not_a_uuid_is_refused() {
     let scratch = Scratch::new("bad-session");
-    let repo = scratch.root.join("repo");
-    git_repo(&repo, 1).await;
-    let data_dir = scratch.root.join("data");
 
     for session_id in ["../escape", "a:b", ""] {
-        let error = prepare_clone(&repo, &data_dir, session_id).await.unwrap_err();
+        let error = prepare_session(&scratch.root, session_id).await.unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
     }
-    assert!(!data_dir.exists());
+    assert!(!scratch.root.join("sessions").exists());
 }
 
 // GIVEN a running container labelled denrei.runner=sweep-test
@@ -394,7 +422,7 @@ async fn sweep_removes_a_left_container() {
     assert_eq!(left, "");
 }
 
-// GIVEN the agent image and a clone of a repo
+// GIVEN the agent image and a session work directory
 // WHEN we start the sandbox and send an initialize request
 // THEN the reply says protocol version 1
 // AND docker shows all capabilities dropped, no-new-privileges, a pids limit of 1024 and two mounts
@@ -413,7 +441,13 @@ async fn a_container_answers_initialize_with_the_hardened_settings() {
     assert_eq!(host_config["CapDrop"], json!(["ALL"]));
     assert_eq!(host_config["SecurityOpt"], json!(["no-new-privileges"]));
     assert_eq!(host_config["PidsLimit"], 1024);
-    assert_eq!(inspected[0]["Mounts"].as_array().unwrap().len(), 2);
+    let mounts = inspected[0]["Mounts"].as_array().unwrap();
+    assert_eq!(mounts.len(), 2);
+    let work_mount = mounts.iter().find(|mount| mount["Destination"] == "/work").unwrap();
+    assert_eq!(
+        work_mount["Source"],
+        spec.work_dir.canonicalize().unwrap().to_str().unwrap()
+    );
 
     stop(&name).await.unwrap();
     wait_until_gone(&name).await;

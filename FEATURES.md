@@ -72,7 +72,7 @@
 - ✅ MCP endpoint: project, issue, comment, epic, label, page, relation and memory tools
 - ✅ MCP list tools take a limit and a cursor and return `next_cursor`
 - ✅ Device login and `denrei token` for CLI agents
-- ✅ Runner: Denrei's runner protocol, a hardened Docker container per session on a clone of the workspace, and text prompts delivered to the agent with the reply, thoughts and tool calls streamed back
+- ✅ Runner: Denrei's runner protocol, a hardened Docker container per session with a private folder under `DIR/sessions/<uuid>`, and text prompts delivered to the agent with the reply, thoughts and tool calls streamed back
 - ✅ Runner sign-in: add agents in Settings → Agents, `denrei-runner login` with OAuth and "Act as", one runner per agent, delete or revoke stops it at once
 - ✅ Agent images: Dockerfiles for Claude Code and Codex in `images/`, built with `just agent-image <agent> <adapter version>`
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent

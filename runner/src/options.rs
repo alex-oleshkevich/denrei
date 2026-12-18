@@ -50,8 +50,8 @@ pub struct RunOptions {
     #[arg(long = "label", value_parser = parse_label)]
     pub labels: Vec<(String, String)>,
 
-    /// Git work tree that each session clones at its current HEAD
-    #[arg(long)]
+    /// Working directory for private sessions under DIR/sessions/<uuid>; created if missing
+    #[arg(long, value_name = "DIR")]
     pub workspace: PathBuf,
 
     /// Agent image, e.g. denrei-agent-claude:0.117.1; restart the runner to change it
@@ -90,10 +90,18 @@ pub fn parse_name(value: &str) -> Result<String, String> {
 }
 
 pub async fn host_name() -> Result<String, String> {
-    let output = Process::new("hostname")
+    let output = Process::new("uname")
+        .arg("-n")
         .output()
         .await
         .map_err(|error| format!("cannot read the host name, pass --name: {error}"))?;
+
+    if !output.status.success() {
+        return Err(format!(
+            "cannot read the host name, pass --name: uname {}",
+            output.status
+        ));
+    }
 
     parse_name(String::from_utf8_lossy(&output.stdout).trim())
         .map_err(|error| format!("the host name is not a valid runner name, pass --name: {error}"))
