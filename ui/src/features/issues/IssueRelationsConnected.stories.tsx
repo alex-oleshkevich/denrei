@@ -3,13 +3,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { HttpResponse, http } from "msw"
 import { sampleIssues, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
-import { IssueRelationsAside, IssueRelationsSection } from "./IssueRelationsConnected"
+import { IssueRelationsSection } from "./IssueRelationsConnected"
 import { relationTo } from "./relation-samples"
 import type { Relation } from "./relations-data"
+import { createPickerStore, type PropertyPicker } from "./use-issue-properties"
 
 const queryClient = new QueryClient()
 const issue = sampleIssues[0]
 const scope = (workspace: string) => ({
+    pickers: createPickerStore<PropertyPicker>(),
     workspace,
     project_id: issue?.project_id ?? "",
     issue_id: issue?.issue_id ?? "",
@@ -49,20 +51,7 @@ export const SectionWithoutRelations = meta.story({
     ...relationsOf("conn-section-empty", []),
 })
 
-export const AsideWithoutRelations = meta.story({
-    render: () => (
-        <div className="w-72">
-            <IssueRelationsAside {...scope("conn-aside-empty")} statuses={sampleStatuses} />
-        </div>
-    ),
-    ...relationsOf("conn-aside-empty", []),
-})
-
-export const AsideHidesDuplicateAddRowWhenDuplicate = meta.story({
-    render: () => (
-        <div className="w-72">
-            <IssueRelationsAside {...scope("conn-aside-duplicate")} statuses={sampleStatuses} />
-        </div>
-    ),
+export const HidesDuplicateActionWhenDuplicate = meta.story({
+    render: () => <IssueRelationsSection {...scope("conn-aside-duplicate")} statuses={sampleStatuses} />,
     ...relationsOf("conn-aside-duplicate", [relationTo(5, "duplicate_of")]),
 })

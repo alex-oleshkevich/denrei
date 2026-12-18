@@ -102,13 +102,15 @@
     --text-meta: calc(var(--font-base) - 2px);
     --text-meta--line-height: 1.45;
     --text-meta--letter-spacing: 0;
-    /* base (14px): the default UI text (rows, sidebar, buttons, menus, inputs, settings rows, section labels) */
-    --text-ui: var(--font-base);
+    /* base - 1 (13px): navigation, menus, buttons, inputs and properties */
+    --text-ui: calc(var(--font-base) - 1px);
     --text-ui--line-height: 1.5;
-    --text-ui--letter-spacing: -0.01em;
-    /* base + 2 (16px): long-form reading; also initials in 40px avatars */
-    --text-body: calc(var(--font-base) + 2px);
-    --text-body--line-height: 1.625;
+    --text-ui--letter-spacing: -0.006em;
+    --text-row: var(--font-base);
+    --text-row--letter-spacing: -0.013em;
+    /* base + 1 (15px): long-form reading; also initials in 40px avatars */
+    --text-body: calc(var(--font-base) + 1px);
+    --text-body--line-height: 1.6;
     --text-body--letter-spacing: -0.006em;
     /* base + 2 (16px): section headings inside a view, dialog and sheet titles */
     --text-heading: calc(var(--font-base) + 2px);
@@ -137,10 +139,10 @@
     --text-doc-h3--line-height: 1.4;
     --text-doc-h3--letter-spacing: -0.012em;
     --text-doc-h3--font-weight: 600;
-    --text-doc-title: calc(var(--font-base) + 18px);
-    --text-doc-title--line-height: 1.2;
-    --text-doc-title--letter-spacing: -0.02em;
-    --text-doc-title--font-weight: 600;
+    --text-doc-title: clamp(calc(var(--font-base) + 9px), 2.1vw, calc(var(--font-base) + 14px));
+    --text-doc-title--line-height: 1.23;
+    --text-doc-title--letter-spacing: -0.035em;
+    --text-doc-title--font-weight: 625;
     /* inline code and code blocks: relative to the text around them */
     --text-code: 0.875em;
     /* glyph (line-height 1), proportional to the base: initials in avatars and brand tiles up to 20px */
@@ -160,7 +162,9 @@
      */
     --spacing-control: calc(var(--font-base) * 2 + 2px); /* 30: icon buttons, inputs, search field */
     --spacing-pill: calc(var(--font-base) + 8px); /* 22: pills, chips, kbd, inline status tags */
-    --spacing-item: calc(var(--font-base) * 2 + 2px); /* 30: sidebar items, menu items */
+    --spacing-item: calc(var(--font-base) * 2 + 2px); /* 30: menu items */
+    --spacing-nav: calc(var(--font-base) * 2 + 4px); /* 32: sidebar items */
+    --spacing-sidebar: clamp(248px, 19.5vw, 276px);
     --spacing-prop: calc(var(--font-base) * 2 + 4px); /* 32: property rows */
     --spacing-band: calc(var(--font-base) * 2 + 8px); /* 36: group bands, table headers */
     --spacing-row: calc(var(--font-base) * 2 + 12px); /* 40: list rows */

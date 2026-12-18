@@ -80,7 +80,11 @@ export type LabelPillProps = { name: string; hue: Hue; className?: string }
 
 export const LabelPill = memo(function LabelPill({ name, hue, className }: LabelPillProps) {
     return (
-        <Pill title={name} className={cn("min-w-0 max-w-48", className)} icon={<HueDot hue={hue} />}>
+        <Pill
+            title={name}
+            className={cn("min-w-0 max-w-48 rounded-md px-[7px]", className)}
+            icon={<HueDot hue={hue} className="size-1.5 opacity-80" />}
+        >
             <span className="truncate">{name}</span>
         </Pill>
     )

@@ -25,7 +25,7 @@ import { IssueHeader } from "./IssueHeader"
 import { IssueMain } from "./IssueMain"
 import { IssueProperties, type IssuePropertiesProps } from "./IssueProperties"
 import { IssueReferences, useFilePicker } from "./IssueReferences"
-import { IssueRelationsAside, IssueRelationsSection } from "./IssueRelationsConnected"
+import { IssueRelationsSection } from "./IssueRelationsConnected"
 import { IssueSubIssues } from "./IssueSubIssues"
 import { useIssueFeed } from "./issue-feed-data"
 import { issueKey as formatIssueKey, issueErrorMessage, reportIssueError } from "./issue-format"
@@ -322,6 +322,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             {header}
             <SplitView
                 asideLabel="Properties"
+                asideClassName="@5xl/panel:w-[clamp(308px,23.5vw,344px)] @5xl/panel:border-l-0"
                 asideFirstWhenStacked
                 storageKey="denrei.issue.properties"
                 asideSummary={<IssueSummary issue={issue} statuses={statuses} people={people} />}
@@ -335,6 +336,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         resolveFile={resolveFile}
                     >
                         <IssueRelationsSection
+                            pickers={pickers}
                             workspace={workspace}
                             project_id={project.project_id}
                             issue_id={issue.issue_id}
@@ -402,14 +404,6 @@ const IssueAside = memo(function IssueAside({ pickers, ...props }: IssueAsidePro
     const { open, openChange } = usePickerOpen(pickers)
     return (
         <IssueProperties {...props} open={open} onOpenChange={openChange}>
-            <IssueRelationsAside
-                workspace={props.workspace}
-                project_id={props.issue.project_id}
-                issue_id={props.issue.issue_id}
-                statuses={props.statuses}
-                open={open}
-                onOpenChange={openChange}
-            />
             <IssuePullRequests
                 workspace={props.workspace}
                 issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}

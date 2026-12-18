@@ -38,6 +38,7 @@ export type SplitViewProps = {
     main: ReactNode
     aside: ReactNode
     asideLabel: string
+    asideClassName?: string
     asideFirstWhenStacked?: boolean
     asideSummary?: ReactNode
     storageKey: string
@@ -71,6 +72,7 @@ export function SplitView({
     main,
     aside,
     asideLabel,
+    asideClassName,
     asideFirstWhenStacked,
     asideSummary,
     storageKey,
@@ -98,8 +100,9 @@ export function SplitView({
             <aside
                 aria-label={asideLabel}
                 className={cn(
-                    "@container/aside flex shrink-0 flex-col @5xl/panel:overflow-auto @5xl/panel:border-line-secondary @5xl/panel:border-l",
-                    wideOpen ? "@5xl/panel:w-70" : "@5xl/panel:w-10",
+                    "@container/aside flex shrink-0 flex-col @5xl/panel:w-70 @5xl/panel:overflow-auto @5xl/panel:border-line-secondary @5xl/panel:border-l",
+                    asideClassName,
+                    !wideOpen && "@5xl/panel:w-10",
                     asideFirstWhenStacked && "@5xl/panel:order-none order-first",
                 )}
             >
@@ -204,9 +207,9 @@ export function TabPills<T extends string>({
                         tabIndex={index === current ? 0 : -1}
                         onClick={() => onChange(item.value)}
                         className={cn(
-                            "flex h-control shrink-0 items-center whitespace-nowrap rounded-full px-3 font-medium text-ui outline-none transition-colors duration-150 hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                            "flex h-control shrink-0 items-center whitespace-nowrap rounded-md px-2.5 font-medium text-ui outline-none transition-colors duration-150 hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
                             selected
-                                ? "bg-band text-fg-secondary"
+                                ? "bg-band text-fg-primary"
                                 : "text-fg-tertiary hover:bg-hover hover:text-fg-secondary",
                         )}
                     >

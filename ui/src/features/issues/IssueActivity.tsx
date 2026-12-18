@@ -99,7 +99,7 @@ export const IssueActivity = memo(function IssueActivity({
         }))
 
     return (
-        <section aria-label="Activity" className="mt-8 flex flex-col">
+        <section aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
             <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
             {entries.map((entry) => {
                 if ("activity" in entry) {

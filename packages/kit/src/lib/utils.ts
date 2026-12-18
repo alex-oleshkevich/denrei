@@ -3,6 +3,7 @@ import { createCn } from "cn/config"
 export const FONT_SIZE_TOKENS = [
     "meta",
     "ui",
+    "row",
     "body",
     "heading",
     "subtitle",
@@ -19,7 +20,20 @@ export const FONT_SIZE_TOKENS = [
 export const cn = createCn({
     extend: {
         theme: {
-            spacing: ["control", "pill", "item", "prop", "band", "row", "toolbar", "header", "card", "card-gap"],
+            spacing: [
+                "control",
+                "pill",
+                "item",
+                "nav",
+                "sidebar",
+                "prop",
+                "band",
+                "row",
+                "toolbar",
+                "header",
+                "card",
+                "card-gap",
+            ],
         },
         classGroups: {
             "font-size": [{ text: [...FONT_SIZE_TOKENS] }],

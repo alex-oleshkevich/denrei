@@ -46,7 +46,7 @@ export const Sidebar = memo(function Sidebar({
     return (
         <aside
             aria-label="Sidebar"
-            className={cn("flex shrink-0 flex-col px-2 pt-2 pb-3", drawer ? "h-full w-full" : "w-[228px]")}
+            className={cn("flex shrink-0 flex-col px-2.5 pt-0.5 pb-3", drawer ? "h-full w-full" : "w-sidebar")}
         >
             {showWorkspaceMenu && (
                 <div className="flex h-toolbar items-center gap-2 pr-2">
@@ -106,7 +106,7 @@ function WorkspaceMenu({ workspace, workspaces, onSignOut }: WorkspaceMenuProps)
                 render={
                     <button
                         type="button"
-                        className="flex h-item min-w-0 items-center gap-2.5 rounded-lg px-2.5 font-[550] text-fg-primary text-ui tracking-[-0.1px] outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
+                        className="flex h-nav min-w-0 items-center gap-2.5 rounded-[7px] px-2.5 font-[550] text-fg-primary text-ui tracking-[-0.1px] outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
                     />
                 }
             >
@@ -172,7 +172,7 @@ function SidebarFooter({ workspace, user, onSignOut, onCollapse }: SidebarFooter
                     render={
                         <button
                             type="button"
-                            className="flex h-item min-w-0 items-center gap-2.5 rounded-lg px-2.5 outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
+                            className="flex h-nav min-w-0 items-center gap-2.5 rounded-[7px] px-2.5 outline-none hover:bg-band focus-visible:ring-2 focus-visible:ring-focus"
                         />
                     }
                 >

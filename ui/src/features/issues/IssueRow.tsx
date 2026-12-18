@@ -49,6 +49,18 @@ function propertyTrigger(
 const hoverOnly =
     "opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 group-data-focused:opacity-100 aria-expanded:opacity-100"
 
+type IssueKeyColumnProps = { issueKey: string }
+
+export function IssueKeyColumn({ issueKey }: IssueKeyColumnProps) {
+    return (
+        <RowColumn priority={1}>
+            <span className="tabular min-w-[9ch] shrink-0 whitespace-nowrap text-fg-tertiary text-meta tracking-[-0.02em]">
+                {issueKey}
+            </span>
+        </RowColumn>
+    )
+}
+
 const stretchedLink =
     "min-w-0 font-medium text-fg-secondary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus focus-visible:after:-outline-offset-2"
 
@@ -73,7 +85,7 @@ export function PropertyPill({ name, value }: PropertyPillProps) {
     )
 }
 
-export type IssueRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
+export type IssueRowProps = Omit<ComponentProps<typeof ListRow>, "title" | "children" | "render"> & {
     /** Issue identifier, e.g. "MOB-142" (`key` is reserved by React). */
     issueKey: string
     title: string
@@ -92,8 +104,6 @@ export type IssueRowProps = Omit<ComponentProps<"div">, "title" | "children"> & 
     link?: ReactElement
     wrapProperty?: WrapProperty
     actions?: ReactNode
-    selected?: boolean
-    focused?: boolean
 }
 
 /**
@@ -136,11 +146,7 @@ export const IssueRow = memo(function IssueRow({
                 "-m-1 grid shrink-0 place-items-center p-1",
                 <PriorityIcon priority={priority} />,
             )}
-            <RowColumn priority={1}>
-                <span className="tabular w-[9ch] shrink-0 whitespace-nowrap text-fg-tertiary text-meta tracking-[-0.02em]">
-                    {issueKey}
-                </span>
-            </RowColumn>
+            <IssueKeyColumn issueKey={issueKey} />
             {propertyTrigger(
                 wrapProperty,
                 "status",
@@ -150,7 +156,7 @@ export const IssueRow = memo(function IssueRow({
             )}
             <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex min-w-0 items-center gap-2">
-                    <RowTitleLink link={link} className="truncate">
+                    <RowTitleLink link={link} className="truncate font-medium text-fg-primary text-row">
                         {title}
                     </RowTitleLink>
                     {type === "bug" && <TypeIcon type="bug" />}

@@ -75,7 +75,8 @@ export function useIssueRelations(slug: string, project_id: string, issue_id: st
         relations,
         isLoading: query.isLoading,
         hasError: query.isLoadingError || query.isSyncError,
-        retry: () => void collection.utils.refetch(),
+        retry: () =>
+            void (query.isLoadingError ? collection.reload() : collection.utils.refetch()).catch(() => undefined),
         ...actions,
     }
 }

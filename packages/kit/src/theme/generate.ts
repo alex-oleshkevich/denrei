@@ -26,31 +26,28 @@ export type ThemeResult = {
     lightness: Record<string, number>
 }
 
-/**
- * Lightness offsets from the base surface, in the direction away from it. Dark is calibrated against Linear's app
- * (frame, panel, card, band; body/secondary/placeholder text), light keeps the same roles. `selected` is the sidebar's
- * active item.
- */
+/** Lightness offsets from the base surface, in the direction away from it. */
 const LADDER = {
     dark: {
         dir: 1,
-        levels: [0, 0.0405, 0.0752, 0.0831],
-        text: [0.8576, 0.7274, 0.5302, 0.3358],
-        border: [0.0806, 0.14],
-        selected: 0.1151,
+        levels: [0, 0.0275, 0.045, 0.058],
+        text: [0.761, 0.653, 0.529, 0.438],
+        border: [0.158, 0.11],
+        selected: 0.136,
         textMax: 0.95,
     },
     light: {
         dir: -1,
-        levels: [0, 0.021, 0.033, 0.045],
-        text: [0.715, 0.626, 0.458, 0.382],
-        border: [0.068, 0.085],
-        selected: 0.075,
+        levels: [0, 0.009, 0.031, 0.019],
+        text: [0.75, 0.601, 0.481, 0.382],
+        border: [0.099, 0.065],
+        selected: 0.053,
         textMax: 0.985,
     },
 } as const
 
 const MIN_CONTRAST_PRIMARY = 7
+const LIGHTNESS_STEP = 0.005
 /** WCAG AA is 4.5 for normal-size text; the generator aims a hair above so sRGB hex rounding and axe never dip under. */
 const MIN_CONTRAST_TEXT = 4.6
 const MIN_CONTRAST_SECONDARY = MIN_CONTRAST_TEXT
@@ -93,14 +90,14 @@ function make(l: number, c: number, h: number): Lch {
 /** Pushes lightness away from `bg` until `ratio` is met against every surface in `surfaces`. */
 function ensureContrast(color: Oklch, surfaces: Oklch[], ratio: number, dir: 1 | -1): Oklch {
     let next = color
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 1 / LIGHTNESS_STEP; i++) {
         const worst = Math.min(
             ...surfaces.map((s) => wcagContrast(clampChroma(next, "oklch"), clampChroma(s, "oklch"))),
         )
         if (worst >= ratio) {
             return next
         }
-        next = { ...next, l: clamp(next.l + dir * 0.005, 0, 1) }
+        next = { ...next, l: clamp(next.l + dir * LIGHTNESS_STEP, 0, 1) }
     }
     return next
 }
@@ -119,29 +116,16 @@ export function generateTheme(input: ThemeInput): ThemeResult {
     const [l0, l1, l2, l3] = levels as [Oklch, Oklch, Oklch, Oklch]
 
     const border = ladder.border.map((o) => make(base.l + dir * o, tint.c * 1.4, tint.h))
-    const selected = make(base.l + dir * ladder.selected, tint.c * 1.5, tint.h)
+    const selected = make(base.l + dir * ladder.selected, Math.min(accent.c, mode === "dark" ? 0.02 : 0.01), accent.h)
 
-    // Accent. `--brand` is a fill under on-accent text: only its lightness moves, darker until on-accent text meets
-    // AA; hover goes one step further, so it keeps AA too. `--brand-text` is the accent used as text (links,
-    // `text-brand`), pushed off every surface to AA.
-    const onAccent = make(1, 0, accent.h)
-    const brand = ensureContrast(make(accent.l, accent.c, accent.h), [onAccent], MIN_CONTRAST_TEXT, -1)
-    const hoverStep = mode === "dark" ? 0.05 : 0.04
-    const accentHover = make(brand.l - hoverStep, accent.c, accent.h)
-    const brandText = ensureContrast(make(accent.l, accent.c, accent.h), levels, MIN_CONTRAST_TEXT, dir)
+    const onSolid = make(1, 0, 0)
+    const onAccent = mode === "dark" ? make(0.25, Math.min(accent.c, 0.03), accent.h) : onSolid
+    const brand = ensureContrast(accent, [onAccent], MIN_CONTRAST_TEXT, dir)
+    const accentHover = make(brand.l + dir * 0.055, accent.c, accent.h)
 
     // Hue fills under on-solid text (avatars, project marks): lightness pushed down until white meets AA.
     const hueSolids = Object.entries(HUE_ANGLE).map(
-        ([name, angle]) =>
-            [
-                name,
-                ensureContrast(
-                    make(mode === "dark" ? 0.74 : 0.62, mode === "dark" ? 0.14 : 0.15, angle),
-                    [make(1, 0, 0)],
-                    MIN_CONTRAST_SOLID,
-                    -1,
-                ),
-            ] as const,
+        ([name, angle]) => [name, ensureContrast(make(0.55, 0.075, angle), [onSolid], MIN_CONTRAST_SOLID, -1)] as const,
     )
 
     // Text: offsets from the base, then forced to AA against the worst surface it sits on. Tertiary is readable text too (meta, descriptions, muted-foreground), so it gets AA; quaternary is for
@@ -156,6 +140,12 @@ export function generateTheme(input: ThemeInput): ThemeResult {
         interpolate([clampChroma(popover, "oklch"), clampChroma(primary, "oklch")], "oklch")(0.08),
     )
     const fgSurfaces = [...levels, selected, popoverBand]
+    const brandText = ensureContrast(
+        make(accent.l + dir * 0.035, accent.c * 0.8, accent.h),
+        fgSurfaces,
+        MIN_CONTRAST_TEXT,
+        dir,
+    )
     const text = [
         primary,
         ensureContrast(make(textL[1] ?? 0, textChroma[1] ?? 0, tint.h), fgSurfaces, MIN_CONTRAST_SECONDARY, dir),
@@ -171,8 +161,8 @@ export function generateTheme(input: ThemeInput): ThemeResult {
     const error = ensureContrast(make(mode === "dark" ? 0.7 : 0.58, 0.2, 25), levels, MIN_CONTRAST_TEXT, dir)
 
     const [tp, ts, tt, tq] = text as [Oklch, Oklch, Oklch, Oklch]
-    const started = make(mode === "dark" ? 0.82 : 0.72, 0.15, 88)
-    const urgent = ensureContrast(make(mode === "dark" ? 0.7 : 0.6, 0.19, 38), levels, MIN_CONTRAST_TEXT, dir)
+    const started = ensureContrast(make(mode === "dark" ? 0.77 : 0.52, 0.105, 76), levels, MIN_CONTRAST_TEXT, dir)
+    const urgent = ensureContrast(make(mode === "dark" ? 0.74 : 0.52, 0.13, 20), levels, MIN_CONTRAST_TEXT, dir)
     const elevation =
         mode === "dark"
             ? { medium: "0 4px 24px oklch(0 0 0 / 0.2)", high: "0 7px 32px oklch(0 0 0 / 0.35)" }
@@ -200,7 +190,7 @@ export function generateTheme(input: ThemeInput): ThemeResult {
         "--brand-foreground": fmt(onAccent),
         "--brand-text": fmt(brandText),
         // text / icons on saturated solids
-        "--on-solid": fmt(onAccent),
+        "--on-solid": fmt(onSolid),
         ...Object.fromEntries(hueSolids.map(([name, solid]) => [`--hue-${name}-solid`, fmt(solid)])),
         "--focus": fmt(accent),
         "--hover": fmt(tp, hoverAlpha),
@@ -239,11 +229,7 @@ export function generateTheme(input: ThemeInput): ThemeResult {
     }
 }
 
-/** Hue of the neutral tint (LCH): a cool blue-grey, deliberately off Linear's violet-grey 272. */
-const NEUTRAL_HUE = 250
-
-/** Colours of the default presets. `base` is the bg-level-0 colour; `accent` is Denrei blue. */
 export const PRESETS = {
-    light: { base: `lch(99.4% 0.8 ${NEUTRAL_HUE})`, accent: "oklch(0.6 0.2 260)", mode: "light" },
-    dark: { base: `lch(2.6% 0.8 ${NEUTRAL_HUE})`, accent: "oklch(0.6 0.2 260)", mode: "dark" },
+    light: { base: "oklch(0.997 0.0005 254)", accent: "#287561", mode: "light" },
+    dark: { base: "oklch(0.19 0.0042 254)", accent: "#88ccba", mode: "dark" },
 } as const satisfies Record<ThemeMode, ThemeInput>

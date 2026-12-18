@@ -89,7 +89,7 @@ const SubIssueRow = memo(function SubIssueRow({
 
     return (
         <IssueRow
-            className="-ml-4"
+            variant="inset"
             issueKey={key}
             title={issue.title}
             type={issue.type}

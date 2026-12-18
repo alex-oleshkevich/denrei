@@ -22,7 +22,7 @@ export function AppFrame({ sidebar, drawerSidebar, panelClassName, children }: A
                 <div className="hidden shrink-0 lg:flex">{sidebar}</div>
                 <main
                     className={cn(
-                        "relative my-2 mr-2 ml-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border-[0.8px] border-line-primary bg-panel lg:ml-0",
+                        "relative flex min-w-0 flex-1 flex-col overflow-hidden border-line-secondary bg-panel lg:border-l",
                         panelClassName,
                     )}
                 >

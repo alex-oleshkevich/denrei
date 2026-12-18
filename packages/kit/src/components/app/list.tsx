@@ -1,5 +1,6 @@
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
+import { cva, type VariantProps } from "class-variance-authority"
 import { ChevronRight } from "lucide-react"
 import {
     type ComponentProps,
@@ -45,7 +46,7 @@ export const GroupBand = memo(function GroupBand({
     const heading = (
         <>
             {icon}
-            <span className="truncate font-medium text-fg-secondary">{label}</span>
+            <span className="truncate font-semibold text-fg-primary">{label}</span>
         </>
     )
     const toggle = (event: MouseEvent) => {
@@ -90,13 +91,27 @@ export const GroupBand = memo(function GroupBand({
     )
 })
 
-export type ListRowProps = ComponentProps<"div"> & {
-    selected?: boolean
-    focused?: boolean
-    render?: ReactElement
-}
+const rowVariants = cva(
+    "group relative flex h-row items-center gap-3 px-4 text-ui transition-colors duration-150 hover:bg-hover hover:duration-0 focus-visible:-outline-offset-2 has-focus-visible:bg-hover data-focused:bg-hover data-selected:bg-selected data-selected:hover:bg-selected",
+    {
+        variants: {
+            variant: {
+                inset: "-mx-3 rounded-md px-3",
+                divided: "border-line-secondary/60 border-b",
+            },
+        },
+    },
+)
+
+export type ListRowProps = ComponentProps<"div"> &
+    VariantProps<typeof rowVariants> & {
+        selected?: boolean
+        focused?: boolean
+        render?: ReactElement
+    }
 
 export const ListRow = memo(function ListRow({
+    variant,
     selected,
     focused,
     className,
@@ -114,10 +129,7 @@ export const ListRow = memo(function ListRow({
                     "data-selected": selected || undefined,
                     "data-focused": focused || undefined,
                 } as object),
-                className: cn(
-                    "group relative flex h-row items-center gap-3 px-4 text-ui transition-colors duration-150 hover:bg-hover hover:duration-0 focus-visible:-outline-offset-2 has-focus-visible:bg-hover data-focused:bg-hover data-selected:bg-selected data-selected:hover:bg-selected",
-                    className,
-                ),
+                className: cn(rowVariants({ variant }), className),
                 children,
             },
             props,
