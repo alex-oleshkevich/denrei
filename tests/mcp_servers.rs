@@ -40,6 +40,7 @@ async fn a_server_row(workspace: &Workspace, user: &User, handle: &str) -> McpSe
 // WHEN they create a server with the secret header x-api-key
 // THEN the server is listed with the header name and without its value
 // AND the stored credentials hold no plain text
+// AND moving the server to another URL without new headers is refused
 #[laravel::test]
 async fn a_secret_header_is_stored_encrypted_and_never_returned(app: Application) {
     let (_, member) = a_workspace_with_member().await;
@@ -58,6 +59,13 @@ async fn a_secret_header_is_stored_encrypted_and_never_returned(app: Application
         .await
         .assert_created()
         .text();
+    let mcp_server_id = serde_json::from_str::<Value>(&created).expect("json")["mcp_server_id"].clone();
+    app.patch(server_url(&mcp_server_id))
+        .json(json!({ "url": "https://other.example.com/mcp" }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["headers"]);
     let listed = app.get(SERVERS_URL).acting_as(&member).await.assert_ok().text();
 
     for reply in [created, listed] {

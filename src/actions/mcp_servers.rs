@@ -198,6 +198,7 @@ fn check_url(url: &str) -> laravel::Result<()> {
     }
 
     if !laravel::config().section::<Mcp>().allow_private_urls {
+        let host = host.trim_end_matches('.').to_ascii_lowercase();
         let is_ip_literal = host.trim_matches(['[', ']']).parse::<IpAddr>().is_ok();
         if is_ip_literal || host == "localhost" || host.ends_with(".localhost") {
             return Err(invalid("Use a public host name, not an IP address or localhost.").into());
@@ -326,8 +327,8 @@ pub async fn update_mcp_server(
         let was_automatic = server.all_tools;
         let all_tools = change.all_tools.present().copied().unwrap_or(was_automatic);
 
-        // A bearer token must not follow the URL to another host, so a changed OAuth URL ends the connection.
-        let is_new_account = auth_kind != server.auth_kind || (url != server.url && auth_kind == McpAuthKind::Oauth);
+        // Credentials must not follow the URL to another host, so a changed URL needs them again.
+        let is_new_account = auth_kind != server.auth_kind || (url != server.url && auth_kind != McpAuthKind::None);
         let mut expires_at = server.expires_at;
         let mut connected_by = server.connected_by;
         let mut status = server.status;
@@ -404,6 +405,9 @@ async fn switch_tools(mcp_server_id: Uuid, switches: &[ToolSwitch]) -> laravel::
             .filter(|switch| switch.is_enabled == is_enabled)
             .map(|switch| switch.tool_id)
             .collect();
+        if tool_ids.is_empty() {
+            continue;
+        }
         let tools = McpServerTool::query()
             .filter(McpServerTool::mcp_server_id.eq(mcp_server_id) & McpServerTool::id.is_in(tool_ids));
         update!(tools { is_enabled }).await?;
