@@ -1,20 +1,15 @@
 use std::collections::HashMap;
 
-use denrei_client::protocol::{
-    self, MAX_MESSAGE_BYTES, MCP_CONFIG, McpConfig, McpServerConfig, McpStatus, McpStatusKind,
-};
+use denrei_client::protocol::{McpConfig, McpServerConfig, McpStatus, McpStatusKind};
 use laravel::db;
-use laravel::model::update;
 use laravel::str::Uuid;
-use laravel::validation::InvalidInput;
 
 use crate::actions::mcp_oauth::queue_token_refresh;
-use crate::actions::mcp_servers::{SERVERS_PER_WORKSPACE, find_mcp_server, project_ids_by_server};
+use crate::actions::mcp_servers::{ListingFailure, SERVERS_PER_WORKSPACE, record_listing};
 use crate::actions::members::lock_workspace;
 use crate::config::mcp::Mcp;
 use crate::models::{McpAuthKind, McpServer, McpServerStatus, McpServerTool};
 use crate::runner::RunnerKey;
-use crate::sync::{Action, mcp_change, record_change};
 
 /// The runners' view of the workspace's servers. It holds secrets: never log it.
 pub async fn mcp_snapshot(workspace_id: Uuid) -> laravel::Result<McpConfig> {
@@ -28,53 +23,24 @@ pub async fn mcp_snapshot(workspace_id: Uuid) -> laravel::Result<McpConfig> {
         Ok(McpConfig {
             revision,
             allow_private_urls: laravel::config().section::<Mcp>().allow_private_urls,
-            servers: server_configs(workspace_id, true).await?,
+            servers: server_configs(workspace_id).await?,
         })
     })
     .await
 }
 
-/// Refuses a change that leaves the snapshot too big for a runner frame. Every server counts as if it were connected,
-/// because a listing connects it later.
-pub async fn ensure_snapshot_fits(workspace_id: Uuid) -> laravel::Result<()> {
-    let config = McpConfig {
-        revision: i64::MAX,
-        allow_private_urls: false,
-        servers: server_configs(workspace_id, false).await?,
-    };
-    if protocol::notification(MCP_CONFIG, &config).len() > MAX_MESSAGE_BYTES {
-        return Err(InvalidInput::new()
-            .with(
-                "name",
-                "The MCP servers of this workspace are too large to send to runners.",
-            )
-            .into());
-    }
-
-    Ok(())
-}
-
-async fn server_configs(workspace_id: Uuid, is_live_only: bool) -> laravel::Result<Vec<McpServerConfig>> {
-    let in_workspace = McpServer::workspace_id.eq(workspace_id);
-    let filter = if is_live_only {
-        in_workspace
-            & (McpServer::status.eq(McpServerStatus::Connected) | McpServer::status.eq(McpServerStatus::Unreachable))
-    } else {
-        in_workspace
-    };
+async fn server_configs(workspace_id: Uuid) -> laravel::Result<Vec<McpServerConfig>> {
     let servers = McpServer::query()
-        .filter(filter)
+        .filter(
+            McpServer::workspace_id.eq(workspace_id)
+                & (McpServer::status.eq(McpServerStatus::Connected)
+                    | McpServer::status.eq(McpServerStatus::Unreachable)),
+        )
         .order_by(McpServer::handle.asc())
         .limit(SERVERS_PER_WORKSPACE)
+        .with(McpServer::projects)
         .get()
         .await?;
-
-    let scoped_ids: Vec<Uuid> = servers
-        .iter()
-        .filter(|server| !server.all_projects)
-        .map(|server| server.id)
-        .collect();
-    let mut projects = project_ids_by_server(scoped_ids).await?;
 
     let chosen_ids: Vec<Uuid> = servers
         .iter()
@@ -96,10 +62,8 @@ async fn server_configs(workspace_id: Uuid, is_live_only: bool) -> laravel::Resu
         .filter_map(|server| {
             Some(McpServerConfig {
                 headers: server.request_headers()?,
-                project_ids: (!server.all_projects).then(|| {
-                    let project_ids = projects.remove(&server.id).unwrap_or_default();
-                    project_ids.iter().map(Uuid::to_string).collect()
-                }),
+                project_ids: (!server.all_projects)
+                    .then(|| server.projects.iter().map(|project| project.id.to_string()).collect()),
                 tools: (!server.all_tools).then(|| tools.remove(&server.id).unwrap_or_default()),
                 handle: server.handle,
                 url: server.url,
@@ -118,53 +82,20 @@ pub async fn report_mcp_status(key: &RunnerKey, status: McpStatus) -> laravel::R
         return Ok(());
     };
 
-    match (status.kind, server.auth_kind) {
-        (McpStatusKind::Unreachable, _) => {
-            mark_failed(
-                &server,
-                McpServerStatus::Unreachable,
-                "A runner could not reach this server.",
-            )
-            .await
-        }
+    let failure = match (status.kind, server.auth_kind) {
+        (McpStatusKind::Unreachable, _) => ListingFailure::Unreachable,
         (McpStatusKind::AuthFailed, McpAuthKind::Oauth) => {
-            queue_token_refresh(server.id).await?;
+            queue_token_refresh(server.id, false).await?;
 
-            Ok(())
+            return Ok(());
         }
-        (McpStatusKind::AuthFailed, McpAuthKind::Headers) => {
-            mark_failed(
-                &server,
-                McpServerStatus::ReconnectNeeded,
-                "The server refused the headers.",
-            )
-            .await
-        }
-        (McpStatusKind::AuthFailed, McpAuthKind::None) => Ok(()),
+        (McpStatusKind::AuthFailed, McpAuthKind::Headers) => ListingFailure::Unauthorized,
+        (McpStatusKind::AuthFailed, McpAuthKind::None) => return Ok(()),
+    };
+    let can_fail = matches!(server.status, McpServerStatus::Connected | McpServerStatus::Unreachable);
+    if !can_fail || server.status == failure.outcome().0 {
+        return Ok(());
     }
-}
 
-async fn mark_failed(reported: &McpServer, status: McpServerStatus, message: &str) -> laravel::Result<()> {
-    let workspace_id = reported.workspace_id;
-
-    db::transaction(async |tx| {
-        lock_workspace(workspace_id).await?;
-        let Some(mut server) = find_mcp_server(workspace_id, reported.id).await? else {
-            return Ok(());
-        };
-        let can_fail = matches!(server.status, McpServerStatus::Connected | McpServerStatus::Unreachable);
-        if !can_fail || server.status == status {
-            return Ok(());
-        }
-
-        update!(server {
-            status,
-            last_error: Some(message.to_owned())
-        })
-        .await?;
-        record_change(tx, workspace_id, &[mcp_change(server.id, Action::Update)]).await?;
-
-        Ok(())
-    })
-    .await
+    record_listing(&server, Err(failure)).await
 }

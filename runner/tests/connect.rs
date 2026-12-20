@@ -176,7 +176,7 @@ fn install_crypto_provider() {
 }
 
 async fn answer_refresh(listener: &TcpListener, accepted_refresh_token: &str) -> String {
-    let (mut stream, _) = listener.accept().await.unwrap();
+    let mut stream = accept_stream(listener).await;
     let mut received = String::new();
     let mut chunk = [0; 1024];
     while !received.ends_with("dr_rt_stored") && !received.ends_with("dr_rt_rotated") {
@@ -202,14 +202,32 @@ async fn answer_refresh(listener: &TcpListener, accepted_refresh_token: &str) ->
 }
 
 async fn answer_me(listener: &TcpListener, name: &str) {
-    let (mut stream, _) = listener.accept().await.unwrap();
+    let (stream, _) = listener.accept().await.unwrap();
+    reply_me(stream, name).await;
+}
+
+// The runner checks /api/me on its first connection and again after each token rotation; the host answers as "Builder".
+async fn accept_stream(listener: &TcpListener) -> TcpStream {
+    loop {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut start = [0; 12];
+        stream.peek(&mut start).await.unwrap();
+        if &start != b"GET /api/me " {
+            return stream;
+        }
+
+        reply_me(stream, "Builder").await;
+    }
+}
+
+async fn reply_me(mut stream: TcpStream, name: &str) {
     let mut received = String::new();
     let mut chunk = [0; 1024];
     while !received.contains("\r\n\r\n") {
         let read = stream.read(&mut chunk).await.unwrap();
         received.push_str(&String::from_utf8_lossy(&chunk[..read]));
     }
-    let body = json!({ "name": name }).to_string();
+    let body = json!({ "user_id": name, "name": name }).to_string();
     let response = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -219,7 +237,7 @@ async fn answer_me(listener: &TcpListener, name: &str) {
 }
 
 async fn accept(listener: &TcpListener) -> (HostSocket, Request) {
-    let (stream, _) = listener.accept().await.unwrap();
+    let stream = accept_stream(listener).await;
     let mut seen = None;
     let socket = accept_hdr_async(stream, |request: &Request, response: Response| {
         seen = Some(request.clone());
@@ -236,7 +254,7 @@ async fn refuse(listener: &TcpListener, status: StatusCode) {
 }
 
 async fn refuse_after(listener: &TcpListener, status: StatusCode, before_answering: impl FnOnce()) {
-    let (stream, _) = listener.accept().await.unwrap();
+    let stream = accept_stream(listener).await;
     before_answering();
     let _ = accept_hdr_async(stream, |_: &Request, _: Response| {
         let mut response = ErrorResponse::new(Some(status.to_string()));
@@ -306,7 +324,7 @@ async fn sends_the_key_then_the_hello_message() {
                     "sandbox=docker",
                     "team=infra",
                 ],
-                "runner_version": "0.3.0",
+                "runner_version": "0.4.0",
                 "max_running": 2,
                 "running": [],
             },
@@ -708,6 +726,27 @@ async fn hello_running(socket: &mut HostSocket) -> Value {
     let hello: Value = serde_json::from_str(&first_text(socket).await).unwrap();
 
     hello["params"]["running"].clone()
+}
+
+// GIVEN a connected runner that checked its sign-in as the agent "Builder"
+// WHEN the stored sign-in becomes another agent's and the next refresh finds out, the socket still open
+// THEN the runner exits with code 3 without a reconnect
+#[tokio::test]
+async fn a_stored_sign_in_of_another_agent_ends_the_runner() {
+    let (listener, options, home) = host().await;
+    let timing = Timing {
+        refresh_every: Duration::from_millis(200),
+        ..Timing::default()
+    };
+    let credentials = home.file();
+    let runner = tokio::spawn(async move { run(&options, &credentials, &timing).await });
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+    home.write("dr_at_other", "dr_rt_other", FAR_FUTURE);
+
+    timeout(LIMIT, answer_me(&listener, "Other")).await.unwrap();
+
+    assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 3);
 }
 
 // GIVEN a host that answers the hello, sends a session/prompt, and sends it again after the fake docker log shows the container stopped

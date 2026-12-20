@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use denrei_client::login::{self as oauth, LoginError};
 use denrei_client::protocol::{
-    self, ErrorReason, Hello, Incoming, MAX_LIVE_SESSIONS, Prompt, SessionState, State, SteerOutcome, is_valid_id,
+    self, ErrorReason, Hello, Incoming, MAX_LIVE_SESSIONS, McpConfig, Prompt, SessionState, State, SteerOutcome,
+    is_valid_id,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::signal::unix::{Signal, SignalKind, signal};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -27,7 +28,7 @@ use tracing::{error, info, warn};
 use url::Url;
 
 use crate::acp::{self, Outbound, Steer};
-use crate::mcp::Forwarder;
+use crate::mcp::{self, Forwarder};
 use crate::options::{LoginOptions, RunOptions, base_url, credential_key, host_name};
 use crate::sandbox::{self, Backend, SandboxSpec};
 
@@ -40,6 +41,7 @@ const PING_TIMEOUT: Duration = Duration::from_secs(30);
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
 const REFRESH_EVERY: Duration = Duration::from_secs(50 * 60);
 const CONNECT_MIN_VALID: Duration = Duration::from_secs(60);
+const LOGIN_CHANGED_EXIT_CODE: i32 = 3;
 const UNAUTHORIZED: u16 = 401;
 const CLOSE_UNAUTHENTICATED: u16 = 4401;
 const CLOSE_NORMAL: u16 = 1000;
@@ -144,24 +146,56 @@ pub struct Account {
     pub url: Url,
     pub name: String,
     pub credentials: PathBuf,
+    verified: tokio::sync::Mutex<Option<Verified>>,
+    another_agent: Notify,
+}
+
+// The agent the first connection signed in as, and the refresh token last checked against it.
+struct Verified {
+    user_id: String,
+    refresh_token: String,
 }
 
 impl Account {
+    pub fn new(url: Url, name: String, credentials: PathBuf) -> Self {
+        Self {
+            url,
+            name,
+            credentials,
+            verified: tokio::sync::Mutex::new(None),
+            another_agent: Notify::new(),
+        }
+    }
+
     pub async fn token(&self, min_valid: Duration) -> Result<oauth::Credential, LoginError> {
-        oauth::token(
-            &self.credentials,
-            &credential_key(&self.url, &self.name),
-            &base_url(&self.url),
-            CLIENT_ID,
-            min_valid,
-        )
-        .await
+        let key = credential_key(&self.url, &self.name);
+        let mut verified = self.verified.lock().await;
+        let credential = oauth::token(&self.credentials, &key, &base_url(&self.url), CLIENT_ID, min_valid).await?;
+        if verified
+            .as_ref()
+            .is_none_or(|verified| verified.refresh_token != credential.refresh_token)
+        {
+            let me = oauth::me(&base_url(&self.url), &credential.access_token).await?;
+            if verified.as_ref().is_some_and(|verified| verified.user_id != me.user_id) {
+                info!("the stored sign-in is another agent, exiting so the supervisor starts the runner again");
+                self.another_agent.notify_one();
+
+                return Err(LoginError::AnotherAgent);
+            }
+            *verified = Some(Verified {
+                user_id: me.user_id,
+                refresh_token: credential.refresh_token.clone(),
+            });
+        }
+
+        Ok(credential)
     }
 }
 
 async fn agent_identity(account: &Account) -> Result<(String, String), LoginError> {
     let credential = account.token(CONNECT_MIN_VALID).await?;
-    let name = oauth::user_name(&base_url(&account.url), &credential.access_token).await?;
+    let me = oauth::me(&base_url(&account.url), &credential.access_token).await?;
+    let name = me.name;
     let email = format!(
         "{}@agents.{}",
         sandbox::slug(&name),
@@ -386,6 +420,17 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
     let Ok(message) = serde_json::from_str::<Incoming>(text) else {
         return Vec::new();
     };
+    if message.method.as_deref() == Some(protocol::MCP_CONFIG) {
+        match message
+            .params
+            .and_then(|params| serde_json::from_value::<McpConfig>(params).ok())
+        {
+            Some(config) => agents.launch.forwarder.update_config(config),
+            None => warn!(method = protocol::MCP_CONFIG, "host sent an invalid MCP config"),
+        }
+
+        return Vec::new();
+    }
     if message.method.is_some() {
         return handle_request(agents, message);
     }
@@ -413,6 +458,7 @@ fn outbound_frame(message: &Outbound, next_id: &mut u64) -> String {
             protocol::request(id, protocol::SESSION_ENTRIES, entries)
         }
         Outbound::Steered { request_id, reply } => protocol::reply(request_id, reply),
+        Outbound::McpStatus(status) => protocol::notification(protocol::MCP_STATUS, status),
     }
 }
 
@@ -441,7 +487,7 @@ async fn sign_in(options: &LoginOptions, name: &str, credentials: &Path) -> Resu
     } else {
         oauth::browser_flow(&url, CLIENT_ID, oauth::open_browser).await?
     };
-    let user = oauth::user_name(&url, &credential.access_token).await?;
+    let user = oauth::me(&url, &credential.access_token).await?.name;
     oauth::store(credentials, &credential_key(&options.url, name), credential).await?;
     writeln!(io::stdout(), "Signed in as {user}. Runner name: {name}.")?;
 
@@ -510,11 +556,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
     };
 
     let runner = sandbox::slug(&name);
-    let account = Arc::new(Account {
-        url: options.url.clone(),
-        name,
-        credentials: credentials.to_owned(),
-    });
+    let account = Arc::new(Account::new(options.url.clone(), name, credentials.to_owned()));
     let (outbound, inbox) = mpsc::channel(OUTBOUND_CAPACITY);
     let mut agents = Agents {
         sessions: HashMap::new(),
@@ -523,7 +565,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         last_states: HashMap::new(),
         tasks: JoinSet::new(),
         launch: Launch {
-            forwarder: Forwarder::new(Arc::clone(&account)),
+            forwarder: Forwarder::new(Arc::clone(&account), outbound.clone(), mcp::guarded),
             account: Arc::clone(&account),
             workspace: options.workspace.clone(),
             backend,
@@ -566,8 +608,10 @@ async fn keep_fresh(account: Arc<Account>, every: Duration, mut stopped: oneshot
             _ = &mut stopped => return,
         }
 
-        if let Err(error) = account.token(every).await {
-            warn!(%error, "cannot refresh the sign-in");
+        match account.token(every).await {
+            Err(LoginError::AnotherAgent) => return,
+            Err(error) => warn!(%error, "cannot refresh the sign-in"),
+            Ok(_) => {}
         }
     }
 }
@@ -606,7 +650,7 @@ async fn attempt(
     } else {
         CONNECT_MIN_VALID
     };
-    let Some(credential) = stored_credential(account, min_valid).await? else {
+    let Some(credential) = stored_credential(account, min_valid, unauthorized).await? else {
         return Ok(Duration::ZERO);
     };
 
@@ -625,7 +669,7 @@ async fn attempt(
             info!("connected");
             *unauthorized = false;
             let connected_at = Instant::now();
-            match session(socket, options, &account.name, timing, stop, &hint, agents).await {
+            match session(socket, options, account, timing, stop, &hint, agents).await {
                 End::Exit(code) => Err(code),
                 End::Reconnect => Ok(connected_at.elapsed()),
             }
@@ -634,9 +678,19 @@ async fn attempt(
     }
 }
 
-async fn stored_credential(account: &Account, min_valid: Duration) -> Result<Option<oauth::Credential>, i32> {
+async fn stored_credential(
+    account: &Account,
+    min_valid: Duration,
+    unauthorized: &mut bool,
+) -> Result<Option<oauth::Credential>, i32> {
     match account.token(min_valid).await {
         Ok(credential) => Ok(Some(credential)),
+        Err(LoginError::Unauthorized) if first_unauthorized(unauthorized) => Ok(None),
+        Err(LoginError::Unauthorized) => {
+            error!("{}", sign_in_hint(&account.url, &account.name));
+            Err(1)
+        }
+        Err(LoginError::AnotherAgent) => Err(LOGIN_CHANGED_EXIT_CODE),
         Err(LoginError::NotSignedIn) => {
             error!(
                 "Not signed in. Run `denrei-runner login --url {} --name {}`.",
@@ -652,15 +706,25 @@ async fn stored_credential(account: &Account, min_valid: Duration) -> Result<Opt
     }
 }
 
+/// The first 401 sends the next attempt through a forced refresh; a second one stops the runner.
+fn first_unauthorized(unauthorized: &mut bool) -> bool {
+    if *unauthorized {
+        return false;
+    }
+
+    *unauthorized = true;
+    warn!("host answered 401, trying the stored sign-in again");
+
+    true
+}
+
 fn refused(error: &Error, unauthorized: &mut bool, hint: &str) -> Result<Duration, i32> {
     let Error::Http(response) = error else {
         return retry(error);
     };
     let status = response.status().as_u16();
 
-    if status == UNAUTHORIZED && !*unauthorized {
-        *unauthorized = true;
-        warn!("host answered 401, trying the stored sign-in again");
+    if status == UNAUTHORIZED && first_unauthorized(unauthorized) {
         return Ok(Duration::ZERO);
     }
     if !STOP_STATUSES.contains(&status) {
@@ -774,13 +838,17 @@ fn hello_refusal(text: &str) -> Option<String> {
 async fn session(
     mut socket: Socket,
     options: &RunOptions,
-    name: &str,
+    account: &Account,
     timing: &Timing,
     stop: &mut Stop,
     hint: &str,
     agents: &mut Agents,
 ) -> End {
-    let message = protocol::request(HELLO_ID, protocol::HELLO, &hello(options, name, agents.running()));
+    let message = protocol::request(
+        HELLO_ID,
+        protocol::HELLO,
+        &hello(options, &account.name, agents.running()),
+    );
     let mut window = SendWindow::new();
     if let Err(error) = window.send(&mut socket, message).await {
         return connection_failed(&error);
@@ -823,6 +891,10 @@ async fn session(
             () = stop.recv() => {
                 close(&mut socket, "runner stopped", timing).await;
                 return End::Exit(0);
+            }
+            () = account.another_agent.notified() => {
+                close(&mut socket, "runner stopped", timing).await;
+                return End::Exit(LOGIN_CHANGED_EXIT_CODE);
             }
         }
     }

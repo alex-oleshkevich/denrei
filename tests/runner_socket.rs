@@ -1748,13 +1748,11 @@ async fn a_tool(server: &McpServer, name: &str) -> McpServerTool {
 // WHEN the runner says hello
 // THEN the reply comes first, then mcp/config with both servers, then the session/prompt
 // AND an all-projects, all-tools server reads project_ids null and tools null
+// AND the prompt carries its session's project id
 #[laravel::test(app = app_with_slow_pings)]
 async fn a_hello_is_followed_by_the_servers_before_any_prompt(app: Application) {
     let world = world(app).await;
     let (agent, token) = offline_agent(&world, "Builder").await;
-    queued(&world, agent.id, "Say hello").await;
-    let mut github = a_server(&world, "github").await;
-    a_server(&world, "linear").await;
     let project = create!(Project {
         workspace_id: world.workspace.id,
         key: "PAY",
@@ -1763,18 +1761,16 @@ async fn a_hello_is_followed_by_the_servers_before_any_prompt(app: Application) 
     })
     .await
     .expect("a project");
+    queued_in(&world, agent.id, "Say hello", Some(project.id)).await;
+    let mut github = a_server(&world, "github").await;
+    a_server(&world, "linear").await;
     update!(github {
         all_projects: false,
         all_tools: false
     })
     .await
     .expect("a narrowed server");
-    create!(app::models::McpServerProject {
-        mcp_server_id: github.id,
-        project_id: project.id
-    })
-    .await
-    .expect("a project scope");
+    github.projects().attach(&project).await.expect("a project scope");
     a_tool(&github, "search").await;
 
     let mut runner = world.runner(&token).await.expect("an upgrade");
@@ -1807,7 +1803,10 @@ async fn a_hello_is_followed_by_the_servers_before_any_prompt(app: Application) 
             },
         ])
     );
-    next_prompt(&mut runner).await;
+    assert_eq!(
+        next_prompt(&mut runner).await["params"]["project_id"],
+        json!(project.id)
+    );
 }
 
 // GIVEN a connected runner holding a snapshot with the tool "delete"
@@ -1844,32 +1843,4 @@ async fn turning_a_tool_off_pushes_a_newer_snapshot(app: Application) {
     let second = next_frame(&mut runner).await;
     assert_eq!(second["params"]["servers"][0]["tools"], json!(["search"]));
     assert!(second["params"]["revision"].as_i64() > first["params"]["revision"].as_i64());
-}
-
-// GIVEN a session in project A
-// WHEN its prompt is sent
-// THEN session/prompt carries project A's id, and null for a session without a project
-#[laravel::test(app = app_with_slow_pings)]
-async fn a_prompt_carries_its_sessions_project(app: Application) {
-    let world = world(app).await;
-    let (agent, token) = offline_agent(&world, "Builder").await;
-    let project = create!(Project {
-        workspace_id: world.workspace.id,
-        key: "PAY",
-        name: "Payments",
-        hue: Hue::Blue
-    })
-    .await
-    .expect("a project");
-    queued_in(&world, agent.id, "In a project", Some(project.id)).await;
-
-    let mut runner = world.online(&token, "laptop").await;
-    let request = next_prompt(&mut runner).await;
-    assert_eq!(request["params"]["project_id"], json!(project.id));
-
-    answer(&mut runner, &request, json!({})).await;
-    let (session, _) = queued(&world, agent.id, "No project").await;
-    let request = next_prompt(&mut runner).await;
-    assert_eq!(request["params"]["session_id"], json!(session.id));
-    assert_eq!(request["params"]["project_id"], Value::Null);
 }

@@ -53,7 +53,7 @@ async fn login_with_a_device_code_stores_the_credential() {
             200,
             json!({ "access_token": "dr_at_device", "refresh_token": "dr_rt_device", "expires_in": 3600 }),
         ),
-        (200, json!({ "name": "Builder" })),
+        (200, json!({ "user_id": "user-1", "name": "Builder" })),
     ])
     .await;
     let home = config_home("device");

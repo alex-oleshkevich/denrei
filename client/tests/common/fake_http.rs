@@ -8,6 +8,8 @@ pub fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
+pub const JSON_HEADER: &str = "Content-Type: application/json\r\n";
+
 pub struct FakeHttp {
     pub url: String,
     pub requests: UnboundedReceiver<String>,
@@ -22,21 +24,24 @@ pub async fn fake_http(answers: Vec<(u16, Value)>) -> FakeHttp {
         for (status, body) in answers {
             let (mut stream, _) = listener.accept().await.unwrap();
             let request = read_request(&mut stream).await;
-            let body = body.to_string();
-            let response = format!(
-                "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            let _ = stream.write_all(response.as_bytes()).await;
-            let _ = stream.shutdown().await;
             let _ = sender.send(request);
+            respond(&mut stream, status, JSON_HEADER, &body.to_string()).await;
         }
     });
 
     FakeHttp { url, requests }
 }
 
-async fn read_request(stream: &mut TcpStream) -> String {
+pub async fn respond(stream: &mut TcpStream, status: u16, headers: &str, body: &str) {
+    let response = format!(
+        "HTTP/1.1 {status} X\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(response.as_bytes()).await;
+    let _ = stream.shutdown().await;
+}
+
+pub async fn read_request(stream: &mut TcpStream) -> String {
     let mut received = Vec::new();
     let mut chunk = [0; 1024];
     loop {

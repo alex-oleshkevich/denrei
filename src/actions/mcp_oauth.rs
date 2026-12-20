@@ -1,14 +1,14 @@
 use std::future::Future;
 use std::time::Duration;
 
-use denrei_client::guarded::{check_endpoint, guarded_client};
+use denrei_client::guarded::{check_url, guarded_client};
 use denrei_client::{Client, Url};
 use laravel::cache;
 use laravel::crypt;
 use laravel::db;
 use laravel::model::update;
 use laravel::prelude::Dates;
-use laravel::queue::{Queueable, job};
+use laravel::queue::{self, Queueable, job};
 use laravel::str::{Uuid, uuid};
 use laravel::stream::TryStreamExt;
 use laravel::time::{Timestamp, ToSpan};
@@ -19,23 +19,23 @@ use rmcp::transport::auth::{
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::Value;
 
 use crate::actions::mcp_servers::{ListMcpServerTools, McpServerView, find_mcp_server, mcp_server_view};
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
 use crate::config::mcp::Mcp;
+use crate::http::principal::is_active_member;
 use crate::models::{
     McpAuthKind, McpCredentials, McpOauthClient, McpOauthTokens, McpPendingOauth, McpServer, McpServerStatus,
-    WorkspaceMember,
 };
 use crate::sync::{Action, Change, mcp_change, record_change};
 
 const STATE_MINUTES: i64 = 10;
 const REFRESH_WINDOW_MINUTES: i64 = 5;
 const REFRESH_COOLDOWN_SECONDS: i64 = 30;
+const REFRESH_LOCK_SECONDS: i64 = 120;
 const OAUTH_TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_TOKEN_LIFETIME_SECONDS: i64 = 365 * 24 * 60 * 60;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -67,35 +67,6 @@ struct PendingAuthorization {
     expires_at: Timestamp,
 }
 
-/// The token response as RFC 6749 §5.1 writes it, which rmcp's response type reads and writes too.
-#[derive(Serialize, Deserialize)]
-struct Tokens {
-    access_token: String,
-    #[serde(default = "bearer")]
-    token_type: String,
-    refresh_token: Option<String>,
-    expires_in: Option<i64>,
-}
-
-fn bearer() -> String {
-    "bearer".to_owned()
-}
-
-impl Tokens {
-    fn stored(self) -> (McpOauthTokens, Option<Timestamp>) {
-        let expires_at = self.expires_in.map(|seconds| {
-            let lifetime = seconds.clamp(0, MAX_TOKEN_LIFETIME_SECONDS);
-            laravel::now().plus(lifetime.seconds()).timestamp()
-        });
-        let tokens = McpOauthTokens {
-            access_token: self.access_token,
-            refresh_token: self.refresh_token,
-        };
-
-        (tokens, expires_at)
-    }
-}
-
 /// rmcp's token types come from `oauth2`, which Denrei does not depend on, so they convert through serde.
 fn convert<T: DeserializeOwned>(value: &impl Serialize) -> Result<T, AuthError> {
     serde_json::from_value(serde_json::to_value(value).map_err(invalid)?).map_err(invalid)
@@ -106,8 +77,7 @@ fn callback_uri() -> String {
 }
 
 fn checked(endpoint: &str) -> Result<(), AuthError> {
-    check_endpoint(endpoint, allow_private_urls())
-        .map_err(|_| invalid("the provider named an address Denrei will not call"))
+    check_url(endpoint, allow_private_urls()).map_err(|_| invalid("the provider named an address Denrei will not call"))
 }
 
 fn refused() -> InvalidInput {
@@ -144,21 +114,12 @@ async fn manager(url: &str) -> Result<AuthorizationManager, AuthError> {
     Ok(manager)
 }
 
-/// A manager for a connection `begin_authorization` saved. The token endpoint stands in for the authorization endpoint,
-/// which only the browser uses.
+/// A manager for a connection `begin_authorization` saved.
 async fn restored_manager(client: &McpOauthClient) -> Result<AuthorizationManager, AuthError> {
-    checked(&client.token_endpoint)?;
+    checked(&client.metadata.token_endpoint)?;
 
     let mut manager = manager(&client.resource).await?;
-    manager.set_metadata(
-        serde_json::from_value(json!({
-            "authorization_endpoint": client.token_endpoint,
-            "token_endpoint": client.token_endpoint,
-            "token_endpoint_auth_methods_supported": client.token_endpoint_auth_methods_supported,
-            "issuer": client.issuer,
-        }))
-        .map_err(invalid)?,
-    );
+    manager.set_metadata(client.metadata.clone());
     let mut config = OAuthClientConfig::new(&client.client_id, callback_uri());
     config.client_secret = client.client_secret.clone();
     manager.configure_client(config)?;
@@ -179,33 +140,27 @@ async fn begin_authorization(
     let redirect_uri = callback_uri();
     let mut manager = manager(server_url).await?;
     let metadata = manager.resolve_metadata().await?.metadata;
-    let revocation_endpoint = metadata
-        .additional_fields
-        .get("revocation_endpoint")
-        .and_then(|endpoint| endpoint.as_str())
-        .map(str::to_owned);
-    let token_endpoint_auth_methods_supported = metadata
-        .additional_fields
-        .get("token_endpoint_auth_methods_supported")
-        .and_then(|methods| serde_json::from_value(methods.clone()).ok());
     let endpoints = [
-        Some(&metadata.authorization_endpoint),
-        Some(&metadata.token_endpoint),
-        metadata.registration_endpoint.as_ref(),
-        revocation_endpoint.as_ref(),
+        Some(metadata.authorization_endpoint.as_str()),
+        Some(metadata.token_endpoint.as_str()),
+        metadata.registration_endpoint.as_deref(),
+        metadata
+            .additional_fields
+            .get("revocation_endpoint")
+            .and_then(Value::as_str),
     ];
     for endpoint in endpoints.into_iter().flatten() {
         checked(endpoint)?;
     }
-    let issuer = metadata.issuer.clone();
-    let token_endpoint = metadata.token_endpoint.clone();
-    manager.set_metadata(metadata);
+    manager.set_metadata(metadata.clone());
 
     let scopes = manager.select_initial_scopes(&[]).await;
     let scope_names: Vec<&str> = scopes.iter().map(String::as_str).collect();
     // A client and its secret belong to the authorization server that issued them.
     let reusable = known
-        .filter(|known| known.issuer == issuer && known.token_endpoint == token_endpoint)
+        .filter(|known| {
+            known.metadata.issuer == metadata.issuer && known.metadata.token_endpoint == metadata.token_endpoint
+        })
         .map(|known| (known.client_id, known.client_secret));
     // rmcp's session registers the client but keeps its secret, so Denrei configures the client itself.
     let (client_id, client_secret) = match entered.or(reusable) {
@@ -238,10 +193,7 @@ async fn begin_authorization(
     let client = McpOauthClient {
         client_id,
         client_secret,
-        issuer,
-        token_endpoint,
-        token_endpoint_auth_methods_supported,
-        revocation_endpoint,
+        metadata,
         resource,
     };
 
@@ -255,7 +207,7 @@ async fn exchange_code(
     state: &str,
     code: &str,
     iss: Option<&str>,
-) -> Result<Tokens, AuthError> {
+) -> Result<McpOauthTokens, AuthError> {
     let mut manager = restored_manager(client).await?;
     let states = InMemoryStateStore::new();
     states.save(state, authorization).await?;
@@ -273,7 +225,7 @@ async fn find_oauth_server(workspace_id: Uuid, mcp_server_id: Uuid) -> laravel::
 }
 
 /// The parts of an OAuth server's credentials; a server that never started a sign-in holds none.
-fn oauth_parts(server: &McpServer) -> (Option<McpOauthClient>, Option<McpOauthTokens>, Option<McpPendingOauth>) {
+pub fn oauth_parts(server: &McpServer) -> (Option<McpOauthClient>, Option<McpOauthTokens>, Option<McpPendingOauth>) {
     match server.credentials.as_deref() {
         Some(McpCredentials::Oauth {
             client,
@@ -385,24 +337,17 @@ pub async fn complete_mcp_oauth(
     ))
     .await
     .map_err(|_| InvalidInput::new().with("code", "The server refused this sign-in. Try again."))?;
-    let (tokens, expires_at) = tokens.stored();
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let mut current = find_oauth_server(workspace_id, mcp_server_id).await?;
-        let is_member = WorkspaceMember::first_where(
-            WorkspaceMember::workspace_id.eq(workspace_id)
-                & WorkspaceMember::user_id.eq(user_id)
-                & WorkspaceMember::removed_at.is_null(),
-        )
-        .await?
-        .is_some();
         let (old_client, old_tokens, current_pending) = oauth_parts(&current);
         let is_current_attempt = current_pending.is_some_and(|current| current.attempt_id == state.attempt_id);
-        if !is_current_attempt || current.url != server.url || !is_member {
+        if !is_current_attempt || current.url != server.url || !is_active_member(workspace_id, user_id).await? {
             return Err(refused().into());
         }
 
+        let expires_at = tokens.expires_at();
         let credentials = McpCredentials::Oauth {
             client: Some(pending.client),
             tokens: Some(tokens),
@@ -416,7 +361,12 @@ pub async fn complete_mcp_oauth(
             last_error: None::<String>
         })
         .await?;
-        ListMcpServerTools { mcp_server_id }.dispatch().await?;
+        ListMcpServerTools {
+            mcp_server_id,
+            after_refresh: false,
+        }
+        .dispatch()
+        .await?;
         queue_revocation(old_client.zip(old_tokens).into_iter().collect()).await?;
         record_change(tx, workspace_id, &[mcp_change(mcp_server_id, Action::Update)]).await?;
 
@@ -429,30 +379,27 @@ pub async fn complete_mcp_oauth(
         .ok_or_else(|| laravel::abort(404))
 }
 
-async fn refresh_tokens(client: &McpOauthClient, tokens: &McpOauthTokens) -> Result<Tokens, AuthError> {
-    let Some(refresh_token) = &tokens.refresh_token else {
+async fn refresh_tokens(client: &McpOauthClient, tokens: &McpOauthTokens) -> Result<McpOauthTokens, AuthError> {
+    if tokens.refresh_token.is_none() {
         return Err(AuthError::AuthorizationRequired);
-    };
+    }
     let mut manager = restored_manager(client).await?;
-    let stored = convert(&Tokens {
-        access_token: tokens.access_token.clone(),
-        token_type: bearer(),
-        refresh_token: Some(refresh_token.clone()),
-        expires_in: None,
-    })?;
     let store = InMemoryCredentialStore::new();
     store
         .save(StoredCredentials::new(
             client.client_id.clone(),
-            Some(stored),
+            Some(convert(tokens)?),
             Vec::new(),
             None,
         ))
         .await?;
     manager.set_credential_store(store);
-    let response = manager.refresh_token().await?;
+    let renewed: McpOauthTokens = convert(&manager.refresh_token().await?)?;
 
-    convert(&response)
+    Ok(McpOauthTokens {
+        refresh_token: renewed.refresh_token.or_else(|| tokens.refresh_token.clone()),
+        ..renewed
+    })
 }
 
 #[derive(Queueable)]
@@ -479,27 +426,22 @@ pub async fn queue_expiring_mcp_tokens() -> laravel::Result<()> {
         )
         .cursor();
     while let Some(server) = servers.try_next().await? {
-        RefreshMcpToken {
-            mcp_server_id: server.id,
-            only_if_due: true,
-        }
-        .dispatch()
-        .await?;
+        queue_token_refresh(server.id, true).await?;
     }
 
     Ok(())
 }
 
-/// Queues a refresh unless one was queued within the cooldown, so repeated failures queue one job. It returns whether
-/// it queued one.
-pub async fn queue_token_refresh(mcp_server_id: Uuid) -> laravel::Result<bool> {
+/// The one way a refresh starts. It queues a refresh unless one was queued within the cooldown, so repeated failures
+/// queue one job. It returns whether it queued one.
+pub async fn queue_token_refresh(mcp_server_id: Uuid, only_if_due: bool) -> laravel::Result<bool> {
     let cooldown = REFRESH_COOLDOWN_SECONDS.seconds();
     if !cache::add(&format!("mcp-refresh:{mcp_server_id}"), true, cooldown).await? {
         return Ok(false);
     }
     RefreshMcpToken {
         mcp_server_id,
-        only_if_due: false,
+        only_if_due,
     }
     .dispatch()
     .await?;
@@ -507,9 +449,21 @@ pub async fn queue_token_refresh(mcp_server_id: Uuid) -> laravel::Result<bool> {
     Ok(true)
 }
 
+/// One refresh per server at a time, because a provider that rotates refresh tokens refuses the old one. The lock covers the
+/// provider call, so a refresh that waited reads the tokens the one before it stored.
+pub async fn refresh_mcp_token(mcp_server_id: Uuid, only_if_due: bool) -> laravel::Result<()> {
+    cache::lock(
+        &format!("mcp-refresh-lock:{mcp_server_id}"),
+        REFRESH_LOCK_SECONDS.seconds(),
+    )?
+    .block(REFRESH_LOCK_SECONDS.seconds())
+    .get(async || renew_token(mcp_server_id, only_if_due).await)
+    .await
+}
+
 /// With `only_if_due`, a token that is not close to its expiry is left alone. The provider call runs outside any
 /// transaction, because it can take 30 seconds. The change reaches the runners as a new snapshot.
-pub async fn refresh_mcp_token(mcp_server_id: Uuid, only_if_due: bool) -> laravel::Result<()> {
+async fn renew_token(mcp_server_id: Uuid, only_if_due: bool) -> laravel::Result<()> {
     let Some(server) = McpServer::first_where(McpServer::id.eq(mcp_server_id)).await? else {
         return Ok(());
     };
@@ -524,7 +478,7 @@ pub async fn refresh_mcp_token(mcp_server_id: Uuid, only_if_due: bool) -> larave
     }
 
     let renewal = match within(refresh_tokens(&client, &old_tokens)).await {
-        Ok(tokens) => Some(tokens.stored()),
+        Ok(tokens) => Some(tokens),
         Err(AuthError::TokenRefreshRejected(_) | AuthError::AuthorizationRequired) => None,
         Err(_) => {
             tracing::warn!(%mcp_server_id, "an MCP token refresh failed; it runs again on the next pass");
@@ -540,10 +494,15 @@ pub async fn refresh_mcp_token(mcp_server_id: Uuid, only_if_due: bool) -> larave
         // A reconnect or a URL change meanwhile replaced the tokens this refresh started from.
         let (current_client, current_tokens, pending) = oauth_parts(&current);
         if current_tokens.as_ref() != Some(&old_tokens) {
+            if let Some(tokens) = renewal {
+                queue_revocation(vec![(client, tokens)]).await?;
+            }
+
             return Ok(());
         }
         match renewal {
-            Some((tokens, expires_at)) => {
+            Some(tokens) => {
+                let expires_at = tokens.expires_at();
                 let credentials = McpCredentials::Oauth {
                     client: current_client,
                     tokens: Some(tokens),
@@ -554,7 +513,12 @@ pub async fn refresh_mcp_token(mcp_server_id: Uuid, only_if_due: bool) -> larave
                     expires_at
                 })
                 .await?;
-                ListMcpServerTools { mcp_server_id }.dispatch().await?;
+                ListMcpServerTools {
+                    mcp_server_id,
+                    after_refresh: true,
+                }
+                .dispatch()
+                .await?;
             }
             None => {
                 let credentials = McpCredentials::Oauth {
@@ -578,51 +542,40 @@ pub async fn refresh_mcp_token(mcp_server_id: Uuid, only_if_due: bool) -> larave
     .await
 }
 
-/// The job carries live tokens, so the queue holds them sealed.
+/// The job carries a live grant, so the queue holds it sealed.
 #[derive(Queueable)]
-pub struct RevokeMcpTokens {
-    sealed_grants: String,
+pub struct RevokeMcpToken {
+    sealed_grant: String,
 }
 
 #[job]
-impl RevokeMcpTokens {
+impl RevokeMcpToken {
     async fn handle(self) -> laravel::Result<()> {
-        let grants: Vec<(McpOauthClient, McpOauthTokens)> = crypt::decrypt(&self.sealed_grants)?;
-        revoke(&grants).await;
+        let (client, tokens): (McpOauthClient, McpOauthTokens) = crypt::decrypt(&self.sealed_grant)?;
+        if let Ok(http) = guarded() {
+            revoke_grant(&http, &client, &tokens).await;
+        }
 
         Ok(())
     }
 }
 
-/// Inside a transaction the job is queued once the transaction commits.
+/// One job per grant, so a provider that fails one does not hold up the rest. Inside a transaction the jobs are queued
+/// once the transaction commits.
 pub async fn queue_revocation(grants: Vec<(McpOauthClient, McpOauthTokens)>) -> laravel::Result<()> {
-    if grants.is_empty() {
-        return Ok(());
-    }
-    RevokeMcpTokens {
-        sealed_grants: crypt::encrypt(&grants)?,
-    }
-    .dispatch()
-    .await?;
+    let jobs = grants
+        .iter()
+        .map(|grant| crypt::encrypt(grant).map(|sealed_grant| RevokeMcpToken { sealed_grant }))
+        .collect::<Result<Vec<_>, _>>()?;
+    queue::bulk(jobs).await?;
 
     Ok(())
 }
 
 /// Best effort (RFC 7009): it revokes the refresh token, or else the access token, and logs a failure without the token.
-async fn revoke(grants: &[(McpOauthClient, McpOauthTokens)]) {
-    let Ok(http) = guarded() else {
-        return;
-    };
-
-    for (client, tokens) in grants {
-        revoke_grant(&http, client, tokens).await;
-    }
-}
-
 async fn revoke_grant(http: &Client, client: &McpOauthClient, tokens: &McpOauthTokens) {
     let Some(endpoint) = client
-        .revocation_endpoint
-        .as_deref()
+        .revocation_endpoint()
         .filter(|endpoint| checked(endpoint).is_ok())
     else {
         return;

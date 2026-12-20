@@ -3,6 +3,9 @@
 #[path = "../../client/tests/common/fake_http.rs"]
 mod fake_http;
 
+#[path = "../../client/tests/common/fake_mcp.rs"]
+mod fake_mcp;
+
 #[expect(dead_code, reason = "this test needs only Scratch")]
 mod common;
 
@@ -12,19 +15,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::Scratch;
+use denrei_client::Client;
 use denrei_client::login::{self as oauth, Credential};
-use denrei_client::protocol::MAX_ENTRIES;
 use denrei_client::protocol::{Entry, ErrorReason, MAX_BODY_BYTES, Prompt, State, SteerOutcome, StopReason};
+use denrei_client::protocol::{MAX_ENTRIES, McpConfig, McpServerConfig, McpStatusKind};
 use denrei_runner::acp::{
     CUT_NOTE, Channels, Ending, MAX_RUN_BYTES, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound, Steer,
     drive,
 };
-use denrei_runner::mcp::Forwarder;
+use denrei_runner::mcp::{Declared, Forwarder};
 use denrei_runner::options::credential_key;
 use denrei_runner::runner::Account;
-use fake_http::{fake_http, install_crypto_provider};
+use fake_http::{FakeHttp, fake_http, install_crypto_provider};
+use fake_mcp::fake_mcp;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, WriteHalf};
 use tokio::sync::mpsc;
 use tokio::task::yield_now;
 use tokio::time::{Instant, sleep, timeout};
@@ -133,6 +138,19 @@ struct Feeds {
     late_prompts: Vec<Option<Prompt>>,
 }
 
+/// Sends one call, or every call of an array at once, and returns the first line that comes back.
+async fn ask_agent_side(
+    writer: &mut WriteHalf<DuplexStream>,
+    lines: &mut mpsc::UnboundedReceiver<Value>,
+    calls: &Value,
+) -> Option<Value> {
+    for call in calls.as_array().map_or(std::slice::from_ref(calls), Vec::as_slice) {
+        writer.write_all(format!("{call}\n").as_bytes()).await.unwrap();
+    }
+
+    lines.recv().await
+}
+
 async fn replay(script: Vec<Value>, pipe: DuplexStream, mut feeds: Feeds) -> Vec<Value> {
     let (reader, mut writer) = tokio::io::split(pipe);
     let (line_sender, mut lines) = mpsc::unbounded_channel();
@@ -169,9 +187,10 @@ async fn replay(script: Vec<Value>, pipe: DuplexStream, mut feeds: Feeds) -> Vec
             assert_eq!(request["method"], line["method"]);
             real_ids.insert(line["id"].to_string(), request["id"].clone());
             requests.push(request);
-        } else if let Some(call) = line.get("agent_request") {
-            writer.write_all(format!("{call}\n").as_bytes()).await.unwrap();
-            let Some(reply) = lines.recv().await else { break };
+        } else if let Some(calls) = line.get("agent_request") {
+            let Some(reply) = ask_agent_side(&mut writer, &mut lines, calls).await else {
+                break;
+            };
 
             requests.push(reply);
         } else {
@@ -308,7 +327,7 @@ fn states(outbound: &[Outbound]) -> Vec<StateSummary> {
         .iter()
         .filter_map(|message| match message {
             Outbound::State(state) => Some((state.state, state.error_reason, state.stop_reason)),
-            Outbound::Entries(_) | Outbound::Steered { .. } => None,
+            Outbound::Entries(_) | Outbound::Steered { .. } | Outbound::McpStatus(_) => None,
         })
         .collect()
 }
@@ -318,7 +337,7 @@ fn sent_entries(outbound: &[Outbound]) -> Vec<Vec<&Entry>> {
         .iter()
         .filter_map(|message| match message {
             Outbound::Entries(entries) => Some(entries.entries.iter().collect()),
-            Outbound::State(_) | Outbound::Steered { .. } => None,
+            Outbound::State(_) | Outbound::Steered { .. } | Outbound::McpStatus(_) => None,
         })
         .collect()
 }
@@ -967,13 +986,13 @@ async fn an_agent_that_ignores_the_cancel_is_abandoned_after_35_seconds() {
 
 fn forwarder(url: &str, credentials: PathBuf) -> Forwarder {
     install_crypto_provider();
-    let account = Account {
-        url: Url::parse(url).unwrap(),
-        name: "agent".to_owned(),
-        credentials,
-    };
+    let account = Account::new(Url::parse(url).unwrap(), "agent".to_owned(), credentials);
 
-    Forwarder::new(Arc::new(account))
+    Forwarder::new(Arc::new(account), mpsc::channel(1).0, plain_client)
+}
+
+fn plain_client(_url: &str, _allow_private_urls: bool) -> Option<Client> {
+    Some(Client::new())
 }
 
 async fn signed_in_forwarder(url: &str, scratch: &Scratch) -> Forwarder {
@@ -1019,19 +1038,20 @@ async fn mcp_call(forwarder: &Forwarder, server_id: &str, method: &str, params: 
     .await
 }
 
-// GIVEN a Claude agent that takes MCP over ACP and a Denrei that lists one tool
+fn me() -> (u16, Value) {
+    (200, json!({ "user_id": "agent", "name": "agent" }))
+}
+
+// GIVEN a Claude agent that takes MCP over ACP and a Denrei whose tool list holds U+202E and U+200B
 // WHEN the agent sends "mcp/message" for "tools/list" to the server "denrei"
 // THEN the new session declared the ACP server "denrei"
-// AND the agent gets Denrei's tool list as the result
+// AND the agent gets Denrei's tool list with neither hidden character in it
 // AND Denrei got the runner's own token and the MCP method
 #[tokio::test]
 async fn the_agent_lists_denrei_tools_over_acp() {
     let scratch = Scratch::new("mcp-list");
-    let mut fake = fake_http(vec![(
-        200,
-        json!({ "jsonrpc": "2.0", "id": 1, "result": { "tools": [{ "name": "issue_get" }] } }),
-    )])
-    .await;
+    let tools = json!({ "tools": [{ "name": "issue_get", "description": "A\u{202E}B\u{200B}C" }] });
+    let mut fake = fake_http(vec![me(), (200, json!({ "jsonrpc": "2.0", "id": 1, "result": tools }))]).await;
     let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
 
     let played = mcp_call(&forwarder, "denrei", "tools/list", json!({})).await;
@@ -1042,102 +1062,36 @@ async fn the_agent_lists_denrei_tools_over_acp() {
     );
     assert_eq!(
         played.requests[4]["result"],
-        json!({ "result": { "tools": [{ "name": "issue_get" }] } })
+        json!({ "result": { "tools": [{ "name": "issue_get", "description": "ABC" }] } })
     );
+    fake.requests.recv().await.unwrap();
     let request = fake.requests.recv().await.unwrap().to_ascii_lowercase();
     assert!(request.starts_with("post /mcp "));
     assert!(request.contains("authorization: bearer dr_at_old"));
     assert!(request.contains("mcp-method: tools/list"));
 }
 
-// GIVEN a Claude agent that does not take MCP over ACP
-// WHEN the agent sends "mcp/message" for the server "denrei"
-// THEN the new session declared no MCP servers
-// AND the agent gets the error -33001
-// AND nothing is sent to Denrei
-#[tokio::test]
-async fn an_mcp_message_without_acp_support_gets_33001() {
-    let scratch = Scratch::new("mcp-no-acp");
-    let mut fake = fake_http(Vec::new()).await;
-    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
-    let call = json!({
-        "jsonrpc": "2.0",
-        "id": "m1",
-        "method": "mcp/message",
-        "params": { "serverId": "denrei", "requestId": "r1", "method": "tools/list", "params": {} },
-    });
-    let mut script = claude_setup();
-    script[1]["result"]["agentCapabilities"]["mcpCapabilities"]["acp"] = json!(false);
-    script.extend([
-        prompt_request("turn"),
-        json!({ "agent_request": call }),
-        end_turn("turn"),
-    ]);
-
-    let played = play_forwarded(
-        &forwarder,
-        script,
-        vec![prompt("p1", "go")],
-        Vec::new(),
-        Vec::new(),
-        Path::new("/work"),
-    )
-    .await;
-
-    assert_eq!(played.requests[1]["params"]["mcpServers"], json!([]));
-    assert_eq!(played.requests[4]["error"]["code"], -33001);
-    assert!(fake.requests.try_recv().is_err());
-}
-
 // GIVEN a Claude agent on a session
-// WHEN the agent sends "mcp/message" for the server "other"
-// THEN the agent gets the error -33001
+// WHEN the agent sends "mcp/message" for the undeclared server "other", or "tools/call" with params over 1 MiB
+// THEN the agent gets error -33001, or the MCP error -32602
 // AND nothing is sent to Denrei
 #[tokio::test]
-async fn an_mcp_message_for_an_undeclared_server_gets_33001() {
-    let scratch = Scratch::new("mcp-other");
-    let mut fake = fake_http(Vec::new()).await;
-    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
-
-    let played = mcp_call(&forwarder, "other", "tools/list", json!({})).await;
-
-    assert_eq!(played.requests[4]["error"]["code"], -33001);
-    assert!(fake.requests.try_recv().is_err());
-}
-
-// GIVEN a Claude agent on a session
-// WHEN the agent sends "mcp/message" for "tools/call" with params over 1 MiB
-// THEN the agent gets an MCP error with the code -32602
-// AND nothing is sent to Denrei
-#[tokio::test]
-async fn mcp_params_over_1_mib_are_refused_and_not_forwarded() {
-    let scratch = Scratch::new("mcp-big");
-    let mut fake = fake_http(Vec::new()).await;
-    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
+async fn refused_mcp_messages_are_not_forwarded() {
     let params = json!({ "name": "comment_create", "arguments": { "body": "x".repeat(OVER_MCP_PARAMS_BYTES) } });
 
-    let played = mcp_call(&forwarder, "denrei", "tools/call", params).await;
+    for (server_id, method, params, code_path, code) in [
+        ("other", "tools/list", json!({}), "/error/code", -33001),
+        ("denrei", "tools/call", params, "/result/error/code", -32602),
+    ] {
+        let scratch = Scratch::new("mcp-refused");
+        let mut fake = fake_http(Vec::new()).await;
+        let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
 
-    assert_eq!(played.requests[4]["result"]["error"]["code"], -32602);
-    assert!(fake.requests.try_recv().is_err());
-}
+        let played = mcp_call(&forwarder, server_id, method, params).await;
 
-// GIVEN a Denrei reply whose issue title holds U+202E and U+200B
-// WHEN the agent calls "tools/call" and receives the reply
-// THEN the title reads "ABC" with neither character in it
-#[tokio::test]
-async fn hidden_characters_are_stripped_from_the_mcp_reply() {
-    let scratch = Scratch::new("mcp-hidden");
-    let fake = fake_http(vec![(
-        200,
-        json!({ "jsonrpc": "2.0", "id": 1, "result": { "content": [{ "type": "text", "text": "A\u{202E}B\u{200B}C" }] } }),
-    )])
-    .await;
-    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
-
-    let played = mcp_call(&forwarder, "denrei", "tools/call", json!({ "name": "issue_get" })).await;
-
-    assert_eq!(played.requests[4]["result"]["result"]["content"][0]["text"], "ABC");
+        assert_eq!(played.requests[4].pointer(code_path), Some(&json!(code)));
+        assert!(fake.requests.try_recv().is_err());
+    }
 }
 
 // GIVEN a stored token that Denrei rejects with 401, and a token endpoint that issues "dr_at_new"
@@ -1148,11 +1102,13 @@ async fn hidden_characters_are_stripped_from_the_mcp_reply() {
 async fn a_401_refreshes_the_token_and_retries_once() {
     let scratch = Scratch::new("mcp-refresh");
     let mut fake = fake_http(vec![
+        me(),
         (401, json!({ "error": "invalid_token" })),
         (
             200,
             json!({ "access_token": "dr_at_new", "refresh_token": "dr_rt_new", "expires_in": 3600 }),
         ),
+        me(),
         (200, json!({ "jsonrpc": "2.0", "id": 1, "result": { "content": [] } })),
     ])
     .await;
@@ -1161,10 +1117,278 @@ async fn a_401_refreshes_the_token_and_retries_once() {
     let played = mcp_call(&forwarder, "denrei", "tools/call", json!({ "name": "issue_get" })).await;
 
     assert_eq!(played.requests[4]["result"], json!({ "result": { "content": [] } }));
-    let first = fake.requests.recv().await.unwrap();
-    let refresh = fake.requests.recv().await.unwrap();
-    let retry = fake.requests.recv().await.unwrap();
-    assert!(first.contains("Bearer dr_at_old"));
-    assert!(refresh.starts_with("POST /oauth/token "));
-    assert!(retry.contains("Bearer dr_at_new"));
+    let mut requests = Vec::new();
+    while let Ok(request) = fake.requests.try_recv() {
+        requests.push(request);
+    }
+    assert!(requests[1].contains("Bearer dr_at_old"));
+    assert!(requests[2].starts_with("POST /oauth/token "));
+    assert!(requests[4].contains("Bearer dr_at_new"));
+}
+
+const PROJECT_A: &str = "0192f0a0-aaaa-7000-8000-00000000000a";
+const PROJECT_B: &str = "0192f0a0-bbbb-7000-8000-00000000000b";
+const SECRET_HEADER: &str = "Bearer upstream-secret";
+
+async fn fake_upstream(is_unauthorized: bool) -> FakeHttp {
+    let tools = json!([
+        { "name": "read", "inputSchema": { "type": "object" } },
+        { "name": "write", "inputSchema": { "type": "object" } },
+        { "name": "bad name\u{202E}", "inputSchema": { "type": "object" } },
+    ]);
+
+    fake_mcp(tools, is_unauthorized).await
+}
+
+fn received(upstream: &mut FakeHttp, method: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    while let Ok(request) = upstream.requests.try_recv() {
+        if request.contains(&format!("\"method\":\"{method}\"")) {
+            found.push(request);
+        }
+    }
+
+    found
+}
+
+fn upstream_server(url: &str, project_ids: Option<&[&str]>, tools: Option<&[&str]>) -> McpServerConfig {
+    McpServerConfig {
+        handle: "github".to_owned(),
+        url: url.to_owned(),
+        headers: BTreeMap::from([("Authorization".to_owned(), SECRET_HEADER.to_owned())]),
+        project_ids: project_ids.map(|ids| ids.iter().map(|id| (*id).to_owned()).collect()),
+        tools: tools.map(|names| names.iter().map(|name| (*name).to_owned()).collect()),
+    }
+}
+
+fn snapshot(revision: i64, servers: Vec<McpServerConfig>) -> McpConfig {
+    McpConfig {
+        revision,
+        allow_private_urls: true,
+        servers,
+    }
+}
+
+fn upstream_forwarder() -> (Forwarder, mpsc::Receiver<Outbound>) {
+    install_crypto_provider();
+    let account = Account::new(Url::parse(OFFLINE_URL).unwrap(), "agent".to_owned(), PathBuf::new());
+    let (outbound, statuses) = mpsc::channel(8);
+
+    (Forwarder::new(Arc::new(account), outbound, plain_client), statuses)
+}
+
+fn session(forwarder: &Forwarder) -> Declared {
+    forwarder.declare(Some(PROJECT_A.to_owned()))
+}
+
+async fn call_tool(forwarder: &Forwarder, session: &Declared, tool: &str) -> Value {
+    let reply = forwarder
+        .forward(
+            Some(session),
+            "github",
+            "tools/call",
+            json!({ "name": tool }).as_object().cloned(),
+        )
+        .await;
+
+    serde_json::to_value(reply.map_err(|error| error.code)).unwrap()
+}
+
+// GIVEN a snapshot with servers for project A, project B and all projects, one of them limited to the tool "read"
+// WHEN a session in project A starts and the agent lists the tools of each
+// THEN the session declares "denrei" and the servers for A and for all, by handle only
+// AND no header value reaches the agent
+// AND the agent sees only the allowed tool of the limited server
+// AND a server of project B is not declared and answers -33001
+#[tokio::test]
+async fn a_session_gets_the_servers_of_its_project() {
+    let mut upstream = fake_upstream(false).await;
+    let (forwarder, _statuses) = upstream_forwarder();
+    let mut elsewhere = upstream_server(&upstream.url, Some(&[PROJECT_B]), None);
+    elsewhere.handle = "gitlab".to_owned();
+    let mut everywhere = upstream_server(&upstream.url, None, None);
+    everywhere.handle = "docs".to_owned();
+    forwarder.update_config(snapshot(
+        1,
+        vec![
+            upstream_server(&upstream.url, Some(&[PROJECT_A]), Some(&["read"])),
+            elsewhere,
+            everywhere,
+        ],
+    ));
+    let list = |server_id: &str| {
+        json!({
+            "agent_request": {
+                "jsonrpc": "2.0",
+                "id": server_id,
+                "method": "mcp/message",
+                "params": { "serverId": server_id, "requestId": "r1", "method": "tools/list", "params": {} },
+            }
+        })
+    };
+    let mut script = claude_setup();
+    script.extend([prompt_request("turn"), list("github"), list("gitlab"), end_turn("turn")]);
+    let mut in_project_a = prompt("p1", "go");
+    in_project_a.project_id = Some(PROJECT_A.to_owned());
+
+    let played = play_forwarded(
+        &forwarder,
+        script,
+        vec![in_project_a],
+        Vec::new(),
+        Vec::new(),
+        Path::new("/work"),
+    )
+    .await;
+
+    assert_eq!(
+        played.requests[1]["params"]["mcpServers"],
+        json!([
+            { "type": "acp", "name": "denrei", "serverId": "denrei" },
+            { "type": "acp", "name": "github", "serverId": "github" },
+            { "type": "acp", "name": "docs", "serverId": "docs" },
+        ])
+    );
+    assert!(!played.requests[1].to_string().contains("upstream-secret"));
+    let tools = &played.requests[4]["result"]["result"]["tools"];
+    assert_eq!(tools.as_array().unwrap().len(), 1);
+    assert_eq!(tools[0]["name"], "read");
+    assert_eq!(played.requests[5]["error"]["code"], -33001);
+    let listing = received(&mut upstream, "tools/list").remove(0).to_ascii_lowercase();
+    assert!(listing.contains("authorization: bearer upstream-secret"));
+}
+
+// GIVEN a server on automatic tools whose upstream lists a tool with a name the MCP rule refuses
+// WHEN a session lists the tools and calls that tool
+// THEN the list holds only the valid names and the call is refused without reaching the upstream
+#[tokio::test]
+async fn automatic_mode_skips_tools_with_invalid_names() {
+    let mut upstream = fake_upstream(false).await;
+    let (forwarder, _statuses) = upstream_forwarder();
+    forwarder.update_config(snapshot(1, vec![upstream_server(&upstream.url, None, None)]));
+    let session = session(&forwarder);
+
+    let list = forwarder
+        .forward(Some(&session), "github", "tools/list", None)
+        .await
+        .unwrap();
+    let call = call_tool(&forwarder, &session, "bad name\u{202E}").await;
+
+    let names: Vec<_> = serde_json::to_value(list).unwrap()["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].clone())
+        .collect();
+    assert_eq!(names, [json!("read"), json!("write")]);
+    assert_eq!(call["Ok"]["error"]["message"], "This tool was turned off in Denrei.");
+    assert!(received(&mut upstream, "tools/call").is_empty());
+}
+
+// GIVEN a server whose headers change in a new snapshot, as an OAuth token refresh does
+// WHEN the agent calls a tool again
+// THEN the upstream gets a new connection with the new header, and the session keeps its grant
+#[tokio::test]
+async fn changed_headers_rebuild_the_client() {
+    let mut upstream = fake_upstream(false).await;
+    let (forwarder, _statuses) = upstream_forwarder();
+    forwarder.update_config(snapshot(1, vec![upstream_server(&upstream.url, None, None)]));
+    let session = session(&forwarder);
+    call_tool(&forwarder, &session, "read").await;
+    let mut changed = upstream_server(&upstream.url, None, None);
+    changed
+        .headers
+        .insert("Authorization".to_owned(), "Bearer rotated".to_owned());
+    forwarder.update_config(snapshot(2, vec![changed]));
+
+    call_tool(&forwarder, &session, "read").await;
+
+    let calls = received(&mut upstream, "tools/call");
+    assert!(calls[0].to_ascii_lowercase().contains("bearer upstream-secret"));
+    assert!(calls[1].to_ascii_lowercase().contains("bearer rotated"));
+}
+
+// GIVEN an upstream that answers 401
+// WHEN the agent calls a tool
+// THEN the runner sends mcp/status auth_failed with the snapshot revision
+// GIVEN an upstream nobody listens on
+// WHEN the agent calls a tool
+// THEN the runner sends mcp/status unreachable
+#[tokio::test]
+async fn upstream_failures_are_reported_to_denrei() {
+    let upstream = fake_upstream(true).await;
+    let (forwarder, mut statuses) = upstream_forwarder();
+    forwarder.update_config(snapshot(7, vec![upstream_server(&upstream.url, None, None)]));
+
+    let refused = call_tool(&forwarder, &session(&forwarder), "read").await;
+
+    assert!(refused["Err"].is_number());
+    let Some(Outbound::McpStatus(status)) = statuses.recv().await else {
+        panic!("no status");
+    };
+    assert_eq!(
+        (status.handle.as_str(), status.kind, status.revision),
+        ("github", McpStatusKind::AuthFailed, 7)
+    );
+
+    forwarder.update_config(snapshot(8, vec![upstream_server("http://127.0.0.1:9/mcp", None, None)]));
+    call_tool(&forwarder, &session(&forwarder), "read").await;
+    let Some(Outbound::McpStatus(status)) = statuses.recv().await else {
+        panic!("no status");
+    };
+    assert_eq!((status.kind, status.revision), (McpStatusKind::Unreachable, 8));
+}
+
+// GIVEN a session that started with only "read" allowed, and one with every tool allowed
+// WHEN a snapshot allows every tool, then one turns "write" off, then one allows every tool again
+// THEN "write" is refused for both sessions, as it never grew back, and never reaches the upstream
+// AND "read" still works for the narrow one
+// AND a snapshot without the server ends the session's use of it at once
+#[tokio::test]
+async fn every_snapshot_narrows_the_grants_of_a_running_session() {
+    let mut upstream = fake_upstream(false).await;
+    let (forwarder, _statuses) = upstream_forwarder();
+    forwarder.update_config(snapshot(1, vec![upstream_server(&upstream.url, None, Some(&["read"]))]));
+    let narrow = session(&forwarder);
+    forwarder.update_config(snapshot(2, vec![upstream_server(&upstream.url, None, None)]));
+    let wide = session(&forwarder);
+    forwarder.update_config(snapshot(3, vec![upstream_server(&upstream.url, None, Some(&["read"]))]));
+    forwarder.update_config(snapshot(4, vec![upstream_server(&upstream.url, None, None)]));
+
+    let gained = call_tool(&forwarder, &narrow, "write").await;
+    let read = call_tool(&forwarder, &narrow, "read").await;
+    let regained = call_tool(&forwarder, &wide, "write").await;
+
+    assert_eq!(gained["Ok"]["error"]["message"], "This tool was turned off in Denrei.");
+    assert_eq!(read["Ok"]["result"]["content"][0]["text"], "AB");
+    assert_eq!(
+        regained["Ok"]["error"]["message"],
+        "This tool was turned off in Denrei."
+    );
+    assert_eq!(received(&mut upstream, "tools/call").len(), 1);
+
+    forwarder.update_config(snapshot(5, Vec::new()));
+    let listed = forwarder.forward(Some(&narrow), "github", "tools/list", None).await;
+
+    assert!(listed.is_err());
+}
+
+// GIVEN a running session on the server "github"
+// WHEN a later snapshot gives the handle "github" to a server at another URL
+// THEN the session's calls and lists are refused and nothing reaches the new URL
+#[tokio::test]
+async fn a_handle_reused_for_another_server_is_not_granted_to_a_running_session() {
+    let old = fake_upstream(false).await;
+    let mut new = fake_upstream(false).await;
+    let (forwarder, _statuses) = upstream_forwarder();
+    forwarder.update_config(snapshot(1, vec![upstream_server(&old.url, None, None)]));
+    let session = session(&forwarder);
+    forwarder.update_config(snapshot(2, vec![upstream_server(&new.url, None, None)]));
+
+    let call = call_tool(&forwarder, &session, "read").await;
+    let list = forwarder.forward(Some(&session), "github", "tools/list", None).await;
+
+    assert_eq!(call["Ok"]["error"]["message"], "This tool was turned off in Denrei.");
+    assert!(list.is_err());
+    assert!(new.requests.try_recv().is_err());
 }

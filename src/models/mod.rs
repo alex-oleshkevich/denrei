@@ -37,8 +37,8 @@ pub use issue::{Issue, IssueType};
 pub use issue_relation::{IssueRelation, RelationKind};
 pub use label::{IssueLabel, Label};
 pub use mcp_server::{
-    McpAuthKind, McpCredentials, McpOauthClient, McpOauthTokens, McpPendingOauth, McpServer, McpServerProject,
-    McpServerStatus, McpServerTool,
+    McpAuthKind, McpCredentials, McpOauthClient, McpOauthTokens, McpPendingOauth, McpServer, McpServerStatus,
+    McpServerTool,
 };
 pub use oauth::{Connection, OauthClient, OauthCode};
 pub use page::Page;

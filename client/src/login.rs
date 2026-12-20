@@ -52,6 +52,10 @@ pub enum LoginError {
     Http(#[from] reqwest::Error),
     #[error("not signed in")]
     NotSignedIn,
+    #[error("the host refused the sign-in")]
+    Unauthorized,
+    #[error("the stored sign-in is another agent")]
+    AnotherAgent,
     #[error("{0}")]
     Message(String),
 }
@@ -423,7 +427,12 @@ pub async fn exchange_code(
     }
 }
 
-pub async fn user_name(url: &str, access_token: &str) -> Result<String, LoginError> {
+pub struct Me {
+    pub user_id: String,
+    pub name: String,
+}
+
+pub async fn me(url: &str, access_token: &str) -> Result<Me, LoginError> {
     let response = client_without_redirects()?
         .get(format!("{url}/api/me"))
         .timeout(REQUEST_TIMEOUT)
@@ -431,13 +440,19 @@ pub async fn user_name(url: &str, access_token: &str) -> Result<String, LoginErr
         .send()
         .await?;
     let status = response.status().as_u16();
+    if status == 401 {
+        return Err(LoginError::Unauthorized);
+    }
     if status != 200 {
         return Err(server_error(status));
     }
 
-    let body = read_capped(response, MAX_RESPONSE_BYTES).await?;
+    let body: Value = serde_json::from_slice(&read_capped(response, MAX_RESPONSE_BYTES).await?)?;
 
-    field(&serde_json::from_slice(&body)?, "name")
+    Ok(Me {
+        user_id: field(&body, "user_id")?,
+        name: field(&body, "name")?,
+    })
 }
 
 pub fn open_browser(url: &str) -> io::Result<()> {
