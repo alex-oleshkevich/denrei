@@ -13,6 +13,7 @@ pub mod issues;
 pub mod labels;
 pub mod links;
 pub mod loops;
+pub mod mcp_oauth;
 pub mod mcp_runner;
 pub mod mcp_servers;
 pub mod members;

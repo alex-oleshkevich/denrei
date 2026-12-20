@@ -25,12 +25,46 @@ pub enum McpServerStatus {
     Unreachable,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize, db::Json)]
-pub struct McpCredentials {
-    #[serde(default)]
-    pub headers: BTreeMap<String, String>,
-    #[serde(default)]
-    pub access_token: Option<String>,
+/// An OAuth client Denrei holds for one MCP server: registered by Denrei or entered by a member.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct McpOauthClient {
+    pub client_id: String,
+    pub client_secret: Option<String>,
+    pub issuer: Option<String>,
+    pub token_endpoint: String,
+    pub revocation_endpoint: Option<String>,
+    pub resource: String,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct McpOauthTokens {
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+}
+
+/// A sign-in that has started. The callback must name its `attempt_id`, so a newer start voids an older link.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct McpPendingOauth {
+    pub attempt_id: Uuid,
+    pub client: McpOauthClient,
+}
+
+#[derive(Clone, Serialize, Deserialize, db::Json)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a server holds one value, and boxing would clutter every match"
+)]
+pub enum McpCredentials {
+    Headers {
+        headers: BTreeMap<String, String>,
+    },
+    /// `client` and `tokens` are the working connection; they stay until a new sign-in replaces them.
+    Oauth {
+        client: Option<McpOauthClient>,
+        tokens: Option<McpOauthTokens>,
+        pending: Option<McpPendingOauth>,
+    },
 }
 
 #[model]
@@ -73,4 +107,26 @@ pub struct McpServerTool {
     pub is_read_only: bool,
     pub is_destructive: bool,
     pub is_enabled: bool,
+}
+
+impl McpServer {
+    /// The headers a request to the server carries. None when the server cannot be called yet: an OAuth server without
+    /// an access token, or header authentication without headers.
+    pub fn request_headers(&self) -> Option<BTreeMap<String, String>> {
+        match (self.auth_kind, self.credentials.as_deref()) {
+            (McpAuthKind::None, _) => Some(BTreeMap::new()),
+            (McpAuthKind::Headers, Some(McpCredentials::Headers { headers })) => Some(headers.clone()),
+            (
+                McpAuthKind::Oauth,
+                Some(McpCredentials::Oauth {
+                    tokens: Some(McpOauthTokens { access_token, .. }),
+                    ..
+                }),
+            ) => Some(BTreeMap::from([(
+                "Authorization".to_owned(),
+                format!("Bearer {access_token}"),
+            )])),
+            _ => None,
+        }
+    }
 }

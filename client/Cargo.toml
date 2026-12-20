@@ -15,6 +15,9 @@ sha2 = "=0.11.3"
 thiserror = "2"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 
+[features]
+allow-http-for-tests = []
+
 [dev-dependencies]
 rustls = { version = "=0.23.48", default-features = false, features = ["ring"] }
 tokio = { version = "1", features = ["macros", "net", "rt", "sync"] }
