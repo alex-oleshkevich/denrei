@@ -1,8 +1,9 @@
-use app::models::User;
+use app::models::{User, UserKind};
 use laravel::auth::ResetPasswordEmail;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::ToSpan;
 use laravel::{mail, task};
 
 const PASSWORD: &str = "correct-horse-battery";
@@ -76,7 +77,7 @@ async fn registering_creates_the_user_and_signs_them_in(app: Application) {
         .await
         .assert_ok()
         .assert_json(json!({ "email": "ada@example.com", "workspaces": [] }));
-    app.assert_database_count("users", 1).await;
+    app.assert_database_count("users", 2).await;
 }
 
 // GIVEN a user with the email ada@example.com
@@ -111,7 +112,7 @@ async fn invalid_registrations_are_unprocessable_and_write_nothing(app: Applicat
             .assert_invalid(&[field]);
     }
 
-    app.assert_database_count("users", 1).await;
+    app.assert_database_count("users", 2).await;
 }
 
 // GIVEN AUTH_SIGNUP=closed
@@ -124,7 +125,7 @@ async fn closed_sign_up_refuses_new_accounts(app: Application) {
         .await
         .assert_status(403);
 
-    app.assert_database_count("users", 0).await;
+    app.assert_database_count("users", 1).await;
 }
 
 // GIVEN a user
@@ -240,6 +241,45 @@ async fn a_reset_token_works_once(app: Application) {
         .await
         .assert_unprocessable()
         .assert_invalid(&["email"]);
+}
+
+// GIVEN accounts with a password and a valid reset token before they become non-human
+// WHEN someone signs in, requests or redeems a reset, or runs the password command
+// THEN neither the agent nor the service account can use any of those routes.
+#[laravel::test(app = app_in_password_mode)]
+async fn non_human_accounts_cannot_use_passwords(app: Application) {
+    let mail = mail::fake();
+    for (index, (email, kind)) in [
+        ("agent@example.test", UserKind::Agent),
+        ("service@example.test", UserKind::Service),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut user = a_user(email).await;
+        let request = json!({"email": email});
+        app.post("/api/forgot-password").json(&request).await.assert_ok();
+        let issued = mail.queued::<ResetPasswordEmail>();
+        let token = &issued[index].mailable().token;
+        update!(user { kind }).await.unwrap();
+
+        login(&app, email, PASSWORD)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["email"]);
+        app.post("/api/reset-password")
+            .json(json!({
+                "email": email, "token": token, "password": "a-brand-new-password",
+                "password_confirmation": "a-brand-new-password",
+            }))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["email"]);
+        app.travel(1.minutes());
+        app.post("/api/forgot-password").json(&request).await.assert_ok();
+        assert_eq!(mail.queued::<ResetPasswordEmail>().len(), index + 1);
+        app.command_args(["user:password", email]).await.assert_exit_code(1);
+    }
 }
 
 // GIVEN a user

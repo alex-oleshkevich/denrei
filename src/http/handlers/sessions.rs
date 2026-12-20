@@ -56,7 +56,7 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Res
     rate_limit::attempt(&client_key, client_limit).await??;
     rate_limit::attempt(&key, limit).await??;
 
-    if User::first_where(User::email.eq(input.email.as_str()) & User::kind.eq(UserKind::Agent))
+    if User::first_where(User::email.eq(input.email.as_str()) & User::kind.ne(UserKind::Human))
         .await?
         .is_some()
     {

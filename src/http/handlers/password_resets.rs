@@ -1,10 +1,11 @@
 use laravel::auth::{Auth, Passwords};
 use laravel::hash::Password;
 use laravel::prelude::*;
+use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
 
 use crate::http::handlers::spa;
-use crate::models::User;
+use crate::models::{User, UserKind};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -27,7 +28,13 @@ pub struct ResetPassword {
 }
 
 pub async fn create(passwords: Passwords<User>, Valid(form): Valid<ForgotPassword>) -> laravel::Result<Json<Value>> {
-    passwords.send_reset_link(&form.email).await?;
+    if User::query()
+        .filter(User::email.eq(form.email.as_str()) & User::kind.eq(UserKind::Human))
+        .exists()
+        .await?
+    {
+        passwords.send_reset_link(&form.email).await?;
+    }
 
     Ok(Json(
         json!({ "message": "If that email has an account, we've sent it a reset link." }),
@@ -45,6 +52,16 @@ pub async fn update(
     auth: Auth<User>,
     Valid(form): Valid<ResetPassword>,
 ) -> laravel::Result<Json<Value>> {
+    if !User::query()
+        .filter(User::email.eq(form.email.as_str()) & User::kind.eq(UserKind::Human))
+        .exists()
+        .await?
+    {
+        return Err(InvalidInput::new()
+            .with("email", "This password reset token is invalid.")
+            .into());
+    }
+
     let user = passwords.reset(&form.email, &form.token, &form.password).await?;
 
     auth.login(&user).await?;

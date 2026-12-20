@@ -11,6 +11,7 @@ use sha2::Sha256;
 
 use crate::config::github::Github;
 use crate::http::github::{repository_path, valid_head_sha};
+use crate::jobs::record_pull_request_activity::RecordPullRequestActivity;
 use crate::jobs::sync_pull_request::SyncPullRequest;
 use crate::models::{CodeHost, CodeHostKind, CodeHostState};
 
@@ -53,7 +54,7 @@ pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> larave
         Some("installation") => update_installation(&host, payload["action"].as_str()).await?,
         Some(event) if host.state == CodeHostState::Active => match event {
             "pull_request" => pull_request(&host, installation_id, &payload).await?,
-            "pull_request_review" => pull_request_review(&host, &payload),
+            "pull_request_review" => pull_request_review(&host, &payload).await?,
             "check_run" => sync_head(&host, installation_id, &payload, &payload["check_run"]["head_sha"]).await?,
             "check_suite" => sync_head(&host, installation_id, &payload, &payload["check_suite"]["head_sha"]).await?,
             "status" => sync_head(&host, installation_id, &payload, &payload["sha"]).await?,
@@ -95,17 +96,24 @@ async fn update_installation(host: &CodeHost, action: Option<&str>) -> laravel::
         _ => return Ok(()),
     };
 
-    CodeHost::query()
-        .filter(
-            CodeHost::workspace_id.eq(host.workspace_id)
-                & CodeHost::id.eq(host.id)
-                & CodeHost::installation_id.eq(host.installation_id.as_str())
-                & state_filter,
-        )
-        .update()
-        .state(new_state)
-        .await?;
-    Ok(())
+    db::transaction(async |tx| {
+        crate::actions::members::lock_workspace(host.workspace_id).await?;
+        let updated = CodeHost::query()
+            .filter(
+                CodeHost::workspace_id.eq(host.workspace_id)
+                    & CodeHost::id.eq(host.id)
+                    & CodeHost::installation_id.eq(host.installation_id.as_str())
+                    & state_filter,
+            )
+            .update()
+            .state(new_state)
+            .await?;
+        if updated > 0 {
+            crate::actions::pull_requests::record_code_host_change(tx, host.workspace_id, host.id).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 async fn pull_request(host: &CodeHost, installation_id: u64, payload: &Value) -> laravel::Result<()> {
@@ -118,10 +126,20 @@ async fn pull_request(host: &CodeHost, installation_id: u64, payload: &Value) ->
         dispatch_sync(host, installation_id, repository_id, path, number).await?;
     }
 
+    if let Some(job) = RecordPullRequestActivity::from_delivery(host, "pull_request", payload) {
+        job.dispatch().await?;
+    }
+
     Ok(())
 }
 
-fn pull_request_review(_host: &CodeHost, _payload: &Value) {}
+async fn pull_request_review(host: &CodeHost, payload: &Value) -> laravel::Result<()> {
+    if let Some(job) = RecordPullRequestActivity::from_delivery(host, "pull_request_review", payload) {
+        job.dispatch().await?;
+    }
+
+    Ok(())
+}
 
 async fn sync_head(host: &CodeHost, installation_id: u64, payload: &Value, sha: &Value) -> laravel::Result<()> {
     let Some(sha) = sha.as_str().filter(|sha| valid_head_sha(sha)) else {

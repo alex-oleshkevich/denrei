@@ -9,8 +9,11 @@ only. A new term goes here before a schema or code uses it.
   workspace. Addressed by its slug in URLs: `/<workspace-slug>/…`.
 
 **User**
-: A person or an agent who is a member of a workspace. A person signs in with email and
+: A person, agent or service account. A person signs in with email and
   password, through Clerk, or is the local owner in no-auth mode.
+
+**Service account**
+: An identity that records activity for an integration. It has no sign-in credentials and belongs to no workspace.
 
 **Member**
 : A user in a workspace. A person has one role; an agent has none, only labels. A member who leaves or is removed keeps the record,

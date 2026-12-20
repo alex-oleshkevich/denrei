@@ -18,8 +18,8 @@ pub async fn user_password(
         return Ok(NO_SUCH_USER_EXIT_CODE);
     };
 
-    if user.kind == UserKind::Agent {
-        console.error("Agents cannot sign in, so they have no password.");
+    if user.kind != UserKind::Human {
+        console.error("Only people can have passwords.");
 
         return Ok(NO_SUCH_USER_EXIT_CODE);
     }

@@ -1,13 +1,17 @@
 use std::net::Ipv4Addr;
 
-use app::jobs::sync_pull_request::SyncPullRequest;
-use app::models::{CodeHost, CodeHostKind, CodeHostState, Issue, PullRequest, PullRequestChecks, PullRequestState};
+use app::jobs::sync_pull_request::{SyncPullRequest, rollup_checks};
+use app::models::PullRequestChecks::{Failing, Passing, Running};
+use app::models::{
+    Activity, CodeHost, CodeHostKind, CodeHostState, Issue, PullRequest, PullRequestChecks, PullRequestState, User,
+    UserKind, WorkspaceMember,
+};
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::{TestResponse, prelude::*};
-use laravel::time::ToSpan;
+use laravel::time::{Timestamp, ToSpan};
 use laravel::{cache, db, queue};
 use serde_json::{Value, json};
 use sha2::Sha256;
@@ -30,6 +34,7 @@ const CLIENT_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 const OTHER_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 2);
 const PR_URL: &str = "api.github.com/repos/acme/api/pulls/1";
 const HEAD_SHA: &str = "abcdef0123456789abcdef0123456789abcdef01";
+const CHECK_RUNS_QUERY: &str = "check-runs?filter=latest&per_page=100";
 
 fn configured_app() -> Application {
     app::testing::configure()
@@ -201,6 +206,117 @@ async fn active_installation_events_are_accepted(app: Application) {
     }
 }
 
+async fn accept_delivery(app: &Application, event: &str, body: &Value) {
+    signed_delivery(app, event, body.to_string()).await.assert_status(202);
+}
+
+// GIVEN a named issue and signed deliveries from a GitHub installation
+// WHEN GitHub sends lifecycle events and reviews, with replays, a title edit and a suspension
+// THEN only the eligible events appear once, with the original login and time.
+#[laravel::test(app = configured_app)]
+async fn signed_deliveries_record_issue_activity_once(app: Application) {
+    let owner = a_user("owner@example.test").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    code_host(workspace.id, "101", CodeHostState::Active).await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    let issue = an_issue(&app, "acme", &project, &owner, "Retry webhooks").await;
+    let issue_id = issue["issue_id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    Issue::query()
+        .filter(Issue::id.eq(issue_id))
+        .update()
+        .number(142)
+        .await
+        .unwrap();
+    app.freeze_time();
+
+    let mut delivery = json!({
+        "installation": {"id": 101}, "repository": {"id": 201, "full_name": "acme/api"},
+        "number": 88, "sender": {"login": "closer"},
+        "pull_request": {"number": 88, "title": "DEN-142 Retry webhooks", "user": {"login": "octocat"},
+            "created_at": "2026-12-19T12:00:00Z", "closed_at": "2026-12-19T12:02:00Z", "merged": false,
+            "merged_by": {"login": "merger"}, "merged_at": "2026-12-19T12:04:00Z"},
+        "review": {"id": 765, "user": {"login": "reviewer"}, "submitted_at": "2026-12-19T12:01:00Z"},
+    });
+    for action in ["opened", "closed", "closed", "reopened"] {
+        delivery["action"] = json!(action);
+        accept_delivery(&app, "pull_request", &delivery).await;
+    }
+    delivery["action"] = json!("closed");
+    delivery["pull_request"]["closed_at"] = json!("2026-12-19T12:03:00Z");
+    accept_delivery(&app, "pull_request", &delivery).await;
+    delivery["pull_request"]["merged"] = json!(true);
+    accept_delivery(&app, "pull_request", &delivery).await;
+
+    delivery["action"] = json!("submitted");
+    delivery.as_object_mut().unwrap().remove("number");
+    for state in ["commented", "changes_requested", "approved", "approved"] {
+        delivery["review"]["state"] = json!(state);
+        accept_delivery(&app, "pull_request_review", &delivery).await;
+    }
+
+    delivery["number"] = json!(89);
+    delivery["pull_request"]["number"] = json!(89);
+    for (action, title) in [("opened", "Retry webhooks"), ("edited", "DEN-142 Retry webhooks")] {
+        delivery["action"] = json!(action);
+        delivery["pull_request"]["title"] = json!(title);
+        accept_delivery(&app, "pull_request", &delivery).await;
+    }
+    work_queue(&app).await;
+
+    delivery["action"] = json!("opened");
+    accept_delivery(&app, "pull_request", &delivery).await;
+    for action in ["suspend", "deleted"] {
+        let state = json!({"installation": {"id": 101}, "action": action});
+        accept_delivery(&app, "installation", &state).await;
+        accept_delivery(&app, "pull_request", &delivery).await;
+        work_queue(&app).await;
+    }
+
+    assert_pull_request_activity(issue_id).await;
+}
+
+async fn assert_pull_request_activity(issue_id: Uuid) {
+    let actor = User::first_where(User::email.eq("github@service.invalid"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(actor.kind, UserKind::Service);
+    assert_eq!(actor.name, "GitHub");
+    assert!(actor.password.is_none() && actor.external_id.is_none() && actor.remember_token.is_none());
+    assert!(
+        !WorkspaceMember::query()
+            .filter(WorkspaceMember::user_id.eq(actor.id))
+            .exists()
+            .await
+            .unwrap()
+    );
+
+    let activity = Activity::query()
+        .filter(Activity::actor_id.eq(actor.id))
+        .order_by(Activity::created_at.asc())
+        .get()
+        .await
+        .unwrap();
+    let expected = [
+        ("pull_request.opened", "octocat", "2026-12-19T12:00:00Z"),
+        ("pull_request.approved", "reviewer", "2026-12-19T12:01:00Z"),
+        ("pull_request.closed", "closer", "2026-12-19T12:02:00Z"),
+        ("pull_request.closed", "closer", "2026-12-19T12:03:00Z"),
+        ("pull_request.merged", "merger", "2026-12-19T12:04:00Z"),
+    ];
+    assert_eq!(activity.len(), expected.len());
+    for (row, (kind, login, timestamp)) in activity.iter().zip(expected) {
+        assert_eq!(row.issue_id, Some(issue_id));
+        assert_eq!(row.kind, kind);
+        assert_eq!(row.created_at, timestamp.parse::<Timestamp>().unwrap());
+        assert_eq!(row.data["login"], login);
+        assert_eq!(row.data["path"], "acme/api");
+        assert_eq!(row.data["title"], "DEN-142 Retry webhooks");
+        assert_eq!(row.data["number"], 88);
+    }
+    assert_eq!(activity[1].data["event_key"], "765");
+}
+
 fn github_pull(number: i32, title: &str) -> Value {
     json!({
         "number": number, "title": title, "state": "open", "draft": false, "merged": false,
@@ -293,7 +409,7 @@ async fn send_ci_burst(app: &Application, fake: &client::HttpFake) {
             .assert_status(202);
         work_queue(app).await;
         if step < 8 {
-            fake.assert_sent_count(2);
+            fake.assert_sent_count(6);
             app.travel(2.seconds());
         }
     }
@@ -320,7 +436,15 @@ async fn signed_deliveries_sync_current_titles_with_bounded_debounce(app: Applic
                 .push(github_pull(1, "Keep DEN-2, DEN-3 and OUT-1"))
                 .push(github_pull(1, "No live issue: OUT-1 and DEN-3")),
         )
-        .with("api.github.com/repos/acme/api/pulls/2", github_pull(2, "Fix DEN-1"));
+        .with("api.github.com/repos/acme/api/pulls/2", github_pull(2, "Fix DEN-1"))
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/{CHECK_RUNS_QUERY}"),
+            json!({"check_runs": [{"status": "completed", "conclusion": "success"}]}),
+        )
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/status"),
+            json!({"total_count": 0, "state": "pending"}),
+        );
 
     app.freeze_time();
     opened(&app, 1, 201, "acme/api").await;
@@ -330,13 +454,6 @@ async fn signed_deliveries_sync_current_titles_with_bounded_debounce(app: Applic
     app.travel(5.seconds());
     work_queue(&app).await;
     let pull_request_id = assert_synced_pull(&first_id, &second_id).await;
-
-    PullRequest::query()
-        .filter(PullRequest::id.eq(pull_request_id))
-        .update()
-        .checks(Some(PullRequestChecks::Passing))
-        .await
-        .unwrap();
 
     send_ci_burst(&app, &fake).await;
     assert_eq!(linked_issues(1).await, [second_id]);
@@ -348,7 +465,7 @@ async fn signed_deliveries_sync_current_titles_with_bounded_debounce(app: Applic
             .checks,
         Some(PullRequestChecks::Passing)
     );
-    fake.assert_sent_count(4);
+    fake.assert_sent_count(12);
 
     opened(&app, 1, 201, "acme/api").await;
     app.travel(5.seconds());
@@ -383,20 +500,30 @@ async fn sync_releases_on_rate_limit_and_discards_untrusted_input(app: Applicati
     let reset = (laravel::now().timestamp().as_second() + 60).to_string();
     let mut invalid_path = github_pull(1, "DEN-1");
     invalid_path["base"]["repo"]["full_name"] = "acme/../api".into();
-    let fake = client::fake().prevent_stray_requests().with(
-        PR_URL,
-        client::sequence()
-            .push(client::response().status(403).header("retry-after", "30"))
-            .push(
-                client::response()
-                    .status(429)
-                    .header("x-ratelimit-remaining", "0")
-                    .header("x-ratelimit-reset", &reset),
-            )
-            .push(github_pull(1, &format!("DEN-1 {}", "x".repeat(1024 * 1024))))
-            .push(invalid_path)
-            .push(github_pull(1, "X_DEN-1, DEN-1x, DEN-1\u{301}, DEN-0 and OUT-1")),
-    );
+    let fake = client::fake()
+        .prevent_stray_requests()
+        .with(
+            PR_URL,
+            client::sequence()
+                .push(client::response().status(403).header("retry-after", "30"))
+                .push(
+                    client::response()
+                        .status(429)
+                        .header("x-ratelimit-remaining", "0")
+                        .header("x-ratelimit-reset", &reset),
+                )
+                .push(github_pull(1, &format!("DEN-1 {}", "x".repeat(1024 * 1024))))
+                .push(invalid_path)
+                .push(github_pull(1, "X_DEN-1, DEN-1x, DEN-1\u{301}, DEN-0 and OUT-1")),
+        )
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/{CHECK_RUNS_QUERY}"),
+            json!({"check_runs": []}),
+        )
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/status"),
+            json!({"total_count": 0, "state": "pending"}),
+        );
     let job = || SyncPullRequest {
         workspace_id: workspace.id,
         code_host_id: host.id,
@@ -417,4 +544,101 @@ async fn sync_releases_on_rate_limit_and_discards_untrusted_input(app: Applicati
     app.job(job()).await.assert_succeeded();
     assert!(!app::models::Repository::query().exists().await.unwrap());
     assert!(!PullRequest::query().exists().await.unwrap());
+}
+
+// GIVEN the latest check runs and the combined commit status for a commit
+// WHEN Denrei rolls up the results
+// THEN failing takes precedence over running and passing
+// AND stale check runs and empty commit statuses have no effect.
+#[test]
+fn rolls_up_check_runs_and_commit_statuses() {
+    let success = ("completed", Some("success"));
+    let queued = ("queued", None);
+    let stale = ("completed", Some("stale"));
+    for status in ["queued", "in_progress", "waiting", "requested", "pending"] {
+        assert_eq!(rollup_checks([success, (status, None)], 0, "pending"), Some(Running));
+    }
+    for conclusion in [
+        "failure",
+        "timed_out",
+        "cancelled",
+        "action_required",
+        "startup_failure",
+    ] {
+        assert_eq!(
+            rollup_checks([queued, ("completed", Some(conclusion))], 1, "success"),
+            Some(Failing)
+        );
+    }
+    for conclusion in ["success", "neutral", "skipped"] {
+        assert_eq!(
+            rollup_checks([stale, ("completed", Some(conclusion))], 0, "pending"),
+            Some(Passing)
+        );
+    }
+    assert_eq!(rollup_checks([queued], 1, "error"), Some(Failing));
+    assert_eq!(rollup_checks([success], 1, "failure"), Some(Failing));
+    assert_eq!(rollup_checks([success], 1, "pending"), Some(Running));
+    assert_eq!(rollup_checks([], 1, "success"), Some(Passing));
+    assert_eq!(rollup_checks([], 0, "pending"), None);
+    assert_eq!(rollup_checks([stale], 0, "pending"), None);
+}
+
+// GIVEN a linked pull request whose head has failing checks
+// WHEN a push moves it to a commit with no checks
+// THEN the same pull request stores the new head and clears its check result.
+#[laravel::test(app = configured_app)]
+async fn sync_replaces_checks_when_a_push_changes_the_head(app: Application) {
+    const NEW_HEAD_SHA: &str = "0123456789012345678901234567890123456789";
+
+    issue_fixtures(&app).await;
+    let current_pull = github_pull(1, "Fix DEN-1");
+    let mut pushed_pull = current_pull.clone();
+    pushed_pull["head"]["sha"] = json!(NEW_HEAD_SHA);
+    let _fake = client::fake()
+        .prevent_stray_requests()
+        .with(PR_URL, client::sequence().push(current_pull).push(pushed_pull))
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/{CHECK_RUNS_QUERY}"),
+            json!({"check_runs": [{"status": "completed", "conclusion": "failure"}]}),
+        )
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{NEW_HEAD_SHA}/{CHECK_RUNS_QUERY}"),
+            json!({"check_runs": []}),
+        )
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/status"),
+            json!({"total_count": 1, "state": "failure"}),
+        )
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{NEW_HEAD_SHA}/status"),
+            json!({"total_count": 0, "state": "pending"}),
+        );
+
+    app.freeze_time();
+    opened(&app, 1, 201, "acme/api").await;
+    app.travel(5.seconds());
+    work_queue(&app).await;
+    let pull = PullRequest::first_where(PullRequest::number.eq(1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pull.head_sha, HEAD_SHA);
+    assert_eq!(pull.checks, Some(PullRequestChecks::Failing));
+
+    let delivery = json!({
+        "installation": { "id": 101 }, "action": "synchronize", "number": 1,
+        "repository": { "id": 201, "full_name": "acme/api" }
+    });
+    signed_delivery(&app, "pull_request", delivery.to_string())
+        .await
+        .assert_status(202);
+    app.travel(5.seconds());
+    work_queue(&app).await;
+    let updated = PullRequest::first_where(PullRequest::id.eq(pull.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(updated.head_sha, NEW_HEAD_SHA);
+    assert_eq!(updated.checks, None);
 }

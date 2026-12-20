@@ -174,7 +174,7 @@ async fn a_valid_token_provisions_the_user_once(app: Application) {
         .expect("a query")
         .expect("the user");
     assert_eq!(user.email, "ada@example.com");
-    app.assert_database_count("users", 1).await;
+    app.assert_database_count("users", 2).await;
     http.assert_sent_count(2);
 }
 
@@ -200,7 +200,7 @@ async fn unacceptable_tokens_are_unauthorized(app: Application) {
         me(&app, &token).await.assert_unauthorized();
     }
 
-    app.assert_database_count("users", 0).await;
+    app.assert_database_count("users", 1).await;
 }
 
 // GIVEN another user already has the email Clerk reports for a new sub
@@ -227,7 +227,7 @@ async fn a_clerk_email_that_belongs_to_another_user_is_a_conflict(app: Applicati
         );
     }
 
-    app.assert_database_count("users", 1).await;
+    app.assert_database_count("users", 2).await;
 }
 
 // GIVEN tokens with a kid the JWKS doesn't have
@@ -266,7 +266,7 @@ async fn closed_sign_up_refuses_a_new_clerk_identity(app: Application) {
         .assert_json(json!({ "message": "Sign-up is closed." }));
 
     assert_eq!(user_fetch_count(&http), 0);
-    app.assert_database_count("users", 1).await;
+    app.assert_database_count("users", 2).await;
     me(&app, &token_for_subject("user_known"))
         .await
         .assert_ok()
@@ -285,7 +285,7 @@ async fn the_authorized_party_must_be_app_url_not_the_request_origin(app: Applic
     me(&app, &token_with("https://clerk.test", APP_URL, AN_HOUR as i64))
         .await
         .assert_unauthorized();
-    app.assert_database_count("users", 0).await;
+    app.assert_database_count("users", 1).await;
 
     me(&app, &token_with("https://clerk.test", HTTPS_APP_URL, AN_HOUR as i64))
         .await
@@ -305,7 +305,7 @@ async fn a_sub_that_is_not_a_clerk_user_id_is_unauthorized(app: Application) {
     }
 
     assert_eq!(user_fetch_count(&http), 0);
-    app.assert_database_count("users", 0).await;
+    app.assert_database_count("users", 1).await;
 }
 
 // L5: an unverified email could belong to someone else.
@@ -320,7 +320,7 @@ async fn an_unverified_clerk_email_is_not_provisioned(app: Application) {
 
     me(&app, &valid_token()).await.assert_status(403);
 
-    app.assert_database_count("users", 0).await;
+    app.assert_database_count("users", 1).await;
 }
 
 // L2: names from Clerk lose the characters a typed name may not have.
