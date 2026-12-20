@@ -7,6 +7,13 @@ import { ConnectionGroup } from "./connection-group"
 import { Pill } from "./pills"
 
 const northstar = { account_id: "northstar", name: "northstar-labs" }
+const disconnectDialog = {
+    title: "Disconnect northstar-labs?",
+    description:
+        "Denrei stops reading its pull requests. Linked pull requests stay on their issues with their last known state. The app stays installed on GitHub.",
+    confirmLabel: "Disconnect",
+    onConfirm: fn(),
+}
 const connected = <Pill icon={<CircleCheck className="text-status-completed" />}>Connected</Pill>
 
 const meta = preview.meta({
@@ -27,12 +34,7 @@ export const Connected = meta.story({
                 ...northstar,
                 status: connected,
                 action: (
-                    <ConfirmDialog
-                        title="Disconnect northstar-labs?"
-                        description="New updates stop. Existing pull request links remain."
-                        confirmLabel="Disconnect"
-                        onConfirm={fn()}
-                    >
+                    <ConfirmDialog {...disconnectDialog}>
                         <Button variant="destructive" aria-label="Disconnect northstar-labs">
                             Disconnect
                         </Button>
@@ -40,6 +42,18 @@ export const Connected = meta.story({
                 ),
             },
             { account_id: "jordan", name: "jordan-lee", status: connected },
+        ],
+    },
+})
+
+export const DisconnectDialog = meta.story({
+    args: {
+        accounts: [
+            {
+                ...northstar,
+                status: connected,
+                action: <ConfirmDialog {...disconnectDialog} open onOpenChange={fn()} />,
+            },
         ],
     },
 })

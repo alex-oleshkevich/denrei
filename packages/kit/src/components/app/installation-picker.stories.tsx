@@ -29,15 +29,12 @@ export const ChooseAccount = meta.story({
                 description="Choose the account with the installation you want to connect."
                 actions={<Button disabled={!value}>Connect account</Button>}
             >
-                <InstallationPicker
-                    {...args}
-                    value={value}
-                    onChange={(installation_id) => {
-                        args.onChange(installation_id)
-                        setValue(installation_id)
-                    }}
-                />
+                <InstallationPicker {...args} value={value} onChange={setValue} />
             </ConnectFlow>
         )
     },
+})
+
+export const NoInstallation = meta.story({
+    args: { installations: [], emptyAction: <Button variant="outline">Back to GitHub settings</Button> },
 })

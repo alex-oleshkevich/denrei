@@ -33,6 +33,8 @@ export type CommandScope =
     | "epic"
     | "labels"
     | "shell"
+    | "github"
+    | "codeHost"
 
 export type SessionPickerKind = "model" | "effort"
 
@@ -70,6 +72,8 @@ export type CommandContext = {
     epics?: { create(): void }
     labels?: { create(): void }
     shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
+    github?: { connect(): void; signIn(): void }
+    codeHost?: { disconnect(): void }
     sessionList?: { isShown: true }
     session?: { title: string; canStop: boolean; stop(): void; canRelease: boolean; release(): void }
     sessionOptions?: { openPicker(kind: SessionPickerKind): void }
@@ -760,6 +764,31 @@ export const commands: readonly Command[] = [
         startsGroup: true,
         when: isLivePage,
         run: ({ page }) => page.trash(),
+    },
+    {
+        id: "connect-github",
+        title: "Connect GitHub",
+        section: "General",
+        keywords: ["integration", "install", "git"],
+        scope: "github",
+        run: ({ github }) => github.connect(),
+    },
+    {
+        id: "sign-in-with-github",
+        title: "Sign in with GitHub",
+        section: "General",
+        keywords: ["integration", "installation", "git"],
+        scope: "github",
+        run: ({ github }) => github.signIn(),
+    },
+    {
+        id: "disconnect-code-host",
+        title: "Disconnect GitHub account",
+        section: "General",
+        keywords: ["integration", "remove", "git"],
+        destructive: true,
+        scope: "codeHost",
+        run: ({ codeHost }) => codeHost.disconnect(),
     },
     {
         id: "new-project",
