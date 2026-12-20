@@ -44,9 +44,8 @@ export function RunnersSection({
         [runners, selected],
     )
     const clear = () => setSelected([])
-    const command = `just agent-image claude 0.117.1 &&
-denrei-runner login --url ${appUrl} &&
-denrei-runner run --url ${appUrl} --workspace ~/denrei-work --sandbox docker --env CLAUDE_CODE_OAUTH_TOKEN -- denrei-agent-claude:0.117.1`
+    const command = `denrei-runner login --url ${appUrl}
+denrei-runner run --url ${appUrl} --workspace ~/denrei-work --sandbox docker --env CLAUDE_CODE_OAUTH_TOKEN -- ghcr.io/alex-oleshkevich/denrei-agent-claude:0.117.1`
 
     return (
         <div className="@container/panel flex flex-col gap-4">
@@ -93,9 +92,8 @@ denrei-runner run --url ${appUrl} --workspace ~/denrei-work --sandbox docker --e
                             >
                                 Add an agent
                             </Link>{" "}
-                            in Settings. Export <code>CLAUDE_CODE_OAUTH_TOKEN</code> in your shell, then run these
-                            commands from your Denrei checkout to build the Claude image locally and start your
-                            installed runner.
+                            in Settings, export <code>CLAUDE_CODE_OAUTH_TOKEN</code>, then sign a runner in as it on
+                            your machine.
                         </>
                     }
                     action={
