@@ -22,6 +22,7 @@ pub mod label_merges;
 pub mod labels;
 pub mod link_targets;
 pub mod live;
+pub mod loops;
 pub mod me;
 pub mod members;
 pub mod memories;

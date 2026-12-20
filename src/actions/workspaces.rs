@@ -1,9 +1,13 @@
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 
+use crate::actions::loops::reschedule_loops;
+use crate::actions::members::lock_workspace;
+use crate::actions::recurrence::parse_timezone;
 use crate::models::{Workspace, WorkspaceMember};
+use crate::sync::{Action, Change, record_change};
 
 const SLUG_UNIQUE_INDEX: &str = "workspaces_slug_unique";
 
@@ -37,4 +41,24 @@ pub fn is_taken_slug(error: &laravel::Error) -> bool {
         .downcast_ref::<db::DatabaseError>()
         .and_then(db::DatabaseError::as_server_error)
         .is_some_and(|server| server.constraint.as_deref() == Some(SLUG_UNIQUE_INDEX))
+}
+
+pub async fn set_timezone(workspace_id: Uuid, timezone: &str) -> laravel::Result<()> {
+    parse_timezone(timezone)?;
+
+    db::transaction(async |tx| {
+        let mut workspace = lock_workspace(workspace_id).await?;
+        update!(workspace { timezone }).await?;
+        let mut changes = reschedule_loops(workspace_id, timezone).await?;
+        changes.push(Change {
+            model: "workspaces",
+            id: workspace_id,
+            action: Action::Update,
+        });
+
+        record_change(tx, workspace_id, &changes).await
+    })
+    .await?;
+
+    Ok(())
 }

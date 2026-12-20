@@ -11,6 +11,8 @@ pub struct Workspace {
     pub slug: String,
     #[default]
     pub session_close_days: i16,
+    #[default]
+    pub timezone: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

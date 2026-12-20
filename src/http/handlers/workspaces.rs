@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions;
 use crate::actions::agent_sessions::set_close_days;
-use crate::models::{User, Workspace, WorkspaceMember};
+use crate::actions::recurrence::parse_timezone;
+use crate::actions::workspaces::set_timezone;
+use crate::models::{MemberPolicy, User, Workspace, WorkspaceMember};
 use crate::rules::NoHiddenCharacters;
 
 #[derive(Serialize)]
@@ -17,6 +19,7 @@ pub struct WorkspaceView {
     slug: String,
     role: String,
     session_close_days: i16,
+    timezone: String,
 }
 
 impl WorkspaceView {
@@ -27,6 +30,7 @@ impl WorkspaceView {
             slug: workspace.slug.clone(),
             role: member.role.clone(),
             session_close_days: workspace.session_close_days,
+            timezone: workspace.timezone.clone(),
         }
     }
 }
@@ -96,6 +100,8 @@ pub async fn store(
 #[validate(authenticated)]
 pub struct WorkspaceChange {
     session_close_days: Sometimes<i16>,
+    #[validate(min_length(1), max_length(64))]
+    timezone: Sometimes<String>,
 }
 
 pub async fn update(
@@ -106,8 +112,15 @@ pub async fn update(
     let (workspace, member) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+    if let Some(timezone) = change.timezone.present() {
+        user.authorize(MemberPolicy::manage, &member).await?;
+        parse_timezone(timezone)?;
+    }
     if let Some(days) = change.session_close_days.present() {
         set_close_days(workspace.id, *days).await?;
+    }
+    if let Some(timezone) = change.timezone.present() {
+        set_timezone(workspace.id, timezone).await?;
     }
     let workspace = Workspace::find_or_fail(workspace.id).await?;
 

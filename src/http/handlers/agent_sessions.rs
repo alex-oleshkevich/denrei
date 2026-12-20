@@ -28,7 +28,7 @@ pub struct MessageParams {
 
 #[derive(Serialize)]
 pub struct SessionStarted {
-    session_id: Uuid,
+    pub(super) session_id: Uuid,
 }
 
 #[laravel::input]
@@ -67,6 +67,7 @@ pub struct SessionOptionsInput {
 #[laravel::query]
 pub struct SessionFilters {
     project: Option<String>,
+    loop_id: Option<Uuid>,
 }
 
 pub async fn index(
@@ -87,7 +88,9 @@ pub async fn index(
         None => None,
     };
 
-    Ok(Json(session_summaries(workspace.id, project_id).await?))
+    Ok(Json(
+        session_summaries(workspace.id, project_id, filters.loop_id).await?,
+    ))
 }
 
 pub async fn store(
@@ -108,6 +111,8 @@ pub async fn store(
             file_ids: input.file_ids,
             model: input.model,
             effort: input.effort,
+            title: None,
+            loop_id: None,
         },
     )
     .await?;

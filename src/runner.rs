@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use laravel::container::singleton;
+use laravel::db::{self, Transaction};
 use laravel::str::Uuid;
 use serde::Serialize;
 use tokio::sync::{Notify, mpsc};
@@ -176,6 +177,12 @@ impl RunnerRegistry {
         }
     }
 
+    pub fn wake_all(&self) {
+        for handle in lock(&self.active).values() {
+            handle.wake.notify_one();
+        }
+    }
+
     pub fn close(&self, key: &RunnerKey, close: Close) {
         if let Some(sockets) = lock(&self.open).get(key) {
             for (_, sender) in sockets {
@@ -236,6 +243,16 @@ impl RunnerRegistry {
             _ => false,
         }
     }
+}
+
+/// Postgres sends the notification when the transaction commits, so the wake never beats the row it announces.
+pub async fn notify_runner(tx: &mut Transaction<'_>, key: &RunnerKey) -> laravel::Result<()> {
+    let payload = format!("{}:{}", key.workspace_id, key.user_id);
+    db::query!(tx, "SELECT pg_notify('runner_wake', {payload})")
+        .statement()
+        .await?;
+
+    Ok(())
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
