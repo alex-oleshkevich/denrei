@@ -1,10 +1,10 @@
+import { BlockState } from "@denrei/kit/components/app/block-state"
 import { GroupBand, List, ListRow } from "@denrei/kit/components/app/list"
 import { Pill } from "@denrei/kit/components/app/pills"
 import { Package } from "lucide-react"
 import { RowTitleLink } from "@/features/issues"
 import { formatDay } from "@/lib/dates"
 import {
-    BlockState,
     formatReleaseLabel,
     RELEASE_STAGE_LABEL,
     RELEASE_STAGES,

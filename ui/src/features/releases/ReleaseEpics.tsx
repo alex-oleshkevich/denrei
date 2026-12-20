@@ -1,9 +1,10 @@
+import { BlockState } from "@denrei/kit/components/app/block-state"
 import { HueDot, Pill } from "@denrei/kit/components/app/pills"
 import { ProgressRing } from "@denrei/kit/components/app/progress-ring"
 import { Layers, TriangleAlert } from "lucide-react"
 import { useId } from "react"
 import { EPIC_STATE_LABEL, EpicStateIcon, RowTitleLink } from "@/features/issues"
-import { BlockState, OpenIssueList, type ReleaseEpicItem } from "./releases-data"
+import { OpenIssueList, type ReleaseEpicItem } from "./releases-data"
 
 export type ReleaseEpicsProps = {
     epics: readonly ReleaseEpicItem[]

@@ -1,13 +1,8 @@
+import { BlockState } from "@denrei/kit/components/app/block-state"
 import { Pill } from "@denrei/kit/components/app/pills"
 import { CalendarDays, Package } from "lucide-react"
 import { formatDay } from "@/lib/dates"
-import {
-    BlockState,
-    formatReleaseLabel,
-    RELEASE_STAGE_LABEL,
-    ReleaseStageIcon,
-    type ReleaseSummary,
-} from "./releases-data"
+import { formatReleaseLabel, RELEASE_STAGE_LABEL, ReleaseStageIcon, type ReleaseSummary } from "./releases-data"
 
 export type ReleaseHeaderProps = {
     release: ReleaseSummary | null

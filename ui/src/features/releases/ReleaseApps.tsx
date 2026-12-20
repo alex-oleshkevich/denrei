@@ -1,6 +1,7 @@
+import { BlockState } from "@denrei/kit/components/app/block-state"
 import { Boxes } from "lucide-react"
 import { useId } from "react"
-import { BlockState, type ReleaseAppVersion } from "./releases-data"
+import type { ReleaseAppVersion } from "./releases-data"
 
 export type ReleaseAppsProps = {
     apps: readonly ReleaseAppVersion[]
