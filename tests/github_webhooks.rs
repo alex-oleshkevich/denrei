@@ -1,18 +1,26 @@
 use std::net::Ipv4Addr;
 
-use app::models::{CodeHost, CodeHostKind, CodeHostState};
+use app::jobs::sync_pull_request::SyncPullRequest;
+use app::models::{CodeHost, CodeHostKind, CodeHostState, Issue, PullRequest, PullRequestChecks, PullRequestState};
 use hmac::{Hmac, KeyInit, Mac};
+use laravel::http::client;
 use laravel::model::create;
-use laravel::queue;
 use laravel::str::Uuid;
 use laravel::testing::{TestResponse, prelude::*};
-use serde_json::json;
+use laravel::time::ToSpan;
+use laravel::{cache, db, queue};
+use serde_json::{Value, json};
 use sha2::Sha256;
 
 #[expect(dead_code, reason = "the shared roster has helpers other test files use")]
 #[path = "common/roster.rs"]
 mod roster;
 
+#[expect(dead_code, reason = "the shared HTTP helpers are used by other test files")]
+#[path = "common/http.rs"]
+mod http;
+
+use http::{a_project, an_issue};
 use roster::{a_user, a_workspace};
 
 const HOOK: &str = "/hooks/github";
@@ -20,12 +28,15 @@ const FIXTURE_KEY: &str = "github-webhook-test-key";
 const GITHUB_BODY_LIMIT: usize = 10 * 1024 * 1024;
 const CLIENT_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 const OTHER_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 2);
+const PR_URL: &str = "api.github.com/repos/acme/api/pulls/1";
+const HEAD_SHA: &str = "abcdef0123456789abcdef0123456789abcdef01";
 
 fn configured_app() -> Application {
     app::testing::configure()
         .with_envs([
             ("AUTH_MODE", "password"),
             ("CACHE_STORE", "database"),
+            ("QUEUE_CONNECTION", "database"),
             ("GITHUB_APP_WEBHOOK_SECRET", FIXTURE_KEY),
         ])
         .create()
@@ -188,4 +199,222 @@ async fn active_installation_events_are_accepted(app: Application) {
             .assert_status(202)
             .assert_header_missing("set-cookie");
     }
+}
+
+fn github_pull(number: i32, title: &str) -> Value {
+    json!({
+        "number": number, "title": title, "state": "open", "draft": false, "merged": false,
+        "head": { "sha": HEAD_SHA }, "base": { "repo": { "id": 201, "full_name": "acme/api" } }
+    })
+}
+
+async fn opened(app: &Application, number: i32, repository_id: i64, path: &str) {
+    let delivery = json!({
+        "installation": { "id": 101 }, "action": "opened", "number": number,
+        "repository": { "id": repository_id, "full_name": path }
+    });
+    signed_delivery(app, "pull_request", delivery.to_string())
+        .await
+        .assert_status(202);
+}
+
+async fn work_queue(app: &Application) {
+    app.command_args(["queue:work", "--stop-when-empty", "--sleep=0"])
+        .await
+        .assert_successful();
+}
+
+async fn linked_issues(number: i32) -> Vec<String> {
+    db::query!(
+        "SELECT l.issue_id::text FROM pull_request_issues l JOIN pull_requests p ON p.id = l.pull_request_id
+         JOIN issues i ON i.id = l.issue_id WHERE p.number = {number} ORDER BY i.number"
+    )
+    .select()
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| row.try_get::<String>(0).unwrap())
+    .collect()
+}
+
+async fn issue_fixtures(app: &Application) -> (String, String) {
+    let owner = a_user("owner@example.test").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    a_workspace(&owner, "other").await;
+    code_host(workspace.id, "101", CodeHostState::Active).await;
+    let project = a_project(app, "acme", &owner, "DEN").await;
+    let first = an_issue(app, "acme", &project, &owner, "First link").await;
+    let second = an_issue(app, "acme", &project, &owner, "Second link").await;
+    let trashed = an_issue(app, "acme", &project, &owner, "Trashed").await;
+    let trashed_id = trashed["issue_id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    Issue::query()
+        .filter(Issue::id.eq(trashed_id))
+        .update()
+        .deleted_at(Some(laravel::now().timestamp()))
+        .await
+        .unwrap();
+    let outside = a_project(app, "other", &owner, "OUT").await;
+    an_issue(app, "other", &outside, &owner, "Outside this workspace").await;
+    cache::store("memory")
+        .unwrap()
+        .put("github-installation-token:101", "fake-token", 1.hours())
+        .await
+        .unwrap();
+
+    (
+        first["issue_id"].as_str().unwrap().into(),
+        second["issue_id"].as_str().unwrap().into(),
+    )
+}
+
+async fn assert_synced_pull(first_id: &str, second_id: &str) -> Uuid {
+    assert_eq!(linked_issues(1).await, [first_id, second_id]);
+    assert_eq!(linked_issues(2).await, [first_id]);
+
+    let pull = PullRequest::first_where(PullRequest::number.eq(1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pull.head_sha, HEAD_SHA);
+    assert_eq!(pull.state, PullRequestState::Open);
+    assert_eq!(pull.title.chars().count(), 1000);
+    assert!(pull.title.starts_with("<script> Fix UTF-8"));
+    assert!(!pull.title.contains('\u{202e}'));
+    pull.id
+}
+
+async fn send_ci_burst(app: &Application, fake: &client::HttpFake) {
+    for step in 0..=8 {
+        let event = ["check_run", "check_suite", "status"][step % 3];
+        let mut delivery = json!({ "installation": { "id": 101 }, "sha": HEAD_SHA });
+        delivery[event] = json!({ "head_sha": HEAD_SHA });
+        signed_delivery(app, event, delivery.to_string())
+            .await
+            .assert_status(202);
+        work_queue(app).await;
+        if step < 8 {
+            fake.assert_sent_count(2);
+            app.travel(2.seconds());
+        }
+    }
+}
+
+// Signed events coalesce per pull request and the newest GitHub title replaces the links.
+// GIVEN two opened pull requests, live and trashed issues, and an issue from another workspace
+// WHEN the worker processes deliveries, a continuous CI burst and a title edit
+// THEN both pull requests sync within their deadline and links follow the current title
+// AND invalid references are ignored, titles are plain text and removing the last link deletes the pull request.
+#[laravel::test(app = configured_app)]
+async fn signed_deliveries_sync_current_titles_with_bounded_debounce(app: Application) {
+    let (first_id, second_id) = issue_fixtures(&app).await;
+    let title = format!(
+        "<script>\u{202e} Fix UTF-8 and SHA-256 in den-1 and DEN-2 {}",
+        "a".repeat(5000)
+    );
+    let fake = client::fake()
+        .prevent_stray_requests()
+        .with(
+            PR_URL,
+            client::sequence()
+                .push(github_pull(1, &title))
+                .push(github_pull(1, "Keep DEN-2, DEN-3 and OUT-1"))
+                .push(github_pull(1, "No live issue: OUT-1 and DEN-3")),
+        )
+        .with("api.github.com/repos/acme/api/pulls/2", github_pull(2, "Fix DEN-1"));
+
+    app.freeze_time();
+    opened(&app, 1, 201, "acme/api").await;
+    opened(&app, 2, 201, "acme/api").await;
+    work_queue(&app).await;
+    fake.assert_sent_count(0);
+    app.travel(5.seconds());
+    work_queue(&app).await;
+    let pull_request_id = assert_synced_pull(&first_id, &second_id).await;
+
+    PullRequest::query()
+        .filter(PullRequest::id.eq(pull_request_id))
+        .update()
+        .checks(Some(PullRequestChecks::Passing))
+        .await
+        .unwrap();
+
+    send_ci_burst(&app, &fake).await;
+    assert_eq!(linked_issues(1).await, [second_id]);
+    assert_eq!(
+        PullRequest::first_where(PullRequest::id.eq(pull_request_id))
+            .await
+            .unwrap()
+            .unwrap()
+            .checks,
+        Some(PullRequestChecks::Passing)
+    );
+    fake.assert_sent_count(4);
+
+    opened(&app, 1, 201, "acme/api").await;
+    app.travel(5.seconds());
+    work_queue(&app).await;
+    assert!(
+        !PullRequest::query()
+            .filter(PullRequest::id.eq(pull_request_id))
+            .exists()
+            .await
+            .unwrap()
+    );
+    assert_eq!(linked_issues(2).await, [first_id]);
+}
+
+// A GitHub rate limit releases the job and untrusted responses never create rows.
+// GIVEN a configured installation and fake GitHub responses
+// WHEN GitHub rate limits the sync, sends an oversized body or returns an invalid repository path
+// THEN the releases use GitHub's delays and no repository or pull request is stored.
+#[laravel::test(app = configured_app)]
+async fn sync_releases_on_rate_limit_and_discards_untrusted_input(app: Application) {
+    let owner = a_user("owner@example.test").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let host = code_host(workspace.id, "101", CodeHostState::Active).await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    an_issue(&app, "acme", &project, &owner, "An issue").await;
+    cache::store("memory")
+        .unwrap()
+        .put("github-installation-token:101", "fake-token", 1.hours())
+        .await
+        .unwrap();
+    app.freeze_time();
+    let reset = (laravel::now().timestamp().as_second() + 60).to_string();
+    let mut invalid_path = github_pull(1, "DEN-1");
+    invalid_path["base"]["repo"]["full_name"] = "acme/../api".into();
+    let fake = client::fake().prevent_stray_requests().with(
+        PR_URL,
+        client::sequence()
+            .push(client::response().status(403).header("retry-after", "30"))
+            .push(
+                client::response()
+                    .status(429)
+                    .header("x-ratelimit-remaining", "0")
+                    .header("x-ratelimit-reset", &reset),
+            )
+            .push(github_pull(1, &format!("DEN-1 {}", "x".repeat(1024 * 1024))))
+            .push(invalid_path)
+            .push(github_pull(1, "X_DEN-1, DEN-1x, DEN-1\u{301}, DEN-0 and OUT-1")),
+    );
+    let job = || SyncPullRequest {
+        workspace_id: workspace.id,
+        code_host_id: host.id,
+        installation_id: 101,
+        repository_id: 201,
+        path: "acme/api".into(),
+        number: 1,
+    };
+
+    opened(&app, 1, 201, "acme/../api").await;
+    app.travel(5.seconds());
+    work_queue(&app).await;
+    fake.assert_sent_count(0);
+    app.job(job()).await.assert_released_after(30.seconds());
+    app.job(job()).await.assert_released_after(55.seconds());
+    app.job(job()).await.assert_failed();
+    app.job(job()).await.assert_failed();
+    app.job(job()).await.assert_succeeded();
+    assert!(!app::models::Repository::query().exists().await.unwrap());
+    assert!(!PullRequest::query().exists().await.unwrap());
 }

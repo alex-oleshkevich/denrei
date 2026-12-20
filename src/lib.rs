@@ -5,6 +5,7 @@ pub mod config;
 pub mod console;
 pub mod http;
 pub mod hub;
+pub mod jobs;
 pub mod mail;
 pub mod models;
 pub mod routes;

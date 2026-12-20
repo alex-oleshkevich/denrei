@@ -1,10 +1,14 @@
+use std::sync::LazyLock;
 use std::time::Duration;
 
-use laravel::http::client::{self, PendingRequest, StreamedResponse};
+use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
+use laravel::cache;
+use laravel::http::client::{self, Client, PendingRequest, StreamedResponse};
 use laravel::stream::TryStreamExt;
 use laravel::time::{Timestamp, ToSpan};
-use serde::Deserialize;
+use rustls::pki_types::{PrivateKeyDer, pem::PemObject};
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, timeout_at};
 
 use crate::actions::oauth::app_url;
@@ -16,10 +20,52 @@ const INSTALLATIONS_PER_PAGE: usize = 100;
 const MAX_INSTALLATION_PAGES: usize = 10;
 const MAX_LOGIN_LENGTH: usize = 39;
 const MAX_TOKEN_LENGTH: usize = 1024;
+const MAX_INSTALLATION_TOKEN_LENGTH: usize = 4096;
+const TOKEN_EXPIRY_MARGIN_SECONDS: i64 = 300;
+const MAX_TOKEN_TTL_SECONDS: i64 = 3600 - TOKEN_EXPIRY_MARGIN_SECONDS;
+const JWT_CLOCK_SKEW_SECONDS: i64 = 60;
+const JWT_LIFETIME_SECONDS: i64 = 540;
+const MAX_RATE_LIMIT_DELAY_SECONDS: i64 = 7201;
+const MAX_REPOSITORY_PATH_BYTES: usize = 255;
+const HEAD_SHA_BYTES: usize = 40;
+const TOKEN_LOCK_SECONDS: i64 = 15;
+
+static APP_CLIENT: LazyLock<Client> = LazyLock::new(Client::for_provider);
 
 struct GithubResponse {
     response: StreamedResponse,
     deadline: Instant,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("GitHub rate limited the request.")]
+pub(crate) struct GithubRateLimit(pub i64);
+
+#[derive(Deserialize)]
+pub(crate) struct GithubPullRequest {
+    pub number: i32,
+    pub title: String,
+    pub state: String,
+    pub draft: bool,
+    pub merged: bool,
+    pub head: GithubHead,
+    pub base: GithubBase,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GithubHead {
+    pub sha: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GithubBase {
+    pub repo: GithubRepository,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GithubRepository {
+    pub id: i64,
+    pub full_name: String,
 }
 
 #[derive(Deserialize)]
@@ -156,17 +202,12 @@ pub(super) async fn can_manage(
 }
 
 async fn send(request: PendingRequest) -> laravel::Result<GithubResponse> {
-    let deadline = Instant::now() + Duration::from_secs(GITHUB_TIMEOUT_SECONDS.cast_unsigned());
-    let response = request
-        .accept_json()
-        .timeout(GITHUB_TIMEOUT_SECONDS.seconds())
-        .stream()
-        .await
-        .map_err(|_| github_error())?;
-    let status = response.status().as_u16();
+    let response = send_raw(request).await?;
+    let headers = &response.response;
+    let status = headers.status().as_u16();
     if status == 429
         || (status == 403
-            && (response.header("retry-after").is_some() || response.header("x-ratelimit-remaining") == Some("0")))
+            && (headers.header("retry-after").is_some() || headers.header("x-ratelimit-remaining") == Some("0")))
     {
         return Err(laravel::abort_with(
             503,
@@ -174,7 +215,144 @@ async fn send(request: PendingRequest) -> laravel::Result<GithubResponse> {
         ));
     }
 
+    Ok(response)
+}
+
+async fn send_raw(request: PendingRequest) -> laravel::Result<GithubResponse> {
+    let deadline = Instant::now() + Duration::from_secs(GITHUB_TIMEOUT_SECONDS.cast_unsigned());
+    let response = request
+        .accept_json()
+        .timeout(GITHUB_TIMEOUT_SECONDS.seconds())
+        .stream()
+        .await
+        .map_err(|_| github_error())?;
     Ok(GithubResponse { response, deadline })
+}
+
+async fn send_app(request: PendingRequest) -> laravel::Result<GithubResponse> {
+    let response = send_raw(request).await?;
+    let headers = &response.response;
+    if matches!(headers.status().as_u16(), 403 | 429) {
+        let delay = headers
+            .header("retry-after")
+            .and_then(|seconds| seconds.parse::<i64>().ok())
+            .filter(|seconds| *seconds >= 0);
+        let reset = (headers.header("x-ratelimit-remaining") == Some("0"))
+            .then(|| headers.header("x-ratelimit-reset")?.parse::<i64>().ok())
+            .flatten()
+            .map(|reset| reset.saturating_sub(laravel::now().timestamp().as_second()));
+        if let Some(seconds) = delay.or(reset) {
+            return Err(GithubRateLimit(seconds.clamp(1, MAX_RATE_LIMIT_DELAY_SECONDS)).into());
+        }
+    }
+
+    Ok(response)
+}
+
+pub(crate) fn repository_path(path: &str) -> Option<(&str, &str)> {
+    let (owner, repo) = path.split_once('/')?;
+    let valid = |part: &str| {
+        !part.is_empty()
+            && !matches!(part, "." | "..")
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
+    };
+    (path.len() <= MAX_REPOSITORY_PATH_BYTES && valid(owner) && valid(repo)).then_some((owner, repo))
+}
+
+pub(crate) fn valid_head_sha(sha: &str) -> bool {
+    sha.len() == HEAD_SHA_BYTES && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+pub(crate) async fn pull_request(installation_id: u64, path: &str, number: i32) -> laravel::Result<GithubPullRequest> {
+    let (owner, repo) = repository_path(path).ok_or_else(github_error)?;
+    let request = APP_CLIENT
+        .get("https://api.github.com/repos/{owner}/{repo}/pulls/{number}")
+        .url_parameters([("owner", owner), ("repo", repo), ("number", &number.to_string())]);
+
+    let token = installation_token(installation_id, None).await?;
+    let response = send_app(request.clone().token(&token)).await?;
+    if response.response.status().as_u16() != 401 {
+        return read(response).await;
+    }
+
+    let token = installation_token(installation_id, Some(&token)).await?;
+    read(send_app(request.token(&token)).await?).await
+}
+
+async fn installation_token(installation_id: u64, rejected_token: Option<&str>) -> laravel::Result<String> {
+    let cache = cache::store("memory")?;
+    let key = format!("github-installation-token:{installation_id}");
+    let lock = cache.lock(&format!("{key}:lock"), TOKEN_LOCK_SECONDS.seconds());
+    lock.block(TOKEN_LOCK_SECONDS.seconds())
+        .get(async || {
+            if let Some(token) = cache.get::<String>(&key).await? {
+                if Some(token.as_str()) != rejected_token {
+                    return Ok(token);
+                }
+                cache.forget(&key).await?;
+            }
+
+            #[derive(Deserialize)]
+            struct InstallationToken {
+                token: String,
+                expires_at: Timestamp,
+            }
+
+            let jwt = laravel::task::spawn_blocking(|| app_jwt(laravel::config().section::<Github>()))
+                .await
+                .map_err(|_| github_error())??;
+            let request = APP_CLIENT
+                .post("https://api.github.com/app/installations/{installation_id}/access_tokens")
+                .url_parameters([("installation_id", installation_id)])
+                .token(jwt);
+            let InstallationToken { token, expires_at } = read(send_app(request).await?).await?;
+            let remaining = expires_at.as_second() - laravel::now().timestamp().as_second();
+            if remaining <= 0
+                || token.is_empty()
+                || token.len() > MAX_INSTALLATION_TOKEN_LENGTH
+                || !token.bytes().all(|byte| byte.is_ascii_graphic())
+            {
+                return Err(github_error());
+            }
+            let ttl = (remaining - TOKEN_EXPIRY_MARGIN_SECONDS).min(MAX_TOKEN_TTL_SECONDS);
+            if ttl > 0 {
+                cache.put(&key, &token, ttl.seconds()).await?;
+            }
+
+            Ok(token)
+        })
+        .await
+}
+
+fn app_jwt(config: &Github) -> laravel::Result<String> {
+    #[derive(Serialize)]
+    struct Claims<'a> {
+        iss: &'a str,
+        iat: i64,
+        exp: i64,
+    }
+
+    let iss = config.app_id.as_deref().ok_or_else(github_error)?;
+    let encoded = config.private_key_base64.as_deref().ok_or_else(github_error)?;
+    // The environment holds a base64-encoded PEM, so decode the outer layer with the existing PEM reader.
+    let wrapped = format!("-----BEGIN PRIVATE KEY-----\n{encoded}\n-----END PRIVATE KEY-----\n");
+    let decoded = PrivateKeyDer::from_pem_slice(wrapped.as_bytes()).map_err(|_| github_error())?;
+    let private_key = PrivateKeyDer::from_pem_slice(decoded.secret_der()).map_err(|_| github_error())?;
+    let now = laravel::now().timestamp().as_second();
+    let claims = Claims {
+        iss,
+        iat: now - JWT_CLOCK_SKEW_SECONDS,
+        exp: now + JWT_LIFETIME_SECONDS,
+    };
+
+    encode(
+        &Header::new(Algorithm::RS256),
+        &claims,
+        &EncodingKey::from_rsa_der(private_key.secret_der()),
+    )
+    .map_err(|_| github_error())
 }
 
 async fn read<T: DeserializeOwned>(GithubResponse { response, deadline }: GithubResponse) -> laravel::Result<T> {

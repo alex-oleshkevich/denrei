@@ -2,13 +2,16 @@ use axum::body::Bytes;
 use axum::extract::{FromRequest, Request as RawRequest};
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::config::Section;
+use laravel::db::FromRow;
 use laravel::http::{Request, StatusCode};
 use laravel::time::ToSpan;
-use laravel::{abort, cache};
+use laravel::{abort, cache, db};
 use serde_json::Value;
 use sha2::Sha256;
 
 use crate::config::github::Github;
+use crate::http::github::{repository_path, valid_head_sha};
+use crate::jobs::sync_pull_request::SyncPullRequest;
 use crate::models::{CodeHost, CodeHostKind, CodeHostState};
 
 const FAILED_CHECKS_PER_MINUTE: i64 = 60;
@@ -49,11 +52,11 @@ pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> larave
     match event.as_ref().and_then(|value| value.to_str().ok()) {
         Some("installation") => update_installation(&host, payload["action"].as_str()).await?,
         Some(event) if host.state == CodeHostState::Active => match event {
-            "pull_request" => pull_request(&host, &payload),
+            "pull_request" => pull_request(&host, installation_id, &payload).await?,
             "pull_request_review" => pull_request_review(&host, &payload),
-            "check_run" => check_run(&host, &payload),
-            "check_suite" => check_suite(&host, &payload),
-            "status" => status(&host, &payload),
+            "check_run" => sync_head(&host, installation_id, &payload, &payload["check_run"]["head_sha"]).await?,
+            "check_suite" => sync_head(&host, installation_id, &payload, &payload["check_suite"]["head_sha"]).await?,
+            "status" => sync_head(&host, installation_id, &payload, &payload["sha"]).await?,
             _ => {}
         },
         _ => {}
@@ -105,8 +108,72 @@ async fn update_installation(host: &CodeHost, action: Option<&str>) -> laravel::
     Ok(())
 }
 
-fn pull_request(_host: &CodeHost, _payload: &Value) {}
+async fn pull_request(host: &CodeHost, installation_id: u64, payload: &Value) -> laravel::Result<()> {
+    let repository = &payload["repository"];
+    if let (Some(repository_id), Some(path), Some(number)) = (
+        repository["id"].as_i64(),
+        repository["full_name"].as_str(),
+        payload["number"].as_i64().and_then(|number| i32::try_from(number).ok()),
+    ) {
+        dispatch_sync(host, installation_id, repository_id, path, number).await?;
+    }
+
+    Ok(())
+}
+
 fn pull_request_review(_host: &CodeHost, _payload: &Value) {}
-fn check_run(_host: &CodeHost, _payload: &Value) {}
-fn check_suite(_host: &CodeHost, _payload: &Value) {}
-fn status(_host: &CodeHost, _payload: &Value) {}
+
+async fn sync_head(host: &CodeHost, installation_id: u64, payload: &Value, sha: &Value) -> laravel::Result<()> {
+    let Some(sha) = sha.as_str().filter(|sha| valid_head_sha(sha)) else {
+        return Ok(());
+    };
+    let workspace_id = host.workspace_id;
+    let code_host_id = host.id;
+    #[derive(FromRow)]
+    struct Target {
+        host_repository_id: i64,
+        path: String,
+        number: i32,
+    }
+    let targets = db::query!(
+        "SELECT r.host_repository_id, r.path, p.number FROM repositories r
+         JOIN pull_requests p ON p.repository_id = r.id
+         WHERE r.workspace_id = {workspace_id} AND r.code_host_id = {code_host_id}
+           AND p.workspace_id = {workspace_id} AND p.head_sha = {sha}"
+    )
+    .select_as::<Target>()
+    .await?;
+
+    let repository = &payload["repository"];
+    for target in targets {
+        let path = if repository["id"].as_i64() == Some(target.host_repository_id) {
+            repository["full_name"].as_str().unwrap_or(&target.path)
+        } else {
+            &target.path
+        };
+        dispatch_sync(host, installation_id, target.host_repository_id, path, target.number).await?;
+    }
+    Ok(())
+}
+
+async fn dispatch_sync(
+    host: &CodeHost,
+    installation_id: u64,
+    repository_id: i64,
+    path: &str,
+    number: i32,
+) -> laravel::Result<()> {
+    if repository_id > 0 && number > 0 && repository_path(path).is_some() {
+        SyncPullRequest {
+            workspace_id: host.workspace_id,
+            code_host_id: host.id,
+            installation_id,
+            repository_id,
+            path: path.to_owned(),
+            number,
+        }
+        .dispatch()
+        .await?;
+    }
+    Ok(())
+}
