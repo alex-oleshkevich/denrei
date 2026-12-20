@@ -1,15 +1,16 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
-import { Pill } from "@denrei/kit/components/app/pills"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
-import { CircleCheck, CirclePause, GitFork, Unplug } from "lucide-react"
-import { useState } from "react"
+import { cn } from "@denrei/kit/lib/utils"
+import { Circle, CirclePause, CircleX, GitFork, Plus, TriangleAlert } from "lucide-react"
+import { type ComponentType, useState } from "react"
 import { commandActions, usePageCommandContext } from "@/commands"
 
 const SKELETON_ROW_IDS = ["first", "second"]
+const MENU_COLUMN = "w-[28px] shrink-0"
 
 export type CodeHostData = {
     code_host_id: string
@@ -30,10 +31,13 @@ export type GithubSectionProps = {
     onDisconnect: (code_host_id: string) => void
 }
 
-const STATE_PILL = {
-    active: <Pill icon={<CircleCheck className="text-status-completed" />}>Connected</Pill>,
-    suspended: <Pill icon={<CirclePause />}>Suspended</Pill>,
-    disconnected: <Pill icon={<Unplug />}>Disconnected</Pill>,
+const STATE: Record<
+    CodeHostData["state"],
+    { Icon: ComponentType<{ className?: string }>; word: string; tone: string }
+> = {
+    active: { Icon: Circle, word: "Connected", tone: "fill-current text-hue-green-solid" },
+    suspended: { Icon: CirclePause, word: "Suspended", tone: "text-hue-orange-solid" },
+    disconnected: { Icon: CircleX, word: "Disconnected", tone: "text-error" },
 }
 
 export function GithubSection({
@@ -66,19 +70,16 @@ export function GithubSection({
         )
     }
 
-    const connect = (
-        <Button disabled={isStarting} onClick={onConnect}>
-            Connect GitHub
-        </Button>
-    )
-
     return (
         <div className="@container/panel flex flex-col gap-4">
             <div className="flex gap-2">
                 <Button className="ml-auto" variant="outline" disabled={isStarting} onClick={onSignIn}>
                     Sign in with GitHub
                 </Button>
-                {connect}
+                <Button disabled={isStarting} onClick={onConnect}>
+                    <Plus />
+                    Connect GitHub
+                </Button>
             </div>
             {actionError && (
                 <p role="alert" className="text-error text-ui">
@@ -87,7 +88,10 @@ export function GithubSection({
             )}
             {error && (
                 <div role="alert" className="flex flex-col items-center gap-3 py-10 text-center text-ui">
-                    <p className="text-error">{error}</p>
+                    <p className="flex items-center gap-1.5 text-error">
+                        <TriangleAlert aria-hidden className="size-4 shrink-0" />
+                        {error}
+                    </p>
                     <Button variant="outline" onClick={onRetry}>
                         Retry
                     </Button>
@@ -103,32 +107,41 @@ export function GithubSection({
                 </SettingsBox>
             )}
             {!isLoading && !error && accounts.length === 0 && (
-                <EmptyState icon={<GitFork />} title="No GitHub account connected" action={connect} />
+                <EmptyState icon={<GitFork />} title="No GitHub account connected" />
             )}
             {accounts.length > 0 && (
                 <SettingsBox>
-                    {accounts.map((account) => (
-                        <SettingsRow
-                            key={account.code_host_id}
-                            columns
-                            title={account.account_name}
-                            control={
-                                <>
-                                    {STATE_PILL[account.state]}
-                                    {account.state !== "disconnected" && (
-                                        <RowMenu
-                                            label={`Actions for ${account.account_name}`}
-                                            getActions={() =>
-                                                commandActions(["disconnect-code-host"], {
-                                                    codeHost: codeHostOf(account),
-                                                })
-                                            }
-                                        />
-                                    )}
-                                </>
-                            }
-                        />
-                    ))}
+                    {accounts.map((account) => {
+                        const { Icon, word, tone } = STATE[account.state]
+                        return (
+                            <SettingsRow
+                                key={account.code_host_id}
+                                columns
+                                icon={<GitFork />}
+                                title={account.account_name}
+                                control={
+                                    <>
+                                        <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary text-ui">
+                                            <Icon aria-hidden className={cn("size-3.5 shrink-0", tone)} />
+                                            <span className="shrink-0">{word}</span>
+                                        </span>
+                                        <span className={MENU_COLUMN}>
+                                            {account.state !== "disconnected" && (
+                                                <RowMenu
+                                                    label={`Actions for ${account.account_name}`}
+                                                    getActions={() =>
+                                                        commandActions(["disconnect-code-host"], {
+                                                            codeHost: codeHostOf(account),
+                                                        })
+                                                    }
+                                                />
+                                            )}
+                                        </span>
+                                    </>
+                                }
+                            />
+                        )
+                    })}
                 </SettingsBox>
             )}
             <ConfirmDialog
