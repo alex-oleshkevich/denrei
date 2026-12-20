@@ -31,7 +31,7 @@
 - ✅ Duplicate page: a "Duplicate" item in the page menu and ⌘K copies a page beside the original as "<title> (copy)" and opens it; MCP `page_duplicate`
 - ✅ Page nesting: subpages in a tree, ancestor crumbs, drag to move (plan `docs/plans/page-nesting.md`)
 - 📋 Apps: apps in Project settings, each with its live version
-- 📋 Releases: dated releases with stages, readiness and a release page, and a release on each issue
+- 📋 Releases: releases with stages, readiness and a release page, and a release on each issue
 - 📋 Version scheme: None, SemVer or CalVer suggestions for release and app versions
 - 💤 Page history, live co-editing and inline comments on pages
 

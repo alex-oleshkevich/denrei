@@ -39,7 +39,7 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: component, module
 
 **Release**
-: A dated plan of the issues and app versions that ship together, inside one project. It has a
+: A plan of the issues and app versions that ship together, inside one project. It has a
   version, an optional name and target date, and a stage. Denrei records that it was released;
   it does not run the release.
   _Avoid_: milestone

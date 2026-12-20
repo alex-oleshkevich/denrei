@@ -2,7 +2,7 @@
 
 Original spec sections: §4.7, §4.8. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
-Version 1 has two nouns: **App** (one part of a product that ships) and **Release** (a dated plan of the issues and app versions that ship together). A team plans which issues ship in which release and tracks the release until it is released. Each app shows its live version. Denrei does not run the release process: scripts, CI, agents and people tell Denrei that a release was released.
+Version 1 has two nouns: **App** (one part of a product that ships) and **Release** (a plan of the issues and app versions that ship together). A team plans which issues ship in which release and tracks the release until it is released. Each app shows its live version. Denrei does not run the release process: scripts, CI, agents and people tell Denrei that a release was released.
 
 ## Version 1
 
@@ -17,7 +17,7 @@ Version 1 has two nouns: **App** (one part of a product that ships) and **Releas
 - Without a name a release shows as its version ("3.2"); with a name as "3.2 · December".
 - Versions are free text, trimmed, and unique in the project among releases that are not canceled or trashed, in any letter case.
 - Adding an app copies the release version as that app's version; each app's version can then change on its own.
-- **Notes** are for the team (goal and plan); **Release notes** are for users (what shipped). Both are markdown in the shared editor, stay editable after release, and are read and set through the API and MCP. Issue keys show as chips; uploads and backlinks are not available in v1.
+- **Notes** are for the team (goal and plan); **Release notes** are for users (what shipped). Both are markdown in the shared editor, stay editable after release, and are read and set through the API and MCP. Issue keys show as chips; uploads and backlinks are not available in version 1.
 - Stages: Planned, In progress, Released, Canceled. Any forward jump is allowed (a script goes from Planned to Released). In progress → Planned is allowed. Reopen: Released → In progress; Canceled → Planned, refused when another release took its version. A release that was ever released can never be canceled, even after a reopen.
 - **Release** asks for confirmation in a dialog with the release date (today by default; the server accepts up to one day after UTC today) and a warning when the release is not ready. Releasing never blocks and has no Undo. Other stage moves, Cancel and Reopen show a toast with Undo.
 - Releasing stamps the release date and adds a live version row for each covered app. Releasing a released release changes nothing and returns it; releasing a canceled release is an error.
@@ -94,11 +94,10 @@ New release and New app (global, with a project picker outside a project); Relea
 
 ## Later
 
-Not in version 1. Where a later section differs from a version 1 section above, the version 1 section governs. Later covers: builds and the CI command, delivery steps and rollout, environments and deployments, the planner board, Definition of Ready, generated release notes (DEN-482), the Changelog, status automations, release triggers and run history, agent and CI API keys, a release field on epics, the project feature switch, rolling unfinished issues over, deleting apps, and notifications (DEN-481).
+Not in version 1. Where a later section differs from a version 1 section above, the version 1 section governs. The sections below do not cover these later items: notifications (DEN-481), generated release notes (DEN-482), the Changelog, the project feature switch, deleting apps, a release field on epics, release triggers and run history, and agent and CI API keys.
 
-### 4.7a Environments and deployments — P0
+### 4.7a Environments and deployments
 
-### 4.7a Environments and deployments — P0
 Environments are a **project-level** concept, independent of App, Release and Build, so a plain web app with continuous deploys and no Apps or Releases still sees what is live where.
 
 Environments have their own per-project switch (Settings → Features → **Environments and deployments**), separate from **Releases and apps**: with it off the Environments page, the issue Deployed row, list column and filter, and the epic rollup are hidden; data is kept. A single **Releases and apps** switch hides Releases, the planner, changelog and Apps together (Apps exist to plan releases). See domain-model.md, Project features.
@@ -132,7 +131,7 @@ Environments have their own per-project switch (Settings → Features → **Envi
 - **Epic**: a rollup row such as "Production 4/6 · Staging 6/6" over permanent environments.
 - **Settings**: Environments (permanent list), a deploy snippet with the `deploy`, `--temporary` and `deploy stop` lines plus a GitHub Actions example that stops the environment when the PR closes (with copy buttons), the URL pattern, the auto-stop days, an optional "Mark issues Done when deployed" scoped to one chosen environment (off by default; a successful, complete deployment to that environment moves its issues to Done), and the Sentry group: "Resolve in Sentry when" and "Watch Production after a fix" (1 hour, 24 hours by default, 7 days).
 
-### 4.7 Apps and builds — P0
+### 4.7 Apps and builds
 **App**
 - Fields: name, platform (`ios`, `android`, `web`, `server`, `desktop`, `library`, `other`), optional **product** (free-text group such as "Courier", used for grouping and quick-select), version scheme (`semver`, `calver`, `build`), **mode**, **track**, owner, repository, path filters, CI access key (rotatable; personal tokens rejected).
 - **Mode**: `planned` apps ship in dated releases. `continuous` apps have only builds: every deploy is a build and there is nothing to plan.
@@ -159,7 +158,7 @@ Environments have their own per-project switch (Settings → Features → **Envi
 
 **Dropped from Linear**: plan gating and limits, multi-team ownership, AI setup skill, release-triggered Asks/Intercom automations.
 
-### 4.8 Releases and planning — P0
+### 4.8 Releases and planning
 **Release**: a dated plan of what ships when, covering one or more planned apps.
 - Fields: name (free text: "3.2", "December", "Hotfix 3.2.1"), target date, optional freeze date, **stage** (`planned → in progress → code freeze → QA → shipped`, plus `canceled`; one stage per release), notes, issues, links, attached documents.
 - Per app in the release: **version** (an optional release-level version is the default for all its apps; each app can override), track step reached, rollout %, shipped time.

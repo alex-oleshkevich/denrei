@@ -6,9 +6,9 @@ Original spec sections: §4.21 (new). Section numbers (§) in this file keep the
 One timeline of a project's **epics and releases by date**. It is a view over data that already exists: no new entity, no initiatives or goals layer, no dependencies or Gantt arrows. Read-only by default; the only edit is changing an epic's dates, by drag or keyboard.
 
 **Data**
-- Epic: `startDate` and `targetDate` (§4.4). Release: `targetDate` and `stage` (`releases.md`). An epic belongs to the project it was created in, or, for older epics, the project of its issues. A release belongs to one project; a future move of an issue to another project clears its release and apps (`releases.md`, Issues).
+- Epic: `startDate` and `targetDate` (§4.4). Release: `targetDate` and `stage` (`releases.md`). An epic belongs to the project it was created in, or, for older epics, the project of its issues. A release belongs to one project; a future move of an issue to another project clears its release and apps (`releases.md`, Issues in a release).
 - One selector, `useRoadmap(projectKey)`, returns the project's **scheduled epics** (both dates; earliest start first), **unscheduled epics** (a date missing) and **releases** (not canceled; by date). Progress is done / total issues of the epic (canceled issues left out), the planned release is the epic's planned release (§4.4; the epic release field is later, `releases.md`). The result and each epic in it keep their reference until something it shows changes, so unrelated updates re-render nothing.
-- Project switch **Roadmap** (domain-model.md, Project features): default on. With it off the sidebar item and `Go to Roadmap` are hidden and the route shows "Roadmap is turned off for this project". With **Releases and apps** off the release lane is left out. The switch asks for confirmation only when the project has dated epics.
+- Project switch **Roadmap** (domain-model.md, Project features): default on. With it off the sidebar item and `Go to Roadmap` are hidden and the route shows "Roadmap is turned off for this project". With **Releases and apps** off the release lane is left out (later, `releases.md`). The switch asks for confirmation only when the project has dated epics.
 
 **Route and navigation**
 - `/<workspace>/p/<key>/roadmap`; search params `scale=week|month` (default month), `group=none|status|owner`, `owner` (person ids), `status` (epic states). Sidebar item **Roadmap** after Epics; ⌘K `Go to Roadmap` (`G` then `W`). Epics and releases are already in search; the page itself needs no entry.
@@ -20,7 +20,7 @@ One timeline of a project's **epics and releases by date**. It is a view over da
 - **One lane per epic**: a rounded bar from start to target, the title inside (truncated, and kept in view while the start is scrolled out), a progress fill in a quiet tint of the epic's colour, the owner's avatar at the end. Click opens the epic. Hover or focus shows `3 of 8 done · Oct 20 → Dec 5`. The left column holds only the epic name.
 - **Group** bands use the list's group header (status or owner, with counts).
 - **Unscheduled** epics sit in a group at the bottom, collapsed. Each row has **+ Set dates** (date picker): the day picked becomes the start, the target is kept if later or set four weeks on; the epic moves onto the timeline with a toast and Undo.
-- **Risk marks**, no text labels: a warning glyph on an epic whose target is after the date of its planned release; a red edge on an epic past its target and not completed. The tooltip says why.
+- **Risk marks**, no text labels: a warning glyph on an epic whose target is after the date of its planned release (later, `releases.md`); a red edge on an epic past its target and not completed. The tooltip says why.
 
 **Edit**
 - Drag a bar to move it, or its left or right edge to change start or target. Dates snap to **days** on the week scale and to **weeks** on the month scale; the new dates show live in a small tooltip, an Escape cancels. A start never passes the target.

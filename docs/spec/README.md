@@ -24,8 +24,9 @@ is our decision.
 ## Invariants
 
 - Every write records `actor_id` and `on_behalf_of` for agent writes.
-- Issue key = `<PROJECT_KEY>-<n>`, `n` monotonic per project; moving an issue
-  gives a new key, the old key redirects. An issue has at most one epic. A future move to another project clears its release and apps.
+- Issue key = `<PROJECT_KEY>-<n>`, `n` monotonic per project. An issue has at most one epic.
+  A future move of an issue to another project gives a new key, the old key redirects,
+  and clears its release and apps.
 - Statuses are per project in fixed categories (`backlog, unstarted,
   started, completed, canceled` + system `duplicate`). Priority is a fixed
   5-level enum.
