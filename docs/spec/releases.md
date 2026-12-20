@@ -1,10 +1,103 @@
-# Apps, builds, releases, planning, CI CLI
+# Releases and apps
 
 Original spec sections: §4.7, §4.8. Section numbers (§) in this file keep the original spec numbering; see the map in `README.md`.
 
-The model has **three nouns**: **App** (something you ship), **Release** (a dated plan covering one or more apps), **Build** (an automatic record from CI). Nothing else is a first-class concept. The shapes shown below are illustrations, not the definition: the model fits one web app, many independent apps, apps shipped together, continuous-only services and libraries alike.
+Version 1 has two nouns: **App** (one part of a product that ships) and **Release** (a plan of the issues and app versions that ship together). A team plans which issues ship in which release and tracks the release until it is released. Each app shows its live version. Denrei does not run the release process: scripts, CI, agents and people tell Denrei that a release was released.
 
-### 4.7a Environments and deployments — P0
+## Version 1
+
+### Apps and live versions
+
+- Apps live in Project settings → Apps, next to Labels. Any member creates, renames and sets live versions of apps there. App delete comes later.
+- An app's live version is its version history row with the latest release date, then the latest creation time. Rows are append-only and record the actor. A wrong live version is fixed by recording the right one; its date defaults to today or the current live version's date, whichever is later, so the fix always wins.
+
+### Releases and stages
+
+- A release belongs to one project. Fields: version (required), name (optional), target date (optional), stage, notes and release notes, and the apps it covers with a version for each app.
+- Without a name a release shows as its version ("3.2"); with a name as "3.2 · December".
+- Versions are free text, trimmed, and unique in the project among releases that are not canceled or trashed, in any letter case.
+- Adding an app copies the release version as that app's version; each app's version can then change on its own.
+- **Notes** are for the team (goal and plan); **Release notes** are for users (what shipped). Both are markdown in the shared editor, stay editable after release, and are read and set through the API and MCP. Issue keys show as chips; uploads and backlinks are not available in version 1.
+- Stages: Planned, In progress, Released, Canceled. Any forward jump is allowed (a script goes from Planned to Released). In progress → Planned is allowed. Reopen: Released → In progress; Canceled → Planned, refused when another release took its version. A release that was ever released can never be canceled, even after a reopen.
+- **Release** asks for confirmation in a dialog with the release date (today by default; the server accepts up to one day after UTC today) and a warning when the release is not ready. Releasing never blocks and has no Undo. Other stage moves, Cancel and Reopen show a toast with Undo.
+- Releasing stamps the release date and adds a live version row for each covered app. Releasing a released release changes nothing and returns it; releasing a canceled release is an error.
+- A released or canceled release is frozen: no issue joins it, its apps and versions do not change. An unfinished issue may leave it.
+- A release that was ever released is never deleted. Other releases go to the trash for 30 days, as epics do; while a release is in the trash its issues show no release and it drops out of filters and readiness; restoring brings everything back, and is refused when another release took its version.
+- Every release change goes to the activity log and shows as a feed on the release page. An edit of the notes logs one "notes updated" line, not the text.
+- Releases sort by target date (none last), then creation time; released releases by release date, newest first.
+- ⌘K finds releases by name and version.
+
+### Readiness
+
+A release is ready when all of these hold, while it is Planned or In progress:
+
+- It has at least one issue.
+- Every issue in it is finished: a completed, canceled or duplicate status. Trashed issues and epics do not count.
+- Every epic with an issue in it is Done as a whole, including its issues in other releases; those issues are listed as reasons.
+- No issue in it has an open sub-issue at any depth, wherever that sub-issue is planned.
+
+Readiness updates live when a related issue, epic or sub-issue changes. Epic flags list only the open issues outside the release.
+
+Otherwise the page lists the reasons. A past target date is a warning, not a reason.
+
+### Issues in a release
+
+- The release is a property of the issue: at most one release per issue, as in Jira and Linear. Epics have no release field.
+- An issue affects any number of apps, and may name apps that its release does not cover.
+- A new sub-issue takes its parent's release when that release is open (not released, canceled or trashed). Putting a parent into a release also brings its open sub-issues, at any depth, that have no release or share the parent's old release. Nothing syncs after that.
+- The No release filter treats a trashed release as no release.
+- Issue lists filter by Release is, App is, No release and No app; group by release and by app (an issue with two apps shows in both groups); and show Release and App columns.
+- `issue_get` returns the release and the apps.
+- Issues cannot move between projects or be copied today. A future move between projects must clear the release and the apps.
+
+### Release page
+
+- Version, name, date, stage, notes and release notes, and the activity feed.
+- Apps with their version in the release and their live version ("android 3.2 · live 3.1").
+- The epics of its issues with their progress in the release; an epic with issues outside the release is flagged and names them.
+- Its issues: issues with no app first, without a header, then one group per app. An issue with several apps shows under each. A project with no apps shows one plain list. Group headers show no counts.
+- Readiness: "Ready" or the reasons.
+
+### Version scheme
+
+- A project setting, changed by any member: None (default for new and existing projects), SemVer or CalVer.
+- The scheme suggests versions; it never enforces them. Any text is accepted, with a quiet hint when it does not match.
+- SemVer: the release version counts from the highest SemVer version among the project's releases that are not canceled (planned ones too); each app's version counts from the higher of its live version and its versions in those releases, with the same bump. Versions that are not SemVer are skipped. Minor when the release has a task or no issues, patch when it has only bugs; Patch, Minor and Major buttons override; Major only by hand. With no history: 0.1.0.
+- CalVer: a format with the tokens YYYY, YY, MM, DD (zero-padded), WW (ISO week) and PATCH; other characters are copied. Default `YYYYMMDD.PATCH` (20261220.1). The date is the target date, else today, in UTC. PATCH is the highest PATCH among releases with the same date part, canceled and trashed ones aside, plus 1; it starts at 1. A format needs a date token and PATCH. The settings field shows a live preview. Every app in the release takes the release version, editable by hand.
+- The New release dialog fills in the suggestion. Through the API and MCP, a release created without a version in a project with a scheme gets the suggested version, computed under the workspace lock so parallel calls never get the same version. A script that retries a create passes an explicit version.
+- Changing the scheme changes only future suggestions.
+
+### Commands
+
+New release and New app (global, with a project picker outside a project); Release, Move to In progress, Move to Planned, Cancel, Reopen, Delete, Restore, Copy link, Change version, Rename, Set target date and Change apps (release); Set live version and Rename (app); Set release and Change apps (issue); Go to Releases and Go to Apps (opens Project settings → Apps).
+
+### API and MCP
+
+- Scripts and CI use personal API keys limited to the project; the key's owner is the actor.
+- Routes address a release by its id under the project id. A script finds a release with `GET …/releases?version=3.2`, in any letter case; canceled and trashed releases are skipped.
+- MCP: `app_list`, `app_create`, `app_update`, `app_set_version`, `release_list`, `release_get`, `release_create`, `release_update` (refuses stage released), `release_ship`, `release_delete`, `release_restore`; `release_list` takes a version and a trashed filter. `issue_create` and `issue_update` take a release and apps; `issue_list` filters by them (a release id or none, app names); `project_get` lists apps and the version scheme. Every tool checks the project scope.
+- Any active member may do everything above.
+- Every change shows on every open tab through live sync.
+
+### Tables
+
+- `apps`: id, workspace_id, project_id, name (1–64), timestamps; unique (project_id, lower(name)).
+- `app_versions`: id, project_id, app_id, version (1–64, trimmed), released_on, release_id (nullable), actor_id, on_behalf_of (nullable), created_at; index (app_id, released_on desc, created_at desc).
+- `releases`: id, workspace_id, project_id, version (1–64, trimmed), name (nullable, 1–255), stage, target_date, released_on (kept on reopen, so "ever released" is released_on is not null), notes and release_notes (text, default empty, up to 100 000), timestamps, deleted_at; unique (project_id, lower(version)) where stage <> 'canceled' and deleted_at is null.
+- `release_apps`: project_id, release_id, app_id, version; primary key (release_id, app_id).
+- `issue_apps`: issue_id, app_id; primary key (issue_id, app_id).
+- `issues.release_id`: nullable, foreign key to releases (project_id, id), set null on delete.
+- `activity.release_id`: nullable, foreign key to releases, cascade; the subject check becomes exactly one of issue, epic or release; feed index (release_id, created_at, id).
+- `releases` check: released_on is null or deleted_at is null.
+- Every table with a project uses composite foreign keys (project_id, id) as epics do; `apps` and `releases` have unique (project_id, id).
+- `projects.version_scheme` (none, semver, calver; default none) and `projects.calver_format` (default YYYYMMDD.PATCH).
+
+## Later
+
+Not in version 1. Where a later section differs from a version 1 section above, the version 1 section governs. The sections below do not cover these later items: notifications (DEN-481), generated release notes (DEN-482), the Changelog, the project feature switch, deleting apps, a release field on epics, release triggers and run history, and agent and CI API keys.
+
+### 4.7a Environments and deployments
+
 Environments are a **project-level** concept, independent of App, Release and Build, so a plain web app with continuous deploys and no Apps or Releases still sees what is live where.
 
 Environments have their own per-project switch (Settings → Features → **Environments and deployments**), separate from **Releases and apps**: with it off the Environments page, the issue Deployed row, list column and filter, and the epic rollup are hidden; data is kept. A single **Releases and apps** switch hides Releases, the planner, changelog and Apps together (Apps exist to plan releases). See domain-model.md, Project features.
@@ -38,7 +131,7 @@ Environments have their own per-project switch (Settings → Features → **Envi
 - **Epic**: a rollup row such as "Production 4/6 · Staging 6/6" over permanent environments.
 - **Settings**: Environments (permanent list), a deploy snippet with the `deploy`, `--temporary` and `deploy stop` lines plus a GitHub Actions example that stops the environment when the PR closes (with copy buttons), the URL pattern, the auto-stop days, an optional "Mark issues Done when deployed" scoped to one chosen environment (off by default; a successful, complete deployment to that environment moves its issues to Done), and the Sentry group: "Resolve in Sentry when" and "Watch Production after a fix" (1 hour, 24 hours by default, 7 days).
 
-### 4.7 Apps and builds — P0
+### 4.7 Apps and builds
 **App**
 - Fields: name, platform (`ios`, `android`, `web`, `server`, `desktop`, `library`, `other`), optional **product** (free-text group such as "Courier", used for grouping and quick-select), version scheme (`semver`, `calver`, `build`), **mode**, **track**, owner, repository, path filters, CI access key (rotatable; personal tokens rejected).
 - **Mode**: `planned` apps ship in dated releases. `continuous` apps have only builds: every deploy is a build and there is nothing to plan.
@@ -65,7 +158,7 @@ Environments have their own per-project switch (Settings → Features → **Envi
 
 **Dropped from Linear**: plan gating and limits, multi-team ownership, AI setup skill, release-triggered Asks/Intercom automations.
 
-### 4.8 Releases and planning — P0
+### 4.8 Releases and planning
 **Release**: a dated plan of what ships when, covering one or more planned apps.
 - Fields: name (free text: "3.2", "December", "Hotfix 3.2.1"), target date, optional freeze date, **stage** (`planned → in progress → code freeze → QA → shipped`, plus `canceled`; one stage per release), notes, issues, links, attached documents.
 - Per app in the release: **version** (an optional release-level version is the default for all its apps; each app can override), track step reached, rollout %, shipped time.
