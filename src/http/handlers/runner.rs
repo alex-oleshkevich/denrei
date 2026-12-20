@@ -350,6 +350,11 @@ async fn send_mcp_config(socket: &mut WebSocket, session: &Session, key: &Runner
         .await
         .map_err(|error| server_error(&error))?;
     let frame = protocol::notification(MCP_CONFIG, &config);
+    if frame.len() > MAX_MESSAGE_BYTES {
+        tracing::warn!(workspace_id = %key.workspace_id, bytes = frame.len(), "MCP config too large to send");
+
+        return Ok(());
+    }
 
     send_frame(socket, Message::Text(frame.into()), session.config.heartbeat_timeout).await
 }

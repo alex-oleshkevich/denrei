@@ -123,14 +123,9 @@ pub async fn report_mcp_status(key: &RunnerKey, status: McpStatus) -> laravel::R
 
     match status.kind {
         McpStatusKind::Unreachable => mark_unreachable(server).await,
+        // Any workspace write bumps the revision, so only the cooldown limits refreshes.
         McpStatusKind::AuthFailed => {
-            let revision = db::query!("SELECT last_sync_id FROM workspaces WHERE id = {key.workspace_id}")
-                .scalar::<i64>()
-                .await?
-                .unwrap_or_default();
-            let is_stale = status.revision < revision;
             if server.auth_kind != McpAuthKind::Oauth
-                || is_stale
                 || !cache::add(&refresh_key(server.id), true, REFRESH_COOLDOWN_SECONDS.seconds()).await?
             {
                 return Ok(());
