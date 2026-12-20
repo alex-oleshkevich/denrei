@@ -1,4 +1,5 @@
 import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries"
+import type { AppData } from "@/features/apps"
 import {
     type ActivityData,
     type CommentData,
@@ -101,6 +102,21 @@ const LABEL_SEED: [string, WorkspaceLabel["hue"], string | null, string | null][
     ["Legacy", "orange", null, null],
     ["Refunds", "green", null, PAY],
 ]
+
+const APP_SEED: [string, string | null, string | null][] = [
+    ["Web", "3.2.0", "2026-12-03"],
+    ["iOS", "3.1.4", "2026-11-26"],
+    ["Android", "3.1.2", "2026-11-19"],
+    ["Desktop", null, null],
+    ["Public API", "2026.12.1", "2026-12-10"],
+]
+
+export const sampleApps: AppData[] = APP_SEED.map(([name, live_version, live_released_on], index) => ({
+    app_id: `01900000-0000-7000-8000-0000000004${index}0`,
+    name,
+    live_version,
+    live_released_on,
+}))
 
 export const sampleLabels: WorkspaceLabel[] = LABEL_SEED.map(([name, hue, group_name, project_id], index) => ({
     label_id: `01900000-0000-7000-8000-0000000002${index}0`,
