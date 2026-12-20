@@ -1,8 +1,31 @@
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { ChevronRight } from "lucide-react"
-import { type ComponentProps, type MouseEvent, memo, type ReactElement, type ReactNode } from "react"
+import {
+    type ComponentProps,
+    type CSSProperties,
+    type MouseEvent,
+    memo,
+    type ReactElement,
+    type ReactNode,
+} from "react"
 import { cn } from "../../lib/utils"
+
+const MAX_CACHED_STYLES = 10_000
+
+const virtualItemStyles = new Map<number, CSSProperties>()
+
+// One style object per offset, so a memoized virtual row keeps equal props across renders.
+export function virtualItemStyle(offset: number): CSSProperties {
+    const top = Math.round(offset)
+    let style = virtualItemStyles.get(top)
+    if (!style) {
+        if (virtualItemStyles.size >= MAX_CACHED_STYLES) virtualItemStyles.clear()
+        style = { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${top}px)` }
+        virtualItemStyles.set(top, style)
+    }
+    return style
+}
 
 export type GroupBandProps = Omit<ComponentProps<"div">, "children"> & {
     icon?: ReactNode

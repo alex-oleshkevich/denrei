@@ -79,6 +79,8 @@ export const DialogShell = memo(function DialogShell({
     const body = useKeyboardScrollable()
     const submit = (event: FormEvent) => {
         event.preventDefault()
+        // A dialog opened from inside another dialog's form still bubbles its submit through the React tree.
+        event.stopPropagation()
         onSubmit?.()
     }
     const hasFooter = Boolean(footer || primary || footerStart || createMore || secondary !== false)

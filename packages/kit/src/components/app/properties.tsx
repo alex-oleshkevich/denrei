@@ -34,7 +34,9 @@ export const PropRow = memo(function PropRow({ icon, className, children, render
                 ),
                 children: (
                     <>
-                        <span className="grid size-4 shrink-0 place-items-center [&_svg]:size-3.5">{icon}</span>
+                        <span aria-hidden className="grid size-4 shrink-0 place-items-center [&_svg]:size-3.5">
+                            {icon}
+                        </span>
                         <span className="min-w-0 flex-1 truncate">{children}</span>
                     </>
                 ),

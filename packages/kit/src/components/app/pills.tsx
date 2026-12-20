@@ -60,7 +60,11 @@ export const Chip = memo(function Chip({ icon, iconClassName, label, className, 
             )}
             {...props}
         >
-            {icon && <span className={cn("grid size-4 shrink-0 place-items-center", iconClassName)}>{icon}</span>}
+            {icon && (
+                <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center", iconClassName)}>
+                    {icon}
+                </span>
+            )}
             <span className="min-w-0 truncate">{label}</span>
         </button>
     )

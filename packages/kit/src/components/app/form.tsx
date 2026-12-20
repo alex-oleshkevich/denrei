@@ -70,6 +70,20 @@ function FormError() {
     )
 }
 
+type FieldMeta = { errors: unknown[] }
+type FieldServerErrorProps = { name: string }
+
+function FieldServerError({ name }: FieldServerErrorProps) {
+    const form = useFormContext()
+    return (
+        <form.Subscribe
+            selector={(state) => (state.fieldMeta as Record<string, FieldMeta | undefined>)[name]?.errors[0]}
+        >
+            {(message) => message !== undefined && <FieldError>{String(message)}</FieldError>}
+        </form.Subscribe>
+    )
+}
+
 type SubmitButtonProps = { children: string }
 
 function SubmitButton({ children }: SubmitButtonProps) {
@@ -92,12 +106,16 @@ const { useAppForm } = createFormHook({
     fieldContext,
     formContext,
     fieldComponents: { TextField },
-    formComponents: { Form, FormError, SubmitButton },
+    formComponents: { Form, FormError, FieldServerError, SubmitButton },
 })
+
+export type ApiFormInitialState = { isSubmitting?: boolean; fieldErrors?: Record<string, string> }
 
 type ApiFormOptions<Values extends Record<string, string>> = {
     defaultValues: Values
     submit: (values: Values) => Promise<unknown>
+    /** A state to show from the first frame, such as a submit in flight or the server's field errors. */
+    initialState?: ApiFormInitialState
 }
 
 function toFormErrors(error: unknown): { form?: string; fields: Record<string, string> } {
@@ -105,9 +123,16 @@ function toFormErrors(error: unknown): { form?: string; fields: Record<string, s
     return Object.keys(error.fields).length > 0 ? { fields: error.fields } : { form: error.message, fields: {} }
 }
 
-export function useApiForm<Values extends Record<string, string>>({ defaultValues, submit }: ApiFormOptions<Values>) {
+export function useApiForm<Values extends Record<string, string>>({
+    defaultValues,
+    submit,
+    initialState,
+}: ApiFormOptions<Values>) {
+    const fieldErrors = initialState?.fieldErrors
     return useAppForm({
         defaultValues,
+        defaultState: { isSubmitting: initialState?.isSubmitting },
+        validators: { onMount: () => fieldErrors && { fields: fieldErrors } },
         onSubmit: async ({ value, formApi }) => {
             try {
                 await submit(value)
