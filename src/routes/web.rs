@@ -59,6 +59,10 @@ fn mcp_server_routes(route: &mut Router) {
     route.get("/workspaces/{slug}/mcp-servers/{mcp_server_id}", mcp_servers::show);
     route.patch("/workspaces/{slug}/mcp-servers/{mcp_server_id}", mcp_servers::update);
     route.delete("/workspaces/{slug}/mcp-servers/{mcp_server_id}", mcp_servers::destroy);
+    route.post(
+        "/workspaces/{slug}/mcp-servers/{mcp_server_id}/refresh",
+        mcp_servers::refresh,
+    );
 }
 
 fn label_routes(route: &mut Router) {

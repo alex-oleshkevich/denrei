@@ -1,22 +1,37 @@
 use std::collections::{BTreeMap, HashMap};
 use std::net::IpAddr;
+use std::time::Duration;
 
 use axum::http::{HeaderName, HeaderValue, Uri};
+use denrei_client::guarded::{check_url as check_guarded_url, guarded_client};
+use denrei_client::reqwest::{Client, Error as HttpError, StatusCode};
 use laravel::db;
 use laravel::model::{create, update};
+use laravel::queue::{self, Queueable, job};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
+use rmcp::model::Tool;
+use rmcp::service::ClientInitializeError;
+use rmcp::transport::streamable_http_client::{StreamableHttpClientTransportConfig, StreamableHttpError};
+use rmcp::transport::{DynamicTransportError, StreamableHttpClientTransport};
+use rmcp::{ServiceError, ServiceExt};
 use serde::Serialize;
 
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::checked_project_ids;
 use crate::config::mcp::Mcp;
 use crate::models::{McpAuthKind, McpCredentials, McpServer, McpServerProject, McpServerStatus, McpServerTool};
-use crate::rules::NoHiddenCharacters;
+use crate::rules::{NoHiddenCharacters, is_hidden, strip_hidden_characters};
 use crate::sync::{Action, Change, record_change};
 
 pub const SERVERS_PER_WORKSPACE: u64 = 50;
+const LISTING_TIMEOUT: Duration = Duration::from_secs(60);
+const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
+const MAX_LISTING_PAGES: usize = 10;
+const MAX_TOOLS: usize = 500;
+const MAX_TOOL_NAME_LENGTH: usize = 128;
+const MAX_TOOL_DESCRIPTION_LENGTH: usize = 2000;
 const RESERVED_HEADERS: [&str; 8] = [
     "host",
     "accept",
@@ -285,6 +300,11 @@ pub async fn create_mcp_server(
             })
             .await?;
         }
+        ListMcpServerTools {
+            mcp_server_id: server.id,
+        }
+        .dispatch()
+        .await?;
         let changes = [Change {
             model: "mcp_servers",
             id: server.id,
@@ -429,4 +449,262 @@ pub async fn delete_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> larav
         Ok(())
     })
     .await
+}
+
+#[derive(Queueable)]
+pub struct ListMcpServerTools {
+    pub mcp_server_id: Uuid,
+}
+
+#[job]
+impl ListMcpServerTools {
+    async fn handle(self) -> laravel::Result<()> {
+        list_mcp_server_tools(self.mcp_server_id).await
+    }
+}
+
+pub async fn refresh_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> laravel::Result<()> {
+    find_mcp_server(workspace_id, mcp_server_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    ListMcpServerTools { mcp_server_id }.dispatch().await?;
+
+    Ok(())
+}
+
+pub async fn queue_mcp_server_listings() -> laravel::Result<()> {
+    let mcp_server_ids = McpServer::query().pluck(McpServer::id).await?;
+    queue::bulk(
+        mcp_server_ids
+            .into_iter()
+            .map(|mcp_server_id| ListMcpServerTools { mcp_server_id }),
+    )
+    .await?;
+
+    Ok(())
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ListedTool {
+    pub name: String,
+    pub description: String,
+    pub is_read_only: bool,
+    pub is_destructive: bool,
+}
+
+/// What a failed listing leaves on the server: a status and a message of ours, never the upstream's words.
+#[derive(Debug, PartialEq)]
+pub struct ListingFailure {
+    pub status: McpServerStatus,
+    pub message: &'static str,
+}
+
+const UNAUTHORIZED: ListingFailure = ListingFailure {
+    status: McpServerStatus::ReconnectNeeded,
+    message: "The server asked for new credentials.",
+};
+const UNREACHABLE: ListingFailure = ListingFailure {
+    status: McpServerStatus::Unreachable,
+    message: "The server did not list its tools.",
+};
+const TIMED_OUT: ListingFailure = ListingFailure {
+    status: McpServerStatus::Unreachable,
+    message: "The server did not answer in time.",
+};
+const NOT_ALLOWED: ListingFailure = ListingFailure {
+    status: McpServerStatus::Unreachable,
+    message: "Denrei is not allowed to connect to this address.",
+};
+
+pub async fn list_mcp_server_tools(mcp_server_id: Uuid) -> laravel::Result<()> {
+    let Some(server) = McpServer::first_where(McpServer::id.eq(mcp_server_id)).await? else {
+        return Ok(());
+    };
+    if server.auth_kind == McpAuthKind::Oauth && server.status == McpServerStatus::NotConnected {
+        return Ok(());
+    }
+
+    let allow_private_urls = laravel::config().section::<Mcp>().allow_private_urls;
+    let outcome = match (
+        check_guarded_url(&server.url, allow_private_urls),
+        guarded_client(allow_private_urls),
+    ) {
+        (Ok(()), Ok(client)) => {
+            let headers = server
+                .credentials
+                .as_ref()
+                .map(|credentials| credentials.headers.clone())
+                .unwrap_or_default();
+            fetch_tools(&client, &server.url, &headers).await
+        }
+        _ => Err(NOT_ALLOWED),
+    };
+
+    record_listing(&server, outcome).await
+}
+
+/// `client` must be a guarded client, and `url` must have passed `check_guarded_url`.
+pub async fn fetch_tools(
+    client: &Client,
+    url: &str,
+    headers: &BTreeMap<String, String>,
+) -> Result<Vec<ListedTool>, ListingFailure> {
+    let mut config = StreamableHttpClientTransportConfig::with_uri(url);
+    config.max_json_response_size = MAX_RESPONSE_BYTES;
+    config.max_sse_event_size = MAX_RESPONSE_BYTES;
+    for (name, value) in headers {
+        if let (Ok(name), Ok(mut value)) = (HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_str(value)) {
+            value.set_sensitive(true);
+            config.custom_headers.insert(name, value);
+        }
+    }
+    let transport = StreamableHttpClientTransport::with_client(client.clone(), config);
+
+    let service = tokio::time::timeout(LISTING_TIMEOUT, ().serve(transport))
+        .await
+        .map_err(|_| TIMED_OUT)?
+        .map_err(|error| match &error {
+            ClientInitializeError::TransportError { error, .. } if is_unauthorized(error) => UNAUTHORIZED,
+            _ => UNREACHABLE,
+        })?;
+    let tools = tokio::time::timeout(
+        LISTING_TIMEOUT,
+        service.list_all_tools_with_max_pages(MAX_LISTING_PAGES),
+    )
+    .await
+    .map_err(|_| TIMED_OUT)?
+    .map_err(|error| match &error {
+        ServiceError::TransportSend(error) if is_unauthorized(error) => UNAUTHORIZED,
+        _ => UNREACHABLE,
+    })?;
+
+    let tools: BTreeMap<String, ListedTool> = tools
+        .items
+        .into_iter()
+        .filter_map(listed_tool)
+        .map(|tool| (tool.name.clone(), tool))
+        .collect();
+
+    Ok(tools.into_values().take(MAX_TOOLS).collect())
+}
+
+fn is_unauthorized(error: &DynamicTransportError) -> bool {
+    match error.error.downcast_ref::<StreamableHttpError<HttpError>>() {
+        Some(StreamableHttpError::AuthRequired(_)) => true,
+        Some(StreamableHttpError::Client(error)) => error.status() == Some(StatusCode::UNAUTHORIZED),
+        Some(StreamableHttpError::UnexpectedServerResponse(message)) => message.starts_with("HTTP 401"),
+        _ => false,
+    }
+}
+
+fn listed_tool(tool: Tool) -> Option<ListedTool> {
+    let name = strip_hidden_characters(&tool.name);
+    if name.is_empty() || name.chars().count() > MAX_TOOL_NAME_LENGTH {
+        return None;
+    }
+    let description = tool
+        .description
+        .iter()
+        .flat_map(|description| description.chars())
+        .filter(|character| matches!(character, '\n' | '\t') || !is_hidden(*character))
+        .take(MAX_TOOL_DESCRIPTION_LENGTH)
+        .collect();
+    let annotations = tool.annotations.as_ref();
+
+    Some(ListedTool {
+        name,
+        description,
+        is_read_only: annotations
+            .and_then(|annotations| annotations.read_only_hint)
+            .unwrap_or(false),
+        is_destructive: annotations
+            .and_then(|annotations| annotations.destructive_hint)
+            .unwrap_or(false),
+    })
+}
+
+pub async fn record_listing(
+    server: &McpServer,
+    outcome: Result<Vec<ListedTool>, ListingFailure>,
+) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(server.workspace_id).await?;
+        let Some(mut server) = find_mcp_server(server.workspace_id, server.id).await? else {
+            return Ok(());
+        };
+
+        match outcome {
+            Ok(tools) => {
+                sync_tools(&server, tools).await?;
+                update!(server {
+                    status: McpServerStatus::Connected,
+                    last_error: None,
+                    tools_listed_at: Some(laravel::now().timestamp())
+                })
+                .await?;
+            }
+            Err(failure) => {
+                update!(server {
+                    status: failure.status,
+                    last_error: Some(failure.message.to_owned())
+                })
+                .await?;
+            }
+        }
+        let changes = [Change {
+            model: "mcp_servers",
+            id: server.id,
+            action: Action::Update,
+        }];
+        record_change(tx, server.workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+async fn sync_tools(server: &McpServer, listed: Vec<ListedTool>) -> laravel::Result<()> {
+    let mut stored: HashMap<String, McpServerTool> = McpServerTool::query()
+        .filter(McpServerTool::mcp_server_id.eq(server.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|tool| (tool.name.clone(), tool))
+        .collect();
+
+    for tool in listed {
+        match stored.remove(&tool.name) {
+            Some(mut existing) => {
+                if (&existing.description, existing.is_read_only, existing.is_destructive)
+                    != (&tool.description, tool.is_read_only, tool.is_destructive)
+                {
+                    update!(existing {
+                        description: tool.description,
+                        is_read_only: tool.is_read_only,
+                        is_destructive: tool.is_destructive
+                    })
+                    .await?;
+                }
+            }
+            None => {
+                create!(McpServerTool {
+                    mcp_server_id: server.id,
+                    name: tool.name,
+                    description: tool.description,
+                    is_read_only: tool.is_read_only,
+                    is_destructive: tool.is_destructive,
+                    is_enabled: server.all_tools,
+                })
+                .await?;
+            }
+        }
+    }
+
+    let missing_ids: Vec<Uuid> = stored.into_values().map(|tool| tool.id).collect();
+    McpServerTool::query()
+        .filter(McpServerTool::id.is_in(missing_ids))
+        .delete()
+        .await?;
+
+    Ok(())
 }
