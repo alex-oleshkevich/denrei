@@ -1,18 +1,33 @@
 #![expect(clippy::unwrap_used, reason = "test helpers panic on failure")]
 
+#[path = "../../client/tests/common/fake_http.rs"]
+mod fake_http;
+
+#[expect(dead_code, reason = "this test needs only Scratch")]
+mod common;
+
 use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
+use common::Scratch;
+use denrei_client::login::{self as oauth, Credential};
 use denrei_client::protocol::MAX_ENTRIES;
 use denrei_client::protocol::{Entry, ErrorReason, MAX_BODY_BYTES, Prompt, State, SteerOutcome, StopReason};
 use denrei_runner::acp::{
     CUT_NOTE, Ending, MAX_RUN_BYTES, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound, Steer, drive,
 };
+use denrei_runner::mcp::Forwarder;
+use denrei_runner::options::credential_key;
+use denrei_runner::runner::Account;
+use fake_http::{fake_http, install_crypto_provider};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::mpsc;
 use tokio::task::yield_now;
 use tokio::time::{Instant, sleep, timeout};
+use url::Url;
 
 const SESSION: &str = "0192f0a0-1111-7000-8000-000000000001";
 const AGENT_SESSION: &str = "9a29a1cf-9d60-48a1-9dec-7da925eb7af1";
@@ -34,6 +49,9 @@ const BIG_REPLY_CHUNKS: usize = 24;
 const FLIPS_PAST_THE_CAP: usize = 1_500;
 const BIG_CHUNK_BYTES: usize = 12 * 1024 * 1024;
 const BIG_CHUNKS: usize = 3;
+const OFFLINE_URL: &str = "http://127.0.0.1:9";
+const FAR_FUTURE_SECONDS: i64 = 32_503_680_000;
+const OVER_MCP_PARAMS_BYTES: usize = 1_048_577;
 
 struct Played {
     ending: Ending,
@@ -149,6 +167,11 @@ async fn replay(script: Vec<Value>, pipe: DuplexStream, mut feeds: Feeds) -> Vec
             assert_eq!(request["method"], line["method"]);
             real_ids.insert(line["id"].to_string(), request["id"].clone());
             requests.push(request);
+        } else if let Some(call) = line.get("agent_request") {
+            writer.write_all(format!("{call}\n").as_bytes()).await.unwrap();
+            let Some(reply) = lines.recv().await else { break };
+
+            requests.push(reply);
         } else {
             if let Some(id) = line.get("id") {
                 line["id"] = real_ids[&id.to_string()].clone();
@@ -179,6 +202,23 @@ async fn play_steered(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Stee
 }
 
 async fn play_fed(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Steer>, late_prompts: Vec<Prompt>) -> Played {
+    play_forwarded(
+        &forwarder(OFFLINE_URL, PathBuf::new()),
+        script,
+        prompts,
+        steers,
+        late_prompts,
+    )
+    .await
+}
+
+async fn play_forwarded(
+    forwarder: &Forwarder,
+    script: Vec<Value>,
+    prompts: Vec<Prompt>,
+    steers: Vec<Steer>,
+    late_prompts: Vec<Prompt>,
+) -> Played {
     let (drive_end, agent_end) = tokio::io::duplex(PIPE_BYTES);
     let (steer_sender, mut steer_receiver) = mpsc::unbounded_channel();
     let (stop_sender, mut stop_receiver) = mpsc::unbounded_channel();
@@ -208,6 +248,7 @@ async fn play_fed(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Steer>, 
                 &mut steer_receiver,
                 &mut stop_receiver,
                 &outbound_sender,
+                forwarder,
             ),
         )
         .await
@@ -294,7 +335,7 @@ fn claude_replay() -> Vec<Value> {
 
 // GIVEN the agent replays a recorded Claude turn for prompt "p1"
 // WHEN the runner drives the turn
-// THEN the agent got initialize, a new session in "/work" with no MCP servers, the "bypassPermissions" mode, then the prompt
+// THEN the agent got initialize, a new session in "/work" with the "denrei" ACP MCP server, the "bypassPermissions" mode, then the prompt
 // AND the outbound messages start with "running" and end with "idle" and the "end_turn" stop reason
 // AND the two replies, the git status tool and the file write tool arrive with their final text, titles, kinds and statuses
 // AND the entries first arrive in the order they began: reply, three tools, reply
@@ -307,7 +348,10 @@ async fn a_claude_turn_streams_replies_and_tools_then_goes_idle() {
         ["initialize", "session/new", "session/set_mode", "session/prompt"]
     );
     assert_eq!(played.requests[1]["params"]["cwd"], "/work");
-    assert_eq!(played.requests[1]["params"]["mcpServers"], json!([]));
+    assert_eq!(
+        played.requests[1]["params"]["mcpServers"],
+        json!([{ "type": "acp", "name": "denrei", "serverId": "denrei" }])
+    );
     assert_eq!(played.requests[2]["params"]["modeId"], "bypassPermissions");
 
     let states = states(&played.outbound);
@@ -769,6 +813,7 @@ async fn a_steer_with_no_running_turn_is_refused() {
     let (outbound_sender, mut outbound_receiver) = mpsc::channel(OUTBOUND_CAPACITY);
     steer_sender.send(steer("s1", "Stop")).unwrap();
 
+    let offline = forwarder(OFFLINE_URL, PathBuf::new());
     let driving = drive(
         reader,
         writer,
@@ -777,6 +822,7 @@ async fn a_steer_with_no_running_turn_is_refused() {
         &mut steers,
         &mut stops,
         &outbound_sender,
+        &offline,
     );
     let answering = async {
         let answer = outbound_receiver.recv().await;
@@ -887,4 +933,161 @@ async fn an_agent_that_ignores_the_cancel_is_abandoned_after_35_seconds() {
         played.ended_at - played.times[0],
         Duration::from_secs(STOP_WAIT_SECONDS)
     );
+}
+
+fn forwarder(url: &str, credentials: PathBuf) -> Forwarder {
+    install_crypto_provider();
+    let account = Account {
+        url: Url::parse(url).unwrap(),
+        name: "agent".to_owned(),
+        credentials,
+    };
+
+    Forwarder::new(Arc::new(account))
+}
+
+async fn signed_in_forwarder(url: &str, scratch: &Scratch) -> Forwarder {
+    let credentials = scratch.root.join("runners.json");
+    let credential = Credential {
+        access_token: "dr_at_old".to_owned(),
+        refresh_token: "dr_rt_old".to_owned(),
+        expires_at: FAR_FUTURE_SECONDS,
+    };
+    oauth::store(
+        &credentials,
+        &credential_key(&Url::parse(url).unwrap(), "agent"),
+        credential,
+    )
+    .await
+    .unwrap();
+
+    forwarder(url, credentials)
+}
+
+async fn mcp_call(forwarder: &Forwarder, server_id: &str, method: &str, params: Value) -> Played {
+    let call = json!({
+        "jsonrpc": "2.0",
+        "id": "m1",
+        "method": "mcp/message",
+        "params": { "serverId": server_id, "requestId": "r1", "method": method, "params": params },
+    });
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("turn"),
+        json!({ "agent_request": call }),
+        end_turn("turn"),
+    ]);
+
+    play_forwarded(forwarder, script, vec![prompt("p1", "go")], Vec::new(), Vec::new()).await
+}
+
+// GIVEN a Claude agent that takes MCP over ACP and a Denrei that lists one tool
+// WHEN the agent sends "mcp/message" for "tools/list" to the server "denrei"
+// THEN the new session declared the ACP server "denrei"
+// AND the agent gets Denrei's tool list as the result
+// AND Denrei got the runner's own token and the MCP method
+#[tokio::test]
+async fn the_agent_lists_denrei_tools_over_acp() {
+    let scratch = Scratch::new("mcp-list");
+    let mut fake = fake_http(vec![(
+        200,
+        json!({ "jsonrpc": "2.0", "id": 1, "result": { "tools": [{ "name": "issue_get" }] } }),
+    )])
+    .await;
+    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
+
+    let played = mcp_call(&forwarder, "denrei", "tools/list", json!({})).await;
+
+    assert_eq!(
+        played.requests[1]["params"]["mcpServers"],
+        json!([{ "type": "acp", "name": "denrei", "serverId": "denrei" }])
+    );
+    assert_eq!(
+        played.requests[4]["result"],
+        json!({ "result": { "tools": [{ "name": "issue_get" }] } })
+    );
+    let request = fake.requests.recv().await.unwrap().to_ascii_lowercase();
+    assert!(request.starts_with("post /mcp "));
+    assert!(request.contains("authorization: bearer dr_at_old"));
+    assert!(request.contains("mcp-method: tools/list"));
+}
+
+// GIVEN a Claude agent on a session
+// WHEN the agent sends "mcp/message" for the server "other"
+// THEN the agent gets the error -33001
+// AND nothing is sent to Denrei
+#[tokio::test]
+async fn an_mcp_message_for_an_undeclared_server_gets_33001() {
+    let scratch = Scratch::new("mcp-other");
+    let mut fake = fake_http(Vec::new()).await;
+    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
+
+    let played = mcp_call(&forwarder, "other", "tools/list", json!({})).await;
+
+    assert_eq!(played.requests[4]["error"]["code"], -33001);
+    assert!(fake.requests.try_recv().is_err());
+}
+
+// GIVEN a Claude agent on a session
+// WHEN the agent sends "mcp/message" for "tools/call" with params over 1 MiB
+// THEN the agent gets an MCP error with the code -32602
+// AND nothing is sent to Denrei
+#[tokio::test]
+async fn mcp_params_over_1_mib_are_refused_and_not_forwarded() {
+    let scratch = Scratch::new("mcp-big");
+    let mut fake = fake_http(Vec::new()).await;
+    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
+    let params = json!({ "name": "comment_create", "arguments": { "body": "x".repeat(OVER_MCP_PARAMS_BYTES) } });
+
+    let played = mcp_call(&forwarder, "denrei", "tools/call", params).await;
+
+    assert_eq!(played.requests[4]["result"]["error"]["code"], -32602);
+    assert!(fake.requests.try_recv().is_err());
+}
+
+// GIVEN a Denrei reply whose issue title holds U+202E and U+200B
+// WHEN the agent calls "tools/call" and receives the reply
+// THEN the title reads "ABC" with neither character in it
+#[tokio::test]
+async fn hidden_characters_are_stripped_from_the_mcp_reply() {
+    let scratch = Scratch::new("mcp-hidden");
+    let fake = fake_http(vec![(
+        200,
+        json!({ "jsonrpc": "2.0", "id": 1, "result": { "content": [{ "type": "text", "text": "A\u{202E}B\u{200B}C" }] } }),
+    )])
+    .await;
+    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
+
+    let played = mcp_call(&forwarder, "denrei", "tools/call", json!({ "name": "issue_get" })).await;
+
+    assert_eq!(played.requests[4]["result"]["result"]["content"][0]["text"], "ABC");
+}
+
+// GIVEN a stored token that Denrei rejects with 401, and a token endpoint that issues "dr_at_new"
+// WHEN the agent sends "mcp/message" for "tools/call"
+// THEN the runner refreshes the token and sends the call again once, with the new token
+// AND the agent gets the result
+#[tokio::test]
+async fn a_401_refreshes_the_token_and_retries_once() {
+    let scratch = Scratch::new("mcp-refresh");
+    let mut fake = fake_http(vec![
+        (401, json!({ "error": "invalid_token" })),
+        (
+            200,
+            json!({ "access_token": "dr_at_new", "refresh_token": "dr_rt_new", "expires_in": 3600 }),
+        ),
+        (200, json!({ "jsonrpc": "2.0", "id": 1, "result": { "content": [] } })),
+    ])
+    .await;
+    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
+
+    let played = mcp_call(&forwarder, "denrei", "tools/call", json!({ "name": "issue_get" })).await;
+
+    assert_eq!(played.requests[4]["result"], json!({ "result": { "content": [] } }));
+    let first = fake.requests.recv().await.unwrap();
+    let refresh = fake.requests.recv().await.unwrap();
+    let retry = fake.requests.recv().await.unwrap();
+    assert!(first.contains("Bearer dr_at_old"));
+    assert!(refresh.starts_with("POST /oauth/token "));
+    assert!(retry.contains("Bearer dr_at_new"));
 }

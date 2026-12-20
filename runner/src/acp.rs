@@ -23,8 +23,9 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWri
 use tokio::process::Child;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until, timeout};
-use tracing::{info, warn};
+use tracing::{Instrument, info, info_span, warn};
 
+use crate::mcp::{self, Forwarder};
 use crate::sandbox::{self, Sandbox, SandboxSpec};
 use crate::text::{rfc3339, strip_invisible};
 
@@ -131,6 +132,7 @@ pub async fn run_session(
     mut steers: mpsc::UnboundedReceiver<Steer>,
     mut stops: mpsc::UnboundedReceiver<()>,
     outbound: mpsc::Sender<Outbound>,
+    forwarder: Forwarder,
 ) {
     let session_id = spec.session_id.clone();
 
@@ -159,6 +161,7 @@ pub async fn run_session(
         &mut steers,
         &mut stops,
         &outbound,
+        &forwarder,
     )
     .await;
     info!(%session_id, ?ending, "agent session ended");
@@ -202,6 +205,10 @@ async fn fail_leftovers(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the pipe ends, the three feeds, the output and the MCP forwarder"
+)]
 pub async fn drive<R, W>(
     reader: R,
     writer: W,
@@ -210,6 +217,7 @@ pub async fn drive<R, W>(
     steers: &mut mpsc::UnboundedReceiver<Steer>,
     stops: &mut mpsc::UnboundedReceiver<()>,
     outbound: &mpsc::Sender<Outbound>,
+    forwarder: &Forwarder,
 ) -> Ending
 where
     R: AsyncRead + Unpin + Send + 'static,
@@ -222,6 +230,25 @@ where
 
     let result = Client
         .v1()
+        .on_receive_request(
+            async |request: schema::MessageMcpRequest, responder, cx: ConnectionTo<Agent>| {
+                let forwarder = forwarder.clone();
+                let span = info_span!("mcp", session_id, method = %request.method);
+
+                cx.spawn(async move {
+                    let schema::MessageMcpRequest {
+                        server_id,
+                        method,
+                        params,
+                        ..
+                    } = request;
+                    let reply = forwarder.forward(&server_id.0, &method, params).instrument(span).await;
+
+                    responder.respond_with_result(reply)
+                })
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
         .connect_with(transport, async |cx: ConnectionTo<Agent>| {
             run_turns(&cx, session_id, &mut channels, outbound, &mut phase, &mut fold).await
         })
@@ -279,7 +306,7 @@ async fn run_turns(
     let mut live = tokio::select! {
         biased;
         Some(()) = channels.stops.recv() => return Ok(Ending::Abandoned),
-        live = start_agent(cx) => live?,
+        live = start_agent(cx, session_id) => live?,
     };
 
     loop {
@@ -325,7 +352,7 @@ async fn next_prompt(
     }
 }
 
-async fn start_agent(cx: &ConnectionTo<Agent>) -> Result<Live, Error> {
+async fn start_agent(cx: &ConnectionTo<Agent>, session_id: &str) -> Result<Live, Error> {
     let initialized = cx
         .send_request(schema::InitializeRequest::new(ProtocolVersion::V1))
         .block_task()
@@ -336,14 +363,26 @@ async fn start_agent(cx: &ConnectionTo<Agent>) -> Result<Live, Error> {
         .iter()
         .any(|method| &*method.id().0 == API_KEY_METHOD);
 
-    let started = match new_session(cx).await {
+    let servers = if initialized.agent_capabilities.mcp_capabilities.acp {
+        mcp::servers()
+    } else {
+        let agent = initialized.agent_info.as_ref().map(|agent| capped(&agent.name));
+        warn!(
+            session_id,
+            ?agent,
+            "the agent cannot take MCP over ACP; no MCP servers declared"
+        );
+        Vec::new()
+    };
+
+    let started = match new_session(cx, &servers).await {
         Err(error) if accepts_api_key => {
             warn!(error = %logged(&error), "the agent needs a sign-in; sending the API key method");
             let _ = cx
                 .send_request(schema::AuthenticateRequest::new(API_KEY_METHOD))
                 .block_task()
                 .await;
-            new_session(cx).await?
+            new_session(cx, &servers).await?
         }
         started => started?,
     };
@@ -381,8 +420,11 @@ fn can_steer(initialized: &schema::InitializeResponse) -> bool {
 
 async fn new_session(
     cx: &ConnectionTo<Agent>,
+    servers: &[schema::McpServer],
 ) -> Result<SessionSetup<'static, Agent, schema::NewSessionResponse>, Error> {
-    cx.build_session("/work").block_task().start_session().await
+    let request = schema::NewSessionRequest::new("/work").mcp_servers(servers.to_vec());
+
+    cx.build_session_from(request).block_task().start_session().await
 }
 
 async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt) {

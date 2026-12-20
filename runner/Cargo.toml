@@ -6,7 +6,7 @@ rust-version = "1.99"
 publish = false
 
 [dependencies]
-agent-client-protocol = { version = "=5.7.0", default-features = false }
+agent-client-protocol = { version = "=5.7.0", default-features = false, features = ["unstable_mcp_over_acp"] }
 clap = { version = "4", features = ["derive"] }
 denrei-client = { path = "../client" }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }

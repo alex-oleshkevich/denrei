@@ -1,3 +1,5 @@
+use serde_json::Value;
+
 const SECONDS_PER_DAY: u64 = 86_400;
 const SECONDS_PER_HOUR: u64 = 3_600;
 const SECONDS_PER_MINUTE: u64 = 60;
@@ -12,6 +14,15 @@ const MONTH_STEPS_PER_YEAR: u64 = 10;
 
 pub fn strip_invisible(text: &str) -> String {
     text.chars().filter(|character| !is_invisible(*character)).collect()
+}
+
+pub fn strip_invisible_json(value: &mut Value) {
+    match value {
+        Value::String(text) => *text = strip_invisible(text),
+        Value::Array(items) => items.iter_mut().for_each(strip_invisible_json),
+        Value::Object(fields) => fields.values_mut().for_each(strip_invisible_json),
+        _ => {}
+    }
 }
 
 fn is_invisible(character: char) -> bool {
