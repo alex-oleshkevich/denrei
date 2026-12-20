@@ -53,6 +53,11 @@ fn epic_routes(route: &mut Router) {
     route.delete(epic_page_path, epic_pages::destroy);
 }
 
+fn invitation_and_oauth_pages(route: &mut Router) {
+    route.get("/invite/{token}", invitations::page);
+    route.get("/settings/mcp-servers/oauth/callback", mcp_servers::oauth_callback_page);
+}
+
 fn mcp_server_routes(route: &mut Router) {
     route.get("/workspaces/{slug}/mcp-servers", mcp_servers::index);
     route.post("/workspaces/{slug}/mcp-servers", mcp_servers::store);
@@ -63,6 +68,11 @@ fn mcp_server_routes(route: &mut Router) {
         "/workspaces/{slug}/mcp-servers/{mcp_server_id}/refresh",
         mcp_servers::refresh,
     );
+    route.post(
+        "/workspaces/{slug}/mcp-servers/{mcp_server_id}/oauth/start",
+        mcp_servers::oauth_start,
+    );
+    route.post("/workspaces/{slug}/mcp-oauth/callback", mcp_servers::oauth_callback);
 }
 
 fn label_routes(route: &mut Router) {
@@ -344,7 +354,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
     // The link in the reset email; the framework needs the route in every mode.
     route.get("/reset-password/{token}", password_resets::show);
 
-    route.get("/invite/{token}", invitations::page);
+    invitation_and_oauth_pages(route);
 
     file_download_routes(route);
 

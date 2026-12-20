@@ -185,11 +185,10 @@ async fn views(servers: Vec<McpServer>) -> laravel::Result<Vec<McpServerView>> {
     Ok(servers
         .into_iter()
         .map(|server| McpServerView {
-            header_names: server
-                .credentials
-                .as_ref()
-                .map(|credentials| credentials.headers.keys().cloned().collect())
-                .unwrap_or_default(),
+            header_names: match server.credentials.as_deref() {
+                Some(McpCredentials::Headers { headers }) => headers.keys().cloned().collect(),
+                _ => Vec::new(),
+            },
             project_ids: (!server.all_projects).then(|| projects.remove(&server.id).unwrap_or_default()),
             tools: tools.remove(&server.id).unwrap_or_default(),
             mcp_server_id: server.id,
@@ -252,10 +251,7 @@ fn credentials_for(auth_kind: McpAuthKind, headers: Option<&[HeaderInput]>) -> l
         }
     }
 
-    Ok(Some(McpCredentials {
-        headers: checked,
-        access_token: None,
-    }))
+    Ok(Some(McpCredentials::Headers { headers: checked }))
 }
 
 pub async fn create_mcp_server(
@@ -468,6 +464,18 @@ async fn switch_tools(mcp_server_id: Uuid, switches: &[ToolSwitch]) -> laravel::
 }
 
 pub async fn delete_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> laravel::Result<()> {
+    let server = find_mcp_server(workspace_id, mcp_server_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if let Some(McpCredentials::Oauth {
+        client: Some(client),
+        tokens: Some(tokens),
+        ..
+    }) = server.credentials.as_deref()
+    {
+        revoke_mcp_tokens(&[(client.clone(), tokens.clone())]).await;
+    }
+
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let server = find_mcp_server(workspace_id, mcp_server_id)
@@ -571,8 +579,14 @@ pub async fn list_mcp_server_tools(mcp_server_id: Uuid) -> laravel::Result<()> {
         check_guarded_url(&server.url, allow_private_urls),
         guarded_client(allow_private_urls),
     ) {
-        (Ok(()), Ok(client)) => fetch_tools(&client, &server.url, &headers).await,
-        _ => Err(ListingFailure::NotAllowed),
+        (Ok(()), Ok(client)) => {
+            let headers = match server.credentials.as_deref() {
+                Some(McpCredentials::Headers { headers }) => headers.clone(),
+                _ => BTreeMap::new(),
+            };
+            fetch_tools(&client, &server.url, &headers).await
+        }
+        _ => Err(NOT_ALLOWED),
     };
 
     record_listing(&server, outcome).await

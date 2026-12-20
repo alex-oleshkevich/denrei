@@ -36,7 +36,10 @@ pub use file::File;
 pub use issue::{Issue, IssueType};
 pub use issue_relation::{IssueRelation, RelationKind};
 pub use label::{IssueLabel, Label};
-pub use mcp_server::{McpAuthKind, McpCredentials, McpServer, McpServerProject, McpServerStatus, McpServerTool};
+pub use mcp_server::{
+    McpAuthKind, McpCredentials, McpOauthClient, McpOauthTokens, McpPendingOauth, McpServer, McpServerProject,
+    McpServerStatus, McpServerTool,
+};
 pub use oauth::{Connection, OauthClient, OauthCode};
 pub use page::Page;
 pub use project::{Hue, Project, VersionScheme};

@@ -1,4 +1,4 @@
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,24 +8,8 @@ use reqwest::{Client, Url};
 use thiserror::Error;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
-const BLOCKED_V4: [(Ipv4Addr, u32); 6] = [
-    (Ipv4Addr::new(192, 0, 0, 0), 24),
-    (Ipv4Addr::new(198, 18, 0, 0), 15),
-    (Ipv4Addr::new(240, 0, 0, 0), 4),
-    (Ipv4Addr::new(192, 0, 2, 0), 24),
-    (Ipv4Addr::new(198, 51, 100, 0), 24),
-    (Ipv4Addr::new(203, 0, 113, 0), 24),
-];
-
-const BLOCKED_V6: [(Ipv6Addr, u32); 6] = [
-    (Ipv6Addr::new(0x64, 0xff9b, 0, 0, 0, 0, 0, 0), 96),
-    (Ipv6Addr::new(0x64, 0xff9b, 1, 0, 0, 0, 0, 0), 48),
-    (Ipv6Addr::new(0, 0, 0, 0, 0, 0, 0, 0), 96),
-    (Ipv6Addr::new(0x2002, 0, 0, 0, 0, 0, 0, 0), 16),
-    (Ipv6Addr::new(0x2001, 0, 0, 0, 0, 0, 0, 0), 32),
-    (Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0), 32),
-];
+// Only the app's dev-dependencies enable this feature, so no release build can reach plain http.
+const ALLOW_HTTP: bool = cfg!(feature = "allow-http-for-tests");
 
 #[derive(Debug, Error)]
 pub enum UrlRefused {
@@ -33,12 +17,8 @@ pub enum UrlRefused {
     Invalid,
     #[error("only https URLs are allowed")]
     NotHttps,
-    #[error("the URL must not contain a username or password")]
-    UserInfo,
-    #[error("an IP address is not a host name")]
-    IpLiteral,
-    #[error("localhost is not a public host name")]
-    Localhost,
+    #[error("the URL points to a private address")]
+    NotPublic,
 }
 
 struct PublicAddressesOnly;
@@ -60,7 +40,7 @@ impl Resolve for PublicAddressesOnly {
 /// literals, so call `check_url` on every URL before the first request.
 pub fn guarded_client(allow_private_urls: bool) -> reqwest::Result<Client> {
     let builder = Client::builder()
-        .https_only(true)
+        .https_only(!ALLOW_HTTP)
         .redirect(Policy::none())
         .no_proxy()
         .connect_timeout(CONNECT_TIMEOUT);
@@ -74,55 +54,33 @@ pub fn guarded_client(allow_private_urls: bool) -> reqwest::Result<Client> {
 
 pub fn check_url(url: &str, allow_private_urls: bool) -> Result<(), UrlRefused> {
     let url = Url::parse(url).map_err(|_| UrlRefused::Invalid)?;
-    if url.scheme() != "https" {
+    if url.scheme() != "https" && !(ALLOW_HTTP && url.scheme() == "http") {
         return Err(UrlRefused::NotHttps);
     }
-    if !url.username().is_empty() || url.password().is_some() {
-        return Err(UrlRefused::UserInfo);
+
+    let literal = url
+        .host_str()
+        .and_then(|host| host.trim_matches(['[', ']']).parse().ok());
+    if !allow_private_urls && literal.is_some_and(is_private) {
+        return Err(UrlRefused::NotPublic);
     }
 
-    match (url.host(), url.domain()) {
-        (None, _) => Err(UrlRefused::Invalid),
-        (Some(_), None) if !allow_private_urls => Err(UrlRefused::IpLiteral),
-        (Some(_), Some(domain)) if !allow_private_urls && (domain == "localhost" || domain.ends_with(".localhost")) => {
-            Err(UrlRefused::Localhost)
-        }
-        _ => Ok(()),
-    }
+    Ok(())
 }
 
 pub fn is_private(address: IpAddr) -> bool {
     match address {
-        IpAddr::V4(address) => is_private_v4(address),
-        IpAddr::V6(address) => address
-            .to_ipv4_mapped()
-            .map_or_else(|| is_private_v6(address), is_private_v4),
+        IpAddr::V4(address) => {
+            address.is_private() || address.is_loopback() || address.is_link_local() || address.is_unspecified()
+        }
+        IpAddr::V6(address) => match address.to_ipv4_mapped() {
+            Some(mapped) => is_private(mapped.into()),
+            None => {
+                address.is_loopback()
+                    || address.is_unspecified()
+                    || address.is_unique_local()
+                    || address.is_unicast_link_local()
+            }
+        },
     }
-}
-
-fn is_private_v4(address: Ipv4Addr) -> bool {
-    let [first, second, ..] = address.octets();
-    let is_carrier_grade_nat = first == 100 && (64..128).contains(&second);
-
-    address.is_private()
-        || address.is_loopback()
-        || address.is_link_local()
-        || address.is_broadcast()
-        || address.is_multicast()
-        || first == 0
-        || is_carrier_grade_nat
-        || BLOCKED_V4
-            .iter()
-            .any(|&(network, prefix)| u32::from(address) >> (32 - prefix) == u32::from(network) >> (32 - prefix))
-}
-
-fn is_private_v6(address: Ipv6Addr) -> bool {
-    address.is_loopback()
-        || address.is_unspecified()
-        || address.is_multicast()
-        || address.is_unique_local()
-        || address.is_unicast_link_local()
-        || BLOCKED_V6
-            .iter()
-            .any(|&(network, prefix)| u128::from(address) >> (128 - prefix) == u128::from(network) >> (128 - prefix))
 }

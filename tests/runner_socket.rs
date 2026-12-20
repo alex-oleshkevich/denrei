@@ -23,7 +23,7 @@ use app::models::{
     WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
-use app::sync::{Action, Change, record_change};
+use app::sync::{Action, mcp_change, record_change};
 use denrei_client::protocol::MAX_BODY_BYTES;
 use laravel::db;
 use laravel::model::{create, update};
@@ -1721,9 +1721,8 @@ async fn a_server(world: &World, handle: &str) -> McpServer {
         handle,
         url: "https://mcp.example.com/mcp",
         auth_kind: McpAuthKind::Headers,
-        credentials: Some(McpCredentials {
+        credentials: Some(McpCredentials::Headers {
             headers: [("x-api-key".to_owned(), "s3cret".to_owned())].into(),
-            access_token: None,
         }),
         status: McpServerStatus::Connected,
         created_by: world.owner_id,
@@ -1830,12 +1829,7 @@ async fn turning_a_tool_off_pushes_a_newer_snapshot(app: Application) {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         update!(delete { is_enabled: false }).await?;
-        let changes = [Change {
-            model: "mcp_servers",
-            id: server.id,
-            action: Action::Update,
-        }];
-        record_change(tx, workspace_id, &changes).await?;
+        record_change(tx, workspace_id, &[mcp_change(server.id, Action::Update)]).await?;
 
         Ok(())
     })

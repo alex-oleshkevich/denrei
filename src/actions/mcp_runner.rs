@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use denrei_client::protocol::{McpConfig, McpServerConfig, McpStatus, McpStatusKind};
 use laravel::cache;
@@ -61,7 +61,7 @@ pub async fn mcp_snapshot(workspace_id: Uuid) -> laravel::Result<McpConfig> {
             .into_iter()
             .filter_map(|server| {
                 Some(McpServerConfig {
-                    headers: request_headers(&server)?,
+                    headers: server.request_headers()?,
                     project_ids: (!server.all_projects).then(|| {
                         let project_ids = projects.remove(&server.id).unwrap_or_default();
                         project_ids.iter().map(Uuid::to_string).collect()
@@ -82,7 +82,6 @@ pub async fn mcp_snapshot(workspace_id: Uuid) -> laravel::Result<McpConfig> {
     .await
 }
 
-/// A report from before the server's last change describes a connection that no longer exists, so it is ignored.
 pub async fn report_mcp_status(key: &RunnerKey, status: McpStatus) -> laravel::Result<()> {
     let server = McpServer::first_where(
         McpServer::workspace_id.eq(key.workspace_id) & McpServer::handle.eq(status.handle.as_str()),
