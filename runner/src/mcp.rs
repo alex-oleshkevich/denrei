@@ -5,7 +5,7 @@ use std::time::Duration;
 use agent_client_protocol::Error;
 use agent_client_protocol::mcp_server::{MCP_BACKEND_FAILURE, MCP_SERVER_UNAVAILABLE};
 use agent_client_protocol::v1::schema::{McpError, McpServer, McpServerAcp, MessageMcpResponse};
-use denrei_client::reqwest::{Client, Response, StatusCode};
+use denrei_client::reqwest::{Client, Response, StatusCode, redirect};
 use serde_json::{Map, Value, json};
 use tracing::warn;
 
@@ -13,8 +13,6 @@ use crate::options::base_url;
 use crate::runner::Account;
 use crate::text::strip_invisible_json;
 
-const DENREI_SERVER_ID: &str = "denrei";
-const PROTOCOL_VERSION: &str = "2026-07-28";
 const MAX_PARAMS_BYTES: usize = 1_048_576;
 const MAX_REPLY_BYTES: usize = 5 * 1_048_576;
 const INVALID_PARAMS: i32 = -32602;
@@ -24,7 +22,7 @@ const TOKEN_MIN_VALID: Duration = Duration::from_secs(60);
 const FORCE_REFRESH: Duration = Duration::MAX;
 
 pub fn servers() -> Vec<McpServer> {
-    vec![McpServer::Acp(McpServerAcp::new("denrei", DENREI_SERVER_ID))]
+    vec![McpServer::Acp(McpServerAcp::new("denrei", "denrei"))]
 }
 
 #[derive(Clone)]
@@ -34,9 +32,16 @@ pub struct Forwarder {
 }
 
 impl Forwarder {
+    #[expect(
+        clippy::expect_used,
+        reason = "the builder fails only where Client::new would panic too"
+    )]
     pub fn new(account: Arc<Account>) -> Self {
         Self {
-            client: Client::new(),
+            client: Client::builder()
+                .redirect(redirect::Policy::none())
+                .build()
+                .expect("a client without redirects"),
             account,
         }
     }
@@ -48,7 +53,7 @@ impl Forwarder {
         params: Option<Map<String, Value>>,
     ) -> Result<MessageMcpResponse, Error> {
         match server_id {
-            DENREI_SERVER_ID => {
+            "denrei" => {
                 self.forward_to_denrei(method, Value::Object(params.unwrap_or_default()))
                     .await
             }
@@ -82,14 +87,15 @@ impl Forwarder {
             reply.extend_from_slice(&chunk);
         }
 
-        let mut reply: Value = serde_json::from_slice(&reply).map_err(backend_failure)?;
+        let mut reply: Value = serde_json::from_slice(&reply).map_err(|_| backend_failure("the reply is not JSON"))?;
         strip_invisible_json(&mut reply);
         let fields = reply
             .as_object_mut()
             .ok_or_else(|| backend_failure("the reply is not a JSON-RPC object"))?;
 
         if let Some(error) = fields.remove("error") {
-            let error = serde_json::from_value(error).map_err(backend_failure)?;
+            let error =
+                serde_json::from_value(error).map_err(|_| backend_failure("the reply error is not an MCP error"))?;
             return Ok(MessageMcpResponse::error(error));
         }
 
@@ -113,7 +119,7 @@ impl Forwarder {
             .timeout(REQUEST_TIMEOUT)
             .bearer_auth(credential.access_token)
             .header("Accept", "application/json, text/event-stream")
-            .header("MCP-Protocol-Version", PROTOCOL_VERSION)
+            .header("MCP-Protocol-Version", "2026-07-28")
             .header("Mcp-Method", method)
             .json(body);
         if let Some(name) = name {

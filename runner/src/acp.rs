@@ -233,7 +233,7 @@ where
         .on_receive_request(
             async |request: schema::MessageMcpRequest, responder, cx: ConnectionTo<Agent>| {
                 let forwarder = forwarder.clone();
-                let span = info_span!("mcp", session_id, method = %request.method);
+                let span = info_span!("mcp", session_id, method = %capped(&request.method));
 
                 cx.spawn(async move {
                     let schema::MessageMcpRequest {
