@@ -145,20 +145,26 @@ pub async fn mcp_server_views(workspace_id: Uuid) -> laravel::Result<Vec<McpServ
     views(servers).await
 }
 
+pub async fn project_ids_by_server(server_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
+    let mut projects: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for row in McpServerProject::query()
+        .filter(McpServerProject::mcp_server_id.is_in(server_ids))
+        .get()
+        .await?
+    {
+        projects.entry(row.mcp_server_id).or_default().push(row.project_id);
+    }
+
+    Ok(projects)
+}
+
 async fn views(servers: Vec<McpServer>) -> laravel::Result<Vec<McpServerView>> {
     if servers.is_empty() {
         return Ok(Vec::new());
     }
 
     let server_ids: Vec<Uuid> = servers.iter().map(|server| server.id).collect();
-    let mut projects: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-    for row in McpServerProject::query()
-        .filter(McpServerProject::mcp_server_id.is_in(server_ids.clone()))
-        .get()
-        .await?
-    {
-        projects.entry(row.mcp_server_id).or_default().push(row.project_id);
-    }
+    let mut projects = project_ids_by_server(server_ids.clone()).await?;
     let mut tools: HashMap<Uuid, Vec<ToolView>> = HashMap::new();
     for tool in McpServerTool::query()
         .filter(McpServerTool::mcp_server_id.is_in(server_ids))
@@ -246,7 +252,10 @@ fn credentials_for(auth_kind: McpAuthKind, headers: Option<&[HeaderInput]>) -> l
         }
     }
 
-    Ok(Some(McpCredentials { headers: checked }))
+    Ok(Some(McpCredentials {
+        headers: checked,
+        access_token: None,
+    }))
 }
 
 pub async fn create_mcp_server(
