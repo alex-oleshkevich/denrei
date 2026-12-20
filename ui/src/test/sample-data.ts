@@ -14,6 +14,7 @@ import {
 } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
 import type { RunnerData, WorkspaceMemberData } from "@/features/settings"
+import type { McpServer, McpTool } from "@/features/settings/mcp/mcp-servers-data"
 
 export const sampleWorkspaces: WorkspaceMembership[] = [
     { workspace_id: "01900000-0000-7000-8000-000000000001", name: "Acme Studio", slug: "acme", role: "owner" },
@@ -98,6 +99,69 @@ export const sampleMembers: WorkspaceMemberData[] = [
         joined_at: "2026-01-03T00:00:00Z",
     },
 ]
+
+const mcpTool = (index: number, name: string, description: string, flags: Partial<McpTool> = {}): McpTool => ({
+    tool_id: `01900000-0000-7000-8000-00000000070${index}`,
+    name,
+    description,
+    is_enabled: true,
+    is_read_only: false,
+    is_destructive: false,
+    ...flags,
+})
+
+const mcpServer = (index: number, server: Partial<McpServer>): McpServer => ({
+    mcp_server_id: `01900000-0000-7000-8000-0000000006a${index}`,
+    name: "GitHub",
+    handle: "github",
+    url: "https://api.githubcopilot.com/mcp/",
+    auth_kind: "oauth",
+    status: "connected",
+    project_ids: null,
+    all_tools: true,
+    connected_by: null,
+    last_error: null,
+    tools: [
+        mcpTool(1, "search_issues", "Search issues across repositories by query text.", { is_read_only: true }),
+        mcpTool(2, "create_pull_request", "Open a new pull request from an existing branch."),
+        mcpTool(
+            3,
+            "delete_branch_and_close_every_pull_request_that_targets_it",
+            "Permanently delete a remote branch, close the pull requests that target it and notify their authors.",
+            { is_enabled: false, is_destructive: true },
+        ),
+    ],
+    ...server,
+})
+
+export const sampleMcpServers = [
+    mcpServer(1, { connected_by: "01900000-0000-7000-8000-0000000000a2" }),
+    mcpServer(2, {
+        name: "Linear",
+        handle: "linear",
+        url: "https://mcp.linear.app/mcp",
+        status: "reconnect_needed",
+        last_error: "OAuth refresh token expired. Reconnect to authorize again.",
+    }),
+    mcpServer(3, {
+        name: "Enterprise release orchestration and developer productivity MCP server",
+        handle: "release",
+        url: "https://extremely-long-subdomain-for-staging-cluster.internal.example.com/mcp/v2",
+        auth_kind: "headers",
+        status: "unreachable",
+        project_ids: [MOB],
+        last_error:
+            "TLS handshake failed with extremely-long-subdomain-for-staging-cluster.internal.example.com:443 after an unexpected EOF.",
+    }),
+    mcpServer(4, {
+        name: "Docs search",
+        handle: "docs",
+        url: "https://docs.example.com/mcp",
+        auth_kind: "none",
+        status: "not_connected",
+        tools: [],
+    }),
+] as const
 
 const PERSON_HUES: PersonData["hue"][] = ["indigo", "teal", "amber"]
 

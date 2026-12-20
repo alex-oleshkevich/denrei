@@ -21,7 +21,7 @@ import { ShortcutSheet } from "./ShortcutSheet"
 
 const PALETTE_MOUNT_DELAY_MS = 500
 const NO_ITEMS: PaletteLink[] = []
-const SUBJECT_SCOPES: readonly CommandScope[] = ["epic", "page", "issue", "session", "sessionOptions"]
+const SUBJECT_SCOPES: readonly CommandScope[] = ["epic", "page", "issue", "session", "sessionOptions", "mcpServer"]
 
 const subjectRank = (scope: CommandScope) => {
     const index = SUBJECT_SCOPES.indexOf(scope)

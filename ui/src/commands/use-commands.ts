@@ -23,6 +23,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     sessionSend: 0,
     sessionEdit: 0,
     waitingMessage: 0,
+    mcpServer: 0,
     issueList: 1,
     shell: 1,
     pages: 1,
@@ -33,6 +34,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     labels: 1,
     github: 1,
     codeHost: 0,
+    mcpServers: 1,
     global: 3,
 }
 

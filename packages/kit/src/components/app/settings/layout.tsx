@@ -4,9 +4,6 @@ import { useRender } from "@base-ui/react/use-render"
 import { ChevronRight } from "lucide-react"
 import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { cn } from "../../../lib/utils"
-import { Skeleton } from "../../ui/skeleton"
-
-const SKELETON_ROW_IDS = ["first", "second", "third"]
 
 type SettingsTitleProps = { title: ReactNode; description?: ReactNode }
 
@@ -57,20 +54,6 @@ export function SettingsBox({ className, ...props }: ComponentProps<"div">) {
             )}
             {...props}
         />
-    )
-}
-
-/** A SettingsBox of placeholder rows, shown while its rows load. */
-export function SettingsBoxSkeleton() {
-    return (
-        <SettingsBox aria-busy>
-            {SKELETON_ROW_IDS.map((row_id) => (
-                <div key={row_id} className="flex min-h-14 items-center gap-3 p-4">
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="ml-auto h-4 w-24" />
-                </div>
-            ))}
-        </SettingsBox>
     )
 }
 

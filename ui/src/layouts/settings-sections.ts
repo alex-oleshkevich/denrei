@@ -1,4 +1,4 @@
-import { Bot, Building2, Code, Plug, Server, Tag, UserRound, Users } from "lucide-react"
+import { Bot, Building2, Code, Plug, Server, Tag, UserRound, Users, Wrench } from "lucide-react"
 
 export const settingsGroups = [
     {
@@ -34,6 +34,12 @@ export const settingsGroups = [
             },
             { to: "/$workspace/settings/agents", label: "Agents", icon: Bot, keywords: ["bots"] },
             { to: "/$workspace/settings/runners", label: "Runners", icon: Server, keywords: ["machines", "computers"] },
+            {
+                to: "/$workspace/settings/mcp-servers",
+                label: "MCP servers",
+                icon: Wrench,
+                keywords: ["tools", "integrations", "oauth"],
+            },
             {
                 to: "/$workspace/settings/api-keys",
                 label: "API keys",
