@@ -17,6 +17,7 @@ use crate::config::github::Github;
 const GITHUB_TIMEOUT_SECONDS: i64 = 10;
 const MAX_GITHUB_BODY_BYTES: usize = 1024 * 1024;
 const INSTALLATIONS_PER_PAGE: usize = 100;
+const CHECK_RUNS_PER_PAGE: usize = 100;
 const MAX_INSTALLATION_PAGES: usize = 10;
 const MAX_LOGIN_LENGTH: usize = 39;
 const MAX_TOKEN_LENGTH: usize = 1024;
@@ -66,6 +67,18 @@ pub(crate) struct GithubBase {
 pub(crate) struct GithubRepository {
     pub id: i64,
     pub full_name: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GithubCheckRun {
+    pub status: String,
+    pub conclusion: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GithubCommitStatus {
+    pub total_count: usize,
+    pub state: String,
 }
 
 #[derive(Deserialize)]
@@ -271,6 +284,40 @@ pub(crate) async fn pull_request(installation_id: u64, path: &str, number: i32) 
         .get("https://api.github.com/repos/{owner}/{repo}/pulls/{number}")
         .url_parameters([("owner", owner), ("repo", repo), ("number", &number.to_string())]);
 
+    read_with_installation_token(installation_id, request).await
+}
+
+pub(crate) async fn commit_checks(
+    installation_id: u64,
+    path: &str,
+    sha: &str,
+) -> laravel::Result<(Vec<GithubCheckRun>, GithubCommitStatus)> {
+    #[derive(Deserialize)]
+    struct CheckRuns {
+        check_runs: Vec<GithubCheckRun>,
+    }
+
+    let (owner, repo) = repository_path(path).ok_or_else(github_error)?;
+    let parameters = [("owner", owner), ("repo", repo), ("sha", sha)];
+    let check_runs = APP_CLIENT
+        .get("https://api.github.com/repos/{owner}/{repo}/commits/{sha}/check-runs")
+        .url_parameters(parameters)
+        .query([("filter", "latest"), ("per_page", &CHECK_RUNS_PER_PAGE.to_string())]);
+    let status = APP_CLIENT
+        .get("https://api.github.com/repos/{owner}/{repo}/commits/{sha}/status")
+        .url_parameters(parameters);
+
+    let (CheckRuns { check_runs }, status) = tokio::try_join!(
+        read_with_installation_token(installation_id, check_runs),
+        read_with_installation_token(installation_id, status),
+    )?;
+    Ok((check_runs, status))
+}
+
+async fn read_with_installation_token<T: DeserializeOwned>(
+    installation_id: u64,
+    request: PendingRequest,
+) -> laravel::Result<T> {
     let token = installation_token(installation_id, None).await?;
     let response = send_app(request.clone().token(&token)).await?;
     if response.response.status().as_u16() != 401 {

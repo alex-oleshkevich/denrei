@@ -10,13 +10,13 @@ use laravel::{cache, db};
 
 use crate::actions::members::lock_workspace;
 use crate::http::github::{self, GithubPullRequest, GithubRateLimit};
-use crate::models::{CodeHost, CodeHostState};
+use crate::models::{CodeHost, CodeHostState, PullRequestChecks};
 use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
 
 const TITLE_LIMIT: usize = 1000;
 const LINK_LIMIT: i64 = 10;
-const SYNC_LOCK_SECONDS: i64 = 65;
+const SYNC_LOCK_SECONDS: i64 = 120;
 const LOCK_RETRY_SECONDS: i64 = 1;
 const DEBOUNCE_SECONDS: i64 = 5;
 const MAX_DEBOUNCE_SECONDS: i64 = 20;
@@ -94,6 +94,16 @@ impl SyncPullRequest {
             return Err(laravel::Error::msg("GitHub returned invalid pull request data."));
         }
 
+        let (check_runs, status) =
+            github::commit_checks(self.installation_id, &pull.base.repo.full_name, &pull.head.sha).await?;
+        let checks = rollup_checks(
+            check_runs
+                .iter()
+                .map(|run| (run.status.as_str(), run.conclusion.as_deref())),
+            status.total_count,
+            &status.state,
+        );
+
         db::transaction(async |tx| {
             lock_workspace(self.workspace_id).await?;
             if CodeHost::query()
@@ -106,7 +116,7 @@ impl SyncPullRequest {
                 return Ok(());
             }
 
-            let changes = self.replace_links(&pull).await?;
+            let changes = self.replace_links(&pull, checks).await?;
             if !changes.is_empty() {
                 record_change(tx, self.workspace_id, &changes).await?;
             }
@@ -115,7 +125,11 @@ impl SyncPullRequest {
         .await
     }
 
-    async fn replace_links(&self, pull: &GithubPullRequest) -> laravel::Result<Vec<Change>> {
+    async fn replace_links(
+        &self,
+        pull: &GithubPullRequest,
+        checks: Option<PullRequestChecks>,
+    ) -> laravel::Result<Vec<Change>> {
         let Self {
             workspace_id,
             code_host_id,
@@ -169,10 +183,10 @@ impl SyncPullRequest {
                     _ => return Err(laravel::Error::msg("GitHub returned an invalid pull request state.")),
                 };
                 db::query!(
-                    "INSERT INTO pull_requests (id, workspace_id, repository_id, number, title, state, head_sha, created_at, updated_at)
-                     VALUES ({new_id}, {workspace_id}, {repository_id}, {number}, {title}, {state}, {head_sha}, now(), now())
+                    "INSERT INTO pull_requests (id, workspace_id, repository_id, number, title, state, head_sha, checks, created_at, updated_at)
+                     VALUES ({new_id}, {workspace_id}, {repository_id}, {number}, {title}, {state}, {head_sha}, {checks}, now(), now())
                      ON CONFLICT (repository_id, number) DO UPDATE SET title = EXCLUDED.title,
-                         state = EXCLUDED.state, head_sha = EXCLUDED.head_sha, updated_at = now()
+                         state = EXCLUDED.state, head_sha = EXCLUDED.head_sha, checks = EXCLUDED.checks, updated_at = now()
                      WHERE pull_requests.workspace_id = EXCLUDED.workspace_id RETURNING id"
                 )
                 .scalar::<Uuid>()
@@ -217,6 +231,37 @@ impl SyncPullRequest {
             })
             .collect())
     }
+}
+
+pub fn rollup_checks<'a>(
+    check_runs: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
+    total_statuses: usize,
+    status: &str,
+) -> Option<PullRequestChecks> {
+    let mut result = match (total_statuses, status) {
+        (0, _) => None,
+        (_, "failure" | "error") => return Some(PullRequestChecks::Failing),
+        (_, "pending") => Some(PullRequestChecks::Running),
+        (_, "success") => Some(PullRequestChecks::Passing),
+        _ => None,
+    };
+
+    for (status, conclusion) in check_runs {
+        match (status, conclusion) {
+            (_, Some("stale")) => {}
+            (_, Some("failure" | "timed_out" | "cancelled" | "action_required" | "startup_failure")) => {
+                return Some(PullRequestChecks::Failing);
+            }
+            ("queued" | "in_progress" | "waiting" | "requested" | "pending", _) => {
+                result = Some(PullRequestChecks::Running);
+            }
+            (_, Some("success" | "neutral" | "skipped")) => {
+                result.get_or_insert(PullRequestChecks::Passing);
+            }
+            _ => {}
+        }
+    }
+    result
 }
 
 #[derive(FromRow)]
