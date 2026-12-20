@@ -2,18 +2,91 @@
 
 mod common;
 
+use std::ffi::OsString;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::{DOCKER_OK, Scratch, fake_docker};
 use denrei_runner::sandbox::{
-    Sandbox, SandboxSpec, container_name, home_volume, prepare_session, remove, run_args, slug, start, stop, sweep,
+    Backend, Docker, Host, Sandbox, SandboxSpec, container_name, home_volume, prepare_session, remove, run_args, slug,
+    start, stop, sweep,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::time::{sleep, timeout};
+
+#[tokio::test]
+async fn host_cleanup_is_scoped_to_one_group() {
+    let scratch = Scratch::new("host-process-groups");
+    let backend = Arc::new(Backend::Host(
+        Host::new(
+            [
+                "/bin/sh",
+                "-c",
+                r#"if [ "${PWD##*/}" = "$1" ]; then /bin/sleep 600 >/dev/null & printf '%s\n' "$!"; else exec /bin/sleep 600; fi"#,
+                "agent",
+                SESSION,
+            ]
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+        )
+        .unwrap(),
+    ));
+    let spec = |session_id: &str, work_dir, uid, gid| SandboxSpec {
+        backend: Arc::clone(&backend),
+        runner: "laptop".to_owned(),
+        session_id: session_id.to_owned(),
+        work_dir,
+        uid,
+        gid,
+        agent_name: "Builder".to_owned(),
+        agent_email: "builder@agents.denrei.dev".to_owned(),
+    };
+    let (work_dir, owner) = prepare_session(&scratch.root, SESSION).await.unwrap();
+    let first = spec(SESSION, work_dir, owner.uid(), owner.gid());
+    let (work_dir, owner) = prepare_session(&scratch.root, OTHER_SESSION).await.unwrap();
+    let other = spec(OTHER_SESSION, work_dir, owner.uid(), owner.gid());
+    let mut first_agent = start(&first).unwrap();
+    let mut other_agent = start(&other).unwrap();
+    let mut lines = BufReader::new(&mut first_agent.stdout).lines();
+    let descendant = timeout(REPLY_LIMIT, lines.next_line()).await.unwrap().unwrap().unwrap();
+    let leader_pid = first_agent.child.id().unwrap().to_string();
+    timeout(REPLY_LIMIT, async {
+        while !process_state(&leader_pid).await.starts_with('Z') {
+            sleep(REMOVE_POLL).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    timeout(REMOVE_LIMIT, first.finish(&mut first_agent.child, true))
+        .await
+        .unwrap()
+        .unwrap();
+    let other_was_running = other_agent.child.try_wait().unwrap().is_none();
+    timeout(REMOVE_LIMIT, other.finish(&mut other_agent.child, false))
+        .await
+        .unwrap()
+        .unwrap();
+
+    let state = process_state(&descendant).await;
+    assert!(state.is_empty() || state.starts_with('Z'), "{state}");
+    assert!(other_was_running);
+}
+
+async fn process_state(pid: &str) -> String {
+    let status = Command::new("ps")
+        .args(["-p", pid, "-o", "state="])
+        .output()
+        .await
+        .unwrap();
+    assert!(status.stderr.is_empty());
+    String::from_utf8_lossy(&status.stdout).trim().to_owned()
+}
 
 const SESSION: &str = "0b1e2c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
 const OTHER_SESSION: &str = "1b1e2c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
@@ -45,12 +118,12 @@ case "$1" in
 esac
 "#;
 
-fn runner(scratch: &Scratch, path: &str, workspace: &Path, image: &str) -> Command {
+fn runner(scratch: &Scratch, path: &str, workspace: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_denrei-runner"));
     command
         .args(["run", "--url", "http://127.0.0.1:1", "--name", "nobody", "--workspace"])
         .arg(workspace)
-        .args(["--image", image])
+        .args(["--sandbox", "docker"])
         .env("PATH", path)
         .env("HOME", &scratch.root)
         .env("XDG_CONFIG_HOME", scratch.root.join("config"))
@@ -59,7 +132,8 @@ fn runner(scratch: &Scratch, path: &str, workspace: &Path, image: &str) -> Comma
     command
 }
 
-async fn finish(mut command: Command) -> (Option<i32>, String) {
+async fn finish(mut command: Command, image: &str) -> (Option<i32>, String) {
+    command.args(["--", image]);
     let output = timeout(BINARY_LIMIT, command.output()).await.unwrap().unwrap();
 
     (
@@ -82,17 +156,20 @@ async fn docker_output(arguments: &[&str]) -> String {
 async fn start_sandbox(scratch: &Scratch, runner: &str) -> (SandboxSpec, Sandbox) {
     let (work_dir, owner) = prepare_session(&scratch.root, SESSION).await.unwrap();
     let spec = SandboxSpec {
+        backend: Arc::new(Backend::Docker(Docker {
+            cpus: "1".to_owned(),
+            memory: "1g".to_owned(),
+            image: IMAGE.to_owned(),
+            args: Vec::new(),
+            env: Vec::new(),
+        })),
         runner: runner.to_owned(),
         session_id: SESSION.to_owned(),
         work_dir,
         uid: owner.uid(),
         gid: owner.gid(),
-        cpus: "1".to_owned(),
-        memory: "1g".to_owned(),
-        image: IMAGE.to_owned(),
         agent_name: "Builder".to_owned(),
         agent_email: "builder@agents.denrei.dev".to_owned(),
-        env: Vec::new(),
     };
     let sandbox = start(&spec).unwrap();
 
@@ -149,17 +226,24 @@ async fn remove_home_volume(spec: &SandboxSpec) {
 #[test]
 fn run_args_build_the_hardened_command() {
     let spec = SandboxSpec {
+        backend: Arc::new(Backend::Docker(Docker {
+            cpus: "2".to_owned(),
+            memory: "4g".to_owned(),
+            image: IMAGE.to_owned(),
+            args: vec![
+                OsString::from("--privileged"),
+                OsString::from("with space"),
+                OsString::from("$HOME"),
+            ],
+            env: vec!["CLAUDE_CODE_OAUTH_TOKEN".to_owned()],
+        })),
         runner: slug("Alex Laptop"),
         session_id: SESSION.to_owned(),
         work_dir: PathBuf::from(format!("/workspace/sessions/{SESSION}")),
         uid: 1000,
         gid: 1000,
-        cpus: "2".to_owned(),
-        memory: "4g".to_owned(),
-        image: IMAGE.to_owned(),
         agent_name: "Builder".to_owned(),
         agent_email: "builder@agents.denrei.dev".to_owned(),
-        env: vec!["CLAUDE_CODE_OAUTH_TOKEN".to_owned()],
     };
 
     let work_mount = format!("/workspace/sessions/{SESSION}:/work");
@@ -205,8 +289,14 @@ fn run_args_build_the_hardened_command() {
         "-e",
         "CLAUDE_CODE_OAUTH_TOKEN",
         IMAGE,
+        "--privileged",
+        "with space",
+        "$HOME",
     ];
-    assert_eq!(run_args(&spec), expected);
+    let Backend::Docker(docker) = spec.backend.as_ref() else {
+        unreachable!("Docker fixture")
+    };
+    assert_eq!(run_args(&spec, docker), expected);
 }
 
 // GIVEN `--env CLAUDE_CODE_OAUTH_TOKEN=abc`
@@ -218,10 +308,10 @@ fn run_args_build_the_hardened_command() {
 async fn an_env_value_is_refused_without_echoing_it() {
     let scratch = Scratch::new("env-value");
     let path = fake_docker(&scratch, DOCKER_OK);
-    let mut command = runner(&scratch, &path, &scratch.root, IMAGE);
+    let mut command = runner(&scratch, &path, &scratch.root);
     command.args(["--env", "CLAUDE_CODE_OAUTH_TOKEN=abc"]);
 
-    let (code, stderr) = finish(command).await;
+    let (code, stderr) = finish(command, IMAGE).await;
 
     assert_eq!(code, Some(2));
     assert!(stderr.contains("--env takes a variable name; the value comes from the runner's environment"));
@@ -238,10 +328,10 @@ async fn an_env_name_the_sandbox_sets_is_refused() {
     let path = fake_docker(&scratch, DOCKER_OK);
 
     for name in ["HOME", "PATH", "GIT_AUTHOR_NAME"] {
-        let mut command = runner(&scratch, &path, &scratch.root, IMAGE);
+        let mut command = runner(&scratch, &path, &scratch.root);
         command.args(["--env", name]).env(name, "value");
 
-        let (code, stderr) = finish(command).await;
+        let (code, stderr) = finish(command, IMAGE).await;
 
         assert_eq!(code, Some(2), "{name}");
         assert!(
@@ -261,7 +351,7 @@ async fn a_stopped_docker_is_refused() {
     let path = fake_docker(&scratch, STOPPED_DOCKER);
     let workspace = scratch.root.join("workspace");
 
-    let (code, stderr) = finish(runner(&scratch, &path, &workspace, IMAGE)).await;
+    let (code, stderr) = finish(runner(&scratch, &path, &workspace), IMAGE).await;
 
     assert_eq!(code, Some(2));
     assert!(stderr.contains(
@@ -281,7 +371,7 @@ async fn an_image_that_exists_nowhere_is_refused() {
     let path = fake_docker(&scratch, NO_SUCH_IMAGE_DOCKER);
     let workspace = scratch.root.join("workspace");
 
-    let (code, stderr) = finish(runner(&scratch, &path, &workspace, "denrei-agent-claude:0.0.0-none")).await;
+    let (code, stderr) = finish(runner(&scratch, &path, &workspace), "denrei-agent-claude:0.0.0-none").await;
 
     assert_eq!(code, Some(2));
     assert!(stderr.contains(
@@ -322,7 +412,7 @@ async fn a_git_checkout_is_refused_as_the_workspace() {
         &workspace.join("missing/nested"),
         &scratch.root.join("new/.git/in"),
     ] {
-        let (code, stderr) = finish(runner(&scratch, &path, candidate, IMAGE)).await;
+        let (code, stderr) = finish(runner(&scratch, &path, candidate), IMAGE).await;
 
         assert_eq!(code, Some(2));
         assert!(
@@ -354,7 +444,7 @@ async fn unsafe_workspace_or_sessions_permissions_are_refused_before_docker() {
         let original = std::fs::metadata(directory).unwrap().permissions();
         std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).unwrap();
 
-        let (code, stderr) = finish(runner(&scratch, &path, &scratch.root, IMAGE)).await;
+        let (code, stderr) = finish(runner(&scratch, &path, &scratch.root), IMAGE).await;
         let actual_mode = std::fs::metadata(directory).unwrap().permissions().mode();
         std::fs::set_permissions(directory, original).unwrap();
 

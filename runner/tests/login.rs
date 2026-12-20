@@ -106,9 +106,9 @@ async fn start_up_checks_run_before_the_sign_in_check() {
     let workspace = scratch.root.join("nested/workspace");
 
     let output = runner(&scratch.root.join("config"))
-        .args(["run", "--url", "http://127.0.0.1:1", "--workspace"])
+        .args(["run", "--workspace"])
         .arg(&workspace)
-        .args(["--image", "denrei-agent-claude:0.117.1"])
+        .args(["--sandbox", "docker", "--", "denrei-agent-claude:0.117.1"])
         .env("PATH", path)
         .env("HOME", &scratch.root)
         .output()
@@ -119,7 +119,7 @@ async fn start_up_checks_run_before_the_sign_in_check() {
     assert_eq!(output.status.code(), Some(2));
     assert!(
         String::from_utf8_lossy(&output.stderr)
-            .contains("Not signed in. Run `denrei-runner login --url http://127.0.0.1:1 --name nobody`.")
+            .contains("Not signed in. Run `denrei-runner login --url https://denrei.dev --name nobody`.")
     );
     for directory in [workspace.join("sessions"), workspace] {
         assert_eq!(

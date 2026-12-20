@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
+use std::env;
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use denrei_client::protocol::{MAX_RUNNING, is_runner_name};
 use tokio::process::Command as Process;
 use url::{Host, Url};
@@ -23,8 +26,8 @@ pub enum Command {
 
 #[derive(Debug, Parser)]
 pub struct LoginOptions {
-    /// Denrei address, e.g. https://denrei.dev; http is accepted only for a loopback host
-    #[arg(long, value_parser = parse_url)]
+    /// Denrei address (http is accepted only for a loopback host)
+    #[arg(long, default_value = "https://denrei.dev", value_parser = parse_url)]
     pub url: Url,
 
     /// Sign in with a code typed in any browser instead of opening one here
@@ -38,27 +41,27 @@ pub struct LoginOptions {
 
 #[derive(Debug, Clone, Parser)]
 pub struct RunOptions {
-    /// Denrei address, e.g. https://denrei.dev; http is accepted only for a loopback host
-    #[arg(long, value_parser = parse_url)]
+    /// Denrei address (http is accepted only for a loopback host)
+    #[arg(long, default_value = "https://denrei.dev", value_parser = parse_url)]
     pub url: Url,
 
     /// Runner name the sign-in was made for; defaults to the host name
     #[arg(long, value_parser = parse_name)]
     pub name: Option<String>,
 
-    /// Label as key=value; repeat for more
+    /// Label as key=value; up to 13 distinct custom keys
     #[arg(long = "label", value_parser = parse_label)]
     pub labels: Vec<(String, String)>,
 
     /// Working directory for private sessions under DIR/sessions/<uuid>; created if missing
-    #[arg(long, value_name = "DIR")]
+    #[arg(long, value_name = "DIR", default_value = ".")]
     pub workspace: PathBuf,
 
-    /// Agent image, e.g. denrei-agent-claude:0.117.1; restart the runner to change it
-    #[arg(long)]
-    pub image: String,
+    /// Docker isolates the agent; host gives it the runner owner's permissions and environment
+    #[arg(long, value_enum, default_value = "host")]
+    pub sandbox: SandboxMode,
 
-    /// Variable passed to the agent by name, never with its value; repeat for more
+    /// Docker only: variable passed by name, never with its value; repeat for more
     #[arg(long = "env", value_name = "NAME")]
     pub env: Vec<String>,
 
@@ -66,16 +69,64 @@ pub struct RunOptions {
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(1..=i64::from(MAX_RUNNING)))]
     pub max_running: u8,
 
-    /// CPUs each session container may use, as Docker's --cpus
+    /// Docker only: CPUs each session container may use
     #[arg(long, default_value = "2")]
     pub cpus: String,
 
-    /// Memory each session container may use, as Docker's --memory
+    /// Docker only: memory each session container may use
     #[arg(long, default_value = "4g")]
     pub memory: String,
+
+    /// After --, pass the trusted executable (host) or image (Docker), then any arguments
+    #[arg(last = true, required = true, value_name = "COMMAND", allow_hyphen_values = true)]
+    pub agent_command: Vec<OsString>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SandboxMode {
+    Docker,
+    Host,
+}
+
+impl SandboxMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Docker => "sandbox=docker",
+            Self::Host => "sandbox=host",
+        }
+    }
 }
 
 impl RunOptions {
+    pub fn check_sandbox(&self) -> Result<(), String> {
+        match self.sandbox {
+            SandboxMode::Docker => self.docker_image().map(drop),
+            SandboxMode::Host => {
+                let Some(executable) = self
+                    .agent_command
+                    .first()
+                    .filter(|command| !command.is_empty() && self.env.is_empty())
+                else {
+                    return Err("--sandbox host takes the agent command after --, and no --env".into());
+                };
+                if !executable.as_bytes().contains(&b'/')
+                    && env::var_os("PATH").is_some_and(|path| env::split_paths(&path).any(|dir| dir.is_relative()))
+                {
+                    return Err("use a path for the agent executable when PATH contains relative entries".into());
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn docker_image(&self) -> Result<&str, String> {
+        self.agent_command
+            .first()
+            .and_then(|image| image.to_str())
+            .filter(|image| !image.is_empty() && !image.starts_with('-'))
+            .ok_or_else(|| "--sandbox docker takes an image after --, such as denrei-agent-claude:0.117.1".into())
+    }
+
     pub fn label_map(&self) -> BTreeMap<String, String> {
         self.labels.iter().cloned().collect()
     }

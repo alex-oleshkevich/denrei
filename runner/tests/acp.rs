@@ -1,12 +1,14 @@
 #![expect(clippy::unwrap_used, reason = "test helpers panic on failure")]
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 use std::time::Duration;
 
 use denrei_client::protocol::MAX_ENTRIES;
 use denrei_client::protocol::{Entry, ErrorReason, MAX_BODY_BYTES, Prompt, State, SteerOutcome, StopReason};
 use denrei_runner::acp::{
-    CUT_NOTE, Ending, MAX_RUN_BYTES, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound, Steer, drive,
+    CUT_NOTE, Channels, Ending, MAX_RUN_BYTES, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound, Steer,
+    drive,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
@@ -179,6 +181,16 @@ async fn play_steered(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Stee
 }
 
 async fn play_fed(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Steer>, late_prompts: Vec<Prompt>) -> Played {
+    play_in_directory(script, prompts, steers, late_prompts, Path::new("/work")).await
+}
+
+async fn play_in_directory(
+    script: Vec<Value>,
+    prompts: Vec<Prompt>,
+    steers: Vec<Steer>,
+    late_prompts: Vec<Prompt>,
+    cwd: &Path,
+) -> Played {
     let (drive_end, agent_end) = tokio::io::duplex(PIPE_BYTES);
     let (steer_sender, mut steer_receiver) = mpsc::unbounded_channel();
     let (stop_sender, mut stop_receiver) = mpsc::unbounded_channel();
@@ -204,9 +216,12 @@ async fn play_fed(script: Vec<Value>, prompts: Vec<Prompt>, steers: Vec<Steer>, 
                 reader,
                 writer,
                 SESSION,
-                &mut turns,
-                &mut steer_receiver,
-                &mut stop_receiver,
+                cwd,
+                Channels {
+                    turns: &mut turns,
+                    steers: &mut steer_receiver,
+                    stops: &mut stop_receiver,
+                },
                 &outbound_sender,
             ),
         )
@@ -440,13 +455,23 @@ async fn an_agent_that_dies_mid_turn_is_reported_as_crashed() {
 // AND the runner reports that the setup failed
 #[tokio::test]
 async fn an_agent_that_stays_signed_out_fails_the_turn() {
-    let played = play(fixture(CODEX, 0, 9), vec![prompt("p1", "go")]).await;
+    let cwd = format!("/workspace/sessions/{SESSION}");
+    let played = play_in_directory(
+        fixture(CODEX, 0, 9),
+        vec![prompt("p1", "go")],
+        Vec::new(),
+        Vec::new(),
+        Path::new(&cwd),
+    )
+    .await;
 
     assert_eq!(
         methods(&played),
         ["initialize", "session/new", "authenticate", "session/new"]
     );
     assert_eq!(played.requests[2]["params"]["methodId"], "api-key");
+    assert_eq!(played.requests[1]["params"]["cwd"], cwd);
+    assert_eq!(played.requests[3]["params"]["cwd"], cwd);
     assert_eq!(played.ending, Ending::SetupFailed);
     assert_eq!(played.outbound.len(), 1);
     assert_eq!(
@@ -773,9 +798,12 @@ async fn a_steer_with_no_running_turn_is_refused() {
         reader,
         writer,
         SESSION,
-        &mut turns,
-        &mut steers,
-        &mut stops,
+        Path::new("/work"),
+        Channels {
+            turns: &mut turns,
+            steers: &mut steers,
+            stops: &mut stops,
+        },
         &outbound_sender,
     );
     let answering = async {
