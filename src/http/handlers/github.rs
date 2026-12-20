@@ -248,14 +248,19 @@ pub async fn disconnect(
     }): Params<CodeHostParams>,
 ) -> laravel::Result<StatusCode> {
     let workspace_id = workspace_id(&slug, user.id).await?;
-    let updated = CodeHost::query()
-        .filter(CodeHost::workspace_id.eq(workspace_id) & CodeHost::id.eq(code_host_id))
-        .update()
-        .state(CodeHostState::Disconnected)
-        .await?;
-    if updated == 0 {
-        return Err(laravel::abort(404));
-    }
+    db::transaction(async |tx| {
+        crate::actions::members::lock_workspace(workspace_id).await?;
+        let updated = CodeHost::query()
+            .filter(CodeHost::workspace_id.eq(workspace_id) & CodeHost::id.eq(code_host_id))
+            .update()
+            .state(CodeHostState::Disconnected)
+            .await?;
+        if updated == 0 {
+            return Err(laravel::abort(404));
+        }
+        crate::actions::pull_requests::record_code_host_change(tx, workspace_id, code_host_id).await
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

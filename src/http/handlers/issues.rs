@@ -8,6 +8,7 @@ use crate::actions::issues::{
     project_statuses, set_deleted_at, update_issue,
 };
 use crate::actions::projects::{ProjectScope, find_project};
+use crate::actions::pull_requests::{IssuePullRequests, pull_requests_view};
 use crate::actions::relations::{LightIssue, search_issues};
 use crate::http::handlers::projects::ProjectParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
@@ -91,21 +92,37 @@ pub async fn statuses(
 
 pub async fn show(
     Authenticated(user): Authenticated<User>,
-    Params(KeyParams {
-        slug: SlugParam(slug),
-        key,
-    }): Params<KeyParams>,
+    Params(params): Params<KeyParams>,
     scope: ProjectScope,
 ) -> laravel::Result<Json<IssueView>> {
-    let (workspace, _) = active_membership(&slug, user.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    let issue = find_issue_by_key(workspace.id, &key)
-        .await?
-        .filter(|issue| scope.allows(issue.project_id))
-        .ok_or_else(|| laravel::abort(404))?;
-
+    let issue = issue_by_key(user.id, params, &scope).await?;
     Ok(Json(issue_view(&issue).await?))
+}
+
+pub async fn pull_requests(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<KeyParams>,
+    scope: ProjectScope,
+) -> laravel::Result<Json<IssuePullRequests>> {
+    let issue = issue_by_key(user.id, params, &scope).await?;
+    Ok(Json(pull_requests_view(issue.workspace_id, issue.id).await?))
+}
+
+async fn issue_by_key(
+    user_id: Uuid,
+    KeyParams {
+        slug: SlugParam(slug),
+        key,
+    }: KeyParams,
+    scope: &ProjectScope,
+) -> laravel::Result<Issue> {
+    let (workspace, _) = active_membership(&slug, user_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    find_issue_by_key(workspace.id, &key)
+        .await?
+        .filter(|issue| issue.workspace_id == workspace.id && scope.allows(issue.project_id))
+        .ok_or_else(|| laravel::abort(404))
 }
 
 pub async fn store(

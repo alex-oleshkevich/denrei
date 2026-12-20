@@ -15,6 +15,7 @@ pub mod members;
 pub mod oauth;
 pub mod pages;
 pub mod projects;
+pub mod pull_requests;
 pub mod references;
 pub mod relations;
 pub mod runner_sessions;

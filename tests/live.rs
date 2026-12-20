@@ -6,6 +6,7 @@ use std::time::Duration;
 use app::actions::connections::{TokenKind, format_token, hash_secret};
 use app::sync::{Action, Change, record_change};
 use common::{CommittedRow, a_committed_workspace, committing, slug_for};
+use hmac::{Hmac, KeyInit, Mac};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode, get_current_timestamp};
 use laravel::db::{self, Connection};
 use laravel::http::client;
@@ -13,6 +14,7 @@ use laravel::str::{Uuid, uuid};
 use laravel::stream::StreamExt;
 use laravel::testing::prelude::*;
 use serde_json::Value;
+use sha2::Sha256;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -37,6 +39,7 @@ const FIN_TEXT_FRAME: u8 = 0x81;
 const MASK_BIT: u8 = 0x80;
 const SIXTEEN_BIT_LENGTH: u8 = 126;
 const ZERO_MASK_KEY: [u8; 4] = [0; 4];
+const GITHUB_WEBHOOK_KEY: &str = "github-live-test-key";
 
 type Socket = WebSocketStream<TcpStream>;
 
@@ -566,6 +569,140 @@ async fn issue_deltas_carry_their_view_and_never_a_foreign_one(app: Application)
     assert_eq!(issue["title"], "Pay");
     assert_eq!(issue["label_ids"], json!([label_id.to_string()]));
     assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
+}
+
+async fn a_linked_pull_request(connection: &Connection, workspace_id: Uuid, issue_id: Uuid) -> (Uuid, u64) {
+    let (code_host_id, repository_id, pull_request_id) = (uuid(), uuid(), uuid());
+    let installation_id = u64::from(code_host_id.as_fields().0);
+    let installation = installation_id.to_string();
+    db::query!(
+        connection,
+        "WITH host AS (
+             INSERT INTO code_hosts (id, workspace_id, kind, state, account_id, account_name, installation_id, created_at, updated_at)
+             VALUES ({code_host_id}, {workspace_id}, 'github', 'active', {installation}, 'acme', {installation}, now(), now())
+             RETURNING id
+         ), repo AS (
+             INSERT INTO repositories (id, workspace_id, code_host_id, host_repository_id, path, created_at, updated_at)
+             SELECT {repository_id}, {workspace_id}, id, 1, 'acme/pay', now(), now() FROM host RETURNING id
+         ), pr AS (
+             INSERT INTO pull_requests (id, workspace_id, repository_id, number, title, state, checks, head_sha, created_at, updated_at)
+             SELECT {pull_request_id}, {workspace_id}, id, 9, 'Fix PAY-1', 'open', 'running', repeat('a', 40), now(), now()
+             FROM repo RETURNING id
+         )
+         INSERT INTO pull_request_issues (pull_request_id, issue_id) SELECT id, {issue_id} FROM pr"
+    )
+    .statement()
+    .await
+    .expect("a linked pull request");
+
+    (pull_request_id, installation_id)
+}
+
+async fn assert_pull_request_delta(socket: &mut Socket, expected: &Value) {
+    let frame = next_json(socket).await;
+    let change = frame["changes"]
+        .as_array()
+        .expect("delta changes")
+        .iter()
+        .find(|change| change["model"] == "issue_pull_requests")
+        .expect("an issue pull requests change");
+    assert_eq!(&change["data"], expected);
+}
+
+#[laravel::test(app = app_in_none_mode)]
+async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let project = a_project(&connection, &url, &workspace, "PAY").await;
+    let issue = an_issue(&connection, &url, &workspace, &project, owner.id).await;
+    let (workspace_id, issue_id) = (workspace.id, issue.id);
+    let (pull_request_id, installation_id) = a_linked_pull_request(&connection, workspace_id, issue_id).await;
+
+    let server = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "testing"),
+            ("APP_URL", APP_URL),
+            ("AUTH_MODE", "none"),
+            ("SESSION_DRIVER", "memory"),
+            ("GITHUB_APP_WEBHOOK_SECRET", GITHUB_WEBHOOK_KEY),
+            ("DATABASE_URL", &url),
+        ])
+        .create();
+    let address = serving(server).await;
+    let slug = slug_for(workspace_id);
+    let mut socket = connect(address, &slug).await;
+    hello(&mut socket).await;
+
+    let response: Value = client::get(format!(
+        "http://{address}/api/workspaces/{slug}/issues/PAY-1/pull-requests"
+    ))
+    .header("host", "localhost:8040")
+    .send()
+    .await
+    .expect("an HTTP response")
+    .json()
+    .expect("a pull request view");
+    let mut expected = json!({
+        "issue_id": issue_id,
+        "pull_requests": [{
+            "pull_request_id": pull_request_id, "state": "open", "checks": "running", "path": "acme/pay",
+            "number": 9, "title": "Fix PAY-1", "link": "https://github.com/acme/pay/pull/9", "code_host_state": "active"
+        }]
+    });
+    assert_eq!(response, expected);
+
+    db::query!(
+        &connection,
+        "UPDATE pull_requests SET state = 'merged', checks = 'passing' WHERE id = {pull_request_id}"
+    )
+    .statement()
+    .await
+    .expect("an updated pull request");
+    record(
+        &connection,
+        workspace_id,
+        vec![a_change("issues", issue_id, Action::Update)],
+    )
+    .await;
+    expected["pull_requests"][0]["state"] = json!("merged");
+    expected["pull_requests"][0]["checks"] = json!("passing");
+    assert_pull_request_delta(&mut socket, &expected).await;
+
+    for (action, state) in [("suspend", "suspended"), ("deleted", "disconnected")] {
+        let body = json!({ "action": action, "installation": { "id": installation_id } }).to_string();
+        let mut mac = Hmac::<Sha256>::new_from_slice(GITHUB_WEBHOOK_KEY.as_bytes()).expect("test MAC");
+        mac.update(body.as_bytes());
+        let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
+        let response = client::post(format!("http://{address}/hooks/github"))
+            .header("host", "localhost:8040")
+            .header("x-github-event", "installation")
+            .header("x-hub-signature-256", signature)
+            .body(body, "application/json")
+            .send()
+            .await
+            .expect("a webhook response");
+        assert_eq!(response.status().as_u16(), 202);
+        expected["pull_requests"][0]["code_host_state"] = json!(state);
+        assert_pull_request_delta(&mut socket, &expected).await;
+    }
+
+    db::query!(
+        &connection,
+        "DELETE FROM pull_request_issues WHERE issue_id = {issue_id}"
+    )
+    .statement()
+    .await
+    .expect("a removed link");
+    record(
+        &connection,
+        workspace_id,
+        vec![a_change("issues", issue_id, Action::Update)],
+    )
+    .await;
+    expected["pull_requests"] = json!([]);
+    assert_pull_request_delta(&mut socket, &expected).await;
 }
 
 // GIVEN an open socket on a workspace with an issue

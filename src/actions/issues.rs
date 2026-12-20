@@ -409,6 +409,7 @@ pub async fn ensure_user_kind(user_id: Uuid, kind: UserKind, field: &str) -> lar
         let message = match kind {
             UserKind::Human => "Choose a person.",
             UserKind::Agent => "Choose an agent.",
+            UserKind::Service => "Choose a service account.",
         };
 
         return Err(InvalidInput::new().with(field, message).into());
