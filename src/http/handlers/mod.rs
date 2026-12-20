@@ -26,6 +26,7 @@ pub mod labels;
 pub mod link_targets;
 pub mod live;
 pub mod loops;
+pub mod mcp_servers;
 pub mod me;
 pub mod members;
 pub mod memories;
