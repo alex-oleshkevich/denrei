@@ -203,6 +203,35 @@ export const RichDescription = meta.story({
     },
 })
 
+const pullRequest = (number: number, state: string, checks: string | null, code_host_state = "active") => ({
+    pull_request_id: `pr-${number}`,
+    state,
+    checks,
+    path: "acme/mobile",
+    number,
+    title: "MOB-12 Retry the card payment once before asking for a new card",
+    link: `https://github.com/acme/mobile/pull/${number}`,
+    code_host_state,
+})
+
+export const WithPullRequests = meta.story({
+    render: issueAt("issue-pull-requests", "MOB-12"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/:slug/issues/:key/pull-requests", () =>
+                HttpResponse.json({
+                    issue_id: issue.issue_id,
+                    pull_requests: [
+                        pullRequest(88, "open", "passing"),
+                        pullRequest(91, "draft", "running"),
+                        pullRequest(72, "merged", "failing", "disconnected"),
+                    ],
+                }),
+            ),
+        )
+    },
+})
+
 const DIAGRAM_DESCRIPTION =
     "Retry flow:\n\n```mermaid\nflowchart LR\n    A[Open checkout] --> B{Saved card?}\n    B -->|yes| C[Retry once]\n    B -->|no| D[Ask for card]\n```\n"
 

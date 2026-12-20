@@ -1,6 +1,7 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
+import { PullRequestsGroup } from "@denrei/kit/components/app/pull-requests"
 import { SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
@@ -40,6 +41,7 @@ import {
 } from "./issues-data"
 import { useWorkspaceLabels } from "./labels-data"
 import { MentionedIn } from "./MentionedIn"
+import { useIssuePullRequests } from "./pull-requests-data"
 import { useIssueReferences } from "./references-data"
 import { SectionStatus } from "./SectionStatus"
 import { createPickerStore, type PickerStore, usePickerOpen } from "./use-issue-properties"
@@ -388,8 +390,19 @@ const IssueAside = memo(function IssueAside({ pickers, ...props }: IssueAsidePro
                 open={open}
                 onOpenChange={openChange}
             />
+            <IssuePullRequests
+                workspace={props.workspace}
+                issueKey={formatIssueKey({ key: props.projectKey }, props.issue)}
+                issueId={props.issue.issue_id}
+            />
         </IssueProperties>
     )
+})
+
+type IssuePullRequestsProps = { workspace: string; issueKey: string; issueId: string }
+
+const IssuePullRequests = memo(function IssuePullRequests({ workspace, issueKey, issueId }: IssuePullRequestsProps) {
+    return <PullRequestsGroup {...useIssuePullRequests(workspace, issueKey, issueId)} />
 })
 
 type IssueCommandsProps = { issue: NonNullable<CommandContext["issue"]> }
