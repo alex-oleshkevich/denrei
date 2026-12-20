@@ -45,7 +45,7 @@ export function RunnersSection({
     )
     const clear = () => setSelected([])
     const command = `denrei-runner login --url ${appUrl}
-denrei-runner run --url ${appUrl} --workspace ~/denrei-work --sandbox docker --env CLAUDE_CODE_OAUTH_TOKEN -- ghcr.io/alex-oleshkevich/denrei-agent-claude:0.117.1`
+denrei-runner run --url ${appUrl} --sandbox docker --env CLAUDE_CODE_OAUTH_TOKEN -- ghcr.io/alex-oleshkevich/denrei-agent-claude:0.117.1`
 
     return (
         <div className="@container/panel flex flex-col gap-4">
