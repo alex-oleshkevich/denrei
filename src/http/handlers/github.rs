@@ -2,15 +2,15 @@ use laravel::config::Section;
 use laravel::http::client::reqwest::Url;
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::http::{Next, middleware};
-use laravel::model::update;
 use laravel::pagination::CursorPaginator;
 use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::str::{Uuid, uuid};
 use laravel::time::{Timestamp, ToSpan};
-use laravel::{crypt, db};
+use laravel::{cache, crypt, db};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::actions::connections::TOKEN_PREFIX;
 use crate::config::github::Github;
@@ -192,12 +192,17 @@ pub async fn callback(
         Flow::Install => {
             let installation_id = installation_id(input.installation_id.as_deref().ok_or_else(invalid_callback)?)?;
             let token = github::exchange(&config, code).await?;
-            connect(&workspace, &token, installation_id).await
+            connect(&workspace, user.id, &token, installation_id).await
         }
         Flow::SignIn => {
             let token = github::exchange(&config, code).await?;
             let installations = available_installations(workspace.id, &token).await?;
-            session.put("github_selection", (&input.state, crypt::encrypt_string(&token)?));
+            cache::put(
+                &selection_key(&input.state),
+                crypt::encrypt_string(&token)?,
+                STATE_MINUTES.minutes(),
+            )
+            .await?;
             Ok(Json(json!({
                 "status": "pick",
                 "workspace_slug": workspace.slug,
@@ -213,15 +218,26 @@ pub async fn pick(
     Valid(input): Valid<Pick>,
 ) -> laravel::Result<Json<Value>> {
     let (state, workspace) = checked_state(&input.state, &session, user.id).await?;
-    let token = session
-        .get::<(String, String)>("github_selection")
-        .filter(|(pending_state, _)| matches!(state.flow, Flow::SignIn) && pending_state == &input.state)
-        .and_then(|(_, token)| crypt::decrypt_string(&token).ok())
+    if !matches!(state.flow, Flow::SignIn) {
+        return Err(invalid_callback());
+    }
+    let key = selection_key(&input.state);
+    let token = cache::get::<String>(&key)
+        .await?
+        .and_then(|token| crypt::decrypt_string(&token).ok())
         .ok_or_else(invalid_callback)?;
 
-    let response = connect(&workspace, &token, installation_id(&input.installation_id)?).await?;
-    session.forget("github_selection");
+    let response = connect(&workspace, user.id, &token, installation_id(&input.installation_id)?).await?;
+    cache::forget(&key).await?;
     Ok(response)
+}
+
+fn selection_key(state: &str) -> String {
+    let digest: String = Sha256::digest(state.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("github_selection:{digest}")
 }
 
 pub async fn disconnect(
@@ -232,14 +248,14 @@ pub async fn disconnect(
     }): Params<CodeHostParams>,
 ) -> laravel::Result<StatusCode> {
     let workspace_id = workspace_id(&slug, user.id).await?;
-    let mut host = CodeHost::first_where(CodeHost::workspace_id.eq(workspace_id) & CodeHost::id.eq(code_host_id))
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-
-    update!(host {
-        state: CodeHostState::Disconnected
-    })
-    .await?;
+    let updated = CodeHost::query()
+        .filter(CodeHost::workspace_id.eq(workspace_id) & CodeHost::id.eq(code_host_id))
+        .update()
+        .state(CodeHostState::Disconnected)
+        .await?;
+    if updated == 0 {
+        return Err(laravel::abort(404));
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -274,11 +290,11 @@ async fn available_installations(workspace_id: Uuid, token: &str) -> laravel::Re
         .filter(CodeHost::workspace_id.ne(workspace_id) & CodeHost::account_id.is_in(&account_ids))
         .pluck(CodeHost::account_id)
         .await?;
-    let user_id = github::user_id(token).await?;
+    let mut user_id = None;
     let mut available = Vec::new();
     for installation in installations {
         if !taken.contains(&installation.account.account_id.to_string())
-            && github::can_manage(token, user_id, &installation).await?
+            && github::can_manage(token, &mut user_id, &installation).await?
         {
             available.push(json!({
                 "installation_id": installation.installation_id.to_string(),
@@ -289,17 +305,22 @@ async fn available_installations(workspace_id: Uuid, token: &str) -> laravel::Re
     Ok(available)
 }
 
-async fn connect(workspace: &Workspace, token: &str, installation_id: u64) -> laravel::Result<Json<Value>> {
+async fn connect(
+    workspace: &Workspace,
+    user_id: Uuid,
+    token: &str,
+    installation_id: u64,
+) -> laravel::Result<Json<Value>> {
     let installation = github::installations(token)
         .await?
         .into_iter()
         .find(|installation| installation.installation_id == installation_id)
         .ok_or_else(installation_forbidden)?;
-    if !github::can_manage(token, github::user_id(token).await?, &installation).await? {
+    if !github::can_manage(token, &mut None, &installation).await? {
         return Err(installation_forbidden());
     }
 
-    let code_host_id = activate(workspace.id, &installation).await?;
+    let code_host_id = activate(workspace.id, user_id, &installation).await?;
     Ok(Json(json!({
         "status": "connected",
         "workspace_slug": workspace.slug,
@@ -307,15 +328,23 @@ async fn connect(workspace: &Workspace, token: &str, installation_id: u64) -> la
     })))
 }
 
-async fn activate(workspace_id: Uuid, installation: &Installation) -> laravel::Result<Uuid> {
+async fn activate(workspace_id: Uuid, user_id: Uuid, installation: &Installation) -> laravel::Result<Uuid> {
     let code_host_id = uuid();
     let installation_id = installation.installation_id.to_string();
     let account_id = installation.account.account_id.to_string();
     let account_name = &installation.account.login;
+    let host_state = if installation.suspended_at.is_some() {
+        "suspended"
+    } else {
+        "active"
+    };
     let result = db::query!(
         "INSERT INTO code_hosts (id, workspace_id, kind, state, account_id, account_name, installation_id, created_at, updated_at)
-         VALUES ({code_host_id}, {workspace_id}, 'github', 'active', {account_id}, {account_name}, {installation_id}, now(), now())
-         ON CONFLICT (kind, account_id) DO UPDATE SET state = 'active',
+         SELECT {code_host_id}, workspace_id, 'github', {host_state}, {account_id}, {account_name}, {installation_id}, now(), now()
+         FROM workspace_members
+         WHERE workspace_id = {workspace_id} AND user_id = {user_id} AND removed_at IS NULL
+         FOR SHARE
+         ON CONFLICT (kind, account_id) DO UPDATE SET state = EXCLUDED.state,
              account_name = EXCLUDED.account_name, installation_id = EXCLUDED.installation_id, updated_at = now()
          WHERE code_hosts.workspace_id = EXCLUDED.workspace_id
          RETURNING id"
@@ -325,6 +354,7 @@ async fn activate(workspace_id: Uuid, installation: &Installation) -> laravel::R
 
     match result {
         Ok(Some(code_host_id)) => Ok(code_host_id),
+        Ok(None) if !is_active_member(workspace_id, user_id).await? => Err(laravel::abort(404)),
         Ok(None) => Err(installation_conflict()),
         Err(error) if db::is_unique_violation(&error) => Err(installation_conflict()),
         Err(error) => Err(error),

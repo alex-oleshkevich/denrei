@@ -25,6 +25,8 @@ fn configured_app() -> Application {
     app::testing::configure()
         .with_envs([
             ("AUTH_MODE", "password"),
+            ("CACHE_STORE", "database"),
+            ("SESSION_DRIVER", "cookie"),
             ("GITHUB_APP_ID", "1"),
             ("GITHUB_APP_SLUG", "denrei-test"),
             ("GITHUB_APP_PRIVATE_KEY", "unused-by-connect"),
@@ -169,7 +171,7 @@ async fn member_connects_disconnects_and_reconnects(app: Application) {
         ]),
     );
     app.post(PICK)
-        .with_cookies_from(&picker)
+        .with_cookies_from(&browser)
         .acting_as(&member)
         .json(json!({ "state": state, "installation_id": "101" }))
         .await
@@ -253,14 +255,22 @@ async fn callback_checks_state_before_handling_owner_request(app: Application) {
     join(&workspace, &other, "member").await;
     let _github = client::fake().prevent_stray_requests();
     let (state, browser) = start(&app, &member, "install").await;
+    let (_, second_browser) = start(&app, &member, "install").await;
+    let altered_state = format!("{state}x");
     let install = json!({ "state": state, "code": "callback-code", "installation_id": "101" });
 
-    app.post(CALLBACK)
-        .with_cookies_from(&browser)
-        .acting_as(&other)
-        .json(&install)
-        .await
-        .assert_bad_request();
+    for (browser, user, state) in [
+        (&browser, &other, &state),
+        (&second_browser, &member, &state),
+        (&browser, &member, &altered_state),
+    ] {
+        app.post(CALLBACK)
+            .with_cookies_from(browser)
+            .acting_as(user)
+            .json(json!({ "state": state, "code": "callback-code", "installation_id": "101" }))
+            .await
+            .assert_bad_request();
+    }
     app.post(CALLBACK)
         .with_cookies_from(&browser)
         .acting_as(&member)

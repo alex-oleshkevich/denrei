@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use laravel::http::client::{self, PendingRequest, StreamedResponse};
 use laravel::stream::TryStreamExt;
-use laravel::time::ToSpan;
+use laravel::time::{Timestamp, ToSpan};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tokio::time::{Instant, timeout_at};
@@ -13,6 +13,7 @@ use crate::config::github::Github;
 const GITHUB_TIMEOUT_SECONDS: i64 = 10;
 const MAX_GITHUB_BODY_BYTES: usize = 1024 * 1024;
 const INSTALLATIONS_PER_PAGE: usize = 100;
+const MAX_INSTALLATION_PAGES: usize = 10;
 const MAX_LOGIN_LENGTH: usize = 39;
 const MAX_TOKEN_LENGTH: usize = 1024;
 
@@ -26,6 +27,7 @@ pub(super) struct Installation {
     #[serde(rename = "id")]
     pub installation_id: u64,
     pub account: Account,
+    pub suspended_at: Option<Timestamp>,
 }
 
 #[derive(Deserialize)]
@@ -43,22 +45,16 @@ struct InstallationPage {
 }
 
 #[derive(Deserialize)]
-struct GithubUser {
+struct GithubIdentity {
     #[serde(rename = "id")]
-    user_id: u64,
+    account_id: u64,
 }
 
 #[derive(Deserialize)]
 struct Membership {
     state: String,
     role: String,
-    organization: Organization,
-}
-
-#[derive(Deserialize)]
-struct Organization {
-    #[serde(rename = "id")]
-    account_id: u64,
+    organization: GithubIdentity,
 }
 
 pub(super) fn callback_url() -> String {
@@ -92,7 +88,7 @@ pub(super) async fn exchange(config: &Github, code: &str) -> laravel::Result<Str
 
 pub(super) async fn installations(token: &str) -> laravel::Result<Vec<Installation>> {
     let mut installations = Vec::new();
-    for page in 1_usize.. {
+    for page in 1..=MAX_INSTALLATION_PAGES {
         let response = send(
             client::get("https://api.github.com/user/installations")
                 .token(token)
@@ -106,19 +102,18 @@ pub(super) async fn installations(token: &str) -> laravel::Result<Vec<Installati
         let body: InstallationPage = read(response).await?;
         installations.extend(body.installations);
         if !has_next {
-            break;
+            return Ok(installations);
         }
     }
 
-    Ok(installations)
+    Err(github_error())
 }
 
-pub(super) async fn user_id(token: &str) -> laravel::Result<u64> {
-    let user: GithubUser = read(send(client::get("https://api.github.com/user").token(token)).await?).await?;
-    Ok(user.user_id)
-}
-
-pub(super) async fn can_manage(token: &str, user_id: u64, installation: &Installation) -> laravel::Result<bool> {
+pub(super) async fn can_manage(
+    token: &str,
+    user_id: &mut Option<u64>,
+    installation: &Installation,
+) -> laravel::Result<bool> {
     let account = &installation.account;
     if installation.installation_id == 0
         || account.account_id == 0
@@ -133,7 +128,14 @@ pub(super) async fn can_manage(token: &str, user_id: u64, installation: &Install
     }
 
     match account.kind.as_str() {
-        "User" => Ok(account.account_id == user_id),
+        "User" => {
+            if user_id.is_none() {
+                let user: GithubIdentity =
+                    read(send(client::get("https://api.github.com/user").token(token)).await?).await?;
+                *user_id = Some(user.account_id);
+            }
+            Ok(*user_id == Some(account.account_id))
+        }
         "Organization" => {
             let response = send(
                 client::get("https://api.github.com/user/memberships/orgs/{org}")
@@ -161,6 +163,17 @@ async fn send(request: PendingRequest) -> laravel::Result<GithubResponse> {
         .stream()
         .await
         .map_err(|_| github_error())?;
+    let status = response.status().as_u16();
+    if status == 429
+        || (status == 403
+            && (response.header("retry-after").is_some() || response.header("x-ratelimit-remaining") == Some("0")))
+    {
+        return Err(laravel::abort_with(
+            503,
+            "GitHub is rate limiting requests. Try again later.",
+        ));
+    }
+
     Ok(GithubResponse { response, deadline })
 }
 
