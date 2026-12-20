@@ -100,7 +100,7 @@ pub async fn refresh(
     let workspace = workspace_of_human(&user, &slug).await?;
     refresh_mcp_server(workspace.id, mcp_server_id).await?;
 
-    Ok(StatusCode::ACCEPTED)
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn oauth_start(

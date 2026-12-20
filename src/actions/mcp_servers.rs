@@ -20,14 +20,17 @@ use rmcp::transport::{DynamicTransportError, StreamableHttpClientTransport};
 use rmcp::{ServiceError, ServiceExt};
 use serde::Serialize;
 
+use crate::actions::mcp_oauth::{RefreshMcpToken, oauth_grants, queue_revocation};
+use crate::actions::mcp_runner::ensure_snapshot_fits;
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::checked_project_ids;
 use crate::config::mcp::Mcp;
 use crate::models::{McpAuthKind, McpCredentials, McpServer, McpServerProject, McpServerStatus, McpServerTool};
-use crate::rules::{NoHiddenCharacters, is_hidden, strip_hidden_characters};
-use crate::sync::{Action, Change, record_change};
+use crate::rules::{NoHiddenCharacters, is_hidden};
+use crate::sync::{Action, mcp_change, record_change};
 
 pub const SERVERS_PER_WORKSPACE: u64 = 50;
+pub const QUEUE_BATCH: u64 = 200;
 const LISTING_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_TOOLS: usize = 500;
@@ -296,16 +299,15 @@ pub async fn create_mcp_server(
         if let Some(project_ids) = &project_ids {
             add_projects(server.id, project_ids).await?;
         }
-        ListMcpServerTools {
-            mcp_server_id: server.id,
+        if server.request_headers().is_some() {
+            ListMcpServerTools {
+                mcp_server_id: server.id,
+            }
+            .dispatch()
+            .await?;
         }
-        .dispatch()
-        .await?;
-        let changes = [Change {
-            model: "mcp_servers",
-            id: server.id,
-            action: Action::Insert,
-        }];
+        ensure_snapshot_fits(workspace_id).await?;
+        let changes = [mcp_change(server.id, Action::Insert)];
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(server.id)
@@ -364,6 +366,7 @@ pub async fn update_mcp_server(
         let all_projects = project_ids.as_ref().map_or(server.all_projects, Option::is_none);
         let has_new_connection = url != server.url || auth_kind != server.auth_kind || !change.headers.is_missing();
 
+        let old_grants = oauth_grants(&server);
         update!(server {
             name,
             url,
@@ -379,6 +382,9 @@ pub async fn update_mcp_server(
         })
         .await?;
 
+        if is_new_account {
+            queue_revocation(old_grants).await?;
+        }
         if url_changed {
             McpServerTool::query()
                 .filter(McpServerTool::mcp_server_id.eq(server.id))
@@ -412,11 +418,8 @@ pub async fn update_mcp_server(
             .await?;
         }
 
-        let changes = [Change {
-            model: "mcp_servers",
-            id: server.id,
-            action: Action::Update,
-        }];
+        ensure_snapshot_fits(workspace_id).await?;
+        let changes = [mcp_change(server.id, Action::Update)];
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(())
@@ -464,18 +467,6 @@ async fn switch_tools(mcp_server_id: Uuid, switches: &[ToolSwitch]) -> laravel::
 }
 
 pub async fn delete_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> laravel::Result<()> {
-    let server = find_mcp_server(workspace_id, mcp_server_id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    if let Some(McpCredentials::Oauth {
-        client: Some(client),
-        tokens: Some(tokens),
-        ..
-    }) = server.credentials.as_deref()
-    {
-        revoke_mcp_tokens(&[(client.clone(), tokens.clone())]).await;
-    }
-
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
         let server = find_mcp_server(workspace_id, mcp_server_id)
@@ -485,11 +476,8 @@ pub async fn delete_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> larav
             .filter(McpServer::workspace_id.eq(workspace_id) & McpServer::id.eq(server.id))
             .delete()
             .await?;
-        let changes = [Change {
-            model: "mcp_servers",
-            id: server.id,
-            action: Action::Delete,
-        }];
+        queue_revocation(oauth_grants(&server)).await?;
+        let changes = [mcp_change(server.id, Action::Delete)];
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(())
@@ -589,6 +577,18 @@ pub async fn list_mcp_server_tools(mcp_server_id: Uuid) -> laravel::Result<()> {
         _ => Err(NOT_ALLOWED),
     };
 
+    // The token may only have expired, and a successful refresh lists again.
+    if server.auth_kind == McpAuthKind::Oauth && matches!(outcome, Err(ListingFailure::Unauthorized)) {
+        RefreshMcpToken {
+            mcp_server_id,
+            only_if_due: false,
+        }
+        .dispatch()
+        .await?;
+
+        return Ok(());
+    }
+
     record_listing(&server, outcome).await
 }
 
@@ -665,8 +665,8 @@ fn is_unauthorized(error: &DynamicTransportError) -> bool {
 }
 
 fn listed_tool(tool: Tool) -> Option<ListedTool> {
-    let name = strip_hidden_characters(&tool.name);
-    if name.is_empty() || name.chars().count() > MAX_TOOL_NAME_LENGTH {
+    let name = tool.name.to_string();
+    if name.is_empty() || name.chars().count() > MAX_TOOL_NAME_LENGTH || name.chars().any(is_hidden) {
         return None;
     }
     let description = tool
@@ -725,11 +725,7 @@ pub async fn record_listing(
                 .await?;
             }
         }
-        let changes = [Change {
-            model: "mcp_servers",
-            id: server.id,
-            action: Action::Update,
-        }];
+        let changes = [mcp_change(server.id, Action::Update)];
         record_change(tx, server.workspace_id, &changes).await?;
 
         Ok(())

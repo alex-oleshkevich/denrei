@@ -8,12 +8,19 @@ mod http;
 
 use std::sync::{Arc, Mutex};
 
+use app::actions::mcp_oauth::{RefreshMcpToken, RevokeMcpTokens, queue_expiring_mcp_tokens, refresh_mcp_token};
+use app::actions::mcp_runner::mcp_snapshot;
 use app::actions::mcp_servers::ListMcpServerTools;
 use app::config::mcp::Mcp;
 use app::models::{
     McpAuthKind, McpCredentials, McpOauthClient, McpOauthTokens, McpPendingOauth, McpServer, McpServerStatus, User,
     Workspace,
 };
+use axum::body::Bytes;
+use axum::http::header::WWW_AUTHENTICATE;
+use axum::http::{Method, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router};
 use denrei_client::Url;
 use http::a_workspace_with_member;
 use laravel::db;
@@ -22,9 +29,8 @@ use laravel::prelude::Dates;
 use laravel::queue;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
-use roster::{a_user, join};
+use roster::{a_user, a_workspace, join, last_sync_id};
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 const CALLBACK_URL: &str = "/api/workspaces/acme/mcp-oauth/callback";
@@ -36,99 +42,71 @@ fn app_allowing_private_urls() -> Application {
         .create()
 }
 
+type Hits = Arc<Mutex<Vec<String>>>;
+
 /// An MCP server and its authorization server on one address. `/mcp` answers 401 and names `/prm` as its protected
 /// resource metadata, so only a client that reads the challenge finds the metadata; the well-known paths for it are 404.
-/// The server records the first line of every request, and a request body as `body <path> <body>`. `/token-rejected`
+/// The server records `<method> <path>` of every request, and a request body as `body <path> <body>`. `/token-rejected`
 /// refuses with `invalid_grant`.
-async fn fake_authorization_server(registers: bool, requires_iss: bool) -> (String, Arc<Mutex<Vec<String>>>) {
+async fn fake_authorization_server(registers: bool, requires_iss: bool) -> (String, Hits) {
     #[expect(deprecated, reason = "the only ring provider rustls 0.23.48 offers")]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
     let base = format!("http://{}", listener.local_addr().expect("an address"));
-    let challenge = format!("Bearer resource_metadata=\"{base}/prm\"");
-    let protected_resource = json!({ "resource": format!("{base}/mcp"), "authorization_servers": [base] });
-    let metadata = json!({
-        "issuer": base,
-        "authorization_endpoint": format!("{base}/authorize"),
-        "token_endpoint": format!("{base}/token"),
-        "registration_endpoint": registers.then(|| format!("{base}/register")),
-        "revocation_endpoint": format!("{base}/revoke"),
-        "code_challenge_methods_supported": ["S256"],
-        "authorization_response_iss_parameter_supported": requires_iss,
-    });
+    let hits = Hits::default();
 
-    let hits = Arc::new(Mutex::new(Vec::new()));
-    let recorded = hits.clone();
-    tokio::spawn(async move {
-        loop {
-            let (mut stream, _) = listener.accept().await.expect("a connection");
-            let (challenge, protected_resource, metadata) =
-                (challenge.clone(), protected_resource.clone(), metadata.clone());
-            let hits = recorded.clone();
-            tokio::spawn(async move {
-                let mut received = Vec::new();
-                let mut chunk = [0; 4096];
-                let body_start = loop {
-                    let read = stream.read(&mut chunk).await.expect("a read");
-                    received.extend_from_slice(&chunk[..read]);
-                    if let Some(end) = String::from_utf8_lossy(&received).find("\r\n\r\n") {
-                        break end + 4;
-                    }
-                };
-                let head = String::from_utf8_lossy(&received[..body_start]).to_lowercase();
-                let body_length: usize = head
-                    .lines()
-                    .find_map(|line| line.strip_prefix("content-length: "))
-                    .and_then(|length| length.trim().parse().ok())
-                    .unwrap_or(0);
-                while received.len() < body_start + body_length {
-                    let read = stream.read(&mut chunk).await.expect("a read");
-                    received.extend_from_slice(&chunk[..read]);
+    let (served_base, recorded) = (base.clone(), hits.clone());
+    let app = Router::new().fallback(move |method: Method, uri: Uri, body: Bytes| {
+        let (base, recorded) = (served_base.clone(), recorded.clone());
+        async move {
+            let path = uri.path();
+            {
+                let mut hits = recorded.lock().expect("hits");
+                hits.push(format!("{method} {path}"));
+                if !body.is_empty() {
+                    hits.push(format!("body {path} {}", String::from_utf8_lossy(&body)));
                 }
-                let request = String::from_utf8_lossy(&received).into_owned();
-                let path = request.split_whitespace().nth(1).unwrap_or_default();
-                {
-                    let mut hits = hits.lock().expect("hits");
-                    hits.push(request.lines().next().unwrap_or_default().to_owned());
-                    if body_length > 0 {
-                        hits.push(format!("body {path} {}", &request[body_start..]));
-                    }
-                }
-                let (status, extra_header, body) = match path {
-                    "/mcp" => (
-                        "401 Unauthorized",
-                        format!("WWW-Authenticate: {challenge}\r\n"),
-                        json!({}),
-                    ),
-                    "/prm" => ("200 OK", String::new(), protected_resource),
-                    path if path.starts_with("/.well-known/oauth-authorization-server") => {
-                        ("200 OK", String::new(), metadata)
-                    }
-                    "/register" => (
-                        "201 Created",
-                        String::new(),
-                        json!({ "client_id": "dcr-client", "client_secret": "dcr-secret", "redirect_uris": [] }),
-                    ),
-                    "/token" => (
-                        "200 OK",
-                        String::new(),
-                        json!({ "access_token": "at-1", "token_type": "Bearer", "refresh_token": "rt-1", "expires_in": 3600 }),
-                    ),
-                    "/token-rejected" => ("400 Bad Request", String::new(), json!({ "error": "invalid_grant" })),
-                    "/revoke" => ("200 OK", String::new(), json!({})),
-                    _ => ("404 Not Found", String::new(), json!({})),
-                };
-                let body = body.to_string();
-                let reply = format!(
-                    "HTTP/1.1 {status}\r\n{extra_header}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                stream.write_all(reply.as_bytes()).await.expect("a write");
-            });
+            }
+
+            answer(&base, path, registers, requires_iss)
         }
     });
+    tokio::spawn(async move { axum::serve(listener, app).await });
 
     (base, hits)
+}
+
+fn answer(base: &str, path: &str, registers: bool, requires_iss: bool) -> Response {
+    match path {
+        "/mcp" => (
+            StatusCode::UNAUTHORIZED,
+            [(WWW_AUTHENTICATE, format!("Bearer resource_metadata=\"{base}/prm\""))],
+        )
+            .into_response(),
+        "/prm" => Json(json!({ "resource": format!("{base}/mcp"), "authorization_servers": [base] })).into_response(),
+        path if path.starts_with("/.well-known/oauth-authorization-server") => Json(json!({
+            "issuer": base,
+            "authorization_endpoint": format!("{base}/authorize"),
+            "token_endpoint": format!("{base}/token"),
+            "registration_endpoint": registers.then(|| format!("{base}/register")),
+            "revocation_endpoint": format!("{base}/revoke"),
+            "code_challenge_methods_supported": ["S256"],
+            "authorization_response_iss_parameter_supported": requires_iss,
+        }))
+        .into_response(),
+        "/register" => (
+            StatusCode::CREATED,
+            Json(json!({ "client_id": "dcr-client", "client_secret": "dcr-secret", "redirect_uris": [] })),
+        )
+            .into_response(),
+        "/token" => {
+            Json(json!({ "access_token": "at-1", "token_type": "Bearer", "refresh_token": "rt-1", "expires_in": 3600 }))
+                .into_response()
+        }
+        "/token-rejected" => (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant" }))).into_response(),
+        "/revoke" => Json(json!({})).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// The url check wants https, and the fake speaks plain http. Every test starts with a fresh database.
@@ -215,7 +193,7 @@ async fn a_member_connects_a_server_with_dynamic_registration(app: Application) 
     );
     assert!(query_value(authorization_url, "resource").is_some());
     let hits_so_far = hits.lock().expect("hits").clone();
-    assert!(hits_so_far.contains(&"GET /prm HTTP/1.1".to_owned()));
+    assert!(hits_so_far.contains(&"GET /prm".to_owned()));
     assert!(hits_so_far.iter().all(|hit| !hit.contains("oauth-protected-resource")));
 
     app.post(CALLBACK_URL)
@@ -295,6 +273,7 @@ fn an_oauth_client(token_endpoint: &str, revocation_endpoint: Option<String>) ->
         client_secret: None,
         issuer: None,
         token_endpoint: token_endpoint.to_owned(),
+        token_endpoint_auth_methods_supported: None,
         revocation_endpoint,
         resource: "https://mcp.example.com/mcp".to_owned(),
     }
@@ -396,6 +375,7 @@ async fn a_connected_server_with_endpoints(
         auth_kind: McpAuthKind::Oauth,
         credentials: Some(McpCredentials::Oauth {
             client: Some(McpOauthClient {
+                issuer: Some(base.to_owned()),
                 resource: format!("{base}/mcp"),
                 ..an_oauth_client(token_endpoint, Some(revocation_endpoint.to_owned()))
             }),
@@ -417,8 +397,10 @@ async fn a_connected_server_with_endpoints(
 // GIVEN an access token that expires in 2 minutes
 // WHEN the refresh job runs
 // THEN the token is replaced and the runners' snapshot carries the new one
+// AND the server's tools are listed again
 #[laravel::test(app = app_allowing_private_urls)]
 async fn a_token_close_to_expiry_is_refreshed_and_pushed(_app: Application) {
+    let queue = queue::fake();
     let (workspace, member) = a_workspace_with_member().await;
     let (base, _) = fake_authorization_server(true, false).await;
     let server = a_connected_server(&workspace, &member, &base, "/token").await;
@@ -434,6 +416,21 @@ async fn a_token_close_to_expiry_is_refreshed_and_pushed(_app: Application) {
     assert_eq!(last_sync_id(&workspace).await, before + 1);
     let snapshot = mcp_snapshot(workspace.id).await.expect("a snapshot");
     assert_eq!(snapshot.servers[0].headers["Authorization"], "Bearer at-1");
+    queue.assert_pushed::<ListMcpServerTools>();
+}
+
+// GIVEN a connected server whose token expires in 2 minutes
+// WHEN the schedule looks for expiring tokens
+// THEN a refresh is queued for it
+#[laravel::test(app = app_allowing_private_urls)]
+async fn the_schedule_queues_a_refresh_for_an_expiring_token(_app: Application) {
+    let queue = queue::fake();
+    let (workspace, member) = a_workspace_with_member().await;
+    a_connected_server(&workspace, &member, "https://auth.example.com", "/token").await;
+
+    queue_expiring_mcp_tokens().await.expect("a scan");
+
+    queue.assert_pushed::<RefreshMcpToken>();
 }
 
 // GIVEN a provider that refuses the refresh token
@@ -563,4 +560,70 @@ async fn an_endpoint_with_a_password_in_its_url_is_never_called(app: Application
         .assert_ok();
 
     assert!(!has_hit(&hits, "POST /token") && !has_hit(&hits, "POST /revoke"));
+}
+
+// GIVEN a connected server whose stored client came from another authorization server, and a provider without
+//   Dynamic Client Registration
+// WHEN a member starts a reconnect
+// THEN the stored client is not reused and the reply is 422 on client_id
+#[laravel::test(app = app_allowing_private_urls)]
+async fn a_reconnect_does_not_reuse_a_client_of_another_authorization_server(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let (base, _) = fake_authorization_server(false, false).await;
+    let server = a_connected_server_with_endpoints(
+        &workspace,
+        &member,
+        &base,
+        "https://other.example.com/token",
+        &format!("{base}/revoke"),
+    )
+    .await;
+
+    app.post(start_url(&server))
+        .json(json!({}))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["client_id"]);
+}
+
+// GIVEN a server whose stored URL is an IP address
+// WHEN a member starts the connection
+// THEN the reply is 422 on url and no request reaches the address
+#[laravel::test]
+async fn a_stored_url_that_fails_the_guarded_check_is_not_contacted(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let (base, hits) = fake_authorization_server(true, false).await;
+    let server = an_unconnected_server(&workspace, &member, &base).await;
+
+    app.post(start_url(&server))
+        .json(json!({}))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["url"]);
+
+    assert!(hits.lock().expect("hits").is_empty());
+}
+
+// GIVEN a connected OAuth server
+// WHEN a member moves it to another URL
+// THEN the old tokens are queued for revocation
+// AND the server holds no tokens and is not connected
+#[laravel::test]
+async fn moving_a_server_revokes_its_old_tokens(app: Application) {
+    let queue = queue::fake();
+    let (workspace, member) = a_workspace_with_member().await;
+    let server = a_connected_server(&workspace, &member, "https://mcp.example.com", "/token").await;
+
+    app.patch(format!("/api/workspaces/acme/mcp-servers/{}", server.id))
+        .json(json!({ "url": "https://other.example.com/mcp" }))
+        .acting_as(&member)
+        .await
+        .assert_ok();
+
+    queue.assert_pushed::<RevokeMcpTokens>();
+    let stored = reloaded(&server).await;
+    assert_eq!(stored.status, McpServerStatus::NotConnected);
+    assert!(stored.credentials.is_none());
 }

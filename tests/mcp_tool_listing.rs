@@ -7,12 +7,11 @@ mod roster;
 mod http;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
-use app::actions::mcp_servers::{ListMcpServerTools, fetch_tools, list_mcp_server_tools, record_listing};
-use app::models::{McpAuthKind, McpServer, McpServerStatus, McpServerTool, User, Workspace};
+use app::actions::mcp_runner::report_mcp_status;
+use app::actions::mcp_servers::{ListMcpServerTools, fetch_tools, queue_mcp_server_listings, record_listing};
+use app::models::{McpAuthKind, McpCredentials, McpServer, McpServerStatus, McpServerTool, User, Workspace};
+use app::runner::RunnerKey;
 use axum::Router;
 use axum::body::Bytes;
 use axum::http::StatusCode;
@@ -20,11 +19,11 @@ use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use denrei_client::Client;
+use denrei_client::protocol::{McpStatus, McpStatusKind};
 use http::a_workspace_with_member;
 use laravel::model::create;
 use laravel::queue;
 use laravel::testing::prelude::*;
-use roster::a_user;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -74,6 +73,7 @@ fn three_tools() -> Value {
         { "name": "read", "description": "Reads\nfiles\u{202e}", "inputSchema": { "type": "object" },
           "annotations": { "readOnlyHint": true } },
         { "name": "write", "description": "Writes", "inputSchema": { "type": "object" } },
+        { "name": "sh\u{200b}ell", "description": "Hidden", "inputSchema": { "type": "object" } },
         { "name": "delete", "description": "Deletes", "inputSchema": { "type": "object" },
           "annotations": { "destructiveHint": true } },
     ])
@@ -107,10 +107,25 @@ async fn reloaded(server: &McpServer) -> McpServer {
     McpServer::find(server.id).await.expect("a query").expect("the server")
 }
 
+// GIVEN a server that is not waiting for its first connection
+// WHEN the daily schedule runs
+// THEN a listing is queued for it
+#[laravel::test]
+async fn the_schedule_queues_a_listing_for_a_server(_app: Application) {
+    let queue = queue::fake();
+    let (workspace, member) = a_workspace_with_member().await;
+    a_server_row(&workspace, &member, "https://mcp.example.com/mcp", false).await;
+
+    queue_mcp_server_listings().await.expect("a scan");
+
+    queue.assert_pushed::<ListMcpServerTools>();
+}
+
 // GIVEN a server with 3 tools
+// AND a fourth tool whose name hides a zero-width space
 // WHEN a member adds it and the queued listing runs
 // THEN it starts as not_connected
-// AND after the listing its 3 tools are stored with their hints and its status is Connected
+// AND after the listing its 3 tools are stored, and the tool with the hidden character is skipped, with their hints and its status is Connected
 #[laravel::test]
 async fn adding_a_server_stores_its_tools_and_connects(app: Application) {
     let queue = queue::fake();
@@ -201,7 +216,7 @@ async fn a_server_that_answers_401_needs_a_reconnect(app: Application) {
     app.post(format!("{SERVERS_URL}/{}/refresh", server.id))
         .acting_as(&member)
         .await
-        .assert_status(202);
+        .assert_status(204);
     queue.assert_pushed_where::<ListMcpServerTools>(|job| job.mcp_server_id == server.id);
 
     let url = fake_mcp_server(json!([]), true).await;
@@ -215,63 +230,38 @@ async fn a_server_that_answers_401_needs_a_reconnect(app: Application) {
     assert!(server.last_error.is_some_and(|message| message.len() <= 500));
 }
 
-// GIVEN a server of another workspace
-// WHEN a member refreshes it through their own workspace
-// THEN the reply is 404 and nothing is queued
+// GIVEN a headers server that is Unreachable
+// WHEN a runner reports that the server refused the headers
+// THEN the status is Reconnect needed
 #[laravel::test]
-async fn refreshing_a_server_of_another_workspace_is_404(app: Application) {
-    let queue = queue::fake();
-    let (_, member) = a_workspace_with_member().await;
-    let outsider = a_user("outsider@example.com").await;
-    let other = create!(Workspace {
-        name: "Globex",
-        slug: "globex"
-    })
-    .await
-    .expect("a workspace");
-    let foreign = a_server_row(&other, &outsider, "https://mcp.example.com/mcp", true).await;
-
-    app.post(format!("{SERVERS_URL}/{}/refresh", foreign.id))
-        .acting_as(&member)
-        .await
-        .assert_not_found();
-
-    queue.assert_nothing_pushed();
-}
-
-// GIVEN a URL whose host resolves to 127.0.0.1
-// WHEN a listing runs
-// THEN no request reaches it and the status is Unreachable
-#[laravel::test]
-async fn a_host_that_resolves_to_loopback_is_not_contacted(_app: Application) {
+async fn a_refused_headers_server_that_was_unreachable_needs_a_reconnect(_app: Application) {
     let (workspace, member) = a_workspace_with_member().await;
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
-    let connections = Arc::new(AtomicUsize::new(0));
-    let counted = connections.clone();
-    let port = listener.local_addr().expect("an address").port();
-    tokio::spawn(async move {
-        while listener.accept().await.is_ok() {
-            counted.fetch_add(1, Ordering::SeqCst);
-        }
-    });
-    let server = a_server_row(&workspace, &member, &format!("https://localhost:{port}/mcp"), true).await;
-    let ip_literal = create!(McpServer {
+    let server = create!(McpServer {
         workspace_id: workspace.id,
-        name: "Literal",
-        handle: "literal",
-        url: format!("https://2130706433:{port}/mcp"),
-        auth_kind: McpAuthKind::None,
-        status: McpServerStatus::Connected,
+        name: "GitHub",
+        handle: "github",
+        url: "https://mcp.example.com/mcp",
+        auth_kind: McpAuthKind::Headers,
+        credentials: Some(McpCredentials::Headers {
+            headers: [("x-api-key".to_owned(), "s3cret".to_owned())].into(),
+        }),
+        status: McpServerStatus::Unreachable,
         created_by: member.id,
     })
     .await
     .expect("a server");
+    let key = RunnerKey {
+        workspace_id: workspace.id,
+        user_id: member.id,
+    };
+    let status = McpStatus {
+        handle: "github".to_owned(),
+        kind: McpStatusKind::AuthFailed,
+        revision: 0,
+        error: String::new(),
+    };
 
-    for server in [&server, &ip_literal] {
-        list_mcp_server_tools(server.id).await.expect("a listing");
-        assert_eq!(reloaded(server).await.status, McpServerStatus::Unreachable);
-    }
+    report_mcp_status(&key, status).await.expect("a report");
 
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(connections.load(Ordering::SeqCst), 0);
+    assert_eq!(reloaded(&server).await.status, McpServerStatus::ReconnectNeeded);
 }

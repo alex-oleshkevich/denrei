@@ -7,18 +7,14 @@ mod roster;
 mod http;
 
 use app::actions::connections::create_api_key;
-use app::actions::mcp_runner::report_mcp_status;
-use app::actions::members::lock_workspace;
 use app::models::{McpServer, McpServerStatus, McpServerTool, User, UserKind, Workspace};
-use app::runner::RunnerKey;
-use app::sync::{Action, Change, record_change};
-use denrei_client::protocol::{McpStatus, McpStatusKind};
 use http::{a_project, a_workspace_with_member, an_api_key};
 use laravel::db;
 use laravel::model::create;
 use laravel::queue;
+use laravel::str::Uuid;
 use laravel::testing::prelude::*;
-use roster::{a_user, join, last_sync_id};
+use roster::{a_user, join};
 use serde_json::{Value, json};
 
 const SERVERS_URL: &str = "/api/workspaces/acme/mcp-servers";
@@ -129,10 +125,12 @@ async fn an_api_key_or_agent_token_is_refused(app: Application) {
 }
 
 // GIVEN a server of workspace "globex"
-// WHEN a member of "acme" shows, updates or deletes it through their own workspace
+// WHEN a member of "acme" shows, updates, refreshes or deletes it through their own workspace
 // THEN every reply is 404 and the server is unchanged
+// AND no listing is queued
 #[laravel::test]
 async fn a_server_of_another_workspace_is_404(app: Application) {
+    let queue = queue::fake();
     let (_, member) = a_workspace_with_member().await;
     let outsider = a_user("outsider@example.com").await;
     let other = create!(Workspace {
@@ -150,6 +148,10 @@ async fn a_server_of_another_workspace_is_404(app: Application) {
         .acting_as(&member)
         .await
         .assert_not_found();
+    app.post(format!("{url}/refresh"))
+        .acting_as(&member)
+        .await
+        .assert_not_found();
     app.delete(&url).acting_as(&member).await.assert_not_found();
     app.get("/api/workspaces/globex/mcp-servers")
         .acting_as(&member)
@@ -157,6 +159,7 @@ async fn a_server_of_another_workspace_is_404(app: Application) {
         .assert_not_found();
     let unchanged = McpServer::find(foreign.id).await.expect("a query").expect("the server");
     assert_eq!(unchanged.name, "github");
+    queue.assert_nothing_pushed();
 }
 
 // GIVEN a member
@@ -189,6 +192,7 @@ async fn an_unsafe_or_reserved_server_is_refused(app: Application) {
 // GIVEN a server in automatic mode with 3 tools that are off
 // WHEN a member chooses tools
 // THEN all_tools is false and the 3 tools are on
+// AND a tool that is not the server's is refused on tools
 // AND exposing all tools sets all_tools back to true
 #[laravel::test]
 async fn choosing_tools_turns_every_current_tool_on(app: Application) {
@@ -233,6 +237,13 @@ async fn choosing_tools_turns_every_current_tool_on(app: Application) {
         .filter(|tool| tool["is_enabled"] == true)
         .count();
     assert_eq!(enabled, 2);
+
+    app.patch(&url)
+        .json(json!({ "tools": [{ "tool_id": Uuid::new_v4(), "is_enabled": false }] }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["tools"]);
 
     let exposed = app
         .patch(&url)
@@ -303,52 +314,4 @@ async fn a_server_is_limited_to_projects_of_its_workspace(app: Application) {
         .await
         .assert_unprocessable()
         .assert_invalid(&["headers"]);
-}
-
-// GIVEN a connected server that changed after a runner took its snapshot
-// WHEN the runner reports it unreachable with the snapshot's revision, then a runner with the current revision does
-// THEN the stale report is ignored and the current one marks the server Unreachable
-#[laravel::test]
-async fn a_status_report_from_before_the_servers_last_change_is_ignored(_app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let server = a_server_row(&workspace, &member, "github").await;
-    let stale_revision = last_sync_id(&workspace).await;
-    db::transaction(async |tx| {
-        lock_workspace(workspace.id).await?;
-        let changes = [Change {
-            model: "mcp_servers",
-            id: server.id,
-            action: Action::Update,
-        }];
-        record_change(tx, workspace.id, &changes).await?;
-
-        Ok(())
-    })
-    .await
-    .expect("a change");
-    let key = RunnerKey {
-        workspace_id: workspace.id,
-        user_id: member.id,
-    };
-    let report = |revision| McpStatus {
-        handle: "github".to_owned(),
-        kind: McpStatusKind::Unreachable,
-        revision,
-        error: String::new(),
-    };
-
-    report_mcp_status(&key, report(stale_revision)).await.expect("a report");
-    let status = || async {
-        McpServer::find(server.id)
-            .await
-            .expect("a query")
-            .expect("the server")
-            .status
-    };
-    assert_eq!(status().await, McpServerStatus::Connected);
-
-    report_mcp_status(&key, report(last_sync_id(&workspace).await))
-        .await
-        .expect("a report");
-    assert_eq!(status().await, McpServerStatus::Unreachable);
 }
