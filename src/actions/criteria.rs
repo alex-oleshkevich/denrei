@@ -210,7 +210,7 @@ pub async fn change_criteria(
         if wrote {
             let mut recorded = Vec::new();
             for (kind, data) in notes {
-                recorded.push(record_activity(workspace_id, issue.id, actor_id, None, kind, data).await?);
+                recorded.extend(record_activity(workspace_id, issue.id, actor_id, None, kind, data, None).await?);
             }
             recorded.push(Change {
                 model: "acceptance_criteria",

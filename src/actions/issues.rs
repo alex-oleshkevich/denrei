@@ -487,14 +487,12 @@ pub async fn set_deleted_at(
             return issue_view(&issue).await;
         }
         update!(issue { deleted_at }).await?;
-        let mut changes = vec![
-            Change {
-                model: "issues",
-                id: issue.id,
-                action: Action::Update,
-            },
-            record_activity(workspace_id, issue.id, actor_id, None, kind, json!({})).await?,
-        ];
+        let mut changes = vec![Change {
+            model: "issues",
+            id: issue.id,
+            action: Action::Update,
+        }];
+        changes.extend(record_activity(workspace_id, issue.id, actor_id, None, kind, json!({}), None).await?);
         changes.extend(related_issue_changes(issue.id).await?);
         changes.extend(epic_changes(issue.epic_id, None));
         record_change(tx, workspace_id, &changes).await?;
@@ -646,14 +644,12 @@ pub async fn create_issue(
         .await?;
         claim_body_files(workspace_id, user_id, &issue).await?;
         write_links(workspace_id, LinkSource::Issue(issue.id), &issue.description).await?;
-        let mut changes = vec![
-            Change {
-                model: "issues",
-                id: issue.id,
-                action: Action::Insert,
-            },
-            record_activity(workspace_id, issue.id, user_id, None, "issue.created", json!({})).await?,
-        ];
+        let mut changes = vec![Change {
+            model: "issues",
+            id: issue.id,
+            action: Action::Insert,
+        }];
+        changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.created", json!({}), None).await?);
         changes.extend(epic_updates);
         changes.extend(start_delegated_session(workspace_id, user_id, issue.delegate_id, &issue).await?);
         record_change(tx, workspace_id, &changes).await?;
@@ -756,7 +752,7 @@ pub async fn update_issue(
         }];
         for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
             let data = json!({ "field": field, "from": from, "to": to });
-            changes.push(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data).await?);
+            changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data, None).await?);
         }
         if is_shown_in_relations_changed {
             changes.extend(related_issue_changes(issue.id).await?);

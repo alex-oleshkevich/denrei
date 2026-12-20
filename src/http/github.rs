@@ -9,12 +9,11 @@ use laravel::time::{Timestamp, ToSpan};
 use rustls::pki_types::{PrivateKeyDer, pem::PemObject};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tokio::time::{Instant, timeout_at};
 
 use crate::actions::oauth::app_url;
 use crate::config::github::Github;
 
-const GITHUB_TIMEOUT_SECONDS: i64 = 10;
+const GITHUB_TIMEOUT_SECONDS: u64 = 10;
 const MAX_GITHUB_BODY_BYTES: usize = 1024 * 1024;
 const INSTALLATIONS_PER_PAGE: usize = 100;
 const CHECK_RUNS_PER_PAGE: usize = 100;
@@ -32,12 +31,10 @@ const MAX_REPOSITORY_PATH_BYTES: usize = 255;
 const HEAD_SHA_BYTES: usize = 40;
 const TOKEN_LOCK_SECONDS: i64 = 15;
 
-static APP_CLIENT: LazyLock<Client> = LazyLock::new(Client::for_provider);
-
-struct GithubResponse {
-    response: StreamedResponse,
-    deadline: Instant,
-}
+static APP_CLIENT: LazyLock<Client> = LazyLock::new(|| {
+    Client::for_provider()
+        .configure_transport(|transport| transport.timeout(Duration::from_secs(GITHUB_TIMEOUT_SECONDS)))
+});
 
 #[derive(Debug, thiserror::Error)]
 #[error("GitHub rate limited the request.")]
@@ -156,7 +153,7 @@ pub(super) async fn installations(token: &str) -> laravel::Result<Vec<Installati
                 .query([("per_page", INSTALLATIONS_PER_PAGE), ("page", page)]),
         )
         .await?;
-        let has_next = response.response.header("link").is_some_and(|link| {
+        let has_next = response.header("link").is_some_and(|link| {
             link.split(',')
                 .any(|entry| entry.trim_end().ends_with("; rel=\"next\""))
         });
@@ -205,7 +202,7 @@ pub(super) async fn can_manage(
                     .token(token),
             )
             .await?;
-            if matches!(response.response.status().as_u16(), 403 | 404) {
+            if matches!(response.status().as_u16(), 403 | 404) {
                 return Ok(false);
             }
             let membership: Membership = read(response).await?;
@@ -217,13 +214,12 @@ pub(super) async fn can_manage(
     }
 }
 
-async fn send(request: PendingRequest) -> laravel::Result<GithubResponse> {
+async fn send(request: PendingRequest) -> laravel::Result<StreamedResponse> {
     let response = send_raw(request).await?;
-    let headers = &response.response;
-    let status = headers.status().as_u16();
+    let status = response.status().as_u16();
     if status == 429
         || (status == 403
-            && (headers.header("retry-after").is_some() || headers.header("x-ratelimit-remaining") == Some("0")))
+            && (response.header("retry-after").is_some() || response.header("x-ratelimit-remaining") == Some("0")))
     {
         return Err(laravel::abort_with(
             503,
@@ -234,27 +230,19 @@ async fn send(request: PendingRequest) -> laravel::Result<GithubResponse> {
     Ok(response)
 }
 
-async fn send_raw(request: PendingRequest) -> laravel::Result<GithubResponse> {
-    let deadline = Instant::now() + Duration::from_secs(GITHUB_TIMEOUT_SECONDS.cast_unsigned());
-    let response = request
-        .accept_json()
-        .timeout(GITHUB_TIMEOUT_SECONDS.seconds())
-        .stream()
-        .await
-        .map_err(|_| github_error())?;
-    Ok(GithubResponse { response, deadline })
+async fn send_raw(request: PendingRequest) -> laravel::Result<StreamedResponse> {
+    request.accept_json().stream().await.map_err(|_| github_error())
 }
 
-async fn send_app(request: PendingRequest) -> laravel::Result<GithubResponse> {
+async fn send_app(request: PendingRequest) -> laravel::Result<StreamedResponse> {
     let response = send_raw(request).await?;
-    let headers = &response.response;
-    if matches!(headers.status().as_u16(), 403 | 429) {
-        let delay = headers
+    if matches!(response.status().as_u16(), 403 | 429) {
+        let delay = response
             .header("retry-after")
             .and_then(|seconds| seconds.parse::<i64>().ok())
             .filter(|seconds| *seconds >= 0);
-        let reset = (headers.header("x-ratelimit-remaining") == Some("0"))
-            .then(|| headers.header("x-ratelimit-reset")?.parse::<i64>().ok())
+        let reset = (response.header("x-ratelimit-remaining") == Some("0"))
+            .then(|| response.header("x-ratelimit-reset")?.parse::<i64>().ok())
             .flatten()
             .map(|reset| reset.saturating_sub(laravel::now().timestamp().as_second()));
         if let Some(seconds) = delay.or(reset) {
@@ -334,7 +322,7 @@ async fn read_with_installation_token<T: DeserializeOwned>(
 ) -> laravel::Result<T> {
     let token = installation_token(installation_id, None).await?;
     let response = send_app(request.clone().token(&token)).await?;
-    if response.response.status().as_u16() != 401 {
+    if response.status().as_u16() != 401 {
         return read(response).await;
     }
 
@@ -416,25 +404,20 @@ fn app_jwt(config: &Github) -> laravel::Result<String> {
     .map_err(|_| github_error())
 }
 
-async fn read<T: DeserializeOwned>(GithubResponse { response, deadline }: GithubResponse) -> laravel::Result<T> {
+async fn read<T: DeserializeOwned>(response: StreamedResponse) -> laravel::Result<T> {
     if !response.successful() {
         return Err(github_error());
     }
 
     let mut body = Vec::new();
     let mut chunks = response.chunks();
-    let result = timeout_at(deadline, async {
-        while let Some(chunk) = chunks.try_next().await.map_err(|_| github_error())? {
-            if chunk.len() > MAX_GITHUB_BODY_BYTES - body.len() {
-                return Err(github_error());
-            }
-            body.extend_from_slice(&chunk);
+    while let Some(chunk) = chunks.try_next().await.map_err(|_| github_error())? {
+        if chunk.len() > MAX_GITHUB_BODY_BYTES - body.len() {
+            return Err(github_error());
         }
-        serde_json::from_slice(&body).map_err(|_| github_error())
-    })
-    .await;
-
-    result.map_err(|_| github_error())?
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).map_err(|_| github_error())
 }
 
 fn github_error() -> laravel::Error {

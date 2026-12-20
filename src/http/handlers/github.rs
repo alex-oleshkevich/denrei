@@ -1,6 +1,5 @@
 use laravel::config::Section;
 use laravel::http::client::reqwest::Url;
-use laravel::http::middleware::PreventRequestForgery;
 use laravel::http::{Next, middleware};
 use laravel::pagination::CursorPaginator;
 use laravel::prelude::*;
@@ -12,14 +11,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::actions::connections::TOKEN_PREFIX;
 use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::record_code_host_change;
 use crate::config::github::Github;
 use crate::http::github::{self, Installation};
+use crate::http::handlers::oauth::ensure_human;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::http::principal::is_active_member;
-use crate::models::{CodeHost, CodeHostKind, CodeHostState, User, UserKind, Workspace};
+use crate::models::{CodeHost, CodeHostKind, CodeHostState, User, Workspace};
 
 const STATE_MINUTES: i64 = 10;
 const CODE_HOSTS_PER_PAGE: u64 = 100;
@@ -88,27 +87,9 @@ pub struct CodeHostView {
 }
 
 #[middleware]
-pub async fn browser_only(request: Request, next: Next) -> laravel::Result<Response> {
-    if request
-        .bearer_token()
-        .is_some_and(|token| token.starts_with(TOKEN_PREFIX))
-    {
-        return Err(laravel::abort(403));
-    }
-
-    PreventRequestForgery::new().handle(request, next).await
-}
-
-#[middleware]
 pub async fn human_only(request: Request, next: Next) -> laravel::Result<Response> {
-    if !request
-        .user::<User>()
-        .await?
-        .is_some_and(|user| user.kind == UserKind::Human)
-    {
-        return Err(laravel::abort(403));
-    }
-
+    let user = request.user::<User>().await?.ok_or_else(|| laravel::abort(403))?;
+    ensure_human(&user)?;
     Ok(next.run(request).await)
 }
 
@@ -223,19 +204,11 @@ pub async fn pick(
         return Err(invalid_callback());
     }
     let key = selection_key(&input.state);
-    // The cache pull performs separate reads and deletes, so serialize consumers.
-    let token = cache::lock(&format!("{key}:lock"), 1.minute())?
-        .get(async || match cache::pull::<String>(&key).await {
-            Ok(token) => Ok(token),
-            Err(error) => {
-                cache::forget(&key).await?;
-                Err(error)
-            }
-        })
-        .await?
-        .flatten()
-        .and_then(|token| crypt::decrypt_string(&token).ok())
-        .ok_or_else(invalid_callback)?;
+    let token = cache::get::<String>(&key).await?.ok_or_else(invalid_callback)?;
+    if !cache::forget(&key).await? {
+        return Err(invalid_callback());
+    }
+    let token = crypt::decrypt_string(&token).map_err(|_| invalid_callback())?;
 
     connect(&workspace, user.id, &token, installation_id(&input.installation_id)?).await
 }

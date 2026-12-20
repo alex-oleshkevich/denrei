@@ -574,7 +574,7 @@ async fn issue_deltas_carry_their_view_and_never_a_foreign_one(app: Application)
 // A GitHub installation state change reaches an open issue.
 // GIVEN PAY-1 with a linked pull request from an active installation
 // WHEN GitHub suspends the installation
-// THEN the live delta marks the linked pull request as suspended.
+// THEN one code host delta tells the issue to refetch the suspended pull request.
 #[laravel::test(app = app_in_none_mode)]
 async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app: Application) {
     let (connection, url) = committing().await;
@@ -622,15 +622,17 @@ async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app:
     let mut socket = connect(address, &slug).await;
     hello(&mut socket).await;
 
-    let response: Value = client::get(format!(
-        "http://{address}/api/workspaces/{slug}/issues/PAY-1/pull-requests"
-    ))
-    .header("host", "localhost:8040")
-    .send()
-    .await
-    .expect("an HTTP response")
-    .json()
-    .expect("a pull request view");
+    let read_pull_requests = async || {
+        client::get(format!(
+            "http://{address}/api/workspaces/{slug}/issues/PAY-1/pull-requests"
+        ))
+        .header("host", "localhost:8040")
+        .send()
+        .await
+        .expect("an HTTP response")
+        .json::<Value>()
+        .expect("a pull request view")
+    };
     let mut expected = json!({
         "issue_id": issue_id,
         "pull_requests": [{
@@ -638,7 +640,7 @@ async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app:
             "number": 9, "title": "Fix PAY-1", "link": "https://github.com/acme/pay/pull/9", "code_host_state": "active"
         }]
     });
-    assert_eq!(response, expected);
+    assert_eq!(read_pull_requests().await, expected);
 
     let body = json!({ "action": "suspend", "installation": { "id": installation_id } }).to_string();
     let mut mac = Hmac::<Sha256>::new_from_slice(GITHUB_WEBHOOK_KEY.as_bytes()).expect("test MAC");
@@ -656,13 +658,12 @@ async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app:
 
     expected["pull_requests"][0]["code_host_state"] = json!("suspended");
     let frame = next_json(&mut socket).await;
-    let change = frame["changes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|change| change["model"] == "issue_pull_requests")
-        .expect("an issue pull requests change");
-    assert_eq!(change["data"], expected);
+    assert_eq!(frame["changes"].as_array().unwrap().len(), 1);
+    let change = &frame["changes"][0];
+    assert_eq!(change["model"], "code_hosts");
+    assert_eq!(change["id"], json!(code_host_id));
+    assert!(change["data"].is_null());
+    assert_eq!(read_pull_requests().await, expected);
 }
 
 // GIVEN an open socket on a workspace with an issue

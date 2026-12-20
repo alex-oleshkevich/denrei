@@ -224,18 +224,13 @@ fn file_download_routes(route: &mut Router) {
 }
 
 fn github_routes(route: &mut Router) {
-    route
-        .without_middleware::<PreventRequestForgery>()
-        .middleware(github::browser_only)
-        .middleware(Authenticate::via::<AppGuard>())
-        .middleware(github::human_only)
-        .group(|route| {
-            route.get("/workspaces/{slug}/github", github::index);
-            route.post("/workspaces/{slug}/github/start", github::start);
-            route.post("/github/callback", github::callback);
-            route.post("/github/installations", github::pick);
-            route.delete("/workspaces/{slug}/github/{code_host_id}", github::disconnect);
-        });
+    route.middleware(github::human_only).group(|route| {
+        route.get("/workspaces/{slug}/github", github::index);
+        route.post("/workspaces/{slug}/github/start", github::start);
+        route.post("/github/callback", github::callback);
+        route.post("/github/installations", github::pick);
+        route.delete("/workspaces/{slug}/github/{code_host_id}", github::disconnect);
+    });
 }
 
 pub fn routes(route: &mut Router, auth: &Auth) {
@@ -274,13 +269,12 @@ pub fn routes(route: &mut Router, auth: &Auth) {
             // Not behind Authenticate: a Clerk socket proves itself with its first frame.
             route.get("/workspaces/{slug}/ws", live::show);
 
-            github_routes(route);
-
             route.middleware(Authenticate::via::<AppGuard>()).group(|route| {
                 route.get("/workspaces/{slug}/connections", connections::index);
                 route.post("/workspaces/{slug}/connections", connections::store);
                 route.patch("/workspaces/{slug}/connections/{connection_id}", connections::update);
                 route.delete("/workspaces/{slug}/connections/{connection_id}", connections::destroy);
+                github_routes(route);
                 consent_routes(route);
             });
 

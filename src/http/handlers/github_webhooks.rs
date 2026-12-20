@@ -2,7 +2,7 @@ use axum::body::Bytes;
 use axum::extract::{FromRequest, Request as RawRequest};
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::config::Section;
-use laravel::db::FromRow;
+use laravel::db::Json;
 use laravel::http::{Request, StatusCode};
 use laravel::time::ToSpan;
 use laravel::{abort, cache, db};
@@ -54,8 +54,7 @@ pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> larave
     match event.as_ref().and_then(|value| value.to_str().ok()) {
         Some("installation") => update_installation(&host, payload["action"].as_str()).await?,
         Some(event) if host.state == CodeHostState::Active => match event {
-            "pull_request" => pull_request(&host, installation_id, &payload).await?,
-            "pull_request_review" => pull_request_review(&host, &payload).await?,
+            "pull_request" | "pull_request_review" => pull_request(&host, installation_id, event, &payload).await?,
             "check_run" | "check_suite" => {
                 let check = &payload[event];
                 sync_head(
@@ -135,25 +134,19 @@ async fn update_installation(host: &CodeHost, action: Option<&str>) -> laravel::
     .await
 }
 
-async fn pull_request(host: &CodeHost, installation_id: u64, payload: &Value) -> laravel::Result<()> {
+async fn pull_request(host: &CodeHost, installation_id: u64, event: &str, payload: &Value) -> laravel::Result<()> {
     let repository = &payload["repository"];
-    if let (Some(repository_id), Some(path), Some(number)) = (
-        repository["id"].as_i64(),
-        repository["full_name"].as_str(),
-        payload["number"].as_i64().and_then(|number| i32::try_from(number).ok()),
-    ) {
+    if event == "pull_request"
+        && let (Some(repository_id), Some(path), Some(number)) = (
+            repository["id"].as_i64(),
+            repository["full_name"].as_str(),
+            payload["number"].as_i64().and_then(|number| i32::try_from(number).ok()),
+        )
+    {
         dispatch_sync(host, installation_id, repository_id, path, number).await?;
     }
 
-    if let Some(job) = RecordPullRequestActivity::from_delivery(host, "pull_request", payload) {
-        job.dispatch().await?;
-    }
-
-    Ok(())
-}
-
-async fn pull_request_review(host: &CodeHost, payload: &Value) -> laravel::Result<()> {
-    if let Some(job) = RecordPullRequestActivity::from_delivery(host, "pull_request_review", payload) {
+    if let Some(job) = RecordPullRequestActivity::from_delivery(host, event, payload) {
         job.dispatch().await?;
     }
 
@@ -176,54 +169,39 @@ async fn sync_head(
     let path = repository["full_name"]
         .as_str()
         .filter(|path| repository_path(path).is_some());
-    if let (Some(path), Some(pulls)) = (path, pull_requests.as_array()) {
-        let mut queued = false;
-        for pull in pulls.iter().take(MAX_CHECK_SYNC_TARGETS as usize) {
-            if pull["base"]["repo"]["id"]
-                .as_i64()
-                .is_some_and(|id| id != repository_id)
-            {
-                continue;
-            }
-            if let Some(number) = pull["number"]
-                .as_i64()
-                .and_then(|number| i32::try_from(number).ok())
-                .filter(|number| *number > 0)
-            {
-                dispatch_sync(host, installation_id, repository_id, path, number).await?;
-                queued = true;
-            }
-        }
-        if queued {
-            return Ok(());
-        }
-    }
+    let numbers = Json(
+        pull_requests
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(MAX_CHECK_SYNC_TARGETS as usize)
+            .filter(|pull| pull["base"]["repo"]["id"].as_i64().is_none_or(|id| id == repository_id))
+            .filter_map(|pull| i32::try_from(pull["number"].as_i64()?).ok())
+            .filter(|number| *number > 0)
+            .collect::<Vec<_>>(),
+    );
 
     let workspace_id = host.workspace_id;
     let code_host_id = host.id;
-    #[derive(FromRow)]
-    struct Target {
-        path: String,
-        number: i32,
-    }
     let targets = db::query!(
         "SELECT r.path, p.number FROM repositories r
          JOIN pull_requests p ON p.repository_id = r.id
          WHERE r.workspace_id = {workspace_id} AND r.code_host_id = {code_host_id}
            AND r.host_repository_id = {repository_id}
-           AND p.workspace_id = {workspace_id} AND p.head_sha = {sha}
+           AND p.workspace_id = {workspace_id}
+           AND (p.head_sha = {sha} OR p.number IN (SELECT value::integer FROM jsonb_array_elements_text({numbers})))
          ORDER BY p.number LIMIT {MAX_CHECK_SYNC_TARGETS}"
     )
-    .select_as::<Target>()
+    .select_as::<(String, i32)>()
     .await?;
 
-    for target in targets {
+    for (stored_path, number) in targets {
         dispatch_sync(
             host,
             installation_id,
             repository_id,
-            path.unwrap_or(&target.path),
-            target.number,
+            path.unwrap_or(&stored_path),
+            number,
         )
         .await?;
     }

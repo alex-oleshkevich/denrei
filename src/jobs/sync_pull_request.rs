@@ -1,14 +1,15 @@
 use std::collections::HashSet;
 
+use laravel::db::Json;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::{Uuid, uuid};
 use laravel::time::ToSpan;
 use laravel::{cache, db};
 
 use crate::actions::members::lock_workspace;
-use crate::actions::pull_requests::{IssueId, matching_issue_ids, pull_request_title};
+use crate::actions::pull_requests::{active_installation, matching_issue_ids, pull_request_title};
 use crate::http::github::{self, GithubPullRequest, GithubRateLimit};
-use crate::models::{CodeHost, CodeHostState, PullRequestChecks};
+use crate::models::PullRequestChecks;
 use crate::sync::{Action, Change, record_change};
 
 const SYNC_LOCK_MINUTES: i64 = 10;
@@ -59,24 +60,9 @@ impl SyncPullRequest {
 impl SyncPullRequest {
     async fn sync(&self, attempt: &Attempt) -> laravel::Result<()> {
         let installation_id = self.installation_id.to_string();
-        let active_host = CodeHost::id.eq(self.code_host_id)
-            & CodeHost::workspace_id.eq(self.workspace_id)
-            & CodeHost::installation_id.eq(installation_id.as_str())
-            & CodeHost::state.eq(CodeHostState::Active);
-        if !CodeHost::query().filter(active_host.clone()).exists().await? {
+        if !active_installation(self.workspace_id, self.code_host_id, &installation_id).await? {
             return Ok(());
         }
-
-        let candidate = if self.existing_id().await?.is_none() {
-            let pull = self.fetch().await?;
-            let (title, keys) = pull_request_title(&pull.title);
-            if matching_issue_ids(self.workspace_id, &keys).await?.is_empty() && self.existing_id().await?.is_none() {
-                return Ok(());
-            }
-            Some((pull, title, keys))
-        } else {
-            None
-        };
 
         let lock = cache::lock(
             &format!("github-sync:{}", self.debounce_id()),
@@ -84,14 +70,8 @@ impl SyncPullRequest {
         )?;
         let synced = lock
             .get(async || {
-                let (pull, title, keys) = match candidate {
-                    Some(candidate) if self.existing_id().await?.is_none() => candidate,
-                    _ => {
-                        let pull = self.fetch().await?;
-                        let (title, keys) = pull_request_title(&pull.title);
-                        (pull, title, keys)
-                    }
-                };
+                let pull = self.fetch().await?;
+                let (title, keys) = pull_request_title(&pull.title);
                 let checks = if matching_issue_ids(self.workspace_id, &keys).await?.is_empty() {
                     None
                 } else {
@@ -108,13 +88,7 @@ impl SyncPullRequest {
 
                 db::transaction(async |tx| {
                     lock_workspace(self.workspace_id).await?;
-                    if CodeHost::query()
-                        .filter(active_host)
-                        .lock_for_update()
-                        .first()
-                        .await?
-                        .is_none()
-                    {
+                    if !active_installation(self.workspace_id, self.code_host_id, &installation_id).await? {
                         return Ok(());
                     }
 
@@ -169,7 +143,7 @@ impl SyncPullRequest {
         &self,
         pull: &GithubPullRequest,
         title: &str,
-        issue_ids: Vec<IssueId>,
+        issue_ids: Vec<Uuid>,
         checks: Option<PullRequestChecks>,
     ) -> laravel::Result<Vec<Change>> {
         let Self {
@@ -227,31 +201,23 @@ impl SyncPullRequest {
 
         let removed =
             db::query!("DELETE FROM pull_request_issues WHERE pull_request_id = {pull_request_id} RETURNING issue_id")
-                .select_as::<IssueId>()
+                .select_as::<Uuid>()
                 .await?;
         if issue_ids.is_empty() {
             db::query!("DELETE FROM pull_requests WHERE workspace_id = {workspace_id} AND id = {pull_request_id}")
                 .statement()
                 .await?;
         } else {
-            let ids = issue_ids
-                .iter()
-                .map(|row| row.issue_id.to_string())
-                .collect::<Vec<_>>()
-                .join(",");
+            let ids = Json(&issue_ids);
             db::query!(
                 "INSERT INTO pull_request_issues (pull_request_id, issue_id)
-                 SELECT {pull_request_id}, unnest(string_to_array({ids}, ',')::uuid[])"
+                 SELECT {pull_request_id}, value::uuid FROM jsonb_array_elements_text({ids})"
             )
             .statement()
             .await?;
         }
 
-        let changed = removed
-            .into_iter()
-            .chain(issue_ids)
-            .map(|row| row.issue_id)
-            .collect::<HashSet<_>>();
+        let changed = removed.into_iter().chain(issue_ids).collect::<HashSet<_>>();
         Ok(changed
             .into_iter()
             .map(|id| Change {

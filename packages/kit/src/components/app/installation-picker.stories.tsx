@@ -10,8 +10,8 @@ const meta = preview.meta({
     tags: ["autodocs"],
     args: {
         installations: [
-            { installation_id: "41", account: "northstar-labs" },
-            { installation_id: "42", account: "jordan-lee" },
+            { installation_id: "41", account_name: "northstar-labs" },
+            { installation_id: "42", account_name: "jordan-lee" },
         ],
         value: "",
         onChange: fn(),

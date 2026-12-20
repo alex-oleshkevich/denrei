@@ -258,8 +258,8 @@ async fn integration_mutations_refuse_agent_and_bearer_authentication(app: Appli
         (PICK, json!({ "state": "fixture", "installation_id": "1" })),
     ] {
         app.post(path).acting_as(&agent).json(&body).await.assert_forbidden();
-        app.post(path).token(&key).json(&body).await.assert_forbidden();
+        app.post(path).token(&key).json(&body).await.assert_status(401);
     }
     app.delete(&disconnect).acting_as(&agent).await.assert_forbidden();
-    app.delete(&disconnect).token(&key).await.assert_forbidden();
+    app.delete(&disconnect).token(&key).await.assert_status(401);
 }

@@ -103,10 +103,7 @@ function GithubCallbackRoute() {
         return (
             <AuthLayout title="Choose a GitHub account">
                 <InstallationPicker
-                    installations={result.installations.map((installation) => ({
-                        installation_id: installation.installation_id,
-                        account: installation.account_name,
-                    }))}
+                    installations={result.installations}
                     value={installation_id}
                     onChange={setInstallationId}
                     emptyAction={back}

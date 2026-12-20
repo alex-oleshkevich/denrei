@@ -1,5 +1,6 @@
+use laravel::db::{self, Json};
 use laravel::model::create;
-use laravel::str::Uuid;
+use laravel::str::{Uuid, uuid};
 use laravel::time::Timestamp;
 use serde::Serialize;
 use serde_json::Value;
@@ -42,22 +43,34 @@ pub async fn record_activity(
     on_behalf_of: Option<Uuid>,
     kind: &str,
     data: Value,
-) -> laravel::Result<Change> {
-    let activity = create!(Activity {
-        workspace_id,
-        issue_id,
-        actor_id,
-        on_behalf_of,
-        kind,
-        data
-    })
-    .await?;
+    created_at: Option<Timestamp>,
+) -> laravel::Result<Option<Change>> {
+    let activity_id = uuid();
+    let data = Json(data);
+    let created_at = created_at.unwrap_or_else(|| laravel::now().into());
+    let inserted = db::default_connection()?
+        .query(
+            "INSERT INTO activity (id, workspace_id, issue_id, actor_id, on_behalf_of, kind, data, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (issue_id, (data->>'event_key')) WHERE data ? 'event_key' DO NOTHING
+         RETURNING id",
+        )
+        .bind(activity_id)
+        .bind(workspace_id)
+        .bind(issue_id)
+        .bind(actor_id)
+        .bind(on_behalf_of)
+        .bind(kind)
+        .bind(data)
+        .bind(created_at)
+        .insert_returning_as::<Uuid>()
+        .await?;
 
-    Ok(Change {
+    Ok(inserted.map(|id| Change {
         model: "activity",
-        id: activity.id,
+        id,
         action: Action::Insert,
-    })
+    }))
 }
 
 pub async fn record_epic_activity(

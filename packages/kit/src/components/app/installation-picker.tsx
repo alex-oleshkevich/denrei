@@ -3,7 +3,7 @@ import { RadioGroup } from "@base-ui/react/radio-group"
 import type { ReactNode } from "react"
 
 export type InstallationPickerProps = {
-    installations: readonly { installation_id: string; account: string }[]
+    installations: readonly { installation_id: string; account_name: string }[]
     value: string
     onChange: (installation_id: string) => void
     emptyAction?: ReactNode
@@ -24,7 +24,7 @@ export function InstallationPicker({ installations, value, onChange, emptyAction
 
     return (
         <RadioGroup aria-label="Account" className="flex flex-col gap-2" value={value} onValueChange={onChange}>
-            {installations.map(({ installation_id, account }) => (
+            {installations.map(({ installation_id, account_name }) => (
                 <Radio.Root
                     key={installation_id}
                     value={installation_id}
@@ -36,7 +36,7 @@ export function InstallationPicker({ installations, value, onChange, emptyAction
                     >
                         <Radio.Indicator className="size-2 rounded-full bg-brand" />
                     </span>
-                    <span className="min-w-0 wrap-anywhere">{account}</span>
+                    <span className="min-w-0 wrap-anywhere">{account_name}</span>
                 </Radio.Root>
             ))}
         </RadioGroup>

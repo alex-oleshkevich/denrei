@@ -219,7 +219,7 @@ pub async fn add_relation(
                 let data = json!({ "field": "status_id", "from": issue.status_id, "to": duplicate.id });
                 let status_id = duplicate.id;
                 update!(issue { status_id }).await?;
-                changes.push(record_activity(workspace_id, issue.id, actor_id, None, "issue.changed", data).await?);
+                changes.extend(record_activity(workspace_id, issue.id, actor_id, None, "issue.changed", data, None).await?);
                 changes.push(Change {
                     model: "issues",
                     id: issue.id,
@@ -329,26 +329,11 @@ async fn relation_changes(
     other: &Issue,
 ) -> laravel::Result<Vec<Change>> {
     let (kind_here, kind_there) = kind.names();
-    let mut changes = vec![
-        record_activity(
-            workspace_id,
-            issue.id,
-            actor_id,
-            None,
-            activity_kind,
-            json!({ "kind": kind_here, "issue_id": other.id }),
-        )
-        .await?,
-        record_activity(
-            workspace_id,
-            other.id,
-            actor_id,
-            None,
-            activity_kind,
-            json!({ "kind": kind_there, "issue_id": issue.id }),
-        )
-        .await?,
-    ];
+    let mut changes = Vec::new();
+    for (issue_id, related_id, kind) in [(issue.id, other.id, kind_here), (other.id, issue.id, kind_there)] {
+        let data = json!({ "kind": kind, "issue_id": related_id });
+        changes.extend(record_activity(workspace_id, issue_id, actor_id, None, activity_kind, data, None).await?);
+    }
     for issue_id in [issue.id, other.id] {
         changes.push(Change {
             model: "issue_relations",

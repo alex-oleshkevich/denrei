@@ -1,16 +1,16 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use laravel::db::{self, FromRow, Transaction};
+use laravel::db::{self, FromRow, Json, Transaction};
 use laravel::str::Uuid;
 use laravel::validation::regex::Regex;
 use serde::Serialize;
 
+use crate::models::{CodeHost, CodeHostState};
 use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
 
 const PULL_REQUESTS_PER_ISSUE: i64 = 50;
-const ISSUES_PER_HOST_BATCH: i64 = 64;
 const TITLE_LIMIT: usize = 1000;
 const LINK_LIMIT: i64 = 10;
 
@@ -34,26 +34,37 @@ pub(crate) fn pull_request_title(title: &str) -> (String, Vec<String>) {
     (title, keys)
 }
 
-#[derive(FromRow)]
-pub(crate) struct IssueId {
-    pub(crate) issue_id: Uuid,
+pub(crate) async fn active_installation(
+    workspace_id: Uuid,
+    code_host_id: Uuid,
+    installation_id: &str,
+) -> laravel::Result<bool> {
+    CodeHost::query()
+        .filter(
+            CodeHost::id.eq(code_host_id)
+                & CodeHost::workspace_id.eq(workspace_id)
+                & CodeHost::installation_id.eq(installation_id)
+                & CodeHost::state.eq(CodeHostState::Active),
+        )
+        .exists()
+        .await
 }
 
-pub(crate) async fn matching_issue_ids(workspace_id: Uuid, keys: &[String]) -> laravel::Result<Vec<IssueId>> {
+pub(crate) async fn matching_issue_ids(workspace_id: Uuid, keys: &[String]) -> laravel::Result<Vec<Uuid>> {
     if keys.is_empty() {
         return Ok(Vec::new());
     }
 
-    let keys = keys.join(",");
+    let keys = Json(keys);
     db::query!(
-        "SELECT i.id AS issue_id
-         FROM unnest(string_to_array({keys}, ',')) WITH ORDINALITY AS candidate(key, position)
+        "SELECT i.id
+         FROM jsonb_array_elements_text({keys}) WITH ORDINALITY AS candidate(key, position)
          JOIN projects p ON p.workspace_id = {workspace_id} AND p.key = split_part(candidate.key, '-', 1)
          JOIN issues i ON i.workspace_id = {workspace_id} AND i.project_id = p.id
             AND i.number = split_part(candidate.key, '-', 2)::integer
          WHERE i.deleted_at IS NULL ORDER BY candidate.position LIMIT {LINK_LIMIT}"
     )
-    .select_as::<IssueId>()
+    .select_as::<Uuid>()
     .await
 }
 
@@ -110,43 +121,15 @@ pub async fn record_code_host_change(
     workspace_id: Uuid,
     code_host_id: Uuid,
 ) -> laravel::Result<()> {
-    #[derive(FromRow)]
-    struct LinkedIssue {
-        issue_id: Uuid,
-    }
-
-    let mut after_issue_id = None::<Uuid>;
-    loop {
-        let linked_issues = db::query!(
-            &mut *tx,
-            "SELECT DISTINCT links.issue_id
-             FROM repositories r
-             JOIN pull_requests pr ON pr.repository_id = r.id AND pr.workspace_id = {workspace_id}
-             JOIN pull_request_issues links ON links.pull_request_id = pr.id
-             JOIN issues i ON i.id = links.issue_id AND i.workspace_id = {workspace_id} AND i.deleted_at IS NULL
-             WHERE r.workspace_id = {workspace_id} AND r.code_host_id = {code_host_id}
-             AND ({after_issue_id}::uuid IS NULL OR links.issue_id > {after_issue_id})
-             ORDER BY links.issue_id LIMIT {ISSUES_PER_HOST_BATCH}"
-        )
-        .select_as::<LinkedIssue>()
-        .await?;
-        let Some(last) = linked_issues.last() else {
-            break;
-        };
-        after_issue_id = Some(last.issue_id);
-        let changes: Vec<_> = linked_issues
-            .into_iter()
-            .map(|issue| Change {
-                model: "issue_pull_requests",
-                id: issue.issue_id,
-                action: Action::Update,
-            })
-            .collect();
-        record_change(tx, workspace_id, &changes).await?;
-        if changes.len() < ISSUES_PER_HOST_BATCH as usize {
-            break;
-        }
-    }
-
+    record_change(
+        tx,
+        workspace_id,
+        &[Change {
+            model: "code_hosts",
+            id: code_host_id,
+            action: Action::Update,
+        }],
+    )
+    .await?;
     Ok(())
 }

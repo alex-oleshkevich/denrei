@@ -28,16 +28,20 @@ export function useIssuePullRequests(workspace: string, issueKey: string, issueI
     const { getToken } = useAuthAdapter()
     const client = useQueryClient()
     const path = `/api/workspaces/${encodeURIComponent(workspace)}/issues/${issueKey}/pull-requests`
-    // The sync job and code host changes send the full list, so write the payload instead of refetching.
+    const queryKey = workspaceQueryKey(workspace, MODEL, issueId)
     const { data, isLoading, isError, refetch } = useLiveFetch(
         workspace,
-        MODEL,
+        [MODEL, "code_hosts"],
         issueId,
         () => api<PullRequestsResponse>("GET", path, undefined, getToken),
         {
-            patch: (_model, changes) => {
+            patch: (model, changes) => {
+                if (model === "code_hosts") {
+                    void client.invalidateQueries({ queryKey, exact: true })
+                    return
+                }
                 const change = changes.filter((candidate) => candidate.id === issueId).at(-1)
-                if (change?.data) client.setQueryData(workspaceQueryKey(workspace, MODEL, issueId), change.data)
+                if (change?.data) client.setQueryData(queryKey, change.data)
             },
         },
     )
