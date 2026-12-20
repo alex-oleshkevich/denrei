@@ -4,7 +4,7 @@ import type {
     PullRequestsGroupProps,
 } from "@denrei/kit/components/app/pull-requests"
 import { useQueryClient } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api } from "@/lib/api"
 import { useLiveFetch } from "@/lib/live"
@@ -28,7 +28,7 @@ export function useIssuePullRequests(workspace: string, issueKey: string, issueI
     const { getToken } = useAuthAdapter()
     const client = useQueryClient()
     const path = `/api/workspaces/${encodeURIComponent(workspace)}/issues/${issueKey}/pull-requests`
-    // The hub sends this model for every issue change in the workspace, so write the payload instead of refetching.
+    // The sync job and code host changes send the full list, so write the payload instead of refetching.
     const { data, isLoading, isError, refetch } = useLiveFetch(
         workspace,
         MODEL,
@@ -55,5 +55,7 @@ export function useIssuePullRequests(workspace: string, issueKey: string, issueI
         [data],
     )
 
-    return { pullRequests, isLoading, hasError: isError, onRetry: () => void refetch() }
+    const onRetry = useCallback(() => void refetch(), [refetch])
+
+    return { pullRequests, isLoading, hasError: isError, onRetry }
 }

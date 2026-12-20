@@ -51,7 +51,7 @@ const PullRequestRow = memo(function PullRequestRow({
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="flex min-w-0 gap-2.5 rounded-lg px-2 py-1.5 font-medium text-fg-secondary text-ui transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 [&_svg]:size-3.5 [&_svg]:shrink-0"
+            className="flex min-w-0 gap-2.5 rounded-lg px-2 py-1.5 font-medium text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0"
         >
             <span className="grid h-lh w-4 shrink-0 place-items-center">{STATES[state].icon}</span>
             <span className="flex min-w-0 flex-1 flex-col">

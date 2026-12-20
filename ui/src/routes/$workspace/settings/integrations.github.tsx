@@ -15,7 +15,10 @@ function GithubRoute() {
     return (
         <SettingsPage>
             <SettingsTitle title="GitHub" />
-            <GithubSection isConfigured={config.github_app_configured} {...useGithub(workspace)} />
+            <GithubSection
+                isConfigured={config.github_app_configured}
+                {...useGithub(workspace, config.github_app_configured)}
+            />
         </SettingsPage>
     )
 }

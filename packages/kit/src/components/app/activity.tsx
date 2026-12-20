@@ -24,12 +24,7 @@ export function FeedEvent({ icon, children, time, singleLine }: FeedEventProps) 
                 <span className="grid h-lh w-4 shrink-0 place-items-center [&_svg]:size-3.5">{icon}</span>
                 <span className={cn("min-w-0", singleLine ? "flex gap-1 whitespace-nowrap" : "wrap-anywhere")}>
                     {children}
-                    {time && (
-                        <>
-                            {" "}
-                            <span>· {time}</span>
-                        </>
-                    )}
+                    {time && <> · {time}</>}
                 </span>
             </div>
         </div>

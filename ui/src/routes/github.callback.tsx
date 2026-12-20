@@ -1,9 +1,9 @@
 import { InstallationPicker } from "@denrei/kit/components/app/installation-picker"
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation } from "@tanstack/react-query"
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { requireUser } from "@/auth/guards"
 import { AuthLayout } from "@/layouts/AuthLayout"
@@ -35,12 +35,17 @@ function GithubCallbackRoute() {
     const search = Route.useSearch()
     const { getToken } = useAuthAdapter()
     const [installation_id, setInstallationId] = useState("")
-    const callback = useQuery({
-        queryKey: ["github-callback", search],
-        queryFn: () => api<CallbackResult>("POST", "/api/github/callback", search, getToken),
-        retry: false,
-        staleTime: Number.POSITIVE_INFINITY,
+    const callback = useMutation({
+        mutationFn: () => api<CallbackResult>("POST", "/api/github/callback", search, getToken),
     })
+    const { mutate: postCallback } = callback
+    const posted = useRef(false)
+    useEffect(() => {
+        // The code is single use, and StrictMode runs this effect twice in development.
+        if (posted.current || !search.state) return
+        posted.current = true
+        postCallback()
+    }, [postCallback, search.state])
     const pick = useMutation({
         mutationFn: () =>
             api<CallbackResult>(
@@ -51,7 +56,9 @@ function GithubCallbackRoute() {
             ),
     })
     const result = pick.data ?? callback.data
-    const error = pick.error ?? callback.error
+    const error =
+        (pick.error ?? callback.error)?.message ??
+        (search.state ? undefined : "The GitHub connection request is invalid or expired. Try again.")
     const back = result && (
         <Link
             to="/$workspace/settings/integrations/github"
@@ -74,7 +81,7 @@ function GithubCallbackRoute() {
 
     if (error) {
         return (
-            <AuthLayout title="Could not connect GitHub" description={error.message}>
+            <AuthLayout title="Could not connect GitHub" description={error}>
                 {back ?? (
                     <Link to="/" className={buttonVariants({ variant: "outline", size: "lg" })}>
                         Go to Denrei
