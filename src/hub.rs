@@ -22,6 +22,7 @@ use crate::actions::epic_comments::EpicCommentView;
 use crate::actions::epics::epic_view;
 use crate::actions::issues::{find_issue, issue_view};
 use crate::actions::labels::{LabelView, find_label};
+use crate::actions::mcp_servers::mcp_server_view;
 use crate::actions::members::{InvitationView, member_view};
 use crate::actions::projects::{ProjectScope, ProjectView, find_project};
 use crate::actions::references::references_view;
@@ -289,6 +290,10 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
         .map(EpicCommentView::from)
         .map(serde_json::to_value)
         .transpose()?,
+        "mcp_servers" => mcp_server_view(workspace_id, id)
+            .await?
+            .map(serde_json::to_value)
+            .transpose()?,
         "runners" => runner_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)

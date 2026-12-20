@@ -188,6 +188,11 @@ only. A new term goes here before a schema or code uses it.
 **API key**
 : A long-lived secret for one Connection, created in Settings, shown once.
 
+**MCP server**
+: An external MCP server whose tools agents use through the runner. A member adds it in Settings,
+  with a handle, a URL and none, OAuth or secret headers as auth. It is available in all projects
+  or in chosen ones. Not Denrei's own `/mcp` endpoint.
+
 **Agent memory**
 : A one-sentence decision, constraint, user need, metric, risk or open question about a project,
   with its source. Agents record and replace them through MCP; people read and delete them. A

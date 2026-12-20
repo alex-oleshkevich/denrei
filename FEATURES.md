@@ -81,6 +81,7 @@
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent
 - ✅ Connection project limits: a key, OAuth or device login can be limited to chosen projects, set on the consent screens and the New API key dialog and edited in Settings (plan `docs/plans/connection-projects.md`); one project picker and a "Can make changes" switch
 - ✅ Per-project MCP URL: `/mcp/<KEY>` limits every call to that project and gets its own sign-in, so agents on one machine keep separate projects
+- 🚧 MCP servers for agents: members store external MCP servers per workspace (REST API with encrypted credentials; tools, OAuth, pages and runner push follow)
 - ✅ Agent memories: project decisions agents record through MCP tools; people read, filter and delete them on a settings page
 - ✅ Denrei agent skill: `resources/agent-skill/denrei`, installable with apm (plan `docs/plans/agent-skill.md`)
 - 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, aside and dock, mentions that start sessions, close after idle days, live updates (plan `docs/plans/session-mockups.md`)
