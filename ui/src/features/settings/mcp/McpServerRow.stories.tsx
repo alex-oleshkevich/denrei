@@ -3,34 +3,22 @@ import { SettingsBox } from "@denrei/kit/components/app/settings/layout"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Server } from "lucide-react"
 import { fn } from "storybook/test"
+import { longServerName, longServerUrl, sampleMcpServer } from "@/test/mcp-samples"
 import preview from "../../../../.storybook/preview"
 import { McpServerRow } from "./McpServerRow"
 import type { McpServerData } from "./mcp-data"
 
 const SKELETON_ROW_IDS = ["first", "second", "third"]
 
-const baseServer: McpServerData = {
-    mcp_server_id: "01900000-0000-7000-8000-0000000006a1",
-    name: "GitHub",
-    handle: "github",
-    url: "https://api.githubcopilot.com/mcp/",
-    status: "connected",
-    project_ids: null,
-    connected_by: "Grace Hopper",
-    last_error: null,
-}
+const STATUSES = ["connected", "not_connected", "reconnect_needed", "unreachable"] as const
 
-const longListServers: McpServerData[] = Array.from({ length: 18 }, (_, index) => {
-    const statuses = ["connected", "not_connected", "reconnect_needed", "unreachable"] as const
-    return {
-        ...baseServer,
-        mcp_server_id: `01900000-0000-7000-8000-0000000006${String(index).padStart(2, "0")}`,
-        name: `Integration server ${index + 1}`,
-        handle: `server-${index + 1}`,
-        url: `https://mcp-${index + 1}.example.com/v1`,
-        status: statuses[index % statuses.length] ?? "connected",
-    }
-})
+const longListServers: McpServerData[] = Array.from({ length: 18 }, (_, index) => ({
+    ...sampleMcpServer,
+    mcp_server_id: `01900000-0000-7000-8000-0000000006${String(index).padStart(2, "0")}`,
+    name: `Integration server ${index + 1}`,
+    url: `https://mcp-${index + 1}.example.com/v1`,
+    status: STATUSES[index % STATUSES.length] ?? "connected",
+}))
 
 const handlers = {
     onRefresh: fn(),
@@ -42,7 +30,7 @@ const meta = preview.meta({
     title: "Blocks/Settings/McpServerRow",
     component: McpServerRow,
     parameters: { layout: "padded" },
-    args: { server: baseServer, ...handlers },
+    args: { server: sampleMcpServer, ...handlers },
     decorators: [
         (Story) => (
             <div className="max-w-4xl">
@@ -57,23 +45,23 @@ const meta = preview.meta({
 export const Connected = meta.story({})
 
 export const NotConnected = meta.story({
-    args: { server: { ...baseServer, status: "not_connected", connected_by: null } },
+    args: { server: { ...sampleMcpServer, status: "not_connected" } },
 })
 
 export const ReconnectNeeded = meta.story({
-    args: { server: { ...baseServer, status: "reconnect_needed" } },
+    args: { server: { ...sampleMcpServer, status: "reconnect_needed" } },
 })
 
 export const Unreachable = meta.story({
-    args: { server: { ...baseServer, status: "unreachable" } },
+    args: { server: { ...sampleMcpServer, status: "unreachable" } },
 })
 
 export const LongNames = meta.story({
     args: {
         server: {
-            ...baseServer,
-            name: "Enterprise internal developer productivity and release orchestration MCP server",
-            url: "https://extremely-long-subdomain-for-staging-cluster.internal.example.com/mcp/v2",
+            ...sampleMcpServer,
+            name: longServerName,
+            url: longServerUrl,
             status: "reconnect_needed",
         },
     },
@@ -83,13 +71,7 @@ export const LongList = meta.story({
     render: (args) => (
         <>
             {longListServers.map((server) => (
-                <McpServerRow
-                    key={server.mcp_server_id}
-                    server={server}
-                    onRefresh={args.onRefresh}
-                    onReconnect={args.onReconnect}
-                    onRemove={args.onRemove}
-                />
+                <McpServerRow key={server.mcp_server_id} {...args} server={server} />
             ))}
         </>
     ),

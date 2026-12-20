@@ -22,7 +22,6 @@ export type McpToolData = {
 export type McpServerData = {
     mcp_server_id: string
     name: string
-    handle: string
     url: string
     status: McpServerStatus
     project_ids: ProjectAccess
@@ -30,10 +29,4 @@ export type McpServerData = {
     last_error: string | null
 }
 
-export function serverHost(url: string): string {
-    try {
-        return new URL(url).host || url
-    } catch {
-        return url
-    }
-}
+export const serverHost = (url: string) => new URL(url).host

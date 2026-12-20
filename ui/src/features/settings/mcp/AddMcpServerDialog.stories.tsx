@@ -7,8 +7,7 @@ const meta = preview.meta({
     component: AddMcpServerDialog,
     parameters: { layout: "centered" },
     args: {
-        open: true,
-        onOpenChange: fn(),
+        onClose: fn(),
         onSubmit: fn(),
     },
 })
@@ -60,16 +59,6 @@ export const InvalidHandle = meta.story({
             name: "GitHub",
             handle: "GitHub_1",
             url: "https://api.githubcopilot.com/mcp/",
-        },
-    },
-})
-
-export const ReservedHandle = meta.story({
-    args: {
-        initialValues: {
-            name: "Denrei",
-            handle: "denrei",
-            url: "https://denrei.dev/mcp",
         },
     },
 })

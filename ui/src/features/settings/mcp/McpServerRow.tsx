@@ -30,7 +30,7 @@ export const McpStatusLabel = memo(function McpStatusLabel({ status }: McpStatus
 })
 
 export type McpServerRowProps = {
-    server: Pick<McpServerData, "mcp_server_id" | "name" | "url" | "status">
+    server: McpServerData
     onRefresh: (mcp_server_id: string) => void
     onReconnect: (mcp_server_id: string) => void
     onRemove: (mcp_server_id: string) => void
