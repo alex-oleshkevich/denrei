@@ -18,6 +18,14 @@ pub enum Hue {
     Pink,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum VersionScheme {
+    None,
+    Semver,
+    Calver,
+}
+
 #[model]
 pub struct Project {
     pub id: Uuid,
@@ -27,6 +35,10 @@ pub struct Project {
     pub hue: Hue,
     #[default]
     pub next_issue_number: i32,
+    #[default]
+    pub version_scheme: VersionScheme,
+    #[default]
+    pub calver_format: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

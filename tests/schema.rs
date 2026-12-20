@@ -1,7 +1,7 @@
 use app::models::{
-    Activity, AgentMemory, AgentMemoryKind, Connection, Epic, File, Hue, Issue, IssueRelation, IssueType, Label,
-    OauthClient, OauthCode, Page, Project, RelationKind, Runner, Status, StatusCategory, User, UserKind, Workspace,
-    WorkspaceMember,
+    Activity, AgentMemory, AgentMemoryKind, App, AppVersion, Connection, Epic, File, Hue, Issue, IssueRelation,
+    IssueType, Label, OauthClient, OauthCode, Page, Project, RelationKind, Release, ReleaseApp, ReleaseStage, Runner,
+    Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -959,4 +959,225 @@ async fn granted_by_is_set_null_when_the_granter_is_deleted(_app: Application) {
         .expect("the code stays");
     assert_eq!(connection.granted_by, None);
     assert_eq!(code.granted_by, None);
+}
+
+async fn an_app(project: &Project, name: &str) -> laravel::Result<App> {
+    create!(App {
+        workspace_id: project.workspace_id,
+        project_id: project.id,
+        name
+    })
+    .await
+}
+
+async fn a_release(project: &Project, version: &str, stage: ReleaseStage) -> laravel::Result<Release> {
+    create!(Release {
+        workspace_id: project.workspace_id,
+        project_id: project.id,
+        version,
+        stage
+    })
+    .await
+}
+
+// An app name is taken once per project, in any letter case.
+// GIVEN the app "Android" in project PAY
+// WHEN "android" is added to PAY, and "Android" to project OPS
+// THEN the first insert fails and the second works
+#[laravel::test]
+async fn app_names_are_unique_per_project(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let (pay, ops) = (a_project(&workspace, "PAY").await, a_project(&workspace, "OPS").await);
+    an_app(&pay, "Android").await.expect("the first app");
+
+    assert!(an_app(&pay, "android").await.is_err());
+    an_app(&ops, "Android").await.expect("the same name elsewhere");
+}
+
+// A version is taken once per project among live releases, in any letter case.
+// GIVEN the planned release "V1" in project PAY
+// WHEN "v1" is added to PAY, then "V1" is canceled and "v1" is added again, then that one is trashed and "V1" is added again
+// THEN the first insert fails, and the other two work
+// AND a version with spaces around it is refused
+#[laravel::test]
+async fn release_versions_are_unique_among_live_releases(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let pay = a_project(&workspace, "PAY").await;
+    let first = a_release(&pay, "V1", ReleaseStage::Planned)
+        .await
+        .expect("the first release");
+    let first_id = first.id;
+
+    assert!(a_release(&pay, "v1", ReleaseStage::Planned).await.is_err());
+    assert!(a_release(&pay, " v2 ", ReleaseStage::Planned).await.is_err());
+
+    db::query!("UPDATE releases SET stage = 'canceled' WHERE id = {first_id}")
+        .statement()
+        .await
+        .expect("the release is canceled");
+    let second = a_release(&pay, "v1", ReleaseStage::Planned)
+        .await
+        .expect("the version is free again");
+    let second_id = second.id;
+
+    db::query!("UPDATE releases SET deleted_at = now() WHERE id = {second_id}")
+        .statement()
+        .await
+        .expect("the release is trashed");
+    a_release(&pay, "V1", ReleaseStage::Planned)
+        .await
+        .expect("the version is free in the trash");
+}
+
+// A release that was released cannot go to the trash.
+// GIVEN a released release and a planned release
+// WHEN each one is trashed
+// THEN the released one is refused and the planned one is trashed
+#[laravel::test]
+async fn a_released_release_cannot_be_trashed(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let pay = a_project(&workspace, "PAY").await;
+    let released = a_release(&pay, "1.0", ReleaseStage::Planned).await.expect("a release");
+    let planned = a_release(&pay, "2.0", ReleaseStage::Planned).await.expect("a release");
+    let (released_id, planned_id) = (released.id, planned.id);
+    db::query!("UPDATE releases SET stage = 'released', released_on = current_date WHERE id = {released_id}")
+        .statement()
+        .await
+        .expect("the release is released");
+
+    let refused = db::query!("UPDATE releases SET deleted_at = now() WHERE id = {released_id}")
+        .statement()
+        .await;
+    let trashed = db::query!("UPDATE releases SET deleted_at = now() WHERE id = {planned_id}")
+        .statement()
+        .await;
+
+    assert!(refused.is_err());
+    assert!(trashed.is_ok());
+}
+
+// An activity row about a release has no other subject, and goes with the release.
+// GIVEN an epic and a release of one workspace
+// WHEN activity is recorded with both ids, and with only the release, then the release is deleted
+// THEN the first insert fails, the second works and the delete removes the release's activity
+#[laravel::test]
+async fn activity_can_have_a_release_as_its_only_subject(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let epic = an_epic(&project, "Sync", None, None).await.expect("an epic");
+    let release = a_release(&project, "1.0", ReleaseStage::Planned)
+        .await
+        .expect("a release");
+
+    let both = create!(Activity {
+        workspace_id: workspace.id,
+        epic_id: epic.id,
+        release_id: release.id,
+        actor_id: user.id,
+        kind: "x"
+    })
+    .await;
+    let release_only = create!(Activity {
+        workspace_id: workspace.id,
+        release_id: release.id,
+        actor_id: user.id,
+        kind: "x"
+    })
+    .await;
+
+    assert!(both.is_err());
+    assert!(release_only.is_ok());
+
+    let release_id = release.id;
+    db::query!("DELETE FROM releases WHERE id = {release_id}")
+        .statement()
+        .await
+        .expect("the release is deleted");
+    let remaining = Activity::query()
+        .filter(Activity::release_id.eq(release_id))
+        .get()
+        .await
+        .expect("a query");
+    assert!(remaining.is_empty());
+}
+
+// An issue joins only a release of its own project, and a deleted release only clears the issue.
+// GIVEN a release in each of two projects and an issue in project PAY
+// WHEN the issue's release_id is set to the other project's release, then to its own, and its release is deleted
+// THEN the first update fails, the second works and the delete leaves the issue with no release
+#[laravel::test]
+async fn an_issue_cannot_join_a_release_of_another_project(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let (pay, ops) = (a_project(&workspace, "PAY").await, a_project(&workspace, "OPS").await);
+    let status = a_status(&pay, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue = an_issue(&pay, &status, 1, &user).await.expect("an issue");
+    let foreign = a_release(&ops, "1.0", ReleaseStage::Planned).await.expect("a release");
+    let own = a_release(&pay, "1.0", ReleaseStage::Planned).await.expect("a release");
+    let (issue_id, foreign_id, own_id) = (issue.id, foreign.id, own.id);
+
+    let refused = db::query!("UPDATE issues SET release_id = {foreign_id} WHERE id = {issue_id}")
+        .statement()
+        .await;
+    let accepted = db::query!("UPDATE issues SET release_id = {own_id} WHERE id = {issue_id}")
+        .statement()
+        .await;
+    db::query!("DELETE FROM releases WHERE id = {own_id}")
+        .statement()
+        .await
+        .expect("the release is deleted");
+
+    let issue = Issue::find(issue_id).await.expect("a query").expect("the issue stays");
+    assert!(refused.is_err());
+    assert!(accepted.is_ok());
+    assert_eq!(issue.release_id, None);
+}
+
+// A release covers only apps of its own project.
+// GIVEN a release and an app in project PAY, and an app in project OPS
+// WHEN each app is added to the release
+// THEN the OPS app is refused and the PAY app works
+#[laravel::test]
+async fn a_release_cannot_cover_an_app_of_another_project(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let (pay, ops) = (a_project(&workspace, "PAY").await, a_project(&workspace, "OPS").await);
+    let release = a_release(&pay, "1.0", ReleaseStage::Planned).await.expect("a release");
+    let own = an_app(&pay, "Android").await.expect("an app");
+    let foreign = an_app(&ops, "Android").await.expect("an app");
+
+    let add = |app: &App| {
+        create!(ReleaseApp {
+            release_id: release.id,
+            project_id: pay.id,
+            app_id: app.id,
+            version: "1.0"
+        })
+    };
+
+    assert!(add(&foreign).await.is_err());
+    assert!(add(&own).await.is_ok());
+}
+
+// A version row belongs to an app of its own project.
+// GIVEN an app in project PAY and an app in project OPS
+// WHEN a version is recorded for each app under project PAY
+// THEN the OPS app is refused and the PAY app works
+#[laravel::test]
+async fn an_app_version_cannot_point_at_an_app_of_another_project(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let (pay, ops) = (a_project(&workspace, "PAY").await, a_project(&workspace, "OPS").await);
+    let own = an_app(&pay, "Android").await.expect("an app");
+    let foreign = an_app(&ops, "Android").await.expect("an app");
+    let released_on = "2026-12-20".parse::<Date>().expect("a date");
+
+    let record = async |app: &App| {
+        db::transaction(async |tx| {
+            AppVersion::record(tx, pay.id, app.id, "1.0", released_on, None, user.id, None).await
+        })
+        .await
+    };
+
+    assert!(record(&foreign).await.is_err());
+    assert!(record(&own).await.is_ok());
 }

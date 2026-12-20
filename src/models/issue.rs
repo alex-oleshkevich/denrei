@@ -29,6 +29,7 @@ pub struct Issue {
     pub reporter_id: Uuid,
     pub parent_id: Option<Uuid>,
     pub epic_id: Option<Uuid>,
+    pub release_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
