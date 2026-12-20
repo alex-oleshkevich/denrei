@@ -5,13 +5,14 @@ export { type EpicChange, type EpicData, type EpicInput, useProjectEpics } from 
 export type { CriterionData } from "./IssueCriteria"
 export { IssueListLoading } from "./IssueList"
 export { IssuePage } from "./IssuePage"
-export { RowTitleLink } from "./IssueRow"
+export { IssueRow, RowTitleLink } from "./IssueRow"
 export { IssueToolbar } from "./IssueToolbar"
 export type { ActivityData, CommentData } from "./issue-feed-data"
 export { issueKey } from "./issue-format"
+export { StatusIcon, type StatusIconData } from "./issue-icons"
 export { useWorkspacePeople } from "./issue-people"
 export { useReferenceChips, useReferenceSources } from "./issue-references"
-export { type IssueData, type StatusData, useProjectIssues, withStartedFill } from "./issues-data"
+export { type IssueData, type IssueType, type StatusData, useProjectIssues, withStartedFill } from "./issues-data"
 export {
     type LabelChange,
     type LabelInput,
