@@ -59,7 +59,7 @@
 - 📋 Due date with the kit date picker
 - ✅ References and Mentioned in on the issue page
 - 📋 Notifications: header bell and Inbox
-- 💤 Git integration
+- 🚧 Git integration, basic
 
 ## Settings
 

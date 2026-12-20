@@ -75,6 +75,18 @@ only. A new term goes here before a schema or code uses it.
   other way to classify issues.
   _Avoid_: kind, category
 
+**Code host**
+: A GitHub user or organization account connected to a workspace through a GitHub App installation.
+
+**Repository**
+: A Git repository on a connected code host. Its path is the current owner and repository name.
+
+**Pull request**
+: A proposed change in a repository. Denrei links it to each issue whose key appears in its title.
+
+**Checks**
+: The combined result of the CI checks for a pull request's current head commit.
+
 **Status**
 : A named step in a project's workflow, such as "In Progress". It has a category (`backlog`,
   `unstarted`, `started`, `completed`, `canceled` or `duplicate`) that tells what the step means.
