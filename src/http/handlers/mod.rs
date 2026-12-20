@@ -12,6 +12,7 @@ pub mod epic_pages;
 pub mod epics;
 pub mod favorites;
 pub mod files;
+pub mod github;
 pub mod invitations;
 pub mod issue_labels;
 pub mod issue_mentions;

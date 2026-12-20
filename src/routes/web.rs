@@ -7,9 +7,9 @@ use crate::config::auth::{Auth, AuthMode};
 use crate::http::guards::AppGuard;
 use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
-    epic_comments, epic_pages, epics, favorites, files, invitations, issue_labels, issue_mentions, issue_relations,
-    issue_restores, issues, label_merges, labels, link_targets, live, me, members, memories, oauth, pages,
-    password_resets, projects, references, registrations, runners, search, sessions, spa, uploads, workspaces,
+    epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
+    issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, me, members, memories, oauth,
+    pages, password_resets, projects, references, registrations, runners, search, sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -222,6 +222,21 @@ fn file_download_routes(route: &mut Router) {
         .middleware(ValidateSignature);
 }
 
+fn github_routes(route: &mut Router) {
+    route
+        .without_middleware::<PreventRequestForgery>()
+        .middleware(github::browser_only)
+        .middleware(Authenticate::via::<AppGuard>())
+        .middleware(github::human_only)
+        .group(|route| {
+            route.get("/workspaces/{slug}/github", github::index);
+            route.post("/workspaces/{slug}/github/start", github::start);
+            route.post("/github/callback", github::callback);
+            route.post("/github/installations", github::pick);
+            route.delete("/workspaces/{slug}/github/{code_host_id}", github::disconnect);
+        });
+}
+
 pub fn routes(route: &mut Router, auth: &Auth) {
     // The SPA's JSON endpoints live here, not in api.rs: password mode needs the web group's session cookie and CSRF check.
     route
@@ -257,6 +272,8 @@ pub fn routes(route: &mut Router, auth: &Auth) {
 
             // Not behind Authenticate: a Clerk socket proves itself with its first frame.
             route.get("/workspaces/{slug}/ws", live::show);
+
+            github_routes(route);
 
             route.middleware(Authenticate::via::<AppGuard>()).group(|route| {
                 route.get("/workspaces/{slug}/connections", connections::index);
