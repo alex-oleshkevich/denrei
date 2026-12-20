@@ -75,3 +75,14 @@ export const LongNamesAndError = meta.story({
         },
     },
 })
+
+export const Empty = meta.story({
+    args: {
+        projects: [],
+        server: { ...sampleMcpServer, status: "not_connected", project_ids: [], connected_by: null },
+    },
+})
+
+export const Loading = meta.story({
+    args: { server: undefined },
+})

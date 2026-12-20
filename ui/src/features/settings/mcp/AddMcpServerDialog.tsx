@@ -6,7 +6,7 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { FieldError } from "@denrei/kit/components/ui/field"
 import { Input } from "@denrei/kit/components/ui/input"
 import { Plus, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 import type { McpAuthKind, McpHeaderInput } from "./mcp-data"
 
 const DIALOG_WIDTH_PX = 480
@@ -42,6 +42,7 @@ export type AddMcpServerDialogProps = {
     /** Servers without dynamic client registration need a client ID and secret for OAuth. */
     supportsDynamicRegistration?: boolean
     initialValues?: Partial<AddMcpServerInput>
+    isSubmitting?: boolean
     onClose: () => void
     onSubmit: (input: AddMcpServerInput) => void
 }
@@ -76,9 +77,11 @@ const headerNameError = (name: string) =>
 export function AddMcpServerDialog({
     supportsDynamicRegistration = true,
     initialValues,
+    isSubmitting = false,
     onClose,
     onSubmit,
 }: AddMcpServerDialogProps) {
+    const errorIdPrefix = useId()
     const [name, setName] = useState(initialValues?.name ?? "")
     const [handle, setHandle] = useState(initialValues?.handle ?? "")
     const [url, setUrl] = useState(initialValues?.url ?? "")
@@ -86,28 +89,31 @@ export function AddMcpServerDialog({
     const [headers, setHeaders] = useState(() => initialValues?.headers?.map(newHeaderRow) ?? [newHeaderRow()])
     const [clientId, setClientId] = useState(initialValues?.client_id ?? "")
     const [clientSecret, setClientSecret] = useState(initialValues?.client_secret ?? "")
+    const [isAttempted, setIsAttempted] = useState(false)
 
     const needsClient = auth === "oauth" && !supportsDynamicRegistration
     const handleProblem = handleError(handle.trim())
     const urlProblem = urlError(url.trim())
-    const headerProblems = auth === "headers" ? headers.map((header) => headerNameError(header.name)) : []
+    const shownHeaders = auth === "headers" ? headers : []
+    const headerProblems = shownHeaders.map((header) => headerNameError(header.name))
+    const hasMissingField =
+        (needsClient && (!clientId.trim() || !clientSecret)) ||
+        shownHeaders.some((header) => Boolean(header.name.trim()) !== Boolean(header.value))
     const canSubmit = Boolean(
         name.trim() && handle.trim() && url.trim() && !handleProblem && !urlProblem && !headerProblems.some(Boolean),
     )
 
     const submit = () => {
-        if (!canSubmit) return
+        setIsAttempted(true)
+        if (!canSubmit || hasMissingField || isSubmitting) return
         onSubmit({
             name: name.trim(),
             handle: handle.trim(),
             url: url.trim(),
             auth,
-            headers:
-                auth === "headers"
-                    ? headers
-                          .filter((header) => header.name.trim())
-                          .map((header) => ({ name: header.name.trim(), value: header.value }))
-                    : [],
+            headers: shownHeaders
+                .filter((header) => header.name.trim())
+                .map((header) => ({ name: header.name.trim(), value: header.value })),
             ...(needsClient && { client_id: clientId.trim(), client_secret: clientSecret }),
         })
     }
@@ -120,10 +126,14 @@ export function AddMcpServerDialog({
             open
             onOpenChange={(next) => !next && onClose()}
             title="Add MCP server"
-            description="Runners in this workspace receive this server's credentials."
             width={DIALOG_WIDTH_PX}
             onSubmit={submit}
-            primary={{ label: "Add server", disabled: !canSubmit }}
+            footerStart={
+                <p className="min-w-0 flex-1 text-fg-tertiary text-meta">
+                    Runners in this workspace receive this server's credentials.
+                </p>
+            }
+            primary={{ label: isSubmitting ? "Adding…" : "Add server", disabled: !canSubmit || isSubmitting }}
         >
             <TextField
                 label="Name"
@@ -156,6 +166,7 @@ export function AddMcpServerDialog({
                         label="Client ID"
                         value={clientId}
                         onChange={(event) => setClientId(event.target.value)}
+                        error={isAttempted && !clientId.trim() ? "Enter a client ID." : undefined}
                     />
                     <TextField
                         label="Client secret"
@@ -163,49 +174,63 @@ export function AddMcpServerDialog({
                         autoComplete="new-password"
                         value={clientSecret}
                         onChange={(event) => setClientSecret(event.target.value)}
+                        error={isAttempted && !clientSecret ? "Enter a client secret." : undefined}
                     />
                 </>
             )}
             {auth === "headers" && (
                 <Field group label="Headers">
-                    {headers.map((header, index) => (
-                        <div key={header.row_id} className="flex flex-col gap-1">
-                            <div className="flex items-center gap-1.5">
-                                <Input
-                                    aria-label={`Header ${index + 1} name`}
-                                    aria-invalid={headerProblems[index] ? true : undefined}
-                                    value={header.name}
-                                    onChange={(event) => updateHeader(header.row_id, { name: event.target.value })}
-                                    placeholder="Authorization"
-                                    className="font-mono"
-                                />
-                                <Input
-                                    aria-label={`Header ${index + 1} value`}
-                                    type="password"
-                                    autoComplete="new-password"
-                                    value={header.value}
-                                    onChange={(event) => updateHeader(header.row_id, { value: event.target.value })}
-                                    placeholder="Secret value"
-                                />
-                                {headers.length > 1 && (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label={`Remove header ${index + 1}`}
-                                        onClick={() =>
-                                            setHeaders((current) =>
-                                                current.filter((row) => row.row_id !== header.row_id),
-                                            )
-                                        }
-                                    >
-                                        <Trash2 />
-                                    </Button>
-                                )}
+                    {headers.map((header, index) => {
+                        const nameError =
+                            headerProblems[index] ??
+                            (isAttempted && !header.name.trim() && header.value ? "Enter a header name." : undefined)
+                        const valueError =
+                            isAttempted && header.name.trim() && !header.value ? "Enter a header value." : undefined
+                        const nameErrorId = `${errorIdPrefix}-${header.row_id}-name`
+                        const valueErrorId = `${errorIdPrefix}-${header.row_id}-value`
+                        return (
+                            <div key={header.row_id} className="flex flex-col gap-1">
+                                <div className="flex items-center gap-1.5">
+                                    <Input
+                                        aria-label={`Header ${index + 1} name`}
+                                        aria-invalid={nameError ? true : undefined}
+                                        aria-describedby={nameError ? nameErrorId : undefined}
+                                        value={header.name}
+                                        onChange={(event) => updateHeader(header.row_id, { name: event.target.value })}
+                                        placeholder="Authorization"
+                                        className="font-mono"
+                                    />
+                                    <Input
+                                        aria-label={`Header ${index + 1} value`}
+                                        type="password"
+                                        autoComplete="new-password"
+                                        aria-invalid={valueError ? true : undefined}
+                                        aria-describedby={valueError ? valueErrorId : undefined}
+                                        value={header.value}
+                                        onChange={(event) => updateHeader(header.row_id, { value: event.target.value })}
+                                        placeholder="Secret value"
+                                    />
+                                    {headers.length > 1 && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            aria-label={`Remove header ${index + 1}`}
+                                            onClick={() =>
+                                                setHeaders((current) =>
+                                                    current.filter((row) => row.row_id !== header.row_id),
+                                                )
+                                            }
+                                        >
+                                            <Trash2 />
+                                        </Button>
+                                    )}
+                                </div>
+                                {nameError && <FieldError id={nameErrorId}>{nameError}</FieldError>}
+                                {valueError && <FieldError id={valueErrorId}>{valueError}</FieldError>}
                             </div>
-                            {headerProblems[index] && <FieldError>{headerProblems[index]}</FieldError>}
-                        </div>
-                    ))}
+                        )
+                    })}
                     <Button
                         type="button"
                         variant="outline"

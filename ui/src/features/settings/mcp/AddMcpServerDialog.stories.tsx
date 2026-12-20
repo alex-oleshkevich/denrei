@@ -1,6 +1,9 @@
 import { fn } from "storybook/test"
+import { longServerName, longServerUrl } from "@/test/mcp-samples"
 import preview from "../../../../.storybook/preview"
 import { AddMcpServerDialog } from "./AddMcpServerDialog"
+
+const recordSubmit = fn().mockName("onSubmit")
 
 const meta = preview.meta({
     title: "Blocks/Settings/AddMcpServerDialog",
@@ -8,7 +11,8 @@ const meta = preview.meta({
     parameters: { layout: "centered" },
     args: {
         onClose: fn(),
-        onSubmit: fn(),
+        // The action log keeps only non-secret fields, never client secrets or header values.
+        onSubmit: ({ name, handle, url, auth }) => recordSubmit({ name, handle, url, auth }),
     },
 })
 
@@ -81,6 +85,33 @@ export const ReservedHeader = meta.story({
             url: "https://search.example.com/mcp",
             auth: "headers",
             headers: [{ name: "Host", value: "" }],
+        },
+    },
+})
+
+export const LongContent = meta.story({
+    args: {
+        initialValues: {
+            name: longServerName,
+            handle: "release-orchestration",
+            url: longServerUrl,
+            auth: "headers",
+            headers: Array.from({ length: 12 }, (_, index) => ({
+                name: `X-Enterprise-Gateway-Routing-Credential-${index + 1}`,
+                value: "sk_live_0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz",
+            })),
+        },
+    },
+})
+
+export const Submitting = meta.story({
+    args: {
+        isSubmitting: true,
+        initialValues: {
+            name: "Linear",
+            handle: "linear",
+            url: "https://mcp.linear.app/sse",
+            auth: "oauth",
         },
     },
 })

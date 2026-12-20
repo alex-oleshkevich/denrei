@@ -1,13 +1,17 @@
 import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
+import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { CircleAlert, RefreshCw, RotateCw, Server } from "lucide-react"
 import { memo } from "react"
 import { type ProjectAccess, ProjectAccessField, type ProjectData } from "@/features/projects"
 import { McpStatusLabel } from "./McpServerRow"
 import { type McpServerData, serverHost } from "./mcp-data"
 
+const SKELETON_ROW_IDS = ["server", "projects", "connected-by"]
+
 export type McpServerDetailProps = {
-    server: McpServerData
+    /** Undefined while the server loads. */
+    server?: McpServerData
     projects: readonly ProjectData[]
     onProjectAccessChange: (project_ids: ProjectAccess) => void
     onRefresh: () => void
@@ -21,6 +25,19 @@ export const McpServerDetail = memo(function McpServerDetail({
     onRefresh,
     onReconnect,
 }: McpServerDetailProps) {
+    if (!server) {
+        return (
+            <SettingsBox aria-busy>
+                {SKELETON_ROW_IDS.map((row_id) => (
+                    <div key={row_id} className="flex min-h-14 items-center gap-3 p-4">
+                        <Skeleton className="h-4 w-36" />
+                        <Skeleton className="ml-auto h-4 w-24" />
+                    </div>
+                ))}
+            </SettingsBox>
+        )
+    }
+
     const host = serverHost(server.url)
 
     return (
