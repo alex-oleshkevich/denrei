@@ -1,7 +1,8 @@
+import { BlockState } from "@denrei/kit/components/app/block-state"
 import { GroupBand, List } from "@denrei/kit/components/app/list"
 import { CircleDot } from "lucide-react"
 import { IssueRow } from "@/features/issues"
-import { BlockState, type ReleaseAppRef, type ReleaseIssueItem } from "./releases-data"
+import type { ReleaseAppRef, ReleaseIssueItem } from "./releases-data"
 
 export type ReleaseIssuesProps = {
     apps: readonly ReleaseAppRef[]

@@ -1,8 +1,14 @@
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { submitApiForm, useApiForm } from "@denrei/kit/components/app/form"
+import { DatePicker } from "@denrei/kit/components/app/pickers"
+import { Chip } from "@denrei/kit/components/app/pills"
+import { Field } from "@denrei/kit/components/app/settings/controls"
+import { FieldError } from "@denrei/kit/components/ui/field"
+import { cn } from "@denrei/kit/lib/utils"
 import { useStore } from "@tanstack/react-form"
-import { useRef } from "react"
-import { localToday } from "@/lib/dates"
+import { CalendarDays } from "lucide-react"
+import { useId, useRef } from "react"
+import { formatDay, localToday } from "@/lib/dates"
 import type { AppData } from "./AppsSection"
 
 const DIALOG_WIDTH_PX = 480
@@ -63,8 +69,9 @@ const defaultReleasedOn = (live_released_on: string | null) => {
 }
 
 export function SetVersionDialog({ app, onSubmit, onClose }: SetVersionDialogProps) {
+    const defaultDay = defaultReleasedOn(app.live_released_on)
     const form = useApiForm({
-        defaultValues: { version: "", released_on: defaultReleasedOn(app.live_released_on) },
+        defaultValues: { version: "", released_on: defaultDay },
         submit: async ({ version, released_on }) => {
             await onSubmit({ version: version.trim(), released_on })
             onClose()
@@ -72,6 +79,7 @@ export function SetVersionDialog({ app, onSubmit, onClose }: SetVersionDialogPro
     })
     const isSubmitting = useStore(form.store, (state) => state.isSubmitting)
     const versionRef = useRef<HTMLInputElement>(null)
+    const dateErrorId = useId()
 
     return (
         <DialogShell
@@ -96,13 +104,33 @@ export function SetVersionDialog({ app, onSubmit, onClose }: SetVersionDialogPro
                 )}
             </form.AppField>
             <form.AppField name="released_on">
-                {(field) => (
-                    <field.TextField
-                        label="Release date"
-                        type="date"
-                        description="Today, or the current live date when that is later."
-                    />
-                )}
+                {(field) => {
+                    const day = formatDay(field.state.value)
+                    const [error] = field.state.meta.errors
+                    return (
+                        <Field
+                            label="Release date"
+                            hint="Defaults to today, or to the live date when that is later."
+                            group
+                        >
+                            <DatePicker
+                                value={field.state.value}
+                                onChange={(next) => field.handleChange(next ?? defaultDay)}
+                                clearLabel="Reset to the default date"
+                            >
+                                <Chip
+                                    aria-label={`Release date: ${day}`}
+                                    aria-invalid={error !== undefined || undefined}
+                                    aria-describedby={error !== undefined ? dateErrorId : undefined}
+                                    icon={<CalendarDays />}
+                                    label={day}
+                                    className={cn(error !== undefined && "border-error")}
+                                />
+                            </DatePicker>
+                            {error !== undefined && <FieldError id={dateErrorId}>{String(error)}</FieldError>}
+                        </Field>
+                    )
+                }}
             </form.AppField>
             <form.AppForm>
                 <form.FormError />

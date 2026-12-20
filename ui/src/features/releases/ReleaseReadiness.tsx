@@ -1,7 +1,8 @@
+import { BlockState } from "@denrei/kit/components/app/block-state"
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react"
 import { useId } from "react"
 import { formatDay } from "@/lib/dates"
-import { BlockState, ReadinessReasonList, type ReleaseReadinessData, type ReleaseStage } from "./releases-data"
+import { ReadinessReasonList, type ReleaseReadinessData, type ReleaseStage } from "./releases-data"
 
 export type ReleaseReadinessProps = {
     stage: ReleaseStage

@@ -41,6 +41,16 @@ export const ServerError = meta.story({
     },
 })
 
+export const DateRefused = meta.story({
+    args: {
+        onSubmit: async () => {
+            throw new ApiError(422, "The given data was invalid.", {
+                released_on: "The release date can be at most one day after today.",
+            })
+        },
+    },
+})
+
 export const NetworkError = meta.story({
     args: {
         onSubmit: async () => {
