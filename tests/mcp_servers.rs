@@ -11,6 +11,7 @@ use app::models::{McpServer, McpServerStatus, McpServerTool, User, UserKind, Wor
 use http::{a_project, a_workspace_with_member, an_api_key};
 use laravel::db;
 use laravel::model::create;
+use laravel::queue;
 use laravel::testing::prelude::*;
 use roster::{a_user, join};
 use serde_json::{Value, json};
@@ -42,6 +43,7 @@ async fn a_server_row(workspace: &Workspace, user: &User, handle: &str) -> McpSe
 // AND moving the server to another URL without new headers is refused
 #[laravel::test]
 async fn a_secret_header_is_stored_encrypted_and_never_returned(app: Application) {
+    let _queue = queue::fake();
     let (_, member) = a_workspace_with_member().await;
     let body = json!({
         "name": "GitHub",
@@ -157,6 +159,7 @@ async fn a_server_of_another_workspace_is_404(app: Application) {
 // THEN each reply is 422 on the offending field and nothing more is written
 #[laravel::test]
 async fn an_unsafe_or_reserved_server_is_refused(app: Application) {
+    let _queue = queue::fake();
     let (workspace, member) = a_workspace_with_member().await;
     a_server_row(&workspace, &member, "github").await;
     let cases = [
@@ -251,6 +254,7 @@ async fn choosing_tools_turns_every_current_tool_on(app: Application) {
 // AND a project of another workspace is refused
 #[laravel::test]
 async fn a_server_is_limited_to_projects_of_its_workspace(app: Application) {
+    let _queue = queue::fake();
     let (_, member) = a_workspace_with_member().await;
     let project = a_project(&app, "acme", &member, "PAY").await;
     let body = |project_ids: Value| {
