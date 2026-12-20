@@ -1012,6 +1012,37 @@ async fn the_agent_lists_denrei_tools_over_acp() {
     assert!(request.contains("mcp-method: tools/list"));
 }
 
+// GIVEN a Claude agent that does not take MCP over ACP
+// WHEN the agent sends "mcp/message" for the server "denrei"
+// THEN the new session declared no MCP servers
+// AND the agent gets the error -33001
+// AND nothing is sent to Denrei
+#[tokio::test]
+async fn an_mcp_message_without_acp_support_gets_33001() {
+    let scratch = Scratch::new("mcp-no-acp");
+    let mut fake = fake_http(Vec::new()).await;
+    let forwarder = signed_in_forwarder(&fake.url, &scratch).await;
+    let call = json!({
+        "jsonrpc": "2.0",
+        "id": "m1",
+        "method": "mcp/message",
+        "params": { "serverId": "denrei", "requestId": "r1", "method": "tools/list", "params": {} },
+    });
+    let mut script = claude_setup();
+    script[1]["result"]["agentCapabilities"]["mcpCapabilities"]["acp"] = json!(false);
+    script.extend([
+        prompt_request("turn"),
+        json!({ "agent_request": call }),
+        end_turn("turn"),
+    ]);
+
+    let played = play_forwarded(&forwarder, script, vec![prompt("p1", "go")], Vec::new(), Vec::new()).await;
+
+    assert_eq!(played.requests[1]["params"]["mcpServers"], json!([]));
+    assert_eq!(played.requests[4]["error"]["code"], -33001);
+    assert!(fake.requests.try_recv().is_err());
+}
+
 // GIVEN a Claude agent on a session
 // WHEN the agent sends "mcp/message" for the server "other"
 // THEN the agent gets the error -33001

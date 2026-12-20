@@ -76,7 +76,9 @@ fn field(body: &Value, name: &str) -> Result<String, LoginError> {
 }
 
 async fn post(url: &str, path: &str, form: &[(&str, &str)]) -> Result<(u16, Value), LoginError> {
-    let response = reqwest::Client::new()
+    let response = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?
         .post(format!("{url}{path}"))
         .timeout(REQUEST_TIMEOUT)
         .form(form)

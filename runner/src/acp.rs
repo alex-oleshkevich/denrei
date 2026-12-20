@@ -3,6 +3,7 @@ use std::future::{Future, pending};
 use std::io;
 use std::path::Path;
 use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_client_protocol::schema::ProtocolVersion;
@@ -21,7 +22,7 @@ use futures_util::{Sink, Stream, sink, stream};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::Child;
-use tokio::sync::mpsc;
+use tokio::sync::{Semaphore, mpsc};
 use tokio::time::{Instant, sleep_until, timeout};
 use tracing::{Instrument, info, info_span, warn};
 
@@ -36,6 +37,7 @@ pub const CUT_NOTE: &str = "Output cut at 1 MiB.";
 pub const MAX_TURN_ENTRIES: usize = 1_000;
 pub const MAX_TURN_BYTES: usize = 32 * 1024 * 1024;
 const LOG_TEXT_CHARS: usize = 200;
+const MAX_MCP_FORWARDS_IN_FLIGHT: usize = 8;
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_BATCH_BYTES: usize = 4 * 1024 * 1024;
 const PERMISSIVE_MODES: [&str; 2] = ["bypassPermissions", "agent-full-access"];
@@ -227,22 +229,32 @@ where
     let mut channels = Channels { turns, steers, stops };
     let mut phase = Phase::Waiting;
     let mut fold = Fold::default();
+    let declared: OnceLock<Vec<schema::McpServer>> = OnceLock::new();
+    let in_flight = Arc::new(Semaphore::new(MAX_MCP_FORWARDS_IN_FLIGHT));
 
     let result = Client
         .v1()
         .on_receive_request(
             async |request: schema::MessageMcpRequest, responder, cx: ConnectionTo<Agent>| {
                 let forwarder = forwarder.clone();
+                let in_flight = in_flight.clone();
+                let is_declared = declared
+                    .get()
+                    .is_some_and(|servers| mcp::declares(servers, &request.server_id.0));
                 let span = info_span!("mcp", session_id, method = %capped(&request.method));
 
                 cx.spawn(async move {
+                    let _permit = in_flight.acquire().await.map_err(|_| Error::internal_error())?;
                     let schema::MessageMcpRequest {
                         server_id,
                         method,
                         params,
                         ..
                     } = request;
-                    let reply = forwarder.forward(&server_id.0, &method, params).instrument(span).await;
+                    let reply = forwarder
+                        .forward(is_declared, &server_id.0, &method, params)
+                        .instrument(span)
+                        .await;
 
                     responder.respond_with_result(reply)
                 })
@@ -250,7 +262,16 @@ where
             agent_client_protocol::on_receive_request!(),
         )
         .connect_with(transport, async |cx: ConnectionTo<Agent>| {
-            run_turns(&cx, session_id, &mut channels, outbound, &mut phase, &mut fold).await
+            run_turns(
+                &cx,
+                session_id,
+                &declared,
+                &mut channels,
+                outbound,
+                &mut phase,
+                &mut fold,
+            )
+            .await
         })
         .await;
 
@@ -292,6 +313,7 @@ where
 async fn run_turns(
     cx: &ConnectionTo<Agent>,
     session_id: &str,
+    declared: &OnceLock<Vec<schema::McpServer>>,
     channels: &mut Channels<'_>,
     outbound: &mpsc::Sender<Outbound>,
     phase: &mut Phase,
@@ -306,7 +328,7 @@ async fn run_turns(
     let mut live = tokio::select! {
         biased;
         Some(()) = channels.stops.recv() => return Ok(Ending::Abandoned),
-        live = start_agent(cx, session_id) => live?,
+        live = start_agent(cx, session_id, declared) => live?,
     };
 
     loop {
@@ -352,7 +374,11 @@ async fn next_prompt(
     }
 }
 
-async fn start_agent(cx: &ConnectionTo<Agent>, session_id: &str) -> Result<Live, Error> {
+async fn start_agent(
+    cx: &ConnectionTo<Agent>,
+    session_id: &str,
+    declared: &OnceLock<Vec<schema::McpServer>>,
+) -> Result<Live, Error> {
     let initialized = cx
         .send_request(schema::InitializeRequest::new(ProtocolVersion::V1))
         .block_task()
@@ -375,14 +401,16 @@ async fn start_agent(cx: &ConnectionTo<Agent>, session_id: &str) -> Result<Live,
         Vec::new()
     };
 
-    let started = match new_session(cx, &servers).await {
+    let servers = declared.get_or_init(|| servers);
+
+    let started = match new_session(cx, servers).await {
         Err(error) if accepts_api_key => {
             warn!(error = %logged(&error), "the agent needs a sign-in; sending the API key method");
             let _ = cx
                 .send_request(schema::AuthenticateRequest::new(API_KEY_METHOD))
                 .block_task()
                 .await;
-            new_session(cx, &servers).await?
+            new_session(cx, servers).await?
         }
         started => started?,
     };
