@@ -1,38 +1,27 @@
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ReleaseIssues } from "./ReleaseIssues"
-import { issueNoApp, LONG_NAME, sampleAppVersions, sampleReleaseIssues } from "./releases-sample"
+import { LONG_TEXT, longIssue, sampleApps, sampleIssues } from "./releases-sample"
 
 const meta = preview.meta({
-    title: "Blocks/Releases/Issues",
+    title: "Blocks/Releases/Release issues",
     component: ReleaseIssues,
-    args: { apps: sampleAppVersions, issues: sampleReleaseIssues, onRetry: fn() },
-    decorators: [
-        (Story) => (
-            <div className="@container/panel flex h-[520px] w-full flex-col">
-                <Story />
-            </div>
-        ),
-    ],
+    args: { apps: sampleApps, issues: sampleIssues, onRetry: fn() },
+    parameters: { bare: true },
 })
 
-export const Default = meta.story({})
-export const PlainList = meta.story({ args: { apps: [] } })
+export const GroupedByApp = meta.story({})
+export const ProjectWithoutApps = meta.story({
+    args: { apps: [], issues: sampleIssues.map((issue) => ({ ...issue, app_ids: [] })) },
+})
 export const Empty = meta.story({ args: { issues: [] } })
-export const Loading = meta.story({ args: { issues: [], isLoading: true } })
-export const ErrorState = meta.story({ args: { issues: [], error: "Request failed (500)" } })
+export const Loading = meta.story({ args: { isLoading: true } })
+export const ErrorState = meta.story({ name: "Error", args: { error: "Request failed (500)" } })
 export const LongContent = meta.story({
     args: {
-        issues: [{ ...issueNoApp, title: LONG_NAME }, ...sampleReleaseIssues.slice(1)],
+        apps: [...sampleApps, { app_id: "long", name: LONG_TEXT }],
+        issues: [...sampleIssues, { ...longIssue, app_ids: ["long"] }],
     },
 })
-export const Narrow = meta.story({
-    decorators: [
-        (Story) => (
-            <div className="@container/panel flex h-[520px] w-[375px] flex-col">
-                <Story />
-            </div>
-        ),
-    ],
-})
 export const Dark = meta.story({ globals: { theme: "dark" } })
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

@@ -1,35 +1,29 @@
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ReleaseDialog } from "./ReleaseDialog"
-import { LONG_NAME, sampleNotReadyReasons } from "./releases-sample"
+import { LONG_TEXT, longIssueRef, sampleReasons } from "./releases-sample"
 
 const meta = preview.meta({
     title: "Blocks/Releases/Release dialog",
     component: ReleaseDialog,
-    args: {
-        open: true,
-        onOpenChange: fn(),
-        version: "3.2",
-        name: "December",
-        readiness: { reasons: [] },
-        onConfirm: fn(),
-    },
+    args: { release: { version: "3.2", name: "December" }, reasons: [], onOpenChange: fn(), onRelease: fn() },
 })
 
 export const Ready = meta.story({})
-export const NotReady = meta.story({
-    args: { readiness: { reasons: sampleNotReadyReasons } },
+export const NotReady = meta.story({ args: { reasons: sampleReasons } })
+export const Releasing = meta.story({ args: { isPending: true } })
+export const ErrorState = meta.story({
+    name: "Error",
+    args: { error: "The release date can be at most one day after today." },
 })
-export const Empty = meta.story({ args: { readiness: { reasons: [{ kind: "no_issues" }] } } })
-export const Loading = meta.story({ args: { isSubmitting: true } })
-export const ErrorState = meta.story({ args: { error: "Could not release version. Try again." } })
 export const LongContent = meta.story({
     args: {
-        version: "2026.12.20-rc.12",
-        name: LONG_NAME,
-        readiness: {
-            reasons: [...sampleNotReadyReasons, { kind: "open_issue", key: "MOB-301", title: LONG_NAME }],
-        },
+        release: { version: "2026.12.20-rc.12", name: LONG_TEXT },
+        reasons: [...sampleReasons, { kind: "open_epic", epic_id: "e9", title: LONG_TEXT, issues: [longIssueRef] }],
     },
 })
-export const Dark = meta.story({ ...NotReady.input, globals: { theme: "dark" } })
+export const Dark = meta.story({ args: { reasons: sampleReasons }, globals: { theme: "dark" } })
+export const Mobile = meta.story({
+    args: { reasons: sampleReasons },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

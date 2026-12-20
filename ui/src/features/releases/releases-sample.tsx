@@ -1,157 +1,112 @@
-import type {
-    ReadinessReason,
-    ReleaseAppVersion,
-    ReleaseEpicItem,
-    ReleaseIssueItem,
-    ReleaseSummary,
-} from "./releases-data"
+import type { PersonData } from "@denrei/kit/components/app/people"
+import type { IssueType, StatusIconData } from "@/features/issues"
+import type { ReleaseIssueData } from "./ReleaseIssues"
+import type { ListedRelease } from "./ReleasesList"
+import type { IssueRefData, ReadinessReason, ReleaseStage } from "./release-parts"
 
-const ada = { name: "Ada Lovelace", hue: "indigo" } as const
-const jonas = { name: "Jonas Berg", hue: "teal" } as const
-// biome-ignore lint/a11y/useAnchorContent: RowTitleLink supplies the anchor text
-const sampleLink = (hash: string) => <a href={hash} />
+const MS_PER_DAY = 86_400_000
 
-export const releaseInProgress: ReleaseSummary = {
-    release_id: "r1",
-    version: "3.2",
-    name: "December",
-    stage: "in_progress",
-    target_date: "2026-12-22",
-    released_on: null,
-    link: sampleLink("#r1"),
-}
+export const daysFromToday = (days: number) => new Date(Date.now() + days * MS_PER_DAY).toLocaleDateString("en-CA")
 
-export const releasePlanned: ReleaseSummary = {
-    release_id: "r2",
-    version: "3.3",
-    name: null,
-    stage: "planned",
-    target_date: "2027-01-15",
-    released_on: null,
-    link: sampleLink("#r2"),
-}
+// biome-ignore lint/a11y/useAnchorContent: the block renders the anchor's text
+export const sampleLink = (id: string) => <a href={`#${id}`} />
 
-export const releaseReleased: ReleaseSummary = {
-    release_id: "r3",
-    version: "3.1",
-    name: "November",
-    stage: "released",
-    target_date: "2026-11-30",
-    released_on: "2026-11-29",
-    link: sampleLink("#r3"),
-}
+export const LONG_TEXT =
+    "Platform consolidation covering offline sync recovery, regional API routing and the mobile cold-start fixes"
 
-export const releaseCanceled: ReleaseSummary = {
-    release_id: "r4",
-    version: "3.0.1-rc",
-    name: "Hotfix candidate",
-    stage: "canceled",
-    target_date: null,
-    released_on: null,
-    link: sampleLink("#r4"),
-}
+const release = (
+    release_id: string,
+    version: string,
+    name: string | null,
+    stage: ReleaseStage,
+    target: number | null,
+    released: number | null = null,
+): ListedRelease => ({
+    release_id,
+    version,
+    name,
+    stage,
+    target_date: target === null ? null : daysFromToday(target),
+    released_on: released === null ? null : daysFromToday(released),
+    link: sampleLink(release_id),
+})
 
-export const sampleReleases: ReleaseSummary[] = [releaseInProgress, releasePlanned, releaseReleased, releaseCanceled]
+export const inProgressRelease = release("r1", "3.2", "December", "in_progress", 2)
+export const plannedRelease = release("r2", "3.3", null, "planned", 30)
+export const releasedRelease = release("r4", "3.1", "November", "released", -22, -21)
+export const canceledRelease = release("r5", "3.0.1", null, "canceled", null)
 
-export const sampleAppVersions: ReleaseAppVersion[] = [
-    { app_id: "android", name: "android", version: "3.2", live_version: "3.1" },
-    { app_id: "api", name: "API server", version: "3.4.0", live_version: "3.3.2" },
-    { app_id: "landing", name: "landing", version: "2026.12.2", live_version: null },
+export const sampleReleases = [
+    inProgressRelease,
+    plannedRelease,
+    release("r3", "4.0", "Spring", "planned", null),
+    releasedRelease,
+    canceledRelease,
 ]
 
-export const epicOfflineSync: ReleaseEpicItem = {
-    epic_id: "e1",
-    title: "Offline sync",
-    hue: "teal",
-    state: "in_progress",
-    completed_issues: 3,
-    counted_issues: 4,
-    outside_open_issues: [
-        { issue_id: "i9", key: "MOB-104", title: "Retry backoff after reconnect" },
-        { issue_id: "i10", key: "MOB-112", title: "Migrate cached attachments" },
-    ],
-    link: sampleLink("#e1"),
-}
+const issueRef = (issue_id: string, issue_key: string, title: string): IssueRefData => ({
+    issue_id,
+    issue_key,
+    title,
+    link: sampleLink(issue_id),
+})
 
-export const sampleReleaseEpics: ReleaseEpicItem[] = [
-    epicOfflineSync,
+const retryBackoff = issueRef("i104", "MOB-104", "Retry backoff after reconnect")
+
+export const longIssueRef = { ...retryBackoff, issue_id: "i301", title: LONG_TEXT }
+
+export const outsideIssues = [retryBackoff, issueRef("i112", "MOB-112", "Migrate cached attachments")]
+
+export const sampleReasons: ReadinessReason[] = [
+    { kind: "open_issue", issue: issueRef("i14", "MOB-14", "Fix crash on cold start") },
     {
-        epic_id: "e2",
-        title: "Onboarding refresh",
-        hue: "green",
-        state: "done",
-        completed_issues: 5,
-        counted_issues: 5,
-        outside_open_issues: [],
-        link: sampleLink("#e2"),
+        kind: "open_sub_issue",
+        issue: issueRef("i12", "MOB-12", "Update the release checklist"),
+        sub_issue: issueRef("i13", "MOB-13", "Verify store screenshots"),
     },
+    { kind: "open_epic", epic_id: "e1", title: "Offline sync", issues: outsideIssues },
 ]
 
-export const issueNoApp: ReleaseIssueItem = {
-    issue_id: "i1",
-    key: "MOB-12",
-    title: "Update release checklist",
-    type: "task",
-    status: { name: "Done", category: "completed" },
-    priority: 3,
-    assignee: ada,
+const ada: PersonData = { name: "Ada Lovelace", hue: "indigo" }
+const jonas: PersonData = { name: "Jonas Berg", hue: "teal" }
+
+const issue = (
+    issue_id: string,
+    title: string,
+    type: IssueType,
+    status: StatusIconData,
+    app_ids: string[],
+    assignee?: PersonData,
+): ReleaseIssueData => ({
+    issue_id,
+    issue_key: `MOB-${issue_id.slice(1)}`,
+    title,
+    type,
+    status,
+    priority: 2,
+    assignee,
     updated: "2h",
-    app_ids: [],
-    link: sampleLink("#i1"),
-}
+    app_ids,
+    link: sampleLink(issue_id),
+})
 
-export const sampleReleaseIssues: ReleaseIssueItem[] = [
-    issueNoApp,
-    {
-        issue_id: "i2",
-        key: "MOB-14",
-        title: "Fix crash on cold start",
-        type: "bug",
-        status: { name: "In progress", category: "started" },
-        priority: 1,
-        assignee: jonas,
-        updated: "30m",
-        app_ids: ["android"],
-        link: sampleLink("#i2"),
-    },
-    {
-        issue_id: "i3",
-        key: "MOB-18",
-        title: "Version handshake header",
-        type: "task",
-        status: { name: "Done", category: "completed" },
-        priority: 2,
-        assignee: ada,
-        updated: "1d",
-        app_ids: ["android", "api"],
-        link: sampleLink("#i3"),
-    },
-    {
-        issue_id: "i4",
-        key: "MOB-21",
-        title: "Publish release banner",
-        type: "task",
-        status: { name: "Todo", category: "unstarted" },
-        priority: 4,
-        updated: "3d",
-        app_ids: ["landing"],
-        link: sampleLink("#i4"),
-    },
+const done: StatusIconData = { name: "Done", category: "completed" }
+const started: StatusIconData = { name: "In progress", category: "started" }
+const todo: StatusIconData = { name: "Todo", category: "unstarted" }
+
+export const sampleApps = [
+    { app_id: "android", name: "Android" },
+    { app_id: "ios", name: "iOS" },
+    { app_id: "web", name: "Web" },
 ]
 
-export const sampleNotReadyReasons: ReadinessReason[] = [
-    { kind: "open_issue", key: "MOB-14", title: "Fix crash on cold start" },
-    {
-        kind: "epic_not_done",
-        epic_id: "e1",
-        title: "Offline sync",
-        outside_issues: [
-            { issue_id: "i9", key: "MOB-104", title: "Retry backoff after reconnect" },
-            { issue_id: "i10", key: "MOB-112", title: "Migrate cached attachments" },
-        ],
-    },
-    { kind: "open_sub_issue", parent_key: "MOB-12", key: "MOB-13", title: "Verify store screenshots" },
-]
+const checklist = issue("i12", "Update the release checklist", "task", done, [], ada)
 
-export const LONG_NAME =
-    "December platform consolidation release covering offline sync recovery, regional API routing, and mobile startup fixes"
+export const longIssue = { ...checklist, issue_id: "i40", issue_key: "MOB-40", title: LONG_TEXT }
+
+export const sampleIssues = [
+    checklist,
+    issue("i14", "Fix crash on cold start", "bug", started, ["android"], jonas),
+    issue("i18", "Send the version handshake header", "task", done, ["android", "ios"], ada),
+    issue("i21", "Show the release banner on the landing page", "task", todo, ["web"]),
+]

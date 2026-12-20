@@ -1,79 +1,55 @@
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { DatePicker } from "@denrei/kit/components/app/pickers"
 import { Chip } from "@denrei/kit/components/app/pills"
-import { CalendarDays, CircleAlert, TriangleAlert } from "lucide-react"
+import { Field } from "@denrei/kit/components/app/settings/controls"
+import { FieldError } from "@denrei/kit/components/ui/field"
+import { CalendarDays, TriangleAlert } from "lucide-react"
 import { useState } from "react"
 import { formatDay, localToday } from "@/lib/dates"
-import { formatReleaseLabel, ReadinessReasonList, type ReleaseReadinessData } from "./releases-data"
+import { type ReadinessReason, ReadinessReasons, type ReleaseData, releaseLabel } from "./release-parts"
 
 const DIALOG_WIDTH_PX = 480
 
 export type ReleaseDialogProps = {
-    open: boolean
-    onOpenChange: (open: boolean) => void
-    version: string
-    name: string | null
-    readiness: ReleaseReadinessData
-    isSubmitting?: boolean
+    release: Pick<ReleaseData, "version" | "name">
+    reasons: readonly ReadinessReason[]
+    isPending?: boolean
     error?: string
-    onConfirm: (date: string) => void
+    onOpenChange: (open: boolean) => void
+    onRelease: (released_on: string) => void
 }
 
-export function ReleaseDialog({ open, ...props }: ReleaseDialogProps) {
-    return open ? <ReleaseDialogForm {...props} /> : null
-}
-
-function ReleaseDialogForm({
-    onOpenChange,
-    version,
-    name,
-    readiness,
-    isSubmitting,
-    error,
-    onConfirm,
-}: Omit<ReleaseDialogProps, "open">) {
-    const [date, setDate] = useState(localToday)
-    const isNotReady = readiness.reasons.length > 0
-    const formattedDate = formatDay(date)
+export function ReleaseDialog({ release, reasons, isPending, error, onOpenChange, onRelease }: ReleaseDialogProps) {
+    const [releasedOn, setReleasedOn] = useState(localToday)
 
     return (
         <DialogShell
             open
             onOpenChange={onOpenChange}
-            title={`Release ${formatReleaseLabel({ version, name })}`}
+            title={`Release ${releaseLabel(release)}`}
             width={DIALOG_WIDTH_PX}
-            onSubmit={() => {
-                if (!isSubmitting) onConfirm(date)
-            }}
-            primary={{
-                label: isSubmitting ? "Releasing…" : "Release",
-                disabled: isSubmitting,
-            }}
+            onSubmit={() => onRelease(releasedOn)}
+            primary={{ label: isPending ? "Releasing…" : "Release", disabled: isPending }}
         >
-            <div className="flex flex-col gap-1.5">
-                <span className="font-medium text-fg-secondary text-meta">Release date</span>
-                <DatePicker value={date} onChange={(next) => setDate(next ?? localToday())} clearLabel="Reset to today">
-                    <Chip aria-label={`Release date: ${formattedDate}`} icon={<CalendarDays />} label={formattedDate} />
-                </DatePicker>
-            </div>
-            {isNotReady && (
-                <div
-                    role="status"
-                    className="flex flex-col gap-2 rounded-lg border border-line-secondary bg-band px-3 py-2.5"
+            <Field label="Release date" group>
+                <DatePicker
+                    value={releasedOn}
+                    onChange={(day) => setReleasedOn(day ?? localToday())}
+                    clearLabel="Reset to today"
                 >
-                    <div className="flex items-start gap-2 font-medium text-fg-primary text-ui">
-                        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-hue-amber-solid" />
-                        <span>This release is not ready. You can still release it.</span>
-                    </div>
-                    <ReadinessReasonList reasons={readiness.reasons} />
+                    <Chip icon={<CalendarDays />} label={formatDay(releasedOn)} className="self-start" />
+                </DatePicker>
+            </Field>
+            {reasons.length > 0 && (
+                <div className="flex flex-col gap-2 rounded-lg bg-band p-3">
+                    <p className="flex items-center gap-2 font-medium text-fg-primary text-ui">
+                        <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-hue-amber-solid" />
+                        This release is not ready. You can still release it.
+                    </p>
+                    <ReadinessReasons reasons={reasons} />
                 </div>
             )}
-            {error && (
-                <div role="alert" className="flex items-center gap-2 text-error text-meta">
-                    <CircleAlert aria-hidden className="size-3.5 shrink-0" />
-                    <span>{error}</span>
-                </div>
-            )}
+            {error && <FieldError className="text-error text-meta">{error}</FieldError>}
         </DialogShell>
     )
 }

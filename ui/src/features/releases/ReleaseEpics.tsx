@@ -1,81 +1,66 @@
-import { BlockState } from "@denrei/kit/components/app/block-state"
-import { HueDot, Pill } from "@denrei/kit/components/app/pills"
+import { CollapsibleSection } from "@denrei/kit/components/app/collapsible-section"
+import type { Hue } from "@denrei/kit/components/app/initial-mark"
+import { HueDot } from "@denrei/kit/components/app/pills"
 import { ProgressRing } from "@denrei/kit/components/app/progress-ring"
-import { Layers, TriangleAlert } from "lucide-react"
-import { useId } from "react"
-import { EPIC_STATE_LABEL, EpicStateIcon, RowTitleLink } from "@/features/issues"
-import { OpenIssueList, type ReleaseEpicItem } from "./releases-data"
+import { TriangleAlert } from "lucide-react"
+import type { ReactElement } from "react"
+import { RowTitleLink } from "@/features/issues"
+import { type IssueRefData, IssueRefs } from "./release-parts"
 
-export type ReleaseEpicsProps = {
-    epics: readonly ReleaseEpicItem[]
-    isLoading?: boolean
-    error?: string
-    onRetry?: () => void
+export type ReleaseEpicData = {
+    epic_id: string
+    title: string
+    hue: Hue
+    completed_issues: number
+    counted_issues: number
+    outside_open_issues: readonly IssueRefData[]
+    link: ReactElement
 }
 
-export function ReleaseEpics({ epics, isLoading, error, onRetry }: ReleaseEpicsProps) {
-    const headingId = useId()
+export type ReleaseEpicsProps = { epics: readonly ReleaseEpicData[] }
+
+export function ReleaseEpics({ epics }: ReleaseEpicsProps) {
     return (
-        <section aria-labelledby={headingId} className="flex flex-col gap-2">
-            <h2 id={headingId} className="font-medium text-fg-tertiary text-ui">
-                Epics
-            </h2>
-            {error || isLoading || epics.length === 0 ? (
-                <BlockState
-                    error={error}
-                    errorTitle="Could not load epics"
-                    onRetry={onRetry}
-                    isLoading={isLoading}
-                    loadingLabel="Loading epics"
-                    isEmpty={epics.length === 0}
-                    emptyIcon={<Layers />}
-                    emptyTitle="No epics in this release"
-                />
+        <CollapsibleSection title="Epics" storageKey="release-section:epics">
+            {epics.length === 0 ? (
+                <p className="text-fg-tertiary text-ui">No issue in this release belongs to an epic.</p>
             ) : (
-                <ul className="flex flex-col divide-y divide-line-primary rounded-lg border border-line-primary">
-                    {epics.map((epic) => {
-                        const percent =
-                            epic.counted_issues > 0
-                                ? Math.round((epic.completed_issues / epic.counted_issues) * 100)
-                                : 0
-                        return (
-                            <li key={epic.epic_id} className="relative flex flex-col gap-1.5 px-4 py-3">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <HueDot hue={epic.hue} />
-                                    <RowTitleLink link={epic.link} className="wrap-anywhere min-w-0 flex-1">
-                                        {epic.title}
-                                    </RowTitleLink>
-                                    <div className="flex shrink-0 items-center gap-3">
-                                        <Pill icon={<EpicStateIcon state={epic.state} className="size-3" />}>
-                                            {EPIC_STATE_LABEL[epic.state]}
-                                        </Pill>
-                                        <span className="flex items-center gap-1.5">
-                                            <ProgressRing
-                                                value={epic.completed_issues}
-                                                max={epic.counted_issues}
-                                                label={`Progress of ${epic.title}: ${epic.completed_issues} of ${epic.counted_issues} issues completed`}
-                                            />
-                                            <span className="tabular text-fg-secondary text-meta">{percent}%</span>
-                                        </span>
-                                    </div>
-                                </div>
-                                {epic.outside_open_issues.length > 0 && (
-                                    <div className="relative z-[1] flex items-start gap-2 pl-4 text-fg-secondary text-meta">
-                                        <TriangleAlert
-                                            aria-hidden
-                                            className="mt-0.5 size-3.5 shrink-0 text-hue-amber-solid"
-                                        />
-                                        <span className="wrap-anywhere min-w-0">
-                                            Open outside this release:{" "}
-                                            <OpenIssueList issues={epic.outside_open_issues} />
-                                        </span>
-                                    </div>
-                                )}
-                            </li>
-                        )
-                    })}
+                <ul className="-mx-2 flex flex-col">
+                    {epics.map((epic) => (
+                        <EpicItem key={epic.epic_id} epic={epic} />
+                    ))}
                 </ul>
             )}
-        </section>
+        </CollapsibleSection>
+    )
+}
+
+function EpicItem({ epic }: { epic: ReleaseEpicData }) {
+    const { title, completed_issues, counted_issues, outside_open_issues } = epic
+    const percent = counted_issues > 0 ? Math.round((completed_issues / counted_issues) * 100) : 0
+
+    return (
+        <li className="relative flex flex-col gap-1 rounded-lg px-2 py-2 text-ui transition-colors duration-150 hover:bg-hover hover:duration-0 has-focus-visible:bg-hover">
+            <div className="flex min-w-0 items-center gap-2.5">
+                <HueDot hue={epic.hue} />
+                <RowTitleLink link={epic.link} className="flex-1 truncate">
+                    <span title={title}>{title}</span>
+                </RowTitleLink>
+                <ProgressRing
+                    value={completed_issues}
+                    max={counted_issues}
+                    label={`Progress of ${title} in this release: ${completed_issues} of ${counted_issues} issues completed`}
+                />
+                <span className="tabular w-[4ch] shrink-0 text-right text-fg-secondary text-meta">{percent}%</span>
+            </div>
+            {outside_open_issues.length > 0 && (
+                <p className="flex gap-2 pl-[18px] text-fg-secondary text-meta">
+                    <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-hue-amber-solid" />
+                    <span className="wrap-anywhere min-w-0">
+                        Open outside this release: <IssueRefs issues={outside_open_issues} />
+                    </span>
+                </p>
+            )}
+        </li>
     )
 }
