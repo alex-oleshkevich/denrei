@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::actions::mcp_servers::{
     McpServerChange, McpServerView, NewMcpServer, create_mcp_server, delete_mcp_server, mcp_server_view,
-    mcp_server_views, update_mcp_server,
+    mcp_server_views, refresh_mcp_server, update_mcp_server,
 };
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{User, UserKind, Workspace};
@@ -85,4 +85,17 @@ pub async fn destroy(
     delete_mcp_server(workspace.id, mcp_server_id).await?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn refresh(
+    Authenticated(user): Authenticated<User>,
+    Params(McpServerParams {
+        slug: SlugParam(slug),
+        mcp_server_id,
+    }): Params<McpServerParams>,
+) -> laravel::Result<StatusCode> {
+    let workspace = workspace_of_human(&user, &slug).await?;
+    refresh_mcp_server(workspace.id, mcp_server_id).await?;
+
+    Ok(StatusCode::ACCEPTED)
 }
