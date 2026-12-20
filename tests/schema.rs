@@ -1,7 +1,7 @@
 use app::models::{
-    Activity, AgentMemory, AgentMemoryKind, Connection, Epic, File, Hue, Issue, IssueRelation, IssueType, Label,
-    OauthClient, OauthCode, Page, Project, RelationKind, Runner, Status, StatusCategory, User, UserKind, Workspace,
-    WorkspaceMember,
+    Activity, AgentMemory, AgentMemoryKind, App, Connection, Epic, File, Hue, Issue, IssueRelation, IssueType, Label,
+    OauthClient, OauthCode, Page, Project, RelationKind, Release, ReleaseStage, Runner, Status, StatusCategory, User,
+    UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -959,4 +959,197 @@ async fn granted_by_is_set_null_when_the_granter_is_deleted(_app: Application) {
         .expect("the code stays");
     assert_eq!(connection.granted_by, None);
     assert_eq!(code.granted_by, None);
+}
+
+async fn an_app(project: &Project, name: &str) -> laravel::Result<App> {
+    create!(App {
+        workspace_id: project.workspace_id,
+        project_id: project.id,
+        name
+    })
+    .await
+}
+
+async fn a_release(project: &Project, version: &str) -> laravel::Result<Release> {
+    create!(Release {
+        workspace_id: project.workspace_id,
+        project_id: project.id,
+        version,
+        stage: ReleaseStage::Planned
+    })
+    .await
+}
+
+async fn runs(sql: String) -> bool {
+    db::default_connection()
+        .expect("a connection")
+        .query(db::AssertSqlSafe(sql))
+        .statement()
+        .await
+        .is_ok()
+}
+
+// An app name is taken once per project, in any letter case.
+#[laravel::test]
+async fn app_names_are_unique_per_project(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let (pay, ops) = (a_project(&workspace, "PAY").await, a_project(&workspace, "OPS").await);
+    an_app(&pay, "Android").await.expect("the first app");
+
+    assert!(an_app(&pay, "android").await.is_err());
+    assert!(an_app(&ops, "Android").await.is_ok());
+}
+
+// A version is taken once per project among live releases.
+#[laravel::test]
+async fn a_live_release_version_is_unique_per_project(_app: Application) {
+    let pay = a_project(&a_workspace("acme").await, "PAY").await;
+    let first_id = a_release(&pay, "V1").await.expect("the first release").id;
+
+    assert!(a_release(&pay, "v1").await.is_err());
+
+    assert!(
+        runs(format!(
+            "UPDATE releases SET stage = 'canceled' WHERE id = '{first_id}'"
+        ))
+        .await
+    );
+    assert!(a_release(&pay, "v1").await.is_ok());
+}
+
+// A release that was released cannot go to the trash.
+#[laravel::test]
+async fn a_released_release_cannot_be_trashed(_app: Application) {
+    let pay = a_project(&a_workspace("acme").await, "PAY").await;
+    let released = a_release(&pay, "1.0").await.expect("a release").id;
+    let planned = a_release(&pay, "2.0").await.expect("a release").id;
+    assert!(
+        runs(format!(
+            "UPDATE releases SET released_on = current_date WHERE id = '{released}'"
+        ))
+        .await
+    );
+
+    assert!(
+        !runs(format!(
+            "UPDATE releases SET deleted_at = now() WHERE id = '{released}'"
+        ))
+        .await
+    );
+    assert!(runs(format!("UPDATE releases SET deleted_at = now() WHERE id = '{planned}'")).await);
+}
+
+// Activity about a release has no other subject; deleting the release clears its activity and issue links.
+#[laravel::test]
+async fn activity_has_one_subject_and_a_deleted_release_clears_its_links(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let project = a_project(&workspace, "PAY").await;
+    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue_id = an_issue(&project, &status, 1, &user).await.expect("an issue").id;
+    let release_id = a_release(&project, "1.0").await.expect("a release").id;
+    let (workspace_id, user_id) = (workspace.id, user.id);
+    let log = |subjects: &str, ids: &str| {
+        format!(
+            "INSERT INTO activity (id, workspace_id, actor_id, kind, created_at, {subjects}) \
+             VALUES (gen_random_uuid(), '{workspace_id}', '{user_id}', 'x', now(), {ids})"
+        )
+    };
+
+    assert!(!runs(log("issue_id, release_id", &format!("'{issue_id}', '{release_id}'"))).await);
+    assert!(runs(log("release_id", &format!("'{release_id}'"))).await);
+
+    assert!(
+        runs(format!(
+            "UPDATE issues SET release_id = '{release_id}' WHERE id = '{issue_id}'"
+        ))
+        .await
+    );
+    assert!(runs(format!("DELETE FROM releases WHERE id = '{release_id}'")).await);
+
+    let issue = Issue::find(issue_id).await.expect("a query").expect("the issue stays");
+    let activity_left = Activity::query()
+        .filter(Activity::release_id.eq(release_id))
+        .exists()
+        .await
+        .expect("a query");
+    assert_eq!(issue.release_id, None);
+    assert!(!activity_left);
+}
+
+// Issues, release apps and app versions link only to rows of their own project.
+#[laravel::test]
+async fn rows_stay_in_their_project(_app: Application) {
+    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
+    let (pay, ops) = (a_project(&workspace, "PAY").await, a_project(&workspace, "OPS").await);
+    let status = a_status(&pay, "Todo", StatusCategory::Unstarted)
+        .await
+        .expect("a status");
+    let issue_id = an_issue(&pay, &status, 1, &user).await.expect("an issue").id;
+    let pay_release = a_release(&pay, "1.0").await.expect("a release").id;
+    let ops_release = a_release(&ops, "1.0").await.expect("a release").id;
+    let pay_app = an_app(&pay, "Android").await.expect("an app").id;
+    let ops_app = an_app(&ops, "Android").await.expect("an app").id;
+    let (pay_id, user_id) = (pay.id, user.id);
+
+    let issue_release = |release| format!("UPDATE issues SET release_id = '{release}' WHERE id = '{issue_id}'");
+    let release_app = |release, app| {
+        format!(
+            "INSERT INTO release_apps (project_id, release_id, app_id, version) \
+             VALUES ('{pay_id}', '{release}', '{app}', '1.0')"
+        )
+    };
+    let app_version = |app, release| {
+        format!(
+            "INSERT INTO app_versions (id, project_id, app_id, version, released_on, release_id, actor_id, created_at) \
+             VALUES (gen_random_uuid(), '{pay_id}', '{app}', '1.0', current_date, '{release}', '{user_id}', now())"
+        )
+    };
+    let cases = [
+        (
+            "an issue in another project's release",
+            issue_release(ops_release),
+            false,
+        ),
+        (
+            "a release with another project's app",
+            release_app(pay_release, ops_app),
+            false,
+        ),
+        (
+            "another project's release with an app",
+            release_app(ops_release, pay_app),
+            false,
+        ),
+        (
+            "an app version of another project's app",
+            app_version(ops_app, pay_release),
+            false,
+        ),
+        (
+            "an app version of another project's release",
+            app_version(pay_app, ops_release),
+            false,
+        ),
+        (
+            "an issue in its own project's release",
+            issue_release(pay_release),
+            true,
+        ),
+        (
+            "a release with its own project's app",
+            release_app(pay_release, pay_app),
+            true,
+        ),
+        (
+            "an app version in its own project",
+            app_version(pay_app, pay_release),
+            true,
+        ),
+    ];
+
+    for (description, sql, should_work) in cases {
+        assert_eq!(runs(sql).await, should_work, "{description}");
+    }
 }
