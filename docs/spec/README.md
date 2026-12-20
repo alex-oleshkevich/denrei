@@ -24,8 +24,9 @@ is our decision.
 ## Invariants
 
 - Every write records `actor_id` and `on_behalf_of` for agent writes.
-- Issue key = `<PROJECT_KEY>-<n>`, `n` monotonic per project; moving an issue
-  gives a new key, the old key redirects. An issue has at most one epic.
+- Issue key = `<PROJECT_KEY>-<n>`, `n` monotonic per project. An issue has at most one epic.
+  A future move of an issue to another project gives a new key, the old key redirects,
+  and clears its release and apps.
 - Statuses are per project in fixed categories (`backlog, unstarted,
   started, completed, canceled` + system `duplicate`). Priority is a fixed
   5-level enum.
@@ -39,8 +40,8 @@ is our decision.
 - Todos and acceptance criteria are separate records, never description
   checkboxes. A criterion's status is open, passed or failed. People and agents
   set it. Nothing blocks on it.
-- Release issue links come from CI (`denrei release`) or the `deploy` signal;
-  planning is separate (planned vs shipped).
+- A release's issues are planned by people and agents. People, scripts, CI and
+  agents tell Denrei that a release was released, through the API or MCP.
 
 ## Which reference to read
 
@@ -54,7 +55,7 @@ Section numbers (§) inside the references keep the original spec numbering.
 | Agent registry, sessions, activities, delivery channels, guidance, promptContext | `agents-and-delegation.md` | 4.9 |
 | MCP tools and resources | `mcp-server.md` | 4.10 |
 | Inbox, triage rules | `inbox-and-triage.md` | 4.11, 4.12 |
-| Apps, builds, releases, planner, `denrei build`/`denrei release` | `releases.md` | 4.7, 4.8 |
+| Apps and live versions, releases, readiness, version scheme, API and MCP; builds, planner and CI are later | `releases.md` | 4.7, 4.8 |
 | Roadmap: epics and releases on a timeline, edit dates by drag, risk marks | `roadmap.md` | 4.21 |
 | Workflows: trigger → steps builder, node catalog, dry-run test, runs, guards | `workflows.md` | 4.22 |
 | Apps/OAuth/scopes, VCS, CI, chat, outbound webhooks, inbound signals | `integrations.md` | 4.13 |

@@ -5,7 +5,8 @@ Original spec sections: §4.3, §4.4, §4.5. Section numbers (§) in this file k
 Workflow statuses (categories, default workflow) and labels (scope, groups, archive, merge) are defined in `domain-model.md` §3 (Key rules) and per-project settings §4.2; Linear's reference behaviour is in `linear-research.md` §1.2.
 
 ### 4.3 Issues — P0
-- Fields: title, **type** (required: `bug` or `task`; labels cover every other classification), description (markdown/Tiptap), status, priority (fixed 5-level enum), assignee (human), **delegate** (agent), labels, due date, epic, parent, apps (affected), release (planned/shipped, with per-app reach) + derived environment reach, relations (blocks/blocked-by/related/duplicate; feed dependency warnings in planning, §4.8), subscribers, attachments, git links.
+- Fields: title, **type** (required: `bug` or `task`; labels cover every other classification), description (markdown/Tiptap), status, priority (fixed 5-level enum), assignee (human), **delegate** (agent), labels, due date, epic, parent, apps (affected, any number), release (one per issue, `releases.md`) + derived environment reach (later, `releases.md`), relations (blocks/blocked-by/related/duplicate; planning warnings are later, `releases.md`), subscribers, attachments, git links.
+- A future move of an issue to another project clears its release and apps (`releases.md`, Issues in a release).
 - Create: `C` anywhere, modal with property chips, "create more" (`⌘⇧↵`), templates per project.
 - Issue view: full page and **peek** (side panel, `Space`). Activity feed interleaves comments, property changes, git events, agent session cards.
 - Comments: one level of replies, markdown, @mentions of users/agents/issues/pages, reactions. @mention of an agent opens an agent session (§4.9).
@@ -22,11 +23,11 @@ Workflow statuses (categories, default workflow) and labels (scope, groups, arch
 - Project-scoped container: title, description, lead, start/target date, color.
 - **State is derived from its issues**, never set by hand. Canceled and duplicate issues do not count. `planned`: no counted issue has started or completed (also an epic with no issues). `in_progress`: a counted issue has started or completed, and a counted issue is still open. `done`: the epic has issues and none is open (every issue is completed, canceled or duplicate).
 - Progress: completed issues of the counted issues (canceled and duplicate excluded). The epic page shows a bar; an epics list row shows a ring, the percent and the counted issue count as plain text.
-- Epic page shows issues (list/board), linked pages, planned releases, activity.
+- Epic page shows issues (list/board), linked pages, activity. Epics have no release field in version 1 (`releases.md`).
 - Epics take comments, flat: no replies, reactions, files, mentions or links. Any member comments; the author or a manager deletes.
 - Can be delegated to an agent for **breakdown** ("split this epic into issues") — agent session on the epic, output = created issues.
 - **Break down into issues** (P1) on epics and pages (spec → issues): opens the Assistant issue breakdown card (issues with acceptance criteria and `blockedBy`), created only on Apply (`assistant.md` §4.17).
-- The epic page shows its **critical path** (longest blocking chain by issue count) and **earliest release** (see `releases.md` §4.8).
+- The epic page shows its **critical path** (longest blocking chain by issue count) and **earliest release** (later, `releases.md`).
 
 ### 4.5 Views, navigation, keyboard — P0
 - Views: list (grouped by status default), board (drag across statuses), with grouping/sub-grouping, ordering, display properties, filters (any field, AND/OR).
