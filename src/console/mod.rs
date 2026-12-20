@@ -4,6 +4,7 @@ use crate::actions::agent_sessions::close_idle_sessions;
 use crate::actions::files::sweep_files;
 use crate::actions::issues::purge_deleted_issues;
 use crate::actions::loops::run_due_loops;
+use crate::actions::mcp_oauth::queue_expiring_mcp_tokens;
 use crate::actions::mcp_servers::queue_mcp_server_listings;
 use crate::actions::oauth::sweep_oauth;
 use crate::actions::pages::{discard_blank_pages, purge_trashed_pages};
@@ -20,6 +21,7 @@ fn schedule(schedule: &mut Schedule) {
     schedule.call(purge_trashed_pages).daily();
     schedule.call(purge_trash).daily();
     schedule.call(queue_mcp_server_listings).daily();
+    schedule.call(queue_expiring_mcp_tokens).every_minute();
     schedule.call(sweep_files).hourly();
     schedule.call(discard_blank_pages).hourly();
     schedule.call(sweep_oauth).hourly();

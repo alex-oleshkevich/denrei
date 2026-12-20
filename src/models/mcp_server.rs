@@ -32,8 +32,24 @@ pub struct McpOauthClient {
     pub client_secret: Option<String>,
     pub issuer: Option<String>,
     pub token_endpoint: String,
+    #[serde(default)]
+    pub token_endpoint_auth_methods_supported: Option<Vec<String>>,
     pub revocation_endpoint: Option<String>,
     pub resource: String,
+}
+
+impl McpOauthClient {
+    /// The rule rmcp applies to the token endpoint: the secret goes in the body only when the server offers no Basic.
+    pub fn uses_secret_post(&self) -> bool {
+        let supports = |method| {
+            self.token_endpoint_auth_methods_supported
+                .iter()
+                .flatten()
+                .any(|supported| supported == method)
+        };
+
+        supports("client_secret_post") && !supports("client_secret_basic")
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
