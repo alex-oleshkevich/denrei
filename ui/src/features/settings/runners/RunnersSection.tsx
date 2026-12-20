@@ -91,9 +91,8 @@ denrei-runner run --url ${appUrl} --workspace ~/denrei-work --sandbox docker --e
                                 className="text-fg-secondary underline underline-offset-2 hover:text-fg-primary"
                             >
                                 Add an agent
-                            </Link>{" "}
-                            in Settings, export <code>CLAUDE_CODE_OAUTH_TOKEN</code>, then sign a runner in as it on
-                            your machine.
+                            </Link>
+                            , then run:
                         </>
                     }
                     action={
