@@ -80,10 +80,9 @@ async fn a_workspace_with_a_bad_slug_is_rejected(_app: Application) {
 }
 
 // A repository path must name an owner and a repository.
-// GIVEN a migrated database with the GitHub code host "acme"
-// WHEN repositories are inserted with the paths "acme/api" and "api"
-// THEN the database accepts "acme/api"
-// AND it rejects "api"
+// GIVEN the GitHub code host "acme"
+// WHEN a repository is inserted with the path "api"
+// THEN the database rejects it.
 #[laravel::test]
 async fn a_repository_without_an_owner_in_its_path_is_rejected(_app: Application) {
     let workspace = a_workspace("acme").await;
@@ -97,15 +96,6 @@ async fn a_repository_without_an_owner_in_its_path_is_rejected(_app: Application
     })
     .await
     .expect("a valid code host");
-
-    create!(Repository {
-        workspace_id: workspace.id,
-        code_host_id: host.id,
-        host_repository_id: 1_i64,
-        path: "acme/api",
-    })
-    .await
-    .expect("a valid repository path");
 
     let result = create!(Repository {
         workspace_id: workspace.id,

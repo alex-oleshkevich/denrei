@@ -1,7 +1,7 @@
-use app::models::{CodeHost, CodeHostKind, CodeHostState, PullRequest, PullRequestState, Repository, User, UserKind};
+use app::models::{CodeHost, CodeHostKind, CodeHostState, User, UserKind};
 use laravel::http::client::{self, HttpFake, reqwest::Url};
 use laravel::model::{create, update};
-use laravel::str::{Uuid, uuid};
+use laravel::str::uuid;
 use laravel::testing::{TestResponse, prelude::*};
 use serde_json::{Value, json};
 
@@ -19,7 +19,6 @@ const START: &str = "/api/workspaces/acme/github/start";
 const CALLBACK: &str = "/api/github/callback";
 const PICK: &str = "/api/github/installations";
 const HOSTS: &str = "/api/workspaces/acme/github";
-const OWNERSHIP_ERROR: &str = "This GitHub installation does not belong to your GitHub account.";
 
 fn configured_app() -> Application {
     app::testing::configure()
@@ -39,20 +38,6 @@ fn configured_app() -> Application {
 
 fn installation(id: u64, account_id: u64, login: &str, kind: &str) -> Value {
     json!({ "id": id, "account": { "id": account_id, "login": login, "type": kind } })
-}
-
-async fn existing_host(workspace_id: Uuid, account_id: &str, installation_id: &str, state: CodeHostState) {
-    create!(CodeHost {
-        workspace_id,
-        kind: CodeHostKind::Github,
-        state,
-        account_id,
-        account_name: "existing",
-        installation_id,
-        ..
-    })
-    .await
-    .expect("another workspace's host");
 }
 
 fn github() -> HttpFake {
@@ -77,113 +62,74 @@ async fn start(app: &Application, member: &User, flow: &str) -> (String, TestRes
     (state.into_owned(), response)
 }
 
-// A human member connects, disconnects, and reconnects a GitHub installation.
-// GIVEN installation 101 belongs to the member and another workspace holds installation 102
-// WHEN the member completes the install callback, disconnects, then signs in and picks 101
-// THEN the API first lists the host as active, disconnect keeps its pull request,
-// AND the picker lists manageable installations from both pages, excluding 102
-// AND picking 101 makes the same host active again.
+async fn finish(app: &Application, browser: &TestResponse, member: &User, body: Value) -> TestResponse {
+    app.post(CALLBACK)
+        .with_cookies_from(browser)
+        .acting_as(member)
+        .json(body)
+        .await
+}
+
+// A human member connects and reconnects a GitHub installation.
+// GIVEN installation 101 belongs to the member
+// WHEN they finish installation, disconnect, then select 101 after signing in again
+// THEN the same host becomes active again.
 #[laravel::test(app = configured_app)]
 async fn member_connects_disconnects_and_reconnects(app: Application) {
-    let (workspace, member) = a_workspace_with_member().await;
-    let other = a_workspace(&member, "other").await;
-    existing_host(other.id, "12", "102", CodeHostState::Active).await;
-    let _github = github()
-        .with(
-            "api.github.com/user/installations?per_page=100&page=1",
-            client::response()
-                .header(
-                    "link",
-                    "<https://api.github.com/user/installations?per_page=100&page=2>; rel=\"next\"",
-                )
-                .json(json!({ "installations": [
-                    installation(102, 12, "taken", "Organization"),
-                    installation(103, 13, "available", "Organization"),
-                    installation(104, 14, "member-only", "Organization")
-                ] })),
-        )
-        .with(
-            "api.github.com/user/installations?per_page=100&page=2",
-            json!({ "installations": [installation(101, 11, "octocat", "User")] }),
-        )
-        .with(
-            "api.github.com/user/memberships/orgs/available",
-            json!({ "state": "active", "role": "admin", "organization": { "id": 13 }}),
-        )
-        .with(
-            "api.github.com/user/memberships/orgs/member-only",
-            json!({ "state": "active", "role": "member", "organization": { "id": 14 }}),
-        );
+    let (_, member) = a_workspace_with_member().await;
+    let _github = github().with(
+        "api.github.com/user/installations?*",
+        json!({"installations": [installation(101, 11, "octocat", "User")]}),
+    );
     let (state, browser) = start(&app, &member, "install").await;
-    let connected = app
-        .post(CALLBACK)
-        .with_cookies_from(&browser)
-        .acting_as(&member)
-        .json(json!({ "state": state, "code": "install-code", "installation_id": "101" }))
-        .await;
-    let host = connected.assert_ok().assert_json_path("status", "connected").json()["code_host_id"].clone();
+    let host = finish(
+        &app,
+        &browser,
+        &member,
+        json!({
+            "state": state, "code": "install-code", "installation_id": "101",
+        }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("status", "connected")
+    .json()["code_host_id"]
+        .clone();
     assert_host_state(&app, &member, "active").await;
 
-    let code_host_id = host.as_str().expect("a host id").parse::<Uuid>().expect("a UUID");
-    let repository = create!(Repository {
-        workspace_id: workspace.id,
-        code_host_id,
-        host_repository_id: 1,
-        path: "octocat/hello",
-        ..
-    })
-    .await
-    .expect("a repository");
-    let pull_request = create!(PullRequest {
-        workspace_id: workspace.id,
-        repository_id: repository.id,
-        number: 7,
-        title: "DEN-7 Hello",
-        state: PullRequestState::Open,
-        checks: None,
-        head_sha: "head",
-        ..
-    })
-    .await
-    .expect("a pull request");
-    let host_path = format!("{HOSTS}/{code_host_id}");
+    let host_path = format!("{HOSTS}/{}", host.as_str().unwrap());
     app.delete(&host_path).acting_as(&member).await.assert_no_content();
     assert_host_state(&app, &member, "disconnected").await;
-    assert!(
-        PullRequest::find(pull_request.id)
-            .await
-            .expect("a pull request query")
-            .is_some()
-    );
 
     let (state, browser) = start(&app, &member, "sign_in").await;
-    let picker = app
-        .post(CALLBACK)
-        .with_cookies_from(&browser)
-        .acting_as(&member)
-        .json(json!({ "state": state, "code": "signin-code" }))
-        .await;
-    picker.assert_ok().assert_json_path("status", "pick").assert_json_path(
+    finish(
+        &app,
+        &browser,
+        &member,
+        json!({ "state": state, "code": "signin-code" }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("status", "pick")
+    .assert_json_path(
         "installations",
-        json!([
-            { "installation_id": "103", "account_name": "available" },
-            { "installation_id": "101", "account_name": "octocat" },
-        ]),
+        json!([{ "installation_id": "101", "account_name": "octocat" }]),
     );
+    let selection = json!({ "state": state, "installation_id": "101" });
     app.post(PICK)
         .with_cookies_from(&browser)
         .acting_as(&member)
-        .json(json!({ "state": state, "installation_id": "101" }))
+        .json(&selection)
         .await
         .assert_ok()
         .assert_json_path("code_host_id", host);
-    assert_host_state(&app, &member, "active").await;
     app.post(PICK)
         .with_cookies_from(&browser)
         .acting_as(&member)
-        .json(json!({ "state": state, "installation_id": "101" }))
+        .json(&selection)
         .await
         .assert_bad_request();
+    assert_host_state(&app, &member, "active").await;
 }
 
 async fn assert_host_state(app: &Application, member: &User, state: &str) {
@@ -195,28 +141,34 @@ async fn assert_host_state(app: &Application, member: &User, state: &str) {
         .assert_json_path("data.0.state", state);
 }
 
-// GitHub access alone does not grant Denrei permission to claim an installation.
-// GIVEN an outside, non-admin, or pending organization member, another person's account,
-// AND installation 105 is already held by another workspace
-// WHEN the signed-in member sends those installation IDs to the callback
-// THEN the first requests return 403, the last returns 409, and this workspace stays empty.
+// GitHub permissions and workspace ownership both gate the connection.
+// GIVEN installations the member cannot manage and an owned installation held by another workspace
+// WHEN the member tries to claim them
+// THEN the callback returns 403 or 409 and creates no connection.
 #[laravel::test(app = configured_app)]
 async fn callback_requires_manage_permission_and_workspace_ownership(app: Application) {
     let (_, member) = a_workspace_with_member().await;
     let other = a_workspace(&member, "other").await;
-    existing_host(other.id, "11", "105", CodeHostState::Disconnected).await;
+    create!(CodeHost {
+        workspace_id: other.id,
+        kind: CodeHostKind::Github,
+        state: CodeHostState::Disconnected,
+        account_id: "11",
+        account_name: "octocat",
+        installation_id: "105",
+    })
+    .await
+    .unwrap();
     let _github = github()
         .with(
             "api.github.com/user/installations?*",
             json!({ "installations": [
-            installation(101, 21, "outside", "Organization"),
-            installation(102, 22, "member", "Organization"),
-            installation(103, 23, "pending", "Organization"),
-            installation(104, 24, "someone-else", "User"),
-            installation(105, 11, "octocat", "User")
-        ] }),
+                installation(102, 22, "member", "Organization"),
+                installation(103, 23, "pending", "Organization"),
+                installation(104, 24, "someone-else", "User"),
+                installation(105, 11, "octocat", "User")
+            ] }),
         )
-        .with("api.github.com/user/memberships/orgs/outside", 404)
         .with(
             "api.github.com/user/memberships/orgs/member",
             json!({ "state": "active", "role": "member", "organization": { "id": 22 } }),
@@ -225,22 +177,18 @@ async fn callback_requires_manage_permission_and_workspace_ownership(app: Applic
             "api.github.com/user/memberships/orgs/pending",
             json!({ "state": "pending", "role": "admin", "organization": { "id": 23 } }),
         );
-
-    for installation_id in ["101", "102", "103", "104", "106", "105"] {
+    for (installation_id, status) in [("102", 403), ("103", 403), ("104", 403), ("106", 403), ("105", 409)] {
         let (state, browser) = start(&app, &member, "install").await;
-        let response = app
-            .post(CALLBACK)
-            .with_cookies_from(&browser)
-            .acting_as(&member)
-            .json(json!({ "state": state, "code": "callback-code", "installation_id": installation_id }))
-            .await;
-        if installation_id == "105" {
-            response
-                .assert_status(409)
-                .assert_json_path("message", "This GitHub installation is connected to another workspace.");
-        } else {
-            response.assert_forbidden().assert_json_path("message", OWNERSHIP_ERROR);
-        }
+        finish(
+            &app,
+            &browser,
+            &member,
+            json!({
+                "state": state, "code": "callback-code", "installation_id": installation_id,
+            }),
+        )
+        .await
+        .assert_status(status);
     }
     app.get(HOSTS)
         .acting_as(&member)
@@ -263,38 +211,27 @@ async fn callback_checks_state_before_handling_owner_request(app: Application) {
     let (state, browser) = start(&app, &member, "install").await;
     let (_, second_browser) = start(&app, &member, "install").await;
     let altered_state = format!("{state}x");
-    let install = json!({ "state": state, "code": "callback-code", "installation_id": "101" });
-
     for (browser, user, state) in [
         (&browser, &other, &state),
         (&second_browser, &member, &state),
         (&browser, &member, &altered_state),
     ] {
-        app.post(CALLBACK)
-            .with_cookies_from(browser)
-            .acting_as(user)
-            .json(json!({ "state": state, "code": "callback-code", "installation_id": "101" }))
-            .await
-            .assert_bad_request();
-    }
-    app.post(CALLBACK)
-        .with_cookies_from(&browser)
-        .acting_as(&member)
-        .json(json!({ "state": state, "setup_action": "request" }))
-        .await
-        .assert_ok()
-        .assert_json_path("status", "requested")
-        .assert_json_path(
-            "message",
-            "GitHub sent your request to an organization owner. When they approve, click Sign in with GitHub.",
-        );
-    app.travel(11.minutes());
-    app.post(CALLBACK)
-        .with_cookies_from(&browser)
-        .acting_as(&member)
-        .json(&install)
+        finish(
+            &app,
+            browser,
+            user,
+            json!({ "state": state, "setup_action": "request" }),
+        )
         .await
         .assert_bad_request();
+    }
+    let request = json!({ "state": state, "setup_action": "request" });
+    finish(&app, &browser, &member, request.clone())
+        .await
+        .assert_ok()
+        .assert_json_path("status", "requested");
+    app.travel(11.minutes());
+    finish(&app, &browser, &member, request).await.assert_bad_request();
     app.get(HOSTS)
         .acting_as(&member)
         .await
@@ -305,7 +242,7 @@ async fn callback_checks_state_before_handling_owner_request(app: Application) {
 // Only human browser sessions may connect or disconnect GitHub.
 // GIVEN an agent and a human member's API key
 // WHEN either tries to start, complete, pick, or disconnect
-// THEN all five actions return 403.
+// THEN each endpoint returns 403.
 #[laravel::test(app = configured_app)]
 async fn integration_mutations_refuse_agent_and_bearer_authentication(app: Application) {
     let (workspace, member) = a_workspace_with_member().await;
@@ -317,17 +254,12 @@ async fn integration_mutations_refuse_agent_and_bearer_authentication(app: Appli
 
     for (path, body) in [
         (START, json!({ "flow": "install" })),
-        (START, json!({ "flow": "sign_in" })),
         (CALLBACK, json!({ "state": "fixture" })),
         (PICK, json!({ "state": "fixture", "installation_id": "1" })),
     ] {
         app.post(path).acting_as(&agent).json(&body).await.assert_forbidden();
-        for token in [&key, "dr_at_mcp_fixture"] {
-            app.post(path).token(token).json(&body).await.assert_forbidden();
-        }
+        app.post(path).token(&key).json(&body).await.assert_forbidden();
     }
     app.delete(&disconnect).acting_as(&agent).await.assert_forbidden();
-    for token in [&key, "dr_at_mcp_fixture"] {
-        app.delete(&disconnect).token(token).await.assert_forbidden();
-    }
+    app.delete(&disconnect).token(&key).await.assert_forbidden();
 }

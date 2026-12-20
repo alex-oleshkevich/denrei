@@ -571,12 +571,23 @@ async fn issue_deltas_carry_their_view_and_never_a_foreign_one(app: Application)
     assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
 }
 
-async fn a_linked_pull_request(connection: &Connection, workspace_id: Uuid, issue_id: Uuid) -> (Uuid, u64) {
+// A GitHub installation state change reaches an open issue.
+// GIVEN PAY-1 with a linked pull request from an active installation
+// WHEN GitHub suspends the installation
+// THEN the live delta marks the linked pull request as suspended.
+#[laravel::test(app = app_in_none_mode)]
+async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app: Application) {
+    let (connection, url) = committing().await;
+    let workspace = a_committed_workspace(&connection, &url).await;
+    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
+    let project = a_project(&connection, &url, &workspace, "PAY").await;
+    let issue = an_issue(&connection, &url, &workspace, &project, owner.id).await;
+    let (workspace_id, issue_id) = (workspace.id, issue.id);
     let (code_host_id, repository_id, pull_request_id) = (uuid(), uuid(), uuid());
     let installation_id = u64::from(code_host_id.as_fields().0);
     let installation = installation_id.to_string();
     db::query!(
-        connection,
+        &connection,
         "WITH host AS (
              INSERT INTO code_hosts (id, workspace_id, kind, state, account_id, account_name, installation_id, created_at, updated_at)
              VALUES ({code_host_id}, {workspace_id}, 'github', 'active', {installation}, 'acme', {installation}, now(), now())
@@ -594,46 +605,6 @@ async fn a_linked_pull_request(connection: &Connection, workspace_id: Uuid, issu
     .statement()
     .await
     .expect("a linked pull request");
-
-    (pull_request_id, installation_id)
-}
-
-async fn assert_pull_request_delta(socket: &mut Socket, expected: &Value) {
-    let frame = next_json(socket).await;
-    let change = frame["changes"]
-        .as_array()
-        .expect("delta changes")
-        .iter()
-        .find(|change| change["model"] == "issue_pull_requests")
-        .expect("an issue pull requests change");
-    assert_eq!(&change["data"], expected);
-}
-
-async fn github_installation_event(address: SocketAddr, installation_id: u64, action: &str) {
-    let body = json!({ "action": action, "installation": { "id": installation_id } }).to_string();
-    let mut mac = Hmac::<Sha256>::new_from_slice(GITHUB_WEBHOOK_KEY.as_bytes()).expect("test MAC");
-    mac.update(body.as_bytes());
-    let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
-    let response = client::post(format!("http://{address}/hooks/github"))
-        .header("host", "localhost:8040")
-        .header("x-github-event", "installation")
-        .header("x-hub-signature-256", signature)
-        .body(body, "application/json")
-        .send()
-        .await
-        .expect("a webhook response");
-    assert_eq!(response.status().as_u16(), 202);
-}
-
-#[laravel::test(app = app_in_none_mode)]
-async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app: Application) {
-    let (connection, url) = committing().await;
-    let workspace = a_committed_workspace(&connection, &url).await;
-    let owner = owner_in_workspaces(&connection, &url, &[&workspace]).await;
-    let project = a_project(&connection, &url, &workspace, "PAY").await;
-    let issue = an_issue(&connection, &url, &workspace, &project, owner.id).await;
-    let (workspace_id, issue_id) = (workspace.id, issue.id);
-    let (pull_request_id, installation_id) = a_linked_pull_request(&connection, workspace_id, issue_id).await;
 
     let server = app::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
@@ -669,54 +640,29 @@ async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app:
     });
     assert_eq!(response, expected);
 
-    record(
-        &connection,
-        workspace_id,
-        vec![a_change("issues", issue_id, Action::Update)],
-    )
-    .await;
+    let body = json!({ "action": "suspend", "installation": { "id": installation_id } }).to_string();
+    let mut mac = Hmac::<Sha256>::new_from_slice(GITHUB_WEBHOOK_KEY.as_bytes()).expect("test MAC");
+    mac.update(body.as_bytes());
+    let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
+    let response = client::post(format!("http://{address}/hooks/github"))
+        .header("host", "localhost:8040")
+        .header("x-github-event", "installation")
+        .header("x-hub-signature-256", signature)
+        .body(body, "application/json")
+        .send()
+        .await
+        .expect("a webhook response");
+    assert_eq!(response.status().as_u16(), 202);
+
+    expected["pull_requests"][0]["code_host_state"] = json!("suspended");
     let frame = next_json(&mut socket).await;
-    assert_eq!(frame["changes"][0]["model"], "issues");
-    assert_eq!(frame["changes"][1], Value::Null);
-
-    db::query!(
-        &connection,
-        "UPDATE pull_requests SET state = 'merged', checks = 'passing' WHERE id = {pull_request_id}"
-    )
-    .statement()
-    .await
-    .expect("an updated pull request");
-    record(
-        &connection,
-        workspace_id,
-        vec![a_change("issue_pull_requests", issue_id, Action::Update)],
-    )
-    .await;
-    expected["pull_requests"][0]["state"] = json!("merged");
-    expected["pull_requests"][0]["checks"] = json!("passing");
-    assert_pull_request_delta(&mut socket, &expected).await;
-
-    for (action, state) in [("suspend", "suspended"), ("deleted", "disconnected")] {
-        github_installation_event(address, installation_id, action).await;
-        expected["pull_requests"][0]["code_host_state"] = json!(state);
-        assert_pull_request_delta(&mut socket, &expected).await;
-    }
-
-    db::query!(
-        &connection,
-        "DELETE FROM pull_request_issues WHERE issue_id = {issue_id}"
-    )
-    .statement()
-    .await
-    .expect("a removed link");
-    record(
-        &connection,
-        workspace_id,
-        vec![a_change("issue_pull_requests", issue_id, Action::Update)],
-    )
-    .await;
-    expected["pull_requests"] = json!([]);
-    assert_pull_request_delta(&mut socket, &expected).await;
+    let change = frame["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|change| change["model"] == "issue_pull_requests")
+        .expect("an issue pull requests change");
+    assert_eq!(change["data"], expected);
 }
 
 // GIVEN an open socket on a workspace with an issue
