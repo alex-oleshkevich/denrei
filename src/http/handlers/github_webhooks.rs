@@ -17,6 +17,7 @@ use crate::models::{CodeHost, CodeHostKind, CodeHostState};
 
 const FAILED_CHECKS_PER_MINUTE: i64 = 60;
 const SIGNATURE_DIGEST_BYTES: usize = 32;
+const MAX_CHECK_SYNC_TARGETS: i64 = 100;
 
 pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> laravel::Result<StatusCode> {
     let request = Request::from_http(raw_request);
@@ -55,9 +56,27 @@ pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> larave
         Some(event) if host.state == CodeHostState::Active => match event {
             "pull_request" => pull_request(&host, installation_id, &payload).await?,
             "pull_request_review" => pull_request_review(&host, &payload).await?,
-            "check_run" => sync_head(&host, installation_id, &payload, &payload["check_run"]["head_sha"]).await?,
-            "check_suite" => sync_head(&host, installation_id, &payload, &payload["check_suite"]["head_sha"]).await?,
-            "status" => sync_head(&host, installation_id, &payload, &payload["sha"]).await?,
+            "check_run" | "check_suite" => {
+                let check = &payload[event];
+                sync_head(
+                    &host,
+                    installation_id,
+                    &payload["repository"],
+                    &check["head_sha"],
+                    &check["pull_requests"],
+                )
+                .await?;
+            }
+            "status" => {
+                sync_head(
+                    &host,
+                    installation_id,
+                    &payload["repository"],
+                    &payload["sha"],
+                    &Value::Null,
+                )
+                .await?
+            }
             _ => {}
         },
         _ => {}
@@ -141,35 +160,72 @@ async fn pull_request_review(host: &CodeHost, payload: &Value) -> laravel::Resul
     Ok(())
 }
 
-async fn sync_head(host: &CodeHost, installation_id: u64, payload: &Value, sha: &Value) -> laravel::Result<()> {
+async fn sync_head(
+    host: &CodeHost,
+    installation_id: u64,
+    repository: &Value,
+    sha: &Value,
+    pull_requests: &Value,
+) -> laravel::Result<()> {
     let Some(sha) = sha.as_str().filter(|sha| valid_head_sha(sha)) else {
         return Ok(());
     };
+    let Some(repository_id) = repository["id"].as_i64().filter(|id| *id > 0) else {
+        return Ok(());
+    };
+    let path = repository["full_name"]
+        .as_str()
+        .filter(|path| repository_path(path).is_some());
+    if let (Some(path), Some(pulls)) = (path, pull_requests.as_array()) {
+        let mut queued = false;
+        for pull in pulls.iter().take(MAX_CHECK_SYNC_TARGETS as usize) {
+            if pull["base"]["repo"]["id"]
+                .as_i64()
+                .is_some_and(|id| id != repository_id)
+            {
+                continue;
+            }
+            if let Some(number) = pull["number"]
+                .as_i64()
+                .and_then(|number| i32::try_from(number).ok())
+                .filter(|number| *number > 0)
+            {
+                dispatch_sync(host, installation_id, repository_id, path, number).await?;
+                queued = true;
+            }
+        }
+        if queued {
+            return Ok(());
+        }
+    }
+
     let workspace_id = host.workspace_id;
     let code_host_id = host.id;
     #[derive(FromRow)]
     struct Target {
-        host_repository_id: i64,
         path: String,
         number: i32,
     }
     let targets = db::query!(
-        "SELECT r.host_repository_id, r.path, p.number FROM repositories r
+        "SELECT r.path, p.number FROM repositories r
          JOIN pull_requests p ON p.repository_id = r.id
          WHERE r.workspace_id = {workspace_id} AND r.code_host_id = {code_host_id}
-           AND p.workspace_id = {workspace_id} AND p.head_sha = {sha}"
+           AND r.host_repository_id = {repository_id}
+           AND p.workspace_id = {workspace_id} AND p.head_sha = {sha}
+         ORDER BY p.number LIMIT {MAX_CHECK_SYNC_TARGETS}"
     )
     .select_as::<Target>()
     .await?;
 
-    let repository = &payload["repository"];
     for target in targets {
-        let path = if repository["id"].as_i64() == Some(target.host_repository_id) {
-            repository["full_name"].as_str().unwrap_or(&target.path)
-        } else {
-            &target.path
-        };
-        dispatch_sync(host, installation_id, target.host_repository_id, path, target.number).await?;
+        dispatch_sync(
+            host,
+            installation_id,
+            repository_id,
+            path.unwrap_or(&target.path),
+            target.number,
+        )
+        .await?;
     }
     Ok(())
 }

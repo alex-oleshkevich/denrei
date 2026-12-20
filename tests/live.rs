@@ -609,6 +609,22 @@ async fn assert_pull_request_delta(socket: &mut Socket, expected: &Value) {
     assert_eq!(&change["data"], expected);
 }
 
+async fn github_installation_event(address: SocketAddr, installation_id: u64, action: &str) {
+    let body = json!({ "action": action, "installation": { "id": installation_id } }).to_string();
+    let mut mac = Hmac::<Sha256>::new_from_slice(GITHUB_WEBHOOK_KEY.as_bytes()).expect("test MAC");
+    mac.update(body.as_bytes());
+    let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
+    let response = client::post(format!("http://{address}/hooks/github"))
+        .header("host", "localhost:8040")
+        .header("x-github-event", "installation")
+        .header("x-hub-signature-256", signature)
+        .body(body, "application/json")
+        .send()
+        .await
+        .expect("a webhook response");
+    assert_eq!(response.status().as_u16(), 202);
+}
+
 #[laravel::test(app = app_in_none_mode)]
 async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app: Application) {
     let (connection, url) = committing().await;
@@ -653,6 +669,16 @@ async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app:
     });
     assert_eq!(response, expected);
 
+    record(
+        &connection,
+        workspace_id,
+        vec![a_change("issues", issue_id, Action::Update)],
+    )
+    .await;
+    let frame = next_json(&mut socket).await;
+    assert_eq!(frame["changes"][0]["model"], "issues");
+    assert_eq!(frame["changes"][1], Value::Null);
+
     db::query!(
         &connection,
         "UPDATE pull_requests SET state = 'merged', checks = 'passing' WHERE id = {pull_request_id}"
@@ -663,7 +689,7 @@ async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app:
     record(
         &connection,
         workspace_id,
-        vec![a_change("issues", issue_id, Action::Update)],
+        vec![a_change("issue_pull_requests", issue_id, Action::Update)],
     )
     .await;
     expected["pull_requests"][0]["state"] = json!("merged");
@@ -671,19 +697,7 @@ async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app:
     assert_pull_request_delta(&mut socket, &expected).await;
 
     for (action, state) in [("suspend", "suspended"), ("deleted", "disconnected")] {
-        let body = json!({ "action": action, "installation": { "id": installation_id } }).to_string();
-        let mut mac = Hmac::<Sha256>::new_from_slice(GITHUB_WEBHOOK_KEY.as_bytes()).expect("test MAC");
-        mac.update(body.as_bytes());
-        let signature = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
-        let response = client::post(format!("http://{address}/hooks/github"))
-            .header("host", "localhost:8040")
-            .header("x-github-event", "installation")
-            .header("x-hub-signature-256", signature)
-            .body(body, "application/json")
-            .send()
-            .await
-            .expect("a webhook response");
-        assert_eq!(response.status().as_u16(), 202);
+        github_installation_event(address, installation_id, action).await;
         expected["pull_requests"][0]["code_host_state"] = json!(state);
         assert_pull_request_delta(&mut socket, &expected).await;
     }
@@ -698,7 +712,7 @@ async fn issue_pull_requests_read_and_follow_sync_and_installation_changes(_app:
     record(
         &connection,
         workspace_id,
-        vec![a_change("issues", issue_id, Action::Update)],
+        vec![a_change("issue_pull_requests", issue_id, Action::Update)],
     )
     .await;
     expected["pull_requests"] = json!([]);

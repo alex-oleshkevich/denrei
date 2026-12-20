@@ -1,30 +1,20 @@
 use std::collections::HashSet;
-use std::sync::LazyLock;
 
-use laravel::db::FromRow;
 use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::{Uuid, uuid};
 use laravel::time::ToSpan;
-use laravel::validation::regex::Regex;
 use laravel::{cache, db};
 
 use crate::actions::members::lock_workspace;
+use crate::actions::pull_requests::{IssueId, matching_issue_ids, pull_request_title};
 use crate::http::github::{self, GithubPullRequest, GithubRateLimit};
 use crate::models::{CodeHost, CodeHostState, PullRequestChecks};
-use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
 
-const TITLE_LIMIT: usize = 1000;
-const LINK_LIMIT: i64 = 10;
-const SYNC_LOCK_SECONDS: i64 = 120;
+const SYNC_LOCK_MINUTES: i64 = 10;
 const LOCK_RETRY_SECONDS: i64 = 1;
 const DEBOUNCE_SECONDS: i64 = 5;
 const MAX_DEBOUNCE_SECONDS: i64 = 20;
-
-static TITLE_KEY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b([A-Za-z][A-Za-z0-9]{1,4})-([0-9]+)\b")
-        .unwrap_or_else(|error| panic!("Invalid issue key pattern: {error}"))
-});
 
 #[derive(Queueable)]
 pub struct SyncPullRequest {
@@ -54,19 +44,11 @@ impl SyncPullRequest {
             return Ok(());
         }
 
-        let lock = cache::lock(
-            &format!("github-sync:{}", self.debounce_id()),
-            SYNC_LOCK_SECONDS.seconds(),
-        )?;
-        match lock.get(|| self.sync()).await {
-            Ok(Some(())) => {}
-            Ok(None) => attempt.release(LOCK_RETRY_SECONDS.seconds()),
-            Err(error) => {
-                if let Some(GithubRateLimit(seconds)) = error.downcast_ref::<GithubRateLimit>() {
-                    attempt.release((*seconds).seconds());
-                } else {
-                    return Err(error);
-                }
+        if let Err(error) = self.sync(attempt).await {
+            if let Some(GithubRateLimit(seconds)) = error.downcast_ref::<GithubRateLimit>() {
+                attempt.release((*seconds).seconds());
+            } else {
+                return Err(error);
             }
         }
 
@@ -75,7 +57,7 @@ impl SyncPullRequest {
 }
 
 impl SyncPullRequest {
-    async fn sync(&self) -> laravel::Result<()> {
+    async fn sync(&self, attempt: &Attempt) -> laravel::Result<()> {
         let installation_id = self.installation_id.to_string();
         let active_host = CodeHost::id.eq(self.code_host_id)
             & CodeHost::workspace_id.eq(self.workspace_id)
@@ -85,6 +67,74 @@ impl SyncPullRequest {
             return Ok(());
         }
 
+        let candidate = if self.existing_id().await?.is_none() {
+            let pull = self.fetch().await?;
+            let (title, keys) = pull_request_title(&pull.title);
+            if matching_issue_ids(self.workspace_id, &keys).await?.is_empty() && self.existing_id().await?.is_none() {
+                return Ok(());
+            }
+            Some((pull, title, keys))
+        } else {
+            None
+        };
+
+        let lock = cache::lock(
+            &format!("github-sync:{}", self.debounce_id()),
+            SYNC_LOCK_MINUTES.minutes(),
+        )?;
+        let synced = lock
+            .get(async || {
+                let (pull, title, keys) = match candidate {
+                    Some(candidate) if self.existing_id().await?.is_none() => candidate,
+                    _ => {
+                        let pull = self.fetch().await?;
+                        let (title, keys) = pull_request_title(&pull.title);
+                        (pull, title, keys)
+                    }
+                };
+                let checks = if matching_issue_ids(self.workspace_id, &keys).await?.is_empty() {
+                    None
+                } else {
+                    github::commit_checks(self.installation_id, &pull.base.repo.full_name, &pull.head.sha)
+                        .await?
+                        .and_then(|(runs, status)| {
+                            rollup_checks(
+                                runs.iter().map(|run| (run.status.as_str(), run.conclusion.as_deref())),
+                                status.total_count,
+                                &status.state,
+                            )
+                        })
+                };
+
+                db::transaction(async |tx| {
+                    lock_workspace(self.workspace_id).await?;
+                    if CodeHost::query()
+                        .filter(active_host)
+                        .lock_for_update()
+                        .first()
+                        .await?
+                        .is_none()
+                    {
+                        return Ok(());
+                    }
+
+                    let issue_ids = matching_issue_ids(self.workspace_id, &keys).await?;
+                    let changes = self.replace_links(&pull, &title, issue_ids, checks).await?;
+                    if !changes.is_empty() {
+                        record_change(tx, self.workspace_id, &changes).await?;
+                    }
+                    Ok(())
+                })
+                .await
+            })
+            .await?;
+        if synced.is_none() {
+            attempt.release(LOCK_RETRY_SECONDS.seconds());
+        }
+        Ok(())
+    }
+
+    async fn fetch(&self) -> laravel::Result<GithubPullRequest> {
         let pull = github::pull_request(self.installation_id, &self.path, self.number).await?;
         if pull.number != self.number
             || pull.base.repo.id != self.repository_id
@@ -94,40 +144,32 @@ impl SyncPullRequest {
             return Err(laravel::Error::msg("GitHub returned invalid pull request data."));
         }
 
-        let (check_runs, status) =
-            github::commit_checks(self.installation_id, &pull.base.repo.full_name, &pull.head.sha).await?;
-        let checks = rollup_checks(
-            check_runs
-                .iter()
-                .map(|run| (run.status.as_str(), run.conclusion.as_deref())),
-            status.total_count,
-            &status.state,
-        );
+        Ok(pull)
+    }
 
-        db::transaction(async |tx| {
-            lock_workspace(self.workspace_id).await?;
-            if CodeHost::query()
-                .filter(active_host)
-                .lock_for_update()
-                .first()
-                .await?
-                .is_none()
-            {
-                return Ok(());
-            }
-
-            let changes = self.replace_links(&pull, checks).await?;
-            if !changes.is_empty() {
-                record_change(tx, self.workspace_id, &changes).await?;
-            }
-            Ok(())
-        })
+    async fn existing_id(&self) -> laravel::Result<Option<Uuid>> {
+        let Self {
+            workspace_id,
+            code_host_id,
+            repository_id: host_repository_id,
+            number,
+            ..
+        } = *self;
+        db::query!(
+            "SELECT p.id FROM pull_requests p JOIN repositories r ON r.id = p.repository_id
+             WHERE r.workspace_id = {workspace_id} AND r.code_host_id = {code_host_id}
+               AND r.host_repository_id = {host_repository_id}
+               AND p.workspace_id = {workspace_id} AND p.number = {number}"
+        )
+        .scalar::<Uuid>()
         .await
     }
 
     async fn replace_links(
         &self,
         pull: &GithubPullRequest,
+        title: &str,
+        issue_ids: Vec<IssueId>,
         checks: Option<PullRequestChecks>,
     ) -> laravel::Result<Vec<Change>> {
         let Self {
@@ -137,22 +179,11 @@ impl SyncPullRequest {
             number,
             ..
         } = *self;
-        let title = strip_hidden_characters(&pull.title);
-        let issue_ids = matching_issue_ids(workspace_id, &title).await?;
-
         let existing_id = if issue_ids.is_empty() {
-            let id = db::query!(
-                "SELECT p.id FROM pull_requests p JOIN repositories r ON r.id = p.repository_id
-                 WHERE r.workspace_id = {workspace_id} AND r.code_host_id = {code_host_id}
-                   AND r.host_repository_id = {host_repository_id}
-                   AND p.workspace_id = {workspace_id} AND p.number = {number}"
-            )
-            .scalar::<Uuid>()
-            .await?;
-            if id.is_none() {
+            let Some(id) = self.existing_id().await? else {
                 return Ok(Vec::new());
-            }
-            id
+            };
+            Some(id)
         } else {
             None
         };
@@ -173,7 +204,6 @@ impl SyncPullRequest {
             Some(id) => id,
             None => {
                 let new_id = uuid();
-                let title: String = title.chars().take(TITLE_LIMIT).collect();
                 let head_sha = pull.head.sha.as_str();
                 let state = match (pull.state.as_str(), pull.merged, pull.draft) {
                     ("closed", true, _) => "merged",
@@ -225,7 +255,7 @@ impl SyncPullRequest {
         Ok(changed
             .into_iter()
             .map(|id| Change {
-                model: "issues",
+                model: "issue_pull_requests",
                 id,
                 action: Action::Update,
             })
@@ -262,36 +292,4 @@ pub fn rollup_checks<'a>(
         }
     }
     result
-}
-
-#[derive(FromRow)]
-struct IssueId {
-    issue_id: Uuid,
-}
-
-async fn matching_issue_ids(workspace_id: Uuid, title: &str) -> laravel::Result<Vec<IssueId>> {
-    let keys = parse_title_keys(title).join(",");
-    db::query!(
-        "SELECT i.id AS issue_id
-         FROM unnest(string_to_array({keys}, ',')) WITH ORDINALITY AS candidate(key, position)
-         JOIN projects p ON p.workspace_id = {workspace_id} AND p.key = split_part(candidate.key, '-', 1)
-         JOIN issues i ON i.workspace_id = {workspace_id} AND i.project_id = p.id
-            AND i.number = split_part(candidate.key, '-', 2)::integer
-         WHERE i.deleted_at IS NULL ORDER BY candidate.position LIMIT {LINK_LIMIT}"
-    )
-    .select_as::<IssueId>()
-    .await
-}
-
-pub fn parse_title_keys(title: &str) -> Vec<String> {
-    let mut seen = HashSet::new();
-    TITLE_KEY
-        .captures_iter(title)
-        .filter_map(|capture| {
-            let (_, [project, number]) = capture.extract();
-            let number = number.parse::<i32>().ok().filter(|number| *number > 0)?;
-            let key = format!("{}-{number}", project.to_ascii_uppercase());
-            seen.insert(key.clone()).then_some(key)
-        })
-        .collect()
 }

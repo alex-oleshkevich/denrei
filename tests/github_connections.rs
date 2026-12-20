@@ -178,6 +178,12 @@ async fn member_connects_disconnects_and_reconnects(app: Application) {
         .assert_ok()
         .assert_json_path("code_host_id", host);
     assert_host_state(&app, &member, "active").await;
+    app.post(PICK)
+        .with_cookies_from(&browser)
+        .acting_as(&member)
+        .json(json!({ "state": state, "installation_id": "101" }))
+        .await
+        .assert_bad_request();
 }
 
 async fn assert_host_state(app: &Application, member: &User, state: &str) {

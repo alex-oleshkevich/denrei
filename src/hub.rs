@@ -165,22 +165,12 @@ impl Hub {
             return Ok(());
         };
 
-        let mut pull_request_changes = Vec::new();
         for change in &mut changes {
             change.data = match change.action.as_str() {
                 "D" => None,
                 _ => load(&change.model, change.id, workspace_id).await?,
             };
-            if change.model == "issues" && change.data.is_some() {
-                pull_request_changes.push(Change {
-                    model: "issue_pull_requests".to_owned(),
-                    id: change.id,
-                    action: "U".to_owned(),
-                    data: load("issue_pull_requests", change.id, workspace_id).await?,
-                });
-            }
         }
-        changes.extend(pull_request_changes);
         let _ = channel.send(Arc::new(Event::Delta { sync_id, changes }));
 
         Ok(())

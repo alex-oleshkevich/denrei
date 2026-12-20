@@ -16,6 +16,7 @@ use crate::actions::files::claim_body_files;
 use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectScope, find_project, find_project_by_key};
+use crate::actions::pull_requests::delete_orphaned_pull_requests;
 use crate::actions::relations::related_issue_changes;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{
@@ -545,6 +546,7 @@ pub async fn purge_deleted_issues() -> laravel::Result<()> {
                 .filter(Issue::workspace_id.eq(workspace_id) & Issue::deleted_at.lt(cutoff))
                 .delete()
                 .await?;
+            delete_orphaned_pull_requests(workspace_id).await?;
             let mut changes: Vec<Change> = expired
                 .iter()
                 .map(|issue| Change {

@@ -1,11 +1,71 @@
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
 use laravel::db::{self, FromRow, Transaction};
 use laravel::str::Uuid;
+use laravel::validation::regex::Regex;
 use serde::Serialize;
 
+use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
 
 const PULL_REQUESTS_PER_ISSUE: i64 = 50;
 const ISSUES_PER_HOST_BATCH: i64 = 64;
+const TITLE_LIMIT: usize = 1000;
+const LINK_LIMIT: i64 = 10;
+
+static TITLE_KEY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b([A-Za-z][A-Za-z0-9]{1,4})-([0-9]+)\b")
+        .unwrap_or_else(|error| panic!("Invalid issue key pattern: {error}"))
+});
+
+pub(crate) fn pull_request_title(title: &str) -> (String, Vec<String>) {
+    let title: String = strip_hidden_characters(title).chars().take(TITLE_LIMIT).collect();
+    let mut seen = HashSet::new();
+    let keys = TITLE_KEY
+        .captures_iter(&title)
+        .filter_map(|capture| {
+            let (_, [project, number]) = capture.extract();
+            let number = number.parse::<i32>().ok().filter(|number| *number > 0)?;
+            let key = format!("{}-{number}", project.to_ascii_uppercase());
+            seen.insert(key.clone()).then_some(key)
+        })
+        .collect();
+    (title, keys)
+}
+
+#[derive(FromRow)]
+pub(crate) struct IssueId {
+    pub(crate) issue_id: Uuid,
+}
+
+pub(crate) async fn matching_issue_ids(workspace_id: Uuid, keys: &[String]) -> laravel::Result<Vec<IssueId>> {
+    if keys.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let keys = keys.join(",");
+    db::query!(
+        "SELECT i.id AS issue_id
+         FROM unnest(string_to_array({keys}, ',')) WITH ORDINALITY AS candidate(key, position)
+         JOIN projects p ON p.workspace_id = {workspace_id} AND p.key = split_part(candidate.key, '-', 1)
+         JOIN issues i ON i.workspace_id = {workspace_id} AND i.project_id = p.id
+            AND i.number = split_part(candidate.key, '-', 2)::integer
+         WHERE i.deleted_at IS NULL ORDER BY candidate.position LIMIT {LINK_LIMIT}"
+    )
+    .select_as::<IssueId>()
+    .await
+}
+
+pub(crate) async fn delete_orphaned_pull_requests(workspace_id: Uuid) -> laravel::Result<()> {
+    db::query!(
+        "DELETE FROM pull_requests pr WHERE pr.workspace_id = {workspace_id}
+         AND NOT EXISTS (SELECT 1 FROM pull_request_issues links WHERE links.pull_request_id = pr.id)"
+    )
+    .statement()
+    .await?;
+    Ok(())
+}
 
 #[derive(FromRow, Serialize)]
 struct PullRequestView {
@@ -63,7 +123,7 @@ pub async fn record_code_host_change(
              FROM repositories r
              JOIN pull_requests pr ON pr.repository_id = r.id AND pr.workspace_id = {workspace_id}
              JOIN pull_request_issues links ON links.pull_request_id = pr.id
-             JOIN issues i ON i.id = links.issue_id AND i.workspace_id = {workspace_id}
+             JOIN issues i ON i.id = links.issue_id AND i.workspace_id = {workspace_id} AND i.deleted_at IS NULL
              WHERE r.workspace_id = {workspace_id} AND r.code_host_id = {code_host_id}
              AND ({after_issue_id}::uuid IS NULL OR links.issue_id > {after_issue_id})
              ORDER BY links.issue_id LIMIT {ISSUES_PER_HOST_BATCH}"

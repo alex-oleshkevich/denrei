@@ -6,15 +6,13 @@ use laravel::{Error, db};
 use serde_json::{Value, json};
 
 use crate::actions::members::lock_workspace;
+use crate::actions::pull_requests::{matching_issue_ids, pull_request_title};
 use crate::http::github::repository_path;
-use crate::jobs::sync_pull_request::parse_title_keys;
 use crate::models::{CodeHost, CodeHostState, User, UserKind};
 use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
 
 const LOGIN_LIMIT: usize = 39;
-const TITLE_LIMIT: usize = 1000;
-const LINK_LIMIT: i64 = 10;
 
 #[derive(Queueable)]
 pub struct RecordPullRequestActivity {
@@ -35,14 +33,28 @@ impl RecordPullRequestActivity {
         let pull = &payload["pull_request"];
         let review = &payload["review"];
         let (kind, login, time) = match (event, payload["action"].as_str()?) {
-            ("pull_request", "opened") => ("pull_request.opened", &pull["user"]["login"], &pull["created_at"]),
+            ("pull_request", "opened") => (
+                "pull_request.opened",
+                pull["user"]["login"].as_str(),
+                &pull["created_at"],
+            ),
             ("pull_request", "closed") => match pull["merged"].as_bool()? {
-                true => ("pull_request.merged", &pull["merged_by"]["login"], &pull["merged_at"]),
-                false => ("pull_request.closed", &payload["sender"]["login"], &pull["closed_at"]),
+                true => (
+                    "pull_request.merged",
+                    pull["merged_by"]["login"]
+                        .as_str()
+                        .or_else(|| payload["sender"]["login"].as_str()),
+                    &pull["merged_at"],
+                ),
+                false => (
+                    "pull_request.closed",
+                    payload["sender"]["login"].as_str(),
+                    &pull["closed_at"],
+                ),
             },
             ("pull_request_review", "submitted") if review["state"].as_str() == Some("approved") => (
                 "pull_request.approved",
-                &review["user"]["login"],
+                review["user"]["login"].as_str(),
                 &review["submitted_at"],
             ),
             _ => return None,
@@ -59,14 +71,11 @@ impl RecordPullRequestActivity {
         } else {
             format!("{repository_id}:{number}:{kind}:{created_at}")
         };
-        let login = strip_hidden_characters(login.as_str()?)
-            .chars()
-            .take(LOGIN_LIMIT)
-            .collect();
-        let title = strip_hidden_characters(pull["title"].as_str()?)
-            .chars()
-            .take(TITLE_LIMIT)
-            .collect();
+        let login = strip_hidden_characters(login?).chars().take(LOGIN_LIMIT).collect();
+        let (title, keys) = pull_request_title(pull["title"].as_str()?);
+        if keys.is_empty() {
+            return None;
+        }
 
         Some(Self {
             workspace_id: host.workspace_id,
@@ -92,7 +101,7 @@ struct ActivityId {
 impl RecordPullRequestActivity {
     #[tracing::instrument(skip_all, fields(workspace_id = %self.workspace_id, code_host_id = %self.code_host_id))]
     pub async fn handle(self) -> laravel::Result<()> {
-        let keys = parse_title_keys(&self.title).join(",");
+        let (title, keys) = pull_request_title(&self.title);
         if keys.is_empty() {
             return Ok(());
         }
@@ -115,6 +124,15 @@ impl RecordPullRequestActivity {
                 return Ok(());
             }
 
+            let issue_ids = matching_issue_ids(workspace_id, &keys).await?;
+            if issue_ids.is_empty() {
+                return Ok(());
+            }
+            let issue_ids = issue_ids
+                .iter()
+                .map(|row| row.issue_id.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
             let actor_id: Uuid = User::query()
                 .filter(User::email.eq("github@service.invalid") & User::kind.eq(UserKind::Service))
                 .value(User::id)
@@ -124,18 +142,14 @@ impl RecordPullRequestActivity {
             let created_at = self.created_at;
             let data = Json(json!({
                 "login": self.login, "path": self.path, "number": self.number,
-                "title": self.title, "event_key": self.event_key,
+                "title": title, "event_key": self.event_key,
             }));
 
             let inserted = tx
                 .query(
                     "INSERT INTO activity (id, workspace_id, issue_id, actor_id, kind, data, created_at)
-                 SELECT gen_random_uuid(), $1, i.id, $2, $3, $4, $5
-                 FROM unnest(string_to_array($6, ',')) WITH ORDINALITY AS candidate(key, position)
-                 JOIN projects p ON p.workspace_id = $1 AND p.key = split_part(candidate.key, '-', 1)
-                 JOIN issues i ON i.workspace_id = $1 AND i.project_id = p.id
-                    AND i.number = split_part(candidate.key, '-', 2)::integer
-                 WHERE i.deleted_at IS NULL ORDER BY candidate.position LIMIT $7
+                 SELECT gen_random_uuid(), $1, issue_id, $2, $3, $4, $5
+                 FROM unnest(string_to_array($6, ',')::uuid[]) AS link(issue_id)
                  ON CONFLICT (issue_id, (data->>'event_key')) WHERE data ? 'event_key' DO NOTHING
                  RETURNING id",
                 )
@@ -144,8 +158,7 @@ impl RecordPullRequestActivity {
                 .bind(kind)
                 .bind(data)
                 .bind(created_at)
-                .bind(keys)
-                .bind(LINK_LIMIT)
+                .bind(issue_ids)
                 .insert_returning_all_as::<ActivityId>()
                 .await?;
 

@@ -33,6 +33,7 @@ const GITHUB_BODY_LIMIT: usize = 10 * 1024 * 1024;
 const CLIENT_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 const OTHER_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 2);
 const PR_URL: &str = "api.github.com/repos/acme/api/pulls/1";
+const INSTALLATION_TOKEN_URL: &str = "api.github.com/app/installations/101/access_tokens";
 const HEAD_SHA: &str = "abcdef0123456789abcdef0123456789abcdef01";
 const CHECK_RUNS_QUERY: &str = "check-runs?filter=latest&per_page=100";
 
@@ -43,6 +44,12 @@ fn configured_app() -> Application {
             ("CACHE_STORE", "database"),
             ("QUEUE_CONNECTION", "database"),
             ("GITHUB_APP_WEBHOOK_SECRET", FIXTURE_KEY),
+            ("GITHUB_APP_ID", "42"),
+            // This public fixture signs JWTs for the fake GitHub server only.
+            (
+                "GITHUB_APP_PRIVATE_KEY",
+                include_str!("fixtures/github_app_signing_key.txt").trim(),
+            ),
         ])
         .create()
 }
@@ -234,7 +241,7 @@ async fn signed_deliveries_record_issue_activity_once(app: Application) {
         "number": 88, "sender": {"login": "closer"},
         "pull_request": {"number": 88, "title": "DEN-142 Retry webhooks", "user": {"login": "octocat"},
             "created_at": "2026-12-19T12:00:00Z", "closed_at": "2026-12-19T12:02:00Z", "merged": false,
-            "merged_by": {"login": "merger"}, "merged_at": "2026-12-19T12:04:00Z"},
+            "merged_by": null, "merged_at": "2026-12-19T12:04:00Z"},
         "review": {"id": 765, "user": {"login": "reviewer"}, "submitted_at": "2026-12-19T12:01:00Z"},
     });
     for action in ["opened", "closed", "closed", "reopened"] {
@@ -302,7 +309,7 @@ async fn assert_pull_request_activity(issue_id: Uuid) {
         ("pull_request.approved", "reviewer", "2026-12-19T12:01:00Z"),
         ("pull_request.closed", "closer", "2026-12-19T12:02:00Z"),
         ("pull_request.closed", "closer", "2026-12-19T12:03:00Z"),
-        ("pull_request.merged", "merger", "2026-12-19T12:04:00Z"),
+        ("pull_request.merged", "closer", "2026-12-19T12:04:00Z"),
     ];
     assert_eq!(activity.len(), expected.len());
     for (row, (kind, login, timestamp)) in activity.iter().zip(expected) {
@@ -402,7 +409,7 @@ async fn assert_synced_pull(first_id: &str, second_id: &str) -> Uuid {
 async fn send_ci_burst(app: &Application, fake: &client::HttpFake) {
     for step in 0..=8 {
         let event = ["check_run", "check_suite", "status"][step % 3];
-        let mut delivery = json!({ "installation": { "id": 101 }, "sha": HEAD_SHA });
+        let mut delivery = json!({ "installation": { "id": 101 }, "sha": HEAD_SHA, "repository": { "id": 201 } });
         delivery[event] = json!({ "head_sha": HEAD_SHA });
         signed_delivery(app, event, delivery.to_string())
             .await
@@ -439,7 +446,7 @@ async fn signed_deliveries_sync_current_titles_with_bounded_debounce(app: Applic
         .with("api.github.com/repos/acme/api/pulls/2", github_pull(2, "Fix DEN-1"))
         .with(
             &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/{CHECK_RUNS_QUERY}"),
-            json!({"check_runs": [{"status": "completed", "conclusion": "success"}]}),
+            json!({"total_count": 1, "check_runs": [{"status": "completed", "conclusion": "success"}]}),
         )
         .with(
             &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/status"),
@@ -478,6 +485,7 @@ async fn signed_deliveries_sync_current_titles_with_bounded_debounce(app: Applic
             .unwrap()
     );
     assert_eq!(linked_issues(2).await, [first_id]);
+    fake.assert_sent_count(13);
 }
 
 // A GitHub rate limit releases the job and untrusted responses never create rows.
@@ -500,30 +508,20 @@ async fn sync_releases_on_rate_limit_and_discards_untrusted_input(app: Applicati
     let reset = (laravel::now().timestamp().as_second() + 60).to_string();
     let mut invalid_path = github_pull(1, "DEN-1");
     invalid_path["base"]["repo"]["full_name"] = "acme/../api".into();
-    let fake = client::fake()
-        .prevent_stray_requests()
-        .with(
-            PR_URL,
-            client::sequence()
-                .push(client::response().status(403).header("retry-after", "30"))
-                .push(
-                    client::response()
-                        .status(429)
-                        .header("x-ratelimit-remaining", "0")
-                        .header("x-ratelimit-reset", &reset),
-                )
-                .push(github_pull(1, &format!("DEN-1 {}", "x".repeat(1024 * 1024))))
-                .push(invalid_path)
-                .push(github_pull(1, "X_DEN-1, DEN-1x, DEN-1\u{301}, DEN-0 and OUT-1")),
-        )
-        .with(
-            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/{CHECK_RUNS_QUERY}"),
-            json!({"check_runs": []}),
-        )
-        .with(
-            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/status"),
-            json!({"total_count": 0, "state": "pending"}),
-        );
+    let fake = client::fake().prevent_stray_requests().with(
+        PR_URL,
+        client::sequence()
+            .push(client::response().status(403).header("retry-after", "30"))
+            .push(
+                client::response()
+                    .status(429)
+                    .header("x-ratelimit-remaining", "0")
+                    .header("x-ratelimit-reset", &reset),
+            )
+            .push(github_pull(1, &format!("DEN-1 {}", "x".repeat(1024 * 1024))))
+            .push(invalid_path)
+            .push(github_pull(1, "X_DEN-1, DEN-1x, DEN-1\u{301}, DEN-0 and OUT-1")),
+    );
     let job = || SyncPullRequest {
         workspace_id: workspace.id,
         code_host_id: host.id,
@@ -542,6 +540,7 @@ async fn sync_releases_on_rate_limit_and_discards_untrusted_input(app: Applicati
     app.job(job()).await.assert_failed();
     app.job(job()).await.assert_failed();
     app.job(job()).await.assert_succeeded();
+    fake.assert_sent_count(5);
     assert!(!app::models::Repository::query().exists().await.unwrap());
     assert!(!PullRequest::query().exists().await.unwrap());
 }
@@ -584,9 +583,9 @@ fn rolls_up_check_runs_and_commit_statuses() {
     assert_eq!(rollup_checks([stale], 0, "pending"), None);
 }
 
-// GIVEN a linked pull request whose head has failing checks
-// WHEN a push moves it to a commit with no checks
-// THEN the same pull request stores the new head and clears its check result.
+// GIVEN a check delivery for an untracked pull request
+// WHEN a failure appears on page two and a later head has more checks than the page cap
+// THEN the same pull request goes from failing to unknown.
 #[laravel::test(app = configured_app)]
 async fn sync_replaces_checks_when_a_push_changes_the_head(app: Application) {
     const NEW_HEAD_SHA: &str = "0123456789012345678901234567890123456789";
@@ -600,23 +599,31 @@ async fn sync_replaces_checks_when_a_push_changes_the_head(app: Application) {
         .with(PR_URL, client::sequence().push(current_pull).push(pushed_pull))
         .with(
             &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/{CHECK_RUNS_QUERY}"),
-            json!({"check_runs": [{"status": "completed", "conclusion": "failure"}]}),
+            json!({"total_count": 101, "check_runs": vec![json!({"status": "completed", "conclusion": "success"}); 100]}),
+        )
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/{CHECK_RUNS_QUERY}&page=2"),
+            json!({"total_count": 101, "check_runs": [{"status": "completed", "conclusion": "failure"}]}),
         )
         .with(
             &format!("api.github.com/repos/acme/api/commits/{NEW_HEAD_SHA}/{CHECK_RUNS_QUERY}"),
-            json!({"check_runs": []}),
+            json!({"total_count": 1001, "check_runs": []}),
         )
         .with(
             &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/status"),
-            json!({"total_count": 1, "state": "failure"}),
+            json!({"total_count": 0, "state": "pending"}),
         )
         .with(
             &format!("api.github.com/repos/acme/api/commits/{NEW_HEAD_SHA}/status"),
-            json!({"total_count": 0, "state": "pending"}),
+            json!({"total_count": 1, "state": "failure"}),
         );
 
     app.freeze_time();
-    opened(&app, 1, 201, "acme/api").await;
+    let delivery = json!({
+        "installation": { "id": 101 }, "repository": { "id": 201, "full_name": "acme/api" },
+        "check_run": { "head_sha": HEAD_SHA, "pull_requests": [{ "number": 1 }] }
+    });
+    accept_delivery(&app, "check_run", &delivery).await;
     app.travel(5.seconds());
     work_queue(&app).await;
     let pull = PullRequest::first_where(PullRequest::number.eq(1))
@@ -641,4 +648,58 @@ async fn sync_replaces_checks_when_a_push_changes_the_head(app: Application) {
         .unwrap();
     assert_eq!(updated.head_sha, NEW_HEAD_SHA);
     assert_eq!(updated.checks, None);
+}
+
+// GIVEN an empty installation-token cache
+// WHEN GitHub rejects the first token
+// THEN the worker exchanges a new app JWT and retries the pull request once.
+#[laravel::test(app = configured_app)]
+async fn installation_token_is_exchanged_and_refreshed_once_after_unauthorized(app: Application) {
+    let owner = a_user("owner@example.test").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let host = code_host(workspace.id, "101", CodeHostState::Active).await;
+    let expires_at = laravel::now().plus(1.hour()).timestamp();
+    let fake = client::fake()
+        .prevent_stray_requests()
+        .with(
+            INSTALLATION_TOKEN_URL,
+            client::sequence()
+                .push(json!({"token": "first-fixture", "expires_at": expires_at}))
+                .push(json!({"token": "second-fixture", "expires_at": expires_at})),
+        )
+        .with(PR_URL, client::sequence().push(401).push(github_pull(1, "Unlinked")));
+
+    app.job(SyncPullRequest {
+        workspace_id: workspace.id,
+        code_host_id: host.id,
+        installation_id: 101,
+        repository_id: 201,
+        path: "acme/api".into(),
+        number: 1,
+    })
+    .await
+    .assert_succeeded();
+
+    let requests = fake.recorded();
+    assert_eq!(requests.len(), 4);
+    for (exchange, fetch, token) in [(0, 1, "first-fixture"), (2, 3, "second-fixture")] {
+        let request = &requests[exchange].0;
+        assert_eq!(request.method().as_str(), "POST");
+        assert!(request.url().ends_with(INSTALLATION_TOKEN_URL));
+        let jwt = request
+            .header("authorization")
+            .unwrap()
+            .strip_prefix("Bearer ")
+            .unwrap();
+        assert_eq!(
+            jsonwebtoken::decode_header(jwt).unwrap().alg,
+            jsonwebtoken::Algorithm::RS256
+        );
+        assert!(requests[fetch].0.url().ends_with(PR_URL));
+        assert!(
+            requests[fetch]
+                .0
+                .has_header("authorization", &format!("Bearer {token}"))
+        );
+    }
 }

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use laravel::cache;
-use laravel::http::client::{self, Client, PendingRequest, StreamedResponse};
+use laravel::http::client::{Client, PendingRequest, StreamedResponse};
 use laravel::stream::TryStreamExt;
 use laravel::time::{Timestamp, ToSpan};
 use rustls::pki_types::{PrivateKeyDer, pem::PemObject};
@@ -19,6 +19,7 @@ const MAX_GITHUB_BODY_BYTES: usize = 1024 * 1024;
 const INSTALLATIONS_PER_PAGE: usize = 100;
 const CHECK_RUNS_PER_PAGE: usize = 100;
 const MAX_INSTALLATION_PAGES: usize = 10;
+const MAX_CHECK_RUN_PAGES: usize = 10;
 const MAX_LOGIN_LENGTH: usize = 39;
 const MAX_TOKEN_LENGTH: usize = 1024;
 const MAX_INSTALLATION_TOKEN_LENGTH: usize = 4096;
@@ -126,7 +127,7 @@ pub(super) async fn exchange(config: &Github, code: &str) -> laravel::Result<Str
         access_token: String,
     }
 
-    let response = send(client::post("https://github.com/login/oauth/access_token").form([
+    let response = send(APP_CLIENT.post("https://github.com/login/oauth/access_token").form([
         ("client_id", config.client_id.as_deref().unwrap_or_default()),
         ("client_secret", config.client_secret.as_deref().unwrap_or_default()),
         ("redirect_uri", &callback_url()),
@@ -149,7 +150,8 @@ pub(super) async fn installations(token: &str) -> laravel::Result<Vec<Installati
     let mut installations = Vec::new();
     for page in 1..=MAX_INSTALLATION_PAGES {
         let response = send(
-            client::get("https://api.github.com/user/installations")
+            APP_CLIENT
+                .get("https://api.github.com/user/installations")
                 .token(token)
                 .query([("per_page", INSTALLATIONS_PER_PAGE), ("page", page)]),
         )
@@ -190,14 +192,15 @@ pub(super) async fn can_manage(
         "User" => {
             if user_id.is_none() {
                 let user: GithubIdentity =
-                    read(send(client::get("https://api.github.com/user").token(token)).await?).await?;
+                    read(send(APP_CLIENT.get("https://api.github.com/user").token(token)).await?).await?;
                 *user_id = Some(user.account_id);
             }
             Ok(*user_id == Some(account.account_id))
         }
         "Organization" => {
             let response = send(
-                client::get("https://api.github.com/user/memberships/orgs/{org}")
+                APP_CLIENT
+                    .get("https://api.github.com/user/memberships/orgs/{org}")
                     .url_parameters([("org", &account.login)])
                     .token(token),
             )
@@ -291,9 +294,10 @@ pub(crate) async fn commit_checks(
     installation_id: u64,
     path: &str,
     sha: &str,
-) -> laravel::Result<(Vec<GithubCheckRun>, GithubCommitStatus)> {
+) -> laravel::Result<Option<(Vec<GithubCheckRun>, GithubCommitStatus)>> {
     #[derive(Deserialize)]
     struct CheckRuns {
+        total_count: usize,
         check_runs: Vec<GithubCheckRun>,
     }
 
@@ -307,11 +311,21 @@ pub(crate) async fn commit_checks(
         .get("https://api.github.com/repos/{owner}/{repo}/commits/{sha}/status")
         .url_parameters(parameters);
 
-    let (CheckRuns { check_runs }, status) = tokio::try_join!(
-        read_with_installation_token(installation_id, check_runs),
+    let (mut page, status): (CheckRuns, GithubCommitStatus) = tokio::try_join!(
+        read_with_installation_token(installation_id, check_runs.clone()),
         read_with_installation_token(installation_id, status),
     )?;
-    Ok((check_runs, status))
+    let mut runs = page.check_runs;
+    let mut page_number = 1;
+    while page_number < page.total_count.div_ceil(CHECK_RUNS_PER_PAGE) {
+        if page.total_count > MAX_CHECK_RUN_PAGES * CHECK_RUNS_PER_PAGE {
+            return Ok(None);
+        }
+        page_number += 1;
+        page = read_with_installation_token(installation_id, check_runs.clone().query([("page", page_number)])).await?;
+        runs.extend(page.check_runs);
+    }
+    Ok(Some((runs, status)))
 }
 
 async fn read_with_installation_token<T: DeserializeOwned>(
