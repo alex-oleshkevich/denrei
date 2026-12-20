@@ -1,6 +1,7 @@
 import * as chrono from "chrono-node"
 import { addDays, addWeeks, format, isSameDay, nextFriday, nextMonday, parseISO, startOfDay } from "date-fns"
 import { memo, useState } from "react"
+import { localDay } from "../../../lib/dates"
 import { labelDayButton } from "../../../lib/day-label"
 import { useAfterPaint } from "../../../lib/use-after-paint"
 import { Calendar } from "../../ui/calendar"
@@ -12,8 +13,6 @@ export type DatePickerProps = PickerBaseProps & {
     onChange: (date: string | undefined) => void
     clearLabel: string
 }
-
-const toIso = (date: Date) => format(date, "yyyy-MM-dd")
 
 const FRIDAY = 5
 const MONDAY_START = 1
@@ -102,7 +101,7 @@ function DateOptions({ value, clearLabel, hotkey, onPick }: DateOptionsProps) {
                                 label={format(parsed, "EEEE, MMM d")}
                                 meta={format(parsed, "yyyy")}
                                 selected={isSelected(parsed)}
-                                onSelect={() => onPick(toIso(parsed))}
+                                onSelect={() => onPick(localDay(parsed))}
                             />
                         )}
                         {quick.map((option) => {
@@ -114,7 +113,7 @@ function DateOptions({ value, clearLabel, hotkey, onPick }: DateOptionsProps) {
                                     label={option.label}
                                     meta={format(date, "EEE, MMM d")}
                                     selected={isSelected(date)}
-                                    onSelect={() => onPick(toIso(date))}
+                                    onSelect={() => onPick(localDay(date))}
                                 />
                             )
                         })}
@@ -129,7 +128,7 @@ function DateOptions({ value, clearLabel, hotkey, onPick }: DateOptionsProps) {
                         mode="single"
                         selected={selected}
                         defaultMonth={selected ?? today}
-                        onSelect={(date) => date && onPick(toIso(date))}
+                        onSelect={(date) => date && onPick(localDay(date))}
                         labels={{ labelDayButton }}
                         weekStartsOn={MONDAY_START}
                         className="mx-auto bg-transparent"

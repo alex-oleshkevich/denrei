@@ -30,8 +30,8 @@ export function SettingsGroup({ title, description, actions, children }: Setting
     return (
         <section className="mt-8 flex flex-col first:mt-0">
             {(title || description || actions) && (
-                <div className="mb-2 flex items-end gap-3 px-4">
-                    <div className="flex min-w-0 flex-col gap-0.5">
+                <div className="mb-2 flex flex-wrap items-end gap-3 px-4">
+                    <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
                         {title && <h2 className="wrap-anywhere font-medium text-fg-primary text-heading">{title}</h2>}
                         {description && <p className="wrap-anywhere text-fg-tertiary text-ui">{description}</p>}
                     </div>

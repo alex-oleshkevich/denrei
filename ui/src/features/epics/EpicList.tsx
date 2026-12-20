@@ -1,10 +1,10 @@
+import { BlockState } from "@denrei/kit/components/app/block-state"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { List } from "@denrei/kit/components/app/list"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Button } from "@denrei/kit/components/ui/button"
-import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
-import { Layers, ListFilter, Plus, TriangleAlert } from "lucide-react"
+import { Layers, ListFilter, Plus } from "lucide-react"
 import { useCallback, useMemo } from "react"
 import { commandActions, commandIdsOf } from "@/commands"
 import type { EpicData } from "@/features/issues"
@@ -12,9 +12,7 @@ import { EpicColumnsHeader } from "./EpicColumnsHeader"
 import { EpicRow } from "./EpicRow"
 import { EPIC_TAB_EMPTY_TITLES, type EpicOrder, type EpicsSearch, hasEpicFilters, visibleEpics } from "./epics-search"
 
-const SKELETON_ROWS = 6
 const EPIC_ROW_COMMAND_IDS = ["new-issue", ...commandIdsOf("epic")]
-const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
 
 export type EpicListProps = {
     epics: readonly EpicData[]
@@ -64,73 +62,24 @@ export function EpicList({
         [workspace, projectKey, onDelete],
     )
 
-    if (error) {
-        return (
-            <div role="alert" className="flex flex-1">
-                <EmptyState
-                    icon={<TriangleAlert />}
-                    title="Could not load epics"
-                    description={error}
-                    action={<Button onClick={onRetry}>Retry</Button>}
-                />
-            </div>
-        )
-    }
-    if (isLoading) {
-        return (
-            <div className="flex flex-col" role="status" aria-label="Loading epics">
-                {LOADING_ROW_KEYS.map((rowKey) => (
-                    <div key={rowKey} className="flex h-row items-center gap-3 px-4">
-                        <Skeleton className="size-2 rounded-full" />
-                        <Skeleton className="h-3 flex-1" />
-                        <Skeleton className="h-3 w-16" />
-                    </div>
-                ))}
-            </div>
-        )
-    }
-    if (epics.length === 0) {
-        return (
-            <EmptyState
-                icon={<Layers />}
-                title="No epics yet"
-                description="Create the first epic for this project."
-                action={
-                    <Button onClick={onCreate}>
-                        <Plus /> New epic
-                    </Button>
-                }
-            />
-        )
-    }
-    if (shown.length === 0 && hasEpicFilters(search)) {
-        return (
-            <EmptyState
-                icon={<ListFilter />}
-                title="No epics match these filters."
-                action={
-                    <Button
-                        variant="outline"
-                        onClick={() => onSearchChange({ ...search, state: undefined, lead: undefined })}
-                    >
-                        Clear filters
-                    </Button>
-                }
-            />
-        )
-    }
-    if (shown.length === 0) {
-        return (
-            <EmptyState
-                icon={<Layers />}
-                title={EPIC_TAB_EMPTY_TITLES[search.state ?? "active"]}
-                description="Other tabs show the rest of this project's epics."
-            />
-        )
-    }
-
     return (
-        <>
+        <BlockState
+            error={error}
+            errorTitle="Could not load epics"
+            onRetry={onRetry}
+            isLoading={isLoading}
+            loadingLabel="Loading epics"
+            empty={
+                shown.length === 0 && (
+                    <EpicsEmpty
+                        hasEpics={epics.length > 0}
+                        search={search}
+                        onSearchChange={onSearchChange}
+                        onCreate={onCreate}
+                    />
+                )
+            }
+        >
             <EpicColumnsHeader
                 orderBy={search.orderBy ?? "target"}
                 onOrder={(order: EpicOrder) =>
@@ -153,6 +102,48 @@ export function EpicList({
                     />
                 ))}
             </List>
-        </>
+        </BlockState>
+    )
+}
+
+type EpicsEmptyProps = Pick<EpicListProps, "search" | "onSearchChange" | "onCreate"> & { hasEpics: boolean }
+
+function EpicsEmpty({ hasEpics, search, onSearchChange, onCreate }: EpicsEmptyProps) {
+    if (!hasEpics) {
+        return (
+            <EmptyState
+                icon={<Layers />}
+                title="No epics yet"
+                description="Create the first epic for this project."
+                action={
+                    <Button onClick={onCreate}>
+                        <Plus /> New epic
+                    </Button>
+                }
+            />
+        )
+    }
+    if (hasEpicFilters(search)) {
+        return (
+            <EmptyState
+                icon={<ListFilter />}
+                title="No epics match these filters."
+                action={
+                    <Button
+                        variant="outline"
+                        onClick={() => onSearchChange({ ...search, state: undefined, lead: undefined })}
+                    >
+                        Clear filters
+                    </Button>
+                }
+            />
+        )
+    }
+    return (
+        <EmptyState
+            icon={<Layers />}
+            title={EPIC_TAB_EMPTY_TITLES[search.state ?? "active"]}
+            description="Other tabs show the rest of this project's epics."
+        />
     )
 }

@@ -47,13 +47,13 @@ function propertyTrigger(
 const stretchedLink =
     "min-w-0 font-medium text-fg-secondary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus focus-visible:after:-outline-offset-2"
 
-type RowTitleLinkProps = { link?: ReactElement; className?: string; children: ReactNode }
+type RowTitleLinkProps = { link?: ReactElement; title?: string; className?: string; children: ReactNode }
 
-export function RowTitleLink({ link, className, children }: RowTitleLinkProps) {
+export function RowTitleLink({ link, title, className, children }: RowTitleLinkProps) {
     return useRender({
         defaultTagName: link ? "a" : "span",
         render: link,
-        props: { className: cn(stretchedLink, className), children },
+        props: { title, className: cn(stretchedLink, className), children },
     })
 }
 

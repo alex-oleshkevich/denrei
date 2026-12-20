@@ -1,6 +1,6 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
-import { List } from "@denrei/kit/components/app/list"
+import { List, positionStyle } from "@denrei/kit/components/app/list"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
@@ -20,17 +20,7 @@ import {
 import { useRouter } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { FileText, ListFilter, Plus, Trash2, TriangleAlert } from "lucide-react"
-import {
-    type CSSProperties,
-    memo,
-    type ReactNode,
-    useCallback,
-    useDeferredValue,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react"
+import { memo, type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { commandActions } from "@/commands"
 import { pageLink } from "@/lib/page-path"
 import { PageIcon } from "./PageIcon"
@@ -72,14 +62,6 @@ const PAGE_ROW_MENU_IDS = [
     "copy-page-link",
     "page-trash",
 ]
-
-const positionStyle = (top: number): CSSProperties => ({
-    position: "absolute",
-    top: 0,
-    left: 0,
-    width: "100%",
-    transform: `translateY(${top}px)`,
-})
 
 type DropTarget = { page_id: string; zone: DropZone }
 

@@ -9,6 +9,7 @@ import { Chip } from "@denrei/kit/components/app/pills"
 import { Field } from "@denrei/kit/components/app/settings/controls"
 import { FieldError } from "@denrei/kit/components/ui/field"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { formatShortDay } from "@denrei/kit/lib/dates"
 import { useStore } from "@tanstack/react-form"
 import { CalendarDays, CalendarRange } from "lucide-react"
 import { useRef } from "react"
@@ -39,9 +40,6 @@ export type NewEpicDialogProps = {
     onCreate: (input: EpicInput) => Promise<EpicData>
     onOpenEpic: (epic_id: string) => void
 }
-
-const shortDate = (iso: string) =>
-    new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })
 
 export function NewEpicDialog({ open, ...props }: NewEpicDialogProps) {
     return open ? <NewEpicForm {...props} /> : null
@@ -159,7 +157,7 @@ function NewEpicForm({
                         >
                             <Chip
                                 icon={<CalendarRange />}
-                                label={field.state.value ? `Start ${shortDate(field.state.value)}` : "Start date"}
+                                label={field.state.value ? `Start ${formatShortDay(field.state.value)}` : "Start date"}
                             />
                         </DatePicker>
                     )}
@@ -173,7 +171,9 @@ function NewEpicForm({
                         >
                             <Chip
                                 icon={<CalendarDays />}
-                                label={field.state.value ? `Target ${shortDate(field.state.value)}` : "Target date"}
+                                label={
+                                    field.state.value ? `Target ${formatShortDay(field.state.value)}` : "Target date"
+                                }
                             />
                         </DatePicker>
                     )}

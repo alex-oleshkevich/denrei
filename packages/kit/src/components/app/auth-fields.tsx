@@ -9,6 +9,27 @@ export type TextFieldProps = Omit<ComponentProps<"input">, "id"> & {
     prefix?: ReactNode
 }
 
+export type FieldNoteProps = {
+    id: string
+    hint?: ReactNode
+    error?: ReactNode
+}
+
+/** A field's error, or else its hint, announced when it changes. */
+export function FieldNote({ id, hint, error }: FieldNoteProps) {
+    const note = error ?? hint
+    if (!note) return null
+    return (
+        <p
+            id={id}
+            aria-live="polite"
+            className={cn("flex items-center gap-1 text-meta", error ? "text-error" : "text-fg-tertiary")}
+        >
+            {note}
+        </p>
+    )
+}
+
 export function TextField({ label, hint, error, prefix, ...props }: TextFieldProps) {
     const id = useId()
     const noteId = `${id}-note`
@@ -42,15 +63,7 @@ export function TextField({ label, hint, error, prefix, ...props }: TextFieldPro
                     {...props}
                 />
             )}
-            {note && (
-                <p
-                    id={noteId}
-                    aria-live="polite"
-                    className={cn("flex items-center gap-1 text-meta", error ? "text-error" : "text-fg-tertiary")}
-                >
-                    {note}
-                </p>
-            )}
+            <FieldNote id={noteId} hint={hint} error={error} />
         </div>
     )
 }

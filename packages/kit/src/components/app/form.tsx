@@ -100,9 +100,25 @@ type ApiFormOptions<Values extends Record<string, string>> = {
     submit: (values: Values) => Promise<unknown>
 }
 
-function toFormErrors(error: unknown): { form?: string; fields: Record<string, string> } {
+/**
+ * Splits a failed request into the message for the whole form and the messages for its fields.
+ * A message for a field outside `fieldNames` goes to the form, so no error is lost.
+ */
+export function apiFormErrors(
+    error: unknown,
+    fieldNames?: readonly string[],
+): { form?: string; fields: Record<string, string> } {
+    if (!error) return { fields: {} }
     if (!(error instanceof ApiError)) return { form: NETWORK_ERROR_MESSAGE, fields: {} }
-    return Object.keys(error.fields).length > 0 ? { fields: error.fields } : { form: error.message, fields: {} }
+
+    const fields: Record<string, string> = {}
+    const formMessages: string[] = []
+    for (const [name, message] of Object.entries(error.fields)) {
+        if (!fieldNames || fieldNames.includes(name)) fields[name] = message
+        else formMessages.push(message)
+    }
+    if (Object.keys(error.fields).length === 0) formMessages.push(error.message)
+    return formMessages.length > 0 ? { form: formMessages.join(" "), fields } : { fields }
 }
 
 export function useApiForm<Values extends Record<string, string>>({ defaultValues, submit }: ApiFormOptions<Values>) {
@@ -112,7 +128,7 @@ export function useApiForm<Values extends Record<string, string>>({ defaultValue
             try {
                 await submit(value)
             } catch (error) {
-                formApi.setErrorMap({ onSubmit: toFormErrors(error) })
+                formApi.setErrorMap({ onSubmit: apiFormErrors(error) })
             }
         },
     })

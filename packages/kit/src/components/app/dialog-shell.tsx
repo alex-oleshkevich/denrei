@@ -23,6 +23,7 @@ export type DialogShellProps = {
         disabled?: boolean
         tone?: "danger"
         onClick?: () => void
+        ref?: RefObject<HTMLButtonElement | null>
     }
     footer?: ReactNode
     footerStart?: ReactNode
@@ -147,6 +148,7 @@ export const DialogShell = memo(function DialogShell({
                                         className={solidDangerClass(primary) || undefined}
                                         disabled={primary.disabled}
                                         onClick={primary.onClick}
+                                        ref={primary.ref}
                                     >
                                         {primary.icon}
                                         {primary.label}
