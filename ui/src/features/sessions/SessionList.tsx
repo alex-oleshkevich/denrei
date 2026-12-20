@@ -1,12 +1,12 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import { List } from "@denrei/kit/components/app/list"
+import { List, virtualItemStyle } from "@denrei/kit/components/app/list"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { Bot, ListFilter } from "lucide-react"
-import { type CSSProperties, useDeferredValue, useMemo, useRef } from "react"
+import { type ReactNode, useDeferredValue, useMemo, useRef } from "react"
 import { SessionRow } from "./SessionRow"
 import type { SessionSummary } from "./sessions-data"
 import { filterSessions, type SessionsSearch, type SessionTab, tabOf } from "./sessions-search"
@@ -22,14 +22,6 @@ const EMPTY_COPY: Record<SessionTab, { title: string; description: string }> = {
     closed: { title: "No closed sessions", description: "Sessions you close show up here." },
 }
 
-const positionStyle = (top: number): CSSProperties => ({
-    position: "absolute",
-    top: 0,
-    left: 0,
-    width: "100%",
-    transform: `translateY(${top}px)`,
-})
-
 export type SessionListProps = {
     sessions: readonly SessionSummary[]
     isLoading: boolean
@@ -37,9 +29,11 @@ export type SessionListProps = {
     onRetry: () => void
     workspace: string
     projectKey?: string
-    search: SessionsSearch
-    query: string
-    onClearFilters: () => void
+    search?: SessionsSearch
+    query?: string
+    onClearFilters?: () => void
+    empty?: ReactNode
+    startTimeZone?: string
 }
 
 export function SessionList({
@@ -50,11 +44,16 @@ export function SessionList({
     workspace,
     projectKey,
     search,
-    query,
+    query = "",
     onClearFilters,
+    empty,
+    startTimeZone,
 }: SessionListProps) {
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
-    const shown = useMemo(() => filterSessions(sessions, search, deferredQuery), [sessions, search, deferredQuery])
+    const shown = useMemo(
+        () => (search ? filterSessions(sessions, search, deferredQuery) : sessions),
+        [sessions, search, deferredQuery],
+    )
 
     const scrollRef = useRef<HTMLDivElement>(null)
     const virtualizer = useVirtualizer({
@@ -85,11 +84,14 @@ export function SessionList({
         )
     }
 
-    if (shown.length === 0 && deferredQuery === "" && !search.agent && !search.started_by && !search.project) {
+    const isFiltered = search && (deferredQuery !== "" || search.agent || search.started_by || search.project)
+
+    if (shown.length === 0 && !isFiltered) {
+        if (empty) return empty
         return (
             <EmptyState
                 icon={<Bot />}
-                {...EMPTY_COPY[tabOf(search)]}
+                {...EMPTY_COPY[tabOf(search ?? {})]}
                 action={
                     <Button
                         variant="outline"
@@ -135,7 +137,8 @@ export function SessionList({
                                 key={virtualItem.key}
                                 session={session}
                                 workspace={workspace}
-                                style={positionStyle(virtualItem.start)}
+                                startTimeZone={startTimeZone}
+                                style={virtualItemStyle(virtualItem.start)}
                                 data-index={virtualItem.index}
                             />
                         )

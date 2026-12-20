@@ -23,6 +23,7 @@ const WEEKLY_RESET_HOURS = 72
 const THOUGHT_SECONDS = 5
 const STANDARD_WINDOW_TOKENS = 200_000
 const LARGE_WINDOW_TOKENS = 272_000
+const SESSION_LENGTH_MINUTES = 45
 const NOW = Date.now()
 
 export const sampleImageUrl =
@@ -265,9 +266,11 @@ type Base = Pick<
 const detail = (base: Base, entries: SessionEntry[], last_activity_minutes: number): SessionDetail => ({
     project: null,
     issue: null,
+    loop_id: null,
     working_ms: 0,
     commands,
     ...noReport,
+    started_at: minutesAgo(last_activity_minutes + SESSION_LENGTH_MINUTES),
     last_activity_at: minutesAgo(last_activity_minutes),
     entries,
     ...base,

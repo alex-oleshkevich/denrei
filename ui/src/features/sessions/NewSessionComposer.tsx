@@ -2,40 +2,20 @@ import { Composer } from "@denrei/kit/components/app/composer"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useState } from "react"
 import { apiErrorMessage } from "@/lib/api"
+import { type AgentsState, agentSetupHint } from "./agent-setup-hint"
 import { PromptAttachments } from "./PromptAttachments"
 import { AgentChip, ChoiceChip } from "./SessionChips"
-import type { AgentChoice, NewSessionInput, RunnerChoice } from "./sessions-data"
+import type { AgentChoice, NewSessionInput } from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
 
 export type NewSessionComposerProps = {
     workspace: string
     agents: readonly AgentChoice[]
-    agentsState?: "loading" | "error" | "ready"
+    agentsState?: AgentsState
     onRetryAgents?: () => void
     projectId?: string
     autoFocus?: boolean
     onStart: (input: NewSessionInput) => Promise<void>
-}
-
-function hintFor(
-    agentsState: "loading" | "error" | "ready",
-    onRetryAgents: (() => void) | undefined,
-    agent: AgentChoice | undefined,
-    runner: RunnerChoice | undefined,
-) {
-    if (agentsState === "loading") return "Loading agents…"
-    if (agentsState === "error")
-        return (
-            <>
-                Could not load agents.{" "}
-                <button type="button" className="underline" onClick={onRetryAgents}>
-                    Try again
-                </button>
-            </>
-        )
-    if (!agent) return "No agents yet. Add one in Settings → Agents."
-    if (!runner) return `${agent.name} has no runner. Start one with denrei-runner run.`
-    return undefined
 }
 
 export function NewSessionComposer({
@@ -98,7 +78,7 @@ export function NewSessionComposer({
             }
             onAddFiles={files.add}
             accept={ATTACHMENT_ACCEPT}
-            hint={hintFor(agentsState, onRetryAgents, agent, runner)}
+            hint={agentSetupHint(workspace, agentsState, onRetryAgents, agent)}
             autoFocus={autoFocus}
             chips={
                 agent && (

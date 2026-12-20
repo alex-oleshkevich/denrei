@@ -84,11 +84,13 @@ export type SessionSummary = {
     project: ProjectData | null
     issue: IssueRef | null
     started_by: MemberRef | null
+    loop_id: string | null
     model: string | null
     effort: string | null
     context: ContextUsage | null
     tokens: TokenUsage | null
     cost_usd: number | null
+    started_at: string
     last_activity_at: string
 }
 
@@ -203,12 +205,21 @@ function patchRows<Row extends object>(rows: Row[], changes: Change[], rowId: (r
     return next
 }
 
-export function useSessions(slug: string, projectKey?: string) {
+export type SessionsFilter = { projectKey: string } | { loopId: string }
+
+function sessionsScope(filter?: SessionsFilter) {
+    if (!filter) return { scope: "", query: "" }
+    if ("projectKey" in filter)
+        return { scope: `project:${filter.projectKey}`, query: `?project=${encodeURIComponent(filter.projectKey)}` }
+    return { scope: `loop:${filter.loopId}`, query: `?loop_id=${encodeURIComponent(filter.loopId)}` }
+}
+
+export function useSessions(slug: string, filter?: SessionsFilter) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
-    const scope = projectKey ? `project:${projectKey}` : ""
+    const { scope, query: filterQuery } = sessionsScope(filter)
     const queryKey = workspaceQueryKey(slug, "agent_sessions", scope)
-    const url = `${workspacePath(slug)}/sessions${projectKey ? `?project=${encodeURIComponent(projectKey)}` : ""}`
+    const url = `${workspacePath(slug)}/sessions${filterQuery}`
     const query = useLiveFetch(
         slug,
         ["agent_sessions"],
@@ -216,7 +227,7 @@ export function useSessions(slug: string, projectKey?: string) {
         () => api<SessionSummary[]>("GET", url, undefined, getToken),
         {
             patch: (_model, changes) => {
-                if (projectKey) return void queryClient.invalidateQueries({ queryKey })
+                if (scope) return void queryClient.invalidateQueries({ queryKey })
                 queryClient.setQueryData<SessionSummary[]>(
                     queryKey,
                     (rows) =>
@@ -244,7 +255,7 @@ export function useSession(slug: string, sessionId: string) {
     const queryKey = workspaceQueryKey(slug, "agent_sessions", sessionId)
     const query = useLiveFetch(
         slug,
-        ["agent_sessions", "session_entries", "runners"],
+        ["agent_sessions", "session_entries", "runners", "loops"],
         sessionId,
         () => api<SessionDetail>("GET", base, undefined, getToken),
         {
@@ -253,6 +264,10 @@ export function useSession(slug: string, sessionId: string) {
                 if (model === "runners") return void queryClient.invalidateQueries({ queryKey })
                 queryClient.setQueryData<SessionDetail>(queryKey, (detail) => {
                     if (!detail) return detail
+                    if (model === "loops") {
+                        const isLoopDeleted = changes.some(({ id, action }) => action === "D" && id === detail.loop_id)
+                        return isLoopDeleted ? { ...detail, loop_id: null } : detail
+                    }
                     if (model === "agent_sessions") {
                         const own = changes.filter(({ id, data }) => id === sessionId && data).at(-1)
                         return own?.data ? { ...detail, ...own.data } : detail
@@ -307,7 +322,7 @@ export function useStartSession(slug: string) {
 
 export function useAgentChoices(slug: string) {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, ["agent-choices", "runners"], "", () =>
+    const query = useLiveFetch(slug, ["agent-choices", "runners", "workspace_members"], "", () =>
         api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices`, undefined, getToken),
     )
 

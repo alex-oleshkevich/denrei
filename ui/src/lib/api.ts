@@ -66,6 +66,9 @@ export async function api<T>(
     return response.status === 204 ? (undefined as T) : response.json()
 }
 
-export function apiErrorMessage(error: unknown, field: string): string {
-    return error instanceof ApiError ? (error.fields[field] ?? error.message) : "Could not reach the server. Try again."
+// Without a field, the first field error stands for the whole failure.
+export function apiErrorMessage(error: unknown, field?: string): string {
+    if (!(error instanceof ApiError)) return "Could not reach the server. Try again."
+    const fieldMessage = field === undefined ? Object.values(error.fields)[0] : error.fields[field]
+    return fieldMessage ?? error.message
 }

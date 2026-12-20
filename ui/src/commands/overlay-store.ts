@@ -6,12 +6,18 @@ export type OverlayName =
     | "shortcuts"
     | "createIssue"
     | "createEpic"
+    | "createLoop"
     | "createLabel"
     | "inviteMembers"
     | "createAgent"
 export type CreateIssueParent = { issue_id: string; key: string; project_id: string }
 export type CreateIssueEpic = { epic_id: string; project_id: string; title: string; hue: Hue }
-export type CreateIssueDefaults = { statusId?: string; parent?: CreateIssueParent; epic?: CreateIssueEpic }
+export type CreateIssueDefaults = {
+    statusId?: string
+    parent?: CreateIssueParent
+    epic?: CreateIssueEpic
+    projectId?: string
+}
 
 const PAGE_HOSTED_OVERLAYS: readonly OverlayName[] = ["createLabel", "inviteMembers", "createAgent"]
 

@@ -1,16 +1,18 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import { GroupBand, List } from "@denrei/kit/components/app/list"
+import { GroupBand, List, virtualItemStyle } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
-import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual"
+import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
-import { type CSSProperties, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { commandActions, commandIdsOf, type IssuePickerKind, usePageCommandContext } from "@/commands"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
+import { useCollapsedGroups } from "@/lib/use-collapsed-groups"
+import { useStickyBand } from "@/lib/use-sticky-band"
 import type { EpicData } from "./epics-data"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
 import { groupDisplayOf } from "./group-display"
@@ -36,19 +38,7 @@ type ListItem = { type: "band"; group: IssueGroup; collapsed: boolean } | RowIte
 
 const rowKeyOf = ({ group_id, issue }: RowItem) => `${group_id}:${issue.issue_id}`
 
-const NO_COLLAPSED: ReadonlySet<string> = new Set()
 const NO_SEARCH: IssueViewSearch = {}
-
-const itemStyles = new Map<number, CSSProperties>()
-function positionStyle(top: number): CSSProperties {
-    let style = itemStyles.get(top)
-    if (!style) {
-        style = { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${top}px)` }
-        itemStyles.set(top, style)
-    }
-    return style
-}
-const stickyStyle: CSSProperties = { zIndex: 20 }
 
 export type IssueListProps = {
     workspace: string
@@ -93,8 +83,6 @@ export function IssueList({
     empty,
     onCreate,
 }: IssueListProps) {
-    const [collapsed, setCollapsed] = useState(NO_COLLAPSED)
-
     const { groupBy = "status", orderBy, completed, hide } = search
     const labelIds = useMemo(
         () => labels.filter((label) => !label.archived_at).map((label) => label.label_id),
@@ -111,6 +99,7 @@ export function IssueList({
             ),
         [issues, statuses, people, groupBy, orderBy, completed, labelIds, epicIds],
     )
+    const { collapsed, toggleGroup, setAllCollapsed } = useCollapsedGroups(groups)
     const items = useMemo(
         () =>
             groups.flatMap<ListItem>((group) => {
@@ -127,16 +116,7 @@ export function IssueList({
 
     const scrollRef = useRef<HTMLDivElement>(null)
     const listRef = useRef<HTMLDivElement>(null)
-    const activeBand = useRef(-1)
-    const rangeExtractor = useCallback(
-        (range: Range) => {
-            activeBand.current = bandIndexes.filter((index) => range.startIndex >= index).at(-1) ?? -1
-            const indexes = defaultRangeExtractor(range)
-            if (activeBand.current < 0 || indexes.includes(activeBand.current)) return indexes
-            return [activeBand.current, ...indexes]
-        },
-        [bandIndexes],
-    )
+    const { rangeExtractor, groupStyle } = useStickyBand(bandIndexes)
     const lastRowHeight = useRef(ROW_ESTIMATE_PX)
     const virtualizer = useVirtualizer({
         count: items.length,
@@ -212,17 +192,6 @@ export function IssueList({
     const onRowHover = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         setCursorKey(event.currentTarget.dataset.rowKey)
     }, [])
-    const toggleGroup = useCallback((groupId: string) => {
-        setCollapsed((previous) => {
-            const next = new Set(previous)
-            if (!next.delete(groupId)) next.add(groupId)
-            return next
-        })
-    }, [])
-    const setAllCollapsed = useCallback(
-        (collapse: boolean) => setCollapsed(collapse ? new Set(groups.map((group) => group.group_id)) : NO_COLLAPSED),
-        [groups],
-    )
 
     const statusById = useMemo(() => new Map(statuses.map((status) => [status.status_id, status])), [statuses])
     const statusOptions = useMemo(() => statuses.map((status) => ({ ...status, id: status.status_id })), [statuses])
@@ -266,32 +235,35 @@ export function IssueList({
                     const item = items[virtualItem.index]
                     if (!item) return null
                     if (item.type === "band") {
-                        const isSticky = virtualItem.index === activeBand.current
                         const gap = virtualItem.index === 0 ? 0 : BAND_GAP_PX
                         const { group_id } = item.group
                         return (
-                            <GroupBand
+                            <div
                                 key={virtualItem.key}
-                                style={isSticky ? stickyStyle : positionStyle(virtualItem.start + gap)}
-                                icon={groupDisplay(group_id).icon}
-                                label={groupDisplay(group_id).label}
-                                collapsed={item.collapsed}
-                                onToggle={() => toggleGroup(group_id)}
-                                onToggleAll={setAllCollapsed}
-                                actions={
-                                    onCreate &&
-                                    groupBy === "status" && (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            aria-label={`New issue in ${groupDisplay(group_id).label}`}
-                                            onClick={() => onCreate(group_id)}
-                                        >
-                                            <Plus />
-                                        </Button>
-                                    )
-                                }
-                            />
+                                style={groupStyle(virtualizer, virtualItem.index, virtualItem.start + gap)}
+                            >
+                                <GroupBand
+                                    className="pointer-events-auto"
+                                    icon={groupDisplay(group_id).icon}
+                                    label={groupDisplay(group_id).label}
+                                    collapsed={item.collapsed}
+                                    onToggle={() => toggleGroup(group_id)}
+                                    onToggleAll={setAllCollapsed}
+                                    actions={
+                                        onCreate &&
+                                        groupBy === "status" && (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                aria-label={`New issue in ${groupDisplay(group_id).label}`}
+                                                onClick={() => onCreate(group_id)}
+                                            >
+                                                <Plus />
+                                            </Button>
+                                        )
+                                    }
+                                />
+                            </div>
                         )
                     }
                     const { issue } = item
@@ -304,7 +276,7 @@ export function IssueList({
                             data-issue-id={issue.issue_id}
                             data-row-key={rowKey}
                             rowKey={rowKey}
-                            style={positionStyle(virtualItem.start)}
+                            style={virtualItemStyle(virtualItem.start)}
                             onMouseEnter={onRowHover}
                             workspace={workspace}
                             projectKey={projectKey}
