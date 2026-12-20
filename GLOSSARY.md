@@ -38,6 +38,25 @@ only. A new term goes here before a schema or code uses it.
   any number of apps. An app need not report builds.
   _Avoid_: component, module
 
+**Release**
+: A dated plan of the issues and app versions that ship together, inside one project. It has a
+  version, an optional name and target date, and a stage. Denrei records that it was released;
+  it does not run the release.
+  _Avoid_: milestone
+
+**Release stage**
+: Where a release stands: Planned, In progress, Released or Canceled. A released or canceled
+  release is frozen: no issue joins it, and its apps and versions do not change.
+
+**Live version**
+: The version of an app that is live now: the version row with the latest release date, then the
+  latest creation time. Each release that is released adds one for each app it covers.
+  _Avoid_: current version, shipped version
+
+**Version scheme**
+: A project setting that suggests the versions of new releases and apps: None, SemVer or CalVer.
+  A scheme suggests a version; it never enforces one.
+
 **Epic**
 : A set of issues toward one goal, inside a project. An issue is in at most one epic.
   It has a title, a description, a lead, a start date, a target date and a color.

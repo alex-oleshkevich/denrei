@@ -33,9 +33,9 @@ erDiagram
   PROJECT ||--o{ REPO_LINK : "repos"
   EPIC ||--o{ ISSUE : groups
   ISSUE ||--o{ ISSUE : "sub-issues"
-  APP ||--o{ BUILD : "reported by CI"
-  RELEASE }o--o{ APP : "ships (version, track step)"
-  RELEASE }o--o{ ISSUE : "planned / shipped"
+  APP ||--o{ APP_VERSION : "version history"
+  RELEASE }o--o{ APP : "covers (version)"
+  RELEASE |o--o{ ISSUE : "planned in"
   ISSUE }o--o{ APP : "affects"
   ISSUE ||--o{ AGENT_SESSION : "delegations"
   AGENT_SESSION ||--o{ ACTIVITY : emits
@@ -53,7 +53,7 @@ erDiagram
 
 Key rules:
 - **Actor** = human user or agent. Every write records `actor_id` and `on_behalf_of` (human who delegated) for agent writes.
-- **Issue key** = `<PROJECT_KEY>-<n>`, `n` per-project monotonic. Moving an issue to another project gives a new key; old key redirects.
+- **Issue key** = `<PROJECT_KEY>-<n>`, `n` per-project monotonic. Moving an issue to another project gives a new key; old key redirects. A future move to another project clears the issue's release and apps (`releases.md`, Issues).
 - An issue belongs to **at most one epic**; sub-issues inherit epic by default.
 - **Evidence** is a first-class record on an issue (optionally on its session), linked many-to-many to todos and acceptance criteria; criteria and todos reference evidence ids, never inline refs. Details in `todos-acceptance-requests.md` §4.15.
 - **Reference** is a file or link with a text summary, attached to any number of targets (project, plan, issue); a project's `brand` references form that project's brand kit (a project setting). An issue inherits issue → plan → project → brand kit (the project's references, then its brand kit). Bytes in object storage by content hash, metadata in the DB. Details in `design-and-references.md` §4.20.
@@ -77,7 +77,7 @@ Self-contained unit (Jira-project semantics).
   - built-ins: `repositories[]` (provider + owner/name), `default_branch`, `branch_format` (e.g. `{user}/{key}-{slug}`), `local_workspace` (path hint for local agents). Environments are not a meta field: they have their own model (see releases.md §4.7a) and are rendered into agent context and exposed via MCP alongside the meta fields.
   - custom: text, url, select, number, date, user.
   - All meta fields are rendered into agent `promptContext` and exposed via MCP.
-- Per-project settings: workflow statuses (CRUD, reorder within category, default status), labels, apps, git automation map, agent guidance, triage rules, Definition of done (default criteria; "Todos completed by agents need evidence", default off), evidence quota.
+- Per-project settings: workflow statuses (CRUD, reorder within category, default status), labels, apps, version scheme, git automation map, agent guidance, triage rules, Definition of done (default criteria; "Todos completed by agents need evidence", default off), evidence quota.
 - Project templates: create project from another (copy statuses, labels, apps, guidance).
 - Delete: owners and admins delete a project from project settings → Danger zone by typing its name, from a signed-in session only (API keys, OAuth connections and agents are refused). The delete is permanent: it removes the project's issues, epics, pages, labels, statuses, memories and files, and the relations and links other projects have to its issues.
 
@@ -92,6 +92,7 @@ Five parts of a project are optional, because not every project needs them. Sett
 | **Roadmap** | The Roadmap timeline (`roadmap.md`, §4.21) | A timeline of epics and releases by date. |
 | **Workflows** | Workflows and their runs (`workflows.md`, §4.22) | Automations that react to issue, pull request and release events. |
 
+- The **Releases and apps** row is later: version 1 always shows releases and apps (`releases.md`, Later).
 - Model: `project.features = { mockups, environments, releases, roadmap, workflows }`, booleans, **all on by default** (new projects, and projects that never stored the field). The seeded API demo project has Roadmap off. Workflows off hides its sidebar item and routes, and no event starts a workflow; workflows and runs are kept.
 - **Off hides, never deletes.** Mockups, releases, apps, environments and deployments keep their data and come back, unchanged, when the switch is turned on again. Turning one off asks for a confirmation **only when the project has data in it**, and says what is kept ("Your 12 mockups stay and come back if you turn Mockups on again."); for Roadmap the data is the project's dated epics. Roadmap off leaves epics and releases untouched; with Releases and apps off the Roadmap shows no release lane.
 - A feature that is off **vanishes everywhere for that project**:
