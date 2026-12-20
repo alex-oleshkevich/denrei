@@ -9,6 +9,14 @@ const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numer
 
 export const formatDate = (iso: string) => shortDate.format(new Date(iso))
 
+const dayFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" })
+
+/** "2026-12-20" to "Dec 20, 2026": a calendar day, never shifted by the time zone. */
+export const formatDay = (day: string) => dayFormat.format(new Date(`${day}T00:00:00Z`))
+
+/** Today's calendar day in the user's time zone, "2026-12-20". */
+export const localToday = () => new Date().toLocaleDateString("en-CA")
+
 function elapsed(iso: string) {
     const minutes = Math.floor(Math.max(0, Date.now() - Date.parse(iso)) / MS_PER_MINUTE)
     const hours = Math.floor(minutes / MINUTES_PER_HOUR)
