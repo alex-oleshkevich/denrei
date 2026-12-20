@@ -42,7 +42,7 @@ export function AppAt({
     user,
 }: AppAtProps) {
     const [{ queryClient, router }] = useState(() => {
-        const queryClient = new QueryClient({ defaultOptions: mutationDefaults })
+        const queryClient = new QueryClient({ defaultOptions: { ...mutationDefaults, queries: { retry: false } } })
         queryClient.setQueryData(configQuery.queryKey, config)
         if (user !== undefined) queryClient.setQueryData(meQueryKey, user)
 
