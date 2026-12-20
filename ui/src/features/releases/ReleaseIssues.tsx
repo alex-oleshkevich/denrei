@@ -43,39 +43,35 @@ export function ReleaseIssues({ apps, issues, isLoading, error, onRetry }: Relea
         )
     }
 
-    const groups = apps
-        .map((app) => ({ app, rows: issues.filter((issue) => issue.app_ids.includes(app.app_id)) }))
-        .filter(({ rows }) => rows.length > 0)
-    const withoutApp = issues.filter((issue) => issue.app_ids.length === 0)
+    const withoutApp = issues.filter((issue) => !apps.some((app) => issue.app_ids.includes(app.app_id)))
+    const groups = [
+        { app: null, rows: withoutApp },
+        ...apps.map((app) => ({ app, rows: issues.filter((issue) => issue.app_ids.includes(app.app_id)) })),
+    ]
 
     return (
         <List aria-label="Issues" className="min-h-0 flex-1 overflow-auto">
-            {withoutApp.map((issue) => (
-                <ReleaseIssueRow key={issue.issue_id} issue={issue} />
-            ))}
-            {groups.map(({ app, rows }) => (
-                <section key={app.app_id} aria-label={app.name}>
-                    <GroupBand label={app.name} />
-                    {rows.map((issue) => (
-                        <ReleaseIssueRow key={issue.issue_id} issue={issue} />
-                    ))}
-                </section>
-            ))}
+            {groups.map(
+                ({ app, rows }) =>
+                    rows.length > 0 && (
+                        <section key={app?.app_id ?? "no-app"} aria-label={app?.name ?? "No app"}>
+                            {app && <GroupBand label={app.name} />}
+                            {rows.map((issue) => (
+                                <IssueRow
+                                    key={issue.issue_id}
+                                    issueKey={issue.issue_key}
+                                    title={issue.title}
+                                    type={issue.type}
+                                    status={issue.status}
+                                    priority={issue.priority}
+                                    assignee={issue.assignee}
+                                    updated={issue.updated}
+                                    link={issue.link}
+                                />
+                            ))}
+                        </section>
+                    ),
+            )}
         </List>
-    )
-}
-
-function ReleaseIssueRow({ issue }: { issue: ReleaseIssueData }) {
-    return (
-        <IssueRow
-            issueKey={issue.issue_key}
-            title={issue.title}
-            type={issue.type}
-            status={issue.status}
-            priority={issue.priority}
-            assignee={issue.assignee}
-            updated={issue.updated}
-            link={issue.link}
-        />
     )
 }

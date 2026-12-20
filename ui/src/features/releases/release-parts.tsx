@@ -34,8 +34,10 @@ export type ReleaseData = {
     released_on: string | null
 }
 
-export const releaseLabel = ({ version, name }: Pick<ReleaseData, "version" | "name">) =>
-    name ? `${version} · ${name}` : version
+export function releaseLabel({ version, name }: Pick<ReleaseData, "version" | "name">) {
+    const trimmed = name?.trim()
+    return trimmed ? `${version} · ${trimmed}` : version
+}
 
 export type IssueRefData = { issue_id: string; issue_key: string; title: string; link: ReactElement }
 
