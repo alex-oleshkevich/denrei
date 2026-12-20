@@ -11,7 +11,16 @@ import type { McpAuthKind, McpHeaderInput } from "./mcp-data"
 
 const DIALOG_WIDTH_PX = 480
 const HANDLE_PATTERN = /^[a-z][a-z0-9-]{0,19}$/
-const RESERVED_HEADERS = new Set(["host", "content-length", "transfer-encoding", "connection", "cookie"])
+const RESERVED_HEADERS = new Set([
+    "host",
+    "accept",
+    "content-length",
+    "transfer-encoding",
+    "cookie",
+    "mcp-session-id",
+    "mcp-protocol-version",
+    "last-event-id",
+])
 
 const AUTH_OPTIONS: readonly { value: McpAuthKind; label: string }[] = [
     { value: "none", label: "None" },
@@ -47,10 +56,12 @@ const newHeaderRow = (header?: McpHeaderInput): HeaderRow => ({
     ...header,
 })
 
-const handleError = (handle: string) =>
-    handle && !HANDLE_PATTERN.test(handle)
+const handleError = (handle: string) => {
+    if (handle === "denrei") return 'The handle "denrei" is reserved.'
+    return handle && !HANDLE_PATTERN.test(handle)
         ? "Use 1 to 20 lowercase letters, digits or hyphens, starting with a letter."
         : undefined
+}
 
 function urlError(url: string) {
     if (!url) return undefined
