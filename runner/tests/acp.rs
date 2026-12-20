@@ -88,6 +88,7 @@ fn prompt(prompt_id: &str, text: &str) -> Prompt {
         files: Vec::new(),
         model: None,
         effort: None,
+        project_id: None,
     }
 }
 

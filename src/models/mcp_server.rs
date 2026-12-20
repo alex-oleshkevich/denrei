@@ -29,6 +29,8 @@ pub enum McpServerStatus {
 pub struct McpCredentials {
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
+    #[serde(default)]
+    pub access_token: Option<String>,
 }
 
 #[model]

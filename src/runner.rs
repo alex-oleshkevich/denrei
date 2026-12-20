@@ -20,7 +20,7 @@ pub const CLOSE_AGENT_REMOVED: u16 = 4403;
 pub const CLOSE_REPLACED: u16 = 4409;
 pub const CLOSE_UPGRADE: u16 = 4426;
 pub const CLOSE_TOO_MANY: u16 = 4429;
-pub const MIN_RUNNER_VERSION: [u64; 3] = [0, 2, 0];
+pub const MIN_RUNNER_VERSION: [u64; 3] = [0, 4, 0];
 
 pub struct Close {
     pub code: u16,
@@ -73,12 +73,18 @@ pub enum AgentState {
     Disconnected,
 }
 
+#[derive(Clone, Default)]
+pub struct Wakers {
+    pub prompts: Arc<Notify>,
+    pub mcp: Arc<Notify>,
+}
+
 type OpenSockets = HashMap<RunnerKey, Vec<(u64, mpsc::Sender<Close>)>>;
 
 struct RunnerHandle {
     generation: u64,
     close: mpsc::Sender<Close>,
-    wake: Arc<Notify>,
+    wakers: Wakers,
     state: AgentState,
     options: Option<AgentOptions>,
     session_options: BTreeMap<Uuid, AgentOptions>,
@@ -141,7 +147,7 @@ impl RunnerRegistry {
         let handle = RunnerHandle {
             generation,
             close,
-            wake: Arc::new(Notify::new()),
+            wakers: Wakers::default(),
             state: AgentState::Idle,
             options: None,
             session_options: BTreeMap::new(),
@@ -155,22 +161,30 @@ impl RunnerRegistry {
         generation
     }
 
-    pub fn waker(&self, key: &RunnerKey, generation: u64) -> Option<Arc<Notify>> {
+    pub fn wakers(&self, key: &RunnerKey, generation: u64) -> Option<Wakers> {
         lock(&self.active)
             .get(key)
             .filter(|handle| handle.generation == generation)
-            .map(|handle| handle.wake.clone())
+            .map(|handle| handle.wakers.clone())
+    }
+
+    pub fn wake_mcp(&self, workspace_id: Option<Uuid>) {
+        for (key, handle) in lock(&self.active).iter() {
+            if workspace_id.is_none_or(|workspace_id| key.workspace_id == workspace_id) {
+                handle.wakers.mcp.notify_one();
+            }
+        }
     }
 
     pub fn wake(&self, key: &RunnerKey) {
         if let Some(handle) = lock(&self.active).get(key) {
-            handle.wake.notify_one();
+            handle.wakers.prompts.notify_one();
         }
     }
 
     pub fn wake_all(&self) {
         for handle in lock(&self.active).values() {
-            handle.wake.notify_one();
+            handle.wakers.prompts.notify_one();
         }
     }
 

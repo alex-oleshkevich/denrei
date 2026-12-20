@@ -21,10 +21,12 @@ use app::actions::runners::{
     delete_runner, release_dispatched, runner_view, sweep_runners, update_options, update_quota,
 };
 use app::models::{
-    AgentSession, Connection, Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState,
-    User, Workspace, WorkspaceMember,
+    AgentSession, Connection, Hue, McpAuthKind, McpCredentials, McpServer, McpServerStatus, McpServerTool, Project,
+    Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState, User, Workspace,
+    WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
+use app::sync::{Action, Change, record_change};
 use denrei_client::protocol::{AgentOptions, MAX_BODY_BYTES, MAX_LIVE_SESSIONS, RunnerQuota, SessionState};
 use laravel::db;
 use laravel::model::{create, update};
@@ -222,6 +224,15 @@ impl World {
 
 async fn next_json(socket: &mut Socket) -> Value {
     loop {
+        let frame = next_frame(socket).await;
+        if frame["method"] != "mcp/config" {
+            return frame;
+        }
+    }
+}
+
+async fn next_frame(socket: &mut Socket) -> Value {
+    loop {
         match tokio::time::timeout(WAIT, socket.next())
             .await
             .expect("a frame in time")
@@ -243,6 +254,7 @@ async fn next_close(socket: &mut Socket) -> (u16, String) {
                 return (u16::from(code), reason.to_string());
             }
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+            Some(Ok(Message::Text(text))) if text.contains("\"mcp/config\"") => {}
             other => panic!("expected a close, got {other:?}"),
         }
     }
@@ -276,7 +288,7 @@ async fn send_text(socket: &mut Socket, text: String) {
 }
 
 fn hello_params(name: &str) -> Value {
-    json!({ "name": name, "labels": ["os=linux"], "runner_version": "0.2.0", "max_running": 2 })
+    json!({ "name": name, "labels": ["os=linux"], "runner_version": "0.4.0", "max_running": 2 })
 }
 
 async fn send_hello(socket: &mut Socket, params: Value) {
@@ -396,7 +408,7 @@ async fn a_bad_hello_gets_32602_and_a_second_hello_too(app: Application) {
     let labels: Vec<String> = (0..17).map(|index| format!("k{index}=v")).collect();
     send_hello(
         &mut runner,
-        json!({ "name": "laptop", "labels": labels, "runner_version": "0.2.0", "max_running": 2 }),
+        json!({ "name": "laptop", "labels": labels, "runner_version": "0.4.0", "max_running": 2 }),
     )
     .await;
     let refused = next_json(&mut runner).await;
@@ -790,11 +802,20 @@ async fn error_bodies(session_id: Uuid) -> Vec<Value> {
 }
 
 async fn queued(world: &World, agent_id: Uuid, text: &str) -> (AgentSession, SessionEntry) {
+    queued_in(world, agent_id, text, None).await
+}
+
+async fn queued_in(
+    world: &World,
+    agent_id: Uuid,
+    text: &str,
+    project_id: Option<Uuid>,
+) -> (AgentSession, SessionEntry) {
     let session_id = start_session(
         world.workspace.id,
         world.owner_id,
         NewSession {
-            project_id: None,
+            project_id,
             agent_id,
             text: text.to_owned(),
             file_ids: Vec::new(),
@@ -1306,6 +1327,7 @@ async fn a_started_session_sends_its_prompt_to_the_online_runner(app: Applicatio
                 "prompt_id": entry.id,
                 "text": "Say hello",
                 "files": [],
+                "project_id": null,
             },
         })
     );
@@ -1663,6 +1685,7 @@ async fn a_steer_is_sent_to_a_running_session_even_with_no_free_slot(app: Applic
                 "prompt_id": entry_id,
                 "text": "Use staging.",
                 "files": [],
+                "project_id": null,
             },
         })
     );
@@ -2145,4 +2168,170 @@ async fn another_agents_pending_stop_never_reaches_this_runner(app: Application)
 
     assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry.id));
     nothing_within_quiet(&mut runner).await;
+}
+
+async fn a_server(world: &World, handle: &str) -> McpServer {
+    create!(McpServer {
+        workspace_id: world.workspace.id,
+        name: handle,
+        handle,
+        url: "https://mcp.example.com/mcp",
+        auth_kind: McpAuthKind::Headers,
+        credentials: Some(McpCredentials {
+            headers: [("x-api-key".to_owned(), "s3cret".to_owned())].into(),
+            access_token: None,
+        }),
+        status: McpServerStatus::Connected,
+        created_by: world.owner_id,
+    })
+    .await
+    .expect("a server")
+}
+
+async fn a_tool(server: &McpServer, name: &str) -> McpServerTool {
+    create!(McpServerTool {
+        mcp_server_id: server.id,
+        name,
+        description: "",
+        is_read_only: false,
+        is_destructive: false,
+        is_enabled: true,
+    })
+    .await
+    .expect("a tool")
+}
+
+// GIVEN a workspace with two servers and a prompt queued for its agent
+// WHEN the runner says hello
+// THEN the reply comes first, then mcp/config with both servers, then the session/prompt
+// AND an all-projects, all-tools server reads project_ids null and tools null
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_is_followed_by_the_servers_before_any_prompt(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    queued(&world, agent.id, "Say hello").await;
+    let mut github = a_server(&world, "github").await;
+    a_server(&world, "linear").await;
+    let project = create!(Project {
+        workspace_id: world.workspace.id,
+        key: "PAY",
+        name: "Payments",
+        hue: Hue::Blue
+    })
+    .await
+    .expect("a project");
+    update!(github {
+        all_projects: false,
+        all_tools: false
+    })
+    .await
+    .expect("a narrowed server");
+    create!(app::models::McpServerProject {
+        mcp_server_id: github.id,
+        project_id: project.id
+    })
+    .await
+    .expect("a project scope");
+    a_tool(&github, "search").await;
+
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut runner, hello_params("laptop")).await;
+
+    let reply = next_frame(&mut runner).await;
+    assert!(reply["result"].is_object(), "{reply}");
+    let config = next_frame(&mut runner).await;
+    assert_eq!(config["method"], "mcp/config", "{config}");
+    assert!(config.get("id").is_none());
+    let params = &config["params"];
+    assert_eq!(params["revision"], last_sync_id(&world.workspace).await);
+    assert_eq!(params["allow_private_urls"], false);
+    assert_eq!(
+        params["servers"],
+        json!([
+            {
+                "handle": "github",
+                "url": "https://mcp.example.com/mcp",
+                "headers": { "x-api-key": "s3cret" },
+                "project_ids": [project.id],
+                "tools": ["search"],
+            },
+            {
+                "handle": "linear",
+                "url": "https://mcp.example.com/mcp",
+                "headers": { "x-api-key": "s3cret" },
+                "project_ids": null,
+                "tools": null,
+            },
+        ])
+    );
+    next_prompt(&mut runner).await;
+}
+
+// GIVEN a connected runner holding a snapshot with the tool "delete"
+// WHEN a member turns the tool off and the workspace's runners are woken
+// THEN the runner receives a snapshot with a higher revision that lacks the tool
+#[laravel::test(app = app_with_slow_pings)]
+async fn turning_a_tool_off_pushes_a_newer_snapshot(app: Application) {
+    let world = world(app).await;
+    let token = world.agent_token("Builder").await;
+    let mut server = a_server(&world, "github").await;
+    update!(server { all_tools: false }).await.expect("manual tools");
+    a_tool(&server, "search").await;
+    let mut delete = a_tool(&server, "delete").await;
+    let mut runner = world.online(&token, "laptop").await;
+    let first = next_frame(&mut runner).await;
+    assert_eq!(first["params"]["servers"][0]["tools"], json!(["delete", "search"]));
+
+    let workspace_id = world.workspace.id;
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        update!(delete { is_enabled: false }).await?;
+        let changes = [Change {
+            model: "mcp_servers",
+            id: server.id,
+            action: Action::Update,
+        }];
+        record_change(tx, workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+    .expect("a switched tool");
+    // A test's data stays uncommitted, so no NOTIFY arrives: wake the runners as the listener would.
+    laravel::resolve::<RunnerRegistry>()
+        .await
+        .expect("a registry")
+        .wake_mcp(Some(workspace_id));
+
+    let second = next_frame(&mut runner).await;
+    assert_eq!(second["params"]["servers"][0]["tools"], json!(["search"]));
+    assert!(second["params"]["revision"].as_i64() > first["params"]["revision"].as_i64());
+}
+
+// GIVEN a session in project A
+// WHEN its prompt is sent
+// THEN session/prompt carries project A's id, and null for a session without a project
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_carries_its_sessions_project(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let project = create!(Project {
+        workspace_id: world.workspace.id,
+        key: "PAY",
+        name: "Payments",
+        hue: Hue::Blue
+    })
+    .await
+    .expect("a project");
+    queued_in(&world, agent.id, "In a project", Some(project.id)).await;
+
+    let mut runner = world.online(&token, "laptop").await;
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["project_id"], json!(project.id));
+
+    answer(&mut runner, &request, json!({})).await;
+    let (session, _) = queued(&world, agent.id, "No project").await;
+    let request = next_prompt(&mut runner).await;
+    assert_eq!(request["params"]["session_id"], json!(session.id));
+    assert_eq!(request["params"]["project_id"], Value::Null);
 }

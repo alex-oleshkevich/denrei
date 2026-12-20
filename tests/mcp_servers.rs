@@ -7,13 +7,18 @@ mod roster;
 mod http;
 
 use app::actions::connections::create_api_key;
+use app::actions::mcp_runner::report_mcp_status;
+use app::actions::members::lock_workspace;
 use app::models::{McpServer, McpServerStatus, McpServerTool, User, UserKind, Workspace};
+use app::runner::RunnerKey;
+use app::sync::{Action, Change, record_change};
+use denrei_client::protocol::{McpStatus, McpStatusKind};
 use http::{a_project, a_workspace_with_member, an_api_key};
 use laravel::db;
 use laravel::model::create;
 use laravel::queue;
 use laravel::testing::prelude::*;
-use roster::{a_user, join};
+use roster::{a_user, join, last_sync_id};
 use serde_json::{Value, json};
 
 const SERVERS_URL: &str = "/api/workspaces/acme/mcp-servers";
@@ -298,4 +303,52 @@ async fn a_server_is_limited_to_projects_of_its_workspace(app: Application) {
         .await
         .assert_unprocessable()
         .assert_invalid(&["headers"]);
+}
+
+// GIVEN a connected server that changed after a runner took its snapshot
+// WHEN the runner reports it unreachable with the snapshot's revision, then a runner with the current revision does
+// THEN the stale report is ignored and the current one marks the server Unreachable
+#[laravel::test]
+async fn a_status_report_from_before_the_servers_last_change_is_ignored(_app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let server = a_server_row(&workspace, &member, "github").await;
+    let stale_revision = last_sync_id(&workspace).await;
+    db::transaction(async |tx| {
+        lock_workspace(workspace.id).await?;
+        let changes = [Change {
+            model: "mcp_servers",
+            id: server.id,
+            action: Action::Update,
+        }];
+        record_change(tx, workspace.id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+    .expect("a change");
+    let key = RunnerKey {
+        workspace_id: workspace.id,
+        user_id: member.id,
+    };
+    let report = |revision| McpStatus {
+        handle: "github".to_owned(),
+        kind: McpStatusKind::Unreachable,
+        revision,
+        error: String::new(),
+    };
+
+    report_mcp_status(&key, report(stale_revision)).await.expect("a report");
+    let status = || async {
+        McpServer::find(server.id)
+            .await
+            .expect("a query")
+            .expect("the server")
+            .status
+    };
+    assert_eq!(status().await, McpServerStatus::Connected);
+
+    report_mcp_status(&key, report(last_sync_id(&workspace).await))
+        .await
+        .expect("a report");
+    assert_eq!(status().await, McpServerStatus::Unreachable);
 }
