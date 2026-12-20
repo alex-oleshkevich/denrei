@@ -13,12 +13,11 @@ function IntegrationsRoute() {
 
     return (
         <SettingsPage>
-            <SettingsTitle title="Integrations" description="Tools this workspace connects to." />
+            <SettingsTitle title="Integrations" />
             <SettingsBox>
                 <SettingsRow
                     icon={<GitFork />}
                     title="GitHub"
-                    description="Pull requests and CI checks on issues."
                     render={<Link to="/$workspace/settings/integrations/github" params={{ workspace }} />}
                 />
             </SettingsBox>

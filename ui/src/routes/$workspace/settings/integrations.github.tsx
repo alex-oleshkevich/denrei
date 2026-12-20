@@ -1,3 +1,4 @@
+import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { createFileRoute } from "@tanstack/react-router"
 import { GithubSection, useGithub } from "@/features/settings"
 import { SettingsPage } from "@/layouts/SettingsLayout"
@@ -13,6 +14,7 @@ function GithubRoute() {
 
     return (
         <SettingsPage>
+            <SettingsTitle title="GitHub" />
             <GithubSection isConfigured={config.github_app_configured} {...useGithub(workspace)} />
         </SettingsPage>
     )

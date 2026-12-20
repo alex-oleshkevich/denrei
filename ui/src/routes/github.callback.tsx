@@ -1,11 +1,12 @@
-import { ConnectFlow } from "@denrei/kit/components/app/connect-flow"
 import { InstallationPicker } from "@denrei/kit/components/app/installation-picker"
 import { Button, buttonVariants } from "@denrei/kit/components/ui/button"
+import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { requireUser } from "@/auth/guards"
+import { AuthLayout } from "@/layouts/AuthLayout"
 import { api } from "@/lib/api"
 
 const CALLBACK_FIELDS = ["code", "state", "installation_id", "setup_action"] as const
@@ -55,7 +56,7 @@ function GithubCallbackRoute() {
         <Link
             to="/$workspace/settings/integrations/github"
             params={{ workspace: result.workspace_slug }}
-            className={buttonVariants({ variant: "outline" })}
+            className={buttonVariants({ variant: "outline", size: "lg", className: "flex-1" })}
         >
             Back to GitHub settings
         </Link>
@@ -71,52 +72,58 @@ function GithubCallbackRoute() {
         )
     }
 
-    return (
-        <main className="mx-auto w-full max-w-md px-4 pt-24">
-            {error ? (
-                <ConnectFlow
-                    state="error"
-                    title="Could not connect GitHub"
-                    description={error.message}
-                    actions={
-                        back ?? (
-                            <Link to="/" className={buttonVariants({ variant: "outline" })}>
-                                Go to Denrei
-                            </Link>
-                        )
-                    }
+    if (error) {
+        return (
+            <AuthLayout title="Could not connect GitHub" description={error.message}>
+                {back ?? (
+                    <Link to="/" className={buttonVariants({ variant: "outline", size: "lg" })}>
+                        Go to Denrei
+                    </Link>
+                )}
+            </AuthLayout>
+        )
+    }
+
+    if (result?.status === "requested") {
+        return (
+            <AuthLayout title="Request sent" description={result.message}>
+                {back}
+            </AuthLayout>
+        )
+    }
+
+    if (result?.status === "pick") {
+        return (
+            <AuthLayout title="Choose a GitHub account">
+                <InstallationPicker
+                    installations={result.installations.map((installation) => ({
+                        installation_id: installation.installation_id,
+                        account: installation.account_name,
+                    }))}
+                    value={installation_id}
+                    onChange={setInstallationId}
+                    emptyAction={back}
                 />
-            ) : result?.status === "requested" ? (
-                <ConnectFlow state="request-sent" title="Request sent" description={result.message} actions={back} />
-            ) : result?.status === "pick" ? (
-                <ConnectFlow
-                    state="choose"
-                    title="Choose a GitHub account"
-                    description="Denrei connects the installation you pick to this workspace."
-                    actions={
-                        result.installations.length > 0 && (
-                            <>
-                                {back}
-                                <Button disabled={!installation_id || pick.isPending} onClick={() => pick.mutate()}>
-                                    Connect
-                                </Button>
-                            </>
-                        )
-                    }
-                >
-                    <InstallationPicker
-                        installations={result.installations.map((installation) => ({
-                            installation_id: installation.installation_id,
-                            account: installation.account_name,
-                        }))}
-                        value={installation_id}
-                        onChange={setInstallationId}
-                        emptyAction={back}
-                    />
-                </ConnectFlow>
-            ) : (
-                <ConnectFlow state="pending" title="Connecting GitHub…" />
-            )}
-        </main>
+                {result.installations.length > 0 && (
+                    <div className="flex gap-2">
+                        {back}
+                        <Button
+                            size="lg"
+                            className="flex-1"
+                            disabled={!installation_id || pick.isPending}
+                            onClick={() => pick.mutate()}
+                        >
+                            Connect
+                        </Button>
+                    </div>
+                )}
+            </AuthLayout>
+        )
+    }
+
+    return (
+        <AuthLayout title="Connecting GitHub…">
+            <Skeleton className="h-8 w-full" />
+        </AuthLayout>
     )
 }
