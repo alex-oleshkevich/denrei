@@ -5,7 +5,7 @@ Original spec sections: §4.3, §4.4, §4.5. Section numbers (§) in this file k
 Workflow statuses (categories, default workflow) and labels (scope, groups, archive, merge) are defined in `domain-model.md` §3 (Key rules) and per-project settings §4.2; Linear's reference behaviour is in `linear-research.md` §1.2.
 
 ### 4.3 Issues — P0
-- Fields: title, **type** (required: `bug` or `task`; labels cover every other classification), description (markdown/Tiptap), status, priority (fixed 5-level enum), assignee (human), **delegate** (agent), labels, due date, epic, parent, apps (affected, any number), release (one per issue, `releases.md`) + derived environment reach (later, `releases.md`), relations (blocks/blocked-by/related/duplicate; planning warnings are later, `releases.md`), subscribers, attachments, git links.
+- Fields: title, **type** (required: `bug` or `task`; labels cover every other classification), description (markdown/Tiptap), status, priority (fixed 5-level enum), assignee (human), **delegate** (agent), labels, due date, epic, parent, apps (affected, any number), release (at most one per issue, `releases.md`) + derived environment reach (later, `releases.md`), relations (blocks/blocked-by/related/duplicate; planning warnings are later, `releases.md`), subscribers, attachments, git links.
 - A future move of an issue to another project clears its release and apps (`releases.md`, Issues in a release).
 - Create: `C` anywhere, modal with property chips, "create more" (`⌘⇧↵`), templates per project.
 - Issue view: full page and **peek** (side panel, `Space`). Activity feed interleaves comments, property changes, git events, agent session cards.

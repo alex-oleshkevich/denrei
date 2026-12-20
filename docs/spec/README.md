@@ -41,7 +41,7 @@ is our decision.
   checkboxes. A criterion's status is open, passed or failed. People and agents
   set it. Nothing blocks on it.
 - A release's issues are planned by people and agents. People, scripts, CI and
-  agents tell Denrei that a release was released, through the API or MCP.
+  agents tell Denrei that a release was released, through the API or MCP (`release_ship`).
 
 ## Which reference to read
 
@@ -55,7 +55,7 @@ Section numbers (§) inside the references keep the original spec numbering.
 | Agent registry, sessions, activities, delivery channels, guidance, promptContext | `agents-and-delegation.md` | 4.9 |
 | MCP tools and resources | `mcp-server.md` | 4.10 |
 | Inbox, triage rules | `inbox-and-triage.md` | 4.11, 4.12 |
-| Apps and live versions, releases, readiness, version scheme, API and MCP; builds, planner and CI are later | `releases.md` | 4.7, 4.8 |
+| Apps and live versions, releases, readiness, version scheme, API and MCP (scripts and CI report a release with `release_ship`); builds, planner and CI triggers are later | `releases.md` | 4.7, 4.8 |
 | Roadmap: epics and releases on a timeline, edit dates by drag, risk marks | `roadmap.md` | 4.21 |
 | Workflows: trigger → steps builder, node catalog, dry-run test, runs, guards | `workflows.md` | 4.22 |
 | Apps/OAuth/scopes, VCS, CI, chat, outbound webhooks, inbound signals | `integrations.md` | 4.13 |

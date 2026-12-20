@@ -35,7 +35,7 @@ only. A new term goes here before a schema or code uses it.
 
 **App**
 : One part of a product, such as `server`, `ios` or `cli`, inside one project. An issue affects
-  any number of apps. An app need not report builds.
+  any number of apps.
   _Avoid_: component, module
 
 **Release**
