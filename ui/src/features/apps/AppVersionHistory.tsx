@@ -5,9 +5,8 @@ import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { History, Plus } from "lucide-react"
-import { formatDay } from "./format-day"
-
-const SKELETON_ROW_IDS = ["first", "second", "third"]
+import { formatDay } from "@/lib/dates"
+import { SKELETON_ROW_IDS } from "./AppsSection"
 
 export type AppVersionData = {
     app_version_id: string
@@ -23,7 +22,6 @@ export type AppVersionData = {
 export type AppVersionHistoryProps = {
     versions: readonly AppVersionData[]
     isLoading?: boolean
-    /** Message shown when the history failed to load. */
     error?: string
     onSetVersion: () => void
 }
@@ -52,7 +50,7 @@ export function AppVersionHistory({ versions, isLoading = false, error, onSetVer
                     ))}
                 </SettingsBox>
             )}
-            {error && (
+            {!isLoading && error && (
                 <p role="alert" className="py-10 text-center text-error text-ui">
                     {error}
                 </p>
@@ -71,8 +69,8 @@ export function AppVersionHistory({ versions, isLoading = false, error, onSetVer
                         <SettingsRow
                             key={row.app_version_id}
                             title={
-                                <span className="flex items-center gap-2">
-                                    {row.version}
+                                <span className="flex flex-wrap items-center gap-x-2">
+                                    <span className="min-w-0 wrap-anywhere">{row.version}</span>
                                     {index === 0 && <Pill tone="brand">Live</Pill>}
                                 </span>
                             }
@@ -83,7 +81,9 @@ export function AppVersionHistory({ versions, isLoading = false, error, onSetVer
                                         {formatDay(row.released_on)}
                                     </time>
                                     <span className="flex w-32 items-center gap-2 @max-md/card:w-auto">
-                                        <Person person={row.actor} size={20} />
+                                        <span aria-hidden>
+                                            <Person person={row.actor} size={20} />
+                                        </span>
                                         <span className="truncate text-fg-secondary text-ui @max-md/card:sr-only">
                                             {row.actor.name}
                                         </span>

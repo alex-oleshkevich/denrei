@@ -2,6 +2,7 @@ import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { submitApiForm, useApiForm } from "@denrei/kit/components/app/form"
 import { useStore } from "@tanstack/react-form"
 import { useRef } from "react"
+import { localToday } from "@/lib/dates"
 import type { AppData } from "./AppsSection"
 
 const DIALOG_WIDTH_PX = 480
@@ -55,9 +56,9 @@ export type SetVersionDialogProps = {
     onClose: () => void
 }
 
-/** The later of today (UTC) and the live date, so a correction always becomes the live version. */
+/** The later of today and the live date, so a correction always becomes the live version. */
 const defaultReleasedOn = (live_released_on: string | null) => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = localToday()
     return live_released_on && live_released_on > today ? live_released_on : today
 }
 

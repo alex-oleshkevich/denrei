@@ -6,9 +6,9 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { AppWindow, Plus } from "lucide-react"
 import type { ComponentProps } from "react"
 import { withContextMenu } from "@/hoc/withContextMenu"
-import { formatDay } from "./format-day"
+import { formatDay } from "@/lib/dates"
 
-const SKELETON_ROW_IDS = ["first", "second", "third"]
+export const SKELETON_ROW_IDS = ["first", "second", "third"]
 
 export type AppData = {
     app_id: string
@@ -20,7 +20,6 @@ export type AppData = {
 export type AppsSectionProps = {
     apps: readonly AppData[]
     isLoading?: boolean
-    /** Message shown when the apps failed to load. */
     error?: string
     onNew: () => void
     onOpen: (app: AppData) => void
@@ -95,7 +94,11 @@ export function AppsSection({
 type AppRowProps = Omit<ComponentProps<"div">, "title"> &
     Pick<AppsSectionProps, "onOpen" | "onRename" | "onSetVersion"> & { app: AppData }
 
-const appActions = ({ app, onRename, onSetVersion }: AppRowProps): RowMenuAction[] => [
+const appActions = ({
+    app,
+    onRename,
+    onSetVersion,
+}: Pick<AppRowProps, "app" | "onRename" | "onSetVersion">): RowMenuAction[] => [
     { id: "set-version", label: "Set live version…", movesFocus: true, onSelect: () => onSetVersion(app) },
     { id: "rename", label: "Rename…", movesFocus: true, onSelect: () => onRename(app) },
 ]
@@ -109,6 +112,7 @@ const AppRow = withContextMenu(function AppRowView({ app, onOpen, onRename, onSe
                 <button
                     type="button"
                     onClick={() => onOpen(app)}
+                    title={app.name}
                     className="block max-w-full truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                     {app.name}
@@ -118,7 +122,10 @@ const AppRow = withContextMenu(function AppRowView({ app, onOpen, onRename, onSe
             control={
                 <>
                     {app.live_version ? (
-                        <span className="max-w-40 truncate text-fg-primary text-ui" title={app.live_version}>
+                        <span
+                            className="max-w-40 truncate text-fg-primary text-ui @max-md/card:max-w-24"
+                            title={app.live_version}
+                        >
                             {app.live_version}
                         </span>
                     ) : (
@@ -126,7 +133,7 @@ const AppRow = withContextMenu(function AppRowView({ app, onOpen, onRename, onSe
                     )}
                     <RowMenu
                         label={`Actions for ${app.name}`}
-                        getActions={() => appActions({ app, onOpen, onRename, onSetVersion })}
+                        getActions={() => appActions({ app, onRename, onSetVersion })}
                     />
                 </>
             }

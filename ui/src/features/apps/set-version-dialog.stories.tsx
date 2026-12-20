@@ -27,7 +27,7 @@ export const LiveDateAhead = meta.story({
     args: {
         app: {
             ...web,
-            live_released_on: new Date(Date.now() + 3 * DAY_MS).toISOString().slice(0, 10),
+            live_released_on: new Date(Date.now() + 3 * DAY_MS).toLocaleDateString("en-CA"),
         },
     },
 })
