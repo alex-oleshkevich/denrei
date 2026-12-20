@@ -3,6 +3,7 @@ name = "denrei-runner"
 version = "0.3.0"
 edition = "2024"
 rust-version = "1.99"
+repository = "https://github.com/alex-oleshkevich/denrei"
 publish = false
 
 [dependencies]
