@@ -21,6 +21,7 @@ struct QueuedPrompt {
     body: Value,
     model: Option<String>,
     effort: Option<String>,
+    project_id: Option<Uuid>,
 }
 
 #[derive(db::FromRow)]
@@ -98,7 +99,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
     let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
 
     let steers = db::query!(
-        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id"
+        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort, s.project_id FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -117,7 +118,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
 
     let limit = free as i64;
     let prompts = db::query!(
-        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
+        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort, s.project_id FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -482,6 +483,7 @@ fn into_prompt(queued: QueuedPrompt) -> laravel::Result<Prompt> {
         files: body.attachments,
         model: queued.model,
         effort: queued.effort,
+        project_id: queued.project_id.map(|project_id| project_id.to_string()),
     })
 }
 

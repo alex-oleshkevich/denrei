@@ -10,6 +10,8 @@ pub const SESSION_STEER: &str = "session/steer";
 pub const SESSION_STOP: &str = "session/stop";
 pub const SESSION_STATE: &str = "session/state";
 pub const SESSION_ENTRIES: &str = "session/entries";
+pub const MCP_CONFIG: &str = "mcp/config";
+pub const MCP_STATUS: &str = "mcp/status";
 pub const INVALID_PARAMS: i64 = -32602;
 pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const MAX_MESSAGE_BYTES: usize = 5 * 1024 * 1024;
@@ -92,6 +94,55 @@ pub struct Prompt {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+    #[serde(default)]
+    pub project_id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct McpConfig {
+    pub revision: i64,
+    pub allow_private_urls: bool,
+    pub servers: Vec<McpServerConfig>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct McpServerConfig {
+    pub handle: String,
+    pub url: String,
+    pub headers: BTreeMap<String, String>,
+    pub project_ids: Option<Vec<String>>,
+    pub tools: Option<Vec<String>>,
+}
+
+impl McpConfig {
+    /// The servers a session in `project_id` gets. A session with no project gets only the servers for all projects.
+    pub fn servers_for_project<'a>(
+        &'a self,
+        project_id: Option<&'a str>,
+    ) -> impl Iterator<Item = &'a McpServerConfig> + 'a {
+        self.servers
+            .iter()
+            .filter(move |server| match (&server.project_ids, project_id) {
+                (None, _) => true,
+                (Some(project_ids), Some(project_id)) => project_ids.iter().any(|id| id == project_id),
+                (Some(_), None) => false,
+            })
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum McpStatusKind {
+    AuthFailed,
+    Unreachable,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct McpStatus {
+    pub handle: String,
+    pub kind: McpStatusKind,
+    pub revision: i64,
+    pub error: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -348,6 +399,10 @@ pub struct RpcError {
 
 pub fn request(id: u64, method: &str, params: &impl Serialize) -> String {
     json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()
+}
+
+pub fn notification(method: &str, params: &impl Serialize) -> String {
+    json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string()
 }
 
 pub fn reply(id: &Value, result: &impl Serialize) -> String {

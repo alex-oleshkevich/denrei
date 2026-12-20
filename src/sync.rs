@@ -5,6 +5,7 @@ use serde_json::json;
 
 // A change is at most about 100 bytes, so 64 of them stay under the 8000-byte NOTIFY limit.
 const CHANGES_PER_NOTIFICATION: usize = 64;
+pub const RUNNER_MCP_CHANNEL: &str = "runner_mcp";
 
 #[derive(Clone, Copy, Serialize)]
 pub enum Action {
@@ -40,6 +41,17 @@ pub async fn record_change(tx: &mut Transaction<'_>, workspace_id: Uuid, changes
     for chunk in changes.chunks(CHANGES_PER_NOTIFICATION) {
         let payload = json!({ "workspace_id": workspace_id, "sync_id": sync_id, "changes": chunk }).to_string();
         db::query!(tx, "SELECT pg_notify('sync', {payload})")
+            .statement()
+            .await?;
+    }
+
+    // A server change covers its project, tool and token changes; a deleted project narrows the servers of that project.
+    let reaches_runners = changes.iter().any(|change| {
+        change.model == "mcp_servers" || (change.model == "projects" && matches!(change.action, Action::Delete))
+    });
+    if reaches_runners {
+        let (channel, payload) = (RUNNER_MCP_CHANNEL, workspace_id.to_string());
+        db::query!(tx, "SELECT pg_notify({channel}, {payload})")
             .statement()
             .await?;
     }

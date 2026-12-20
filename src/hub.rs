@@ -29,6 +29,8 @@ use crate::actions::references::references_view;
 use crate::actions::relations::relations_view;
 use crate::actions::runners::runner_view;
 use crate::models::{Activity, Comment, EpicComment, Workspace, WorkspaceInvitation};
+use crate::runner::RunnerRegistry;
+use crate::sync::RUNNER_MCP_CHANNEL;
 
 const WORKSPACE_BUFFER: usize = 256;
 const LISTENER_RETRY: Duration = Duration::from_secs(1);
@@ -86,6 +88,11 @@ struct Listener {
 async fn listen(hub: Hub, mut listener: Listener) {
     loop {
         match std::future::poll_fn(|cx| listener.connection.poll_message(cx)).await {
+            Some(Ok(AsyncMessage::Notification(notification))) if notification.channel() == RUNNER_MCP_CHANNEL => {
+                if let Ok(workspace_id) = notification.payload().parse::<Uuid>() {
+                    wake_runners(Some(workspace_id)).await;
+                }
+            }
             Some(Ok(AsyncMessage::Notification(notification))) => {
                 if let Err(error) = hub.publish(notification.payload()).await {
                     tracing::error!(%error, "could not publish a sync notification");
@@ -98,8 +105,20 @@ async fn listen(hub: Hub, mut listener: Listener) {
                 }
                 listener = reconnect().await;
                 hub.resync_everyone("reconnected");
+                wake_runners(None).await;
             }
         }
+    }
+}
+
+/// A missed NOTIFY leaves runners on a stale snapshot, so a reconnect wakes every workspace.
+async fn wake_runners(workspace_id: Option<Uuid>) {
+    match laravel::resolve::<RunnerRegistry>().await {
+        Ok(registry) => match workspace_id {
+            Some(workspace_id) => registry.wake_workspace(workspace_id),
+            None => registry.wake_everyone(),
+        },
+        Err(error) => tracing::error!(%error, "could not wake the runners"),
     }
 }
 
@@ -214,7 +233,7 @@ async fn connect() -> laravel::Result<Listener> {
 
     let (client, mut connection) = config.connect(NoTls).await?;
     {
-        let mut listening = std::pin::pin!(client.batch_execute("LISTEN sync"));
+        let mut listening = std::pin::pin!(client.batch_execute("LISTEN sync; LISTEN runner_mcp"));
         loop {
             tokio::select! {
                 result = &mut listening => {

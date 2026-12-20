@@ -6,9 +6,9 @@ use std::time::Duration;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
 use denrei_client::protocol::{
-    self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, METHOD_NOT_FOUND, Prompt,
-    SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE, SESSION_STEER, SESSION_STOP, SessionState, State, SteerOutcome,
-    SteerReply, Stop, is_valid_id, parse_version,
+    self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, MCP_CONFIG, MCP_STATUS, METHOD_NOT_FOUND,
+    McpStatus, Prompt, SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE, SESSION_STEER, SESSION_STOP, SessionState,
+    State, SteerOutcome, SteerReply, Stop, is_valid_id, parse_version,
 };
 use laravel::context::Context;
 use laravel::prelude::*;
@@ -19,6 +19,7 @@ use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, interval_at, sleep, timeout};
 
 use crate::actions::agents::find_active_agent;
+use crate::actions::mcp_runner::{mcp_snapshot, report_mcp_status};
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runner_sessions::{
     abandon_stop, accept_prompt, accept_steer, apply_state, dispatch, fail_prompt, refuse_steer, store_entries,
@@ -55,6 +56,7 @@ struct InFlight {
 struct Link {
     generation: u64,
     wake: Arc<Notify>,
+    mcp_changed: Arc<Notify>,
     max_running: u8,
     in_flight: HashMap<u64, InFlight>,
     stops: HashMap<u64, Uuid>,
@@ -180,6 +182,7 @@ async fn drive(
 
     loop {
         let wake = link.as_ref().map(|link| link.wake.clone()).unwrap_or_default();
+        let mcp_changed = link.as_ref().map(|link| link.mcp_changed.clone()).unwrap_or_default();
         tokio::select! {
             biased;
             Some(close) = close_receiver.recv() => return Err(close),
@@ -200,6 +203,7 @@ async fn drive(
                     Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => {}
                 }
             }
+            () = mcp_changed.notified(), if link.is_some() => send_mcp_config(socket, session, key).await?,
             () = wake.notified(), if link.is_some() => {
                 if let Some(link) = link.as_mut() {
                     send_prompts(socket, session, key, link).await?;
@@ -243,6 +247,7 @@ async fn handle_text(
 
             send_frame(socket, Message::Text(reply.into()), session.config.heartbeat_timeout).await
         }
+        (Some(MCP_STATUS), None) if link.is_some() => handle_mcp_status(key, message.params).await,
         (Some(SESSION_STATE), None) => match link.as_mut() {
             Some(link) => handle_state(key, link, message.params).await,
             None => Ok(()),
@@ -288,10 +293,17 @@ async fn say_hello(
         .registry
         .waker(key, generation)
         .ok_or_else(|| Close::new(CLOSE_REPLACED, "replaced by a new connection"))?;
+    let mcp_changed = session
+        .registry
+        .mcp_waker(key, generation)
+        .ok_or_else(|| Close::new(CLOSE_REPLACED, "replaced by a new connection"))?;
+    // The drive loop polls this branch before `wake`, so the config goes out after the hello reply and before any prompt.
+    mcp_changed.notify_one();
     wake.notify_one();
     *link = Some(Link {
         generation,
         wake,
+        mcp_changed,
         max_running: hello.max_running,
         in_flight: HashMap::new(),
         stops: HashMap::new(),
@@ -319,6 +331,27 @@ async fn handle_entries(key: &RunnerKey, id: &Value, params: Option<Value>) -> R
             Ok(protocol::error(id, INVALID_PARAMS, reason))
         }
     }
+}
+
+async fn handle_mcp_status(key: &RunnerKey, params: Option<Value>) -> Result<(), Close> {
+    let Some(status) = params.and_then(|params| serde_json::from_value::<McpStatus>(params).ok()) else {
+        tracing::warn!(method = MCP_STATUS, "runner status refused");
+
+        return Ok(());
+    };
+
+    report_mcp_status(key, status)
+        .await
+        .map_err(|error| server_error(&error))
+}
+
+async fn send_mcp_config(socket: &mut WebSocket, session: &Session, key: &RunnerKey) -> Result<(), Close> {
+    let config = mcp_snapshot(key.workspace_id)
+        .await
+        .map_err(|error| server_error(&error))?;
+    let frame = protocol::notification(MCP_CONFIG, &config);
+
+    send_frame(socket, Message::Text(frame.into()), session.config.heartbeat_timeout).await
 }
 
 async fn handle_state(key: &RunnerKey, link: &mut Link, params: Option<Value>) -> Result<(), Close> {

@@ -17,7 +17,7 @@ pub const CLOSE_AGENT_REMOVED: u16 = 4403;
 pub const CLOSE_REPLACED: u16 = 4409;
 pub const CLOSE_UPGRADE: u16 = 4426;
 pub const CLOSE_TOO_MANY: u16 = 4429;
-pub const MIN_RUNNER_VERSION: [u64; 3] = [0, 2, 0];
+pub const MIN_RUNNER_VERSION: [u64; 3] = [0, 4, 0];
 
 pub struct Close {
     pub code: u16,
@@ -89,6 +89,7 @@ struct RunnerHandle {
     generation: u64,
     close: mpsc::Sender<Close>,
     wake: Arc<Notify>,
+    mcp_changed: Arc<Notify>,
     state: AgentState,
     options: Option<AgentOptions>,
 }
@@ -151,6 +152,7 @@ impl RunnerRegistry {
             generation,
             close,
             wake: Arc::new(Notify::new()),
+            mcp_changed: Arc::new(Notify::new()),
             state: AgentState::Idle,
             options: None,
         };
@@ -168,6 +170,27 @@ impl RunnerRegistry {
             .get(key)
             .filter(|handle| handle.generation == generation)
             .map(|handle| handle.wake.clone())
+    }
+
+    pub fn mcp_waker(&self, key: &RunnerKey, generation: u64) -> Option<Arc<Notify>> {
+        lock(&self.active)
+            .get(key)
+            .filter(|handle| handle.generation == generation)
+            .map(|handle| handle.mcp_changed.clone())
+    }
+
+    pub fn wake_workspace(&self, workspace_id: Uuid) {
+        for (key, handle) in lock(&self.active).iter() {
+            if key.workspace_id == workspace_id {
+                handle.mcp_changed.notify_one();
+            }
+        }
+    }
+
+    pub fn wake_everyone(&self) {
+        for handle in lock(&self.active).values() {
+            handle.mcp_changed.notify_one();
+        }
     }
 
     pub fn wake(&self, key: &RunnerKey) {

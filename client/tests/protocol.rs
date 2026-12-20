@@ -1,4 +1,4 @@
-use denrei_client::protocol::{Entries, Hello, SteerOutcome, SteerReply, parse_version};
+use denrei_client::protocol::{Entries, Hello, McpConfig, McpServerConfig, SteerOutcome, SteerReply, parse_version};
 use serde_json::{Value, json};
 
 fn hello() -> Hello {
@@ -270,4 +270,36 @@ fn a_steer_reply_names_its_session_prompt_and_outcome() {
         serde_json::to_value(reply(SteerOutcome::Refused)).unwrap()["outcome"],
         "refused"
     );
+}
+
+// GIVEN servers for all projects, for project A and for project B
+// WHEN a session in A, and a session with no project, pick their servers
+// THEN A gets the all-projects server and A's, and no project gets only the all-projects one
+#[test]
+fn a_session_gets_the_servers_of_its_project() {
+    let server = |handle: &str, project_ids: Option<Vec<&str>>| McpServerConfig {
+        handle: handle.to_owned(),
+        url: "https://mcp.example.com/mcp".to_owned(),
+        headers: Default::default(),
+        project_ids: project_ids.map(|ids| ids.into_iter().map(str::to_owned).collect()),
+        tools: None,
+    };
+    let config = McpConfig {
+        revision: 1,
+        allow_private_urls: false,
+        servers: vec![
+            server("all", None),
+            server("a", Some(vec!["A"])),
+            server("b", Some(vec!["B"])),
+        ],
+    };
+    let handles = |project_id| {
+        config
+            .servers_for_project(project_id)
+            .map(|server| server.handle.as_str())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(handles(Some("A")), ["all", "a"]);
+    assert_eq!(handles(None), ["all"]);
 }

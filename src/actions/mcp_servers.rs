@@ -244,7 +244,10 @@ fn credentials_for(auth_kind: McpAuthKind, headers: Option<&[HeaderInput]>) -> l
         }
     }
 
-    Ok(Some(McpCredentials { headers: checked }))
+    Ok(Some(McpCredentials {
+        headers: checked,
+        access_token: None,
+    }))
 }
 
 fn initial_status(auth_kind: McpAuthKind) -> McpServerStatus {
