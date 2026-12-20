@@ -1,14 +1,7 @@
 import { Tag } from "lucide-react"
 import preview from "../../../../.storybook/preview"
 import { Button } from "../../ui/button"
-import {
-    SettingsBox,
-    SettingsBoxSkeleton,
-    SettingsGroup,
-    SettingsRow,
-    SettingsTableHeader,
-    SettingsTitle,
-} from "./layout"
+import { SettingsBox, SettingsGroup, SettingsRow, SettingsTableHeader, SettingsTitle } from "./layout"
 
 const longTitle = "Bartholomew Featherstonehaugh-Wolcott the Third's personal notification preferences"
 
@@ -92,15 +85,6 @@ export const LinkRow = meta.story({
                     render={<a href="#labels" />}
                 />
             </SettingsBox>
-        </div>
-    ),
-})
-
-/** Placeholder rows while a box's rows load. */
-export const Loading = meta.story({
-    render: () => (
-        <div className="@container/panel max-w-3xl p-6">
-            <SettingsBoxSkeleton />
         </div>
     ),
 })
