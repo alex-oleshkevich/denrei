@@ -2,9 +2,9 @@ import { GroupBand, List, ListRow } from "@denrei/kit/components/app/list"
 import { Pill } from "@denrei/kit/components/app/pills"
 import { Package } from "lucide-react"
 import { RowTitleLink } from "@/features/issues"
+import { formatDay } from "@/lib/dates"
 import {
     BlockState,
-    formatReleaseDate,
     formatReleaseLabel,
     RELEASE_STAGE_LABEL,
     RELEASE_STAGES,
@@ -58,8 +58,8 @@ export function ReleasesList({ releases, isLoading, error, onRetry }: ReleasesLi
                                             <Pill icon={<ReleaseStageIcon stage={release.stage} className="size-3" />}>
                                                 {RELEASE_STAGE_LABEL[release.stage]}
                                             </Pill>
-                                            <span className="tabular w-20 text-right @max-md/panel:text-left text-fg-secondary text-meta">
-                                                {formatReleaseDate(release.target_date)}
+                                            <span className="tabular w-24 whitespace-nowrap text-right @max-md/panel:text-left text-fg-secondary text-meta">
+                                                {release.target_date ? formatDay(release.target_date) : "—"}
                                             </span>
                                         </div>
                                     </div>

@@ -18,7 +18,7 @@ const meta = preview.meta({
 
 export const Ready = meta.story({})
 export const NotReady = meta.story({
-    args: { readiness: { reasons: sampleNotReadyReasons, past_target_date: "2026-12-01" } },
+    args: { readiness: { reasons: sampleNotReadyReasons } },
 })
 export const Empty = meta.story({ args: { readiness: { reasons: [{ kind: "no_issues" }] } } })
 export const Loading = meta.story({ args: { isSubmitting: true } })

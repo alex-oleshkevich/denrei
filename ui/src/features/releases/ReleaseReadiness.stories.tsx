@@ -27,6 +27,7 @@ export const LongContent = meta.story({
                 { kind: "open_issue", key: "MOB-301", title: LONG_NAME },
                 {
                     kind: "epic_not_done",
+                    epic_id: "e-long",
                     title: LONG_NAME,
                     outside_issues: [{ issue_id: "x1", key: "MOB-302", title: LONG_NAME }],
                 },

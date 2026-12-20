@@ -6,10 +6,8 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { TriangleAlert } from "lucide-react"
 import { memo, type ReactElement, type ReactNode } from "react"
 import { type EpicData, type IssueType, StatusIcon, type StatusIconData } from "@/features/issues"
-import { formatDate } from "@/lib/dates"
 
 const SKELETON_ROWS = 3
-const LOADING_KEYS = Array.from({ length: SKELETON_ROWS }, (_, index) => `loading-${index}`)
 
 export type ReleaseStage = "planned" | "in_progress" | "released" | "canceled"
 
@@ -38,17 +36,6 @@ export const ReleaseStageIcon = memo(function ReleaseStageIcon({ stage, classNam
 export function formatReleaseLabel(release: { version: string; name?: string | null }): string {
     const name = release.name?.trim()
     return name ? `${release.version} · ${name}` : release.version
-}
-
-export function formatReleaseDate(iso: string | null): string {
-    return iso ? formatDate(`${iso}T00:00:00`) : "—"
-}
-
-export function todayIso(): string {
-    const now = new Date()
-    const month = String(now.getMonth() + 1).padStart(2, "0")
-    const day = String(now.getDate()).padStart(2, "0")
-    return `${now.getFullYear()}-${month}-${day}`
 }
 
 export type ReleaseSummary = {
@@ -87,7 +74,7 @@ export type ReleaseEpicItem = {
 
 export type ReleaseIssueItem = {
     issue_id: string
-    issueKey: string
+    key: string
     title: string
     type?: IssueType
     status: StatusIconData | undefined
@@ -101,12 +88,25 @@ export type ReleaseIssueItem = {
 export type ReadinessReason =
     | { kind: "no_issues" }
     | { kind: "open_issue"; key: string; title: string }
-    | { kind: "epic_not_done"; title: string; outside_issues: readonly OpenIssueRef[] }
+    | { kind: "epic_not_done"; epic_id: string; title: string; outside_issues: readonly OpenIssueRef[] }
     | { kind: "open_sub_issue"; key: string; title: string; parent_key: string }
 
 export type ReleaseReadinessData = {
     reasons: readonly ReadinessReason[]
     past_target_date?: string | null
+}
+
+export function OpenIssueList({ issues }: { issues: readonly OpenIssueRef[] }) {
+    return (
+        <>
+            {issues.map((issue, index) => (
+                <span key={issue.issue_id}>
+                    {index > 0 && ", "}
+                    <span className="tabular text-fg-tertiary text-meta">{issue.key}</span> {issue.title}
+                </span>
+            ))}
+        </>
+    )
 }
 
 export function ReadinessReasonList({ reasons }: { reasons: readonly ReadinessReason[] }) {
@@ -134,18 +134,11 @@ export function ReadinessReasonList({ reasons }: { reasons: readonly ReadinessRe
                     )
                 }
                 return (
-                    <li key={`epic:${reason.title}`} className="wrap-anywhere">
+                    <li key={`epic:${reason.epic_id}`} className="wrap-anywhere">
                         Epic {reason.title} is not done
                         {reason.outside_issues.length > 0 && (
                             <>
-                                : open outside this release:{" "}
-                                {reason.outside_issues.map((issue, index) => (
-                                    <span key={issue.issue_id}>
-                                        {index > 0 && ", "}
-                                        <span className="tabular text-fg-tertiary text-meta">{issue.key}</span>{" "}
-                                        {issue.title}
-                                    </span>
-                                ))}
+                                : open outside this release: <OpenIssueList issues={reason.outside_issues} />
                             </>
                         )}
                         .
@@ -162,10 +155,9 @@ export type BlockStateProps = {
     onRetry?: () => void
     isLoading?: boolean
     loadingLabel: string
-    rows?: number
     isEmpty?: boolean
-    emptyIcon: ReactNode
-    emptyTitle: string
+    emptyIcon?: ReactNode
+    emptyTitle?: string
     emptyDescription?: string
 }
 
@@ -175,7 +167,6 @@ export function BlockState({
     onRetry,
     isLoading,
     loadingLabel,
-    rows = SKELETON_ROWS,
     isEmpty,
     emptyIcon,
     emptyTitle,
@@ -194,11 +185,11 @@ export function BlockState({
         )
     }
     if (isLoading) {
-        const keys = rows === SKELETON_ROWS ? LOADING_KEYS : Array.from({ length: rows }, (_, i) => `loading-${i}`)
         return (
             <div role="status" aria-label={loadingLabel} className="flex flex-col">
-                {keys.map((key) => (
-                    <div key={key} className="flex h-row items-center gap-3 px-4">
+                {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: static skeleton placeholders never reorder
+                    <div key={index} className="flex h-row items-center gap-3 px-4">
                         <Skeleton className="size-3 rounded-full" />
                         <Skeleton className="h-3 flex-1" />
                         <Skeleton className="h-3 w-16" />
@@ -207,7 +198,7 @@ export function BlockState({
             </div>
         )
     }
-    if (isEmpty) {
+    if (isEmpty && emptyIcon && emptyTitle) {
         return <EmptyState icon={emptyIcon} title={emptyTitle} description={emptyDescription} />
     }
     return null

@@ -2,14 +2,9 @@ import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { DatePicker } from "@denrei/kit/components/app/pickers"
 import { Chip } from "@denrei/kit/components/app/pills"
 import { CalendarDays, CircleAlert, TriangleAlert } from "lucide-react"
-import { useId, useState } from "react"
-import {
-    formatReleaseDate,
-    formatReleaseLabel,
-    ReadinessReasonList,
-    type ReleaseReadinessData,
-    todayIso,
-} from "./releases-data"
+import { useState } from "react"
+import { formatDay, localToday } from "@/lib/dates"
+import { formatReleaseLabel, ReadinessReasonList, type ReleaseReadinessData } from "./releases-data"
 
 const DIALOG_WIDTH_PX = 480
 
@@ -19,55 +14,46 @@ export type ReleaseDialogProps = {
     version: string
     name: string | null
     readiness: ReleaseReadinessData
-    defaultDate?: string
     isSubmitting?: boolean
     error?: string
     onConfirm: (date: string) => void
 }
 
-export function ReleaseDialog({
-    open,
+export function ReleaseDialog({ open, ...props }: ReleaseDialogProps) {
+    return open ? <ReleaseDialogForm {...props} /> : null
+}
+
+function ReleaseDialogForm({
     onOpenChange,
     version,
     name,
     readiness,
-    defaultDate,
     isSubmitting,
     error,
     onConfirm,
-}: ReleaseDialogProps) {
-    const labelId = useId()
-    const [date, setDate] = useState(() => defaultDate ?? todayIso())
+}: Omit<ReleaseDialogProps, "open">) {
+    const [date, setDate] = useState(localToday)
     const isNotReady = readiness.reasons.length > 0
+    const formattedDate = formatDay(date)
 
     return (
         <DialogShell
-            open={open}
+            open
             onOpenChange={onOpenChange}
             title={`Release ${formatReleaseLabel({ version, name })}`}
             width={DIALOG_WIDTH_PX}
             onSubmit={() => {
-                if (date && !isSubmitting) onConfirm(date)
+                if (!isSubmitting) onConfirm(date)
             }}
             primary={{
                 label: isSubmitting ? "Releasing…" : "Release",
-                disabled: !date || isSubmitting,
+                disabled: isSubmitting,
             }}
         >
             <div className="flex flex-col gap-1.5">
-                <span id={labelId} className="font-medium text-fg-secondary text-meta">
-                    Release date
-                </span>
-                <DatePicker
-                    value={date || undefined}
-                    onChange={(next) => setDate(next ?? todayIso())}
-                    clearLabel="Reset to today"
-                >
-                    <Chip
-                        aria-labelledby={labelId}
-                        icon={<CalendarDays />}
-                        label={date ? formatReleaseDate(date) : "Select date"}
-                    />
+                <span className="font-medium text-fg-secondary text-meta">Release date</span>
+                <DatePicker value={date} onChange={(next) => setDate(next ?? localToday())} clearLabel="Reset to today">
+                    <Chip aria-label={`Release date: ${formattedDate}`} icon={<CalendarDays />} label={formattedDate} />
                 </DatePicker>
             </div>
             {isNotReady && (
@@ -80,12 +66,6 @@ export function ReleaseDialog({
                         <span>This release is not ready. You can still release it.</span>
                     </div>
                     <ReadinessReasonList reasons={readiness.reasons} />
-                </div>
-            )}
-            {readiness.past_target_date && (
-                <div className="flex items-center gap-2 text-fg-secondary text-meta">
-                    <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-hue-amber-solid" />
-                    <span>Target date {formatReleaseDate(readiness.past_target_date)} has passed.</span>
                 </div>
             )}
             {error && (

@@ -1,12 +1,12 @@
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
 import { ReleaseIssues } from "./ReleaseIssues"
-import { issueNoApp, LONG_NAME, sampleApps, sampleReleaseIssues } from "./releases-sample"
+import { issueNoApp, LONG_NAME, sampleAppVersions, sampleReleaseIssues } from "./releases-sample"
 
 const meta = preview.meta({
     title: "Blocks/Releases/Issues",
     component: ReleaseIssues,
-    args: { apps: sampleApps, issues: sampleReleaseIssues, onRetry: fn() },
+    args: { apps: sampleAppVersions, issues: sampleReleaseIssues, onRetry: fn() },
     decorators: [
         (Story) => (
             <div className="@container/panel flex h-[520px] w-full flex-col">

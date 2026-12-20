@@ -1,6 +1,5 @@
 import type {
     ReadinessReason,
-    ReleaseAppRef,
     ReleaseAppVersion,
     ReleaseEpicItem,
     ReleaseIssueItem,
@@ -54,12 +53,6 @@ export const releaseCanceled: ReleaseSummary = {
 
 export const sampleReleases: ReleaseSummary[] = [releaseInProgress, releasePlanned, releaseReleased, releaseCanceled]
 
-export const sampleApps: ReleaseAppRef[] = [
-    { app_id: "android", name: "android" },
-    { app_id: "api", name: "API server" },
-    { app_id: "landing", name: "landing" },
-]
-
 export const sampleAppVersions: ReleaseAppVersion[] = [
     { app_id: "android", name: "android", version: "3.2", live_version: "3.1" },
     { app_id: "api", name: "API server", version: "3.4.0", live_version: "3.3.2" },
@@ -96,7 +89,7 @@ export const sampleReleaseEpics: ReleaseEpicItem[] = [
 
 export const issueNoApp: ReleaseIssueItem = {
     issue_id: "i1",
-    issueKey: "MOB-12",
+    key: "MOB-12",
     title: "Update release checklist",
     type: "task",
     status: { name: "Done", category: "completed" },
@@ -111,7 +104,7 @@ export const sampleReleaseIssues: ReleaseIssueItem[] = [
     issueNoApp,
     {
         issue_id: "i2",
-        issueKey: "MOB-14",
+        key: "MOB-14",
         title: "Fix crash on cold start",
         type: "bug",
         status: { name: "In progress", category: "started" },
@@ -123,7 +116,7 @@ export const sampleReleaseIssues: ReleaseIssueItem[] = [
     },
     {
         issue_id: "i3",
-        issueKey: "MOB-18",
+        key: "MOB-18",
         title: "Version handshake header",
         type: "task",
         status: { name: "Done", category: "completed" },
@@ -135,7 +128,7 @@ export const sampleReleaseIssues: ReleaseIssueItem[] = [
     },
     {
         issue_id: "i4",
-        issueKey: "MOB-21",
+        key: "MOB-21",
         title: "Publish release banner",
         type: "task",
         status: { name: "Todo", category: "unstarted" },
@@ -150,6 +143,7 @@ export const sampleNotReadyReasons: ReadinessReason[] = [
     { kind: "open_issue", key: "MOB-14", title: "Fix crash on cold start" },
     {
         kind: "epic_not_done",
+        epic_id: "e1",
         title: "Offline sync",
         outside_issues: [
             { issue_id: "i9", key: "MOB-104", title: "Retry backoff after reconnect" },

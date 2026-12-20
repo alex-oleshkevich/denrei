@@ -3,7 +3,7 @@ import { ProgressRing } from "@denrei/kit/components/app/progress-ring"
 import { Layers, TriangleAlert } from "lucide-react"
 import { useId } from "react"
 import { EPIC_STATE_LABEL, EpicStateIcon, RowTitleLink } from "@/features/issues"
-import { BlockState, type ReleaseEpicItem } from "./releases-data"
+import { BlockState, OpenIssueList, type ReleaseEpicItem } from "./releases-data"
 
 export type ReleaseEpicsProps = {
     epics: readonly ReleaseEpicItem[]
@@ -66,13 +66,7 @@ export function ReleaseEpics({ epics, isLoading, error, onRetry }: ReleaseEpicsP
                                         />
                                         <span className="wrap-anywhere min-w-0">
                                             Open outside this release:{" "}
-                                            {epic.outside_open_issues.map((issue, index) => (
-                                                <span key={issue.issue_id}>
-                                                    {index > 0 && ", "}
-                                                    <span className="tabular text-fg-tertiary">{issue.key}</span>{" "}
-                                                    {issue.title}
-                                                </span>
-                                            ))}
+                                            <OpenIssueList issues={epic.outside_open_issues} />
                                         </span>
                                     </div>
                                 )}

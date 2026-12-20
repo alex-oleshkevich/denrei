@@ -11,11 +11,13 @@ export type ReleaseIssuesProps = {
     onRetry?: () => void
 }
 
+const LIST_CLASS = "min-h-0 flex-1 overflow-auto"
+
 function renderRow(key: string, issue: ReleaseIssueItem) {
     return (
         <IssueRow
             key={key}
-            issueKey={issue.issueKey}
+            issueKey={issue.key}
             title={issue.title}
             type={issue.type}
             status={issue.status}
@@ -44,14 +46,18 @@ export function ReleaseIssues({ apps, issues, isLoading, error, onRetry }: Relea
     }
 
     if (apps.length === 0) {
-        return <List aria-label="Issues">{issues.map((issue) => renderRow(issue.issue_id, issue))}</List>
+        return (
+            <List aria-label="Issues" className={LIST_CLASS}>
+                {issues.map((issue) => renderRow(issue.issue_id, issue))}
+            </List>
+        )
     }
 
     const knownAppIds = new Set(apps.map((app) => app.app_id))
     const unassigned = issues.filter((issue) => !issue.app_ids.some((id) => knownAppIds.has(id)))
 
     return (
-        <List aria-label="Issues" className="min-h-0 flex-1 overflow-auto">
+        <List aria-label="Issues" className={LIST_CLASS}>
             {unassigned.map((issue) => renderRow(`none:${issue.issue_id}`, issue))}
             {apps.map((app) => {
                 const groupIssues = issues.filter((issue) => issue.app_ids.includes(app.app_id))

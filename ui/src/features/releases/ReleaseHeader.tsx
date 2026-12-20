@@ -1,8 +1,8 @@
 import { Pill } from "@denrei/kit/components/app/pills"
 import { CalendarDays, Package } from "lucide-react"
+import { formatDay } from "@/lib/dates"
 import {
     BlockState,
-    formatReleaseDate,
     formatReleaseLabel,
     RELEASE_STAGE_LABEL,
     ReleaseStageIcon,
@@ -25,7 +25,6 @@ export function ReleaseHeader({ release, isLoading, error, onRetry }: ReleaseHea
                 onRetry={onRetry}
                 isLoading={isLoading}
                 loadingLabel="Loading release header"
-                rows={1}
                 isEmpty={!release}
                 emptyIcon={<Package />}
                 emptyTitle="Release not found"
@@ -44,13 +43,13 @@ export function ReleaseHeader({ release, isLoading, error, onRetry }: ReleaseHea
                 {release.target_date && (
                     <span className="tabular inline-flex items-center gap-1.5">
                         <CalendarDays aria-hidden className="size-3.5 text-fg-tertiary" />
-                        <span>Target {formatReleaseDate(release.target_date)}</span>
+                        <span>Target {formatDay(release.target_date)}</span>
                     </span>
                 )}
                 {release.released_on && (
                     <span className="tabular inline-flex items-center gap-1.5">
                         <CalendarDays aria-hidden className="size-3.5 text-fg-tertiary" />
-                        <span>Released {formatReleaseDate(release.released_on)}</span>
+                        <span>Released {formatDay(release.released_on)}</span>
                     </span>
                 )}
             </div>
