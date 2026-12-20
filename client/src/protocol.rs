@@ -113,7 +113,7 @@ pub struct McpConfig {
     pub servers: Vec<McpServerConfig>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct McpServerConfig {
     pub handle: String,
     pub url: String,

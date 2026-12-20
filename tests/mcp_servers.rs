@@ -189,6 +189,27 @@ async fn an_unsafe_or_reserved_server_is_refused(app: Application) {
     app.assert_database_count("mcp_servers", 1).await;
 }
 
+// GIVEN a workspace with 50 servers
+// WHEN a member adds one more
+// THEN the reply is 422 on name and nothing is written
+#[laravel::test]
+async fn a_workspace_holds_at_most_50_servers(app: Application) {
+    let _queue = queue::fake();
+    let (workspace, member) = a_workspace_with_member().await;
+    for number in 0..50 {
+        a_server_row(&workspace, &member, &format!("server-{number}")).await;
+    }
+
+    app.post(SERVERS_URL)
+        .json(json!({ "name": "A", "handle": "extra", "url": "https://mcp.example.com", "auth_kind": "none" }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["name"]);
+
+    app.assert_database_count("mcp_servers", 50).await;
+}
+
 // GIVEN a server in automatic mode with 3 tools that are off
 // WHEN a member chooses tools
 // THEN all_tools is false and the 3 tools are on

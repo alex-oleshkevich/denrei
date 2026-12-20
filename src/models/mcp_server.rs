@@ -2,11 +2,17 @@ use std::collections::BTreeMap;
 
 use laravel::crypt::Encrypted;
 use laravel::db;
-use laravel::model::model;
-use laravel::prelude::Enum;
+use laravel::model::{BelongsToMany, HasMany, model};
+use laravel::prelude::{Dates, Enum};
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, ToSpan};
+use rmcp::transport::auth::AuthorizationMetadata;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::models::Project;
+
+const MAX_TOKEN_LIFETIME_SECONDS: i64 = 365 * 24 * 60 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -25,37 +31,55 @@ pub enum McpServerStatus {
     Unreachable,
 }
 
-/// An OAuth client Denrei holds for one MCP server: registered by Denrei or entered by a member.
+/// An OAuth client Denrei holds for one MCP server: registered by Denrei or entered by a member, with the metadata of the
+/// authorization server that issued it.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct McpOauthClient {
     pub client_id: String,
     pub client_secret: Option<String>,
-    pub issuer: Option<String>,
-    pub token_endpoint: String,
-    #[serde(default)]
-    pub token_endpoint_auth_methods_supported: Option<Vec<String>>,
-    pub revocation_endpoint: Option<String>,
+    pub metadata: AuthorizationMetadata,
     pub resource: String,
 }
 
 impl McpOauthClient {
+    pub fn revocation_endpoint(&self) -> Option<&str> {
+        self.metadata.additional_fields.get("revocation_endpoint")?.as_str()
+    }
+
     /// The rule rmcp applies to the token endpoint: the secret goes in the body only when the server offers no Basic.
     pub fn uses_secret_post(&self) -> bool {
-        let supports = |method| {
-            self.token_endpoint_auth_methods_supported
-                .iter()
-                .flatten()
-                .any(|supported| supported == method)
+        let supports = |method: &str| {
+            self.metadata
+                .additional_fields
+                .get("token_endpoint_auth_methods_supported")
+                .and_then(Value::as_array)
+                .is_some_and(|methods| methods.iter().any(|supported| supported == method))
         };
 
         supports("client_secret_post") && !supports("client_secret_basic")
     }
 }
 
+/// The token response as RFC 6749 §5.1 writes it, which rmcp's response type reads and writes too.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpOauthTokens {
     pub access_token: String,
+    #[serde(default = "bearer")]
+    pub token_type: String,
     pub refresh_token: Option<String>,
+    pub expires_in: Option<i64>,
+}
+
+fn bearer() -> String {
+    "bearer".to_owned()
+}
+
+impl McpOauthTokens {
+    pub fn expires_at(&self) -> Option<Timestamp> {
+        let lifetime = self.expires_in?.clamp(0, MAX_TOKEN_LIFETIME_SECONDS);
+
+        Some(laravel::now().plus(lifetime.seconds()).timestamp())
+    }
 }
 
 /// A sign-in that has started. The callback must name its `attempt_id`, so a newer start voids an older link.
@@ -105,13 +129,11 @@ pub struct McpServer {
     pub created_by: Uuid,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
-}
 
-#[model]
-pub struct McpServerProject {
-    #[key]
-    pub mcp_server_id: Uuid,
-    pub project_id: Uuid,
+    #[belongs_to_many(table = "mcp_server_projects")]
+    pub projects: BelongsToMany<Project>,
+    #[has_many]
+    pub tools: HasMany<McpServerTool>,
 }
 
 #[model]

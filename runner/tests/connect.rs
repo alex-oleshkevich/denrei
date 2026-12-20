@@ -312,7 +312,7 @@ async fn sends_the_key_then_the_hello_message() {
                     "sandbox=docker",
                     "team=infra",
                 ],
-                "runner_version": "0.3.0",
+                "runner_version": "0.4.0",
                 "max_running": 2,
                 "running": [],
             },

@@ -6,68 +6,28 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
-use std::collections::BTreeMap;
+#[expect(dead_code, reason = "the fake MCP server needs only part of these helpers")]
+#[path = "../client/tests/common/fake_http.rs"]
+mod fake_http;
+
+#[path = "../client/tests/common/fake_mcp.rs"]
+mod fake_mcp;
 
 use app::actions::mcp_runner::report_mcp_status;
-use app::actions::mcp_servers::{ListMcpServerTools, fetch_tools, queue_mcp_server_listings, record_listing};
+use app::actions::mcp_servers::{ListMcpServerTools, queue_mcp_server_listings};
 use app::models::{McpAuthKind, McpCredentials, McpServer, McpServerStatus, McpServerTool, User, Workspace};
 use app::runner::RunnerKey;
-use axum::Router;
-use axum::body::Bytes;
-use axum::http::StatusCode;
-use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
-use axum::response::{IntoResponse, Response};
-use axum::routing::post;
-use denrei_client::Client;
 use denrei_client::protocol::{McpStatus, McpStatusKind};
-use http::a_workspace_with_member;
-use laravel::model::create;
+use fake_mcp::fake_mcp;
+use http::{a_workspace_with_member, allow_http_urls, app_allowing_private_urls};
+use laravel::model::{create, update};
 use laravel::queue;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
 
 const SERVERS_URL: &str = "/api/workspaces/acme/mcp-servers";
 
 /// Answers the MCP handshake and `tools/list` in plain JSON, or 401 to everything.
-async fn fake_mcp_server(tools: Value, is_unauthorized: bool) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
-    let url = format!("http://{}/mcp", listener.local_addr().expect("an address"));
-    let app = Router::new().route(
-        "/mcp",
-        post(move |body: Bytes| {
-            let tools = tools.clone();
-            async move { answer(&body, &tools, is_unauthorized) }
-        }),
-    );
-    tokio::spawn(async move { axum::serve(listener, app).await });
-
-    url
-}
-
-fn answer(body: &[u8], tools: &Value, is_unauthorized: bool) -> Response {
-    if is_unauthorized {
-        return (StatusCode::UNAUTHORIZED, [(WWW_AUTHENTICATE, "Bearer")]).into_response();
-    }
-    let body: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-    let result = match body["method"].as_str() {
-        Some("initialize") => json!({
-            "protocolVersion": "2025-03-26",
-            "capabilities": { "tools": {} },
-            "serverInfo": { "name": "fake", "version": "1" },
-        }),
-        Some("tools/list") => json!({ "tools": tools }),
-        Some("notifications/initialized") => return StatusCode::ACCEPTED.into_response(),
-        _ => {
-            let error = json!({ "jsonrpc": "2.0", "id": body["id"], "error": { "code": -32601, "message": "Method not found" } });
-            return ([(CONTENT_TYPE, "application/json")], error.to_string()).into_response();
-        }
-    };
-    let reply = json!({ "jsonrpc": "2.0", "id": body["id"], "result": result });
-
-    ([(CONTENT_TYPE, "application/json")], reply.to_string()).into_response()
-}
-
 fn three_tools() -> Value {
     json!([
         { "name": "read", "description": "Reads\nfiles\u{202e}", "inputSchema": { "type": "object" },
@@ -80,6 +40,8 @@ fn three_tools() -> Value {
 }
 
 async fn a_server_row(workspace: &Workspace, user: &User, url: &str, all_tools: bool) -> McpServer {
+    allow_http_urls().await;
+
     create!(McpServer {
         workspace_id: workspace.id,
         name: "GitHub",
@@ -103,30 +65,25 @@ async fn stored_tools(server: &McpServer) -> Vec<McpServerTool> {
         .expect("tools")
 }
 
+async fn run_listing(app: &Application, server: &McpServer) {
+    app.job(ListMcpServerTools {
+        mcp_server_id: server.id,
+        after_refresh: false,
+    })
+    .await
+    .assert_succeeded();
+}
+
 async fn reloaded(server: &McpServer) -> McpServer {
     McpServer::find(server.id).await.expect("a query").expect("the server")
 }
 
-// GIVEN a server that is not waiting for its first connection
-// WHEN the daily schedule runs
-// THEN a listing is queued for it
-#[laravel::test]
-async fn the_schedule_queues_a_listing_for_a_server(_app: Application) {
-    let queue = queue::fake();
-    let (workspace, member) = a_workspace_with_member().await;
-    a_server_row(&workspace, &member, "https://mcp.example.com/mcp", false).await;
-
-    queue_mcp_server_listings().await.expect("a scan");
-
-    queue.assert_pushed::<ListMcpServerTools>();
-}
-
 // GIVEN a server with 3 tools
 // AND a fourth tool whose name hides a zero-width space
-// WHEN a member adds it and the queued listing runs
-// THEN it starts as not_connected
-// AND after the listing its 3 tools are stored, and the tool with the hidden character is skipped, with their hints and its status is Connected
-#[laravel::test]
+// WHEN a member adds a server that needs no sign-in, and the daily schedule queues its listing and the job runs
+// THEN it starts as connected
+// AND after the listing its 3 tools are stored, and the tool with the hidden character is skipped, with their hints
+#[laravel::test(app = app_allowing_private_urls)]
 async fn adding_a_server_stores_its_tools_and_connects(app: Application) {
     let queue = queue::fake();
     let (workspace, member) = a_workspace_with_member().await;
@@ -140,18 +97,19 @@ async fn adding_a_server_stores_its_tools_and_connects(app: Application) {
         .assert_created()
         .json();
     queue.assert_pushed::<ListMcpServerTools>();
-    let server = McpServer::first_where(McpServer::workspace_id.eq(workspace.id))
+    let mut server = McpServer::first_where(McpServer::workspace_id.eq(workspace.id))
         .await
         .expect("a query")
         .expect("the server");
     assert_eq!(created["mcp_server_id"], server.id.to_string());
-    assert_eq!(created["status"], "not_connected");
+    assert_eq!(created["status"], "connected");
 
-    let url = fake_mcp_server(three_tools(), false).await;
-    let listed = fetch_tools(&Client::new(), &url, &BTreeMap::new())
-        .await
-        .expect("a listing");
-    record_listing(&server, Ok(listed)).await.expect("recorded");
+    allow_http_urls().await;
+    let url = fake_mcp(three_tools(), false).await.url;
+    update!(server { url }).await.expect("a fake address");
+    queue_mcp_server_listings().await.expect("a scan");
+    queue.assert_pushed_times::<ListMcpServerTools>(2);
+    run_listing(&app, &server).await;
 
     let tools = stored_tools(&server).await;
     let names: Vec<_> = tools.iter().map(|tool| tool.name.as_str()).collect();
@@ -167,10 +125,19 @@ async fn adding_a_server_stores_its_tools_and_connects(app: Application) {
 // GIVEN a server in manual mode with the tools read and old
 // WHEN a listing finds the new tool write, drops old and changes the description of read
 // THEN write is off, read stays on with its new description and old is gone
-#[laravel::test]
-async fn a_new_tool_of_a_manual_server_is_off(_app: Application) {
+#[laravel::test(app = app_allowing_private_urls)]
+async fn a_new_tool_of_a_manual_server_is_off(app: Application) {
     let (workspace, member) = a_workspace_with_member().await;
-    let server = a_server_row(&workspace, &member, "https://mcp.example.com/mcp", false).await;
+    let url = fake_mcp(
+        json!([
+            { "name": "read", "description": "After", "inputSchema": { "type": "object" } },
+            { "name": "write", "description": "Writes", "inputSchema": { "type": "object" } },
+        ]),
+        false,
+    )
+    .await
+    .url;
+    let server = a_server_row(&workspace, &member, &url, false).await;
     for name in ["read", "old"] {
         create!(McpServerTool {
             mcp_server_id: server.id,
@@ -183,19 +150,8 @@ async fn a_new_tool_of_a_manual_server_is_off(_app: Application) {
         .await
         .expect("a tool");
     }
-    let url = fake_mcp_server(
-        json!([
-            { "name": "read", "description": "After", "inputSchema": { "type": "object" } },
-            { "name": "write", "description": "Writes", "inputSchema": { "type": "object" } },
-        ]),
-        false,
-    )
-    .await;
 
-    let listed = fetch_tools(&Client::new(), &url, &BTreeMap::new())
-        .await
-        .expect("a listing");
-    record_listing(&server, Ok(listed)).await.expect("recorded");
+    run_listing(&app, &server).await;
 
     let tools = stored_tools(&server).await;
     let summary: Vec<_> = tools
@@ -208,22 +164,19 @@ async fn a_new_tool_of_a_manual_server_is_off(_app: Application) {
 // GIVEN a server that answers 401
 // WHEN a member clicks Refresh and the listing runs
 // THEN the status is Reconnect needed with a short message of ours
-#[laravel::test]
+#[laravel::test(app = app_allowing_private_urls)]
 async fn a_server_that_answers_401_needs_a_reconnect(app: Application) {
     let queue = queue::fake();
     let (workspace, member) = a_workspace_with_member().await;
-    let server = a_server_row(&workspace, &member, "https://mcp.example.com/mcp", true).await;
+    let url = fake_mcp(json!([]), true).await.url;
+    let server = a_server_row(&workspace, &member, &url, true).await;
     app.post(format!("{SERVERS_URL}/{}/refresh", server.id))
         .acting_as(&member)
         .await
         .assert_status(204);
     queue.assert_pushed_where::<ListMcpServerTools>(|job| job.mcp_server_id == server.id);
 
-    let url = fake_mcp_server(json!([]), true).await;
-    let failure = fetch_tools(&Client::new(), &url, &BTreeMap::new())
-        .await
-        .expect_err("a failure");
-    record_listing(&server, Err(failure)).await.expect("recorded");
+    run_listing(&app, &server).await;
 
     let server = reloaded(&server).await;
     assert_eq!(server.status, McpServerStatus::ReconnectNeeded);

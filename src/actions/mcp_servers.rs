@@ -1,52 +1,35 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use axum::http::{HeaderName, HeaderValue};
 use denrei_client::Client;
-use denrei_client::mcp::{is_initialize_unauthorized, is_unauthorized, streamable_transport};
 use denrei_client::guarded::{UrlRefused, check_url as check_guarded_url, guarded_client};
-use denrei_client::{Client, HttpError, StatusCode};
-use laravel::db::{self, Json};
-use laravel::model::{create, row, update};
-use laravel::queue::{self, Queueable, job};
+use denrei_client::mcp::{
+    ListError, is_initialize_unauthorized, is_unauthorized, is_valid_tool_name, list_tools, streamable_transport,
+};
+use laravel::db;
+use laravel::model::{ModelList, Relation, create, row, update};
+use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 use laravel::stream::TryStreamExt;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
-use rmcp::model::{PaginatedRequestParams, Tool};
-use rmcp::service::ClientInitializeError;
-use rmcp::transport::streamable_http_client::{StreamableHttpClientTransportConfig, StreamableHttpError};
-use rmcp::transport::{DynamicTransportError, StreamableHttpClientTransport};
+use rmcp::model::Tool;
 use rmcp::{ServiceError, ServiceExt};
 use serde::Serialize;
 
-use crate::actions::mcp_oauth::{RefreshMcpToken, oauth_grants, queue_revocation};
-use crate::actions::mcp_runner::ensure_snapshot_fits;
+use crate::actions::mcp_oauth::{oauth_grants, queue_revocation, queue_token_refresh};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::checked_project_ids;
 use crate::config::mcp::Mcp;
-use crate::models::{McpAuthKind, McpCredentials, McpServer, McpServerProject, McpServerStatus, McpServerTool};
+use crate::models::{McpAuthKind, McpCredentials, McpServer, McpServerStatus, McpServerTool};
 use crate::rules::{NoHiddenCharacters, is_hidden};
 use crate::sync::{Action, mcp_change, record_change};
 
 pub const SERVERS_PER_WORKSPACE: u64 = 50;
-pub const QUEUE_BATCH: u64 = 200;
-const LISTING_TIMEOUT: Duration = Duration::from_secs(60);
+const LISTING_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
-const MAX_TOOLS: usize = 500;
-const MAX_PAGES: usize = 10;
-const MAX_TOOL_NAME_LENGTH: usize = 128;
 const MAX_TOOL_DESCRIPTION_LENGTH: usize = 2000;
-const RESERVED_HEADERS: [&str; 8] = [
-    "host",
-    "accept",
-    "content-length",
-    "transfer-encoding",
-    "cookie",
-    "mcp-session-id",
-    "mcp-protocol-version",
-    "last-event-id",
-];
 
 #[laravel::input]
 pub struct HeaderInput {
@@ -81,7 +64,7 @@ pub struct ToolSwitch {
     is_enabled: bool,
 }
 
-#[laravel::input]
+#[laravel::input(fills = McpServer)]
 #[validate(authenticated)]
 pub struct McpServerChange {
     #[validate(required, max_length(80), NoHiddenCharacters)]
@@ -89,10 +72,13 @@ pub struct McpServerChange {
     #[validate(required, max_length(2048))]
     url: Sometimes<String>,
     auth_kind: Sometimes<McpAuthKind>,
+    #[fill(skip)]
     #[validate(max_items(20))]
     headers: Sometimes<Vec<HeaderInput>>,
+    #[fill(skip)]
     project_ids: Sometimes<Option<Vec<Uuid>>>,
     all_tools: Sometimes<bool>,
+    #[fill(skip)]
     #[validate(max_items(500))]
     tools: Sometimes<Vec<ToolSwitch>>,
 }
@@ -148,42 +134,13 @@ pub async fn mcp_server_views(workspace_id: Uuid) -> laravel::Result<Vec<McpServ
     views(servers).await
 }
 
-pub async fn project_ids_by_server(server_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
-    let mut projects: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-    for row in McpServerProject::query()
-        .filter(McpServerProject::mcp_server_id.is_in(server_ids))
-        .get()
-        .await?
-    {
-        projects.entry(row.mcp_server_id).or_default().push(row.project_id);
-    }
-
-    Ok(projects)
-}
-
-async fn views(servers: Vec<McpServer>) -> laravel::Result<Vec<McpServerView>> {
-    if servers.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let server_ids: Vec<Uuid> = servers.iter().map(|server| server.id).collect();
-    let mut projects = project_ids_by_server(server_ids.clone()).await?;
-    let mut tools: HashMap<Uuid, Vec<ToolView>> = HashMap::new();
-    for tool in McpServerTool::query()
-        .filter(McpServerTool::mcp_server_id.is_in(server_ids))
-        .order_by(McpServerTool::name.asc())
-        .get()
-        .await?
-    {
-        tools.entry(tool.mcp_server_id).or_default().push(ToolView {
-            tool_id: tool.id,
-            name: tool.name,
-            description: tool.description,
-            is_read_only: tool.is_read_only,
-            is_destructive: tool.is_destructive,
-            is_enabled: tool.is_enabled,
-        });
-    }
+async fn views(mut servers: Vec<McpServer>) -> laravel::Result<Vec<McpServerView>> {
+    servers
+        .load((
+            McpServer::projects,
+            McpServer::tools.query(|tools| tools.order_by(McpServerTool::name.asc())),
+        ))
+        .await?;
 
     Ok(servers
         .into_iter()
@@ -192,8 +149,19 @@ async fn views(servers: Vec<McpServer>) -> laravel::Result<Vec<McpServerView>> {
                 Some(McpCredentials::Headers { headers }) => headers.keys().cloned().collect(),
                 _ => Vec::new(),
             },
-            project_ids: (!server.all_projects).then(|| projects.remove(&server.id).unwrap_or_default()),
-            tools: tools.remove(&server.id).unwrap_or_default(),
+            project_ids: (!server.all_projects).then(|| server.projects.iter().map(|project| project.id).collect()),
+            tools: server
+                .tools
+                .iter()
+                .map(|tool| ToolView {
+                    tool_id: tool.id,
+                    name: tool.name.clone(),
+                    description: tool.description.clone(),
+                    is_read_only: tool.is_read_only,
+                    is_destructive: tool.is_destructive,
+                    is_enabled: tool.is_enabled,
+                })
+                .collect(),
             mcp_server_id: server.id,
             name: server.name,
             handle: server.handle,
@@ -222,8 +190,7 @@ fn check_url(url: &str) -> laravel::Result<()> {
         let message = match refused {
             UrlRefused::Invalid => "Enter a valid URL.",
             UrlRefused::NotHttps => "The URL must start with https://.",
-            UrlRefused::UserInfo => "The URL must not contain a username or password.",
-            UrlRefused::IpLiteral | UrlRefused::Localhost => "Use a public host name, not an IP address or localhost.",
+            UrlRefused::NotPublic => "The URL must not point to a private IP address.",
         };
         InvalidInput::new().with("url", message).into()
     })
@@ -245,9 +212,6 @@ fn credentials_for(auth_kind: McpAuthKind, headers: Option<&[HeaderInput]>) -> l
     for header in headers {
         let name =
             HeaderName::from_bytes(header.name.as_bytes()).map_err(|_| invalid("A header name is not valid."))?;
-        if RESERVED_HEADERS.contains(&name.as_str()) {
-            return Err(invalid("Denrei sets some header names itself. Pick another one.").into());
-        }
         HeaderValue::from_str(&header.value).map_err(|_| invalid("A header value is not valid."))?;
         if checked.insert(name.as_str().to_owned(), header.value.clone()).is_some() {
             return Err(invalid("Each header name can appear once.").into());
@@ -292,23 +256,15 @@ pub async fn create_mcp_server(
             auth_kind: input.auth_kind,
             credentials,
             all_projects: project_ids.is_none(),
-            status: McpServerStatus::NotConnected,
+            status: initial_status(input.auth_kind),
             created_by: user_id,
         })
         .await?;
         if let Some(project_ids) = &project_ids {
-            add_projects(server.id, project_ids).await?;
+            server.projects().sync(project_ids.as_slice()).await?;
         }
-        if server.request_headers().is_some() {
-            ListMcpServerTools {
-                mcp_server_id: server.id,
-            }
-            .dispatch()
-            .await?;
-        }
-        ensure_snapshot_fits(workspace_id).await?;
-        let changes = [mcp_change(server.id, Action::Insert)];
-        record_change(tx, workspace_id, &changes).await?;
+        queue_listing(&server).await?;
+        record_change(tx, workspace_id, &[mcp_change(server.id, Action::Insert)]).await?;
 
         Ok(server.id)
     })
@@ -338,51 +294,35 @@ pub async fn update_mcp_server(
             .await?
             .ok_or_else(|| laravel::abort(404))?;
 
-        let name = change.name.present().unwrap_or(&server.name).clone();
-        let url = change.url.present().unwrap_or(&server.url).clone();
+        let url_changed = change.url.present().is_some_and(|url| *url != server.url);
         let auth_kind = change.auth_kind.present().copied().unwrap_or(server.auth_kind);
+        let connection_changed = url_changed || auth_kind != server.auth_kind;
+        let has_new_headers = !change.headers.is_missing();
         let was_automatic = server.all_tools;
-        let all_tools = change.all_tools.present().copied().unwrap_or(was_automatic);
-        let url_changed = url != server.url;
-        let tools_listed_at = if url_changed { None } else { server.tools_listed_at };
-
-        // Credentials must not follow the URL to another host, so a changed URL needs them again.
-        let is_new_account = auth_kind != server.auth_kind || (url_changed && auth_kind != McpAuthKind::None);
-        let credentials = if is_new_account || !change.headers.is_missing() {
-            credentials_for(auth_kind, change.headers.present().map(Vec::as_slice))?
-        } else {
-            server.credentials.as_ref().map(|credentials| (**credentials).clone())
-        };
-        let (expires_at, connected_by, status, last_error) = if is_new_account {
-            (None, None, McpServerStatus::NotConnected, None)
-        } else {
-            (
-                server.expires_at,
-                server.connected_by,
-                server.status,
-                server.last_error.clone(),
-            )
-        };
-        let all_projects = project_ids.as_ref().map_or(server.all_projects, Option::is_none);
-        let has_new_connection = url != server.url || auth_kind != server.auth_kind || !change.headers.is_missing();
-
         let old_grants = oauth_grants(&server);
-        update!(server {
-            name,
-            url,
-            auth_kind,
-            credentials,
-            expires_at,
-            connected_by,
-            status,
-            last_error,
-            all_projects,
-            all_tools,
-            tools_listed_at
-        })
-        .await?;
 
-        if is_new_account {
+        let mut update = server.update().fill(&change);
+        // Credentials must not follow the URL to another host, so a changed URL needs them again.
+        if connection_changed || has_new_headers {
+            let credentials = credentials_for(auth_kind, change.headers.present().map(Vec::as_slice))?;
+            update = update.credentials(credentials);
+        }
+        if connection_changed {
+            update = update
+                .status(initial_status(auth_kind))
+                .expires_at(None::<Timestamp>)
+                .connected_by(None::<Uuid>)
+                .last_error(None::<String>);
+        }
+        if url_changed {
+            update = update.tools_listed_at(None::<Timestamp>);
+        }
+        if let Some(project_ids) = &project_ids {
+            update = update.all_projects(project_ids.is_none());
+        }
+        update.await?;
+
+        if connection_changed {
             queue_revocation(old_grants).await?;
         }
         if url_changed {
@@ -391,36 +331,24 @@ pub async fn update_mcp_server(
                 .delete()
                 .await?;
         }
-
         if let Some(project_ids) = project_ids {
-            McpServerProject::query()
-                .filter(McpServerProject::mcp_server_id.eq(server.id))
-                .delete()
-                .await?;
-            if let Some(project_ids) = &project_ids {
-                add_projects(server.id, project_ids).await?;
-            }
+            let project_ids = project_ids.map(|project_ids| project_ids.0).unwrap_or_default();
+            server.projects().sync(project_ids.as_slice()).await?;
         }
 
         // "Choose tools" starts from every current tool on.
-        if was_automatic && !all_tools {
+        if was_automatic && !server.all_tools {
             let tools = McpServerTool::query().filter(McpServerTool::mcp_server_id.eq(server.id));
             update!(tools { is_enabled: true }).await?;
         }
         if let Some(switches) = change.tools.present() {
             switch_tools(server.id, switches).await?;
         }
-        if has_new_connection && server.request_headers().is_some() {
-            ListMcpServerTools {
-                mcp_server_id: server.id,
-            }
-            .dispatch()
-            .await?;
+        if connection_changed || has_new_headers {
+            queue_listing(&server).await?;
         }
 
-        ensure_snapshot_fits(workspace_id).await?;
-        let changes = [mcp_change(server.id, Action::Update)];
-        record_change(tx, workspace_id, &changes).await?;
+        record_change(tx, workspace_id, &[mcp_change(server.id, Action::Update)]).await?;
 
         Ok(())
     })
@@ -431,16 +359,11 @@ pub async fn update_mcp_server(
         .ok_or_else(|| laravel::abort(404))
 }
 
-async fn add_projects(mcp_server_id: Uuid, project_ids: &Json<Vec<Uuid>>) -> laravel::Result<()> {
-    McpServerProject::insert(project_ids.iter().map(|&project_id| {
-        row!(McpServerProject {
-            mcp_server_id,
-            project_id
-        })
-    }))
-    .await?;
-
-    Ok(())
+fn initial_status(auth_kind: McpAuthKind) -> McpServerStatus {
+    match auth_kind {
+        McpAuthKind::Oauth => McpServerStatus::NotConnected,
+        McpAuthKind::None | McpAuthKind::Headers => McpServerStatus::Connected,
+    }
 }
 
 async fn switch_tools(mcp_server_id: Uuid, switches: &[ToolSwitch]) -> laravel::Result<()> {
@@ -448,6 +371,16 @@ async fn switch_tools(mcp_server_id: Uuid, switches: &[ToolSwitch]) -> laravel::
         .iter()
         .map(|switch| (switch.tool_id, switch.is_enabled))
         .collect();
+    let known_tools = McpServerTool::query()
+        .filter(
+            McpServerTool::mcp_server_id.eq(mcp_server_id)
+                & McpServerTool::id.is_in(last_switch.keys().copied().collect::<Vec<_>>()),
+        )
+        .count()
+        .await?;
+    if known_tools != last_switch.len() as u64 {
+        return Err(InvalidInput::new().with("tools", "Choose tools of this server.").into());
+    }
 
     for is_enabled in [true, false] {
         let tool_ids: Vec<Uuid> = last_switch
@@ -477,8 +410,7 @@ pub async fn delete_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> larav
             .delete()
             .await?;
         queue_revocation(oauth_grants(&server)).await?;
-        let changes = [mcp_change(server.id, Action::Delete)];
-        record_change(tx, workspace_id, &changes).await?;
+        record_change(tx, workspace_id, &[mcp_change(server.id, Action::Delete)]).await?;
 
         Ok(())
     })
@@ -488,33 +420,41 @@ pub async fn delete_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> larav
 #[derive(Queueable)]
 pub struct ListMcpServerTools {
     pub mcp_server_id: Uuid,
+    pub after_refresh: bool,
 }
 
 #[job]
 impl ListMcpServerTools {
     async fn handle(self) -> laravel::Result<()> {
-        list_mcp_server_tools(self.mcp_server_id).await
+        list_mcp_server_tools(self.mcp_server_id, self.after_refresh).await
     }
 }
 
-pub async fn refresh_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> laravel::Result<()> {
-    find_mcp_server(workspace_id, mcp_server_id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-    ListMcpServerTools { mcp_server_id }.dispatch().await?;
+pub async fn queue_listing(server: &McpServer) -> laravel::Result<()> {
+    if server.request_headers().is_some() {
+        ListMcpServerTools {
+            mcp_server_id: server.id,
+            after_refresh: false,
+        }
+        .dispatch()
+        .await?;
+    }
 
     Ok(())
 }
 
+pub async fn refresh_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> laravel::Result<()> {
+    let server = find_mcp_server(workspace_id, mcp_server_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    queue_listing(&server).await
+}
+
 pub async fn queue_mcp_server_listings() -> laravel::Result<()> {
-    let mut pages = McpServer::query()
-        .filter(McpServer::auth_kind.ne(McpAuthKind::Oauth) | McpServer::status.ne(McpServerStatus::NotConnected))
-        .chunk_by_id(QUEUE_BATCH);
-    while let Some(servers) = pages.try_next().await? {
-        queue::bulk(servers.into_iter().map(|server| ListMcpServerTools {
-            mcp_server_id: server.id,
-        }))
-        .await?;
+    let mut servers = McpServer::query().cursor();
+    while let Some(server) = servers.try_next().await? {
+        queue_listing(&server).await?;
     }
 
     Ok(())
@@ -538,13 +478,13 @@ pub enum ListingFailure {
 }
 
 impl ListingFailure {
-    fn outcome(&self) -> (McpServerStatus, &'static str) {
+    pub fn outcome(&self) -> (McpServerStatus, &'static str) {
         match self {
             Self::Unauthorized => (
                 McpServerStatus::ReconnectNeeded,
                 "The server asked for new credentials.",
             ),
-            Self::Unreachable => (McpServerStatus::Unreachable, "The server did not list its tools."),
+            Self::Unreachable => (McpServerStatus::Unreachable, "The server could not be reached."),
             Self::TimedOut => (McpServerStatus::Unreachable, "The server did not answer in time."),
             Self::NotAllowed => (
                 McpServerStatus::Unreachable,
@@ -554,7 +494,15 @@ impl ListingFailure {
     }
 }
 
-pub async fn list_mcp_server_tools(mcp_server_id: Uuid) -> laravel::Result<()> {
+/// A guarded client for `url`, or none when the URL fails the guarded check.
+fn guarded_client_for(url: &str) -> Option<Client> {
+    let allow_private_urls = laravel::config().section::<Mcp>().allow_private_urls;
+    check_guarded_url(url, allow_private_urls).ok()?;
+
+    guarded_client(allow_private_urls).ok()
+}
+
+pub async fn list_mcp_server_tools(mcp_server_id: Uuid, after_refresh: bool) -> laravel::Result<()> {
     let Some(server) = McpServer::first_where(McpServer::id.eq(mcp_server_id)).await? else {
         return Ok(());
     };
@@ -562,29 +510,16 @@ pub async fn list_mcp_server_tools(mcp_server_id: Uuid) -> laravel::Result<()> {
         return Ok(());
     };
 
-    let allow_private_urls = laravel::config().section::<Mcp>().allow_private_urls;
-    let outcome = match (
-        check_guarded_url(&server.url, allow_private_urls),
-        guarded_client(allow_private_urls),
-    ) {
-        (Ok(()), Ok(client)) => {
-            let headers = match server.credentials.as_deref() {
-                Some(McpCredentials::Headers { headers }) => headers.clone(),
-                _ => BTreeMap::new(),
-            };
-            fetch_tools(&client, &server.url, &headers).await
-        }
-        _ => Err(NOT_ALLOWED),
+    let outcome = match guarded_client_for(&server.url) {
+        Some(client) => fetch_tools(&client, &server.url, &headers).await,
+        None => Err(ListingFailure::NotAllowed),
     };
 
-    // The token may only have expired, and a successful refresh lists again.
-    if server.auth_kind == McpAuthKind::Oauth && matches!(outcome, Err(ListingFailure::Unauthorized)) {
-        RefreshMcpToken {
-            mcp_server_id,
-            only_if_due: false,
-        }
-        .dispatch()
-        .await?;
+    // The token may only have expired, and a successful refresh lists again. A 401 after a refresh means the fresh
+    // token fails too.
+    if server.auth_kind == McpAuthKind::Oauth && matches!(outcome, Err(ListingFailure::Unauthorized)) && !after_refresh
+    {
+        queue_token_refresh(mcp_server_id, false).await?;
 
         return Ok(());
     }
@@ -593,7 +528,7 @@ pub async fn list_mcp_server_tools(mcp_server_id: Uuid) -> laravel::Result<()> {
 }
 
 /// `client` must be a guarded client, and `url` must have passed `check_guarded_url`. One timeout covers the whole
-/// listing, and the paging stops at `MAX_PAGES`, at `MAX_TOOLS`, on an empty page and on a cursor it has seen.
+/// listing. A listing past the limits of `list_tools` fails, so the stored tools are never replaced by part of a list.
 pub async fn fetch_tools(
     client: &Client,
     url: &str,
@@ -618,55 +553,24 @@ async fn list_pages(
             ListingFailure::Unreachable
         }
     })?;
-    let mut tools = Vec::new();
-    let mut cursors = HashSet::new();
-    let mut cursor = None;
-    for _ in 0..MAX_PAGES {
-        let params = PaginatedRequestParams::default().with_cursor(cursor);
-        let page = service.list_tools(Some(params)).await.map_err(|error| match &error {
-            ServiceError::TransportSend(error) if is_unauthorized(error) => ListingFailure::Unauthorized,
-            _ => ListingFailure::Unreachable,
-        })?;
-        if page.tools.is_empty() {
-            break;
+    let tools = list_tools(&service, |_| true).await.map_err(|error| match error {
+        ListError::Service(ServiceError::TransportSend(error)) if is_unauthorized(&error) => {
+            ListingFailure::Unauthorized
         }
-        tools.extend(page.tools);
-
-        let Some(next_cursor) = page.next_cursor else {
-            break;
-        };
-        if tools.len() >= MAX_TOOLS || !cursors.insert(next_cursor.clone()) {
-            break;
-        }
-        cursor = Some(next_cursor);
-    }
-
+        _ => ListingFailure::Unreachable,
+    })?;
     let tools: BTreeMap<String, ListedTool> = tools
         .into_iter()
         .filter_map(listed_tool)
         .map(|tool| (tool.name.clone(), tool))
         .collect();
 
-    Ok(tools.into_values().take(MAX_TOOLS).collect())
-}
-
-// rmcp 3.12 keeps no status for a 401 without a usable challenge, only these two messages.
-const INVALID_CHALLENGE: &str = "invalid www-authenticate header value";
-
-fn is_unauthorized(error: &DynamicTransportError) -> bool {
-    match error.error.downcast_ref::<StreamableHttpError<HttpError>>() {
-        Some(StreamableHttpError::AuthRequired(_)) => true,
-        Some(StreamableHttpError::Client(error)) => error.status() == Some(StatusCode::UNAUTHORIZED),
-        Some(StreamableHttpError::UnexpectedServerResponse(message)) => {
-            message.starts_with(&format!("HTTP {}", StatusCode::UNAUTHORIZED)) || message == INVALID_CHALLENGE
-        }
-        _ => false,
-    }
+    Ok(tools.into_values().collect())
 }
 
 fn listed_tool(tool: Tool) -> Option<ListedTool> {
     let name = tool.name.to_string();
-    if name.is_empty() || name.chars().count() > MAX_TOOL_NAME_LENGTH || name.chars().any(is_hidden) {
+    if !is_valid_tool_name(&name) {
         return None;
     }
     let description = tool
@@ -691,7 +595,7 @@ fn listed_tool(tool: Tool) -> Option<ListedTool> {
 }
 
 /// `fetched` is the server as the fetch read it: a listing made with another URL or other credentials is dropped, so it
-/// cannot overwrite what a reconnect, a refresh or an edit has set since.
+/// cannot overwrite what a reconnect, a refresh or an edit has set since. A runner's failure report records the same way.
 pub async fn record_listing(
     fetched: &McpServer,
     outcome: Result<Vec<ListedTool>, ListingFailure>,
@@ -725,8 +629,7 @@ pub async fn record_listing(
                 .await?;
             }
         }
-        let changes = [mcp_change(server.id, Action::Update)];
-        record_change(tx, server.workspace_id, &changes).await?;
+        record_change(tx, server.workspace_id, &[mcp_change(server.id, Action::Update)]).await?;
 
         Ok(())
     })

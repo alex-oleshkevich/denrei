@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use denrei_client::login::{self as oauth, LoginError};
 use denrei_client::protocol::{
-    self, ErrorReason, Hello, Incoming, MAX_LIVE_SESSIONS, Prompt, SessionState, State, SteerOutcome, is_valid_id,
+    self, ErrorReason, Hello, Incoming, MAX_LIVE_SESSIONS, McpConfig, Prompt, SessionState, State, SteerOutcome,
+    is_valid_id,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -27,7 +28,7 @@ use tracing::{error, info, warn};
 use url::Url;
 
 use crate::acp::{self, Outbound, Steer};
-use crate::mcp::Forwarder;
+use crate::mcp::{self, Forwarder};
 use crate::options::{LoginOptions, RunOptions, base_url, credential_key, host_name};
 use crate::sandbox::{self, Backend, SandboxSpec};
 
@@ -513,6 +514,17 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool, window: &mut Send
     let Ok(message) = serde_json::from_str::<Incoming>(text) else {
         return Vec::new();
     };
+    if message.method.as_deref() == Some(protocol::MCP_CONFIG) {
+        match message
+            .params
+            .and_then(|params| serde_json::from_value::<McpConfig>(params).ok())
+        {
+            Some(config) => agents.launch.forwarder.update_config(config),
+            None => warn!(method = protocol::MCP_CONFIG, "host sent an invalid MCP config"),
+        }
+
+        return Vec::new();
+    }
     if message.method.is_some() {
         return handle_request(agents, message);
     }
@@ -593,6 +605,7 @@ fn outbound_frame(message: &Outbound, next_id: &mut u64) -> String {
             protocol::request(id, protocol::SESSION_ENTRIES, entries)
         }
         Outbound::Steered { request_id, reply } => protocol::reply(request_id, reply),
+        Outbound::McpStatus(status) => protocol::notification(protocol::MCP_STATUS, status),
     }
 }
 
@@ -706,7 +719,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         quota: None,
         tasks: JoinSet::new(),
         launch: Launch {
-            forwarder: Forwarder::new(Arc::clone(&account)),
+            forwarder: Forwarder::new(Arc::clone(&account), outbound.clone(), mcp::guarded),
             account: Arc::clone(&account),
             workspace: options.workspace.clone(),
             backend,

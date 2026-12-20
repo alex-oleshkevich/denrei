@@ -1,6 +1,6 @@
 [package]
 name = "denrei-runner"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.99"
 repository = "https://github.com/alex-oleshkevich/denrei"
@@ -16,6 +16,7 @@ agent-client-protocol = { version = "=5.7.0", default-features = false, features
 clap = { version = "4", features = ["derive"] }
 denrei-client = { path = "../client" }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+rmcp = { version = "~3.12", default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "reqwest-tls-no-provider"] }
 rustix = { version = "1.1.6", features = ["process"] }
 rustls = { version = "=0.23.48", default-features = false, features = ["ring"] }
 serde_json = "1"

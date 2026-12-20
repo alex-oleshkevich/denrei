@@ -10,6 +10,10 @@ use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
 const DEFAULT_LOG_LEVEL: &str = "info";
+// At trace level these log whole frames and requests, credentials included.
+const QUIET_TARGETS: [&str; 2] = ["tungstenite", "tokio_tungstenite"];
+// rmcp logs upstream response bodies at ERROR level.
+const SILENT_TARGETS: [&str; 1] = ["rmcp"];
 
 #[expect(
     deprecated,
@@ -21,6 +25,14 @@ fn install_crypto_provider() {
 
 fn init_logging() {
     let filter = EnvFilter::try_from_env("LOG_LEVEL").unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_LEVEL));
+    let filter = QUIET_TARGETS
+        .iter()
+        .filter_map(|target| format!("{target}=warn").parse().ok())
+        .fold(filter, EnvFilter::add_directive);
+    let filter = SILENT_TARGETS
+        .iter()
+        .filter_map(|target| format!("{target}=off").parse().ok())
+        .fold(filter, EnvFilter::add_directive);
     let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr);
