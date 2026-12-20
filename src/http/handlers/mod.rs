@@ -13,6 +13,7 @@ pub mod epics;
 pub mod favorites;
 pub mod files;
 pub mod github;
+pub mod github_webhooks;
 pub mod invitations;
 pub mod issue_labels;
 pub mod issue_mentions;
