@@ -1,9 +1,8 @@
-use std::collections::{BTreeMap, HashMap};
-use std::net::IpAddr;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
-use axum::http::{HeaderName, HeaderValue, Uri};
-use denrei_client::guarded::{check_url as check_guarded_url, guarded_client};
+use axum::http::{HeaderName, HeaderValue};
+use denrei_client::guarded::{UrlRefused, check_url as check_guarded_url, guarded_client};
 use denrei_client::reqwest::{Client, Error as HttpError, StatusCode};
 use laravel::db;
 use laravel::model::{create, update};
@@ -11,7 +10,7 @@ use laravel::queue::{self, Queueable, job};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, Sometimes};
-use rmcp::model::Tool;
+use rmcp::model::{PaginatedRequestParams, Tool};
 use rmcp::service::ClientInitializeError;
 use rmcp::transport::streamable_http_client::{StreamableHttpClientTransportConfig, StreamableHttpError};
 use rmcp::transport::{DynamicTransportError, StreamableHttpClientTransport};
@@ -28,7 +27,6 @@ use crate::sync::{Action, Change, record_change};
 pub const SERVERS_PER_WORKSPACE: u64 = 50;
 const LISTING_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
-const MAX_LISTING_PAGES: usize = 10;
 const MAX_TOOLS: usize = 500;
 const MAX_TOOL_NAME_LENGTH: usize = 128;
 const MAX_TOOL_DESCRIPTION_LENGTH: usize = 2000;
@@ -199,27 +197,20 @@ async fn views(servers: Vec<McpServer>) -> laravel::Result<Vec<McpServerView>> {
 }
 
 fn check_url(url: &str) -> laravel::Result<()> {
-    let invalid = |message| InvalidInput::new().with("url", message);
-    let uri = url.parse::<Uri>().map_err(|_| invalid("Enter a valid URL."))?;
-    if uri.scheme_str() != Some("https") {
-        return Err(invalid("The URL must start with https://.").into());
-    }
-    let host = uri.host().ok_or_else(|| invalid("Enter a valid URL."))?;
-    if uri
-        .authority()
-        .is_some_and(|authority| authority.as_str().contains('@'))
-    {
-        return Err(invalid("The URL must not contain a username or password.").into());
-    }
+    let allow_private_urls = laravel::config().section::<Mcp>().allow_private_urls;
+    check_guarded_url(url, allow_private_urls).map_err(|refused| {
+        let message = match refused {
+            UrlRefused::Invalid => "Enter a valid URL.",
+            UrlRefused::NotHttps => "The URL must start with https://.",
+            UrlRefused::UserInfo => "The URL must not contain a username or password.",
+            UrlRefused::IpLiteral | UrlRefused::Localhost => "Use a public host name, not an IP address or localhost.",
+        };
+        InvalidInput::new().with("url", message).into()
+    })
+}
 
-    if !laravel::config().section::<Mcp>().allow_private_urls {
-        let is_ip_literal = host.trim_matches(['[', ']']).parse::<IpAddr>().is_ok();
-        if is_ip_literal || host == "localhost" || host.ends_with(".localhost") {
-            return Err(invalid("Use a public host name, not an IP address or localhost.").into());
-        }
-    }
-
-    Ok(())
+fn is_unconnected_oauth(auth_kind: McpAuthKind, status: McpServerStatus) -> bool {
+    auth_kind == McpAuthKind::Oauth && status == McpServerStatus::NotConnected
 }
 
 fn credentials_for(auth_kind: McpAuthKind, headers: Option<&[HeaderInput]>) -> laravel::Result<Option<McpCredentials>> {
@@ -363,6 +354,8 @@ pub async fn update_mcp_server(
             last_error = None;
         }
         let all_projects = project_ids.as_ref().map_or(server.all_projects, Option::is_none);
+        let has_new_connection = url != server.url || auth_kind != server.auth_kind || !change.headers.is_missing();
+        let should_list = has_new_connection && !is_unconnected_oauth(auth_kind, status);
 
         update!(server {
             name,
@@ -399,6 +392,13 @@ pub async fn update_mcp_server(
         }
         if let Some(switches) = change.tools.present() {
             switch_tools(server.id, switches).await?;
+        }
+        if should_list {
+            ListMcpServerTools {
+                mcp_server_id: server.id,
+            }
+            .dispatch()
+            .await?;
         }
 
         let changes = [Change {
@@ -473,7 +473,10 @@ pub async fn refresh_mcp_server(workspace_id: Uuid, mcp_server_id: Uuid) -> lara
 }
 
 pub async fn queue_mcp_server_listings() -> laravel::Result<()> {
-    let mcp_server_ids = McpServer::query().pluck(McpServer::id).await?;
+    let mcp_server_ids = McpServer::query()
+        .filter(McpServer::auth_kind.ne(McpAuthKind::Oauth) | McpServer::status.ne(McpServerStatus::NotConnected))
+        .pluck(McpServer::id)
+        .await?;
     queue::bulk(
         mcp_server_ids
             .into_iter()
@@ -520,7 +523,7 @@ pub async fn list_mcp_server_tools(mcp_server_id: Uuid) -> laravel::Result<()> {
     let Some(server) = McpServer::first_where(McpServer::id.eq(mcp_server_id)).await? else {
         return Ok(());
     };
-    if server.auth_kind == McpAuthKind::Oauth && server.status == McpServerStatus::NotConnected {
+    if is_unconnected_oauth(server.auth_kind, server.status) {
         return Ok(());
     }
 
@@ -567,19 +570,30 @@ pub async fn fetch_tools(
             ClientInitializeError::TransportError { error, .. } if is_unauthorized(error) => UNAUTHORIZED,
             _ => UNREACHABLE,
         })?;
-    let tools = tokio::time::timeout(
-        LISTING_TIMEOUT,
-        service.list_all_tools_with_max_pages(MAX_LISTING_PAGES),
-    )
-    .await
-    .map_err(|_| TIMED_OUT)?
-    .map_err(|error| match &error {
-        ServiceError::TransportSend(error) if is_unauthorized(error) => UNAUTHORIZED,
-        _ => UNREACHABLE,
-    })?;
+    let mut tools = Vec::new();
+    let mut cursors = HashSet::new();
+    let mut cursor = None;
+    loop {
+        let params = PaginatedRequestParams::default().with_cursor(cursor);
+        let page = tokio::time::timeout(LISTING_TIMEOUT, service.list_tools(Some(params)))
+            .await
+            .map_err(|_| TIMED_OUT)?
+            .map_err(|error| match &error {
+                ServiceError::TransportSend(error) if is_unauthorized(error) => UNAUTHORIZED,
+                _ => UNREACHABLE,
+            })?;
+        tools.extend(page.tools);
+
+        let Some(next_cursor) = page.next_cursor else {
+            break;
+        };
+        if tools.len() >= MAX_TOOLS || !cursors.insert(next_cursor.clone()) {
+            break;
+        }
+        cursor = Some(next_cursor);
+    }
 
     let tools: BTreeMap<String, ListedTool> = tools
-        .items
         .into_iter()
         .filter_map(listed_tool)
         .map(|tool| (tool.name.clone(), tool))
@@ -623,15 +637,22 @@ fn listed_tool(tool: Tool) -> Option<ListedTool> {
     })
 }
 
+/// `fetched` is the server as the fetch read it: a listing of another URL or auth kind is dropped.
 pub async fn record_listing(
-    server: &McpServer,
+    fetched: &McpServer,
     outcome: Result<Vec<ListedTool>, ListingFailure>,
 ) -> laravel::Result<()> {
     db::transaction(async |tx| {
-        lock_workspace(server.workspace_id).await?;
-        let Some(mut server) = find_mcp_server(server.workspace_id, server.id).await? else {
+        lock_workspace(fetched.workspace_id).await?;
+        let Some(mut server) = find_mcp_server(fetched.workspace_id, fetched.id).await? else {
             return Ok(());
         };
+        if server.url != fetched.url
+            || server.auth_kind != fetched.auth_kind
+            || is_unconnected_oauth(server.auth_kind, server.status)
+        {
+            return Ok(());
+        }
 
         match outcome {
             Ok(tools) => {

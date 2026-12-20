@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use denrei_client::guarded::{UrlRefused, check_url, guarded_client};
+use denrei_client::guarded::{UrlRefused, check_url, guarded_client, is_private};
 use tokio::net::TcpListener;
 
 #[test]
@@ -16,12 +16,48 @@ fn only_https_host_names_pass() {
         "https://2130706433",
         "https://0x7f.1",
         "https://169.254.169.254/latest",
+        "https://127.1",
     ] {
         assert!(
             matches!(check_url(literal, false), Err(UrlRefused::IpLiteral)),
             "{literal}"
         );
     }
+}
+
+// A host name must be public: no localhost, no username or password.
+// GIVEN the URLs https://LOCALHOST and https://user@mcp.example.com
+// WHEN they are checked
+// THEN both are refused
+#[test]
+fn localhost_and_userinfo_are_refused() {
+    assert!(matches!(
+        check_url("https://LOCALHOST/mcp", false),
+        Err(UrlRefused::Localhost)
+    ));
+    assert!(matches!(
+        check_url("https://user@mcp.example.com", true),
+        Err(UrlRefused::UserInfo)
+    ));
+}
+
+// Addresses that are not public internet are refused after DNS.
+// GIVEN addresses in the benchmark, documentation, NAT64, 6to4 and reserved ranges
+// WHEN they are checked
+// THEN each is private, and a public address is not
+#[test]
+fn reserved_ranges_are_private() {
+    for address in [
+        "198.18.0.1",
+        "192.0.2.7",
+        "240.0.0.1",
+        "64:ff9b::808:808",
+        "2002::1",
+        "2001:db8::1",
+    ] {
+        assert!(is_private(address.parse().unwrap()), "{address}");
+    }
+    assert!(!is_private("93.184.216.34".parse().unwrap()));
 }
 
 #[test]

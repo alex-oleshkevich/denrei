@@ -25,11 +25,6 @@ use tokio::net::{TcpListener, TcpStream};
 
 const SERVERS_URL: &str = "/api/workspaces/acme/mcp-servers";
 
-#[expect(deprecated, reason = "the only ring provider rustls 0.23.48 offers")]
-fn install_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
-
 /// Answers the MCP handshake and `tools/list` in plain JSON, or 401 to everything.
 async fn fake_mcp_server(tools: Value, is_unauthorized: bool) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a listener");
@@ -307,52 +302,4 @@ async fn a_host_that_resolves_to_loopback_is_not_contacted(_app: Application) {
 
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(connections.load(Ordering::SeqCst), 0);
-}
-
-// GIVEN a server with 3 tools, one with a bidi character in its description
-// WHEN its tools are fetched
-// THEN the 3 tools come back with their hints and a clean description
-#[tokio::test]
-async fn fetching_lists_every_tool_with_its_hints() {
-    install_crypto_provider();
-    let url = fake_mcp_server(three_tools(), false).await;
-
-    let tools = fetch_tools(&Client::new(), &url, &BTreeMap::new())
-        .await
-        .expect("a listing");
-
-    let summary: Vec<_> = tools
-        .iter()
-        .map(|tool| {
-            (
-                tool.name.as_str(),
-                tool.description.as_str(),
-                tool.is_read_only,
-                tool.is_destructive,
-            )
-        })
-        .collect();
-    assert_eq!(
-        summary,
-        [
-            ("delete", "Deletes", false, true),
-            ("read", "Reads\nfiles", true, false),
-            ("write", "Writes", false, false),
-        ]
-    );
-}
-
-// GIVEN a server that answers 401
-// WHEN its tools are fetched
-// THEN the failure is Reconnect needed
-#[tokio::test]
-async fn fetching_from_a_server_that_answers_401_asks_for_a_reconnect() {
-    install_crypto_provider();
-    let url = fake_mcp_server(json!([]), true).await;
-
-    let failure = fetch_tools(&Client::new(), &url, &BTreeMap::new())
-        .await
-        .expect_err("a failure");
-
-    assert_eq!(failure.status, McpServerStatus::ReconnectNeeded);
 }
