@@ -19,7 +19,7 @@ use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use denrei_client::reqwest::Client;
+use denrei_client::Client;
 use http::a_workspace_with_member;
 use laravel::model::create;
 use laravel::queue;

@@ -18,6 +18,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
+use crate::client_without_redirects;
+
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 const DEVICE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const CREDENTIALS_MODE: u32 = 0o600;
@@ -76,22 +78,22 @@ fn field(body: &Value, name: &str) -> Result<String, LoginError> {
 }
 
 async fn post(url: &str, path: &str, form: &[(&str, &str)]) -> Result<(u16, Value), LoginError> {
-    let response = reqwest::Client::new()
+    let response = client_without_redirects()?
         .post(format!("{url}{path}"))
         .timeout(REQUEST_TIMEOUT)
         .form(form)
         .send()
         .await?;
     let status = response.status().as_u16();
-    let body = read_capped(response).await?;
+    let body = read_capped(response, MAX_RESPONSE_BYTES).await?;
 
     Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
 }
 
-async fn read_capped(mut response: reqwest::Response) -> Result<Vec<u8>, LoginError> {
+pub async fn read_capped(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>, LoginError> {
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await? {
-        if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
+        if body.len() + chunk.len() > max_bytes {
             return Err(message("The server's answer is too large."));
         }
         body.extend_from_slice(&chunk);
@@ -422,7 +424,7 @@ pub async fn exchange_code(
 }
 
 pub async fn user_name(url: &str, access_token: &str) -> Result<String, LoginError> {
-    let response = reqwest::Client::new()
+    let response = client_without_redirects()?
         .get(format!("{url}/api/me"))
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(access_token)
@@ -433,7 +435,7 @@ pub async fn user_name(url: &str, access_token: &str) -> Result<String, LoginErr
         return Err(server_error(status));
     }
 
-    let body = read_capped(response).await?;
+    let body = read_capped(response, MAX_RESPONSE_BYTES).await?;
 
     field(&serde_json::from_slice(&body)?, "name")
 }

@@ -5,7 +5,7 @@ use axum::http::{HeaderName, HeaderValue};
 use denrei_client::Client;
 use denrei_client::mcp::{is_initialize_unauthorized, is_unauthorized, streamable_transport};
 use denrei_client::guarded::{UrlRefused, check_url as check_guarded_url, guarded_client};
-use denrei_client::reqwest::{Client, Error as HttpError, StatusCode};
+use denrei_client::{Client, HttpError, StatusCode};
 use laravel::db::{self, Json};
 use laravel::model::{create, row, update};
 use laravel::queue::{self, Queueable, job};

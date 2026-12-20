@@ -27,6 +27,7 @@ use tracing::{error, info, warn};
 use url::Url;
 
 use crate::acp::{self, Outbound, Steer};
+use crate::mcp::Forwarder;
 use crate::options::{LoginOptions, RunOptions, base_url, credential_key, host_name};
 use crate::sandbox::{self, Backend, SandboxSpec};
 
@@ -139,14 +140,14 @@ impl Stop {
     }
 }
 
-struct Account {
-    url: Url,
-    name: String,
-    credentials: PathBuf,
+pub struct Account {
+    pub url: Url,
+    pub name: String,
+    pub credentials: PathBuf,
 }
 
 impl Account {
-    async fn token(&self, min_valid: Duration) -> Result<oauth::Credential, LoginError> {
+    pub async fn token(&self, min_valid: Duration) -> Result<oauth::Credential, LoginError> {
         oauth::token(
             &self.credentials,
             &credential_key(&self.url, &self.name),
@@ -177,6 +178,7 @@ struct Launch {
     backend: Arc<Backend>,
     runner: String,
     outbound: mpsc::Sender<Outbound>,
+    forwarder: Forwarder,
 }
 
 impl Launch {
@@ -191,7 +193,7 @@ impl Launch {
             return;
         };
         match spec {
-            Ok(spec) => acp::run_session(spec, turns, steers, stops, self.outbound).await,
+            Ok(spec) => acp::run_session(spec, turns, steers, stops, self.outbound, self.forwarder).await,
             Err(error) => {
                 warn!(%session_id, error = ?error, "cannot start the session");
                 let state = acp::error_state(&session_id, ErrorReason::TurnFailed);
@@ -521,6 +523,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         last_states: HashMap::new(),
         tasks: JoinSet::new(),
         launch: Launch {
+            forwarder: Forwarder::new(Arc::clone(&account)),
             account: Arc::clone(&account),
             workspace: options.workspace.clone(),
             backend,
