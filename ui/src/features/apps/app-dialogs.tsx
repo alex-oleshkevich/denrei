@@ -4,9 +4,10 @@ import { DatePicker } from "@denrei/kit/components/app/pickers"
 import { Chip } from "@denrei/kit/components/app/pills"
 import { Field } from "@denrei/kit/components/app/settings/controls"
 import { FieldError } from "@denrei/kit/components/ui/field"
+import { cn } from "@denrei/kit/lib/utils"
 import { useStore } from "@tanstack/react-form"
 import { CalendarDays } from "lucide-react"
-import { useRef } from "react"
+import { useId, useRef } from "react"
 import { formatDay, localToday } from "@/lib/dates"
 import type { AppData } from "./AppsSection"
 
@@ -78,6 +79,7 @@ export function SetVersionDialog({ app, onSubmit, onClose }: SetVersionDialogPro
     })
     const isSubmitting = useStore(form.store, (state) => state.isSubmitting)
     const versionRef = useRef<HTMLInputElement>(null)
+    const dateErrorId = useId()
 
     return (
         <DialogShell
@@ -116,9 +118,16 @@ export function SetVersionDialog({ app, onSubmit, onClose }: SetVersionDialogPro
                                 onChange={(next) => field.handleChange(next ?? defaultDay)}
                                 clearLabel="Reset to the default date"
                             >
-                                <Chip aria-label={`Release date: ${day}`} icon={<CalendarDays />} label={day} />
+                                <Chip
+                                    aria-label={`Release date: ${day}`}
+                                    aria-invalid={error !== undefined || undefined}
+                                    aria-describedby={error !== undefined ? dateErrorId : undefined}
+                                    icon={<CalendarDays />}
+                                    label={day}
+                                    className={cn(error !== undefined && "border-error")}
+                                />
                             </DatePicker>
-                            {error !== undefined && <FieldError>{String(error)}</FieldError>}
+                            {error !== undefined && <FieldError id={dateErrorId}>{String(error)}</FieldError>}
                         </Field>
                     )
                 }}

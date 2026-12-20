@@ -18,7 +18,6 @@ export type BlockStateProps = {
     emptyDescription?: string
 }
 
-/** What a block shows instead of its content: an error with Retry, loading rows, or its empty state. */
 export function BlockState({
     error,
     errorTitle,

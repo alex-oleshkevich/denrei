@@ -29,21 +29,21 @@ export function AppsSection({ apps, isLoading, error, onRetry, onNew, onOpen }: 
                 </Button>
             }
         >
-            {error || isLoading || apps.length === 0 ? (
-                <BlockState
-                    error={error}
-                    errorTitle="Could not load apps"
-                    onRetry={onRetry}
-                    isLoading={isLoading}
-                    loadingLabel="Loading apps"
-                    isEmpty={apps.length === 0}
-                    emptyIcon={<Boxes />}
-                    emptyTitle="No apps yet"
-                    emptyDescription="Add what this project ships, such as an iOS app or a web service, to track its live version."
-                />
-            ) : (
-                <SettingsBox>
-                    {apps.map((app) => (
+            <SettingsBox>
+                {error || isLoading || apps.length === 0 ? (
+                    <BlockState
+                        error={error}
+                        errorTitle="Could not load apps"
+                        onRetry={onRetry}
+                        isLoading={isLoading}
+                        loadingLabel="Loading apps"
+                        isEmpty={apps.length === 0}
+                        emptyIcon={<Boxes />}
+                        emptyTitle="No apps yet"
+                        emptyDescription="Add what this project ships, such as an iOS app or a web service, to track its live version."
+                    />
+                ) : (
+                    apps.map((app) => (
                         <SettingsRow
                             key={app.app_id}
                             render={<button type="button" onClick={() => onOpen(app)} />}
@@ -51,9 +51,9 @@ export function AppsSection({ apps, isLoading, error, onRetry, onNew, onOpen }: 
                             title={app.name}
                             description={app.live_version ? `Live ${app.live_version}` : "No version"}
                         />
-                    ))}
-                </SettingsBox>
-            )}
+                    ))
+                )}
+            </SettingsBox>
         </SettingsGroup>
     )
 }
