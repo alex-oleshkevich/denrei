@@ -186,7 +186,7 @@ async fn views(servers: Vec<McpServer>) -> laravel::Result<Vec<McpServerView>> {
 fn check_url(url: &str) -> laravel::Result<()> {
     let invalid = |message| InvalidInput::new().with("url", message);
     let uri = url.parse::<Uri>().map_err(|_| invalid("Enter a valid URL."))?;
-    if uri.scheme_str() != Some("https") {
+    if !url.starts_with("https://") {
         return Err(invalid("The URL must start with https://.").into());
     }
     let host = uri.host().ok_or_else(|| invalid("Enter a valid URL."))?;
@@ -209,10 +209,13 @@ fn check_url(url: &str) -> laravel::Result<()> {
 }
 
 fn credentials_for(auth_kind: McpAuthKind, headers: Option<&[HeaderInput]>) -> laravel::Result<Option<McpCredentials>> {
+    let invalid = |message| InvalidInput::new().with("headers", message);
     if auth_kind != McpAuthKind::Headers {
+        if headers.is_some() {
+            return Err(invalid("Headers apply only to header authentication.").into());
+        }
         return Ok(None);
     }
-    let invalid = |message| InvalidInput::new().with("headers", message);
     let headers = headers
         .filter(|headers| !headers.is_empty())
         .ok_or_else(|| invalid("Add at least one header."))?;
@@ -247,10 +250,10 @@ pub async fn create_mcp_server(
 ) -> laravel::Result<McpServerView> {
     check_url(&input.url)?;
     let credentials = credentials_for(input.auth_kind, input.headers.as_deref())?;
-    let project_ids = checked_project_ids(workspace_id, input.project_ids).await?;
 
     let mcp_server_id = db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
+        let project_ids = checked_project_ids(workspace_id, input.project_ids.clone()).await?;
         let invalid = |field, message| InvalidInput::new().with(field, message);
         if McpServer::query()
             .filter(McpServer::workspace_id.eq(workspace_id))
@@ -310,13 +313,13 @@ pub async fn update_mcp_server(
     if let Some(url) = change.url.present() {
         check_url(url)?;
     }
-    let project_ids = match change.project_ids {
-        Sometimes::Present(project_ids) => Some(checked_project_ids(workspace_id, project_ids).await?),
-        Sometimes::Missing => None,
-    };
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
+        let project_ids = match change.project_ids.clone() {
+            Sometimes::Present(project_ids) => Some(checked_project_ids(workspace_id, project_ids).await?),
+            Sometimes::Missing => None,
+        };
         let mut server = find_mcp_server(workspace_id, mcp_server_id)
             .await?
             .ok_or_else(|| laravel::abort(404))?;
@@ -326,9 +329,11 @@ pub async fn update_mcp_server(
         let auth_kind = change.auth_kind.present().copied().unwrap_or(server.auth_kind);
         let was_automatic = server.all_tools;
         let all_tools = change.all_tools.present().copied().unwrap_or(was_automatic);
+        let url_changed = url != server.url;
+        let tools_listed_at = if url_changed { None } else { server.tools_listed_at };
 
         // Credentials must not follow the URL to another host, so a changed URL needs them again.
-        let is_new_account = auth_kind != server.auth_kind || (url != server.url && auth_kind != McpAuthKind::None);
+        let is_new_account = auth_kind != server.auth_kind || (url_changed && auth_kind != McpAuthKind::None);
         let mut expires_at = server.expires_at;
         let mut connected_by = server.connected_by;
         let mut status = server.status;
@@ -355,9 +360,17 @@ pub async fn update_mcp_server(
             status,
             last_error,
             all_projects,
-            all_tools
+            all_tools,
+            tools_listed_at
         })
         .await?;
+
+        if url_changed {
+            McpServerTool::query()
+                .filter(McpServerTool::mcp_server_id.eq(server.id))
+                .delete()
+                .await?;
+        }
 
         if let Some(project_ids) = project_ids {
             McpServerProject::query()

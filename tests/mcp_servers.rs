@@ -165,6 +165,7 @@ async fn an_unsafe_or_reserved_server_is_refused(app: Application) {
         ("github", "https://mcp.example.com", "handle"),
         ("plain", "http://mcp.example.com", "url"),
         ("direct", "https://10.0.0.5", "url"),
+        ("shout", "HTTPS://mcp.example.com", "url"),
     ];
 
     for (handle, url, field) in cases {
@@ -254,6 +255,15 @@ async fn choosing_tools_turns_every_current_tool_on(app: Application) {
         .assert_ok()
         .json();
     assert_eq!(exposed["all_tools"], true);
+
+    let moved = app
+        .patch(&url)
+        .json(json!({ "url": "https://other.example.com/mcp" }))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(moved["tools"], json!([]));
 }
 
 // GIVEN a project of "acme" and an OAuth server limited to it
@@ -298,4 +308,11 @@ async fn a_server_is_limited_to_projects_of_its_workspace(app: Application) {
         .assert_ok()
         .json();
     assert_eq!(widened["project_ids"], Value::Null);
+
+    app.patch(server_url(&created["mcp_server_id"]))
+        .json(json!({ "headers": [{ "name": "X-Api-Key", "value": "s3cret-value" }] }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["headers"]);
 }
