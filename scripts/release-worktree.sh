@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 
 release_worktree() {
-  local ref=$1
-  if [[ $ref != HEAD ]]; then
-    git fetch --no-write-fetch-head origin "+refs/heads/$ref:refs/remotes/origin/$ref"
-    ref="refs/remotes/origin/$ref"
-  fi
+  local ref="refs/remotes/origin/$1"
+  git fetch --no-write-fetch-head origin "+refs/heads/$1:$ref"
 
   root=$PWD
   mkdir -p .claude/worktrees
