@@ -398,7 +398,12 @@ async fn releases_outside_the_scope_are_not_found(app: Application) {
         .token(&site.limited)
         .await
         .assert_not_found();
-    for url in [&releases, &path, &format!("{path}/activity")] {
+    for url in [
+        &releases,
+        &path,
+        &format!("{path}/activity"),
+        &format!("{releases}/suggestion"),
+    ] {
         site.app.get(url).token(&site.limited).await.assert_not_found();
     }
     site.app

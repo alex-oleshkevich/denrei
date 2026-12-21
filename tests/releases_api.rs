@@ -219,3 +219,72 @@ async fn a_canceled_release_cannot_reopen_after_its_version_is_reused(app: Appli
         .await
         .assert_status(409);
 }
+
+// GIVEN a SemVer project with no releases
+// WHEN two requests create releases without a version concurrently
+// THEN both succeed with different versions
+#[laravel::test]
+async fn parallel_creates_get_distinct_suggested_versions(app: Application) {
+    let (owner, project) = project(&app).await;
+    app.patch(&project)
+        .json(json!({ "version_scheme": "semver" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+
+    let releases = format!("{project}/releases");
+    let first = app.post(&releases).json(json!({})).acting_as(&owner);
+    let second = app.post(&releases).json(json!({})).acting_as(&owner);
+    let (first, second) = tokio::join!(first, second);
+    let first = first.assert_created().json();
+    let second = second.assert_created().json();
+    let mut versions = [
+        first["release"]["version"].as_str().expect("version"),
+        second["release"]["version"].as_str().expect("version"),
+    ];
+    versions.sort_unstable();
+    assert_eq!(versions, ["0.1.0", "0.2.0"]);
+}
+
+// GIVEN a CalVer project with released date-part versions .1 and .8, with .8 canceled
+// WHEN a member requests the next version for that date
+// THEN the suggestion is .2 and an explicit version outside the scheme gets a hint
+#[laravel::test]
+async fn calver_skips_canceled_versions_and_hints_on_manual_versions(app: Application) {
+    let (owner, project) = project(&app).await;
+    app.patch(&project)
+        .json(json!({ "calver_format": "YYYY" }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["calver_format"]);
+    app.patch(&project)
+        .json(json!({ "version_scheme": "calver", "calver_format": "YYYYMMDD.PATCH" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    create(&app, &owner, &project, json!({ "version": "20261220.1" })).await;
+    let canceled = create(&app, &owner, &project, json!({ "version": "20261220.8" })).await;
+    app.patch(&canceled)
+        .json(json!({ "stage": "canceled" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    let suggestion = app
+        .get(format!("{project}/releases/suggestion?target_date=2026-12-20"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(suggestion["version"], "20261220.2");
+
+    let manual = app
+        .post(format!("{project}/releases"))
+        .json(json!({ "version": "December" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    assert!(manual["version_hint"].is_string());
+    assert_eq!(manual["release"]["version"], "December");
+}
