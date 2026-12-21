@@ -23,6 +23,7 @@ import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from
 import { AVATAR_SIZE, type IssueData, type StatusData } from "./issues-data"
 import { LabelsChip } from "./LabelsChip"
 import { labelMap, labelsOf, offeredLabels, type WorkspaceLabel } from "./labels-data"
+import { ReleaseLink } from "./ReleaseLink"
 import { ReleasePicker } from "./ReleasePicker"
 import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
 
@@ -208,23 +209,32 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                             <Chip icon={<Boxes className="text-fg-tertiary" />} label="Apps" />
                         )}
                     </AppPicker>
-                    <ReleasePicker
-                        value={issue.release_id}
-                        releases={releases}
-                        onChange={(release_id) => onChange({ release_id })}
-                        open={open === "release"}
-                        onOpenChange={openChange("release")}
-                    >
-                        {release ? (
-                            <Chip
-                                icon={<StatusIcon status={RELEASE_STAGE[release.stage]} />}
-                                label={releaseLabel(release)}
-                                title={releaseLabel(release)}
+                    <span className="flex items-center">
+                        <ReleasePicker
+                            value={issue.release_id}
+                            releases={releases}
+                            onChange={(release_id) => onChange({ release_id })}
+                            open={open === "release"}
+                            onOpenChange={openChange("release")}
+                        >
+                            {release ? (
+                                <Chip
+                                    icon={<StatusIcon status={RELEASE_STAGE[release.stage]} />}
+                                    label={releaseLabel(release)}
+                                    title={releaseLabel(release)}
+                                />
+                            ) : (
+                                <Chip icon={<Rocket className="text-fg-tertiary" />} label="Release" />
+                            )}
+                        </ReleasePicker>
+                        {release && (
+                            <ReleaseLink
+                                workspace={workspace}
+                                projectKey={projectKey}
+                                release_id={release.release_id}
                             />
-                        ) : (
-                            <Chip icon={<Rocket className="text-fg-tertiary" />} label="Release" />
                         )}
-                    </ReleasePicker>
+                    </span>
                     <LabelsChip
                         workspace={workspace}
                         labels={offered}
