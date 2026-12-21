@@ -2,6 +2,7 @@ pub mod activity;
 pub mod agent_memories;
 pub mod agent_sessions;
 pub mod agents;
+pub mod apps;
 pub mod comments;
 pub mod connections;
 pub mod criteria;

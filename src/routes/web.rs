@@ -74,6 +74,16 @@ fn memory_routes(route: &mut Router) {
 }
 
 fn content_routes(route: &mut Router) {
+    use crate::http::handlers::apps;
+
+    let apps_path = "/workspaces/{slug}/projects/{project_id}/apps";
+    let versions_path = "/workspaces/{slug}/projects/{project_id}/apps/{app_id}/versions";
+    route.get(apps_path, apps::index);
+    route.post(apps_path, apps::store);
+    route.patch("/workspaces/{slug}/projects/{project_id}/apps/{app_id}", apps::update);
+    route.get(versions_path, apps::versions);
+    route.post(versions_path, apps::set_version);
+
     epic_routes(route);
     memory_routes(route);
     page_routes(route);

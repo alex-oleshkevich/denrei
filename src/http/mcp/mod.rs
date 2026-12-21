@@ -1,3 +1,4 @@
+mod apps;
 mod comments;
 mod criteria;
 mod epics;
@@ -328,6 +329,7 @@ impl Denrei {
             tool_router: Self::issue_router()
                 + Self::comment_router()
                 + Self::epic_router()
+                + Self::app_router()
                 + Self::label_router()
                 + Self::page_router()
                 + Self::relation_router()
