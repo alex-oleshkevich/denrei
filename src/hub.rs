@@ -16,6 +16,7 @@ use tokio_postgres::{AsyncMessage, Client, Config, Connection, NoTls, Socket};
 use crate::actions::activity::ActivityView;
 use crate::actions::agent_memories::memory_view;
 use crate::actions::agent_sessions::{session_entry_view, session_summary};
+use crate::actions::apps::app_view;
 use crate::actions::comments::comment_view;
 use crate::actions::criteria::criteria_view;
 use crate::actions::epic_comments::EpicCommentView;
@@ -299,6 +300,10 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .map(serde_json::to_value)
             .transpose()?,
         "session_entries" => session_entry_view(workspace_id, id).await?,
+        "apps" => app_view(workspace_id, id)
+            .await?
+            .map(serde_json::to_value)
+            .transpose()?,
         "epics" => epic_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)

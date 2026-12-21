@@ -242,6 +242,7 @@ fn outside_calls(
 ) -> Vec<(&'static str, Value, &'static str)> {
     let mut calls = page_outside_calls(page_id);
     calls.extend(label_outside_calls());
+    calls.extend(app_outside_calls(epic_id));
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
@@ -330,6 +331,67 @@ fn outside_calls(
         ),
     ]);
     calls
+}
+
+fn app_outside_calls(app_id: &str) -> [(&'static str, Value, &'static str); 5] {
+    [
+        ("app_list", json!({ "project": "WEB" }), "Not found."),
+        ("app_create", json!({ "project": "WEB", "name": "Web" }), "Not found."),
+        (
+            "app_update",
+            json!({ "app_id": app_id, "name": "Changed" }),
+            "Not found.",
+        ),
+        ("app_versions", json!({ "app_id": app_id }), "Not found."),
+        (
+            "app_set_version",
+            json!({ "app_id": app_id, "version": "1.0" }),
+            "Not found.",
+        ),
+    ]
+}
+
+// GIVEN an app in WEB and a key restricted to PAY
+// WHEN the key calls app tools and app routes in WEB
+// THEN each reports that the resource was not found
+#[laravel::test]
+async fn apps_outside_the_scope_are_not_found(app: Application) {
+    let site = a_site(app).await;
+    let created = site
+        .call("app_create", json!({ "project": "WEB", "name": "Web" }))
+        .await;
+    let app_id = text(&structured(&created)["app"], "app_id");
+    for (name, arguments, message) in app_outside_calls(&app_id) {
+        assert_eq!(
+            failure_text(&site.limited_call(name, arguments).await),
+            message,
+            "{name}"
+        );
+    }
+
+    let path = format!("/api/workspaces/acme/projects/{}/apps", site.web_id);
+    let app_path = format!("{path}/{app_id}");
+    let versions = format!("{app_path}/versions");
+    site.app.get(&path).token(&site.limited).await.assert_not_found();
+    site.app
+        .post(&path)
+        .json(json!({ "name": "Other" }))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
+    site.app
+        .patch(&app_path)
+        .json(json!({ "name": "Changed" }))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
+    site.app.get(&versions).token(&site.limited).await.assert_not_found();
+    site.app
+        .post(&versions)
+        .json(json!({ "version": "1.0" }))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
 }
 
 // AC-9

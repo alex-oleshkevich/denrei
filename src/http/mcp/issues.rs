@@ -15,6 +15,7 @@ use super::{
     label_ids, non_empty, not_found, page_limit, parse_id, parse_member, parse_priority, parse_type, pick, present,
     project_named, reply, resolve_titles, split_page, status_id,
 };
+use crate::actions::apps::app_rows;
 use crate::actions::comments::issue_comments;
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view};
 use crate::actions::epics::{EpicTrash, project_epics};
@@ -363,7 +364,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "A project's statuses, labels, members and epics.",
+        description = "A project's statuses, labels, members, epics and apps.",
         annotations(read_only_hint = true)
     )]
     async fn project_get(&self, Parameters(params): Parameters<ProjectParams>, caller: Caller) -> ToolResult {
@@ -380,6 +381,7 @@ impl Denrei {
             "labels": labels.iter().map(|label| &label.name).collect::<Vec<_>>(),
             "members": members,
             "epics": project_epics(caller.workspace_id, project.id, EpicTrash::Live).await?,
+            "apps": app_rows(caller.workspace_id, Some(project.id), None, None, 0).await?,
         }))
     }
 
