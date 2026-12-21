@@ -15,6 +15,7 @@ import {
     useRouteProjectKey,
     useWorkspaceProjects,
 } from "@/features/projects"
+import { CreateReleaseHost } from "@/features/releases"
 import { AppShell } from "@/layouts/AppShell"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { SettingsNav } from "@/layouts/SettingsLayout"
@@ -151,6 +152,7 @@ function WorkspaceShell() {
                 viewerId={user.user_id}
                 canManage={MANAGER_ROLES.includes(workspace.role)}
             />
+            <CreateReleaseHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>
     )
