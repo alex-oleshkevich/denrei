@@ -1,4 +1,5 @@
 import { useLiveQuery } from "@tanstack/react-db"
+import { useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
@@ -25,6 +26,10 @@ export type AppVersionView = {
 const appsPath = (slug: string, project_id: string) =>
     `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}/apps`
 
+const versionsScope = (app_id: string) => `versions:${app_id}`
+
+const versionsKey = (slug: string, app_id: string) => workspaceQueryKey(slug, APPS_MODEL, versionsScope(app_id))
+
 function createAppCollection(slug: string, project_id: string, getToken: TokenGetter) {
     const apps: ReturnType<typeof createWorkspaceCollection<AppView>> = createWorkspaceCollection<AppView>({
         slug,
@@ -50,6 +55,7 @@ const appCollections = collectionCache((collection: ReturnType<typeof createAppC
 
 export function useProjectApps(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()
+    const client = useQueryClient()
     const collection = appCollections(`${slug}:${project_id}`, () => createAppCollection(slug, project_id, getToken))
     const query = useLiveQuery(collection)
 
@@ -66,9 +72,10 @@ export function useProjectApps(slug: string, project_id: string) {
             setAppVersion: async (app_id: string, input: SetVersionInput) => {
                 const path = `${appsPath(slug, project_id)}/${app_id}/versions`
                 collection.utils.writeUpsert(await api<AppView>("POST", path, input, getToken))
+                await client.invalidateQueries({ queryKey: versionsKey(slug, app_id) })
             },
         }),
-        [collection, slug, project_id, getToken],
+        [collection, client, slug, project_id, getToken],
     )
 
     return {
@@ -86,7 +93,7 @@ export function useProjectApps(slug: string, project_id: string) {
 export function useAppVersions(slug: string, project_id: string, app_id: string) {
     const { getToken } = useAuthAdapter()
     // A rename of a release changes the labels in the history.
-    const query = useLiveFetch(slug, [APPS_MODEL, "releases"], `versions:${app_id}`, () =>
+    const query = useLiveFetch(slug, [APPS_MODEL, "releases"], versionsScope(app_id), () =>
         api<AppVersionView[]>("GET", `${appsPath(slug, project_id)}/${app_id}/versions`, undefined, getToken),
     )
     return {

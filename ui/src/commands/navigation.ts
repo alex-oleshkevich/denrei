@@ -126,6 +126,17 @@ export const navigationCommands: readonly Command[] = [
         run: goToProject("sessions"),
     },
     {
+        id: "go-project-apps",
+        title: "Go to Apps",
+        section: "Navigation",
+        hotkey: ["G", "A"],
+        keywords: ["project", "versions"],
+        scope: "global",
+        when: hasProject,
+        run: ({ navigate, workspace, projectKey }) =>
+            navigate({ to: "/$workspace/settings/projects/$key/apps", params: { workspace, key: projectKey } }),
+    },
+    {
         id: "go-settings",
         title: "Go to workspace settings",
         section: "Navigation",

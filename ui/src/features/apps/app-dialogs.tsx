@@ -4,7 +4,7 @@ import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { apiFormErrors } from "@denrei/kit/components/app/form"
 import { FieldError } from "@denrei/kit/components/ui/field"
 import { localToday } from "@denrei/kit/lib/dates"
-import { useRef, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import type { AppData } from "./AppsSection"
 
 const DIALOG_WIDTH_PX = 480
@@ -19,9 +19,11 @@ export type AppDialogProps = {
     error?: Error | null
     onSubmit: (name: string) => void
     onClose: () => void
+    crumb?: ReactNode
+    children?: ReactNode
 }
 
-export function AppDialog({ app, isPending, error, onSubmit, onClose }: AppDialogProps) {
+export function AppDialog({ app, isPending, error, onSubmit, onClose, crumb, children }: AppDialogProps) {
     const [name, setName] = useState(app?.name ?? "")
     const nameRef = useRef<HTMLInputElement>(null)
     const errors = apiFormErrors(error, ["name"])
@@ -32,6 +34,7 @@ export function AppDialog({ app, isPending, error, onSubmit, onClose }: AppDialo
             open
             onOpenChange={(open) => !open && onClose()}
             title={app ? "Rename app" : "New app"}
+            crumb={crumb}
             width={DIALOG_WIDTH_PX}
             onSubmit={() => onSubmit(name.trim())}
             primary={{ label: isPending ? busyLabel : idleLabel, disabled: !name.trim() || isPending }}
@@ -46,6 +49,7 @@ export function AppDialog({ app, isPending, error, onSubmit, onClose }: AppDialo
                 required
                 ref={nameRef}
             />
+            {children}
             {errors.form && <FieldError className="text-meta">{errors.form}</FieldError>}
         </DialogShell>
     )

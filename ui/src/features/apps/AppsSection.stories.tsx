@@ -9,7 +9,15 @@ const LONG_NAME = "Customer portal for enterprise accounts with single sign-on, 
 const meta = preview.meta({
     title: "Blocks/Apps/Apps",
     component: AppsSection,
-    args: { apps: sampleApps, onRetry: fn(), onNew: fn(), onOpen: fn() },
+    args: {
+        apps: sampleApps,
+        onRetry: fn(),
+        onNew: fn(),
+        onRename: fn(),
+        onSetVersion: fn(),
+        // biome-ignore lint/a11y/useAnchorContent: the block renders the anchor's text
+        linkTo: (app) => <a href={`#${app.app_id}`} />,
+    },
     decorators: [
         (Story) => (
             <div className="max-w-3xl">

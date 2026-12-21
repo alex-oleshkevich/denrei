@@ -3,7 +3,7 @@ import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { Lightbulb, Tag } from "lucide-react"
+import { Boxes, Lightbulb, Tag } from "lucide-react"
 import { useRef } from "react"
 import { ProjectDangerZone, ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
 import { SettingsPage } from "@/layouts/SettingsLayout"
@@ -81,6 +81,17 @@ function ProjectSettingsRoute() {
                         render={
                             <Link
                                 to="/$workspace/settings/projects/$key/labels"
+                                params={{ workspace, key: project.key }}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        icon={<Boxes />}
+                        title="Apps"
+                        description={`What ${project.name} ships, with each live version`}
+                        render={
+                            <Link
+                                to="/$workspace/settings/projects/$key/apps"
                                 params={{ workspace, key: project.key }}
                             />
                         }

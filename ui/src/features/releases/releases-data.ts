@@ -1,6 +1,6 @@
 import type { Hue } from "@denrei/kit/components/app/initial-mark"
 import { useLiveQuery } from "@tanstack/react-db"
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { ActivityData, IssueType } from "@/features/issues"
@@ -125,6 +125,7 @@ function releaseOrder(a: ReleaseView, b: ReleaseView) {
 
 export function useProjectReleases(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()
+    const client = useQueryClient()
     const collection = releaseCollections(`${slug}:${project_id}`, () =>
         createReleaseCollection(slug, project_id, getToken),
     )
@@ -138,7 +139,7 @@ export function useProjectReleases(slug: string, project_id: string) {
             const { notes, release_notes, ...row } = reply.release
             releaseCollection.utils.writeUpsert(row)
             const { version_hint, ...detail } = reply
-            queryClient.setQueryData(workspaceQueryKey(slug, RELEASES_MODEL, row.release_id), detail)
+            client.setQueryData(workspaceQueryKey(slug, RELEASES_MODEL, row.release_id), detail)
             return reply
         }
         return {
@@ -156,7 +157,7 @@ export function useProjectReleases(slug: string, project_id: string) {
             restoreRelease: async (release_id: string) =>
                 save(await api<ReleaseReply>("POST", `${path}/${release_id}/restore`, undefined, getToken)),
         }
-    }, [collection, slug, project_id, getToken])
+    }, [collection, client, slug, project_id, getToken])
 
     return {
         releases,

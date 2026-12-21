@@ -3,6 +3,7 @@ import { useState } from "react"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
 import { closeOverlay, openOverlay, usePageCommandContext } from "@/commands"
+import { CreateAppHost } from "@/features/apps"
 import { CreateEpicHost } from "@/features/epics"
 import { CreateIssueHost } from "@/features/issues"
 import { FavoritePages, useFavoritePages, useNewPage } from "@/features/pages"
@@ -137,6 +138,7 @@ function WorkspaceShell() {
             />
             <CreateEpicHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateReleaseHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
+            <CreateAppHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>
     )

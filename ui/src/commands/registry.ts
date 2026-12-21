@@ -15,6 +15,7 @@ export type CommandSection =
     | "Epic"
     | "Release"
     | "Page"
+    | "App"
 export type CommandScope =
     | "global"
     | "members"
@@ -33,6 +34,7 @@ export type CommandScope =
     | "epics"
     | "epic"
     | "release"
+    | "app"
     | "labels"
     | "shell"
     | "github"
@@ -78,6 +80,7 @@ export type CommandContext = {
     agents?: { create(): void }
     projects?: { create(): void; list: readonly PaletteProject[] }
     epics?: { create(): void }
+    app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
     shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
     github?: { connect(): void; signIn(): void }
@@ -463,6 +466,32 @@ export const commands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: () => openOverlay("createRelease"),
+    },
+    {
+        id: "new-app",
+        title: "New app",
+        section: "General",
+        keywords: ["create"],
+        scope: "global",
+        when: hasWorkspace,
+        run: () => openOverlay("createApp"),
+    },
+    {
+        id: "rename-app",
+        title: "Rename app",
+        section: "App",
+        scope: "app",
+        movesFocus: true,
+        run: ({ app }) => app.rename(),
+    },
+    {
+        id: "set-app-version",
+        title: "Set live version",
+        section: "App",
+        keywords: ["release", "deploy"],
+        scope: "app",
+        movesFocus: true,
+        run: ({ app }) => app.setVersion(),
     },
     {
         id: "new-agent",
@@ -947,7 +976,7 @@ export const commands: readonly Command[] = [
 
 export const subjectLabel = (ctx: CommandContext): string | undefined => {
     if (ctx.issue) return `${ctx.issue.key} ${ctx.issue.title}`
-    return ctx.epic?.issuePreset.title ?? (ctx.release ?? ctx.page ?? ctx.session)?.title
+    return ctx.epic?.issuePreset.title ?? (ctx.release ?? ctx.page ?? ctx.session ?? ctx.app)?.title
 }
 
 export const commandIdsOf = (scope: CommandScope): string[] =>
