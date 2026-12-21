@@ -17,6 +17,8 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-background hover:bg-[color-mix(in_oklch,var(--error),var(--foreground)_10%)] focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        toggle:
+          "border-border bg-background hover:bg-muted hover:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50 aria-pressed:border-brand aria-pressed:bg-brand/15 aria-pressed:text-brand dark:aria-pressed:border-brand dark:aria-pressed:bg-brand/15",
       },
       size: {
         default:

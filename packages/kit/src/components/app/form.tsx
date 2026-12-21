@@ -14,9 +14,10 @@ type TextFieldProps = Pick<
     "label" | "type" | "autoComplete" | "autoFocus" | "placeholder" | "spellCheck" | "prefix" | "maxLength" | "ref"
 > & {
     description?: string
+    required?: boolean
 }
 
-function TextField({ description, ...inputProps }: TextFieldProps) {
+function TextField({ description, required = true, ...inputProps }: TextFieldProps) {
     const field = useFieldContext<string>()
     const [firstError] = field.state.meta.errors
 
@@ -24,7 +25,7 @@ function TextField({ description, ...inputProps }: TextFieldProps) {
         <AuthTextField
             {...inputProps}
             name={field.name}
-            required
+            required={required}
             value={field.state.value}
             hint={description}
             error={field.state.meta.isTouched && firstError !== undefined ? String(firstError) : undefined}
@@ -132,4 +133,19 @@ export function useApiForm<Values extends Record<string, string>>({ defaultValue
             }
         },
     })
+}
+
+type ApiForm<Values extends Record<string, string>> = ReturnType<typeof useApiForm<Values>>
+
+type FieldServerErrorProps<Values extends Record<string, string>> = {
+    form: ApiForm<Values>
+    name: keyof Values & string
+}
+
+export function FieldServerError<Values extends Record<string, string>>({ form, name }: FieldServerErrorProps<Values>) {
+    return (
+        <form.Subscribe selector={(state) => state.fieldMeta[name]?.errors[0]}>
+            {(message) => message !== undefined && <FieldError>{String(message)}</FieldError>}
+        </form.Subscribe>
+    )
 }

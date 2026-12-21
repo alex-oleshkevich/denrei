@@ -13,8 +13,13 @@ const longOptions: SelectOption<string>[] = Array.from({ length: 24 }, (_, index
     label: `Option number ${index + 1} with a label long enough to be cut off by the trigger`,
 }))
 
+const manyOptions: SelectOption<string>[] = Array.from({ length: 400 }, (_, index) => ({
+    value: `zone-${index}`,
+    label: `Zone ${index + 1}`,
+}))
+
 function Controlled({ options: items, ...props }: Partial<Parameters<typeof OptionSelect<string>>[0]>) {
-    const [value, setValue] = useState((items ?? options)[0]?.value ?? "")
+    const [value, setValue] = useState(props.value ?? (items ?? options)[0]?.value ?? "")
     return <OptionSelect label="Status" {...props} options={items ?? options} value={value} onChange={setValue} />
 }
 
@@ -40,6 +45,11 @@ export const Keyboard = meta.story({})
 
 export const LongOptions = meta.story({
     args: { options: longOptions, value: longOptions[0]?.value },
+})
+
+/** Over 50 options: it shows 50 from just before the current one, or the first 50 matches of the search. */
+export const ManyOptions = meta.story({
+    args: { label: "Zone", options: manyOptions, value: manyOptions[380]?.value },
 })
 
 export const Disabled = meta.story({

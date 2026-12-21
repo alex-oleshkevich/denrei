@@ -1,9 +1,11 @@
 import { ChevronDown } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { cn } from "../../../lib/utils"
 import { PickerList, type PickerOption, PickerPopover } from "../pickers/PickerList"
 
 const SEARCH_THRESHOLD = 7
+const MAX_SHOWN_OPTIONS = 50
+const OPTIONS_BEFORE_CURRENT = 3
 
 export const selectTriggerClass =
     "flex h-control min-w-0 max-w-full items-center gap-1.5 rounded-md bg-settings-control px-2 text-fg-secondary text-ui outline-none transition-colors duration-150 hover:bg-settings-control-hover hover:text-fg-primary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-settings-control-hover disabled:pointer-events-none disabled:text-fg-tertiary"
@@ -30,15 +32,30 @@ export function OptionSelect<T extends string>({
     className,
 }: OptionSelectProps<T>) {
     const [open, setOpen] = useState(false)
+    const [search, setSearch] = useState("")
     const current = options.find((option) => option.value === value)
+    const isLong = options.length > MAX_SHOWN_OPTIONS
+    // A long list shows the options from just before the current one, or the first matches of the search, so it opens in a frame.
+    const shown = useMemo(() => {
+        if (!isLong) return options
+        const needle = search.trim().toLowerCase()
+        if (needle)
+            return options.filter((option) => option.label.toLowerCase().includes(needle)).slice(0, MAX_SHOWN_OPTIONS)
+        const start = Math.max(0, options.findIndex((option) => option.value === value) - OPTIONS_BEFORE_CURRENT)
+        return options.slice(start, start + MAX_SHOWN_OPTIONS)
+    }, [isLong, options, search, value])
+    const changeOpen = (next: boolean) => {
+        setOpen(next)
+        if (!next) setSearch("")
+    }
     const onSelect = (next: string) => {
-        setOpen(false)
+        changeOpen(false)
         if (next !== value) onChange(next as T)
     }
     return (
         <PickerPopover
             open={open}
-            onOpenChange={setOpen}
+            onOpenChange={changeOpen}
             align={align}
             className={cn(options.some((option) => option.description) && "w-80")}
             trigger={
@@ -51,13 +68,20 @@ export function OptionSelect<T extends string>({
                 </button>
             }
         >
-            <PickerList
-                searchable={options.length > SEARCH_THRESHOLD}
-                options={options}
-                isSelected={(optionValue) => optionValue === value}
-                onSelect={onSelect}
-                placeholder={`${label}…`}
-            />
+            <div
+                onInput={(event) => {
+                    if (event.target instanceof HTMLInputElement) setSearch(event.target.value)
+                }}
+            >
+                <PickerList
+                    searchable={options.length > SEARCH_THRESHOLD}
+                    options={shown}
+                    isSelected={(optionValue) => optionValue === value}
+                    onSelect={onSelect}
+                    placeholder={`${label}…`}
+                    shouldFilter={isLong ? false : undefined}
+                />
+            </div>
         </PickerPopover>
     )
 }

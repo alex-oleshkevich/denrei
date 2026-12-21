@@ -67,6 +67,19 @@ export const States = meta.story({
     ),
 })
 
+export const Toggle = meta.story({
+    render: (args) => (
+        <div className="flex flex-wrap items-center gap-2">
+            <Button {...args} variant="toggle" size="sm" aria-pressed={false}>
+                Off
+            </Button>
+            <Button {...args} variant="toggle" size="sm" aria-pressed>
+                Pressed
+            </Button>
+        </div>
+    ),
+})
+
 export const Disabled = meta.story({
     args: { disabled: true },
 })

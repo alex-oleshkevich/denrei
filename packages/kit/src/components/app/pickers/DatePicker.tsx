@@ -12,6 +12,8 @@ export type DatePickerProps = PickerBaseProps & {
     value: string | undefined
     onChange: (date: string | undefined) => void
     clearLabel: string
+    /** The `yyyy-MM-dd` day that Today, Tomorrow and typed dates count from; the browser's day by default. */
+    today?: string
 }
 
 const FRIDAY = 5
@@ -33,6 +35,7 @@ export const DatePicker = memo(function DatePicker({
     value,
     onChange,
     clearLabel,
+    today,
     children,
     open,
     onOpenChange,
@@ -54,7 +57,7 @@ export const DatePicker = memo(function DatePicker({
             side={side}
             className="w-auto min-w-[260px]"
         >
-            <DateOptions value={value} clearLabel={clearLabel} hotkey={hotkey} onPick={pick} />
+            <DateOptions value={value} clearLabel={clearLabel} today={today} hotkey={hotkey} onPick={pick} />
         </PickerPopover>
     )
 })
@@ -62,14 +65,15 @@ export const DatePicker = memo(function DatePicker({
 type DateOptionsProps = {
     value: string | undefined
     clearLabel: string
+    today?: string
     hotkey?: string
     onPick: (date: string | undefined) => void
 }
 
-function DateOptions({ value, clearLabel, hotkey, onPick }: DateOptionsProps) {
+function DateOptions({ value, clearLabel, today: todayIso, hotkey, onPick }: DateOptionsProps) {
     const [text, setText] = useState("")
     const calendarReady = useAfterPaint()
-    const today = startOfDay(new Date())
+    const today = todayIso ? parseISO(todayIso) : startOfDay(new Date())
     const selected = value ? parseISO(value) : undefined
     const query = text.trim().toLowerCase()
     const parsed = query ? chrono.parseDate(text, today, { forwardDate: true }) : null
@@ -128,6 +132,7 @@ function DateOptions({ value, clearLabel, hotkey, onPick }: DateOptionsProps) {
                         mode="single"
                         selected={selected}
                         defaultMonth={selected ?? today}
+                        today={today}
                         onSelect={(date) => date && onPick(localDay(date))}
                         labels={{ labelDayButton }}
                         weekStartsOn={MONDAY_START}
