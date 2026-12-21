@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+pub use denrei_client::protocol::{AgentChoice, AgentOptions};
 use laravel::container::singleton;
 use laravel::str::Uuid;
 use serde::Serialize;
@@ -68,19 +69,6 @@ pub enum AgentState {
     Working,
     Asking,
     Disconnected,
-}
-
-#[derive(Clone, Serialize)]
-pub struct AgentChoice {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Clone, Default, Serialize)]
-pub struct AgentOptions {
-    pub models: Vec<AgentChoice>,
-    pub efforts: Vec<AgentChoice>,
-    pub modes: Vec<AgentChoice>,
 }
 
 type OpenSockets = HashMap<RunnerKey, Vec<(u64, mpsc::Sender<Close>)>>;
@@ -229,7 +217,7 @@ impl RunnerRegistry {
 
     pub fn set_options(&self, key: &RunnerKey, generation: u64, options: AgentOptions) -> bool {
         match lock(&self.active).get_mut(key) {
-            Some(handle) if handle.generation == generation => {
+            Some(handle) if handle.generation == generation && handle.options.as_ref() != Some(&options) => {
                 handle.options = Some(options);
                 true
             }

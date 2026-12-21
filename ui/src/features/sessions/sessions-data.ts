@@ -211,12 +211,12 @@ export function useSessions(slug: string, projectKey?: string) {
     const url = `${workspacePath(slug)}/sessions${projectKey ? `?project=${encodeURIComponent(projectKey)}` : ""}`
     const query = useLiveFetch(
         slug,
-        ["agent_sessions"],
+        ["agent_sessions", "runners"],
         scope,
         () => api<SessionSummary[]>("GET", url, undefined, getToken),
         {
-            patch: (_model, changes) => {
-                if (projectKey) return void queryClient.invalidateQueries({ queryKey })
+            patch: (model, changes) => {
+                if (projectKey || model === "runners") return void queryClient.invalidateQueries({ queryKey })
                 queryClient.setQueryData<SessionSummary[]>(
                     queryKey,
                     (rows) =>
@@ -307,7 +307,7 @@ export function useStartSession(slug: string) {
 
 export function useAgentChoices(slug: string) {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, ["agent-choices", "runners"], "", () =>
+    const query = useLiveFetch(slug, ["agent-choices", "runners", "workspace_members"], "", () =>
         api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices`, undefined, getToken),
     )
 

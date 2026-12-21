@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub const HELLO: &str = "runner/hello";
+pub const RUNNER_OPTIONS: &str = "runner/options";
 pub const SESSION_PROMPT: &str = "session/prompt";
 pub const SESSION_STEER: &str = "session/steer";
 pub const SESSION_STOP: &str = "session/stop";
@@ -25,6 +26,9 @@ const MAX_NAME_CHARS: usize = 64;
 const MAX_LABELS: usize = 16;
 const MAX_LABEL_KEY_CHARS: usize = 32;
 const MAX_ID_BYTES: usize = 128;
+pub const MAX_CHOICES: usize = 50;
+pub const MAX_CHOICE_ID_CHARS: usize = 100;
+pub const MAX_CHOICE_NAME_CHARS: usize = 200;
 
 #[derive(Serialize, Deserialize)]
 pub struct Hello {
@@ -129,6 +133,45 @@ pub struct SessionState {
     pub error_reason: Option<ErrorReason>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_reason: Option<StopReason>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AgentOptions {
+    pub models: Vec<AgentChoice>,
+    pub efforts: Vec<AgentChoice>,
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<AgentChoice>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AgentChoice {
+    pub id: String,
+    pub name: String,
+}
+
+impl AgentOptions {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        for choices in [&self.models, &self.efforts] {
+            if choices.len() > MAX_CHOICES {
+                return Err("too many choices");
+            }
+            let mut ids = HashSet::new();
+            for choice in choices {
+                if choice.id == "default"
+                    || !valid_choice(&choice.id, MAX_CHOICE_ID_CHARS)
+                    || !valid_choice(&choice.name, MAX_CHOICE_NAME_CHARS)
+                    || !ids.insert(&choice.id)
+                {
+                    return Err("invalid choice");
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn valid_choice(text: &str, max_chars: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= max_chars && !text.contains(char::is_control)
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]

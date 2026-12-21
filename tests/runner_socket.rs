@@ -6,7 +6,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use app::actions::agent_sessions::{
-    NewSession, SendMode, release_queue, send_prompt, session_detail, start_session, steer_prompt, stop_session,
+    NewSession, SendMode, agent_choices, release_queue, send_prompt, session_detail, start_session, steer_prompt,
+    stop_session,
 };
 use app::actions::agents::create_agent;
 use app::actions::connections::{
@@ -854,6 +855,51 @@ async fn send_state(socket: &mut Socket, params: Value) {
 
 fn a_reply(entry_id: &str, text: &str) -> Value {
     json!([{ "entry_id": entry_id, "kind": "reply", "body": { "text": text } }])
+}
+
+// GIVEN a connected runner with a model and an effort
+// WHEN it publishes those choices and then sends a malformed update
+// THEN the composer still offers the valid choices and the selected values reach the next prompt
+#[laravel::test(app = app_with_slow_pings)]
+async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let options = json!({
+        "models": [{"id":"sonnet","name":"Sonnet"}],
+        "efforts": [{"id":"low","name":"Low"}]
+    });
+    for params in [options.clone(), json!({"models":[{"id":"","name":"Bad"}],"efforts":[]})] {
+        send_text(
+            &mut runner,
+            json!({"jsonrpc":"2.0","method":"runner/options","params":params}).to_string(),
+        )
+        .await;
+    }
+    eventually(async || {
+        let choices = agent_choices(world.workspace.id).await.expect("agent choices");
+        let value = serde_json::to_value(choices).expect("json");
+        (value[0]["runner"]["models"] == options["models"] && value[0]["runner"]["efforts"] == options["efforts"])
+            .then_some(())
+    })
+    .await;
+    start_session(
+        world.workspace.id,
+        world.owner_id,
+        NewSession {
+            project_id: None,
+            agent_id: agent.id,
+            text: "Hello".into(),
+            file_ids: Vec::new(),
+            model: Some("sonnet".into()),
+            effort: Some("low".into()),
+        },
+    )
+    .await
+    .expect("session");
+    let frame = next_prompt(&mut runner).await;
+    assert_eq!(frame["params"]["model"], "sonnet");
+    assert_eq!(frame["params"]["effort"], "low");
 }
 
 // GIVEN an online runner

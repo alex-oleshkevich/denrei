@@ -265,7 +265,7 @@ fn states(outbound: &[Outbound]) -> Vec<StateSummary> {
         .iter()
         .filter_map(|message| match message {
             Outbound::State(state) => Some((state.state, state.error_reason, state.stop_reason)),
-            Outbound::Entries(_) | Outbound::Steered { .. } => None,
+            _ => None,
         })
         .collect()
 }
@@ -275,7 +275,7 @@ fn sent_entries(outbound: &[Outbound]) -> Vec<Vec<&Entry>> {
         .iter()
         .filter_map(|message| match message {
             Outbound::Entries(entries) => Some(entries.entries.iter().collect()),
-            Outbound::State(_) | Outbound::Steered { .. } => None,
+            _ => None,
         })
         .collect()
 }
@@ -507,6 +507,56 @@ async fn a_model_the_agent_offers_is_set_before_the_prompt() {
     );
     assert_eq!(played.requests[3]["params"]["configId"], "model");
     assert_eq!(played.requests[3]["params"]["value"], "sonnet");
+}
+
+// GIVEN Claude offers a model and effort override and a default for each
+// WHEN one turn uses both overrides and the next uses the defaults
+// THEN the menus contain only the named choices and Claude resets both fields
+#[tokio::test]
+async fn claude_choices_are_reported_and_both_defaults_can_be_restored() {
+    let mut script = claude_setup();
+    script.extend(fixture(CLAUDE, 141, 144));
+    script.extend([prompt_request("first"), end_turn("first")]);
+    for (id, effort) in [("reset-model", "low"), ("reset-effort", "default")] {
+        let mut options = script[5]["result"]["configOptions"].clone();
+        options[1]["currentValue"] = json!(effort);
+        script.push(json!({"id":id, "method":"session/set_config_option"}));
+        script.push(json!({"jsonrpc":"2.0", "id":id, "result":{"configOptions":options}}));
+    }
+    script.extend([prompt_request("second"), end_turn("second")]);
+
+    let first = Prompt {
+        model: Some("sonnet".into()),
+        effort: Some("low".into()),
+        ..prompt("p1", "first")
+    };
+    let played = play(script, vec![first, prompt("p2", "second")]).await;
+    let Some(Outbound::Options(choices)) = played.outbound.first() else {
+        panic!("missing choices");
+    };
+    assert_eq!(
+        choices
+            .models
+            .iter()
+            .map(|choice| choice.id.as_str())
+            .collect::<Vec<_>>(),
+        ["sonnet", "fable", "opus", "haiku"]
+    );
+    assert_eq!(
+        choices
+            .efforts
+            .iter()
+            .map(|choice| choice.id.as_str())
+            .collect::<Vec<_>>(),
+        ["low", "medium", "high", "xhigh", "max"]
+    );
+    let selected = played
+        .requests
+        .iter()
+        .filter(|request| request["method"] == "session/set_config_option")
+        .map(|request| &request["params"]["value"])
+        .collect::<Vec<_>>();
+    assert_eq!(selected, ["sonnet", "low", "default", "default"]);
 }
 
 // GIVEN the agent answers the first prompt with a JSON-RPC error and the second with a short reply

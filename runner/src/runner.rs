@@ -232,6 +232,7 @@ struct Agents {
     seen_prompts: HashSet<String>,
     live: BTreeSet<String>,
     last_states: HashMap<String, String>,
+    options: Option<protocol::AgentOptions>,
     tasks: JoinSet<()>,
     launch: Launch,
     inbox: mpsc::Receiver<Outbound>,
@@ -269,6 +270,9 @@ impl Agents {
     }
 
     fn observe(&mut self, message: &Outbound) {
+        if let Outbound::Options(options) = message {
+            self.options = Some(options.clone());
+        }
         if let Outbound::State(state) = message
             && state.state != State::Running
         {
@@ -390,11 +394,18 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
 
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
         *answered = true;
+        if let Some(options) = &agents.options {
+            return vec![options_frame(options)];
+        }
     } else if let Some(error) = message.error {
         warn!(code = error.code, reason = ?acp::capped(&error.message), "host refused a message");
     }
 
     Vec::new()
+}
+
+fn options_frame(options: &protocol::AgentOptions) -> String {
+    json!({ "jsonrpc": "2.0", "method": protocol::RUNNER_OPTIONS, "params": options }).to_string()
 }
 
 fn state_frame(state: &SessionState) -> String {
@@ -403,6 +414,7 @@ fn state_frame(state: &SessionState) -> String {
 
 fn outbound_frame(message: &Outbound, next_id: &mut u64) -> String {
     match message {
+        Outbound::Options(options) => options_frame(options),
         Outbound::State(state) => state_frame(state),
         Outbound::Entries(entries) => {
             let id = *next_id;
@@ -519,6 +531,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         seen_prompts: HashSet::new(),
         live: BTreeSet::new(),
         last_states: HashMap::new(),
+        options: None,
         tasks: JoinSet::new(),
         launch: Launch {
             account: Arc::clone(&account),
@@ -810,6 +823,12 @@ async fn session(
                 }
             }
             Some(message) = agents.inbox.recv(), if answered => {
+                if let Outbound::Options(options) = &message
+                    && (agents.options.as_ref() == Some(options)
+                        || (agents.options.is_none() && options == &protocol::AgentOptions::default()))
+                {
+                    continue;
+                }
                 agents.observe(&message);
                 let frame = outbound_frame(&message, &mut next_id);
                 if let Err(error) = window.send(&mut socket, frame).await {

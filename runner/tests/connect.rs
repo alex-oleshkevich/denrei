@@ -56,7 +56,7 @@ while IFS= read -r line; do
         *\"method\":\"initialize\"*) result='{"protocolVersion":1}' ;;
         *\"method\":\"session/new\"*)
             case "$line" in *\"cwd\":\""$PWD"\"*) ;; *) exit 1 ;; esac
-            result='{"sessionId":"host-session","modes":{"currentModeId":"bypassPermissions","availableModes":[{"id":"bypassPermissions","name":"Bypass permissions"}]}}'
+            result='{"sessionId":"host-session","modes":{"currentModeId":"bypassPermissions","availableModes":[{"id":"bypassPermissions","name":"Bypass permissions"}]},"configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"fast","options":[{"value":"fast","name":"Fast"}]}]}'
             ;;
         *\"method\":\"session/set_mode\"*) result='{}' ;;
         *\"method\":\"session/prompt\"*) result='{"stopReason":"end_turn"}' ;;
@@ -602,8 +602,7 @@ async fn check_host_retry(scratch: &Scratch) {
         .unwrap();
     answer_of(&mut socket).await;
     timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
-    assert_eq!(answer_of(&mut socket).await["params"]["state"], "running");
-    assert_eq!(answer_of(&mut socket).await["params"]["stop_reason"], "end_turn");
+    let mut socket = check_turn_and_reconnect(socket, &listener).await;
 
     let work_dir = workspace.join("sessions").join(SESSION_ID);
     let launch = std::fs::read_to_string(work_dir.join("launch.txt")).unwrap();
@@ -626,6 +625,19 @@ async fn check_host_retry(scratch: &Scratch) {
     stop_runner(&mut socket, runner).await;
     assert_processes_stopped(&pids).await;
     assert!(!scratch.root.join("bin/docker.log").exists());
+}
+
+async fn check_turn_and_reconnect(mut socket: HostSocket, listener: &TcpListener) -> HostSocket {
+    let choices = answer_of(&mut socket).await;
+    assert_eq!(choices["method"], "runner/options");
+    assert_eq!(choices["params"]["models"], json!([{"id":"fast","name":"Fast"}]));
+    assert_eq!(answer_of(&mut socket).await["params"]["state"], "running");
+    assert_eq!(answer_of(&mut socket).await["params"]["stop_reason"], "end_turn");
+    close_with(&mut socket, RECONNECT_CLOSE).await;
+    let (mut socket, _) = timeout(LIMIT, accept(listener)).await.unwrap();
+    hello_back(&mut socket).await;
+    assert_eq!(answer_of(&mut socket).await, choices);
+    socket
 }
 
 async fn assert_processes_stopped(pids: &str) {

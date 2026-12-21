@@ -13,9 +13,9 @@ use agent_client_protocol::{
     Agent, Client, Error, Lines, UntypedMessage, is_connection_terminated, is_incoming_transport_closed,
 };
 use denrei_client::protocol::{
-    Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_LOCATIONS,
-    MAX_TITLE_CHARS, Prompt, SessionState, State, SteerOutcome, SteerReply, StopReason, ToolCall, ToolContent,
-    ToolKind, ToolLocation, ToolStatus,
+    AgentChoice, AgentOptions, Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_CHOICES, MAX_ENTRIES,
+    MAX_ENTRY_ID_CHARS, MAX_LOCATIONS, MAX_TITLE_CHARS, Prompt, SessionState, State, SteerOutcome, SteerReply,
+    StopReason, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
 };
 use futures_util::{Sink, Stream, sink, stream};
 use serde_json::{Value, json};
@@ -48,6 +48,7 @@ type LineStream = Pin<Box<dyn Stream<Item = io::Result<String>> + Send>>;
 type SteerFuture = Pin<Box<dyn Future<Output = SteerOutcome> + Send>>;
 
 pub enum Outbound {
+    Options(AgentOptions),
     State(SessionState),
     Entries(Entries),
     Steered { request_id: Value, reply: SteerReply },
@@ -111,6 +112,7 @@ impl Channels<'_> {
 struct Live {
     session: ActiveSession<'static, Agent>,
     options: Vec<schema::SessionConfigOption>,
+    defaults: HashMap<schema::SessionConfigId, String>,
     can_steer: bool,
     injected: HashSet<String>,
 }
@@ -390,6 +392,7 @@ async fn start_agent(cx: &ConnectionTo<Agent>, cwd: &Path) -> Result<Live, Error
     Ok(Live {
         session,
         options: response.config_options.unwrap_or_default(),
+        defaults: HashMap::new(),
         can_steer,
         injected: HashSet::new(),
     })
@@ -418,45 +421,78 @@ async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt)
     ];
 
     for (category, value) in wanted {
-        let Some(value) = value else { continue };
-        let Some(option_id) = option_to_set(&live.options, &category, value) else {
+        let Some(option) = live
+            .options
+            .iter()
+            .find(|option| option.category.as_ref() == Some(&category))
+        else {
             continue;
         };
+        let schema::SessionConfigKind::Select(select) = &option.kind else {
+            continue;
+        };
+        let reset = value.is_none();
+        let Some(value) = value.as_ref().or_else(|| live.defaults.get(&option.id)) else {
+            continue;
+        };
+        // A queued config update from session/set_mode can still show the pre-override value.
+        if (!reset && &*select.current_value.0 == value) || !offered(select).any(|offer| &*offer.value.0 == value) {
+            continue;
+        }
 
-        let request =
-            schema::SetSessionConfigOptionRequest::new(live.session.session_id().clone(), option_id, value.as_str());
+        let request = schema::SetSessionConfigOptionRequest::new(
+            live.session.session_id().clone(),
+            option.id.clone(),
+            value.as_str(),
+        );
         match cx.send_request(request).block_task().await {
-            Ok(response) => live.options = response.config_options,
+            Ok(response) => {
+                if reset {
+                    live.defaults.remove(&option.id);
+                } else {
+                    live.defaults
+                        .entry(option.id.clone())
+                        .or_insert_with(|| select.current_value.0.to_string());
+                }
+                live.options = response.config_options;
+            }
             Err(error) => warn!(error = %logged(&error), "the agent refused a config option"),
         }
     }
 }
 
-fn option_to_set(
-    options: &[schema::SessionConfigOption],
-    category: &schema::SessionConfigOptionCategory,
-    value: &str,
-) -> Option<schema::SessionConfigId> {
-    let option = options
-        .iter()
-        .find(|option| option.category.as_ref() == Some(category))?;
-    let schema::SessionConfigKind::Select(select) = &option.kind else {
-        return None;
+fn offered(select: &schema::SessionConfigSelect) -> impl Iterator<Item = &schema::SessionConfigSelectOption> {
+    let (flat, grouped) = match &select.options {
+        schema::SessionConfigSelectOptions::Ungrouped(values) => (values.as_slice(), &[][..]),
+        schema::SessionConfigSelectOptions::Grouped(groups) => (&[][..], groups.as_slice()),
+        _ => (&[][..], &[][..]),
     };
+    flat.iter().chain(grouped.iter().flat_map(|group| &group.options))
+}
 
-    let is_offered = match &select.options {
-        schema::SessionConfigSelectOptions::Ungrouped(offered) => offered.iter().any(|offer| &*offer.value.0 == value),
-        schema::SessionConfigSelectOptions::Grouped(groups) => groups
-            .iter()
-            .any(|group| group.options.iter().any(|offer| &*offer.value.0 == value)),
-        _ => false,
-    };
-    if !is_offered {
-        warn!(value, "the agent does not offer this option value");
-        return None;
+async fn report_options(live: &Live, outbound: &mpsc::Sender<Outbound>) {
+    let mut options = AgentOptions::default();
+    for option in &live.options {
+        let choices = match option.category {
+            Some(schema::SessionConfigOptionCategory::Model) => &mut options.models,
+            Some(schema::SessionConfigOptionCategory::ThoughtLevel) => &mut options.efforts,
+            _ => continue,
+        };
+        let schema::SessionConfigKind::Select(select) = &option.kind else {
+            continue;
+        };
+        *choices = offered(select)
+            .filter(|item| &*item.value.0 != "default")
+            .take(MAX_CHOICES)
+            .map(|item| AgentChoice {
+                id: item.value.0.to_string(),
+                name: item.name.clone(),
+            })
+            .collect();
     }
-
-    (&*select.current_value.0 != value).then(|| option.id.clone())
+    if options.validate().is_ok() {
+        send(outbound, Outbound::Options(options)).await;
+    }
 }
 
 async fn run_turn(
@@ -469,6 +505,7 @@ async fn run_turn(
     fold: &mut Fold,
 ) -> Result<Option<Ending>, Error> {
     set_options(cx, live, prompt).await;
+    report_options(live, outbound).await;
     fold.start(&prompt.prompt_id);
     send(outbound, Outbound::State(session_state(session_id, State::Running))).await;
     live.session.send_prompt(strip_invisible(&prompt.text))?;
@@ -483,14 +520,7 @@ async fn run_turn(
             biased;
             message = live.session.read_update() => match message? {
                 SessionMessage::Message(dispatch) => {
-                    if let Some(update) = parse_update(dispatch).await {
-                        if fold.is_boundary(&update)
-                            && let Some(steer) = held.take()
-                        {
-                            release(&steer, session_id, outbound, fold).await;
-                        }
-                        fold.apply(update);
-                    }
+                    apply_update(dispatch, live, session_id, outbound, fold, &mut held).await;
                     if flush_at.is_none() && fold.is_dirty() {
                         flush_at = Some(Instant::now() + FLUSH_EVERY);
                     }
@@ -638,7 +668,14 @@ fn steered(steer: &Steer, outcome: SteerOutcome) -> Outbound {
     }
 }
 
-async fn parse_update(dispatch: Dispatch) -> Option<schema::SessionUpdate> {
+async fn apply_update(
+    dispatch: Dispatch,
+    live: &mut Live,
+    session_id: &str,
+    outbound: &mpsc::Sender<Outbound>,
+    fold: &mut Fold,
+    held: &mut Option<Steer>,
+) {
     let mut update = None;
     let parsed = MatchDispatch::new(dispatch.into_raw())
         .if_notification(async |notification: schema::SessionNotification| {
@@ -653,7 +690,19 @@ async fn parse_update(dispatch: Dispatch) -> Option<schema::SessionUpdate> {
         warn!(error = %logged(&error), "ignored an update that does not parse");
     }
 
-    update
+    let Some(update) = update else { return };
+    if let schema::SessionUpdate::ConfigOptionUpdate(config) = update {
+        live.options = config.config_options;
+        report_options(live, outbound).await;
+        return;
+    }
+
+    if fold.is_boundary(&update)
+        && let Some(steer) = held.take()
+    {
+        release(&steer, session_id, outbound, fold).await;
+    }
+    fold.apply(update);
 }
 
 async fn finish_turn(

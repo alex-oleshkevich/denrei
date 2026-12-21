@@ -178,6 +178,20 @@ pub async fn sweep_runners() -> laravel::Result<()> {
     .await
 }
 
+pub async fn update_options(key: &RunnerKey, generation: u64, options: AgentOptions) -> laravel::Result<()> {
+    if options.validate().is_err() {
+        return Ok(());
+    }
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+
+    if registry.set_options(key, generation, options)
+        && let Some(runner) = find_runner(key).await?
+    {
+        publish_state(key.workspace_id, runner.id).await?;
+    }
+    Ok(())
+}
+
 pub async fn delete_agent_runners(
     tx: &mut Transaction<'_>,
     workspace_id: Uuid,
