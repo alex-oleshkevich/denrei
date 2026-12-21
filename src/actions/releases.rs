@@ -142,6 +142,11 @@ pub async fn release_rows(
     limit: i64,
     offset: i64,
 ) -> laravel::Result<Vec<ReleaseView>> {
+    let version = version.map(str::trim);
+    if version.is_some_and(|version| version.contains('\0')) {
+        return Err(InvalidInput::new().with("version", "Invalid version.").into());
+    }
+
     let is_live = trash != ReleaseTrash::Only;
     let is_trashed = trash != ReleaseTrash::Live;
     db::query!(
@@ -621,8 +626,8 @@ fn check_stage_change(release: &Release, stage: ReleaseStage) -> laravel::Result
     use ReleaseStage::{Canceled, InProgress, Planned, Released};
 
     let message = match (release.stage, stage) {
-        (_, Released) => "Use Ship to release a version.",
-        (_, Canceled) if release.released_on.is_some() => "A release that was shipped cannot be canceled.",
+        (_, Released) => "Use the Release action to release a version.",
+        (_, Canceled) if release.released_on.is_some() => "A previously released version cannot be canceled.",
         (before, after) if before == after => return Ok(()),
         (Planned | InProgress, Planned | InProgress | Canceled) | (Released, InProgress) | (Canceled, Planned) => {
             return Ok(());
@@ -647,7 +652,7 @@ pub async fn ship_release(
         }
         match release.stage {
             ReleaseStage::Released => return release_detail(release).await,
-            ReleaseStage::Canceled => return Err(laravel::abort_with(409, "A canceled release cannot be shipped.")),
+            ReleaseStage::Canceled => return Err(laravel::abort_with(409, "A canceled release cannot be released.")),
             ReleaseStage::Planned | ReleaseStage::InProgress => {}
         }
 
@@ -703,11 +708,11 @@ pub async fn set_release_deleted_at(
         if deleted_at.is_some() && release.released_on.is_some() {
             return Err(laravel::abort_with(
                 409,
-                "A release that was shipped cannot be deleted.",
+                "A previously released version cannot be deleted.",
             ));
         }
         if release.deleted_at.is_some() != deleted_at.is_some() {
-            if deleted_at.is_none() {
+            if deleted_at.is_none() && release.stage != ReleaseStage::Canceled {
                 ensure_version_is_free(project_id, Some(release_id), &release.version).await?;
             }
             update!(release { deleted_at }).await?;
