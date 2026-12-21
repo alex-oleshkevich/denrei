@@ -34,3 +34,10 @@ pub struct Issue {
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
 }
+
+#[model]
+pub(crate) struct IssueApp {
+    #[key]
+    pub issue_id: Uuid,
+    pub app_id: Uuid,
+}
