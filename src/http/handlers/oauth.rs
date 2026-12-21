@@ -18,7 +18,8 @@ use crate::actions::oauth::{
 use crate::actions::projects::checked_project_ids;
 use crate::http::handlers::spa;
 use crate::http::handlers::workspaces::active_membership;
-use crate::models::{OauthClient, OauthCode, User, UserKind};
+use crate::http::principal::ensure_human;
+use crate::models::{OauthClient, OauthCode, User};
 
 const REGISTERED_GRANT_TYPES: [&str; 2] = ["authorization_code", "refresh_token"];
 const DEFAULT_CLIENT_NAME: &str = "MCP client";
@@ -132,14 +133,6 @@ fn check_scope(scope: &str, asked: Option<&str>) -> laravel::Result<()> {
     Err(InvalidInput::new()
         .with("scope", "Choose a scope the app asked for.")
         .into())
-}
-
-pub(super) fn ensure_human(user: &User) -> laravel::Result<()> {
-    if user.kind != UserKind::Human {
-        return Err(laravel::abort(403));
-    }
-
-    Ok(())
 }
 
 async fn runner_agent(workspace_id: Uuid, agent_id: Option<Uuid>) -> laravel::Result<User> {

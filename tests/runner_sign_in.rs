@@ -195,6 +195,7 @@ async fn assert_refused(response: TestResponse, message: &str) {
 // WHEN the owner approves it with agent_id Builder and the runner polls
 // THEN the connection is Builder's, granted by the owner, scope write, with no project limit
 // AND the access token acts as Builder
+// AND the agent token cannot list loops.
 #[laravel::test]
 async fn a_device_sign_in_acts_as_the_chosen_agent(app: Application) {
     let Acme { owner, builder, .. } = acme().await;
@@ -211,6 +212,10 @@ async fn a_device_sign_in_acts_as_the_chosen_agent(app: Application) {
         .await
         .assert_ok()
         .assert_json_path("name", "Builder");
+    app.get("/api/workspaces/acme/loops")
+        .token(text(&tokens, "access_token"))
+        .await
+        .assert_forbidden();
 }
 
 // AC-20

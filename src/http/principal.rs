@@ -10,7 +10,7 @@ use laravel::str::Uuid;
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
 use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url, project_key_of};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
-use crate::models::{Connection, User, Workspace, WorkspaceMember};
+use crate::models::{Connection, User, UserKind, Workspace, WorkspaceMember};
 
 const UNAUTHORIZED_CHALLENGE: &str = r#"Bearer error="invalid_token""#;
 const MCP_PATH: &str = "/mcp";
@@ -38,6 +38,14 @@ impl Principal {
     pub fn can_write(&self) -> bool {
         self.connection.scope == "write"
     }
+}
+
+pub(super) fn ensure_human(user: &User) -> laravel::Result<()> {
+    if user.kind != UserKind::Human {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(())
 }
 
 pub async fn is_active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result<bool> {

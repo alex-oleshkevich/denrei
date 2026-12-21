@@ -797,6 +797,8 @@ async fn queued(world: &World, agent_id: Uuid, text: &str) -> (AgentSession, Ses
             file_ids: Vec::new(),
             model: None,
             effort: None,
+            title: None,
+            loop_id: None,
         },
     )
     .await
@@ -1400,6 +1402,8 @@ async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(ap
             file_ids: Vec::new(),
             model: None,
             effort: None,
+            title: None,
+            loop_id: None,
         },
     )
     .await

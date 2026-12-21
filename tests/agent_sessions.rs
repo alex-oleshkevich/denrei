@@ -6,6 +6,9 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
+#[path = "common/agents.rs"]
+mod agents;
+
 use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
@@ -28,25 +31,7 @@ fn sessions_url(slug: &str) -> String {
 }
 
 async fn an_agent_with_runner(workspace: &Workspace, name: &str) -> User {
-    let agent = create!(User {
-        name: name,
-        email: format!("{}@agents.invalid", name.to_lowercase()),
-        kind: UserKind::Agent,
-    })
-    .await
-    .expect("an agent");
-    join(workspace, &agent, "member").await;
-    create!(app::models::Runner {
-        workspace_id: workspace.id,
-        user_id: agent.id,
-        name: "laptop",
-        status: "disconnected",
-        status_changed_at: laravel::now(),
-    })
-    .await
-    .expect("a runner");
-
-    agent
+    agents::an_agent_with_runner(workspace, name, "disconnected").await
 }
 
 async fn go_online(workspace: &Workspace, agent: &User) -> RunnerKey {
