@@ -1,15 +1,18 @@
 use laravel::http::{Created, NoContent};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::civil::Date;
 use serde::Deserialize;
 
 use super::apps::{ProjectParams, workspace_id};
 use super::workspaces::SlugParam;
 use crate::actions::activity::ActivityView;
 use crate::actions::projects::find_project;
+use crate::actions::release_versions::VersionBump;
 use crate::actions::releases::{
-    NewRelease, RELEASE_LIMIT, ReleaseChange, ReleaseDetail, ReleaseTrash, ReleaseView, ShipRelease, create_release,
-    find_release, release_detail, release_rows, set_release_deleted_at, ship_release, update_release,
+    NewRelease, RELEASE_LIMIT, ReleaseChange, ReleaseDetail, ReleaseSuggestion, ReleaseTrash, ReleaseView,
+    ReleaseWrite, ShipRelease, create_release, find_release, release_detail, release_rows, set_release_deleted_at,
+    ship_release, suggest_release, update_release,
 };
 use crate::models::{Activity, User};
 
@@ -27,6 +30,27 @@ pub struct ReleaseFilters {
     version: Option<String>,
     #[default]
     trashed: ReleaseTrash,
+}
+
+#[laravel::query]
+pub struct SuggestionParams {
+    bump: Option<VersionBump>,
+    target_date: Option<Date>,
+    release_id: Option<Uuid>,
+}
+
+pub async fn suggestion(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<ProjectParams>,
+    Query(input): Query<SuggestionParams>,
+) -> laravel::Result<Json<ReleaseSuggestion>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+    let project = find_project(workspace_id, params.project_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    Ok(Json(
+        suggest_release(&project, input.release_id, input.target_date, input.bump).await?,
+    ))
 }
 
 pub async fn index(
@@ -65,7 +89,7 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<ProjectParams>,
     Valid(input): Valid<NewRelease>,
-) -> laravel::Result<Created<ReleaseDetail>> {
+) -> laravel::Result<Created<ReleaseWrite>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     Ok(Created(
         create_release(workspace_id, params.project_id, user.id, input).await?,
@@ -76,7 +100,7 @@ pub async fn update(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<ReleaseParams>,
     Valid(change): Valid<ReleaseChange>,
-) -> laravel::Result<Json<ReleaseDetail>> {
+) -> laravel::Result<Json<ReleaseWrite>> {
     let workspace_id = workspace_id(&params.slug, user.id).await?;
     Ok(Json(
         update_release(workspace_id, params.project_id, params.release_id, user.id, change).await?,

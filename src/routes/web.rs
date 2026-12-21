@@ -97,6 +97,10 @@ fn release_routes(route: &mut Router) {
     let release_path = "/workspaces/{slug}/projects/{project_id}/releases/{release_id}";
     route.get(releases_path, releases::index);
     route.post(releases_path, releases::store);
+    route.get(
+        "/workspaces/{slug}/projects/{project_id}/releases/suggestion",
+        releases::suggestion,
+    );
     route.get(release_path, releases::show);
     route.patch(release_path, releases::update);
     route.delete(release_path, releases::destroy);

@@ -12,8 +12,8 @@ use super::criteria::new_criteria;
 use super::epics::parse_hue;
 use super::{
     CALLER, CLEAR, Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, issue_keyed_or_trashed,
-    label_ids, non_empty, not_found, page_limit, parse_id, parse_member, parse_priority, parse_type, pick, present,
-    project_named, reply, resolve_titles, split_page, status_id,
+    label_ids, non_empty, not_found, page_limit, parse_enum, parse_id, parse_member, parse_priority, parse_type, pick,
+    present, project_named, reply, resolve_titles, split_page, status_id,
 };
 use crate::actions::apps::app_rows;
 use crate::actions::comments::issue_comments;
@@ -275,6 +275,10 @@ struct ProjectUpdateParams {
     key: Option<String>,
     /// A color name such as blue.
     hue: Option<String>,
+    /// none, semver or calver.
+    version_scheme: Option<String>,
+    /// Include a date token (YYYY, YY, MM, DD or WW) and PATCH.
+    calver_format: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -364,7 +368,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "A project's statuses, labels, members, epics and apps.",
+        description = "A project's statuses, labels, members, epics, apps and version scheme.",
         annotations(read_only_hint = true)
     )]
     async fn project_get(&self, Parameters(params): Parameters<ProjectParams>, caller: Caller) -> ToolResult {
@@ -382,10 +386,12 @@ impl Denrei {
             "members": members,
             "epics": project_epics(caller.workspace_id, project.id, EpicTrash::Live).await?,
             "apps": app_rows(caller.workspace_id, Some(project.id), None, None, 0).await?,
+            "version_scheme": project.version_scheme,
+            "calver_format": project.calver_format,
         }))
     }
 
-    #[tool(description = "Rename a project, change its key or its color.")]
+    #[tool(description = "Update a project's name, key, color or version scheme.")]
     async fn project_update(&self, Parameters(params): Parameters<ProjectUpdateParams>, caller: Caller) -> ToolResult {
         let project = project_named(&caller, &params.project).await?;
         let change = ProjectChange {
@@ -393,6 +399,14 @@ impl Denrei {
             key: present(non_empty(params.key)),
             hue: present(params.hue.as_deref().map(parse_hue).transpose()?),
             close_on_merge: Sometimes::Missing,
+            version_scheme: present(
+                params
+                    .version_scheme
+                    .as_deref()
+                    .map(|scheme| parse_enum(scheme, "version_scheme must be none, semver or calver."))
+                    .transpose()?,
+            ),
+            calver_format: present(params.calver_format),
         };
         change.validate().await?;
         let view = update_project(caller.workspace_id, project.id, &change).await?;

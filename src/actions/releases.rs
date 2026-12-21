@@ -1,17 +1,21 @@
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::Enum;
 use laravel::str::Uuid;
+use laravel::stream::TryStreamExt;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use laravel::validation::{InvalidInput, Sometimes};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::actions::apps::{VERSION_LENGTH, release_day, today_utc};
+use crate::actions::apps::{VERSION_LENGTH, app_rows, release_day, today_utc};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
-use crate::models::{Activity, App, AppVersion, Issue, NewAppVersion, Release, ReleaseStage};
+use crate::actions::release_versions::{CalverFormat, Semver, VersionBump};
+use crate::models::{Activity, App, AppVersion, Issue, NewAppVersion, Project, Release, ReleaseStage, VersionScheme};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change, trash_action};
 
@@ -54,6 +58,25 @@ pub struct ReleaseDetail {
     readiness: Option<()>,
     epics: Vec<()>,
     issues: Vec<()>,
+}
+
+#[derive(Serialize)]
+pub struct ReleaseWrite {
+    #[serde(flatten)]
+    detail: ReleaseDetail,
+    version_hint: Option<&'static str>,
+}
+
+#[derive(Default, Serialize)]
+pub struct ReleaseSuggestion {
+    version: Option<String>,
+    apps: Vec<ReleaseApp>,
+}
+
+#[derive(db::FromRow)]
+struct PastVersion {
+    version: String,
+    app_id: Option<Uuid>,
 }
 
 #[derive(Serialize)]
@@ -279,18 +302,166 @@ fn optional_name(name: Option<&str>) -> Option<String> {
     name.map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned)
 }
 
+fn version_write(project: &Project, detail: ReleaseDetail) -> ReleaseWrite {
+    let version = &detail.release.view.version;
+    let version_hint = match project.version_scheme {
+        VersionScheme::Semver if Semver::parse(version).is_none() => Some("This version does not match SemVer."),
+        VersionScheme::Calver
+            if CalverFormat::parse(&project.calver_format)
+                .and_then(|format| format.patch(version, None))
+                .is_none() =>
+        {
+            Some("This version does not match the project's CalVer format.")
+        }
+        _ => None,
+    };
+    ReleaseWrite { detail, version_hint }
+}
+
+pub async fn suggest_release(
+    project: &Project,
+    release_id: Option<Uuid>,
+    target_date: Option<Date>,
+    bump: Option<VersionBump>,
+) -> laravel::Result<ReleaseSuggestion> {
+    let (bump, target_date) = if let Some(release_id) = release_id {
+        let release = find_release(project.workspace_id, project.id, release_id).await?;
+        if release.deleted_at.is_some() {
+            return Err(laravel::abort(404));
+        }
+        let bump = match bump {
+            Some(bump) => bump,
+            None if project.version_scheme == VersionScheme::Semver => {
+                let only_bugs = db::query!(
+                    "SELECT COALESCE(bool_and(type = 'bug'), false) FROM issues
+                     WHERE workspace_id = {project.workspace_id} AND project_id = {project.id}
+                       AND release_id = {release_id} AND deleted_at IS NULL"
+                )
+                .scalar::<bool>()
+                .await?
+                .unwrap_or_default();
+                if only_bugs {
+                    VersionBump::Patch
+                } else {
+                    VersionBump::Minor
+                }
+            }
+            None => VersionBump::Minor,
+        };
+        (bump, target_date.or(release.target_date))
+    } else {
+        (bump.unwrap_or_default(), target_date)
+    };
+    suggest_versions(project, release_id, target_date, bump, true).await
+}
+
+async fn suggest_versions(
+    project: &Project,
+    release_id: Option<Uuid>,
+    target_date: Option<Date>,
+    bump: VersionBump,
+    include_apps: bool,
+) -> laravel::Result<ReleaseSuggestion> {
+    if project.version_scheme == VersionScheme::None {
+        return Ok(ReleaseSuggestion::default());
+    }
+
+    let is_semver = project.version_scheme == VersionScheme::Semver;
+    let include_app_history = is_semver && include_apps;
+    let apps = if include_apps {
+        app_rows(project.workspace_id, Some(project.id), None, None, 0).await?
+    } else {
+        Vec::new()
+    };
+    let mut history = db::query!(
+        "WITH active AS (
+             SELECT id, version FROM releases WHERE workspace_id = {project.workspace_id} AND project_id = {project.id}
+               AND stage <> 'canceled' AND deleted_at IS NULL AND id IS DISTINCT FROM {release_id}::uuid
+         )
+         SELECT version, NULL::uuid AS app_id FROM active
+         UNION ALL
+         SELECT a.version, a.app_id FROM release_apps a JOIN active r ON r.id = a.release_id
+         WHERE {include_app_history} AND a.project_id = {project.id}"
+    )
+    .cursor_as::<PastVersion>();
+
+    let cannot_suggest =
+        || InvalidInput::new().with("version", "The next version is too large. Enter a version manually.");
+    if is_semver {
+        let mut highest = None;
+        let mut app_versions = HashMap::new();
+        while let Some(row) = history.try_next().await? {
+            let Some(version) = Semver::parse(&row.version) else {
+                continue;
+            };
+            if let Some(app_id) = row.app_id {
+                let previous = app_versions.entry(app_id).or_insert(version);
+                *previous = (*previous).max(version);
+            } else {
+                highest = highest.max(Some(version));
+            }
+        }
+        let version = Semver::next(highest, bump).ok_or_else(cannot_suggest)?;
+        let apps = apps
+            .into_iter()
+            .map(|app| {
+                let live = app.live_version.as_deref().and_then(Semver::parse);
+                let highest = live.max(app_versions.get(&app.app_id).copied());
+                let version = Semver::next(highest, bump).ok_or_else(cannot_suggest)?;
+                Ok(ReleaseApp {
+                    app_id: app.app_id,
+                    version,
+                })
+            })
+            .collect::<Result<Vec<_>, InvalidInput>>()?;
+        return Ok(ReleaseSuggestion {
+            version: Some(version),
+            apps,
+        });
+    }
+
+    let format = CalverFormat::parse(&project.calver_format)
+        .ok_or_else(|| InvalidInput::new().with("calver_format", "The format must contain a date token and PATCH."))?;
+    let date = target_date.unwrap_or_else(today_utc);
+    let mut patch = 0;
+    while let Some(row) = history.try_next().await? {
+        if let Some(previous) = format.patch(&row.version, Some(date)) {
+            patch = patch.max(previous);
+        }
+    }
+    let version = format.render(date, patch.checked_add(1).ok_or_else(cannot_suggest)?);
+    let version = release_version(&version, "version")?;
+    let apps = apps
+        .into_iter()
+        .map(|app| ReleaseApp {
+            app_id: app.app_id,
+            version: version.clone(),
+        })
+        .collect();
+    Ok(ReleaseSuggestion {
+        version: Some(version),
+        apps,
+    })
+}
+
 pub async fn create_release(
     workspace_id: Uuid,
     project_id: Uuid,
     actor_id: Uuid,
     input: NewRelease,
-) -> laravel::Result<ReleaseDetail> {
+) -> laravel::Result<ReleaseWrite> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        find_project(workspace_id, project_id)
+        let project = find_project(workspace_id, project_id)
             .await?
             .ok_or_else(|| laravel::abort(404))?;
-        let version = release_version(input.version.as_deref().unwrap_or_default(), "version")?;
+        let version = match input.version {
+            Some(version) => release_version(&version, "version")?,
+            None => suggest_versions(&project, None, input.target_date, VersionBump::Minor, false)
+                .await?
+                .version
+                .ok_or_else(|| InvalidInput::new().with("version", "Enter a version."))?,
+        };
         ensure_version_is_free(project_id, None, &version).await?;
         let apps = checked_apps(project_id, input.apps.as_deref().unwrap_or_default(), &version).await?;
         let release = create!(Release {
@@ -323,7 +494,7 @@ pub async fn create_release(
             ],
         )
         .await?;
-        release_detail(release).await
+        Ok(version_write(&project, release_detail(release).await?))
     })
     .await
 }
@@ -334,9 +505,12 @@ pub async fn update_release(
     release_id: Uuid,
     actor_id: Uuid,
     change: ReleaseChange,
-) -> laravel::Result<ReleaseDetail> {
+) -> laravel::Result<ReleaseWrite> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
+        let project = find_project(workspace_id, project_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
         let mut release = find_release(workspace_id, project_id, release_id).await?;
         if release.deleted_at.is_some() {
             return Err(laravel::abort(404));
@@ -404,7 +578,7 @@ pub async fn update_release(
             }
         }
         if changes.len() == 1 {
-            return Ok(current);
+            return Ok(version_write(&project, current));
         }
         if &apps != old_apps {
             replace_apps(&release, &apps).await?;
@@ -419,7 +593,7 @@ pub async fn update_release(
         })
         .await?;
         record_change(tx, workspace_id, &changes).await?;
-        release_detail(release).await
+        Ok(version_write(&project, release_detail(release).await?))
     })
     .await
 }
