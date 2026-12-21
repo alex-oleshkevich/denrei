@@ -28,6 +28,7 @@ use crate::actions::projects::{ProjectScope, ProjectView, find_project};
 use crate::actions::pull_requests::pull_requests_view;
 use crate::actions::references::references_view;
 use crate::actions::relations::relations_view;
+use crate::actions::releases::release_view;
 use crate::actions::runners::runner_view;
 use crate::models::{Activity, Comment, EpicComment, Workspace, WorkspaceInvitation};
 
@@ -300,14 +301,12 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .map(serde_json::to_value)
             .transpose()?,
         "session_entries" => session_entry_view(workspace_id, id).await?,
-        "apps" => app_view(workspace_id, id)
-            .await?
-            .map(serde_json::to_value)
-            .transpose()?,
+        "apps" => return app_view(workspace_id, id).await.and_then(serialize_live_row),
         "epics" => epic_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)
             .transpose()?,
+        "releases" => return release_view(workspace_id, id).await.and_then(serialize_live_row),
         "agent_memories" => memory_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)
@@ -320,6 +319,10 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
         "issue_pull_requests" => Some(serde_json::to_value(pull_requests_view(workspace_id, id).await?)?),
         _ => None,
     })
+}
+
+fn serialize_live_row(row: Option<impl Serialize>) -> laravel::Result<Option<Value>> {
+    Ok(row.map(serde_json::to_value).transpose()?)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

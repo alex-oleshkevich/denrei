@@ -19,6 +19,7 @@ pub mod projects;
 pub mod pull_requests;
 pub mod references;
 pub mod relations;
+pub mod releases;
 pub mod runner_sessions;
 pub mod runners;
 pub mod search;

@@ -1,0 +1,128 @@
+#[expect(dead_code, reason = "shared roster helpers are used by other test files")]
+#[path = "common/roster.rs"]
+mod roster;
+
+#[expect(dead_code, reason = "shared HTTP helpers are used by other test files")]
+#[path = "common/http.rs"]
+mod http;
+
+use app::models::User;
+use http::a_project;
+use laravel::testing::prelude::*;
+use roster::{a_user, a_workspace};
+use serde_json::Value;
+
+async fn project(app: &Application) -> (User, String) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(app, "acme", &owner, "WEB").await;
+    let project_id = project["project_id"].as_str().expect("project id");
+    (owner, format!("/api/workspaces/acme/projects/{project_id}"))
+}
+
+async fn create(app: &Application, owner: &User, project: &str, input: Value) -> String {
+    let detail = app
+        .post(format!("{project}/releases"))
+        .json(input)
+        .acting_as(owner)
+        .await
+        .assert_created()
+        .json();
+    let release_id = detail["release"]["release_id"].as_str().expect("release id");
+    format!("{project}/releases/{release_id}")
+}
+
+// GIVEN release v3.2
+// WHEN V3.2 is created or the first release is restored after the version has been reused
+// THEN both conflicting operations give 409 and the list finds the current release by version
+#[laravel::test]
+async fn release_versions_conflict_on_create_and_restore(app: Application) {
+    let (owner, project) = project(&app).await;
+    let original = create(&app, &owner, &project, json!({ "version": "v3.2" })).await;
+    let releases = format!("{project}/releases");
+    let conflict = app
+        .post(&releases)
+        .json(json!({ "version": "V3.2" }))
+        .acting_as(&owner)
+        .await
+        .assert_status(409)
+        .json();
+    assert!(
+        conflict
+            .to_string()
+            .contains("Version V3.2 is already used by another release.")
+    );
+
+    app.delete(&original).acting_as(&owner).await.assert_no_content();
+    app.get(&original).acting_as(&owner).await.assert_ok();
+    create(&app, &owner, &project, json!({ "version": "v3.2", "name": "Second" })).await;
+    app.post(format!("{original}/restore"))
+        .acting_as(&owner)
+        .await
+        .assert_status(409);
+    let rows = app
+        .get(format!("{releases}?version=V3.2&trashed=include"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    let rows = rows.as_array().expect("releases");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["name"], "Second");
+}
+
+// GIVEN a release with a project app and the inherited release version
+// WHEN a member edits its notes, trashes it and restores it
+// THEN activity identifies the actor and records the notes field without its text
+#[laravel::test]
+async fn release_activity_records_changes_without_notes_text(app: Application) {
+    let (owner, project) = project(&app).await;
+    let row = app
+        .post(format!("{project}/apps"))
+        .json(json!({ "name": "Web" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let path = create(
+        &app,
+        &owner,
+        &project,
+        json!({ "version": "2.0", "apps": [{ "app_id": row["app_id"] }] }),
+    )
+    .await;
+    let changed = app
+        .patch(&path)
+        .json(json!({ "notes": "Draft launch" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(changed["release"]["apps"][0]["version"], "2.0");
+    assert_eq!(changed["release"]["notes"], "Draft launch");
+    app.delete(&path).acting_as(&owner).await.assert_no_content();
+    app.post(format!("{path}/restore")).acting_as(&owner).await.assert_ok();
+
+    let activity = app
+        .get(format!("{path}/activity"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    let activity = activity.as_array().expect("activity");
+    assert_eq!(
+        activity
+            .iter()
+            .map(|row| row["kind"].as_str().expect("kind"))
+            .collect::<Vec<_>>(),
+        [
+            "release.created",
+            "release.notes_updated",
+            "release.deleted",
+            "release.restored"
+        ]
+    );
+    assert_eq!(activity[1]["data"], json!({ "field": "notes" }));
+    assert_eq!(activity[1]["actor_id"], owner.id.to_string());
+    assert_eq!(activity[1]["release_id"], changed["release"]["release_id"]);
+}
