@@ -1,0 +1,86 @@
+import { delay, HttpResponse, http } from "msw"
+import type { WorkspaceMembership } from "@/auth/queries"
+import { Route } from "@/routes/$workspace/projects.$key.releases.index"
+import { mockReleases } from "@/test/release-handlers"
+import { daysFromToday, sampleReleaseViews, sampleUser } from "@/test/sample-data"
+import { AppAt, screen } from "@/test/screen-story"
+import preview from "../../../.storybook/preview"
+import { LONG_TEXT } from "./releases-sample"
+
+const RELEASES_URL = "/api/workspaces/:slug/projects/:project_id/releases"
+
+let workspaceNumber = 0
+
+// The data layer caches collections per workspace across stories, so each story gets a workspace of its own.
+const releasesPage = (search?: Record<string, string>) => {
+    workspaceNumber += 1
+    const slug = `story-releases-${workspaceNumber}`
+    const user = { ...sampleUser, workspaces: [{ ...(sampleUser.workspaces[0] as WorkspaceMembership), slug }] }
+    return () => <AppAt to={Route.to} params={{ workspace: slug, key: "MOB" }} search={search} user={user} />
+}
+
+const first = sampleReleaseViews[0] as (typeof sampleReleaseViews)[number]
+const trashed = {
+    ...first,
+    release_id: "r9",
+    version: "2.9",
+    name: "Abandoned",
+    stage: "planned" as const,
+    deleted_at: `${daysFromToday(-2)}T10:00:00Z`,
+}
+
+const meta = preview.meta({
+    title: "Pages/Releases/Releases",
+    parameters: screen,
+})
+
+export const Default = meta.story({ render: releasesPage() })
+
+export const Empty = meta.story({
+    render: releasesPage(),
+    beforeEach({ msw }) {
+        msw.use(...mockReleases([]))
+    },
+})
+
+export const Loading = meta.story({
+    render: releasesPage(),
+    beforeEach({ msw }) {
+        msw.use(http.get(RELEASES_URL, async () => delay("infinite")))
+    },
+})
+
+export const LoadError = meta.story({
+    render: releasesPage(),
+    beforeEach({ msw }) {
+        msw.use(http.get(RELEASES_URL, () => HttpResponse.json({ message: "Server error" }, { status: 500 })))
+    },
+})
+
+export const Trashed = meta.story({
+    render: releasesPage({ state: "trashed" }),
+    beforeEach({ msw }) {
+        msw.use(...mockReleases([...sampleReleaseViews, trashed]))
+    },
+})
+
+export const EmptyTrash = meta.story({ render: releasesPage({ state: "trashed" }) })
+
+export const LongContent = meta.story({
+    render: releasesPage(),
+    beforeEach({ msw }) {
+        msw.use(
+            ...mockReleases([
+                { ...first, release_id: "r0", version: "2026.12.20-rc.12", name: LONG_TEXT },
+                ...sampleReleaseViews,
+            ]),
+        )
+    },
+})
+
+export const Dark = meta.story({ render: releasesPage(), globals: { theme: "dark" } })
+
+export const Mobile = meta.story({
+    render: releasesPage(),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

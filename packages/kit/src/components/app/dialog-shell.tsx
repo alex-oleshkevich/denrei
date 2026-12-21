@@ -90,7 +90,7 @@ export const DialogShell = memo(function DialogShell({
             <header className="flex h-header shrink-0 items-center gap-1.5 px-5 text-ui">
                 {crumb != null && (
                     <>
-                        <span className="font-medium text-fg-secondary">{crumb}</span>
+                        <span className="min-w-0 truncate font-medium text-fg-secondary">{crumb}</span>
                         <span aria-hidden className="text-fg-tertiary">
                             ›
                         </span>

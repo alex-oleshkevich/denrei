@@ -19,6 +19,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     page: 0,
     epic: 0,
     loop: 0,
+    release: 0,
     session: 0,
     sessionOptions: 0,
     sessionSend: 0,

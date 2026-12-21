@@ -41,7 +41,7 @@ export type CommandMenuProps<T extends CommandMenuItem> = {
 const SEARCH_DEBOUNCE_MS = 150
 const MIN_SEARCH_CHARS = 2
 const SEARCH_MAX_CHARS = 100
-const RESOURCE_SECTIONS = ["Issues", "Epics", "Pages", "Projects", "Sessions", "Settings"]
+const RESOURCE_SECTIONS = ["Issues", "Epics", "Releases", "Pages", "Projects", "Sessions", "Settings"]
 
 const fadesBottom = (element: HTMLElement) => element.scrollTop + element.clientHeight < element.scrollHeight - 1
 

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { ActivityData, IssueType } from "@/features/issues"
-import { api, type TokenGetter } from "@/lib/api"
+import { ApiError, api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection, deleteSynced, useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
@@ -179,8 +179,12 @@ export function useTrashedReleases(slug: string, project_id: string, isShown: bo
 
 export function useRelease(slug: string, project_id: string, release_id: string) {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, [RELEASES_MODEL, "issues", "epics", "apps"], release_id, () =>
-        api<ReleaseDetail>("GET", `${releasesPath(slug, project_id)}/${release_id}`, undefined, getToken),
+    const query = useLiveFetch(
+        slug,
+        [RELEASES_MODEL, "issues", "epics", "apps"],
+        release_id,
+        () => api<ReleaseDetail>("GET", `${releasesPath(slug, project_id)}/${release_id}`, undefined, getToken),
+        { retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2 },
     )
     return { detail: query.data, isLoading: query.isLoading, error: query.error, retry: () => void query.refetch() }
 }

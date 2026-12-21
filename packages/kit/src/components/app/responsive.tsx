@@ -53,7 +53,7 @@ function readStored(key: string, fallback: boolean): boolean {
     }
 }
 
-function useStoredFlag(key: string, fallback: boolean) {
+export function useStoredFlag(key: string, fallback: boolean) {
     const [value, setValue] = useState(() => readStored(key, fallback))
     const toggle = () => {
         const next = !value
