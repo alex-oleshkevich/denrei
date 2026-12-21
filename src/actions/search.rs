@@ -16,6 +16,15 @@ pub struct SearchResults {
     epics: Vec<LinkedEpic>,
     pages: Vec<LinkedPage>,
     sessions: Vec<SessionHit>,
+    releases: Vec<ReleaseHit>,
+}
+
+#[derive(db::FromRow, Serialize)]
+struct ReleaseHit {
+    release_id: Uuid,
+    version: String,
+    name: Option<String>,
+    home: String,
 }
 
 #[derive(db::FromRow, Serialize)]
@@ -93,11 +102,23 @@ pub async fn search_workspace(
         .select_as::<SessionHit>()
         .await?;
 
+        let releases = db::query!(
+            "SELECT r.id AS release_id, r.version, r.name, p.key AS home
+             FROM releases r JOIN projects p ON p.id = r.project_id
+             WHERE r.workspace_id = {workspace_id} AND r.deleted_at IS NULL
+               AND (r.version ILIKE {pattern} OR r.name ILIKE {pattern})
+             ORDER BY starts_with(lower(r.version), lower({query})) DESC, r.updated_at DESC, r.id
+             LIMIT {limit}"
+        )
+        .select_as::<ReleaseHit>()
+        .await?;
+
         Ok(SearchResults {
             issues,
             epics,
             pages,
             sessions,
+            releases,
         })
     })
     .await

@@ -7,7 +7,7 @@ use crate::sync::{Action, Change, record_change};
 
 pub const TRASH_RETENTION_DAYS: i64 = 30;
 
-const TRASHED_TABLES: [&str; 4] = ["epics", "comments", "epic_comments", "labels"];
+const TRASHED_TABLES: [&str; 5] = ["epics", "comments", "epic_comments", "labels", "releases"];
 
 pub async fn purge_trash() -> laravel::Result<()> {
     for table in TRASHED_TABLES {

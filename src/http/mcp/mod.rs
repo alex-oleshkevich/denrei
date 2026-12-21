@@ -7,6 +7,7 @@ mod labels;
 mod memories;
 mod pages;
 mod relations;
+mod releases;
 mod skill;
 
 use std::sync::{Arc, OnceLock};
@@ -330,6 +331,7 @@ impl Denrei {
                 + Self::comment_router()
                 + Self::epic_router()
                 + Self::app_router()
+                + Self::release_router()
                 + Self::label_router()
                 + Self::page_router()
                 + Self::relation_router()

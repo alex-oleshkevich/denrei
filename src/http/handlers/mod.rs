@@ -35,6 +35,7 @@ pub mod password_resets;
 pub mod projects;
 pub mod references;
 pub mod registrations;
+pub mod releases;
 pub mod runner;
 pub mod runners;
 pub mod search;

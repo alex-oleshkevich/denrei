@@ -84,9 +84,30 @@ fn content_routes(route: &mut Router) {
     route.get(versions_path, apps::versions);
     route.post(versions_path, apps::set_version);
 
+    release_routes(route);
     epic_routes(route);
     memory_routes(route);
     page_routes(route);
+}
+
+fn release_routes(route: &mut Router) {
+    use crate::http::handlers::releases;
+
+    let releases_path = "/workspaces/{slug}/projects/{project_id}/releases";
+    let release_path = "/workspaces/{slug}/projects/{project_id}/releases/{release_id}";
+    route.get(releases_path, releases::index);
+    route.post(releases_path, releases::store);
+    route.get(release_path, releases::show);
+    route.patch(release_path, releases::update);
+    route.delete(release_path, releases::destroy);
+    route.post(
+        "/workspaces/{slug}/projects/{project_id}/releases/{release_id}/restore",
+        releases::restore,
+    );
+    route.get(
+        "/workspaces/{slug}/projects/{project_id}/releases/{release_id}/activity",
+        releases::activity,
+    );
 }
 
 fn page_routes(route: &mut Router) {
