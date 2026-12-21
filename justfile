@@ -188,14 +188,11 @@ release-dev *args:
 alias deploy-dev := release-dev
 
 [group("deploy")]
-[doc("Deploy the committed HEAD to https://denrei.dev on Uncloud. Reads secrets from deploy/secrets/prod.env.enc with sops")]
-deploy-prod *args:
+[doc("Deploy to https://denrei.dev only from a clean main matching the latest origin/main")]
+release *args:
     scripts/deploy-prod.sh "$@"
 
-[group("deploy")]
-[doc("Fetch origin/main and deploy that commit to https://denrei.dev")]
-release *args:
-    scripts/deploy-prod.sh --from-main "$@"
+alias deploy-prod := release
 
 [group("deploy")]
 [doc("Build the Linux runner for this CPU from origin/main and publish it to GitHub Releases")]
