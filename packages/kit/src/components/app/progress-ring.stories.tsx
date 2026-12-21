@@ -1,5 +1,5 @@
 import preview from "../../../.storybook/preview"
-import { ProgressRing } from "./progress-ring"
+import { ProgressPercent, ProgressRing } from "./progress-ring"
 
 const meta = preview.meta({
     title: "Components/Progress ring",
@@ -30,3 +30,9 @@ export const Danger = meta.story({
 })
 
 export const Dark = meta.story({ ...Partial.input, globals: { theme: "dark" } })
+
+/** The ring beside its percent, as list rows show progress. */
+export const WithPercent = meta.story({
+    args: { value: 5, max: 8, label: "5 of 8 items completed" },
+    render: (args) => <ProgressPercent {...args} />,
+})

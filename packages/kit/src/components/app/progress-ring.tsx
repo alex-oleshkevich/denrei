@@ -46,3 +46,18 @@ export const ProgressRing = memo(function ProgressRing({
         </svg>
     )
 })
+
+const PERCENT = 100
+
+export type ProgressPercentProps = Omit<ProgressRingProps, "tone">
+
+/** A progress ring beside its rounded percent. */
+export const ProgressPercent = memo(function ProgressPercent({ value, max, label, className }: ProgressPercentProps) {
+    const percent = max > 0 ? Math.round((value / max) * PERCENT) : 0
+    return (
+        <span className={cn("flex shrink-0 items-center gap-1.5", className)}>
+            <ProgressRing value={value} max={max} label={label} />
+            <span className="tabular min-w-[4ch] text-right text-fg-secondary text-meta">{percent}%</span>
+        </span>
+    )
+})

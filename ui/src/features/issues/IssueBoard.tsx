@@ -1,5 +1,6 @@
 import { BoardColumn } from "@denrei/kit/components/app/board-column"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
+import { positionStyle } from "@denrei/kit/components/app/list"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
@@ -21,7 +22,7 @@ import {
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot, Plus } from "lucide-react"
-import { type ComponentProps, type CSSProperties, memo, type ReactNode, useCallback, useMemo, useState } from "react"
+import { type ComponentProps, memo, type ReactNode, useCallback, useMemo, useState } from "react"
 import type { IssuePickerKind } from "@/commands"
 import { compactAgo } from "@/lib/dates"
 import type { EpicData } from "./epics-data"
@@ -125,16 +126,6 @@ type DraggableCardProps = BoardCardProps & {
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
     onFocusCard: (issue: IssueData) => void
-}
-
-const cardStyles = new Map<number, CSSProperties>()
-function cardStyle(top: number): CSSProperties {
-    let style = cardStyles.get(top)
-    if (!style) {
-        style = { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${top}px)` }
-        cardStyles.set(top, style)
-    }
-    return style
 }
 
 const draggableAttributes = { role: "group", roleDescription: "draggable card" } as const
@@ -247,7 +238,7 @@ const BoardLane = memo(function BoardLane({
                                     key={item.key}
                                     ref={virtualizer.measureElement}
                                     data-index={item.index}
-                                    style={cardStyle(item.start)}
+                                    style={positionStyle(item.start)}
                                     issue={issue}
                                     board={board}
                                     group_id={group_id}

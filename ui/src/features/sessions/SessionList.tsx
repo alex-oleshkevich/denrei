@@ -1,12 +1,12 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import { List } from "@denrei/kit/components/app/list"
+import { List, positionStyle } from "@denrei/kit/components/app/list"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { Bot, ListFilter } from "lucide-react"
-import { type CSSProperties, useDeferredValue, useMemo, useRef } from "react"
+import { useDeferredValue, useMemo, useRef } from "react"
 import { SessionRow } from "./SessionRow"
 import type { SessionSummary } from "./sessions-data"
 import { filterSessions, type SessionsSearch, type SessionTab, tabOf } from "./sessions-search"
@@ -21,14 +21,6 @@ const EMPTY_COPY: Record<SessionTab, { title: string; description: string }> = {
     asking: { title: "No sessions asking", description: "Sessions waiting for your answer show up here." },
     closed: { title: "No closed sessions", description: "Sessions you close show up here." },
 }
-
-const positionStyle = (top: number): CSSProperties => ({
-    position: "absolute",
-    top: 0,
-    left: 0,
-    width: "100%",
-    transform: `translateY(${top}px)`,
-})
 
 export type SessionListProps = {
     sessions: readonly SessionSummary[]

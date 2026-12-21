@@ -1,8 +1,27 @@
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { ChevronRight } from "lucide-react"
-import { type ComponentProps, type MouseEvent, memo, type ReactElement, type ReactNode } from "react"
+import {
+    type ComponentProps,
+    type CSSProperties,
+    type MouseEvent,
+    memo,
+    type ReactElement,
+    type ReactNode,
+} from "react"
 import { cn } from "../../lib/utils"
+
+const itemStyles = new Map<number, CSSProperties>()
+
+/** The style of a virtual list item at `top`, cached so a memoized row keeps its props on scroll. */
+export function positionStyle(top: number): CSSProperties {
+    let style = itemStyles.get(top)
+    if (!style) {
+        style = { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${top}px)` }
+        itemStyles.set(top, style)
+    }
+    return style
+}
 
 export type GroupBandProps = Omit<ComponentProps<"div">, "children"> & {
     icon?: ReactNode

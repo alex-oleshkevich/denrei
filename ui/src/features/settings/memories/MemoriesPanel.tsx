@@ -1,35 +1,18 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
-import { List } from "@denrei/kit/components/app/list"
+import { List, positionStyle } from "@denrei/kit/components/app/list"
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
-import { useVirtualizer } from "@tanstack/react-virtual"
 import { Lightbulb, ListFilter } from "lucide-react"
-import { type CSSProperties, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useDeferredValue, useMemo, useState } from "react"
+import { usePageVirtualizer } from "@/lib/use-page-virtualizer"
 import { MemoryFilters } from "./MemoryFilters"
 import { MemoryRow } from "./MemoryRow"
 import type { MemoryData } from "./memories-data"
 import type { MemorySearch } from "./memory-search"
 
-const ROW_ESTIMATE_PX = 40
-const OVERSCAN_ROWS = 12
-const SCROLLABLE_OVERFLOW = /auto|scroll/
-
-const positionStyle = (top: number): CSSProperties => ({
-    position: "absolute",
-    top: 0,
-    left: 0,
-    width: "100%",
-    transform: `translateY(${top}px)`,
-})
-
-function scrollParentOf(element: HTMLElement): HTMLElement {
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-        if (SCROLLABLE_OVERFLOW.test(getComputedStyle(parent).overflowY)) return parent
-    }
-    return document.documentElement
-}
+const ROW_ESTIMATE_PX = 54
 
 const notifyFailure = (error: unknown) =>
     toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
@@ -60,25 +43,10 @@ export function MemoriesPanel({ memories, search, onSearchChange, onDelete }: Me
         [memories, search, deferredQuery],
     )
 
-    const listRef = useRef<HTMLDivElement>(null)
-    const [scroller, setScroller] = useState<HTMLElement>()
-    const [scrollMargin, setScrollMargin] = useState(0)
-    useLayoutEffect(() => {
-        const list = listRef.current
-        if (!list) return
-        const parent = scrollParentOf(list)
-        const parentTop = parent === document.documentElement ? 0 : parent.getBoundingClientRect().top
-        setScroller(parent)
-        setScrollMargin(list.getBoundingClientRect().top - parentTop + parent.scrollTop)
-    })
-
-    const virtualizer = useVirtualizer({
+    const { virtualizer, listRef, scrollMargin } = usePageVirtualizer({
         count: shown.length,
-        getScrollElement: () => scroller ?? null,
-        scrollMargin,
-        estimateSize: () => ROW_ESTIMATE_PX,
+        rowEstimatePx: ROW_ESTIMATE_PX,
         getItemKey: (index) => shown[index]?.memory_id ?? index,
-        overscan: OVERSCAN_ROWS,
     })
 
     const clearFilters = () => {

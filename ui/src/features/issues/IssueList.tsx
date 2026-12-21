@@ -1,16 +1,17 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import { GroupBand, List } from "@denrei/kit/components/app/list"
+import { GroupBand, List, positionStyle } from "@denrei/kit/components/app/list"
 import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
 import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Link } from "@tanstack/react-router"
-import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual"
+import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
-import { type CSSProperties, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { commandActions, commandIdsOf, type IssuePickerKind, usePageCommandContext } from "@/commands"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
+import { stickyStyle, useStickyBand } from "@/lib/use-sticky-band"
 import type { EpicData } from "./epics-data"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
 import { groupDisplayOf } from "./group-display"
@@ -38,17 +39,6 @@ const rowKeyOf = ({ group_id, issue }: RowItem) => `${group_id}:${issue.issue_id
 
 const NO_COLLAPSED: ReadonlySet<string> = new Set()
 const NO_SEARCH: IssueViewSearch = {}
-
-const itemStyles = new Map<number, CSSProperties>()
-function positionStyle(top: number): CSSProperties {
-    let style = itemStyles.get(top)
-    if (!style) {
-        style = { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${top}px)` }
-        itemStyles.set(top, style)
-    }
-    return style
-}
-const stickyStyle: CSSProperties = { zIndex: 20 }
 
 export type IssueListProps = {
     workspace: string
@@ -127,16 +117,7 @@ export function IssueList({
 
     const scrollRef = useRef<HTMLDivElement>(null)
     const listRef = useRef<HTMLDivElement>(null)
-    const activeBand = useRef(-1)
-    const rangeExtractor = useCallback(
-        (range: Range) => {
-            activeBand.current = bandIndexes.filter((index) => range.startIndex >= index).at(-1) ?? -1
-            const indexes = defaultRangeExtractor(range)
-            if (activeBand.current < 0 || indexes.includes(activeBand.current)) return indexes
-            return [activeBand.current, ...indexes]
-        },
-        [bandIndexes],
-    )
+    const { activeBand, rangeExtractor } = useStickyBand(bandIndexes)
     const lastRowHeight = useRef(ROW_ESTIMATE_PX)
     const virtualizer = useVirtualizer({
         count: items.length,
