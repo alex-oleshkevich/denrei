@@ -90,13 +90,17 @@ export const DialogShell = memo(function DialogShell({
             <header className="flex h-header shrink-0 items-center gap-1.5 px-5 text-ui">
                 {crumb != null && (
                     <>
-                        <span className="min-w-0 shrink-[999] truncate font-medium text-fg-secondary">{crumb}</span>
+                        <span className="min-w-0 truncate font-medium text-fg-secondary">{crumb}</span>
                         <span aria-hidden className="text-fg-tertiary">
                             ›
                         </span>
                     </>
                 )}
-                <DialogTitle className="min-w-0 truncate font-normal text-fg-primary text-ui">{title}</DialogTitle>
+                <DialogTitle
+                    className={cn("min-w-0 truncate font-normal text-fg-primary text-ui", crumb != null && "shrink-0")}
+                >
+                    {title}
+                </DialogTitle>
                 <DialogClose render={<Button variant="ghost" size="icon-sm" className="ml-auto" />}>
                     <X />
                     <span className="sr-only">Close</span>
