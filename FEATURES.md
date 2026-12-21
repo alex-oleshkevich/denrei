@@ -83,7 +83,7 @@
 - ✅ Per-project MCP URL: `/mcp/<KEY>` limits every call to that project and gets its own sign-in, so agents on one machine keep separate projects
 - ✅ Agent memories: project decisions agents record through MCP tools; people read, filter and delete them on a settings page
 - ✅ Denrei agent skill: `resources/agent-skill/denrei`, installable with apm (plan `docs/plans/agent-skill.md`)
-- 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, aside and dock, mentions that start sessions, close after idle days, live updates (plan `docs/plans/session-mockups.md`)
+- 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, grouped tool calls that expand to show commands and output, aside and dock, mentions that start sessions, close after idle days, live updates (plan `docs/plans/session-mockups.md`)
 - 🚧 Sessions: send to the queue or steer into the running turn; steer, edit, move and remove waiting messages; stop a running turn
 - ✅ Serve the agent skill from each instance: MCP instructions, skills over MCP and a `/.well-known/agent-skills` index
 - ✅ Redesigned Connect an agent page with steps for each client
