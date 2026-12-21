@@ -2,7 +2,7 @@ mod host;
 
 use std::ffi::OsString;
 use std::fs::Metadata;
-use std::future::Future;
+use std::future::{Future, pending};
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use tokio::fs::{self, DirBuilder};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::time::{sleep, timeout};
-use tracing::info;
+use tracing::{info, warn};
 
 pub use host::Host;
 
@@ -81,6 +81,16 @@ impl Backend {
             },
             Self::Docker(_) => Some(work.await),
         }
+    }
+
+    pub async fn wait_for_exit(&self, child: &Child) {
+        if let Self::Host(_) = self {
+            match Host::wait_for_exit(child).await {
+                Ok(()) => return,
+                Err(error) => warn!(%error, "cannot monitor agent exit, waiting for ACP to close"),
+            }
+        }
+        pending().await
     }
 }
 
@@ -176,18 +186,17 @@ pub fn run_args(spec: &SandboxSpec, docker: &Docker) -> Vec<OsString> {
         ("-e", "HOME=/home/agent".to_owned()),
         ("-w", spec.cwd().display().to_string()),
     ];
+    let environment = spec
+        .git_identity()
+        .into_iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .chain(docker.env.iter().cloned());
 
     ["run", "-i", "--init", "--rm"]
         .into_iter()
         .map(String::from)
         .chain(flags.into_iter().flat_map(|(flag, value)| [flag.to_owned(), value]))
-        .chain(
-            spec.git_identity()
-                .map(|(key, value)| format!("{key}={value}"))
-                .into_iter()
-                .flat_map(|value| ["-e".to_owned(), value]),
-        )
-        .chain(docker.env.iter().flat_map(|name| ["-e".to_owned(), name.clone()]))
+        .chain(environment.flat_map(|value| ["-e".to_owned(), value]))
         .chain([docker.image.clone()])
         .map(OsString::from)
         .chain(docker.args.iter().cloned())
@@ -290,7 +299,6 @@ pub async fn prepare_host(options: &mut RunOptions, runner_name: &str) -> Result
         check_env(&options.env)?;
     }
 
-    let runner = slug(runner_name);
     options.workspace = prepare_workspace(&options.workspace)
         .await
         .map_err(|error| format!("cannot prepare --workspace {}: {error}", options.workspace.display()))?;
@@ -301,7 +309,7 @@ pub async fn prepare_host(options: &mut RunOptions, runner_name: &str) -> Result
             .await
             .map_err(|error| format!("Docker is not running: {error}"))?;
         ensure_image(image).await?;
-        sweep(&runner).await?;
+        sweep(&slug(runner_name)).await?;
     }
 
     Ok(())

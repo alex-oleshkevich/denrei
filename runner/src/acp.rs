@@ -20,11 +20,12 @@ use denrei_client::protocol::{
 use futures_util::{Sink, Stream, sink, stream};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::process::Child;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until, timeout};
 use tracing::{info, warn};
 
-use crate::sandbox::{self, Sandbox, SandboxSpec};
+use crate::sandbox::{self, Backend, Sandbox, SandboxSpec};
 use crate::text::{rfc3339, strip_invisible};
 
 pub const FLUSH_EVERY: Duration = Duration::from_millis(500);
@@ -89,6 +90,24 @@ pub struct Channels<'a> {
     pub stops: &'a mut mpsc::UnboundedReceiver<()>,
 }
 
+impl Channels<'_> {
+    fn close(&mut self) {
+        self.turns.close();
+        self.steers.close();
+    }
+
+    async fn fail_leftovers(&mut self, outbound: &mpsc::Sender<Outbound>) {
+        while let Some(prompt) = self.turns.recv().await {
+            let state = error_state(&prompt.session_id, ErrorReason::TurnFailed);
+            send(outbound, Outbound::State(state)).await;
+        }
+
+        while let Some(steer) = self.steers.recv().await {
+            send(outbound, steered(&steer, SteerOutcome::Refused)).await;
+        }
+    }
+}
+
 struct Live {
     session: ActiveSession<'static, Agent>,
     options: Vec<schema::SessionConfigOption>,
@@ -131,69 +150,82 @@ pub async fn run_session(
     mut stops: mpsc::UnboundedReceiver<()>,
     outbound: mpsc::Sender<Outbound>,
 ) {
-    let session_id = spec.session_id.clone();
-
-    let Some(Sandbox {
-        mut child,
-        stdin,
-        stdout,
-    }) = start_process(&spec, &outbound).await
-    else {
-        return;
-    };
-
-    let channels = Channels {
+    let session_id = &spec.session_id;
+    let mut channels = Channels {
         turns: &mut turns,
         steers: &mut steers,
         stops: &mut stops,
     };
-    let ending = spec
+    let Sandbox {
+        mut child,
+        stdin,
+        stdout,
+    } = match sandbox::start(&spec) {
+        Ok(sandbox) => sandbox,
+        Err(error) => {
+            warn!(session_id, error = %capped(&error.to_string()), "cannot start the agent process");
+            channels.close();
+            channels.fail_leftovers(&outbound).await;
+            return;
+        }
+    };
+
+    let (ending, failure) = spec
         .backend
-        .until_shutdown(drive(stdout, stdin, &session_id, spec.cwd(), channels, &outbound))
+        .until_shutdown(drive_until_exit(
+            stdout,
+            stdin,
+            session_id,
+            spec.cwd(),
+            &mut channels,
+            &outbound,
+            spec.backend.wait_for_exit(&child),
+        ))
         .await
-        .unwrap_or(Ending::Abandoned);
+        .unwrap_or((Ending::Abandoned, None));
+    channels.close();
     info!(%session_id, ?ending, "agent session ended");
 
-    if let Err(error) = spec.finish(&mut child, ending == Ending::Abandoned).await {
-        warn!(%session_id, error = %capped(&error.to_string()), "cannot clean up the agent process");
-    }
-
-    fail_leftovers(&mut turns, &mut steers, &outbound).await;
+    finish_process(&spec, &mut child, &ending, failure, &outbound).await;
+    channels.fail_leftovers(&outbound).await;
     if ending == Ending::Abandoned {
-        send(&outbound, Outbound::State(cancelled_state(&session_id))).await;
+        send(&outbound, Outbound::State(cancelled_state(session_id))).await;
     }
 }
 
-async fn start_process(spec: &SandboxSpec, outbound: &mpsc::Sender<Outbound>) -> Option<Sandbox> {
-    match sandbox::start(spec) {
-        Ok(sandbox) => Some(sandbox),
-        Err(error) => {
-            let session_id = &spec.session_id;
-            warn!(session_id, error = %capped(&error.to_string()), "cannot start the agent process");
-            send(
-                outbound,
-                Outbound::State(error_state(session_id, ErrorReason::TurnFailed)),
-            )
-            .await;
-            None
-        }
-    }
-}
-
-async fn fail_leftovers(
-    turns: &mut mpsc::UnboundedReceiver<Prompt>,
-    steers: &mut mpsc::UnboundedReceiver<Steer>,
+async fn finish_process(
+    spec: &SandboxSpec,
+    child: &mut Child,
+    ending: &Ending,
+    failure: Option<ErrorReason>,
     outbound: &mpsc::Sender<Outbound>,
 ) {
-    turns.close();
-    while let Some(prompt) = turns.recv().await {
-        let state = error_state(&prompt.session_id, ErrorReason::TurnFailed);
-        send(outbound, Outbound::State(state)).await;
+    let session_id = &spec.session_id;
+    let is_host = matches!(spec.backend.as_ref(), Backend::Host(_));
+    let cleanup = async {
+        let force = match ending {
+            Ending::Abandoned => true,
+            Ending::SetupFailed | Ending::Crashed => is_host,
+            Ending::TurnsClosed => false,
+        };
+        if let Err(error) = spec.finish(child, force).await {
+            warn!(%session_id, error = %capped(&error.to_string()), "cannot clean up the agent process");
+        }
+    };
+    let report = report_failure(outbound, session_id, failure);
+    if is_host {
+        // A retry can start as soon as the server sees the failure.
+        cleanup.await;
+        report.await;
+    } else {
+        report.await;
+        cleanup.await;
     }
+}
 
-    steers.close();
-    while let Some(steer) = steers.recv().await {
-        send(outbound, steered(&steer, SteerOutcome::Refused)).await;
+async fn report_failure(outbound: &mpsc::Sender<Outbound>, session_id: &str, failure: Option<ErrorReason>) {
+    if let Some(reason) = failure {
+        send(outbound, Outbound::State(error_state(session_id, reason))).await;
     }
 }
 
@@ -209,50 +241,49 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
+    let (ending, failure) = drive_until_exit(reader, writer, session_id, cwd, &mut channels, outbound, pending()).await;
+    channels.close();
+    report_failure(outbound, session_id, failure).await;
+    ending
+}
+
+async fn drive_until_exit<R, W>(
+    reader: R,
+    writer: W,
+    session_id: &str,
+    cwd: &Path,
+    channels: &mut Channels<'_>,
+    outbound: &mpsc::Sender<Outbound>,
+    exit: impl Future<Output = ()>,
+) -> (Ending, Option<ErrorReason>)
+where
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
     let transport = Lines::new(line_sink(writer), line_stream(reader));
     let mut phase = Phase::Waiting;
     let mut fold = Fold::default();
 
-    let result = Client
-        .v1()
-        .connect_with(transport, async |cx: ConnectionTo<Agent>| {
-            run_turns(&cx, session_id, cwd, &mut channels, outbound, &mut phase, &mut fold).await
-        })
-        .await;
-
-    let ending = match result {
-        Ok(ending) => ending,
-        Err(error) => {
-            warn!(session_id, error = %logged(&error), "the agent connection failed");
-            if phase == Phase::Setup {
-                Ending::SetupFailed
-            } else {
-                Ending::Crashed
-            }
-        }
-    };
-
-    match (&ending, phase) {
-        (Ending::SetupFailed, _) => {
-            send(
-                outbound,
-                Outbound::State(error_state(session_id, ErrorReason::TurnFailed)),
-            )
-            .await;
-        }
-        (Ending::Crashed, Phase::Turn) => {
-            fold.end_turn();
-            send_batches(outbound, session_id, &mut fold, true).await;
-            send(
-                outbound,
-                Outbound::State(error_state(session_id, ErrorReason::AgentCrashed)),
-            )
-            .await;
-        }
-        _ => {}
+    tokio::select! {
+        biased;
+        result = Client.v1().connect_with(transport, async |cx: ConnectionTo<Agent>| {
+            run_turns(&cx, session_id, cwd, channels, outbound, &mut phase, &mut fold).await
+        }) => match result {
+            Ok(ending) => return (ending, None),
+            Err(error) => warn!(session_id, error = %logged(&error), "the agent connection failed"),
+        },
+        () = exit => {}
     }
 
-    ending
+    match phase {
+        Phase::Waiting => (Ending::Crashed, None),
+        Phase::Setup => (Ending::SetupFailed, Some(ErrorReason::TurnFailed)),
+        Phase::Turn => {
+            fold.end_turn();
+            send_batches(outbound, session_id, &mut fold, true).await;
+            (Ending::Crashed, Some(ErrorReason::AgentCrashed))
+        }
+    }
 }
 
 async fn run_turns(
