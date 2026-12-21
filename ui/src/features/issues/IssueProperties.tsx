@@ -17,6 +17,7 @@ import { issueKey } from "./issue-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import { AVATAR_SIZE, type IssueData, type StatusData } from "./issues-data"
 import { labelMap, labelsOf, offeredLabels, useCreateLabel, type WorkspaceLabel } from "./labels-data"
+import { ReleaseLink } from "./ReleaseLink"
 import { ReleasePicker } from "./ReleasePicker"
 import type { IssueChangeHandler, PropertyPicker } from "./use-issue-properties"
 
@@ -179,7 +180,14 @@ export const IssueProperties = memo(function IssueProperties({
                 </AppPicker>
             </PropGroup>
 
-            <PropGroup title="Release">
+            <PropGroup
+                title="Release"
+                action={
+                    release && (
+                        <ReleaseLink workspace={workspace} projectKey={projectKey} release_id={release.release_id} />
+                    )
+                }
+            >
                 <ReleasePicker
                     value={issue.release_id}
                     releases={releases}
