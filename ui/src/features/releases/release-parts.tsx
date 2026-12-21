@@ -32,12 +32,18 @@ export function releaseDate({ stage, target_date, released_on }: ReleaseData) {
     return target_date ? { label: "Target", day: target_date } : null
 }
 
-export type IssueRefData = { issue_id: string; issue_key: string; title: string; link: ReactElement }
+export type IssueRefData = {
+    issue_id: string
+    issue_key: string
+    title: string
+    release?: string | null
+    link: ReactElement
+}
 
 type IssueRefProps = { issue: IssueRefData }
 
 function IssueRef({ issue }: IssueRefProps) {
-    return useRender({
+    const link = useRender({
         render: issue.link,
         props: {
             className:
@@ -49,6 +55,12 @@ function IssueRef({ issue }: IssueRefProps) {
             ),
         },
     })
+    if (!issue.release) return link
+    return (
+        <span>
+            {link} <span className="text-fg-tertiary">in {issue.release}</span>
+        </span>
+    )
 }
 
 export type IssueRefsProps = { issues: readonly IssueRefData[] }

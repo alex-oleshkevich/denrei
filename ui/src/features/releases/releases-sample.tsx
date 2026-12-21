@@ -42,10 +42,11 @@ export const sampleReleases = [
     canceledRelease,
 ]
 
-const issueRef = (issue_id: string, issue_key: string, title: string): IssueRefData => ({
+const issueRef = (issue_id: string, issue_key: string, title: string, release?: string): IssueRefData => ({
     issue_id,
     issue_key,
     title,
+    release,
     link: sampleLink(issue_id),
 })
 
@@ -53,7 +54,7 @@ export const longIssueRef = issueRef("i301", "MOB-301", LONG_TEXT)
 
 export const outsideIssues = [
     issueRef("i104", "MOB-104", "Retry backoff after reconnect"),
-    issueRef("i112", "MOB-112", "Migrate cached attachments"),
+    issueRef("i112", "MOB-112", "Migrate cached attachments", "3.3 · Spring"),
 ]
 
 export const sampleReasons: ReadinessReason[] = [

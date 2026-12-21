@@ -21,6 +21,7 @@ const pagePosts: { project_id: string | null }[] = []
 const found: SearchResults = {
     issues: [{ issue_id: "01900000-0000-7000-8000-0000000000c1", key: "PAY-1", title: "Refund flow" }],
     epics: [{ epic_id: "01900000-0000-7000-8000-0000000000c2", title: "Refund epic", home: "PAY" }],
+    releases: [{ release_id: "01900000-0000-7000-8000-0000000000c4", version: "3.2", name: "Refunds", home: "PAY" }],
     pages: [{ page_id: "01900000-0000-7000-8000-000000000001", title: "Release checklist", home: "wiki" }],
     sessions: [{ session_id: "01900000-0000-7000-8000-0000000000c3", title: "Refund chat", project_key: null }],
 }
@@ -263,7 +264,7 @@ export const SearchFailed = meta.story({
 export const NoResultsAfterSearch = meta.story({
     render: HomePage,
     beforeEach({ msw }) {
-        msw.use(searchWith(() => HttpResponse.json({ issues: [], epics: [], pages: [], sessions: [] })))
+        msw.use(searchWith(() => HttpResponse.json({ issues: [], epics: [], releases: [], pages: [], sessions: [] })))
     },
 })
 

@@ -13,6 +13,7 @@ export type CommandSection =
     | "List"
     | "Session"
     | "Epic"
+    | "Release"
     | "Page"
 export type CommandScope =
     | "global"
@@ -31,6 +32,7 @@ export type CommandScope =
     | "waitingMessage"
     | "epics"
     | "epic"
+    | "release"
     | "labels"
     | "shell"
     | "github"
@@ -60,6 +62,10 @@ export type IssuePickerKind =
 export type EpicPickerKind = "lead" | "start_date" | "target_date" | "hue" | "issues" | "pages"
 
 export type PagePickerKind = "moveTo"
+
+export type ReleaseDialogKind = "ship" | "version" | "name" | "target_date" | "apps"
+
+export type ReleaseStageTarget = "planned" | "in_progress" | "canceled"
 
 export type CriterionStatus = "open" | "passed" | "failed"
 
@@ -125,6 +131,20 @@ export type CommandContext = {
         openPicker?(kind: EpicPickerKind): void
         remove(): void
     }
+    release?: {
+        release_id: string
+        projectKey: string
+        title: string
+        stage: ReleaseStageTarget | "released"
+        /** A release that shipped once is never canceled or deleted. */
+        wasReleased: boolean
+        isTrashed: boolean
+        openDialog(kind: ReleaseDialogKind): void
+        moveTo(stage: ReleaseStageTarget): void
+        reopen(): void
+        remove(): void
+        restore(): void
+    }
     page?: {
         title: string
         isTrashed: boolean
@@ -175,6 +195,117 @@ export type Command = {
 const isLiveIssue = ({ issue }: CommandRunContext) => issue?.isDeleted === false
 
 const isLivePage = ({ page }: CommandRunContext) => page?.isTrashed === false
+
+const isLiveRelease = ({ release }: CommandRunContext) => release?.isTrashed === false
+
+const isOpenRelease = (ctx: CommandRunContext) =>
+    isLiveRelease(ctx) && (ctx.release?.stage === "planned" || ctx.release?.stage === "in_progress")
+
+const releaseDialogRows: readonly (readonly [
+    id: string,
+    title: string,
+    kind: ReleaseDialogKind,
+    when: (ctx: CommandRunContext) => boolean,
+    keywords?: readonly string[],
+])[] = [
+    ["release-rename", "Rename…", "name", isLiveRelease, ["name"]],
+    ["release-change-version", "Change version…", "version", isOpenRelease],
+    ["release-target-date", "Set target date…", "target_date", isLiveRelease],
+    ["release-change-apps", "Change apps…", "apps", isOpenRelease],
+]
+
+const releaseDialogCommands: readonly Command[] = releaseDialogRows.map(([id, title, kind, when, keywords]) => ({
+    id,
+    title,
+    section: "Release",
+    keywords,
+    scope: "release",
+    startsGroup: id === "release-rename" ? true : undefined,
+    when,
+    run: ({ release }) => release.openDialog(kind),
+}))
+
+const releaseCommands: readonly Command[] = [
+    {
+        id: "release-ship",
+        title: "Release…",
+        section: "Release",
+        keywords: ["ship", "publish"],
+        scope: "release",
+        when: isOpenRelease,
+        run: ({ release }) => release.openDialog("ship"),
+    },
+    {
+        id: "release-start",
+        title: "Move to In progress",
+        section: "Release",
+        keywords: ["start", "stage"],
+        scope: "release",
+        when: (ctx) => isLiveRelease(ctx) && ctx.release?.stage === "planned",
+        run: ({ release }) => release.moveTo("in_progress"),
+    },
+    {
+        id: "release-plan",
+        title: "Move to Planned",
+        section: "Release",
+        keywords: ["stage"],
+        scope: "release",
+        when: (ctx) => isLiveRelease(ctx) && ctx.release?.stage === "in_progress",
+        run: ({ release }) => release.moveTo("planned"),
+    },
+    {
+        id: "release-reopen",
+        title: "Reopen",
+        section: "Release",
+        keywords: ["stage"],
+        scope: "release",
+        when: (ctx) => isLiveRelease(ctx) && !isOpenRelease(ctx),
+        run: ({ release }) => release.reopen(),
+    },
+    ...releaseDialogCommands,
+    {
+        id: "release-copy-link",
+        title: "Copy link",
+        section: "Release",
+        keywords: ["url", "share"],
+        scope: "release",
+        startsGroup: true,
+        run: ({ release, workspace }) =>
+            void copyToClipboard(
+                `${location.origin}/${workspace}/projects/${release.projectKey}/releases/${release.release_id}`,
+                "release link",
+            ),
+    },
+    {
+        id: "release-restore",
+        title: "Restore",
+        section: "Release",
+        keywords: ["undelete", "untrash"],
+        scope: "release",
+        when: ({ release }) => release?.isTrashed === true,
+        run: ({ release }) => release.restore(),
+    },
+    {
+        id: "release-cancel",
+        title: "Cancel release",
+        section: "Release",
+        destructive: true,
+        scope: "release",
+        startsGroup: true,
+        when: (ctx) => isOpenRelease(ctx) && ctx.release?.wasReleased === false,
+        run: ({ release }) => release.moveTo("canceled"),
+    },
+    {
+        id: "release-delete",
+        title: "Delete release",
+        section: "Release",
+        keywords: ["remove", "trash"],
+        destructive: true,
+        scope: "release",
+        when: (ctx) => isLiveRelease(ctx) && ctx.release?.wasReleased === false,
+        run: ({ release }) => release.remove(),
+    },
+]
 
 const goToEpic =
     (neighbor: "previousId" | "nextId") =>
@@ -628,6 +759,7 @@ export const commands: readonly Command[] = [
         scope: "pages",
         run: ({ pages }) => pages.create(),
     },
+    ...releaseCommands,
     ...epicPickerCommands,
     {
         id: "epic-copy-link",
@@ -806,7 +938,7 @@ export const commands: readonly Command[] = [
 
 export const subjectLabel = (ctx: CommandContext): string | undefined => {
     if (ctx.issue) return `${ctx.issue.key} ${ctx.issue.title}`
-    return ctx.epic?.issuePreset.title ?? (ctx.page ?? ctx.session)?.title
+    return ctx.epic?.issuePreset.title ?? (ctx.release ?? ctx.page ?? ctx.session)?.title
 }
 
 export const commandIdsOf = (scope: CommandScope): string[] =>

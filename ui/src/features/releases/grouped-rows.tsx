@@ -6,7 +6,9 @@ import { stickyStyle, useStickyBand } from "@/lib/use-sticky-band"
 const ROW_ESTIMATE_PX = 40
 const OVERSCAN_ROWS = 12
 
-export type GroupedItem<Row> = { type: "band"; key: string; label: string } | { type: "row"; key: string; row: Row }
+export type GroupedItem<Row> =
+    | { type: "band"; key: string; label: string; collapsed?: boolean; onToggle?: () => void }
+    | { type: "row"; key: string; row: Row }
 
 export type VirtualRowProps = { ref: (node: Element | null) => void; "data-index": number; style: CSSProperties }
 
@@ -47,7 +49,10 @@ export function GroupedRows<Row>({ label, items, renderRow }: GroupedRowsProps<R
                             key={virtualItem.key}
                             {...props}
                             style={virtualItem.index === activeBand.current ? stickyStyle : props.style}
+                            className={item.collapsed ? "border-panel border-b" : undefined}
                             label={item.label}
+                            collapsed={item.collapsed}
+                            onToggle={item.onToggle}
                         />
                     ) : (
                         <Fragment key={virtualItem.key}>{renderRow(item.row, props)}</Fragment>

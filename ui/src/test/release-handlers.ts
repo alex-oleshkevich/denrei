@@ -101,10 +101,15 @@ export function mockReleases(
         return saved
     }
     const find = (release_id: unknown) => releases.find((release) => release.release_id === release_id)
-    const detail = (release: ReleaseView): ReleaseDetail => ({
-        ...sample,
-        release: { notes: sample.release.notes, release_notes: sample.release.release_notes, ...release },
-    })
+    const detail = (release: ReleaseView): ReleaseDetail => {
+        const isOpen = release.stage === "planned" || release.stage === "in_progress"
+        return {
+            release: { notes: sample.release.notes, release_notes: sample.release.release_notes, ...release },
+            readiness: isOpen && !release.deleted_at ? sample.readiness : null,
+            epics: release.deleted_at ? [] : sample.epics,
+            issues: release.deleted_at ? [] : sample.issues,
+        }
+    }
     const change = (release_id: unknown, patch: Partial<ReleaseView>) => {
         const release = find(release_id)
         if (!release) return new HttpResponse(null, { status: NOT_FOUND })

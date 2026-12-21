@@ -45,6 +45,8 @@ import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$work
 import { Route as WorkspaceProjectsKeyEpicsIndexRouteImport } from './routes/$workspace/projects.$key.epics.index'
 import { Route as WorkspaceProjectsKeyEpicsEpic_idRouteImport } from './routes/$workspace/projects.$key.epics.$epic_id'
 import { Route as WorkspaceProjectsKeyPagesIndexRouteImport } from './routes/$workspace/projects.$key.pages.index'
+import { Route as WorkspaceProjectsKeyReleasesIndexRouteImport } from './routes/$workspace/projects.$key.releases.index'
+import { Route as WorkspaceProjectsKeyReleasesRelease_idRouteImport } from './routes/$workspace/projects.$key.releases.$release_id'
 import { Route as WorkspaceProjectsKeySessionsIndexRouteImport } from './routes/$workspace/projects.$key.sessions.index'
 import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key_.labels'
 import { Route as WorkspaceSettingsProjectsKeyMemoriesRouteImport } from './routes/$workspace/settings/projects.$key_.memories'
@@ -242,6 +244,18 @@ const WorkspaceProjectsKeyPagesIndexRoute =
     path: '/projects/$key/pages/',
     getParentRoute: () => WorkspaceRouteRoute,
   } as any)
+const WorkspaceProjectsKeyReleasesIndexRoute =
+  WorkspaceProjectsKeyReleasesIndexRouteImport.update({
+    id: '/projects/$key/releases/',
+    path: '/projects/$key/releases/',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
+const WorkspaceProjectsKeyReleasesRelease_idRoute =
+  WorkspaceProjectsKeyReleasesRelease_idRouteImport.update({
+    id: '/projects/$key/releases/$release_id',
+    path: '/projects/$key/releases/$release_id',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
 const WorkspaceProjectsKeySessionsIndexRoute =
   WorkspaceProjectsKeySessionsIndexRouteImport.update({
     id: '/projects/$key/sessions/',
@@ -296,10 +310,12 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
   '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages/': typeof WorkspaceProjectsKeyPagesIndexRoute
+  '/$workspace/projects/$key/releases/': typeof WorkspaceProjectsKeyReleasesIndexRoute
   '/$workspace/projects/$key/sessions/': typeof WorkspaceProjectsKeySessionsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -335,10 +351,12 @@ export interface FileRoutesByTo {
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
   '/$workspace/settings/integrations': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/projects/$key/epics': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages': typeof WorkspaceProjectsKeyPagesIndexRoute
+  '/$workspace/projects/$key/releases': typeof WorkspaceProjectsKeyReleasesIndexRoute
   '/$workspace/projects/$key/sessions': typeof WorkspaceProjectsKeySessionsIndexRoute
 }
 export interface FileRoutesById {
@@ -377,10 +395,12 @@ export interface FileRoutesById {
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
   '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key_/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key_/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages/': typeof WorkspaceProjectsKeyPagesIndexRoute
+  '/$workspace/projects/$key/releases/': typeof WorkspaceProjectsKeyReleasesIndexRoute
   '/$workspace/projects/$key/sessions/': typeof WorkspaceProjectsKeySessionsIndexRoute
 }
 export interface FileRouteTypes {
@@ -420,10 +440,12 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key'
     | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
+    | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
     | '/$workspace/projects/$key/epics/'
     | '/$workspace/projects/$key/pages/'
+    | '/$workspace/projects/$key/releases/'
     | '/$workspace/projects/$key/sessions/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -459,10 +481,12 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key'
     | '/$workspace/settings/integrations'
     | '/$workspace/projects/$key/epics/$epic_id'
+    | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
     | '/$workspace/projects/$key/epics'
     | '/$workspace/projects/$key/pages'
+    | '/$workspace/projects/$key/releases'
     | '/$workspace/projects/$key/sessions'
   id:
     | '__root__'
@@ -500,10 +524,12 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key'
     | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
+    | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key_/labels'
     | '/$workspace/settings/projects/$key_/memories'
     | '/$workspace/projects/$key/epics/'
     | '/$workspace/projects/$key/pages/'
+    | '/$workspace/projects/$key/releases/'
     | '/$workspace/projects/$key/sessions/'
   fileRoutesById: FileRoutesById
 }
@@ -775,6 +801,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceProjectsKeyPagesIndexRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/$workspace/projects/$key/releases/': {
+      id: '/$workspace/projects/$key/releases/'
+      path: '/projects/$key/releases'
+      fullPath: '/$workspace/projects/$key/releases/'
+      preLoaderRoute: typeof WorkspaceProjectsKeyReleasesIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/projects/$key/releases/$release_id': {
+      id: '/$workspace/projects/$key/releases/$release_id'
+      path: '/projects/$key/releases/$release_id'
+      fullPath: '/$workspace/projects/$key/releases/$release_id'
+      preLoaderRoute: typeof WorkspaceProjectsKeyReleasesRelease_idRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
     '/$workspace/projects/$key/sessions/': {
       id: '/$workspace/projects/$key/sessions/'
       path: '/projects/$key/sessions'
@@ -854,8 +894,10 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceWikiIndexRoute: typeof WorkspaceWikiIndexRoute
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
   WorkspaceProjectsKeyEpicsEpic_idRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRoute
+  WorkspaceProjectsKeyReleasesRelease_idRoute: typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   WorkspaceProjectsKeyEpicsIndexRoute: typeof WorkspaceProjectsKeyEpicsIndexRoute
   WorkspaceProjectsKeyPagesIndexRoute: typeof WorkspaceProjectsKeyPagesIndexRoute
+  WorkspaceProjectsKeyReleasesIndexRoute: typeof WorkspaceProjectsKeyReleasesIndexRoute
   WorkspaceProjectsKeySessionsIndexRoute: typeof WorkspaceProjectsKeySessionsIndexRoute
 }
 
@@ -872,8 +914,12 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceWikiIndexRoute: WorkspaceWikiIndexRoute,
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,
   WorkspaceProjectsKeyEpicsEpic_idRoute: WorkspaceProjectsKeyEpicsEpic_idRoute,
+  WorkspaceProjectsKeyReleasesRelease_idRoute:
+    WorkspaceProjectsKeyReleasesRelease_idRoute,
   WorkspaceProjectsKeyEpicsIndexRoute: WorkspaceProjectsKeyEpicsIndexRoute,
   WorkspaceProjectsKeyPagesIndexRoute: WorkspaceProjectsKeyPagesIndexRoute,
+  WorkspaceProjectsKeyReleasesIndexRoute:
+    WorkspaceProjectsKeyReleasesIndexRoute,
   WorkspaceProjectsKeySessionsIndexRoute:
     WorkspaceProjectsKeySessionsIndexRoute,
 }

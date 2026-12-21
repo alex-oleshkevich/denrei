@@ -12,6 +12,7 @@ const meta = preview.meta({
 
 export const Ready = meta.story({})
 export const NotReady = meta.story({ args: { reasons: sampleReasons } })
+export const CheckingReadiness = meta.story({ args: { isChecking: true } })
 export const Releasing = meta.story({ args: { isPending: true } })
 export const DateRefused = meta.story({
     args: {

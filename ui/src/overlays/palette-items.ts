@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { CommandEnv, PaletteProject, PaletteWorkspace } from "@/commands"
+import { releaseLabel } from "@/features/releases"
 import { settingsGroups } from "@/layouts/settings-sections"
 import { api } from "@/lib/api"
 import { pageLink } from "@/lib/page-path"
@@ -9,6 +10,7 @@ import type { CommandMenuItem, CommandMenuSearchStatus } from "./CommandMenu"
 export type SearchResults = {
     issues: { issue_id: string; key: string; title: string }[]
     epics: { epic_id: string; title: string; home: string }[]
+    releases: { release_id: string; version: string; name: string | null; home: string }[]
     pages: { page_id: string; title: string; home: string }[]
     sessions: { session_id: string; title: string; project_key: string | null }[]
 }
@@ -68,6 +70,17 @@ export function resourceItems(results: SearchResults, workspace: string, navigat
                 navigate({
                     to: "/$workspace/projects/$key/epics/$epic_id",
                     params: { workspace, key: epic.home, epic_id: epic.epic_id },
+                }),
+        })),
+        ...results.releases.map((release) => ({
+            id: `release:${release.release_id}`,
+            title: releaseLabel(release),
+            section: "Releases",
+            detail: `Release · ${release.home}`,
+            open: () =>
+                navigate({
+                    to: "/$workspace/projects/$key/releases/$release_id",
+                    params: { workspace, key: release.home, release_id: release.release_id },
                 }),
         })),
         ...results.pages.map((page) => ({
