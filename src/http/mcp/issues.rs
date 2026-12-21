@@ -11,9 +11,9 @@ use serde_json::json;
 use super::criteria::new_criteria;
 use super::epics::parse_hue;
 use super::{
-    CALLER, Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, issue_keyed_or_trashed, label_ids,
-    non_empty, not_found, page_limit, parse_id, parse_member, parse_priority, parse_type, pick, present, project_named,
-    reply, resolve_titles, split_page, status_id,
+    CALLER, CLEAR, Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, issue_keyed_or_trashed,
+    label_ids, non_empty, not_found, page_limit, parse_id, parse_member, parse_priority, parse_type, pick, present,
+    project_named, reply, resolve_titles, split_page, status_id,
 };
 use crate::actions::comments::issue_comments;
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view};
@@ -30,6 +30,7 @@ use crate::models::{Issue, Label, Project, Status, UserKind};
 
 const OPEN_CATEGORIES: &[&str] = &["backlog", "unstarted", "started"];
 const UNSTARTED_CATEGORIES: &[&str] = &["backlog", "unstarted"];
+const MAX_APP_NAME_LENGTH: usize = 64;
 
 fn open_blocker() -> db::Condition {
     let categories = OPEN_CATEGORIES.join(",");
@@ -116,6 +117,88 @@ fn parse_epic(text: Option<&str>) -> Result<Option<Option<Uuid>>, ToolError> {
     clearable(text, |text| parse_id("epic", text))
 }
 
+fn release_filter(release_id: Option<Uuid>) -> db::Condition {
+    let has_release: db::Condition = db::raw!(
+        "EXISTS (SELECT 1 FROM releases r WHERE r.id = issues.release_id
+                  AND r.workspace_id = issues.workspace_id AND r.deleted_at IS NULL)"
+    )
+    .into();
+
+    match release_id {
+        Some(id) => Issue::release_id.eq(id) & has_release,
+        None => !has_release,
+    }
+}
+
+fn app_names(names: &[String]) -> Result<Vec<&str>, ToolError> {
+    names
+        .iter()
+        .map(|name| {
+            let name = name.trim();
+            if name.is_empty() || name.contains('\0') || name.chars().count() > MAX_APP_NAME_LENGTH {
+                return Err(invalid(format!(
+                    "App names must be 1 to {MAX_APP_NAME_LENGTH} characters."
+                )));
+            }
+            Ok(name)
+        })
+        .collect()
+}
+
+#[derive(db::FromRow)]
+struct AppMatch {
+    app_id: Option<Uuid>,
+}
+
+async fn app_ids(workspace_id: Uuid, project_id: Uuid, names: &[String]) -> Result<Vec<Uuid>, ToolError> {
+    let names = db::Json(app_names(names)?);
+    let apps = db::query!(
+        "SELECT a.id AS app_id
+           FROM jsonb_array_elements_text({names}::jsonb) AS wanted(name)
+           LEFT JOIN apps a ON a.workspace_id = {workspace_id} AND a.project_id = {project_id}
+                            AND lower(a.name) = lower(wanted.name)"
+    )
+    .select_as::<AppMatch>()
+    .await?;
+
+    apps.into_iter()
+        .map(|app| {
+            app.app_id
+                .ok_or_else(|| invalid("Every app must belong to this project."))
+        })
+        .collect()
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+enum AppFilter {
+    Name(String),
+    Names(Vec<String>),
+}
+
+fn app_filter(filter: &AppFilter) -> Result<db::Condition, ToolError> {
+    let names = match filter {
+        AppFilter::Name(name) if name == CLEAR => {
+            return Ok(db::raw!("NOT EXISTS (SELECT 1 FROM issue_apps ia WHERE ia.issue_id = issues.id)").into());
+        }
+        AppFilter::Name(name) => std::slice::from_ref(name),
+        AppFilter::Names(names) => names.as_slice(),
+    };
+    let names = db::Json(app_names(names)?);
+
+    Ok(db::raw!(
+        "NOT EXISTS (
+           SELECT 1 FROM jsonb_array_elements_text({names}::jsonb) AS wanted(name)
+           WHERE NOT EXISTS (
+             SELECT 1 FROM issue_apps ia JOIN apps a ON a.id = ia.app_id
+             WHERE ia.issue_id = issues.id AND a.project_id = issues.project_id
+               AND a.workspace_id = issues.workspace_id AND lower(a.name) = lower(wanted.name)
+           )
+         )"
+    )
+    .into())
+}
+
 async fn parse_parent(caller: &Caller, text: Option<&str>) -> Result<Option<Option<Uuid>>, ToolError> {
     match clearable(text, |key| Ok(key.to_owned()))? {
         Some(Some(key)) => Ok(Some(Some(issue_keyed(caller, &key).await?.id))),
@@ -148,6 +231,10 @@ struct IssueListParams {
     delegate: Option<String>,
     /// An epic id or `none`.
     epic: Option<String>,
+    /// A release id or `none`.
+    release: Option<String>,
+    /// An app name, a list of app names the issue must have, or `none`.
+    app: Option<AppFilter>,
     /// A parent issue key or `none`.
     parent: Option<String>,
     /// Text in the title, or part of the key.
@@ -216,6 +303,10 @@ struct IssueCreateParams {
     priority: Option<String>,
     /// An epic id of the project.
     epic: Option<String>,
+    /// A release id of the project or `none`.
+    release: Option<String>,
+    /// App names of the project.
+    apps: Option<Vec<String>>,
     /// A parent issue key.
     parent: Option<String>,
     /// Acceptance criteria, in order.
@@ -243,6 +334,10 @@ struct IssueUpdateParams {
     priority: Option<String>,
     /// An epic id of the project, or `none`.
     epic: Option<String>,
+    /// A release id of the project or `none`.
+    release: Option<String>,
+    /// App names; replaces the issue's apps.
+    apps: Option<Vec<String>>,
     /// A parent issue key, or `none`.
     parent: Option<String>,
 }
@@ -341,6 +436,8 @@ impl Denrei {
         }
         let delegate_id = parse_member(&caller, "delegate", params.delegate.as_deref())?;
         let epic_id = parse_epic(params.epic.as_deref())?;
+        let release_id = clearable(params.release.as_deref(), |text| parse_id("release", text))?;
+        let app = params.app.as_ref().map(app_filter).transpose()?;
         let parent_id = parse_parent(&caller, params.parent.as_deref()).await?;
         let is_ready = params.filter.as_deref() == Some("ready");
         let state = match params.filter.as_deref() {
@@ -383,6 +480,8 @@ impl Denrei {
                 Some(id) => Issue::epic_id.eq(id),
                 None => Issue::epic_id.is_null(),
             }))
+            .filter(release_id.map(release_filter))
+            .filter(app)
             .filter(parent_id.map(|id| match id {
                 Some(id) => Issue::parent_id.eq(id),
                 None => Issue::parent_id.is_null(),
@@ -429,6 +528,10 @@ impl Denrei {
         let project = project_named(&caller, &params.project).await?;
         let status_id = status_id(project.id, params.status.as_deref()).await?;
         let labels = label_ids(&caller, project.id, params.labels.as_deref()).await?;
+        let apps = match params.apps {
+            Some(names) => Some(app_ids(caller.workspace_id, project.id, &names).await?),
+            None => None,
+        };
         let criteria = new_criteria(params.criteria.unwrap_or_default()).await?;
         let input = NewIssue {
             title: params.title.trim().to_owned(),
@@ -441,6 +544,8 @@ impl Denrei {
             reporter_id: None,
             parent_id: parse_parent(&caller, params.parent.as_deref()).await?.flatten(),
             epic_id: parse_epic(params.epic.as_deref())?.flatten(),
+            release_id: present(clearable(params.release.as_deref(), |text| parse_id("release", text))?),
+            app_ids: apps,
         };
         input.validate().await?;
 
@@ -484,6 +589,10 @@ impl Denrei {
         let issue = issue_keyed(&caller, &params.key).await?;
         let status_id = status_id(issue.project_id, params.status.as_deref()).await?;
         let labels = label_ids(&caller, issue.project_id, params.labels.as_deref()).await?;
+        let apps = match params.apps {
+            Some(names) => Some(app_ids(caller.workspace_id, issue.project_id, &names).await?),
+            None => None,
+        };
         let change = IssueChange {
             title: present(params.title.map(|title| title.trim().to_owned())),
             description: present(
@@ -499,6 +608,8 @@ impl Denrei {
             reporter_id: Sometimes::Missing,
             parent_id: present(parse_parent(&caller, params.parent.as_deref()).await?),
             epic_id: present(parse_epic(params.epic.as_deref())?),
+            release_id: present(clearable(params.release.as_deref(), |text| parse_id("release", text))?),
+            app_ids: present(apps),
         };
         change.validate().await?;
 

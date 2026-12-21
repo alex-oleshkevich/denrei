@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::activity::record_activity;
-use crate::actions::issues::{IssueView, find_live_issue_in_project};
+use crate::actions::issues::{IssueView, find_live_issue_in_project, issue_view};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
 use crate::models::{Hue, IssueLabel, Label};
@@ -384,7 +384,7 @@ pub async fn set_issue_labels(
             record_change(tx, workspace_id, &changes).await?;
         }
 
-        Ok(IssueView::new(&issue, label_ids))
+        issue_view(&issue).await
     })
     .await
 }

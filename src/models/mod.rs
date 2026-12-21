@@ -9,6 +9,7 @@ mod epic;
 mod epic_comment;
 mod file;
 mod issue;
+pub(crate) use issue::IssueApp;
 mod issue_relation;
 mod label;
 mod loop_;
