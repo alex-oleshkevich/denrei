@@ -1,7 +1,16 @@
 import { Toaster } from "@denrei/kit/components/ui/toast"
 import { HttpResponse, http } from "msw"
 import { fn } from "storybook/test"
-import { sampleEpics, sampleIssue, sampleIssues, sampleLabels, sampleMembers, sampleStatuses } from "@/test/sample-data"
+import {
+    sampleApps,
+    sampleEpics,
+    sampleIssue,
+    sampleIssues,
+    sampleLabels,
+    sampleMembers,
+    sampleReleaseViews,
+    sampleStatuses,
+} from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueProperties, type IssuePropertiesProps } from "./IssueProperties"
 import { useIssueProperties } from "./use-issue-properties"
@@ -32,6 +41,8 @@ const meta = preview.meta({
         projectKey: "MOB",
         issues: sampleIssues,
         epics: sampleEpics,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
         statuses: sampleStatuses,
         people,
         assignable: people,
@@ -177,3 +188,29 @@ export const LongEpicTitleDark = meta.story({
     args: { issue: { ...issue, epic_id: "e3" } },
     globals: { theme: "dark" },
 })
+
+const appIds = (...names: string[]) => sampleApps.filter((app) => names.includes(app.name)).map((app) => app.app_id)
+
+export const WithReleaseAndApps = meta.story({
+    args: { issue: { ...issue, release_id: "r1", app_ids: appIds("Web", "iOS") } },
+})
+
+export const ReleasedRelease = meta.story({
+    args: { issue: { ...issue, release_id: "r4", app_ids: appIds("Web") } },
+})
+
+export const CanceledRelease = meta.story({ args: { issue: { ...issue, release_id: "r5" } } })
+
+export const LongReleaseAndAppsDark = meta.story({
+    args: {
+        issue: { ...issue, release_id: "long", app_ids: appIds("Web", "iOS", "Android", "Desktop", "Public API") },
+        releases: sampleReleaseViews.map((release) => ({
+            ...release,
+            release_id: "long",
+            name: "The December release with a very long name that has to truncate",
+        })),
+    },
+    globals: { theme: "dark" },
+})
+
+export const NoReleasesOrApps = meta.story({ args: { releases: [], apps: [] } })

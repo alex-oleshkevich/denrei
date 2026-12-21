@@ -50,6 +50,8 @@ export type IssuePickerKind =
     | "labels"
     | "parent"
     | "epic"
+    | "release"
+    | "apps"
     | "blocked_by"
     | "blocks"
     | "related"
@@ -237,6 +239,8 @@ const issuePickerRows: readonly (readonly [
     ["issue-labels", "Change labels…", "labels", "L", ["tags"]],
     ["issue-parent", "Set parent…", "parent"],
     ["issue-epic", "Set epic…", "epic"],
+    ["issue-release", "Set release…", "release", undefined, ["version"]],
+    ["issue-apps", "Change apps…", "apps"],
     ["issue-blocked-by", "Add blocker…", "blocked_by", undefined, ["depends", "dependency"]],
     ["issue-blocks", "Add blocked issue…", "blocks"],
     ["issue-related", "Add related issue…", "related"],

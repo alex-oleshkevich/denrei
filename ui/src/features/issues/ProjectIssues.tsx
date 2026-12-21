@@ -3,7 +3,9 @@ import { useNavigate } from "@tanstack/react-router"
 import { CircleDot } from "lucide-react"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
+import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
+import { useProjectReleases } from "@/features/releases/releases-data"
 import { useProjectEpics } from "./epics-data"
 import { IssueBoard } from "./IssueBoard"
 import { IssueList } from "./IssueList"
@@ -43,6 +45,8 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         [scopedIssues, statuses, search],
     )
     const { epics } = useProjectEpics(workspace, project.project_id)
+    const { releases } = useProjectReleases(workspace, project.project_id)
+    const { apps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents, isLoading: isLoadingPeople } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const offeredLabels = useMemo(() => projectLabels(labels, project.project_id), [labels, project.project_id])
@@ -97,6 +101,8 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     agents={agents}
                     labels={offeredLabels}
                     epics={epics}
+                    releases={releases}
+                    apps={apps}
                     search={search}
                     isLoading={isLoading}
                     error={error?.message}
@@ -118,6 +124,8 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     agents={agents}
                     labels={labels}
                     epics={epics}
+                    releases={releases}
+                    apps={apps}
                     search={search}
                     isLoading={isLoading || (search?.groupBy === "assignee" && isLoadingPeople)}
                     error={error?.message}
@@ -135,6 +143,8 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                 project={project}
                 issueId={peekedId}
                 epics={epics}
+                releases={releases}
+                apps={apps}
                 onClose={() => setPeekedId(undefined)}
             />
         </>

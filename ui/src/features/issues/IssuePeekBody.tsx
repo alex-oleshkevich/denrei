@@ -5,10 +5,14 @@ import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { Chip, HueDot } from "@denrei/kit/components/app/pills"
 import { Button } from "@denrei/kit/components/ui/button"
 import { SheetClose, SheetTitle } from "@denrei/kit/components/ui/sheet"
-import { Layers, Link2, Maximize2, X } from "lucide-react"
+import { Boxes, Layers, Link2, Maximize2, Rocket, X } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 import { type IssuePickerKind, usePageCommandContext } from "@/commands"
+import type { AppView } from "@/features/apps"
+import { RELEASE_STAGE, releaseLabel } from "@/features/releases/release-parts"
+import type { ReleaseView } from "@/features/releases/releases-data"
 import { useFileTransfer } from "@/lib/uploads"
+import { AppPicker, appNames } from "./AppPicker"
 import { EpicLink } from "./EpicLink"
 import { EpicPicker } from "./EpicPicker"
 import type { EpicData } from "./epics-data"
@@ -19,6 +23,7 @@ import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from
 import { AVATAR_SIZE, type IssueData, type StatusData } from "./issues-data"
 import { LabelsChip } from "./LabelsChip"
 import { labelMap, labelsOf, offeredLabels, type WorkspaceLabel } from "./labels-data"
+import { ReleasePicker } from "./ReleasePicker"
 import { type IssueChangeHandler, useIssueProperties } from "./use-issue-properties"
 
 const PEEK_PICKERS: readonly IssuePickerKind[] = [
@@ -30,6 +35,8 @@ const PEEK_PICKERS: readonly IssuePickerKind[] = [
     "reporter",
     "labels",
     "epic",
+    "release",
+    "apps",
 ]
 
 export type IssuePeekBodyProps = {
@@ -38,6 +45,8 @@ export type IssuePeekBodyProps = {
     issueKey: string
     issue: IssueData
     epics: readonly EpicData[]
+    releases: readonly ReleaseView[]
+    apps: readonly AppView[]
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
@@ -55,6 +64,8 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     issueKey,
     issue,
     epics,
+    releases,
+    apps,
     statuses,
     people,
     assignable,
@@ -81,6 +92,8 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     const offered = useMemo(() => offeredLabels(labels, issue.project_id), [labels, issue.project_id])
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
     const epic = epics.find((candidate) => candidate.epic_id === issue.epic_id)
+    const release = releases.find((candidate) => candidate.release_id === issue.release_id)
+    const issueApps = appNames(issue.app_ids, apps).join(", ")
     const status = statuses.find((candidate) => candidate.status_id === issue.status_id)
 
     return (
@@ -182,6 +195,36 @@ export const IssuePeekBody = memo(function IssuePeekBody({
                         </EpicPicker>
                         {epic && <EpicLink workspace={workspace} projectKey={projectKey} epic_id={epic.epic_id} />}
                     </span>
+                    <AppPicker
+                        value={issue.app_ids}
+                        apps={apps}
+                        onChange={(app_ids) => onChange({ app_ids })}
+                        open={open === "apps"}
+                        onOpenChange={openChange("apps")}
+                    >
+                        {issueApps ? (
+                            <Chip icon={<Boxes />} label={issueApps} title={issueApps} />
+                        ) : (
+                            <Chip icon={<Boxes className="text-fg-tertiary" />} label="Apps" />
+                        )}
+                    </AppPicker>
+                    <ReleasePicker
+                        value={issue.release_id}
+                        releases={releases}
+                        onChange={(release_id) => onChange({ release_id })}
+                        open={open === "release"}
+                        onOpenChange={openChange("release")}
+                    >
+                        {release ? (
+                            <Chip
+                                icon={<StatusIcon status={RELEASE_STAGE[release.stage]} />}
+                                label={releaseLabel(release)}
+                                title={releaseLabel(release)}
+                            />
+                        ) : (
+                            <Chip icon={<Rocket className="text-fg-tertiary" />} label="Release" />
+                        )}
+                    </ReleasePicker>
                     <LabelsChip
                         workspace={workspace}
                         labels={offered}

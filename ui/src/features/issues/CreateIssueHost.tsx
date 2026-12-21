@@ -1,7 +1,9 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { type CreateIssueEpic, type CreateIssueParent, closeOverlay, useOverlayRequest } from "@/commands"
+import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
+import { useProjectReleases } from "@/features/releases/releases-data"
 import { CreateIssueDialog } from "./CreateIssueDialog"
 import { useWorkspacePeople } from "./issue-people"
 import { type StatusCategory, useCreateIssue, useProjectStatuses } from "./issues-data"
@@ -68,6 +70,8 @@ function CreateIssueSession({
     const createIssue = useCreateIssue(workspace, projectId)
     const { people, assignable } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
+    const { releases } = useProjectReleases(workspace, projectId)
+    const { apps } = useProjectApps(workspace, projectId)
     const navigate = useNavigate()
 
     return (
@@ -85,6 +89,8 @@ function CreateIssueSession({
             assignable={assignable}
             workspace={workspace}
             labels={labels}
+            releases={releases}
+            apps={apps}
             defaultStatusId={statusId}
             fallbackCategories={fallbackCategories}
             parent={parent}

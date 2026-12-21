@@ -3,9 +3,11 @@ import { useState } from "react"
 import { fn } from "storybook/test"
 import {
     sampleActivity,
+    sampleApps,
     sampleComments,
     sampleLabels,
     sampleMembers,
+    sampleReleaseViews,
     sampleStatuses,
     sampleUser,
 } from "@/test/sample-data"
@@ -54,6 +56,8 @@ const meta = preview.meta({
         people,
         statuses: sampleStatuses,
         labels: sampleLabels,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
         currentUserId: sampleUser.user_id,
         renderReference: ({ id }) => (
             <ReferenceChip label={people.find((person) => person.id === id)?.name ?? "Unknown"} person />
@@ -167,6 +171,32 @@ export const PullRequestsMobile = meta.story({ ...PullRequests.input, globals: {
 export const PullRequestsMobileDark = meta.story({
     ...PullRequests.input,
     globals: { theme: "dark", viewport: mobile },
+})
+
+const changeLine = (field: string, to: string | string[] | null, created_at: string): ActivityData => ({
+    activity_id: created_at,
+    issue_id: sampleActivity[0]?.issue_id ?? "",
+    actor_id: sampleUser.user_id,
+    kind: "issue.changed",
+    data: { field, to },
+    created_at,
+})
+
+export const ReleaseAndAppLines = meta.story({
+    args: {
+        comments: [],
+        activity: [
+            changeLine("release_id", "r1", "2026-02-07T08:00:00Z"),
+            changeLine(
+                "app_ids",
+                sampleApps.slice(0, 2).map((app) => app.app_id),
+                "2026-02-07T09:00:00Z",
+            ),
+            changeLine("app_ids", [], "2026-02-07T10:00:00Z"),
+            changeLine("release_id", null, "2026-02-07T11:00:00Z"),
+            changeLine("release_id", "trashed-release", "2026-02-07T12:00:00Z"),
+        ],
+    },
 })
 
 export const PerfTyping = meta.story({

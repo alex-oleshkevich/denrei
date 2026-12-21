@@ -11,7 +11,9 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { Trash2 } from "lucide-react"
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { type CommandContext, commandActions, commandIdsOf, openOverlay, usePageCommandContext } from "@/commands"
+import { useProjectApps } from "@/features/apps"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
+import { useProjectReleases } from "@/features/releases/releases-data"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
 import { MANAGER_ROLES } from "@/lib/roles"
@@ -116,6 +118,8 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
     const { issues, allIssues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue, loadIssueByKey } =
         useProjectIssues(workspace, project.project_id)
     const { epics } = useProjectEpics(workspace, project.project_id)
+    const { releases } = useProjectReleases(workspace, project.project_id)
+    const { apps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { upload, resolveFile } = useFileTransfer(workspace)
@@ -207,11 +211,25 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     people={people}
                     statuses={statuses}
                     labels={labels}
+                    releases={releases}
+                    apps={apps}
                     references={references}
                     renderReference={renderLinkedReference}
                 />
             ),
-        [viewer, workspace, project.project_id, issueId, people, statuses, labels, references, renderLinkedReference],
+        [
+            viewer,
+            workspace,
+            project.project_id,
+            issueId,
+            people,
+            statuses,
+            labels,
+            releases,
+            apps,
+            references,
+            renderLinkedReference,
+        ],
     )
 
     const { remove, restore: restoreById } = useIssueRemoval({ deleteIssue, restoreIssue })
@@ -363,6 +381,8 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                         projectKey={project.key}
                         issues={issues}
                         epics={epics}
+                        releases={releases}
+                        apps={apps}
                         statuses={statuses}
                         people={people}
                         assignable={assignable}

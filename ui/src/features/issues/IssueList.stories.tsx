@@ -1,11 +1,13 @@
 import { fn } from "storybook/test"
 import { KeyboardHost } from "@/test/keyboard-host"
 import {
+    sampleApps,
     sampleEpics,
     sampleIssues,
     sampleIssuesFor,
     sampleLabels,
     sampleMembers,
+    sampleReleaseViews,
     sampleStatuses,
 } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
@@ -32,6 +34,8 @@ const meta = preview.meta({
         agents: people,
         labels: sampleLabels,
         epics: sampleEpics,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
         onChange: fn(),
         onOpen: fn(),
         onPeek: fn(),
