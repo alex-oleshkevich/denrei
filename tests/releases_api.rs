@@ -126,3 +126,96 @@ async fn release_activity_records_changes_without_notes_text(app: Application) {
     assert_eq!(activity[1]["actor_id"], owner.id.to_string());
     assert_eq!(activity[1]["release_id"], changed["release"]["release_id"]);
 }
+
+// GIVEN a planned release with an app version
+// WHEN the release is shipped twice and then reopened
+// THEN one app history row is added, frozen versions are refused, and the reopened release cannot be canceled or deleted
+#[laravel::test]
+async fn shipping_is_idempotent_and_reopen_retains_the_shipped_date(app: Application) {
+    let (owner, project) = project(&app).await;
+    let row = app
+        .post(format!("{project}/apps"))
+        .json(json!({ "name": "Web" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let app_id = row["app_id"].as_str().expect("app id");
+    let path = create(
+        &app,
+        &owner,
+        &project,
+        json!({ "version": "2.0", "apps": [{ "app_id": app_id, "version": "web-2" }] }),
+    )
+    .await;
+    app.patch(&path)
+        .json(json!({ "stage": "released" }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["stage"]);
+    for day in ["2025-01-02", "2025-01-03"] {
+        let detail = app
+            .post(format!("{path}/ship"))
+            .json(json!({ "released_on": day }))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .json();
+        assert_eq!(detail["release"]["stage"], "released");
+        assert_eq!(detail["release"]["released_on"], "2025-01-02");
+    }
+
+    let history = app
+        .get(format!("{project}/apps/{app_id}/versions"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(history.as_array().expect("version history").len(), 1);
+    assert_eq!(history[0]["version"], "web-2");
+    assert_eq!(history[0]["release"], "2.0");
+    app.patch(&path)
+        .json(json!({ "version": "3.0" }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["version"]);
+    app.patch(&path)
+        .json(json!({ "stage": "in_progress", "release_notes": "Shipped" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    app.patch(&path)
+        .json(json!({ "stage": "canceled" }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["stage"]);
+    app.delete(&path).acting_as(&owner).await.assert_status(409);
+}
+
+// GIVEN a canceled release whose version a different release has taken
+// WHEN a member ships it or reopens it
+// THEN both operations are refused
+#[laravel::test]
+async fn a_canceled_release_cannot_reopen_after_its_version_is_reused(app: Application) {
+    let (owner, project) = project(&app).await;
+    let path = create(&app, &owner, &project, json!({ "version": "2.0" })).await;
+    app.patch(&path)
+        .json(json!({ "stage": "canceled" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    create(&app, &owner, &project, json!({ "version": "2.0" })).await;
+    app.post(format!("{path}/ship"))
+        .json(json!({}))
+        .acting_as(&owner)
+        .await
+        .assert_status(409);
+    app.patch(&path)
+        .json(json!({ "stage": "planned" }))
+        .acting_as(&owner)
+        .await
+        .assert_status(409);
+}

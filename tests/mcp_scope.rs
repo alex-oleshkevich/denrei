@@ -352,7 +352,7 @@ fn app_outside_calls(app_id: &str) -> [(&'static str, Value, &'static str); 5] {
     ]
 }
 
-fn release_outside_calls(release_id: &str) -> [(&'static str, Value, &'static str); 6] {
+fn release_outside_calls(release_id: &str) -> [(&'static str, Value, &'static str); 7] {
     [
         ("release_list", json!({ "project": "WEB" }), "Not found."),
         (
@@ -368,6 +368,7 @@ fn release_outside_calls(release_id: &str) -> [(&'static str, Value, &'static st
         ),
         ("release_delete", json!({ "release_id": release_id }), "Not found."),
         ("release_restore", json!({ "release_id": release_id }), "Not found."),
+        ("release_ship", json!({ "release_id": release_id }), "Not found."),
     ]
 }
 
@@ -391,6 +392,12 @@ async fn releases_outside_the_scope_are_not_found(app: Application) {
 
     let releases = format!("/api/workspaces/acme/projects/{}/releases", site.web_id);
     let path = format!("{releases}/{release_id}");
+    site.app
+        .post(format!("{path}/ship"))
+        .json(json!({}))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
     for url in [&releases, &path, &format!("{path}/activity")] {
         site.app.get(url).token(&site.limited).await.assert_not_found();
     }
