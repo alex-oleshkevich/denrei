@@ -1,6 +1,6 @@
 import { fn } from "storybook/test"
 import { mockUploads } from "@/test/session-handlers"
-import { longThread, sampleSessionDetails } from "@/test/session-samples"
+import { activeTools, epicLookup, longThread, sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { SessionChat } from "./SessionChat"
 import type { SessionDetail, SessionEntry } from "./sessions-data"
@@ -43,6 +43,14 @@ export const NoAnswerYet = meta.story({
 })
 
 export const Running = meta.story({})
+
+export const GroupedTools = meta.story({
+    args: { session: { ...session1, status: "idle", entries: epicLookup } },
+})
+
+export const RunningWithFailure = meta.story({
+    args: { session: { ...session1, entries: [firstPrompt, ...activeTools] } },
+})
 
 export const Idle = meta.story({
     args: { session: sessionNamed("session-6") },

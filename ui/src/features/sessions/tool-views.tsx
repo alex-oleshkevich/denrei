@@ -10,6 +10,7 @@ import {
     TraceCollapsible,
     TraceCollapsibleContent,
     TraceCollapsibleTrigger,
+    TraceDescription,
     TraceIcon,
     TraceLine,
     TraceTitle,
@@ -17,6 +18,7 @@ import {
 import { useHighlightedCode } from "@denrei/kit/hooks/use-highlighted-code"
 import { cn } from "@denrei/kit/lib/utils"
 import {
+    ChevronRight,
     CircleDashed,
     CircleX,
     FileText,
@@ -31,6 +33,7 @@ import { type ComponentType, memo } from "react"
 import type { ToolCall, ToolContent, ToolKind, ToolStatus } from "./sessions-data"
 
 const HIGHLIGHT_MAX_BYTES = 64 * 1024
+const MAX_ACTIONS_IN_LABEL = 2
 const SCROLLER_CLASS = "max-h-80 overflow-auto"
 const TRUNCATED_NOTE = "Output cut at 1 MiB."
 
@@ -162,24 +165,111 @@ const STATUS_ICON: Partial<Record<ToolStatus, IconComponent>> = {
     failed: CircleX,
 }
 
-export type ToolRowProps = { tool: ToolCall; open: boolean; onOpenChange: (open: boolean) => void }
+const ACTIONS = {
+    read: ["read", "reading", "file"],
+    edit: ["edited", "editing", "file"],
+    delete: ["deleted", "deleting", "file"],
+    move: ["moved", "moving", "file"],
+    search: ["ran", "running", "search"],
+    execute: ["ran", "running", "command"],
+    fetch: ["fetched", "fetching", "page"],
+    think: ["thought through", "thinking through", "step"],
+    switch_mode: ["switched", "switching", "mode"],
+    skill: ["loaded", "loading", "skill"],
+    other: ["used", "using", "tool"],
+} as const
 
-export const ToolRow = memo(function ToolRow({ tool, open, onOpenChange }: ToolRowProps) {
-    const Icon = STATUS_ICON[tool.status] ?? TOOL_ICON[tool.kind] ?? Wrench
+function toolSummary(calls: ToolCall[]) {
+    const counts = new Map<ToolKind | "skill", number>()
+    let skill: string | undefined
+    let failed = 0
+    let running = 0
+    let pending = 0
+    for (const call of calls) {
+        const name = /^Load skill: ([a-zA-Z0-9][a-zA-Z0-9_-]{0,63})$/.exec(call.title)?.[1]
+        if (name) skill = name.charAt(0).toUpperCase() + name.slice(1)
+        const action = name ? "skill" : call.kind
+        counts.set(action, (counts.get(action) ?? 0) + 1)
+        if (call.status === "failed") failed++
+        if (call.status === "in_progress") running++
+        if (call.status === "pending") pending++
+    }
+
+    const status = running ? "in_progress" : pending ? "pending" : failed ? "failed" : "completed"
+    const mixed = calls.length > 1 && status !== "completed"
+    const phrases = []
+    for (const [action, count] of counts) {
+        const [past, present, noun] = ACTIONS[action]
+        const verb = running || pending ? present : past
+        const plural = noun === "search" ? "searches" : `${noun}s`
+        let subject = `${count} ${count === 1 ? noun : plural}`
+        if (action === "skill" && count === 1) subject = `the ${skill} skill`
+        if (calls.length === 1 && noun === "file") {
+            subject = calls[0]?.locations[0]?.path.split(/[\\/]/).at(-1) || subject
+        }
+        phrases.push(mixed ? subject : `${verb} ${subject}`)
+    }
+    const label =
+        phrases.length > MAX_ACTIONS_IN_LABEL ? `${mixed ? "" : "Used "}${calls.length} tools` : phrases.join(" and ")
+    return { label: label.charAt(0).toUpperCase() + label.slice(1), status, failed, running, pending } as const
+}
+
+export type ToolRowProps = {
+    tool: ToolCall | ToolCall[]
+    nested?: boolean
+    open: boolean
+    onOpenChange: (open: boolean) => void
+}
+
+export const ToolRow = memo(function ToolRow({ tool: value, nested, open, onOpenChange }: ToolRowProps) {
+    const calls = Array.isArray(value) ? value : [value]
+    const tool = calls[0]
+    if (!tool) return null
+    const { label, status, failed, running, pending } = toolSummary(calls)
+    const Icon = STATUS_ICON[status] ?? TOOL_ICON[tool.kind] ?? Wrench
+
     const line = (
-        <TraceLine status={TRACE_STATUS[tool.status]} className={lineClass}>
+        <TraceLine status={TRACE_STATUS[status]} className={lineClass}>
             <TraceIcon>
-                <Icon className={cn("size-3.5", tool.status === "in_progress" && "motion-safe:animate-spin")} />
+                <Icon className={cn("size-3.5", status === "in_progress" && "motion-safe:animate-spin")} />
             </TraceIcon>
-            <TraceTitle>{tool.title}</TraceTitle>
+            <TraceTitle>{nested && tool.title ? tool.title : label}</TraceTitle>
+            {pending > 0 && (
+                <TraceDescription>{calls.length === 1 ? "Pending" : `${pending} pending`}</TraceDescription>
+            )}
+            {running > 0 && calls.length > 1 && <TraceDescription>{running} running</TraceDescription>}
+            {running > 0 && nested && <span className="sr-only">Running</span>}
+            {failed > 0 && (
+                <TraceDescription className="text-error">
+                    {calls.length === 1 ? "Failed" : `${failed} failed`}
+                </TraceDescription>
+            )}
         </TraceLine>
     )
-    if (tool.content.length === 0) return <Trace>{line}</Trace>
+
+    if (calls.length > 1) {
+        return (
+            <Trace>
+                <button
+                    type="button"
+                    className="cursor-pointer items-center gap-1"
+                    aria-expanded={open}
+                    onClick={() => onOpenChange(!open)}
+                >
+                    {line}
+                    <TraceIcon className={cn("text-fg-secondary", open && "rotate-90")}>
+                        <ChevronRight />
+                    </TraceIcon>
+                </button>
+            </Trace>
+        )
+    }
 
     return (
         <TraceCollapsible open={open} onOpenChange={onOpenChange}>
             <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
             <TraceCollapsibleContent className={cn(detailClass, "flex flex-col gap-2")}>
+                <pre className="whitespace-pre-wrap [overflow-wrap:anywhere]">{tool.title}</pre>
                 {tool.content.map((block) => (
                     <ToolBody
                         key={block.type === "text" ? block.text : `${block.path}:${block.new_text}`}

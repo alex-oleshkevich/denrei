@@ -223,7 +223,7 @@ export const EntryView = memo(function EntryView({
         case "thought":
             return <ThoughtRow entry={entry} open={open} onOpenChange={setOpen} />
         case "tool":
-            return <ToolRow tool={entry.tool} open={open} onOpenChange={setOpen} />
+            return <ToolRow nested tool={entry.tool} open={open} onOpenChange={setOpen} />
         case "options":
             return (
                 <Divider className="text-meta">

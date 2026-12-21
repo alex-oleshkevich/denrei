@@ -1,7 +1,9 @@
+import { cn } from "@denrei/kit/lib/utils"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { useCallback, useEffect, useRef, useState } from "react"
-import { agentNameOf, type SessionDetail, type SessionEntry, sentEntries } from "./sessions-data"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { agentNameOf, type SessionDetail, type SessionEntry, sentEntries, type ToolCall } from "./sessions-data"
 import { EntryView, WorkingRow } from "./timeline-items"
+import { ToolRow } from "./tool-views"
 
 const ROW_ESTIMATE_PX = 48
 const OVERSCAN_ROWS = 8
@@ -11,14 +13,36 @@ export const CHAT_SCROLLBAR_VAR = "--chat-scrollbar"
 
 type ChatRow =
     | { key: string; type: "earlier" }
-    | { key: string; type: "entry"; entry: SessionEntry }
+    | { key: string; type: "entry"; entry: SessionEntry; nested?: boolean }
+    | { key: string; type: "tools"; tools: ToolCall[]; firstId: string }
     | { key: string; type: "working"; startedAt: string; hasActivity: boolean }
 
-function chatRows(session: SessionDetail): ChatRow[] {
+function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow[] {
     const rows: ChatRow[] = []
     const entries = sentEntries(session.entries)
     if (session.has_earlier) rows.push({ key: "earlier", type: "earlier" })
-    for (const entry of entries) rows.push({ key: entry.entry_id, type: "entry", entry })
+    for (let index = 0; index < entries.length; index++) {
+        const entry = entries[index]
+        if (!entry) continue
+        if (entry.kind !== "tool") {
+            rows.push({ key: `entry:${entry.entry_id}`, type: "entry", entry })
+            continue
+        }
+
+        const calls = [entry]
+        let next = entries[index + 1]
+        while (next?.kind === "tool") {
+            calls.push(next)
+            index++
+            next = entries[index + 1]
+        }
+        const key = `tools:${entry.entry_id}`
+        rows.push({ key, type: "tools", tools: calls.map((call) => call.tool), firstId: entry.entry_id })
+        if (calls.length > 1 && openIds.has(key)) {
+            for (const call of calls)
+                rows.push({ key: `entry:${call.entry_id}`, type: "entry", entry: call, nested: true })
+        }
+    }
 
     if (session.status === "running") {
         const lastPrompt = entries
@@ -44,7 +68,7 @@ export type SessionChatProps = {
 export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) {
     const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
     const [now, setNow] = useState(Date.now)
-    const rows = chatRows(session)
+    const rows = useMemo(() => chatRows(session, openIds), [session, openIds])
     const agentName = agentNameOf(session)
 
     const isWorking = session.status === "running"
@@ -90,6 +114,8 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
 
     const last = rows.length - 1
     useEffect(() => {
+        const element = scrollRef.current
+        if (element && element.scrollHeight <= element.clientHeight) atBottom.current = true
         if (atBottom.current) virtualizer.scrollToIndex(last, { align: "end" })
     }, [last, virtualizer])
 
@@ -98,15 +124,22 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
         if (element) atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < AT_BOTTOM_PX
     }
 
-    const onOpenChange = useCallback(
-        (entryId: string, open: boolean) =>
+    const setExpanded = useCallback(
+        (key: string, open: boolean, firstId?: string) =>
             setOpenIds((previous) => {
                 const next = new Set(previous)
-                if (open) next.add(entryId)
-                else next.delete(entryId)
+                if (open) next.add(key)
+                else next.delete(key)
+                // Keep an open tool visible when another call turns it into a group.
+                if (firstId && open) next.add(`entry:${firstId}`)
+                if (firstId && !open) next.delete(`entry:${firstId}`)
                 return next
             }),
         [],
+    )
+    const onOpenChange = useCallback(
+        (entryId: string, open: boolean) => setExpanded(`entry:${entryId}`, open),
+        [setExpanded],
     )
 
     const virtualRows = virtualizer.getVirtualItems().map((virtualRow) => {
@@ -117,7 +150,7 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
                 key={virtualRow.key}
                 data-index={virtualRow.index}
                 ref={virtualizer.measureElement}
-                className="absolute top-0 right-0 left-0 py-1"
+                className={cn("absolute top-0 right-0 left-0 py-1", row.type === "entry" && row.nested && "pl-6")}
                 style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
                 {row.type === "earlier" && (
@@ -131,13 +164,24 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
                         now={now}
                     />
                 )}
+                {row.type === "tools" && (
+                    <ToolRow
+                        tool={row.tools}
+                        open={openIds.has(row.key)}
+                        onOpenChange={(open) => {
+                            // Opening a group should keep its trigger in view, even at the bottom.
+                            if (open && row.tools.length > 1) atBottom.current = false
+                            setExpanded(row.key, open, row.tools.length === 1 ? row.firstId : undefined)
+                        }}
+                    />
+                )}
                 {row.type === "entry" && (
                     <EntryView
                         entry={row.entry}
                         agentName={agentName}
                         runner={session.runner}
                         workspace={workspace}
-                        open={openIds.has(row.entry.entry_id)}
+                        open={openIds.has(row.key)}
                         onOpenChange={onOpenChange}
                         onAnswer={onAnswer}
                     />
