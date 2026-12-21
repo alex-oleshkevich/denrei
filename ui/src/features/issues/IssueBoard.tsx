@@ -388,11 +388,17 @@ export function IssueBoard({
 
         const change = groupChange(groupBy, issue, source, target)
         const undo = undoChange(issue, change)
+        const previousRelease = issue.release_id ? board.releaseById.get(issue.release_id) : undefined
+        // The server moves open sub-issues along and freezes shipped releases, so neither move has a simple way back.
+        const canUndo =
+            groupBy !== "release" ||
+            (!issues.some((other) => other.parent_id === issue.issue_id) &&
+                (!previousRelease || isOpenRelease(previousRelease)))
         onChange(issue.issue_id, change).then((saved) => {
             if (!saved) return
             toast.add({
                 title: `${issueKey({ key: projectKey }, issue)} moved to ${columnName(target)}`,
-                actionProps: { children: "Undo", onClick: () => onChange(issue.issue_id, undo) },
+                actionProps: canUndo ? { children: "Undo", onClick: () => onChange(issue.issue_id, undo) } : undefined,
             })
         })
     }

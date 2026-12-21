@@ -13,10 +13,7 @@ const undoable = (title: string, undo: () => Promise<unknown>) =>
     toast.add({ title, actionProps: { children: "Undo", onClick: () => undo().catch(report) } })
 
 export function useReleaseCommands(workspace: string, project: ProjectData, onDelete?: () => void) {
-    const { updateRelease, shipRelease, deleteRelease, restoreRelease } = useProjectReleases(
-        workspace,
-        project.project_id,
-    )
+    const { updateRelease, deleteRelease, restoreRelease } = useProjectReleases(workspace, project.project_id)
     const [dialog, setDialog] = useState<ReleaseDialogState>()
 
     const releaseCommands = useCallback(
@@ -24,15 +21,17 @@ export function useReleaseCommands(workspace: string, project: ProjectData, onDe
             const { release_id, stage } = release
             const label = releaseLabel(release)
 
-            const moveBack = async (from: ReleaseStageTarget) => {
-                if (stage === "released") return shipRelease(release_id, release.released_on ?? undefined)
-                // A canceled release reopens to Planned only.
-                if (from === "canceled" && stage === "in_progress")
-                    await updateRelease(release_id, { stage: "planned" })
-                return updateRelease(release_id, { stage })
-            }
             const move = (target: ReleaseStageTarget, title: string) =>
-                updateRelease(release_id, { stage: target }).then(() => undoable(title, () => moveBack(target)), report)
+                updateRelease(release_id, { stage: target }).then(() => {
+                    // Undoing the reopen of a released release would record its app versions as live again.
+                    if (stage === "released") return toast.add({ title })
+                    return undoable(title, async () => {
+                        // A canceled release reopens to Planned only.
+                        if (target === "canceled" && stage === "in_progress")
+                            await updateRelease(release_id, { stage: "planned" })
+                        return updateRelease(release_id, { stage })
+                    })
+                }, report)
             const restore = () =>
                 restoreRelease(release_id).then(() => toast.add({ title: `Restored ${label}` }), report)
 
@@ -57,7 +56,7 @@ export function useReleaseCommands(workspace: string, project: ProjectData, onDe
                 restore: () => void restore(),
             }
         },
-        [project.key, updateRelease, shipRelease, deleteRelease, restoreRelease, onDelete],
+        [project.key, updateRelease, deleteRelease, restoreRelease, onDelete],
     )
 
     const dialogs = dialog && (

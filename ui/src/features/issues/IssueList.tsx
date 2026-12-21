@@ -154,6 +154,7 @@ export function IssueList({
     const focused = focusedRow?.issue
     const [keyPicker, setKeyPicker] = useState<{ issueId: string; kind: IssuePickerKind }>()
     const keyPickerIssue = keyPicker && issues.find((issue) => issue.issue_id === keyPicker.issueId)
+    if (keyPicker && !keyPickerIssue) setKeyPicker(undefined)
     const onDeleteRef = useRef(onDelete)
     useLayoutEffect(() => {
         onDeleteRef.current = onDelete

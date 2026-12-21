@@ -143,16 +143,13 @@ export type ChangeAppsDialogProps = SaveState & {
 }
 
 export function ChangeAppsDialog({ release, apps, onSubmit, ...state }: ChangeAppsDialogProps) {
-    const [versions, setVersions] = useState<ReadonlyMap<string, string>>(
-        () => new Map(release.apps.map((app) => [app.app_id, app.version])),
-    )
+    const [edits, setEdits] = useState<ReadonlyMap<string, string | undefined>>(new Map())
+    const versions = new Map<string, string | undefined>([
+        ...release.apps.map((app) => [app.app_id, app.version] as const),
+        ...edits,
+    ])
     const firstAppRef = useRef<HTMLElement>(null)
-    const change = (app_id: string, version: string | undefined) => {
-        const next = new Map(versions)
-        if (version === undefined) next.delete(app_id)
-        else next.set(app_id, version)
-        setVersions(next)
-    }
+    const change = (app_id: string, version: string | undefined) => setEdits(new Map(edits).set(app_id, version))
 
     return (
         <SaveDialog
@@ -162,7 +159,9 @@ export function ChangeAppsDialog({ release, apps, onSubmit, ...state }: ChangeAp
             initialFocus={apps.length > 0 ? firstAppRef : undefined}
             onSubmit={() =>
                 onSubmit(
-                    [...versions].map(([app_id, version]) => ({ app_id, version: version.trim() || release.version })),
+                    [...versions].flatMap(([app_id, version]) =>
+                        version === undefined ? [] : [{ app_id, version: version.trim() || release.version }],
+                    ),
                 )
             }
         >
@@ -173,7 +172,7 @@ export function ChangeAppsDialog({ release, apps, onSubmit, ...state }: ChangeAp
                     firstRef={firstAppRef}
                     apps={apps.map((app) => ({
                         ...app,
-                        isIncluded: versions.has(app.app_id),
+                        isIncluded: versions.get(app.app_id) !== undefined,
                         version: versions.get(app.app_id) ?? "",
                     }))}
                     error={apiFormErrors(state.error, ["apps"]).fields.apps}

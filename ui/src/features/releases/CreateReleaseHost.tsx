@@ -72,7 +72,11 @@ function CreateReleaseSession({ workspace, projects, defaultProjectId }: CreateR
         <NewReleaseDialog
             projects={projects}
             projectId={projectId}
-            onProjectChange={setProjectId}
+            onProjectChange={(picked) => {
+                if (create.isPending) return
+                create.reset()
+                setProjectId(picked)
+            }}
             apps={apps}
             suggestion={hasScheme ? suggestion.data : undefined}
             isSuggesting={hasScheme && suggestion.isFetching}
