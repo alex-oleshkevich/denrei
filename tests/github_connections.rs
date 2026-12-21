@@ -13,7 +13,7 @@ mod http;
 mod roster;
 
 use http::{a_workspace_with_member, an_api_key};
-use roster::{a_user, a_workspace, join};
+use roster::{a_user, a_workspace, join, last_sync_id};
 
 const START: &str = "/api/workspaces/acme/github/start";
 const CALLBACK: &str = "/api/github/callback";
@@ -76,7 +76,8 @@ async fn finish(app: &Application, browser: &TestResponse, member: &User, body: 
 // THEN the same host becomes active again.
 #[laravel::test(app = configured_app)]
 async fn member_connects_disconnects_and_reconnects(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
+    let (workspace, member) = a_workspace_with_member().await;
+    let sync_before = last_sync_id(&workspace).await;
     let _github = github().with(
         "api.github.com/user/installations?*",
         json!({"installations": [installation(101, 11, "octocat", "User")]}),
@@ -95,6 +96,7 @@ async fn member_connects_disconnects_and_reconnects(app: Application) {
     .assert_json_path("status", "connected")
     .json()["code_host_id"]
         .clone();
+    assert_eq!(last_sync_id(&workspace).await, sync_before + 1);
     assert_host_state(&app, &member, "active").await;
 
     let host_path = format!("{HOSTS}/{}", host.as_str().unwrap());

@@ -334,14 +334,6 @@ async fn activate(workspace_id: Uuid, user_id: Uuid, installation: &Installation
             return Err(laravel::abort(404));
         }
 
-        let previous_state = CodeHost::query()
-            .filter(
-                CodeHost::workspace_id.eq(workspace_id)
-                    & CodeHost::kind.eq(CodeHostKind::Github)
-                    & CodeHost::account_id.eq(account_id.as_str()),
-            )
-            .value(CodeHost::state)
-            .await?;
         let result = db::query!(
             "INSERT INTO code_hosts (id, workspace_id, kind, state, account_id, account_name, installation_id, created_at, updated_at)
              VALUES ({code_host_id}, {workspace_id}, 'github', {state}, {account_id}, {account_name}, {installation_id}, now(), now())
@@ -358,9 +350,7 @@ async fn activate(workspace_id: Uuid, user_id: Uuid, installation: &Installation
             Err(error) if db::is_unique_violation(&error) => return Err(installation_conflict()),
             Err(error) => return Err(error),
         };
-        if previous_state.is_some_and(|previous| previous != state) {
-            record_code_host_change(tx, workspace_id, code_host_id).await?;
-        }
+        record_code_host_change(tx, workspace_id, code_host_id).await?;
         Ok(code_host_id)
     })
     .await

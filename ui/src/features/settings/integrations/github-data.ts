@@ -1,27 +1,29 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api } from "@/lib/api"
+import { useLiveFetch } from "@/lib/live"
+import { workspaceQueryKey } from "@/lib/live/sync"
 import type { CodeHostData } from "./GithubSection"
+
+const MODEL = "code_hosts"
 
 export function useGithub(slug: string, isConfigured: boolean) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
     const path = `/api/workspaces/${encodeURIComponent(slug)}/github`
-    const queryKey = ["github", slug]
     // shortcut: reads the first page of 100 accounts, page on when a workspace connects more.
-    const query = useQuery({
-        queryKey,
-        queryFn: () => api<{ data: CodeHostData[] }>("GET", path, undefined, getToken),
-        enabled: isConfigured,
+    const query = useLiveFetch(slug, MODEL, isConfigured ? "" : undefined, () =>
+        api<{ data: CodeHostData[] }>("GET", path, undefined, getToken),
+    )
+    const disconnect = useMutation({
+        mutationFn: (code_host_id: string) => api("DELETE", `${path}/${code_host_id}`, undefined, getToken),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, MODEL, "") }),
     })
     const start = useMutation({
         mutationFn: (flow: "install" | "sign_in") => api<{ url: string }>("POST", `${path}/start`, { flow }, getToken),
+        onMutate: disconnect.reset,
         onSuccess: ({ url }) => window.location.assign(url),
-    })
-    const disconnect = useMutation({
-        mutationFn: (code_host_id: string) => api("DELETE", `${path}/${code_host_id}`, undefined, getToken),
-        onSettled: () => queryClient.invalidateQueries({ queryKey }),
     })
     const { reset: resetStart } = start
     useEffect(() => {
