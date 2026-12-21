@@ -6,8 +6,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use app::actions::agent_sessions::{
-    NewSession, SendMode, agent_choices, release_queue, send_prompt, session_detail, set_options, start_session,
-    steer_prompt, stop_session,
+    NewSession, SendMode, agent_choices, release_queue, send_prompt, session_detail, session_summary, set_options,
+    start_session, steer_prompt, stop_session,
 };
 use app::actions::agents::create_agent;
 use app::actions::connections::{
@@ -16,14 +16,16 @@ use app::actions::connections::{
 };
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
-use app::actions::runner_sessions::{accept_prompt, fail_prompt};
-use app::actions::runners::{delete_runner, release_dispatched, runner_view, sweep_runners, update_options};
+use app::actions::runner_sessions::{accept_prompt, apply_state, fail_prompt};
+use app::actions::runners::{
+    delete_runner, release_dispatched, runner_view, sweep_runners, update_options, update_quota,
+};
 use app::models::{
     AgentSession, Connection, Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState,
     User, Workspace, WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
-use denrei_client::protocol::{AgentOptions, MAX_BODY_BYTES, MAX_LIVE_SESSIONS};
+use denrei_client::protocol::{AgentOptions, MAX_BODY_BYTES, MAX_LIVE_SESSIONS, RunnerQuota, SessionState};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -1052,6 +1054,230 @@ fn runner_session_choice_cache_is_bounded() {
             .session_id,
         Some(newest.to_string())
     );
+}
+
+async fn session_after_state(runner: &mut Socket, session_id: Uuid, state: Value) -> AgentSession {
+    send_state(runner, state).await;
+    // The request after the notification waits for the server to apply the state.
+    assert!(send_entries(runner, 100, session_id, json!([])).await["result"].is_object());
+    AgentSession::find_or_fail(session_id).await.expect("a session")
+}
+
+// Usage adds each original prompt once.
+// GIVEN two prompts in one session, each reporting 120 input tokens and 5,000 active milliseconds
+// WHEN the first completion is replayed while the second prompt is running
+// THEN the second prompt stays running and the first usage is counted once
+// AND completing the second prompt doubles totals and replaces context usage
+#[laravel::test(app = app_with_slow_pings)]
+async fn terminal_usage_adds_once_and_replay_preserves_the_next_turn(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, first) = queued(&world, agent.id, "First").await;
+    let request = next_prompt(&mut runner).await;
+    answer(&mut runner, &request, json!({})).await;
+    let mut terminal = json!({
+        "session_id": session.id, "state": "idle", "stop_reason": "end_turn",
+        "usage": { "prompt_id": first.id, "active_ms": 5000,
+            "context": { "used_tokens": 500, "window_tokens": 1000 },
+            "tokens": { "input": 120, "output": 30, "cached_input": 20 }, "cost_micro_usd": 250000 }
+    });
+    let mut running = terminal.clone();
+    running["state"] = json!("running");
+    let active = session_after_state(&mut runner, session.id, running).await;
+    assert_eq!(active.active_ms, 0);
+    session_after_state(&mut runner, session.id, terminal.clone()).await;
+
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Second",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+    let request = next_prompt(&mut runner).await;
+    answer(&mut runner, &request, json!({})).await;
+    let current = session_after_state(&mut runner, session.id, terminal.clone()).await;
+    assert_eq!(current.status, SessionStatus::Running);
+    assert_eq!(current.active_ms, 5000);
+    assert_eq!(current.input_tokens, Some(120));
+
+    terminal["usage"]["prompt_id"] = request["params"]["prompt_id"].clone();
+    terminal["usage"]["context"]["used_tokens"] = json!(700);
+    terminal["state"] = json!("error");
+    terminal["error_reason"] = json!("turn_failed");
+    let current = session_after_state(&mut runner, session.id, terminal).await;
+    check_usage_totals(world.workspace.id, current).await;
+}
+
+async fn check_usage_totals(workspace_id: Uuid, current: AgentSession) {
+    let session_id = current.id;
+    assert_eq!(current.status, SessionStatus::Error);
+    let detail = serde_json::to_value(session_detail(current).await.expect("detail")).expect("JSON");
+    assert_eq!(detail["working_ms"], 10000);
+    assert_eq!(
+        detail["tokens"],
+        json!({ "input": 240, "output": 60, "cached_input": 40 })
+    );
+    assert_eq!(detail["context"], json!({ "used_tokens": 700, "window_tokens": 1000 }));
+    assert_eq!(detail["cost_usd"], 0.5);
+    let summary = session_summary(workspace_id, session_id)
+        .await
+        .expect("summary")
+        .expect("session");
+    assert_eq!(serde_json::to_value(summary).expect("JSON")["working_ms"], 10000);
+}
+
+// Invalid telemetry cannot prevent a turn from ending.
+// GIVEN a running prompt
+// WHEN its completion carries malformed or overflowing usage
+// THEN the session becomes idle and no usage totals are stored
+#[laravel::test(app = app_with_slow_pings)]
+async fn invalid_usage_does_not_block_terminal_state(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    for (stored_ms, active_ms, bad_id) in [
+        (0, json!("bad"), false),
+        (0, json!(u64::MAX), false),
+        (i64::MAX, json!(1), false),
+        (0, json!(1), true),
+    ] {
+        let (mut session, prompt) = queued(&world, agent.id, "First").await;
+        let prompt_id = if bad_id {
+            "invalid".to_owned()
+        } else {
+            prompt.id.to_string()
+        };
+        update!(session { active_ms: stored_ms }).await.expect("stored usage");
+        let request = next_prompt(&mut runner).await;
+        answer(&mut runner, &request, json!({})).await;
+        let current = session_after_state(
+            &mut runner,
+            session.id,
+            json!({ "session_id": session.id, "state": "idle",
+                "usage": { "prompt_id": prompt_id, "active_ms": active_ms }
+            }),
+        )
+        .await;
+        assert_eq!(current.status, SessionStatus::Idle);
+        assert_eq!(current.active_ms, stored_ms);
+        assert_eq!(current.input_tokens, None);
+        let stored_prompt = SessionEntry::find_or_fail(prompt.id).await.expect("prompt");
+        assert_eq!(stored_prompt.body["usage_recorded"] == true, !bad_id);
+    }
+}
+
+// Runner quotas survive disconnects and remain scoped to their agent.
+// GIVEN two agents with separate sessions
+// WHEN one runner reports a quota window and then an invalid percentage
+// THEN only its session shows the valid window with ISO timestamps
+// AND the same snapshot remains after the runner disconnects
+#[laravel::test(app = app_with_slow_pings)]
+async fn quota_notifications_persist_the_last_valid_snapshot(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let other = world.an_agent("Other").await;
+    let other_session = world.a_session(other.id, 0).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = world.a_session(agent.id, 0).await;
+    let mut quota = json!({ "jsonrpc": "2.0", "method": "runner/quota",
+        "params": { "windows": [{ "name": "Weekly", "used_percent": 80,
+            "resets_at": 0, "state": "warning" }] }
+    });
+    send_text(&mut runner, quota.to_string()).await;
+    quota["params"]["windows"][0]["used_percent"] = json!(101);
+    send_text(&mut runner, quota.to_string()).await;
+    assert!(send_entries(&mut runner, 100, session.id, json!([])).await["result"].is_object());
+    let detail = serde_json::to_value(session_detail(session).await.expect("detail")).expect("JSON");
+    assert_eq!(
+        detail["quotas"]["windows"][0],
+        json!({
+            "name": "Weekly", "used_percent": 80, "resets_at": "1970-01-01T00:00:00Z", "state": "warning"
+        })
+    );
+    assert!(detail["quotas"]["reported_at"].is_string());
+    let other_detail = serde_json::to_value(session_detail(other_session).await.expect("detail")).expect("JSON");
+    assert!(other_detail["quotas"].is_null());
+    runner.close(None).await.expect("closed");
+    let row = world.when_row("laptop", "disconnected").await;
+    assert_eq!(
+        row.quotas.expect("stored quotas")["windows"],
+        detail["quotas"]["windows"]
+    );
+}
+
+// Superseded runners and other agents cannot change a session's usage or state.
+// GIVEN an original prompt and a replacement runner generation
+// WHEN the old generation or another agent reports completion
+// THEN the session stays running with no usage recorded
+// AND a stale quota report does not replace the current snapshot
+#[laravel::test(app = app_with_slow_pings)]
+async fn usage_and_quota_reject_stale_generations_and_foreign_sessions(app: Application) {
+    let world = world(app).await;
+    let agent = world.an_agent("Builder").await;
+    let other = world.an_agent("Other").await;
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("registry");
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+    let row = create!(Runner {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+        name: "laptop",
+        status: "online",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("runner row");
+    let (sender, _) = tokio::sync::mpsc::channel(1);
+    let old = registry.register(key.clone(), sender.clone());
+    let current = registry.register(key.clone(), sender.clone());
+    let (session, prompt) = queued(&world, agent.id, "First").await;
+    accept_prompt(&key, current, session.id, prompt.id)
+        .await
+        .expect("accepted");
+    let terminal = json!({ "session_id": session.id, "state": "idle",
+        "usage": { "prompt_id": prompt.id, "active_ms": 5000 }
+    });
+    let state: SessionState = serde_json::from_value(terminal.clone()).expect("state");
+    assert!(!apply_state(&key, old, state).await.expect("ignored"));
+    let other_key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: other.id,
+    };
+    let other_generation = registry.register(other_key.clone(), sender.clone());
+    let state = serde_json::from_value(terminal.clone()).expect("state");
+    assert!(!apply_state(&other_key, other_generation, state).await.expect("ignored"));
+    let owner = User::find_or_fail(world.owner_id).await.expect("owner");
+    let foreign_workspace = a_workspace(&owner, "other").await;
+    let foreign_key = RunnerKey {
+        workspace_id: foreign_workspace.id,
+        user_id: agent.id,
+    };
+    let foreign_generation = registry.register(foreign_key.clone(), sender);
+    let state = serde_json::from_value(terminal).expect("state");
+    assert!(
+        !apply_state(&foreign_key, foreign_generation, state)
+            .await
+            .expect("ignored")
+    );
+    let session = AgentSession::find_or_fail(session.id).await.expect("session");
+    assert_eq!(session.status, SessionStatus::Running);
+    assert_eq!(session.active_ms, 0);
+    let mut quota: RunnerQuota = serde_json::from_value(json!({ "windows": [{
+        "name": "Weekly", "used_percent": 80, "resets_at": null, "state": "warning"
+    }] }))
+    .expect("quota");
+    update_quota(&key, current, quota.clone()).await.expect("stored");
+    quota.windows[0].used_percent = Some(99);
+    update_quota(&key, old, quota).await.expect("ignored");
+    let row = Runner::find_or_fail(row.id).await.expect("runner");
+    assert_eq!(row.quotas.expect("quotas")["windows"][0]["used_percent"], 80);
 }
 
 // GIVEN an online runner

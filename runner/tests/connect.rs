@@ -61,6 +61,9 @@ while IFS= read -r line; do
         *\"method\":\"session/set_mode\"*) result='{}' ;;
         *\"method\":\"session/prompt\"*)
             printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"config_option_update","configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"deep","options":[{"value":"deep","name":"Deep"}]}]}}}'
+            quota='{"rateLimitType":"five_hour","status":"allowed_warning"}'
+            update='{"sessionUpdate":"usage_update","used":32,"size":128,"_meta":{"_claude/rateLimit":'"$quota"'}}'
+            printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":%s}}\n' "$update" "$update"
             result='{"stopReason":"end_turn"}'
             ;;
         *) exit 1 ;;
@@ -563,6 +566,9 @@ async fn options_arrive_before_the_first_prompt() {
     stop_runner(&mut socket, runner).await;
 }
 
+// GIVEN a local agent reports the same 5-hour quota warning twice, without a percentage
+// WHEN the runner reconnects after the turn
+// THEN the host gets one warning per connection and the session reports 32 of 128 tokens
 #[tokio::test]
 async fn host_runs_the_local_command_and_shuts_it_down() {
     let scratch = Scratch::new("host-command");
@@ -674,12 +680,25 @@ async fn check_turn_and_reconnect(mut socket: HostSocket, listener: &TcpListener
     assert_eq!(answer_of(&mut socket).await["params"]["state"], "running");
     let switched = answer_of(&mut socket).await;
     assert_eq!(switched["params"]["models"], json!([{"id":"deep","name":"Deep"}]));
-    assert_eq!(answer_of(&mut socket).await["params"]["stop_reason"], "end_turn");
+    let quota = answer_of(&mut socket).await;
+    assert_eq!(quota["method"], "runner/quota");
+    assert_eq!(
+        quota["params"]["windows"],
+        json!([{ "name": "5-hour", "state": "warning", "used_percent": null, "resets_at": null }])
+    );
+    let done = answer_of(&mut socket).await;
+    assert_eq!(done["params"]["stop_reason"], "end_turn");
+    assert_eq!(done["params"]["usage"]["prompt_id"], NEXT_PROMPT_ID);
+    assert_eq!(
+        done["params"]["usage"]["context"],
+        json!({ "used_tokens": 32, "window_tokens": 128 })
+    );
     close_with(&mut socket, RECONNECT_CLOSE).await;
     let (mut socket, _) = timeout(LIMIT, accept(listener)).await.unwrap();
     hello_back(&mut socket).await;
     assert_eq!(answer_of(&mut socket).await, choices);
     assert_eq!(answer_of(&mut socket).await, switched);
+    assert_eq!(answer_of(&mut socket).await, quota);
     socket
 }
 

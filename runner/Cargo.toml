@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 agent-client-protocol = { version = "=5.7.0", default-features = false, features = [
+    "unstable_end_turn_token_usage",
     "unstable_mcp_over_acp",
     "unstable_session_options",
 ] }

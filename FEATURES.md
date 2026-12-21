@@ -89,6 +89,7 @@
 - 🚧 Sessions: send to the queue or steer into the running turn; steer, edit, move and remove waiting messages; stop a running turn
 - ✅ Loops: a workspace page where an agent runs written instructions on a schedule, with a Repeat picker, a workspace timezone, Run now, duplicate, and run history as sessions
 - 🚧 Sessions: choose the model and effort reported by the connected runner or restore the agent defaults
+- 🚧 Sessions: report per-turn usage, context, cost, active time and runner quota windows
 - ✅ Serve the agent skill from each instance: MCP instructions, skills over MCP and a `/.well-known/agent-skills` index
 - ✅ Redesigned Connect an agent page with steps for each client
 

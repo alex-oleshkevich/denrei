@@ -242,6 +242,7 @@ struct Agents {
     last_states: HashMap<String, String>,
     options: Option<protocol::AgentOptions>,
     discovery: Option<AbortHandle>,
+    quota: Option<String>,
     tasks: JoinSet<()>,
     launch: Launch,
     inbox: mpsc::Receiver<Outbound>,
@@ -423,6 +424,7 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
 
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
         *answered = true;
+        let mut frames = Vec::new();
         if let Some(options) = &agents.options {
             // The server falls back to the runner default, so equal session lists need no replay.
             let differing = agents
@@ -431,23 +433,24 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
                 .filter_map(|session| session.options.as_ref())
                 .filter(|session| differs(session, options));
 
-            return std::iter::once(options)
+            frames = std::iter::once(options)
                 .chain(differing)
                 .take(MAX_LIVE_SESSIONS + 1)
                 .map(options_frame)
                 .collect();
         }
+        frames.extend(agents.quota.iter().cloned());
         // In Docker, a second lookup would remove the container of the first.
-        if agents.discovery.as_ref().is_some_and(|task| !task.is_finished()) {
-            return Vec::new();
+        if agents.options.is_none() && agents.discovery.as_ref().is_none_or(AbortHandle::is_finished) {
+            let launch = agents.launch.clone();
+            agents.discovery = Some(agents.tasks.spawn(async move {
+                match launch.spec(DISCOVERY_ID).await {
+                    Ok(spec) => acp::discover_options(spec, &launch.outbound).await,
+                    Err(error) => warn!(error = ?error, "cannot start the options query"),
+                }
+            }));
         }
-        let launch = agents.launch.clone();
-        agents.discovery = Some(agents.tasks.spawn(async move {
-            match launch.spec(DISCOVERY_ID).await {
-                Ok(spec) => acp::discover_options(spec, &launch.outbound).await,
-                Err(error) => warn!(error = ?error, "cannot start the options query"),
-            }
-        }));
+        return frames;
     } else if let Some(error) = message.error {
         warn!(code = error.code, reason = ?acp::capped(&error.message), "host refused a message");
     }
@@ -471,6 +474,9 @@ fn outbound_frame(message: &Outbound, next_id: &mut u64) -> String {
     match message {
         Outbound::Options(options) => options_frame(options),
         Outbound::State(state) => state_frame(state),
+        Outbound::Quota(quota) => {
+            json!({ "jsonrpc": "2.0", "method": protocol::RUNNER_QUOTA, "params": quota }).to_string()
+        }
         Outbound::Entries(entries) => {
             let id = *next_id;
             *next_id += 1;
@@ -588,6 +594,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         last_states: HashMap::new(),
         options: None,
         discovery: None,
+        quota: None,
         tasks: JoinSet::new(),
         launch: Launch {
             forwarder: Forwarder::new(Arc::clone(&account)),
@@ -885,6 +892,12 @@ async fn session(
                 }
                 agents.observe(&message);
                 let frame = outbound_frame(&message, &mut next_id);
+                if matches!(message, Outbound::Quota(_)) {
+                    if agents.quota.as_ref() == Some(&frame) {
+                        continue;
+                    }
+                    agents.quota = Some(frame.clone());
+                }
                 if let Err(error) = window.send(&mut socket, frame).await {
                     return connection_failed(&error);
                 }

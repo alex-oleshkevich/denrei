@@ -61,7 +61,7 @@ function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow
         rows.push({
             key: "working",
             type: "working",
-            startedAt: prompt && "at" in prompt ? prompt.at : session.last_activity_at,
+            startedAt: prompt?.kind === "prompt" ? (prompt.sent_at ?? prompt.at) : session.last_activity_at,
             hasActivity: lastPrompt < entries.length - 1,
         })
     }

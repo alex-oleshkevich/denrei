@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 pub const HELLO: &str = "runner/hello";
 pub const RUNNER_OPTIONS: &str = "runner/options";
+pub const RUNNER_QUOTA: &str = "runner/quota";
 pub const SESSION_PROMPT: &str = "session/prompt";
 pub const SESSION_STEER: &str = "session/steer";
 pub const SESSION_STOP: &str = "session/stop";
@@ -22,13 +23,17 @@ pub const MAX_BODY_BYTES: usize = 1_100_000;
 pub const MAX_TITLE_CHARS: usize = 1_000;
 pub const MAX_LOCATIONS: usize = 100;
 pub const MAX_TIME_CHARS: usize = 64;
-const MAX_NAME_CHARS: usize = 64;
+pub const MAX_NAME_CHARS: usize = 64;
 const MAX_LABELS: usize = 16;
 const MAX_LABEL_KEY_CHARS: usize = 32;
 const MAX_ID_BYTES: usize = 128;
 pub const MAX_CHOICES: usize = 50;
 const MAX_CHOICE_ID_CHARS: usize = 100;
 const MAX_CHOICE_NAME_CHARS: usize = 200;
+
+pub const MAX_QUOTA_WINDOWS: usize = 8;
+const MAX_PERCENT: u8 = 100;
+const MAX_UNIX_SECONDS: i64 = 253_402_300_799;
 
 #[derive(Serialize, Deserialize)]
 pub struct Hello {
@@ -133,6 +138,98 @@ pub struct SessionState {
     pub error_reason: Option<ErrorReason>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_reason: Option<StopReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<SessionUsage>,
+}
+
+fn valid_label(text: &str, max_chars: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= max_chars && !text.contains(char::is_control)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RunnerQuota {
+    pub windows: Vec<QuotaWindow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct QuotaWindow {
+    pub name: String,
+    pub used_percent: Option<u8>,
+    pub resets_at: Option<i64>,
+    pub state: QuotaState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuotaState {
+    Ok,
+    Warning,
+    Hit,
+}
+
+impl RunnerQuota {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !(1..=MAX_QUOTA_WINDOWS).contains(&self.windows.len()) {
+            return Err("invalid number of quota windows");
+        }
+        let mut names = HashSet::new();
+        for window in &self.windows {
+            if !valid_label(&window.name, MAX_NAME_CHARS)
+                || !names.insert(&window.name)
+                || window.used_percent.is_some_and(|percent| percent > MAX_PERCENT)
+                || window
+                    .resets_at
+                    .is_some_and(|time| !(0..=MAX_UNIX_SECONDS).contains(&time))
+            {
+                return Err("invalid quota window");
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SessionUsage {
+    pub prompt_id: String,
+    pub active_ms: u64,
+    pub context: Option<ContextUsage>,
+    pub tokens: Option<TokenUsage>,
+    pub cost_micro_usd: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContextUsage {
+    pub used_tokens: u64,
+    pub window_tokens: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TokenUsage {
+    pub input: u64,
+    pub output: u64,
+    pub cached_input: u64,
+}
+
+impl SessionUsage {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !valid_label(&self.prompt_id, MAX_ID_BYTES)
+            || i64::try_from(self.active_ms).is_err()
+            || self.cost_micro_usd.is_some_and(|cost| i64::try_from(cost).is_err())
+            || self.context.as_ref().is_some_and(|context| {
+                context.window_tokens == 0
+                    || i64::try_from(context.window_tokens).is_err()
+                    || i64::try_from(context.used_tokens).is_err()
+            })
+            || self.tokens.as_ref().is_some_and(|tokens| {
+                [tokens.input, tokens.output, tokens.cached_input]
+                    .into_iter()
+                    .any(|count| i64::try_from(count).is_err())
+            })
+        {
+            return Err("invalid session usage");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -152,8 +249,8 @@ pub struct AgentChoice {
 impl AgentChoice {
     pub fn is_valid(&self) -> bool {
         self.id != "default"
-            && valid_choice(&self.id, MAX_CHOICE_ID_CHARS)
-            && valid_choice(&self.name, MAX_CHOICE_NAME_CHARS)
+            && valid_label(&self.id, MAX_CHOICE_ID_CHARS)
+            && valid_label(&self.name, MAX_CHOICE_NAME_CHARS)
     }
 }
 
@@ -164,10 +261,6 @@ impl AgentOptions {
             choices.len() <= MAX_CHOICES && choices.iter().all(|choice| choice.is_valid() && ids.insert(&choice.id))
         })
     }
-}
-
-fn valid_choice(text: &str, max_chars: usize) -> bool {
-    !text.trim().is_empty() && text.chars().count() <= max_chars && !text.contains(char::is_control)
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]

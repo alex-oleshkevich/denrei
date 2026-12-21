@@ -119,6 +119,7 @@ pub struct SessionSummary {
     tokens: Option<TokenUsage>,
     cost_usd: Option<f64>,
     started_at: Timestamp,
+    working_ms: i64,
     last_activity_at: Timestamp,
 }
 
@@ -126,7 +127,6 @@ pub struct SessionSummary {
 pub struct SessionDetail {
     #[serde(flatten)]
     summary: SessionSummary,
-    working_ms: i64,
     quotas: Option<Value>,
     steps: [Value; 0],
     commands: [Value; 0],
@@ -213,7 +213,14 @@ pub async fn session_summary(workspace_id: Uuid, session_id: Uuid) -> laravel::R
 
 pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDetail> {
     let workspace_id = session.workspace_id;
-    let working_ms = session.active_ms;
+    let quotas = Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(session.agent_id))
+        .await?
+        .and_then(|runner| {
+            let mut quotas = runner.quotas?;
+            quotas["reported_at"] = json!(runner.quotas_reported_at);
+
+            Some(quotas)
+        });
     let mut entries = SessionEntry::query()
         .filter(SessionEntry::workspace_id.eq(workspace_id) & SessionEntry::session_id.eq(session.id))
         .order_by(SessionEntry::sent_at.desc())
@@ -231,8 +238,7 @@ pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDet
 
     Ok(SessionDetail {
         summary,
-        working_ms,
-        quotas: None,
+        quotas,
         steps: [],
         commands: [],
         has_earlier,
@@ -1302,6 +1308,7 @@ async fn summaries(workspace_id: Uuid, sessions: Vec<AgentSession>) -> laravel::
                 tokens,
                 cost_usd: session.cost_micro_usd.map(|micro| micro as f64 / MICRO_USD_PER_USD),
                 started_at: session.started_at,
+                working_ms: session.active_ms,
                 last_activity_at: session.last_activity_at,
             }
         })
@@ -1345,6 +1352,7 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
             let author = json!(entry.author_id.and_then(|author_id| people.get(&author_id)));
             match entry.kind {
                 SessionEntryKind::Prompt => {
+                    view.remove("usage_recorded");
                     view.insert("author".into(), author);
                     view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
                     view.insert("queue_position".into(), json!(entry.queue_position));

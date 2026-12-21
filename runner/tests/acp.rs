@@ -14,7 +14,10 @@ use std::time::Duration;
 use common::Scratch;
 use denrei_client::login::{self as oauth, Credential};
 use denrei_client::protocol::MAX_ENTRIES;
-use denrei_client::protocol::{Entry, ErrorReason, MAX_BODY_BYTES, Prompt, State, SteerOutcome, StopReason};
+use denrei_client::protocol::{
+    ContextUsage, Entry, ErrorReason, MAX_BODY_BYTES, Prompt, QuotaState, QuotaWindow, State, SteerOutcome, StopReason,
+    TokenUsage,
+};
 use denrei_runner::acp::{
     CUT_NOTE, Channels, Ending, MAX_RUN_BYTES, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound, Steer,
     drive,
@@ -347,6 +350,59 @@ fn reply_text(entries: &BTreeMap<String, Entry>, entry_id: &str) -> String {
 
 fn claude_replay() -> Vec<Value> {
     fixture(CLAUDE, 0, 85)
+}
+
+// GIVEN two recorded Claude turns with cumulative costs of 40,763 and 54,233 microdollars
+// WHEN the runner receives the final prompt results
+// THEN the first turn reports its tokens, context, elapsed time and a weekly quota at 23%
+// AND the second turn reports only its own 13,470 microdollars and 33 output tokens
+#[tokio::test(start_paused = true)]
+async fn claude_usage_is_reported_once_per_turn() {
+    let mut script = fixture(CLAUDE, 0, 95);
+    script.insert(85, wait(SETTLE_MS));
+    let played = play(script, vec![prompt("p1", "one"), prompt("p2", "two")]).await;
+    let mut usage = Vec::new();
+    let mut windows = Vec::new();
+    for event in &played.outbound {
+        match event {
+            Outbound::State(state) if state.state == State::Running => assert!(state.usage.is_none()),
+            Outbound::State(state) => usage.push(state.usage.as_ref().unwrap()),
+            Outbound::Quota(quota) => windows.extend_from_slice(&quota.windows),
+            _ => {}
+        }
+    }
+
+    assert_eq!(usage.len(), 2);
+    assert_eq!(usage[0].prompt_id, "p1");
+    assert_eq!(usage[0].active_ms, SETTLE_MS);
+    assert_eq!(usage[0].cost_micro_usd, Some(40_763));
+    assert_eq!(
+        usage[0].context,
+        Some(ContextUsage {
+            used_tokens: 22_120,
+            window_tokens: 1_000_000,
+        })
+    );
+    assert_eq!(
+        usage[0].tokens,
+        Some(TokenUsage {
+            input: 7_831,
+            output: 610,
+            cached_input: 32_080,
+        })
+    );
+    assert_eq!(usage[1].prompt_id, "p2");
+    assert_eq!(usage[1].cost_micro_usd, Some(13_470));
+    assert_eq!(usage[1].tokens.as_ref().unwrap().output, 33);
+    assert_eq!(
+        windows,
+        [QuotaWindow {
+            name: "Weekly".to_owned(),
+            used_percent: Some(23),
+            resets_at: Some(1_797_858_000),
+            state: QuotaState::Ok,
+        }]
+    );
 }
 
 // GIVEN the agent replays a recorded Claude turn for prompt "p1"
