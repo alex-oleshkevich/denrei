@@ -47,7 +47,9 @@ Paused: ledger
 
 ## Closing comment
 
-Post it before you move the issue to In Review, and file follow-ups first so you can name their keys. In at most 80 words, say what changed in terms the reader cares about, which checks ran, any check you know of and did not run, and the follow-ups you filed. Skip a part that has nothing to say. Name only checks that ran. If no check ran, do not move it to In Review, because the issue stays In Progress.
+When you open a pull request, immediately move the linked issue to In Review with `issue_update`, even if checks are pending. Without a pull request, move it to In Review only after the closing comment and once all sub-issues are Done or Canceled.
+
+Post the comment once all criteria pass. File follow-ups first so you can name their keys. In at most 80 words, say what changed for the reader, which checks ran, which checks you skipped and what you filed. Omit parts that do not apply.
 
 Good:
 
