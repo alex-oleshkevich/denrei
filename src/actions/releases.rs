@@ -19,6 +19,10 @@ use crate::models::{Activity, App, AppVersion, Issue, NewAppVersion, Project, Re
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change, trash_action};
 
+mod readiness;
+
+use readiness::{Readiness, ReleaseEpic, ReleaseIssue, release_epics, release_issues};
+
 pub const RELEASE_LIMIT: i64 = 500;
 const APPS_PER_RELEASE: usize = 500;
 
@@ -55,9 +59,9 @@ pub struct ReleaseApp {
 #[derive(Serialize)]
 pub struct ReleaseDetail {
     release: ReleaseWithNotes,
-    readiness: Option<()>,
-    epics: Vec<()>,
-    issues: Vec<()>,
+    readiness: Option<Readiness>,
+    epics: Vec<ReleaseEpic>,
+    issues: Vec<ReleaseIssue>,
 }
 
 #[derive(Serialize)]
@@ -200,15 +204,26 @@ pub async fn release_detail(release: Release) -> laravel::Result<ReleaseDetail> 
     .await?
     .pop()
     .ok_or_else(|| laravel::abort(404))?;
+    let mut readiness = None;
+    let mut issues = Vec::new();
+    let mut epics = Vec::new();
+    if view.deleted_at.is_none() {
+        issues = release_issues(&release).await?;
+        epics = release_epics(&release).await?;
+        if matches!(view.stage, ReleaseStage::Planned | ReleaseStage::InProgress) {
+            readiness = Some(Readiness::load(&release, issues.is_empty(), &epics).await?);
+        }
+    }
+
     Ok(ReleaseDetail {
         release: ReleaseWithNotes {
             view,
             notes: release.notes,
             release_notes: release.release_notes,
         },
-        readiness: None,
-        epics: Vec::new(),
-        issues: Vec::new(),
+        readiness,
+        epics,
+        issues,
     })
 }
 

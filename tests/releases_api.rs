@@ -6,8 +6,12 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
+#[expect(dead_code, reason = "shared MCP helpers are used by other test files")]
+#[path = "common/mcp.rs"]
+mod mcp;
+
 use app::models::User;
-use http::a_project;
+use http::{a_project, an_api_key};
 use laravel::testing::prelude::*;
 use roster::{a_user, a_workspace};
 use serde_json::Value;
@@ -224,6 +228,167 @@ async fn a_canceled_release_cannot_reopen_after_its_version_is_reused(app: Appli
         .acting_as(&owner)
         .await
         .assert_status(409);
+}
+
+// GIVEN an empty release with a past target date
+// WHEN its issues are completed, canceled or duplicate, and an open issue is trashed
+// THEN it changes from no_issues to ready, with the past date reported as a warning
+// AND REST and MCP agree, including after the release leaves the planning stages
+#[laravel::test]
+async fn empty_release_becomes_ready_when_all_live_issues_are_finished(app: Application) {
+    let (owner, project) = project(&app).await;
+    let path = create(
+        &app,
+        &owner,
+        &project,
+        json!({"version": "2.0", "target_date": "2020-01-01"}),
+    )
+    .await;
+    let release_id = path.rsplit('/').next().unwrap();
+    let read = async || -> Value { app.get(&path).acting_as(&owner).await.assert_ok().json() };
+    assert_eq!(
+        read().await["readiness"],
+        json!({"reasons": [{"kind": "no_issues"}], "is_target_date_past": true})
+    );
+    let statuses = app
+        .get(format!("{project}/statuses"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    for category in ["completed", "canceled", "duplicate", "backlog"] {
+        let status = statuses
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|status| status["category"] == category)
+            .unwrap();
+        let issue: Value = app
+            .post(format!("{project}/issues"))
+            .json(json!({
+                "title": category, "type": "task", "release_id": release_id, "status_id": status["status_id"]
+            }))
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json();
+        if category == "backlog" {
+            let issue_id = issue["issue_id"].as_str().unwrap();
+            app.delete(format!("{project}/issues/{issue_id}"))
+                .acting_as(&owner)
+                .await
+                .assert_ok();
+        }
+    }
+
+    let ready = read().await;
+    assert_eq!(ready["readiness"], json!({"reasons": [], "is_target_date_past": true}));
+    let titles: Vec<_> = ready["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|issue| &issue["title"])
+        .collect();
+    assert_eq!(titles, ["duplicate", "canceled", "completed"]);
+    let token = an_api_key(&app, &owner, "write").await;
+    let via_mcp = mcp::tool(&app, &token, "release_get", json!({"release_id": release_id})).await;
+    assert_eq!(via_mcp["structuredContent"], ready);
+
+    let released: Value = app
+        .post(format!("{path}/ship"))
+        .json(json!({}))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(released["readiness"], Value::Null);
+    assert_eq!(released["issues"], ready["issues"]);
+}
+
+// GIVEN an epic split between releases and a grandchild planned outside its grandparent's release
+// WHEN I read that release
+// THEN readiness identifies the open issue inside, the grandchild, and only the epic's open outside issues
+// AND epic progress covers only the issues in this release
+#[laravel::test]
+async fn readiness_reports_open_epic_work_and_deep_sub_issues_outside_the_release(app: Application) {
+    let (owner, project) = project(&app).await;
+    let path = create(&app, &owner, &project, json!({"version": "2.0"})).await;
+    let next = create(&app, &owner, &project, json!({"version": "2.1", "name": "Next"})).await;
+    let release_id = path.rsplit('/').next().unwrap();
+    let next_id = next.rsplit('/').next().unwrap();
+    let epic: Value = app
+        .post(format!("{project}/epics"))
+        .json(json!({"title": "Launch", "hue": "blue"}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let epic_id = &epic["epic_id"];
+    let statuses = app
+        .get(format!("{project}/statuses"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    let done = &statuses
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|status| status["category"] == "completed")
+        .unwrap()["status_id"];
+    let issue = async |input: Value| -> Value {
+        app.post(format!("{project}/issues"))
+            .json(input)
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json()
+    };
+    let parent = issue(json!({
+        "title": "Parent", "type": "task", "release_id": release_id, "epic_id": epic_id, "status_id": done
+    }))
+    .await;
+    let child = issue(json!({
+        "title": "Child", "type": "task", "parent_id": parent["issue_id"], "release_id": release_id
+    }))
+    .await;
+    let grandchild = issue(json!({
+        "title": "Grandchild", "type": "task", "parent_id": child["issue_id"], "release_id": next_id, "epic_id": epic_id
+    }))
+    .await;
+    issue(json!({
+        "title": "Finished outside", "type": "task", "release_id": next_id, "epic_id": epic_id, "status_id": done
+    }))
+    .await;
+
+    let detail: Value = app.get(&path).acting_as(&owner).await.assert_ok().json();
+    let outside = json!([{
+        "issue_id": grandchild["issue_id"], "issue_key": "WEB-3", "title": "Grandchild", "release": "2.1 · Next"
+    }]);
+    assert_eq!(
+        detail["epics"],
+        json!([{
+            "epic_id": epic_id, "title": "Launch", "hue": "blue", "completed_issues": 1,
+            "counted_issues": 1, "outside_open_issues": outside
+        }])
+    );
+    let reasons = detail["readiness"]["reasons"].as_array().unwrap();
+    assert_eq!(reasons.len(), 4);
+    assert_eq!(
+        reasons[0],
+        json!({
+            "kind": "open_issue", "issue": {"issue_id": child["issue_id"], "issue_key": "WEB-2", "title": "Child"}
+        })
+    );
+    for (reason, root) in reasons[1..3].iter().zip([child, parent]) {
+        assert_eq!(reason["kind"], "open_sub_issue");
+        assert_eq!(reason["issue"]["issue_id"], root["issue_id"]);
+        assert_eq!(reason["sub_issue"]["issue_id"], grandchild["issue_id"]);
+    }
+    assert_eq!(
+        reasons[3],
+        json!({"kind": "open_epic", "epic_id": epic_id, "title": "Launch", "issues": outside})
+    );
 }
 
 // GIVEN a SemVer project with no releases
