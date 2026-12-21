@@ -5,9 +5,17 @@ import { Switch } from "@denrei/kit/components/ui/switch"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Boxes, GitMerge, Lightbulb, ListChecks, Tag } from "lucide-react"
-import { useRef } from "react"
+import { useMemo, useRef } from "react"
 import { usePageCommandContext } from "@/commands"
-import { ProjectDangerZone, ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
+import {
+    type ProjectChange,
+    ProjectDangerZone,
+    type ProjectData,
+    ProjectGeneralSettings,
+    useWorkspaceProjects,
+    VersionSchemeSettings,
+} from "@/features/projects"
+import { useProjectReleases } from "@/features/releases"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
 import { MANAGER_ROLES } from "@/lib/roles"
@@ -67,7 +75,7 @@ function ProjectSettingsRoute() {
         )
     if (!project) return <NotFoundState home={home} />
 
-    const save = async (change: Parameters<typeof updateProject>[1]) => {
+    const save = async (change: ProjectChange) => {
         rekeyedProjectId.current = project.project_id
         try {
             const saved = await updateProject(project.project_id, change)
@@ -93,6 +101,7 @@ function ProjectSettingsRoute() {
     return (
         <SettingsPage>
             <ProjectGeneralSettings key={project.project_id} project={project} onSave={save} />
+            <ProjectVersions key={project.project_id} workspace={workspace} project={project} onSave={save} />
             <SettingsGroup title="Issues">
                 <SettingsBox>
                     <SettingsRow
@@ -158,5 +167,27 @@ function ProjectSettingsRoute() {
             </SettingsGroup>
             {MANAGER_ROLES.includes(role) && <ProjectDangerZone projectName={project.name} onDelete={remove} />}
         </SettingsPage>
+    )
+}
+
+type ProjectVersionsProps = {
+    workspace: string
+    project: ProjectData
+    onSave: (change: ProjectChange) => Promise<unknown>
+}
+
+function ProjectVersions({ workspace, project, onSave }: ProjectVersionsProps) {
+    const { releases } = useProjectReleases(workspace, project.project_id)
+    const versions = useMemo(
+        () => releases.filter((release) => release.stage !== "canceled").map((release) => release.version),
+        [releases],
+    )
+    return (
+        <VersionSchemeSettings
+            scheme={project.version_scheme}
+            calverFormat={project.calver_format}
+            versions={versions}
+            onSave={onSave}
+        />
     )
 }
