@@ -46,7 +46,7 @@ export function RunnersSection({
     const clear = () => setSelected([])
     const urlFlag = appUrl === "https://denrei.dev" ? "" : ` --url ${appUrl}`
     const command = `denrei-runner login${urlFlag}
-denrei-runner run${urlFlag} -- claude-agent-acp`
+denrei-runner run${urlFlag} -- npx -y @agentclientprotocol/claude-agent-acp`
 
     return (
         <div className="@container/panel flex flex-col gap-4">
@@ -93,8 +93,9 @@ denrei-runner run${urlFlag} -- claude-agent-acp`
                             >
                                 Add an agent
                             </Link>
-                            , then run these commands outside a Git repository. This example runs your installed Claude
-                            ACP adapter with your permissions.
+                            , then choose it under “Act as” when you log in to Denrei. Log in once. To reconnect, run
+                            only the second command. Install Node.js 22+ with npm and sign in to Claude Code. Run these
+                            commands outside a Git repository. The agent runs with your permissions.
                         </>
                     }
                     action={
