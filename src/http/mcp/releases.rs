@@ -10,8 +10,8 @@ use super::{
     reply,
 };
 use crate::actions::releases::{
-    NewRelease, ReleaseAppInput, ReleaseChange, ReleaseTrash, create_release, release_detail, release_rows,
-    set_release_deleted_at, update_release,
+    NewRelease, ReleaseAppInput, ReleaseChange, ReleaseTrash, ShipRelease, create_release, release_detail,
+    release_rows, set_release_deleted_at, ship_release, update_release,
 };
 use crate::models::Release;
 
@@ -66,6 +66,15 @@ struct ReleaseUpdate {
     release_notes: Option<String>,
     /// Replaces the entire set of apps when supplied.
     apps: Option<Vec<ReleaseAppInput>>,
+    /// planned, in_progress or canceled. Use release_ship to release.
+    stage: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+struct ReleaseShip {
+    release_id: String,
+    /// YYYY-MM-DD. Defaults to today in UTC.
+    released_on: Option<String>,
 }
 
 #[tool_router(router = release_router, vis = "pub(super)")]
@@ -143,6 +152,13 @@ impl Denrei {
             notes: present(params.notes.map(Some)),
             release_notes: present(params.release_notes.map(Some)),
             apps: present(params.apps),
+            stage: present(
+                params
+                    .stage
+                    .as_deref()
+                    .map(|stage| parse_enum(stage, "Invalid release stage."))
+                    .transpose()?,
+            ),
         };
         change.validate().await?;
         let detail = update_release(
@@ -151,6 +167,25 @@ impl Denrei {
             release.id,
             caller.user_id,
             change,
+        )
+        .await?;
+        reply(serde_json::to_value(detail).map_err(laravel::Error::from)?)
+    }
+
+    #[tool(description = "Ship a release and record the versions of its apps.")]
+    async fn release_ship(&self, Parameters(params): Parameters<ReleaseShip>, caller: Caller) -> ToolResult {
+        let release = scoped_release(&caller, &params.release_id).await?;
+        let released_on = params
+            .released_on
+            .as_deref()
+            .map(|date| parse_date("released_on", date))
+            .transpose()?;
+        let detail = ship_release(
+            caller.workspace_id,
+            release.project_id,
+            release.id,
+            caller.user_id,
+            ShipRelease { released_on },
         )
         .await?;
         reply(serde_json::to_value(detail).map_err(laravel::Error::from)?)

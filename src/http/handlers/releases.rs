@@ -8,8 +8,8 @@ use super::workspaces::SlugParam;
 use crate::actions::activity::ActivityView;
 use crate::actions::projects::find_project;
 use crate::actions::releases::{
-    NewRelease, RELEASE_LIMIT, ReleaseChange, ReleaseDetail, ReleaseTrash, ReleaseView, create_release, find_release,
-    release_detail, release_rows, set_release_deleted_at, update_release,
+    NewRelease, RELEASE_LIMIT, ReleaseChange, ReleaseDetail, ReleaseTrash, ReleaseView, ShipRelease, create_release,
+    find_release, release_detail, release_rows, set_release_deleted_at, ship_release, update_release,
 };
 use crate::models::{Activity, User};
 
@@ -97,6 +97,17 @@ pub async fn destroy(
     )
     .await?;
     Ok(NoContent)
+}
+
+pub async fn ship(
+    Authenticated(user): Authenticated<User>,
+    Params(params): Params<ReleaseParams>,
+    Valid(input): Valid<ShipRelease>,
+) -> laravel::Result<Json<ReleaseDetail>> {
+    let workspace_id = workspace_id(&params.slug, user.id).await?;
+    Ok(Json(
+        ship_release(workspace_id, params.project_id, params.release_id, user.id, input).await?,
+    ))
 }
 
 pub async fn restore(

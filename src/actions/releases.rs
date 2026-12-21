@@ -8,10 +8,10 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::actions::apps::VERSION_LENGTH;
+use crate::actions::apps::{VERSION_LENGTH, release_day, today_utc};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::find_project;
-use crate::models::{Activity, App, Issue, Release, ReleaseStage};
+use crate::models::{Activity, App, AppVersion, Issue, NewAppVersion, Release, ReleaseStage};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change, trash_action};
 
@@ -101,6 +101,13 @@ pub struct ReleaseChange {
     #[validate(max_length(100000))]
     pub release_notes: Sometimes<Option<String>>,
     pub apps: Sometimes<Vec<ReleaseAppInput>>,
+    pub stage: Sometimes<ReleaseStage>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ShipRelease {
+    pub released_on: Option<Date>,
 }
 
 pub async fn release_rows(
@@ -336,28 +343,18 @@ pub async fn update_release(
         }
 
         let current = release_detail(release.clone()).await?;
+        let stage = change.stage.present().copied().unwrap_or(release.stage);
+        if change.stage.present().is_some() {
+            check_stage_change(&release, stage)?;
+        }
         let old_apps = &current.release.view.apps.0;
         let version = release_version(change.version.present().unwrap_or(&release.version), "version")?;
         let apps = match change.apps.present() {
             Some(apps) => checked_apps(project_id, apps, &version).await?,
             None => old_apps.clone(),
         };
-        if matches!(release.stage, ReleaseStage::Released | ReleaseStage::Canceled) {
-            if version != release.version {
-                return Err(InvalidInput::new()
-                    .with(
-                        "version",
-                        "The version of a released or canceled release cannot change.",
-                    )
-                    .into());
-            }
-            if &apps != old_apps {
-                return Err(InvalidInput::new()
-                    .with("apps", "The apps of a released or canceled release cannot change.")
-                    .into());
-            }
-        }
-        if version != release.version {
+        check_frozen_changes(release.stage, version != release.version, &apps != old_apps)?;
+        if stage != ReleaseStage::Canceled && (version != release.version || release.stage == ReleaseStage::Canceled) {
             ensure_version_is_free(project_id, Some(release_id), &version).await?;
         }
         let name = change
@@ -378,6 +375,7 @@ pub async fn update_release(
             ("name", json!(release.name), json!(name)),
             ("target_date", json!(release.target_date), json!(target_date)),
             ("apps", json!(old_apps), json!(apps)),
+            ("stage", json!(release.stage), json!(stage)),
         ];
         let mut changes = vec![Change {
             model: "releases",
@@ -416,9 +414,102 @@ pub async fn update_release(
             name,
             target_date,
             notes,
-            release_notes
+            release_notes,
+            stage
         })
         .await?;
+        record_change(tx, workspace_id, &changes).await?;
+        release_detail(release).await
+    })
+    .await
+}
+
+fn check_frozen_changes(stage: ReleaseStage, version_changed: bool, apps_changed: bool) -> laravel::Result<()> {
+    if !matches!(stage, ReleaseStage::Released | ReleaseStage::Canceled) {
+        return Ok(());
+    }
+
+    match (version_changed, apps_changed) {
+        (true, _) => Err(InvalidInput::new()
+            .with(
+                "version",
+                "The version of a released or canceled release cannot change.",
+            )
+            .into()),
+        (_, true) => Err(InvalidInput::new()
+            .with("apps", "The apps of a released or canceled release cannot change.")
+            .into()),
+        (false, false) => Ok(()),
+    }
+}
+
+fn check_stage_change(release: &Release, stage: ReleaseStage) -> laravel::Result<()> {
+    use ReleaseStage::{Canceled, InProgress, Planned, Released};
+
+    let message = match (release.stage, stage) {
+        (_, Released) => "Use Ship to release a version.",
+        (_, Canceled) if release.released_on.is_some() => "A release that was shipped cannot be canceled.",
+        (before, after) if before == after => return Ok(()),
+        (Planned | InProgress, Planned | InProgress | Canceled) | (Released, InProgress) | (Canceled, Planned) => {
+            return Ok(());
+        }
+        _ => "The release cannot move directly to this stage.",
+    };
+    Err(InvalidInput::new().with("stage", message).into())
+}
+
+pub async fn ship_release(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    release_id: Uuid,
+    actor_id: Uuid,
+    input: ShipRelease,
+) -> laravel::Result<ReleaseDetail> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let mut release = find_release(workspace_id, project_id, release_id).await?;
+        if release.deleted_at.is_some() {
+            return Err(laravel::abort(404));
+        }
+        match release.stage {
+            ReleaseStage::Released => return release_detail(release).await,
+            ReleaseStage::Canceled => return Err(laravel::abort_with(409, "A canceled release cannot be shipped.")),
+            ReleaseStage::Planned | ReleaseStage::InProgress => {}
+        }
+
+        let day = release_day(input.released_on, today_utc())?;
+        let detail = release_detail(release.clone()).await?;
+        let stage = ReleaseStage::Released;
+        let released_on = Some(day);
+        update!(release { stage, released_on }).await?;
+        let mut changes = vec![
+            Change {
+                model: "releases",
+                id: release_id,
+                action: Action::Update,
+            },
+            release_activity(&release, actor_id, "release.released", json!({ "released_on": day })).await?,
+        ];
+        for app in detail.release.view.apps.0 {
+            AppVersion::record(
+                tx,
+                NewAppVersion {
+                    project_id,
+                    app_id: app.app_id,
+                    version: &app.version,
+                    released_on: day,
+                    release_id: Some(release_id),
+                    actor_id,
+                    on_behalf_of: None,
+                },
+            )
+            .await?;
+            changes.push(Change {
+                model: "apps",
+                id: app.app_id,
+                action: Action::Update,
+            });
+        }
         record_change(tx, workspace_id, &changes).await?;
         release_detail(release).await
     })

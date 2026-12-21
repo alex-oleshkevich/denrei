@@ -100,6 +100,10 @@ fn release_routes(route: &mut Router) {
     route.patch(release_path, releases::update);
     route.delete(release_path, releases::destroy);
     route.post(
+        "/workspaces/{slug}/projects/{project_id}/releases/{release_id}/ship",
+        releases::ship,
+    );
+    route.post(
         "/workspaces/{slug}/projects/{project_id}/releases/{release_id}/restore",
         releases::restore,
     );
