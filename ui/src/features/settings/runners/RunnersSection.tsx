@@ -44,7 +44,8 @@ export function RunnersSection({
         [runners, selected],
     )
     const clear = () => setSelected([])
-    const command = `denrei-runner login --url ${appUrl} && denrei-runner run --url ${appUrl} --workspace ~/denrei-work --image ghcr.io/alex-oleshkevich/denrei-agent-claude:0.117.1 --env CLAUDE_CODE_OAUTH_TOKEN`
+    const command = `denrei-runner login --url ${appUrl}
+denrei-runner run --url ${appUrl} --sandbox docker --env CLAUDE_CODE_OAUTH_TOKEN -- ghcr.io/alex-oleshkevich/denrei-agent-claude:0.117.1`
 
     return (
         <div className="@container/panel flex flex-col gap-4">
@@ -90,13 +91,13 @@ export function RunnersSection({
                                 className="text-fg-secondary underline underline-offset-2 hover:text-fg-primary"
                             >
                                 Add an agent
-                            </Link>{" "}
-                            in Settings, then sign a runner in as it on your machine.
+                            </Link>
+                            , then run:
                         </>
                     }
                     action={
                         <div className="flex w-full max-w-xl items-start gap-1.5 rounded-lg bg-band p-3 text-left">
-                            <code className="min-w-0 flex-1 wrap-anywhere font-mono text-fg-secondary text-meta">
+                            <code className="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap font-mono text-fg-secondary text-meta">
                                 {Array.from(command.matchAll(/\S+|\s+/g), ({ 0: word, index }) =>
                                     word.startsWith("--") ? (
                                         <span key={index} className="whitespace-nowrap">
