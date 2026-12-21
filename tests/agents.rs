@@ -134,7 +134,7 @@ async fn a_workspace_holds_at_most_50_agents(app: Application) {
         .json();
 
     assert!(reply.to_string().contains("A workspace has at most 50 agents."));
-    app.assert_database_count("users", 51).await;
+    app.assert_database_count("users", 52).await;
 }
 
 // AC-13
@@ -155,7 +155,7 @@ async fn an_invalid_agent_name_creates_nothing(app: Application) {
             .assert_invalid(&["name"]);
     }
 
-    app.assert_database_count("users", 1).await;
+    app.assert_database_count("users", 2).await;
 }
 
 // AC-14

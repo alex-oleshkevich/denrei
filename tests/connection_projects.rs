@@ -473,10 +473,21 @@ async fn the_api_answers_404_outside_the_scope(app: Application) {
         .token(token)
         .await
         .assert_ok();
+    app.get(format!("{workspace}/issues/PAY-1/pull-requests"))
+        .token(&site.read_token)
+        .await
+        .assert_ok();
+    let outsider = a_user("outsider@example.com").await;
+    a_workspace(&outsider, "other").await;
+    app.get(format!("{workspace}/issues/PAY-1/pull-requests"))
+        .acting_as(&outsider)
+        .await
+        .assert_not_found();
 
     for path in [
         format!("{}/issues", project_path(&site.web)),
         format!("{workspace}/issues/WEB-1"),
+        format!("{workspace}/issues/WEB-1/pull-requests"),
         format!("{workspace}/pages"),
         format!("{workspace}/labels"),
         format!("{workspace}/link-targets/search?q=web"),

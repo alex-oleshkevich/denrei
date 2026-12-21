@@ -16,7 +16,7 @@ async fn two_first_requests_create_one_local_owner(app: Application) {
     assert_eq!(first["name"], "Owner");
     assert_eq!(first["workspaces"], json!([]));
     assert!(first["user_id"].is_string());
-    app.assert_database_count("users", 1).await;
+    app.assert_database_count("users", 2).await;
 }
 
 // M1: no other site may read the owner's data from a browser.

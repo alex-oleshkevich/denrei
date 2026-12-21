@@ -66,6 +66,7 @@ pub fn configure() -> ApplicationBuilder {
                 .web(move |route| routes::web::routes(route, &auth))
                 .api(routes::api::routes)
                 .routes(routes::oauth::routes)
+                .routes(routes::hooks::routes)
                 .health("/up");
         })
 }

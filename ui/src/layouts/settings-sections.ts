@@ -1,4 +1,4 @@
-import { Bot, Building2, Code, Server, Tag, UserRound, Users } from "lucide-react"
+import { Bot, Building2, Code, Plug, Server, Tag, UserRound, Users } from "lucide-react"
 
 export const settingsGroups = [
     {
@@ -39,6 +39,12 @@ export const settingsGroups = [
                 label: "API keys",
                 icon: Code,
                 keywords: ["connections", "tokens", "oauth", "logins"],
+            },
+            {
+                to: "/$workspace/settings/integrations",
+                label: "Integrations",
+                icon: Plug,
+                keywords: ["github", "git", "pull requests"],
             },
         ],
     },

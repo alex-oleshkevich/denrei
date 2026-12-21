@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 pub enum UserKind {
     Human,
     Agent,
+    Service,
 }
 
 #[model]

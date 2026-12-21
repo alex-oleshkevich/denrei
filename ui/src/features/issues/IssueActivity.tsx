@@ -9,6 +9,7 @@ import { CommentCard, CommentReply, FeedEvent, type Reaction } from "@denrei/kit
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
 import { Button } from "@denrei/kit/components/ui/button"
+import { GitFork } from "lucide-react"
 import { memo, useMemo, useState } from "react"
 import { compactAgo } from "@/lib/dates"
 import { type ActivityLookups, describeActivity } from "./activity-text"
@@ -18,6 +19,13 @@ import type { ActivityData, CommentData } from "./issue-feed-data"
 import { AVATAR_SIZE } from "./issues-data"
 
 const REACTION_CHOICES = ["👍", "❤️", "🎉", "👀"]
+
+const PULL_REQUEST_VERBS: Record<string, string> = {
+    "pull_request.opened": "opened",
+    "pull_request.closed": "closed",
+    "pull_request.merged": "merged",
+    "pull_request.approved": "approved",
+}
 
 export type IssueActivityProps = ActivityLookups & {
     comments: readonly CommentData[]
@@ -94,6 +102,25 @@ export const IssueActivity = memo(function IssueActivity({
             {entries.map((entry) => {
                 if ("activity" in entry) {
                     const { activity: event } = entry
+                    const pullRequestVerb = PULL_REQUEST_VERBS[event.kind]
+                    if (pullRequestVerb) {
+                        const { login, path, number, title } = event.data
+                        return (
+                            <FeedEvent key={entry.id} icon={<GitFork />} time={compactAgo(event.created_at)} singleLine>
+                                <span className="max-w-32 shrink-0 truncate">{String(login)}</span>
+                                <span>{pullRequestVerb}</span>
+                                <a
+                                    href={`https://github.com/${String(path)}/pull/${String(number)}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="truncate rounded-sm text-fg-secondary outline-none hover:text-fg-primary hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+                                >
+                                    #{String(number)} {String(title)}
+                                </a>
+                            </FeedEvent>
+                        )
+                    }
+
                     return (
                         <FeedEvent
                             key={entry.id}

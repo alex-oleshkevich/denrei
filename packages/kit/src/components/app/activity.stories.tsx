@@ -1,4 +1,4 @@
-import { CircleDot, Pencil } from "lucide-react"
+import { CircleDot, GitFork, Pencil } from "lucide-react"
 import { useState } from "react"
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
@@ -161,6 +161,13 @@ export const Feed = meta.story({
             </CommentCard>
             <FeedEvent icon={<Pencil />} time="1h">
                 {longName} renamed the issue to “Refresh token races logout on resume after a long suspension”
+            </FeedEvent>
+            <FeedEvent icon={<GitFork />} time="20m" singleLine>
+                <span className="truncate">{longName}</span>
+                <span>merged</span>
+                <span className="truncate">
+                    #88 Refresh the token under a lock so a resumed tab cannot race the logout
+                </span>
             </FeedEvent>
         </div>
     ),

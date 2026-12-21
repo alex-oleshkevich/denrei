@@ -134,7 +134,7 @@ fn check_scope(scope: &str, asked: Option<&str>) -> laravel::Result<()> {
         .into())
 }
 
-fn ensure_human(user: &User) -> laravel::Result<()> {
+pub(super) fn ensure_human(user: &User) -> laravel::Result<()> {
     if user.kind != UserKind::Human {
         return Err(laravel::abort(403));
     }

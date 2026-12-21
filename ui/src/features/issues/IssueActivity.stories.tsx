@@ -11,7 +11,7 @@ import {
 } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueActivity } from "./IssueActivity"
-import type { CommentData } from "./issue-feed-data"
+import type { ActivityData, CommentData } from "./issue-feed-data"
 
 const people = sampleMembers.map((member) => ({
     id: member.user_id,
@@ -22,6 +22,28 @@ const people = sampleMembers.map((member) => ({
 const graceComment = sampleComments[0] as CommentData
 const ownComment = sampleComments[1] as CommentData
 const alan = people[2]?.id ?? ""
+
+const pullRequestLine = (kind: string, login: string, title: string, created_at: string): ActivityData => ({
+    activity_id: `${kind}:${login}:${created_at}`,
+    issue_id: sampleActivity[0]?.issue_id ?? "",
+    actor_id: "github-service-account",
+    kind,
+    data: { login, path: "acme/api", number: 88, title, event_key: created_at },
+    created_at,
+})
+const pullRequestLines = [
+    pullRequestLine("pull_request.opened", "octocat", "Retry webhooks", "2026-02-04T09:00:00Z"),
+    pullRequestLine("pull_request.approved", "hubot", "Retry webhooks", "2026-02-04T11:00:00Z"),
+    pullRequestLine("pull_request.merged", "octocat", "Retry webhooks", "2026-02-04T12:00:00Z"),
+    pullRequestLine("pull_request.closed", "octocat", "Retry webhooks", "2026-02-05T08:00:00Z"),
+    pullRequestLine(
+        "pull_request.opened",
+        "a-very-long-github-login-of-39-chars-xy",
+        `Retry webhooks with backoff ${"and keep the delivery order across restarts ".repeat(20)}`,
+        "2026-02-06T08:00:00Z",
+    ),
+]
+const mobile = { value: "mobile1", isRotated: false }
 
 const meta = preview.meta({
     title: "Blocks/Issues/Activity",
@@ -132,6 +154,19 @@ export const WithAttachments = meta.story({
         resolveFile: (file_id: string) =>
             Promise.resolve({ url: "https://example.com/before.png", name: file_id, mime: "image/png", size: 1 }),
     },
+})
+
+export const PullRequests = meta.story({
+    args: { comments: [], activity: [...sampleActivity, ...pullRequestLines] },
+})
+
+export const PullRequestsDark = meta.story({ ...PullRequests.input, globals: { theme: "dark" } })
+
+export const PullRequestsMobile = meta.story({ ...PullRequests.input, globals: { viewport: mobile } })
+
+export const PullRequestsMobileDark = meta.story({
+    ...PullRequests.input,
+    globals: { theme: "dark", viewport: mobile },
 })
 
 export const PerfTyping = meta.story({

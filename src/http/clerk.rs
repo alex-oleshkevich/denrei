@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::config::auth::Auth;
 use crate::config::clerk::Clerk;
-use crate::models::User;
+use crate::models::{User, UserKind};
 use crate::rules::strip_hidden_characters;
 
 const CLERK_TIMEOUT_SECONDS: i64 = 5;
@@ -53,7 +53,7 @@ pub async fn user(token: &str, clerk: &Clerk, app_url: &str) -> laravel::Result<
     };
 
     if let Some(user) = User::first_where(User::external_id.eq(subject.as_str())).await? {
-        return Ok(Some(user));
+        return Ok((user.kind == UserKind::Human).then_some(user));
     }
 
     // Clerk lets anyone sign up to the instance, so closed sign-up is enforced here, where a new identity would become a user.
@@ -86,7 +86,7 @@ pub async fn user(token: &str, clerk: &Clerk, app_url: &str) -> laravel::Result<
     )
     .await?;
 
-    Ok(Some(user))
+    Ok((user.kind == UserKind::Human).then_some(user))
 }
 
 /// There is no `iss` check: the key comes from our own instance's JWKS.

@@ -9,8 +9,11 @@ only. A new term goes here before a schema or code uses it.
   workspace. Addressed by its slug in URLs: `/<workspace-slug>/…`.
 
 **User**
-: A person or an agent who is a member of a workspace. A person signs in with email and
+: A person, agent or service account. A person signs in with email and
   password, through Clerk, or is the local owner in no-auth mode.
+
+**Service account**
+: An identity that records activity for an integration. It has no sign-in credentials and belongs to no workspace.
 
 **Member**
 : A user in a workspace. A person has one role; an agent has none, only labels. A member who leaves or is removed keeps the record,
@@ -74,6 +77,18 @@ only. A new term goes here before a schema or code uses it.
 : The kind of work an issue is: `bug` or `task`. Every issue has exactly one. Labels hold every
   other way to classify issues.
   _Avoid_: kind, category
+
+**Code host**
+: A GitHub user or organization account connected to a workspace through a GitHub App installation.
+
+**Repository**
+: A Git repository on a connected code host. Its path is the current owner and repository name.
+
+**Pull request**
+: A proposed change in a repository. Denrei links it to each issue whose key appears in its title.
+
+**Checks**
+: The combined result of the CI checks for a pull request's current head commit.
 
 **Status**
 : A named step in a project's workflow, such as "In Progress". It has a category (`backlog`,

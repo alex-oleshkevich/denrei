@@ -361,7 +361,7 @@ pub async fn set_issue_labels(
             .statement()
             .await?;
             let data = json!({ "label_id": label_id });
-            changes.push(record_activity(workspace_id, issue_id, user_id, None, "label.added", data).await?);
+            changes.extend(record_activity(workspace_id, issue_id, user_id, None, "label.added", data, None).await?);
         }
         for label_id in &removed {
             db::query!(
@@ -371,7 +371,7 @@ pub async fn set_issue_labels(
             .statement()
             .await?;
             let data = json!({ "label_id": label_id });
-            changes.push(record_activity(workspace_id, issue_id, user_id, None, "label.removed", data).await?);
+            changes.extend(record_activity(workspace_id, issue_id, user_id, None, "label.removed", data, None).await?);
         }
         if !changes.is_empty() {
             let updated_at: Timestamp = laravel::now().into();

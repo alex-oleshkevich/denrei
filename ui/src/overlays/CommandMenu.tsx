@@ -45,6 +45,25 @@ const RESOURCE_SECTIONS = ["Issues", "Epics", "Pages", "Projects", "Sessions", "
 
 const fadesBottom = (element: HTMLElement) => element.scrollTop + element.clientHeight < element.scrollHeight - 1
 
+type CommandMenuRowProps<T extends CommandMenuItem> = { item: T; onSelect: (item: T) => void }
+
+function CommandMenuRowView<T extends CommandMenuItem>({ item, onSelect }: CommandMenuRowProps<T>) {
+    return (
+        <CommandItem value={item.id} onSelect={() => onSelect(item)}>
+            <span className="truncate">{item.title}</span>
+            {item.hotkey ? (
+                <CommandShortcut className="pointer-coarse:hidden">
+                    <HotkeyHint hotkey={item.hotkey} />
+                </CommandShortcut>
+            ) : (
+                item.detail && <CommandShortcut className="shrink-0 tracking-normal">{item.detail}</CommandShortcut>
+            )}
+        </CommandItem>
+    )
+}
+
+const CommandMenuRow = memo(CommandMenuRowView) as typeof CommandMenuRowView
+
 function CommandMenuView<T extends CommandMenuItem>({
     open,
     subject,
@@ -102,20 +121,7 @@ function CommandMenuView<T extends CommandMenuItem>({
             groups.map(([section, items]) => (
                 <CommandGroup key={section} heading={section}>
                     {items.map((item) => (
-                        <CommandItem key={item.id} value={item.id} onSelect={() => onSelect(item)}>
-                            <span className="truncate">{item.title}</span>
-                            {item.hotkey ? (
-                                <CommandShortcut className="pointer-coarse:hidden">
-                                    <HotkeyHint hotkey={item.hotkey} />
-                                </CommandShortcut>
-                            ) : (
-                                item.detail && (
-                                    <CommandShortcut className="shrink-0 tracking-normal">
-                                        {item.detail}
-                                    </CommandShortcut>
-                                )
-                            )}
-                        </CommandItem>
+                        <CommandMenuRow key={item.id} item={item} onSelect={onSelect} />
                     ))}
                 </CommandGroup>
             )),

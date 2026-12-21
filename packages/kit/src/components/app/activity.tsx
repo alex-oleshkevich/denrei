@@ -1,5 +1,6 @@
 import { SmilePlus } from "lucide-react"
 import type { ReactNode } from "react"
+import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
 import { Person, type PersonData } from "./people"
@@ -8,14 +9,20 @@ import { RowMenu } from "./row-menu"
 
 export type Reaction = { emoji: string; names: string; mine: boolean }
 
-export type FeedEventProps = { icon: ReactNode; children: ReactNode; time?: string }
+export type FeedEventProps = {
+    icon: ReactNode
+    children: ReactNode
+    time?: string
+    /** Keeps the line on one row: children with the `truncate` class shrink, the rest and the time stay whole. */
+    singleLine?: boolean
+}
 
-export function FeedEvent({ icon, children, time }: FeedEventProps) {
+export function FeedEvent({ icon, children, time, singleLine }: FeedEventProps) {
     return (
         <div className="flex min-h-prop items-center pl-2.5 text-fg-tertiary text-ui">
             <div className="flex min-w-0 items-start gap-2.5">
                 <span className="grid h-lh w-4 shrink-0 place-items-center [&_svg]:size-3.5">{icon}</span>
-                <span className="min-w-0 wrap-anywhere">
+                <span className={cn("min-w-0", singleLine ? "flex gap-1 whitespace-nowrap" : "wrap-anywhere")}>
                     {children}
                     {time && <> · {time}</>}
                 </span>

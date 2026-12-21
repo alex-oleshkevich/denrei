@@ -32,7 +32,11 @@ export const sampleUserWithoutWorkspace: CurrentUser = { ...sampleUser, workspac
 export const sampleConfigs: Record<AppConfig["auth_mode"], AppConfig> = {
     none: { auth_mode: "none", signup_open: false, clerk_publishable_key: null },
     password: { auth_mode: "password", signup_open: true, clerk_publishable_key: null },
-    clerk: { auth_mode: "clerk", signup_open: true, clerk_publishable_key: "pk_test_storybook" },
+    clerk: {
+        auth_mode: "clerk",
+        signup_open: true,
+        clerk_publishable_key: "pk_test_storybook",
+    },
 }
 
 export const sampleProjects: ProjectData[] = [

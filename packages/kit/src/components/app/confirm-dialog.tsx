@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useState } from "react"
+import { type ComponentProps, type ReactElement, type ReactNode, useState } from "react"
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -20,6 +20,7 @@ export type ConfirmDialogProps = {
     children?: ReactElement
     open?: boolean
     onOpenChange?: (open: boolean) => void
+    finalFocus?: ComponentProps<typeof AlertDialogContent>["finalFocus"]
 }
 
 export function ConfirmDialog({
@@ -31,6 +32,7 @@ export function ConfirmDialog({
     children,
     open: openProp,
     onOpenChange,
+    finalFocus,
 }: ConfirmDialogProps) {
     const [inner, setInner] = useState(false)
     const open = openProp ?? inner
@@ -42,7 +44,10 @@ export function ConfirmDialog({
     return (
         <AlertDialog open={open} onOpenChange={setOpen}>
             {children && <AlertDialogTrigger render={children} />}
-            <AlertDialogContent className="bg-popover p-5 text-fg-primary shadow-medium ring-line-primary">
+            <AlertDialogContent
+                className="bg-popover p-5 text-fg-primary shadow-medium ring-line-primary"
+                finalFocus={finalFocus}
+            >
                 <AlertDialogHeader className="wrap-anywhere">
                     <AlertDialogTitle className="text-fg-primary text-heading">{title}</AlertDialogTitle>
                     <AlertDialogDescription className="text-fg-tertiary text-ui">{description}</AlertDialogDescription>

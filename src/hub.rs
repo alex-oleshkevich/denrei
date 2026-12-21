@@ -24,6 +24,7 @@ use crate::actions::issues::{find_issue, issue_view};
 use crate::actions::labels::{LabelView, find_label};
 use crate::actions::members::{InvitationView, member_view};
 use crate::actions::projects::{ProjectScope, ProjectView, find_project};
+use crate::actions::pull_requests::pull_requests_view;
 use crate::actions::references::references_view;
 use crate::actions::relations::relations_view;
 use crate::actions::runners::runner_view;
@@ -311,6 +312,7 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
         "issue_relations" => Some(serde_json::to_value(
             relations_view(workspace_id, id, &ProjectScope::All).await?,
         )?),
+        "issue_pull_requests" => Some(serde_json::to_value(pull_requests_view(workspace_id, id).await?)?),
         _ => None,
     })
 }

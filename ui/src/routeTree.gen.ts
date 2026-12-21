@@ -20,6 +20,7 @@ import { Route as WorkspaceIndexRouteImport } from './routes/$workspace/index'
 import { Route as WorkspaceConnectRouteImport } from './routes/$workspace/connect'
 import { Route as WorkspaceInboxRouteImport } from './routes/$workspace/inbox'
 import { Route as WorkspaceSettingsRouteRouteImport } from './routes/$workspace/settings/route'
+import { Route as GithubCallbackRouteImport } from './routes/github.callback'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
@@ -38,6 +39,8 @@ import { Route as WorkspaceSettingsRunnersRouteImport } from './routes/$workspac
 import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$workspace/settings/workspace'
 import { Route as WorkspaceWikiIndexRouteImport } from './routes/$workspace/wiki.index'
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
+import { Route as WorkspaceSettingsIntegrationsIndexRouteImport } from './routes/$workspace/settings/integrations.index'
+import { Route as WorkspaceSettingsIntegrationsGithubRouteImport } from './routes/$workspace/settings/integrations.github'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
 import { Route as WorkspaceProjectsKeyEpicsIndexRouteImport } from './routes/$workspace/projects.$key.epics.index'
 import { Route as WorkspaceProjectsKeyEpicsEpic_idRouteImport } from './routes/$workspace/projects.$key.epics.$epic_id'
@@ -100,6 +103,11 @@ const WorkspaceSettingsRouteRoute = WorkspaceSettingsRouteRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const GithubCallbackRoute = GithubCallbackRouteImport.update({
+  id: '/github/callback',
+  path: '/github/callback',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
@@ -198,6 +206,18 @@ const WorkspaceProjectsKeySectionRoute =
     path: '/projects/$key/$section',
     getParentRoute: () => WorkspaceRouteRoute,
   } as any)
+const WorkspaceSettingsIntegrationsIndexRoute =
+  WorkspaceSettingsIntegrationsIndexRouteImport.update({
+    id: '/integrations/',
+    path: '/integrations/',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
+const WorkspaceSettingsIntegrationsGithubRoute =
+  WorkspaceSettingsIntegrationsGithubRouteImport.update({
+    id: '/integrations/github',
+    path: '/integrations/github',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 const WorkspaceSettingsProjectsKeyRoute =
   WorkspaceSettingsProjectsKeyRouteImport.update({
     id: '/projects/$key',
@@ -252,6 +272,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings': typeof WorkspaceSettingsRouteRouteWithChildren
   '/$workspace/connect': typeof WorkspaceConnectRoute
   '/$workspace/inbox': typeof WorkspaceInboxRoute
+  '/github/callback': typeof GithubCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
@@ -271,7 +292,9 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
+  '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
@@ -288,6 +311,7 @@ export interface FileRoutesByTo {
   '/sign-up': typeof SignUpRoute
   '/$workspace/connect': typeof WorkspaceConnectRoute
   '/$workspace/inbox': typeof WorkspaceInboxRoute
+  '/github/callback': typeof GithubCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
@@ -307,7 +331,9 @@ export interface FileRoutesByTo {
   '/$workspace/settings': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
+  '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/$workspace/settings/integrations': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
@@ -327,6 +353,7 @@ export interface FileRoutesById {
   '/$workspace/settings': typeof WorkspaceSettingsRouteRouteWithChildren
   '/$workspace/connect': typeof WorkspaceConnectRoute
   '/$workspace/inbox': typeof WorkspaceInboxRoute
+  '/github/callback': typeof GithubCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
@@ -346,7 +373,9 @@ export interface FileRoutesById {
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
+  '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/settings/projects/$key_/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key_/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
@@ -367,6 +396,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings'
     | '/$workspace/connect'
     | '/$workspace/inbox'
+    | '/github/callback'
     | '/invite/$token'
     | '/oauth/authorize'
     | '/reset-password/$token'
@@ -386,7 +416,9 @@ export interface FileRouteTypes {
     | '/$workspace/settings/'
     | '/$workspace/wiki/'
     | '/$workspace/projects/$key/$section'
+    | '/$workspace/settings/integrations/github'
     | '/$workspace/settings/projects/$key'
+    | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
@@ -403,6 +435,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/$workspace/connect'
     | '/$workspace/inbox'
+    | '/github/callback'
     | '/invite/$token'
     | '/oauth/authorize'
     | '/reset-password/$token'
@@ -422,7 +455,9 @@ export interface FileRouteTypes {
     | '/$workspace/settings'
     | '/$workspace/wiki'
     | '/$workspace/projects/$key/$section'
+    | '/$workspace/settings/integrations/github'
     | '/$workspace/settings/projects/$key'
+    | '/$workspace/settings/integrations'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
@@ -441,6 +476,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings'
     | '/$workspace/connect'
     | '/$workspace/inbox'
+    | '/github/callback'
     | '/invite/$token'
     | '/oauth/authorize'
     | '/reset-password/$token'
@@ -460,7 +496,9 @@ export interface FileRouteTypes {
     | '/$workspace/settings/'
     | '/$workspace/wiki/'
     | '/$workspace/projects/$key/$section'
+    | '/$workspace/settings/integrations/github'
     | '/$workspace/settings/projects/$key'
+    | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/settings/projects/$key_/labels'
     | '/$workspace/settings/projects/$key_/memories'
@@ -477,6 +515,7 @@ export interface RootRouteChildren {
   NewRoute: typeof NewRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
+  GithubCallbackRoute: typeof GithubCallbackRoute
   InviteTokenRoute: typeof InviteTokenRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   ResetPasswordTokenRoute: typeof ResetPasswordTokenRoute
@@ -560,6 +599,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/$workspace/settings'
       preLoaderRoute: typeof WorkspaceSettingsRouteRouteImport
       parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/github/callback': {
+      id: '/github/callback'
+      path: '/github/callback'
+      fullPath: '/github/callback'
+      preLoaderRoute: typeof GithubCallbackRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/invite/$token': {
       id: '/invite/$token'
@@ -687,6 +733,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceProjectsKeySectionRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/$workspace/settings/integrations/': {
+      id: '/$workspace/settings/integrations/'
+      path: '/integrations'
+      fullPath: '/$workspace/settings/integrations/'
+      preLoaderRoute: typeof WorkspaceSettingsIntegrationsIndexRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
+    '/$workspace/settings/integrations/github': {
+      id: '/$workspace/settings/integrations/github'
+      path: '/integrations/github'
+      fullPath: '/$workspace/settings/integrations/github'
+      preLoaderRoute: typeof WorkspaceSettingsIntegrationsGithubRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
     '/$workspace/settings/projects/$key': {
       id: '/$workspace/settings/projects/$key'
       path: '/projects/$key'
@@ -748,7 +808,9 @@ interface WorkspaceSettingsRouteRouteChildren {
   WorkspaceSettingsRunnersRoute: typeof WorkspaceSettingsRunnersRoute
   WorkspaceSettingsWorkspaceRoute: typeof WorkspaceSettingsWorkspaceRoute
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute
+  WorkspaceSettingsIntegrationsGithubRoute: typeof WorkspaceSettingsIntegrationsGithubRoute
   WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRoute
+  WorkspaceSettingsIntegrationsIndexRoute: typeof WorkspaceSettingsIntegrationsIndexRoute
   WorkspaceSettingsProjectsKeyLabelsRoute: typeof WorkspaceSettingsProjectsKeyLabelsRoute
   WorkspaceSettingsProjectsKeyMemoriesRoute: typeof WorkspaceSettingsProjectsKeyMemoriesRoute
 }
@@ -763,7 +825,11 @@ const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
     WorkspaceSettingsRunnersRoute: WorkspaceSettingsRunnersRoute,
     WorkspaceSettingsWorkspaceRoute: WorkspaceSettingsWorkspaceRoute,
     WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
+    WorkspaceSettingsIntegrationsGithubRoute:
+      WorkspaceSettingsIntegrationsGithubRoute,
     WorkspaceSettingsProjectsKeyRoute: WorkspaceSettingsProjectsKeyRoute,
+    WorkspaceSettingsIntegrationsIndexRoute:
+      WorkspaceSettingsIntegrationsIndexRoute,
     WorkspaceSettingsProjectsKeyLabelsRoute:
       WorkspaceSettingsProjectsKeyLabelsRoute,
     WorkspaceSettingsProjectsKeyMemoriesRoute:
@@ -824,6 +890,7 @@ const rootRouteChildren: RootRouteChildren = {
   NewRoute: NewRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
+  GithubCallbackRoute: GithubCallbackRoute,
   InviteTokenRoute: InviteTokenRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   ResetPasswordTokenRoute: ResetPasswordTokenRoute,

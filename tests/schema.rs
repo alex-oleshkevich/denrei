@@ -1,7 +1,7 @@
 use app::models::{
-    Activity, AgentMemory, AgentMemoryKind, App, Connection, Epic, File, Hue, Issue, IssueRelation, IssueType, Label,
-    OauthClient, OauthCode, Page, Project, RelationKind, Release, ReleaseStage, Runner, Status, StatusCategory, User,
-    UserKind, Workspace, WorkspaceMember,
+    Activity, AgentMemory, AgentMemoryKind, App, CodeHost, CodeHostKind, CodeHostState, Connection, Epic, File, Hue,
+    Issue, IssueRelation, IssueType, Label, OauthClient, OauthCode, Page, Project, RelationKind, Release, ReleaseStage,
+    Repository, Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -77,6 +77,35 @@ async fn a_workspace_with_a_bad_slug_is_rejected(_app: Application) {
     }
 
     a_workspace("acme-1").await;
+}
+
+// A repository path must name an owner and a repository.
+// GIVEN the GitHub code host "acme"
+// WHEN a repository is inserted with the path "api"
+// THEN the database rejects it.
+#[laravel::test]
+async fn a_repository_without_an_owner_in_its_path_is_rejected(_app: Application) {
+    let workspace = a_workspace("acme").await;
+    let host = create!(CodeHost {
+        workspace_id: workspace.id,
+        kind: CodeHostKind::Github,
+        state: CodeHostState::Active,
+        account_id: "1",
+        account_name: "acme",
+        installation_id: "2",
+    })
+    .await
+    .expect("a valid code host");
+
+    let result = create!(Repository {
+        workspace_id: workspace.id,
+        code_host_id: host.id,
+        host_repository_id: 2_i64,
+        path: "api",
+    })
+    .await;
+
+    assert!(result.unwrap_err().to_string().contains("repositories_path_check"));
 }
 
 // A role outside the three never reaches the table.

@@ -8,6 +8,7 @@ use tracing::error;
 
 use crate::actions::files::{drop_orphaned_references, mark_project_files, project_reference_ids, purge_file};
 use crate::actions::members::lock_workspace;
+use crate::actions::pull_requests::delete_orphaned_pull_requests;
 use crate::models::{Hue, Project};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
@@ -177,6 +178,7 @@ pub async fn delete_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Re
         let mut files = mark_project_files(project.id, marked_at).await?;
 
         Project::query().filter(Project::id.eq(project.id)).delete().await?;
+        delete_orphaned_pull_requests(workspace_id).await?;
         files.extend(drop_orphaned_references(&reference_ids, marked_at).await?);
         let change = Change {
             model: "projects",
