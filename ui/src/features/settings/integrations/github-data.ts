@@ -8,13 +8,13 @@ import type { CodeHostData } from "./GithubSection"
 
 const MODEL = "code_hosts"
 
-export function useGithub(slug: string, isConfigured: boolean) {
+export function useGithub(slug: string) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
     const path = `/api/workspaces/${encodeURIComponent(slug)}/github`
     // shortcut: reads the first page of 100 accounts, page on when a workspace connects more.
-    const query = useLiveFetch(slug, MODEL, isConfigured ? "" : undefined, () =>
-        api<{ data: CodeHostData[] }>("GET", path, undefined, getToken),
+    const query = useLiveFetch(slug, MODEL, "", () =>
+        api<{ is_configured: boolean; data: CodeHostData[] }>("GET", path, undefined, getToken),
     )
     const disconnect = useMutation({
         mutationFn: (code_host_id: string) => api("DELETE", `${path}/${code_host_id}`, undefined, getToken),
@@ -36,6 +36,7 @@ export function useGithub(slug: string, isConfigured: boolean) {
 
     return {
         accounts: query.data?.data ?? [],
+        isConfigured: query.data?.is_configured,
         isLoading: query.isLoading,
         error: query.isError ? "Could not load GitHub accounts. Try again." : undefined,
         actionError: (start.error ?? disconnect.error)?.message,

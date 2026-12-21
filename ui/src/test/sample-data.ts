@@ -30,13 +30,12 @@ export const sampleUser: CurrentUser = {
 export const sampleUserWithoutWorkspace: CurrentUser = { ...sampleUser, workspaces: [] }
 
 export const sampleConfigs: Record<AppConfig["auth_mode"], AppConfig> = {
-    none: { auth_mode: "none", signup_open: false, clerk_publishable_key: null, github_app_configured: true },
-    password: { auth_mode: "password", signup_open: true, clerk_publishable_key: null, github_app_configured: true },
+    none: { auth_mode: "none", signup_open: false, clerk_publishable_key: null },
+    password: { auth_mode: "password", signup_open: true, clerk_publishable_key: null },
     clerk: {
         auth_mode: "clerk",
         signup_open: true,
         clerk_publishable_key: "pk_test_storybook",
-        github_app_configured: true,
     },
 }
 

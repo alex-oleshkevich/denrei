@@ -11,7 +11,7 @@ type AuthLayoutProps = {
 
 export function AuthLayout({ title, description, children, footer }: AuthLayoutProps) {
     return (
-        <div className="grid min-h-svh place-items-center bg-frame px-4 py-12">
+        <main className="grid min-h-svh place-items-center bg-frame px-4 py-12">
             <div className="flex w-full max-w-[360px] flex-col items-center">
                 <img src={logo} alt="" className="size-16 [image-rendering:pixelated]" />
                 <h1 className="mt-5 wrap-anywhere text-center font-medium text-fg-primary text-subtitle">{title}</h1>
@@ -23,6 +23,6 @@ export function AuthLayout({ title, description, children, footer }: AuthLayoutP
                 </Card>
                 {footer && <div className="mt-4 text-center text-fg-tertiary text-meta">{footer}</div>}
             </div>
-        </div>
+        </main>
     )
 }

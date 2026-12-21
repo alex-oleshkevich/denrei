@@ -10,15 +10,12 @@ export const Route = createFileRoute("/$workspace/settings/integrations/github")
 
 function GithubRoute() {
     const { workspace } = Route.useParams()
-    const { config } = Route.useRouteContext()
+    const github = useGithub(workspace)
 
     return (
         <SettingsPage>
             <SettingsTitle title="GitHub" />
-            <GithubSection
-                isConfigured={config.github_app_configured}
-                {...useGithub(workspace, config.github_app_configured)}
-            />
+            <GithubSection {...github} />
         </SettingsPage>
     )
 }

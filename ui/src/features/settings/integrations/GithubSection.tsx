@@ -6,8 +6,8 @@ import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { cn } from "@denrei/kit/lib/utils"
 import { Circle, CirclePause, CircleX, GitFork, Plus, TriangleAlert } from "lucide-react"
-import { type ComponentType, useState } from "react"
-import { commandActions, usePageCommandContext } from "@/commands"
+import { type ComponentType, useCallback, useMemo, useRef, useState } from "react"
+import { commandActions, isOverlayActive, usePageCommandContext } from "@/commands"
 
 const SKELETON_ROW_IDS = ["first", "second"]
 const MENU_COLUMN = "w-[28px] shrink-0"
@@ -20,7 +20,7 @@ export type CodeHostData = {
 
 export type GithubSectionProps = {
     accounts: readonly CodeHostData[]
-    isConfigured: boolean
+    isConfigured: boolean | undefined
     isLoading?: boolean
     error?: string
     actionError?: string
@@ -53,14 +53,74 @@ export function GithubSection({
     onDisconnect,
 }: GithubSectionProps) {
     const [disconnecting, setDisconnecting] = useState<CodeHostData>()
-    const [onlyConnectable, ...otherConnectable] = accounts.filter((account) => account.state !== "disconnected")
-    const codeHostOf = (account: CodeHostData) => ({ disconnect: () => setDisconnecting(account) })
+    const [focusedAccountId, setFocusedAccountId] = useState<string>()
+    const rows = useRef<HTMLDivElement>(null)
+    const disconnectTrigger = useRef<HTMLButtonElement>(null)
+    const connectButton = useRef<HTMLButtonElement>(null)
+    const connectable = useMemo(() => accounts.filter((account) => account.state !== "disconnected"), [accounts])
+    const commandAccount =
+        connectable.find((account) => account.code_host_id === focusedAccountId) ??
+        (connectable.length === 1 ? connectable[0] : undefined)
+    const codeHostOf = useCallback(
+        (account: CodeHostData) => ({
+            disconnect: () => {
+                disconnectTrigger.current =
+                    rows.current?.querySelector<HTMLButtonElement>(
+                        `[data-code-host-id="${CSS.escape(account.code_host_id)}"] button`,
+                    ) ?? null
+                setDisconnecting(account)
+            },
+        }),
+        [],
+    )
+    const accountList = useMemo(
+        () => (
+            <SettingsBox ref={rows}>
+                {accounts.map((account) => {
+                    const { Icon, word, tone } = STATE[account.state]
+                    return (
+                        <SettingsRow
+                            key={account.code_host_id}
+                            columns
+                            icon={<GitFork />}
+                            title={account.account_name}
+                            control={
+                                <>
+                                    <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary text-ui">
+                                        <Icon aria-hidden className={cn("size-3.5 shrink-0", tone)} />
+                                        <span className="shrink-0">{word}</span>
+                                    </span>
+                                    <span className={MENU_COLUMN} data-code-host-id={account.code_host_id}>
+                                        {account.state !== "disconnected" && (
+                                            <RowMenu
+                                                label={`Actions for ${account.account_name}`}
+                                                onFocus={() => setFocusedAccountId(account.code_host_id)}
+                                                onBlur={() => {
+                                                    if (!isOverlayActive("command")) setFocusedAccountId(undefined)
+                                                }}
+                                                getActions={() =>
+                                                    commandActions(["disconnect-code-host"], {
+                                                        codeHost: codeHostOf(account),
+                                                    })
+                                                }
+                                            />
+                                        )}
+                                    </span>
+                                </>
+                            }
+                        />
+                    )
+                })}
+            </SettingsBox>
+        ),
+        [accounts, codeHostOf],
+    )
     usePageCommandContext({
         github: isConfigured && !isStarting ? { connect: onConnect, signIn: onSignIn } : undefined,
-        codeHost: onlyConnectable && otherConnectable.length === 0 ? codeHostOf(onlyConnectable) : undefined,
+        codeHost: isConfigured && commandAccount ? codeHostOf(commandAccount) : undefined,
     })
 
-    if (!isConfigured) {
+    if (isConfigured === false) {
         return (
             <EmptyState
                 icon={<GitFork />}
@@ -72,15 +132,17 @@ export function GithubSection({
 
     return (
         <div className="@container/panel flex flex-col gap-4">
-            <div className="flex gap-2">
-                <Button className="ml-auto" variant="outline" disabled={isStarting} onClick={onSignIn}>
-                    Sign in with GitHub
-                </Button>
-                <Button disabled={isStarting} onClick={onConnect}>
-                    <Plus />
-                    Connect GitHub
-                </Button>
-            </div>
+            {isConfigured && (
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Button variant="outline" disabled={isStarting} onClick={onSignIn}>
+                        Sign in with GitHub
+                    </Button>
+                    <Button ref={connectButton} disabled={isStarting} onClick={onConnect}>
+                        <Plus />
+                        Connect GitHub
+                    </Button>
+                </div>
+            )}
             {actionError && (
                 <p role="alert" className="text-error text-ui">
                     {actionError}
@@ -106,51 +168,23 @@ export function GithubSection({
                     ))}
                 </SettingsBox>
             )}
-            {!isLoading && !error && accounts.length === 0 && (
+            {isConfigured && !error && accounts.length === 0 && (
                 <EmptyState icon={<GitFork />} title="No GitHub account connected" />
             )}
-            {accounts.length > 0 && (
-                <SettingsBox>
-                    {accounts.map((account) => {
-                        const { Icon, word, tone } = STATE[account.state]
-                        return (
-                            <SettingsRow
-                                key={account.code_host_id}
-                                columns
-                                icon={<GitFork />}
-                                title={account.account_name}
-                                control={
-                                    <>
-                                        <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary text-ui">
-                                            <Icon aria-hidden className={cn("size-3.5 shrink-0", tone)} />
-                                            <span className="shrink-0">{word}</span>
-                                        </span>
-                                        <span className={MENU_COLUMN}>
-                                            {account.state !== "disconnected" && (
-                                                <RowMenu
-                                                    label={`Actions for ${account.account_name}`}
-                                                    getActions={() =>
-                                                        commandActions(["disconnect-code-host"], {
-                                                            codeHost: codeHostOf(account),
-                                                        })
-                                                    }
-                                                />
-                                            )}
-                                        </span>
-                                    </>
-                                }
-                            />
-                        )
-                    })}
-                </SettingsBox>
-            )}
+            {accounts.length > 0 && accountList}
             <ConfirmDialog
                 open={disconnecting !== undefined}
+                finalFocus={disconnectTrigger}
                 onOpenChange={(open) => !open && setDisconnecting(undefined)}
                 title={`Disconnect ${disconnecting?.account_name}?`}
                 description="Denrei stops reading its pull requests. Linked pull requests stay on their issues with their last known state. The Denrei app stays installed on GitHub."
                 confirmLabel="Disconnect"
-                onConfirm={() => disconnecting && onDisconnect(disconnecting.code_host_id)}
+                onConfirm={() => {
+                    if (!disconnecting) return
+
+                    disconnectTrigger.current = connectButton.current
+                    onDisconnect(disconnecting.code_host_id)
+                }}
             />
         </div>
     )

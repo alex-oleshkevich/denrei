@@ -7,7 +7,6 @@ export type AppConfig = {
     auth_mode: "none" | "password" | "clerk"
     signup_open: boolean
     clerk_publishable_key: string | null
-    github_app_configured: boolean
 }
 
 export type WorkspaceMembership = { workspace_id: string; name: string; slug: string; role: string }

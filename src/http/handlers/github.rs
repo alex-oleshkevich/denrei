@@ -86,6 +86,13 @@ pub struct CodeHostView {
     state: CodeHostState,
 }
 
+#[derive(Serialize)]
+pub struct CodeHostList {
+    is_configured: bool,
+    #[serde(flatten)]
+    hosts: CursorPaginator<CodeHostView>,
+}
+
 #[middleware]
 pub async fn human_only(request: Request, next: Next) -> laravel::Result<Response> {
     let user = request.user::<User>().await?.ok_or_else(|| laravel::abort(403))?;
@@ -97,7 +104,8 @@ pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
     Query(page): Query<CodeHostPage>,
-) -> laravel::Result<Json<CursorPaginator<CodeHostView>>> {
+    config: Section<Github>,
+) -> laravel::Result<Json<CodeHostList>> {
     let workspace_id = workspace_id(&slug, user.id).await?;
     let hosts = CodeHost::query()
         .filter(CodeHost::workspace_id.eq(workspace_id))
@@ -106,11 +114,14 @@ pub async fn index(
         .cursor(page.cursor.as_deref())
         .await?;
 
-    Ok(Json(hosts.map(|host| CodeHostView {
-        code_host_id: host.id,
-        account_name: host.account_name,
-        state: host.state,
-    })))
+    Ok(Json(CodeHostList {
+        is_configured: config.is_configured(),
+        hosts: hosts.map(|host| CodeHostView {
+            code_host_id: host.id,
+            account_name: host.account_name,
+            state: host.state,
+        }),
+    }))
 }
 
 pub async fn start(

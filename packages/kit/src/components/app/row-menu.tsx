@@ -1,5 +1,5 @@
 import { Check, MoreHorizontal } from "lucide-react"
-import { memo, type ReactElement, type ReactNode, useRef, useState } from "react"
+import { type FocusEventHandler, memo, type ReactElement, type ReactNode, useRef, useState } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import {
@@ -83,10 +83,18 @@ export type RowMenuProps = {
     /** Accessible name of the "···" button. */
     label?: string
     className?: string
+    onFocus?: FocusEventHandler<HTMLButtonElement>
+    onBlur?: FocusEventHandler<HTMLButtonElement>
 }
 
 /** "···" menu at the end of a row. */
-export const RowMenu = memo(function RowMenu({ getActions, label = "More actions", className }: RowMenuProps) {
+export const RowMenu = memo(function RowMenu({
+    getActions,
+    label = "More actions",
+    className,
+    onFocus,
+    onBlur,
+}: RowMenuProps) {
     const [open, setOpen] = useState(false)
     const actionMovedFocus = useRef(false)
 
@@ -109,6 +117,8 @@ export const RowMenu = memo(function RowMenu({ getActions, label = "More actions
                         size="icon-sm"
                         aria-label={label}
                         title={label}
+                        onFocus={onFocus}
+                        onBlur={onBlur}
                         className={cn(
                             "size-control text-fg-tertiary hover:bg-band hover:text-fg-primary aria-expanded:bg-band aria-expanded:text-fg-primary",
                             className,
@@ -122,6 +132,7 @@ export const RowMenu = memo(function RowMenu({ getActions, label = "More actions
                 <DropdownMenuContent
                     align="end"
                     finalFocus={() => !actionMovedFocus.current}
+                    landmarkLabel={label}
                     className="w-auto min-w-56 max-w-80"
                 >
                     <RowMenuItems actions={getActions()} onChoose={handle.choose} />
