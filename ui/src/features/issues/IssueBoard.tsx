@@ -40,6 +40,8 @@ import {
 } from "react"
 import { commandActions, commandIdsOf, type IssuePickerKind } from "@/commands"
 import { withContextMenu } from "@/hoc/withContextMenu"
+import type { AppView } from "@/features/apps"
+import type { ReleaseView } from "@/features/releases/releases-data"
 import { compactAgo } from "@/lib/dates"
 import type { EpicData } from "./epics-data"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
@@ -297,6 +299,8 @@ export type IssueBoardProps = {
     agents: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
     epics: readonly EpicData[]
+    releases: readonly ReleaseView[]
+    apps: readonly AppView[]
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
@@ -318,6 +322,8 @@ export function IssueBoard({
     agents,
     labels,
     epics,
+    releases,
+    apps,
     search = NO_SEARCH,
     isLoading,
     error,
@@ -494,6 +500,8 @@ export function IssueBoard({
                     kind={keyPicker.kind}
                     issues={issues}
                     epics={epics}
+                    releases={releases}
+                    apps={apps}
                     statuses={statuses}
                     people={people}
                     assignable={assignable}

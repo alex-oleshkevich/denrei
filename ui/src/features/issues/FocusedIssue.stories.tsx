@@ -1,11 +1,13 @@
 import { fn } from "storybook/test"
 import { Route as ProjectSectionRoute } from "@/routes/$workspace/projects.$key.$section"
 import {
+    sampleApps,
     sampleEpics,
     sampleIssue,
     sampleIssues,
     sampleLabels,
     sampleMembers,
+    sampleReleaseViews,
     sampleStatuses,
     sampleUser,
 } from "@/test/sample-data"
@@ -39,6 +41,8 @@ const meta = preview.meta({
         kind: "status",
         issues: sampleIssues,
         epics: sampleEpics,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
         statuses: sampleStatuses,
         people,
         assignable: people,

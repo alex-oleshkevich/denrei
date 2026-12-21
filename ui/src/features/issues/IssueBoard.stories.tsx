@@ -3,11 +3,13 @@ import { Toaster } from "@denrei/kit/components/ui/toast"
 import { ListFilter } from "lucide-react"
 import { fn } from "storybook/test"
 import {
+    sampleApps,
     sampleEpics,
     sampleIssues,
     sampleIssuesFor,
     sampleLabels,
     sampleMembers,
+    sampleReleaseViews,
     sampleStatuses,
 } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
@@ -35,6 +37,8 @@ const meta = preview.meta({
         agents: [],
         labels: sampleLabels,
         epics: sampleEpics,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
         search: { layout: "board" },
         onChange: fn(async () => true),
         onOpen: fn(),

@@ -3,11 +3,13 @@ import { useEffect, useState } from "react"
 import { fn } from "storybook/test"
 import { ApiError } from "@/lib/api"
 import {
+    sampleApps,
     sampleEpics,
     sampleIssues,
     sampleLabels,
     sampleMembers,
     sampleProjects,
+    sampleReleaseViews,
     sampleStatuses,
 } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
@@ -37,6 +39,8 @@ const meta = preview.meta({
         assignable: people,
         agents,
         labels: sampleLabels,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
         onCreate: fn(async () => created ?? sampleIssues[0] ?? Promise.reject(new Error("no sample issue"))),
         onOpenIssue: fn(),
     },
@@ -147,6 +151,17 @@ export const EpicRejected = meta.story({
         epic,
         onCreate: fn(async () => {
             throw new ApiError(422, "Invalid", { epic_id: "This epic does not belong to the project." })
+        }),
+    },
+})
+
+// A sub-issue with no chosen release sends none, so the server takes the parent's.
+export const ReleaseAndAppsChips = meta.story({ args: { parent } })
+
+export const ReleaseRejected = meta.story({
+    args: {
+        onCreate: fn(async () => {
+            throw new ApiError(422, "Release 3.1 is released.", { release_id: "Release 3.1 is released." })
         }),
     },
 })
