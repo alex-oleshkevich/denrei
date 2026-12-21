@@ -20,12 +20,19 @@ const groupByLabel: Record<GroupBy, string> = {
     priority: "Priority",
     label: "Label",
     epic: "Epic",
+    release: "Release",
+    app: "App",
     none: "No grouping",
 }
 const orderByLabel: Record<OrderBy, string> = { priority: "Priority", updated: "Last updated", created: "Created" }
 const GROUP_BY_OPTIONS = GROUP_BY.map((value) => ({ value, label: groupByLabel[value] }))
 const ORDER_BY_OPTIONS = ORDER_BY.map((value) => ({ value, label: orderByLabel[value] }))
-const propertyLabel: Record<DisplayProperty, string> = { labels: "Labels", updated: "Updated" }
+const propertyLabel: Record<DisplayProperty, string> = {
+    labels: "Labels",
+    release: "Release",
+    app: "App",
+    updated: "Updated",
+}
 
 export type DisplayOptionsProps = {
     search: IssueViewSearch

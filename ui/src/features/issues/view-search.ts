@@ -1,11 +1,11 @@
 import type { TabItem } from "@denrei/kit/components/app/responsive"
-import { UNASSIGNED } from "./issue-groups"
+import { NO_APP, NO_RELEASE, UNASSIGNED } from "./issue-groups"
 import type { IssueData, StatusCategory, StatusData } from "./issues-data"
 
 export const LAYOUTS = ["list", "board"] as const
-export const GROUP_BY = ["status", "assignee", "priority", "label", "epic", "none"] as const
+export const GROUP_BY = ["status", "assignee", "priority", "label", "epic", "release", "app", "none"] as const
 export const ORDER_BY = ["priority", "updated", "created"] as const
-export const DISPLAY_PROPERTIES = ["labels", "updated"] as const
+export const DISPLAY_PROPERTIES = ["labels", "release", "app", "updated"] as const
 
 export const ISSUE_TABS = ["in_progress", "backlog", "done", "all"] as const
 const PRIORITIES = [0, 1, 2, 3, 4]
@@ -26,6 +26,8 @@ export type IssueViewSearch = {
     assignee?: string
     priority?: number
     label?: string
+    release?: string
+    app?: string
 }
 
 export const ISSUE_TAB_ITEMS: readonly TabItem<IssueTab | "active">[] = [
@@ -71,11 +73,13 @@ export function parseIssueViewSearch(search: Record<string, unknown>): IssueView
         assignee: nonEmptyString(search.assignee),
         priority: PRIORITIES.includes(search.priority as number) ? (search.priority as number) : undefined,
         label: nonEmptyString(search.label),
+        release: nonEmptyString(search.release),
+        app: nonEmptyString(search.app),
     }
 }
 
-export const hasIssueFilters = ({ assignee, priority, label }: IssueViewSearch) =>
-    assignee !== undefined || priority !== undefined || label !== undefined
+export const hasIssueFilters = ({ assignee, priority, label, release, app }: IssueViewSearch) =>
+    [assignee, priority, label, release, app].some((value) => value !== undefined)
 
 export const clearIssueFilters = (search: IssueViewSearch): IssueViewSearch => ({
     ...search,
@@ -83,12 +87,14 @@ export const clearIssueFilters = (search: IssueViewSearch): IssueViewSearch => (
     assignee: undefined,
     priority: undefined,
     label: undefined,
+    release: undefined,
+    app: undefined,
 })
 
 export function filterIssues(
     issues: readonly IssueData[],
     statuses: readonly StatusData[],
-    { tab, assignee, priority, label }: IssueViewSearch,
+    { tab, assignee, priority, label, release, app }: IssueViewSearch,
 ): readonly IssueData[] {
     const tabCategories = tab === "all" ? undefined : ISSUE_TAB_CATEGORIES[tab ?? "active"]
     const tabStatusIds = tabCategories
@@ -99,6 +105,8 @@ export function filterIssues(
             (!tabStatusIds || tabStatusIds.has(issue.status_id)) &&
             (assignee === undefined || (issue.assignee_id ?? UNASSIGNED) === assignee) &&
             (priority === undefined || issue.priority === priority) &&
-            (label === undefined || issue.label_ids.includes(label)),
+            (label === undefined || issue.label_ids.includes(label)) &&
+            (release === undefined || (issue.release_id ?? NO_RELEASE) === release) &&
+            (app === undefined || (app === NO_APP ? issue.app_ids.length === 0 : issue.app_ids.includes(app))),
     )
 }

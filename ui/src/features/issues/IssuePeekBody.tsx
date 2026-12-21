@@ -93,7 +93,7 @@ export const IssuePeekBody = memo(function IssuePeekBody({
     const issueLabels = useMemo(() => labelsOf(issue.label_ids, labelMap(labels)), [issue.label_ids, labels])
     const epic = epics.find((candidate) => candidate.epic_id === issue.epic_id)
     const release = releases.find((candidate) => candidate.release_id === issue.release_id)
-    const issueApps = appNames(issue.app_ids, apps).join(", ")
+    const issueApps = appNames(issue.app_ids, apps)
     const status = statuses.find((candidate) => candidate.status_id === issue.status_id)
 
     return (

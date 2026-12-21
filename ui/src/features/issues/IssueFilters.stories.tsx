@@ -1,9 +1,9 @@
 import { useState } from "react"
 import { fn } from "storybook/test"
-import { sampleLabels, sampleMembers } from "@/test/sample-data"
+import { sampleApps, sampleLabels, sampleMembers, sampleReleaseViews } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueFilters, type IssueFiltersProps } from "./IssueFilters"
-import { UNASSIGNED } from "./issue-groups"
+import { NO_APP, NO_RELEASE, UNASSIGNED } from "./issue-groups"
 import type { IssueViewSearch } from "./view-search"
 
 const people = sampleMembers.map((member) => ({
@@ -31,11 +31,18 @@ const meta = preview.meta({
     title: "Blocks/Issues/Issue filters",
     tags: ["autodocs"],
     component: IssueFilters,
-    args: { search: {}, onSearchChange: fn(), people, labels: sampleLabels },
+    args: {
+        search: {},
+        onSearchChange: fn(),
+        people,
+        labels: sampleLabels,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
+    },
     render: (args) => <Stateful {...args} />,
     decorators: [
         (Story) => (
-            <div className="flex h-[380px] justify-end">
+            <div className="flex h-[480px] justify-end">
                 <Story />
             </div>
         ),
@@ -60,6 +67,26 @@ export const FilteredByPriority = meta.story({
 
 export const FilteredByLabel = meta.story({
     args: { search: { label: sampleLabels[0]?.label_id } },
+})
+
+export const FilteredByRelease = meta.story({
+    args: { search: { release: "r1" } },
+})
+
+export const FilteredByReleasedRelease = meta.story({
+    args: { search: { release: "r4" } },
+})
+
+export const FilteredByNoRelease = meta.story({
+    args: { search: { release: NO_RELEASE } },
+})
+
+export const FilteredByApp = meta.story({
+    args: { search: { app: sampleApps[0]?.app_id } },
+})
+
+export const FilteredByNoApp = meta.story({
+    args: { search: { app: NO_APP } },
 })
 
 export const FilteredByUnknownAssignee = meta.story({

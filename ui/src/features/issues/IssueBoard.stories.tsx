@@ -9,6 +9,7 @@ import {
     sampleIssuesFor,
     sampleLabels,
     sampleMembers,
+    sampleReleasedIssues,
     sampleReleaseViews,
     sampleStatuses,
 } from "@/test/sample-data"
@@ -186,3 +187,13 @@ export const SpaceOpensPeek = meta.story({})
 export const EnterOpensIssue = meta.story({})
 
 export const MMovesCard = meta.story({})
+
+export const ByRelease = meta.story({
+    args: { issues: sampleReleasedIssues, search: { layout: "board", groupBy: "release" } },
+})
+
+export const ByApp = meta.story({
+    args: { issues: sampleReleasedIssues, search: { layout: "board", groupBy: "app" } },
+})
+
+export const ByAppDark = meta.story({ ...ByApp.input, globals: { theme: "dark" } })

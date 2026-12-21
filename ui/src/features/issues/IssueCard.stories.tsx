@@ -47,3 +47,15 @@ export const DelegatedNoAssignee = meta.story({
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const WithReleaseAndApps = meta.story({
+    args: { release: "3.2 · December", apps: "Web, iOS" },
+})
+
+export const LongReleaseAndAppsDark = meta.story({
+    args: {
+        release: "3.2 · The December release with a very long name",
+        apps: "Web, iOS, Android, Desktop, Public API",
+    },
+    globals: { theme: "dark" },
+})

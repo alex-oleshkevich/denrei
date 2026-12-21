@@ -523,3 +523,12 @@ export const sampleReleaseActivity: ReleaseActivity[] = [
         created_at: "2026-02-01T10:00:00Z",
     },
 ]
+
+const appIds = (...names: string[]) => appVersions("", ...names).map(({ app_id }) => app_id)
+
+/** The sample issues spread over releases and apps; some have two apps and some have neither. */
+export const sampleReleasedIssues: IssueData[] = sampleIssues.map((issue, index) => ({
+    ...issue,
+    release_id: [null, "r1", "r2", "r4"][index % 4] ?? null,
+    app_ids: [appIds("Web"), appIds("Web", "iOS"), appIds(), appIds("Android")][index % 4] ?? [],
+}))

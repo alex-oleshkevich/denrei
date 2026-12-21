@@ -45,12 +45,14 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         [scopedIssues, statuses, search],
     )
     const { epics } = useProjectEpics(workspace, project.project_id)
-    const { releases } = useProjectReleases(workspace, project.project_id)
-    const { apps } = useProjectApps(workspace, project.project_id)
+    const { releases, isLoading: isLoadingReleases } = useProjectReleases(workspace, project.project_id)
+    const { apps, isLoading: isLoadingApps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents, isLoading: isLoadingPeople } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const offeredLabels = useMemo(() => projectLabels(labels, project.project_id), [labels, project.project_id])
     const [peekedId, setPeekedId] = useState<string>()
+    const isLoadingGroups =
+        (search?.groupBy === "release" && isLoadingReleases) || (search?.groupBy === "app" && isLoadingApps)
 
     const onChange = useCallback(
         (issueId: string, change: IssueChange) =>
@@ -104,7 +106,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     releases={releases}
                     apps={apps}
                     search={search}
-                    isLoading={isLoading}
+                    isLoading={isLoading || isLoadingGroups}
                     error={error?.message}
                     onChange={onChange}
                     onOpen={openIssue}
@@ -127,7 +129,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     releases={releases}
                     apps={apps}
                     search={search}
-                    isLoading={isLoading || (search?.groupBy === "assignee" && isLoadingPeople)}
+                    isLoading={isLoading || isLoadingGroups || (search?.groupBy === "assignee" && isLoadingPeople)}
                     error={error?.message}
                     onChange={onChange}
                     onOpen={openIssue}

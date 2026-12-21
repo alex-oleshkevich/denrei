@@ -78,7 +78,7 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
             if (field === "app_ids") {
                 const app_ids = data.to as string[]
                 if (app_ids.length === 0) return "removed the apps"
-                return `set the apps to ${appNames(app_ids, apps).join(", ")}`
+                return `set the apps to ${appNames(app_ids, apps)}`
             }
             return `changed ${FIELD_NAMES[field] ?? field}`
         }

@@ -3,7 +3,7 @@ import { type LabelData, LabelPills } from "@denrei/kit/components/app/pills"
 import { cn } from "@denrei/kit/lib/utils"
 import type { ComponentProps, ReactElement } from "react"
 import { memo } from "react"
-import { RowTitleLink } from "./IssueRow"
+import { PropertyPill, RowTitleLink } from "./IssueRow"
 import { PriorityIcon, StatusIcon, type StatusIconData, TypeIcon } from "./issue-icons"
 import type { IssueType } from "./issues-data"
 import type { IssueViewSearch } from "./view-search"
@@ -19,6 +19,8 @@ export type IssueCardProps = Omit<ComponentProps<"div">, "title" | "children"> &
     assignee?: PersonData
     delegate?: PersonData
     labels?: readonly LabelData[]
+    release?: string
+    apps?: string
     hide?: IssueViewSearch["hide"]
     updated: string
     link?: ReactElement
@@ -33,6 +35,8 @@ export const IssueCard = memo(function IssueCard({
     assignee,
     delegate,
     labels,
+    release,
+    apps,
     hide,
     updated,
     link,
@@ -76,6 +80,8 @@ export const IssueCard = memo(function IssueCard({
                 {labels && labels.length > 0 && !hide?.includes("labels") && (
                     <LabelPills labels={labels} max={CARD_LABELS} />
                 )}
+                {release && !hide?.includes("release") && <PropertyPill name="Release" value={release} />}
+                {apps && !hide?.includes("app") && <PropertyPill name="Apps" value={apps} />}
             </div>
             {!hide?.includes("updated") && <span className="text-fg-secondary text-meta">Updated {updated}</span>}
         </div>

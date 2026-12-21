@@ -16,7 +16,7 @@ function Stateful(args: AppPickerProps) {
                 setValue(next)
             }}
         >
-            <Button variant="outline">{appNames(value, args.apps).join(", ") || "No apps"}</Button>
+            <Button variant="outline">{appNames(value, args.apps) || "No apps"}</Button>
         </AppPicker>
     )
 }
