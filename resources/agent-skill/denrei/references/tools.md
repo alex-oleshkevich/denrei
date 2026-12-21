@@ -1,6 +1,6 @@
 # Denrei tools reference
 
-Parameters, enums, limits, return shapes and errors for all 30 tools. A `?` marks an optional parameter.
+Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` marks an optional parameter.
 
 ## Contents
 
@@ -9,6 +9,7 @@ Parameters, enums, limits, return shapes and errors for all 30 tools. A `?` mark
 - Issues
 - Comments and relations
 - Epics
+- Apps and releases
 - Labels
 - Pages
 - Memory
@@ -23,20 +24,22 @@ Parameters, enums, limits, return shapes and errors for all 30 tools. A `?` mark
 - **`none`** clears a field. It works where a parameter says so.
 - **Omitted fields** stay as they are in every `*_update` tool.
 - **Limits** hold for text fields: titles 255 characters, descriptions, bodies and comments 100,000 characters.
-- **Read-only API keys** list and run only the read tools: `project_list`, `project_get`, `issue_list`, `issue_get`, `epic_list`, `epic_get`, `page_search`, `page_get`, `memory_list`.
+- **Read-only API keys** list and run only read tools, including `app_list`, `app_versions`, `release_list` and `release_get`.
 - **Replies** are structured JSON. Ids appear as `<entity>_id` fields, as `superseded_by` on a memory, and as `forgotten` in a `memory_forget` reply.
 - **Scoped API keys** reach only the projects the API key was given. Other projects answer "Unknown project" or "Not found."
-- **Paging** works on `project_list`, `issue_list`, `page_search` and `memory_list`. Send `limit` (1 to 100, default 50). Pass the reply's `next_cursor` as `cursor` for the next page. A null `next_cursor` ends the list.
+- **Paging** works on `project_list`, `issue_list`, `page_search`, `memory_list`, `app_list`, `app_versions` and `release_list`. Send `limit` (1 to 100, default 50). Pass the reply's `next_cursor` as `cursor` for the next page. A null `next_cursor` ends the list.
 
 ## Projects
 
 - **`project_list {limit?, cursor?}`** returns `{projects: [{project_id, key, name, hue}], next_cursor}`, ordered by key.
-- **`project_update {project, name?, key?, hue?}`** returns `{project}`. `key` is 2 to 5 capital letters or digits, starting with a letter.
-- **`project_get {project}`** returns `{statuses, labels, members, epics}`.
+- **`project_update {project, name?, key?, hue?, version_scheme?, calver_format?}`** returns `{project}`. `key` is 2 to 5 capital letters or digits, starting with a letter.
+- **`project_get {project}`** returns `{statuses, labels, members, epics, apps, version_scheme, calver_format}`.
   - `statuses` is `[{name, category}]`. Categories are backlog, unstarted, started, completed, canceled and duplicate.
   - `labels` is a list of names you may use in this project, and the workspace-wide labels.
   - `members` is `[{user_id, name, email, kind, role, status}]`. `kind` is `human` or `agent`. `status` is `active` or `disabled`. Pick only `active` members.
   - `epics` lists the project's epics with their `epic_id`.
+  - `apps` lists the project's apps with their `app_id`, `name`, `live_version` and `live_released_on`.
+  - `version_scheme` is `none`, `semver` or `calver`. A `calver_format` needs a date token (`YYYY`, `YY`, `MM`, `DD` or `WW`) and `PATCH`.
 
 Example:
 
@@ -48,13 +51,15 @@ project_get {project: "ABC"}
 
 ### issue_list
 
-`issue_list {project?, status?, assignee?, delegate?, epic?, parent?, query?, filter?, labels?, priority?, type?, trashed?, updated_since?, limit?, cursor?}`
+`issue_list {project?, status?, assignee?, delegate?, epic?, release?, app?, parent?, query?, filter?, labels?, priority?, type?, trashed?, updated_since?, limit?, cursor?}`
 
 - **`project`**: a project key. Pass it on every list call except the one that finds your work. Without `project`, the list spans every project your API key reaches.
 - **`status`**: a status name. Without `project`, it matches in every project you can see.
 - **`assignee`**: a member id, `me` or `none` (unassigned).
 - **`delegate`**: an agent id, `me` or `none`.
 - **`epic`**: an epic id or `none`.
+- **`release`**: a release id or `none`. An issue in a trashed release matches `none`.
+- **`app`**: a case-insensitive app name, a list of app names the issue must all have, or `none`.
 - **`parent`**: a parent issue key or `none`.
 - **`query`**: text in the title, or part of the key. At most 100 characters count. A key query also matches longer keys, so `ABC-1` finds `ABC-12`. Compare each hit.
 - **`filter`**: `open` (backlog, unstarted or started), `ready` (backlog or unstarted, no open blocker, ordered by priority) or `blocked` (open, with an open blocker).
@@ -66,7 +71,7 @@ project_get {project: "ABC"}
 
 Results come newest-created first, except `ready`, which sorts by priority first. An update never moves an issue in the list, so a walk by `next_cursor` skips none. To find recent changes, send `updated_since`. A reply is `{issues, next_cursor}`.
 
-Each issue summary has `key`, `title`, `type`, `status`, `priority`, `assignee {user_id, name}`, `delegate {user_id, name}`, `labels`, `epic`, `parent`, `updated_at` and `deleted_at`.
+Each issue summary has `key`, `title`, `type`, `status`, `priority`, `assignee {user_id, name}`, `delegate {user_id, name}`, `labels`, `epic`, `parent`, `updated_at`, `deleted_at`, `release` (`{release_id, version, name}` or null) and `apps` (app names).
 
 To find work that changed since your last look, send `updated_since`. To find your open work in every project:
 
@@ -86,7 +91,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 
 ### issue_create
 
-`issue_create {project, title, type, description?, criteria?, status?, assignee?, delegate?, labels?, priority?, epic?, parent?}`
+`issue_create {project, title, type, description?, criteria?, status?, assignee?, delegate?, labels?, priority?, epic?, release?, apps?, parent?}`
 
 - **`type`**: `bug` or `task`. Every other kind of work is a label.
 - **`criteria`**: a list of strings, saved in list order. Each is at most 500 characters. Write them when you create the issue.
@@ -95,6 +100,8 @@ issue_list {delegate: "me", query: "ABC-12"}
 - **`delegate`**: an agent id. The delegate must be an agent. If you delegate without an assignee, the caller becomes the assignee. An agent caller then gets `assignee_id: Choose a person.`, so pass a person as `assignee`.
 - **`labels`**: names from `project_get`. At most 20 per issue.
 - **`epic`**: an epic id of the same project.
+- **`release`**: an open release id in the same project, or `none`. Omitting it on a sub-issue inherits its parent's open release.
+- **`apps`**: app names in the same project.
 - **`parent`**: a live issue key of the same project. A parent cannot sit below its own child.
 
 The reply is `{issue, description}`.
@@ -105,9 +112,10 @@ issue_create {project: "ABC", title: "Refund posts to wrong currency", type: "bu
 
 ### issue_update
 
-`issue_update {key, title?, description?, status?, assignee?, delegate?, labels?, type?, priority?, epic?, parent?}`
+`issue_update {key, title?, description?, status?, assignee?, delegate?, labels?, type?, priority?, epic?, release?, apps?, parent?}`
 
-- **`assignee`**, **`delegate`**, **`epic`**, **`parent`**: pass `none` to clear.
+- **`assignee`**, **`delegate`**, **`epic`**, **`release`**, **`parent`**: pass `none` to clear.
+- **`apps`**: replaces the whole set using names. Pass an empty list to clear it.
 - **`labels`**: replaces the whole set. Pass the current labels plus the new one. `project_get` omits archived labels, so if a current label is missing there, stop before you replace the set.
 - **`status`**: a status name of the issue's project.
 
@@ -183,6 +191,25 @@ An epic's `state` comes from its issues. No tool sets it.
 - **`epic_page_remove {epic_id, page}`** detaches the page. The page stays. It returns `{pages}`.
 
 To put an issue in an epic, use `issue_update {key, epic}`.
+
+## Apps and releases
+
+| Tool | Reply and behavior |
+|---|---|
+| `app_list {project, limit?, cursor?}` | `{apps, next_cursor}` with live versions. |
+| `app_versions {app_id, limit?, cursor?}` | `{versions, next_cursor}`, newest release date first. Each row has `app_version_id`, `version`, `released_on`, `release` (label or null), `actor_id`, `on_behalf_of` and `created_at`. |
+| `app_create {project, name}` | `{app}` for the new app. |
+| `app_update {app_id, name}` | `{app}` for the renamed app. |
+| `app_set_version {app_id, version, released_on?}` | `{app}` after recording the version. The date defaults to today in UTC or the live version's date, whichever is later. Repeating the live version changes nothing. |
+| `release_list {project, version?, trashed?, limit?, cursor?}` | `{releases, next_cursor}`. Use `live` (default), `include` or `only` for `trashed`. A version lookup matches case-insensitively and skips canceled and trashed releases. |
+| `release_get {release_id}` | `{release, readiness, epics, issues}`, including both kinds of notes. Readiness is null outside Planned and In progress and for trashed releases. An empty `readiness.reasons` means ready. |
+| `release_create {project, version?, name?, target_date?, notes?, release_notes?, apps?}` | Release detail with `version_hint`. Omitting the version uses the project scheme when configured. |
+| `release_update {release_id, version?, name?, target_date?, notes?, release_notes?, apps?, stage?}` | Release detail with `version_hint`. Set `stage` to `planned`, `in_progress` or `canceled`. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
+| `release_ship {release_id, released_on?}` | Release detail after recording that the release and its app versions are live. Date defaults to today in UTC. |
+| `release_delete {release_id}` | Trashed release detail. A previously released version cannot be deleted. |
+| `release_restore {release_id}` | Restored release detail. Restoring a release that occupies a version fails if that version is already in use. |
+
+`project` is the project key. Dates use `YYYY-MM-DD`. Release writes take `apps` as `[{app_id, version?}]`. Passing it replaces the set, and an omitted app version takes the release version. See [Plan and record a release](releases.md) for a workflow and CI example.
 
 ## Labels
 
