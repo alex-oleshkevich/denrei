@@ -102,7 +102,17 @@ export function ConsentScreen({
         <AuthLayout
             title={`Connect ${clientName}`}
             description={`It wants to work in ${workspaces.length === 1 ? workspaceName : "Denrei"} for you.`}
-            footer="Disconnect it any time in Settings › API keys."
+            footer={
+                <Link
+                    to="/$workspace/settings/api-keys"
+                    params={{ workspace }}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2 hover:text-fg-primary"
+                >
+                    Manage API keys and connections
+                </Link>
+            }
         >
             {notice && <ConsentNotice>{notice}</ConsentNotice>}
             {agent && (

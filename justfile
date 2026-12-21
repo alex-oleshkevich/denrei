@@ -65,7 +65,7 @@ run *args:
     cargo run -- "$@"
 
 [group("server")]
-[doc("Run the agent runner; arguments pass through, e.g. just runner run --workspace ~/denrei-work --sandbox docker --env CLAUDE_CODE_OAUTH_TOKEN -- denrei-agent-claude:0.117.1")]
+[doc("Run the agent on the host from a checkout with just -- runner run --workspace ~/denrei-work -- npx -y @agentclientprotocol/claude-agent-acp")]
 runner *args:
     cargo run --quiet -p denrei-runner -- "$@"
 

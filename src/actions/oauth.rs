@@ -103,9 +103,7 @@ pub fn runner_refusal(agent_name: &str, live: &LiveRunner) -> String {
     }
     let granter = &live.granter_name;
 
-    format!(
-        "{agent_name} is already signed in on a runner by {granter} that has not connected yet. {granter} can revoke it in Settings → API keys."
-    )
+    format!("{granter} already signed in as {agent_name}.")
 }
 
 fn redirect_matches(registered: &str, requested: &str) -> bool {
