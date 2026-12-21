@@ -7,6 +7,7 @@ import {
     sampleIssuesFor,
     sampleLabels,
     sampleMembers,
+    sampleReleasedIssues,
     sampleReleaseViews,
     sampleStatuses,
 } from "@/test/sample-data"
@@ -203,4 +204,20 @@ export const CompletedHidden = meta.story({
 /** A right-click on a row opens its menu within one 60 Hz frame. */
 export const PerfRowMenuOpen = meta.story({
     tags: ["perf", "!dev"],
+})
+
+export const WithReleaseAndApps = meta.story({ args: { issues: sampleReleasedIssues } })
+
+export const WithReleaseAndAppsDark = meta.story({ ...WithReleaseAndApps.input, globals: { theme: "dark" } })
+
+export const GroupedByRelease = meta.story({
+    args: { issues: sampleReleasedIssues, search: { groupBy: "release" } },
+})
+
+export const GroupedByApp = meta.story({
+    args: { issues: sampleReleasedIssues, search: { groupBy: "app" } },
+})
+
+export const HiddenReleaseAndApp = meta.story({
+    args: { issues: sampleReleasedIssues, search: { hide: ["release", "app"] } },
 })

@@ -139,7 +139,7 @@ function CreateIssueForm({
     const offered = useMemo(() => offeredLabels(labels, projectId), [labels, projectId])
     const pickedLabels = offered.filter((label) => draft.label_ids.includes(label.label_id))
     const release = releases.find((candidate) => candidate.release_id === draft.release_id)
-    const pickedApps = appNames(draft.app_ids, apps).join(", ")
+    const pickedApps = appNames(draft.app_ids, apps)
 
     const submit = async () => {
         if (!canSubmit || isSubmittingRef.current || !project || !status) return

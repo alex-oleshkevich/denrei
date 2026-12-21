@@ -65,7 +65,7 @@ export const IssueProperties = memo(function IssueProperties({
     const parent = issues.find((candidate) => candidate.issue_id === issue.parent_id)
     const epic = epics.find((candidate) => candidate.epic_id === issue.epic_id)
     const release = releases.find((candidate) => candidate.release_id === issue.release_id)
-    const issueApps = appNames(issue.app_ids, apps).join(", ")
+    const issueApps = appNames(issue.app_ids, apps)
     const unavailableParents = useMemo(() => {
         const unavailable = [issue.issue_id]
         for (const id of unavailable) {

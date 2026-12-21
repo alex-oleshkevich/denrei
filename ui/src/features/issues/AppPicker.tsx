@@ -9,7 +9,10 @@ import { memo, useMemo } from "react"
 import type { AppView } from "@/features/apps"
 
 export const appNames = (app_ids: readonly string[], apps: readonly AppView[]) =>
-    apps.filter((app) => app_ids.includes(app.app_id)).map((app) => app.name)
+    apps
+        .filter((app) => app_ids.includes(app.app_id))
+        .map((app) => app.name)
+        .join(", ")
 
 export type AppPickerProps = PickerBaseProps & {
     value: readonly string[]

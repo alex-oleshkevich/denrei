@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { fn } from "storybook/test"
-import { sampleLabels, sampleMembers } from "@/test/sample-data"
+import { sampleApps, sampleLabels, sampleMembers, sampleReleaseViews } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueToolbar, type IssueToolbarProps } from "./IssueToolbar"
 import type { IssueViewSearch } from "./view-search"
@@ -30,7 +30,14 @@ const meta = preview.meta({
     title: "Blocks/Issues/Issue toolbar",
     tags: ["autodocs"],
     component: IssueToolbar,
-    args: { search: {}, onSearchChange: fn(), people, labels: sampleLabels },
+    args: {
+        search: {},
+        onSearchChange: fn(),
+        people,
+        labels: sampleLabels,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
+    },
     render: (args) => <Stateful {...args} />,
     decorators: [
         (Story) => (

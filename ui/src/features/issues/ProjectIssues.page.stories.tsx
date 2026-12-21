@@ -2,7 +2,7 @@ import type { RouterHistory } from "@tanstack/react-router"
 import { delay, HttpResponse, http } from "msw"
 import type { WorkspaceMembership } from "@/auth/queries"
 import { Route } from "@/routes/$workspace/projects.$key.$section"
-import { sampleIssues, sampleIssuesFor, sampleStatuses, sampleUser } from "@/test/sample-data"
+import { sampleIssues, sampleIssuesFor, sampleReleasedIssues, sampleStatuses, sampleUser } from "@/test/sample-data"
 import { AppAt, screen as screenParameters } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import type { IssueData } from "./issues-data"
@@ -435,4 +435,19 @@ export const PerfTypeKeyOnTheFocusedRow = meta.story({
     beforeEach({ msw }) {
         msw.use(http.get(ISSUES_URL, () => HttpResponse.json(sampleIssuesFor(800))))
     },
+})
+
+const releasedWorkspace = freshWorkspace()
+
+export const GroupedByRelease = meta.story({
+    render: issuesAt(releasedWorkspace, { tab: "all", groupBy: "release" }),
+    beforeEach({ msw }) {
+        msw.use(http.get(ISSUES_URL, () => HttpResponse.json(sampleReleasedIssues)))
+    },
+})
+
+const noReleaseMatchWorkspace = freshWorkspace()
+
+export const NoMatchForRelease = meta.story({
+    render: issuesAt(noReleaseMatchWorkspace, { tab: "all", release: "r2" }),
 })

@@ -10,10 +10,12 @@ import { CircleDot, Plus, TriangleAlert } from "lucide-react"
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { commandActions, commandIdsOf, type IssuePickerKind, usePageCommandContext } from "@/commands"
 import type { AppView } from "@/features/apps"
+import { releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
 import { stickyStyle, useStickyBand } from "@/lib/use-sticky-band"
+import { appNames } from "./AppPicker"
 import type { EpicData } from "./epics-data"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
 import { groupDisplayOf } from "./group-display"
@@ -97,15 +99,17 @@ export function IssueList({
         [labels],
     )
     const epicIds = useMemo(() => epics.map((epic) => epic.epic_id), [epics])
+    const releaseIds = useMemo(() => releases.map((release) => release.release_id), [releases])
+    const appIds = useMemo(() => apps.map((app) => app.app_id), [apps])
     const groups = useMemo(
         () =>
             groupIssues(
                 issues,
                 statuses,
                 people.map((person) => person.id),
-                { groupBy, orderBy, completed, labelIds, epicIds },
+                { groupBy, orderBy, completed, labelIds, epicIds, releaseIds, appIds },
             ),
-        [issues, statuses, people, groupBy, orderBy, completed, labelIds, epicIds],
+        [issues, statuses, people, groupBy, orderBy, completed, labelIds, epicIds, releaseIds, appIds],
     )
     const items = useMemo(
         () =>
@@ -215,8 +219,10 @@ export function IssueList({
     const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people])
     const labelById = useMemo(() => labelMap(labels), [labels])
     const epicById = useMemo(() => new Map(epics.map((epic) => [epic.epic_id, epic])), [epics])
+    const releaseById = useMemo(() => new Map(releases.map((release) => [release.release_id, release])), [releases])
+    const appById = useMemo(() => new Map(apps.map((app) => [app.app_id, app])), [apps])
     const groupDisplay = (groupId: string) =>
-        groupDisplayOf(groupBy, statusById, peopleById, groupId, labelById, epicById)
+        groupDisplayOf(groupBy, groupId, { statusById, peopleById, labelById, epicById, releaseById, appById })
 
     if (error) return <IssueListError message={error} />
     if (isLoading) return <IssueListLoading />
@@ -282,6 +288,7 @@ export function IssueList({
                     }
                     const { issue } = item
                     const rowKey = rowKeyOf(item)
+                    const release = issue.release_id ? releaseById.get(issue.release_id) : undefined
                     return (
                         <ConnectedRow
                             key={virtualItem.key}
@@ -300,6 +307,8 @@ export function IssueList({
                             assignee={issue.assignee_id ? peopleById.get(issue.assignee_id) : undefined}
                             delegate={issue.delegate_id ? peopleById.get(issue.delegate_id) : undefined}
                             labelById={labelById}
+                            release={release && releaseLabel(release)}
+                            apps={appNames(issue.app_ids, apps)}
                             hide={hide}
                             focused={rowKey === cursorKey}
                             onChange={onChange}
@@ -343,6 +352,8 @@ type ConnectedRowProps = {
     assignee: PersonOption | undefined
     delegate: PersonOption | undefined
     labelById: ReadonlyMap<string, WorkspaceLabel>
+    release: string | undefined
+    apps: string
     hide: IssueViewSearch["hide"]
     focused: boolean
     onChange: IssueListProps["onChange"]
@@ -359,6 +370,8 @@ function ConnectedRowView({
     assignee,
     delegate,
     labelById,
+    release,
+    apps,
     hide,
     focused,
     onChange,
@@ -413,6 +426,8 @@ function ConnectedRowView({
             assignee={assignee}
             delegate={delegate}
             labels={labels}
+            release={release}
+            apps={apps}
             hide={hide}
             updated={compactAgo(issue.updated_at)}
             link={link}
