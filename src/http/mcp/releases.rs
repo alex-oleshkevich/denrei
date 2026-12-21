@@ -107,7 +107,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "Read a release with its notes and app versions.",
+        description = "Read a release with its notes, app versions, issues, epics and readiness.",
         annotations(read_only_hint = true)
     )]
     async fn release_get(&self, Parameters(params): Parameters<ReleaseId>, caller: Caller) -> ToolResult {
