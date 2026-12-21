@@ -33,6 +33,10 @@ export const Claude = meta.story({})
 
 export const WithIssue = meta.story({})
 
+export const RunOfALoop = meta.story({
+    args: { session: { ...session1, loop_id: "loop-triage" } },
+})
+
 export const NoIssueNoSteps = meta.story({
     args: { session: sessionNamed("session-6") },
 })

@@ -5,6 +5,7 @@ import { useSignOut } from "@/auth/mutations"
 import { closeOverlay, openOverlay, usePageCommandContext } from "@/commands"
 import { CreateEpicHost } from "@/features/epics"
 import { CreateIssueHost } from "@/features/issues"
+import { CreateLoopHost } from "@/features/loops"
 import { FavoritePages, useFavoritePages, useNewPage } from "@/features/pages"
 import {
     CreateProjectDialog,
@@ -53,6 +54,7 @@ function WorkspaceShell() {
     const projectsContext = { create: () => setIsCreatingProject(true), list: projects }
     const epics = { create: () => openOverlay("createEpic") }
     const pages = { create: () => void newPage() }
+    const loops = { create: () => openOverlay("createLoop") }
     const labels = {
         create: () => {
             openOverlay("createLabel")
@@ -79,7 +81,10 @@ function WorkspaceShell() {
               },
           }
         : undefined
-    usePageCommandContext({ projects: projectsContext, epics, pages, labels, agents, mcpServers, members }, "shell")
+    usePageCommandContext(
+        { projects: projectsContext, epics, pages, loops, labels, agents, mcpServers, members },
+        "shell",
+    )
 
     const create = async (input: Parameters<typeof createProject>[0]) => {
         const project = await createProject(input)
@@ -141,6 +146,11 @@ function WorkspaceShell() {
                 issueTab={issueTab}
             />
             <CreateEpicHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
+            <CreateLoopHost
+                workspace={workspace.slug}
+                viewerId={user.user_id}
+                canManage={MANAGER_ROLES.includes(workspace.role)}
+            />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>
     )

@@ -1,3 +1,4 @@
+export { type GroupedItem, GroupedRows } from "./grouped-rows"
 export { type ReleaseAppData, ReleaseApps } from "./ReleaseApps"
 export { ReleaseDialog } from "./ReleaseDialog"
 export { type ReleaseEpicData, ReleaseEpics } from "./ReleaseEpics"

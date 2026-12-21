@@ -14,7 +14,7 @@ function WorkspaceRoute() {
 
     return (
         <SettingsPage>
-            <SettingsTitle title="Workspace" description="How long a session can sit idle before it closes." />
+            <SettingsTitle title="Workspace" description="The clock loops run on and how long sessions stay open." />
             <WorkspaceSection {...settings} />
         </SettingsPage>
     )

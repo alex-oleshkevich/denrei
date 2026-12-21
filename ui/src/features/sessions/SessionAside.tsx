@@ -3,7 +3,7 @@ import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@denrei/kit/components/ui/trace"
 import { Link } from "@tanstack/react-router"
-import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle, Server } from "lucide-react"
+import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle, Repeat2, Server } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { duration } from "@/lib/dates"
 import { agentPerson } from "./agent-person"
@@ -182,7 +182,7 @@ const staticRow = "hover:bg-transparent hover:text-fg-secondary"
 type PropertiesSectionProps = { session: SessionDetail; workspace: string }
 
 function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
-    const { status, runner, issue, model, effort } = session
+    const { status, runner, issue, loop_id, model, effort } = session
     const agentName = agentNameOf(session)
     return (
         <PropGroup title="Properties">
@@ -199,6 +199,14 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
                     render={<Link to="/$workspace/issue/$key" params={{ workspace, key: issue.key }} />}
                 >
                     {issue.key} {issue.title}
+                </PropRow>
+            )}
+            {loop_id && (
+                <PropRow
+                    icon={<Repeat2 />}
+                    render={<Link to="/$workspace/loops/$loop_id" params={{ workspace, loop_id }} />}
+                >
+                    Run of a loop
                 </PropRow>
             )}
             <PropRow

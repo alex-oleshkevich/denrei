@@ -1,6 +1,6 @@
 import { cn } from "@denrei/kit/lib/utils"
 import { Link, type LinkProps, useMatchRoute } from "@tanstack/react-router"
-import { BookOpen, Inbox, MessagesSquare } from "lucide-react"
+import { BookOpen, Inbox, MessagesSquare, Repeat2 } from "lucide-react"
 
 const navBaseClass =
     "flex h-item w-full items-center gap-2.5 rounded-lg px-2.5 font-medium text-fg-tertiary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0"
@@ -10,6 +10,7 @@ export const navActiveClass = "bg-selected text-fg-primary hover:bg-selected hov
 export const primaryLinks = [
     { to: "/$workspace/inbox", label: "Inbox", icon: Inbox },
     { to: "/$workspace/sessions", label: "Sessions", icon: MessagesSquare },
+    { to: "/$workspace/loops", label: "Loops", icon: Repeat2 },
     { to: "/$workspace/wiki", label: "Wiki", icon: BookOpen },
 ] as const
 
