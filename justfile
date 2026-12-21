@@ -52,6 +52,13 @@ dev:
 build-release: ui-build
     cargo build --release
 
+alias build-server := build-release
+
+[group("server")]
+[doc("Build the native runner into target/release/denrei-runner")]
+build-runners:
+    cargo build --release -p denrei-runner
+
 [group("server")]
 [doc("Run the server on :8040; arguments pass through as a console command, e.g. just run route:list")]
 run *args:
@@ -174,7 +181,7 @@ ui-add +args:
 # ---------------------------------------------------------------------------- #
 
 [group("deploy")]
-[doc("Build, deploy to https://dev.denrei.dev on Uncloud and migrate. Reads secrets from .env.dev")]
+[doc("Fetch origin/dev and deploy that commit to https://dev.denrei.dev with local .env.dev secrets")]
 release-dev *args:
     scripts/deploy-dev.sh "$@"
 
@@ -196,13 +203,11 @@ release-runners:
     scripts/release-runners.sh
 
 [group("deploy")]
-[doc("Build and push the Claude and Codex Linux images to GHCR using their adapter versions")]
+[doc("Build the Claude and Codex Linux images from origin/main and push them to GHCR")]
 [arg("claude", pattern='[0-9]+\.[0-9]+\.[0-9]+')]
 [arg("codex", pattern='[0-9]+\.[0-9]+\.[0-9]+')]
-release-runners-images claude="0.117.1" codex="2.15.0": (_release-image "claude" claude) (_release-image "codex" codex)
-
-_release-image agent version:
-    docker buildx build --push --build-arg ADAPTER_VERSION="$2" --tag "ghcr.io/alex-oleshkevich/denrei-agent-$1:$2" "images/$1"
+release-runners-images claude="0.117.1" codex="2.15.0":
+    scripts/release-runners-images.sh "$@"
 
 [group("deploy")]
 [doc("Run Terraform on the DNS and zone settings in deploy/terraform: just infra plan")]

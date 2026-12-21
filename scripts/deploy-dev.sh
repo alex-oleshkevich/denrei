@@ -2,9 +2,11 @@
 set -euo pipefail
 
 cd "$(dirname -- "$0")/.." || exit 1
+source scripts/release-worktree.sh
+release_worktree dev
 
 set -a
-. ./.env.dev
+. "$root/.env.dev"
 set +a
 
 : "${DEPLOY_SSH:?set DEPLOY_SSH}"

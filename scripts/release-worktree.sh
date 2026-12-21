@@ -2,9 +2,9 @@
 
 release_worktree() {
   local ref=$1
-  if [[ $ref == main ]]; then
-    git fetch origin refs/heads/main
-    ref=FETCH_HEAD
+  if [[ $ref != HEAD ]]; then
+    git fetch --no-write-fetch-head origin "+refs/heads/$ref:refs/remotes/origin/$ref"
+    ref="refs/remotes/origin/$ref"
   fi
 
   root=$PWD

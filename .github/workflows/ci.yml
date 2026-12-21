@@ -2,7 +2,7 @@ name: CI
 
 on:
     push:
-        branches: [main, master, 0.x]
+        branches: [main, dev, master, 0.x]
     pull_request:
 
 permissions:
@@ -64,6 +64,40 @@ jobs:
 
             - name: Verify
               run: just verify
+
+    build:
+        name: Build on ${{ matrix.os }}
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [ubuntu-latest, ubuntu-24.04-arm, macos-15]
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 60
+        env:
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+        steps:
+            - uses: actions/checkout@v7
+            - uses: extractions/setup-just@v4
+            - uses: pnpm/action-setup@v6
+              with:
+                  version: 12.23.0
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - uses: Swatinem/rust-cache@v2
+            - run: just ui-install
+            - run: just build-server build-runners
+            - name: Check and package binaries
+              run: |
+                  target/release/denrei --help
+                  target/release/denrei-runner --help
+                  tar -czf denrei-${{ runner.os }}-${{ runner.arch }}.tar.gz -C target/release denrei denrei-runner
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: denrei-${{ runner.os }}-${{ runner.arch }}
+                  path: denrei-${{ runner.os }}-${{ runner.arch }}.tar.gz
+                  if-no-files-found: error
 
     deploy:
         name: Deploy to production
