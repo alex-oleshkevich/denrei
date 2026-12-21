@@ -32,7 +32,7 @@ The backend PR ships the data model, scheduler, and API. The UI PR ships the Rep
 | 22 | live (orchestrator): serve and `schedule:work` as two processes, a runner online, a loop due | the runner receives `session/prompt` within 2 s of the tick (through `runner_wake`) |
 | 22a | the hub's listener reconnects | every connected runner is woken once (`RunnerRegistry::wake_all`), so a `runner_wake` lost during the gap costs no prompt |
 | 23 | kit unit-free check: `fromRRule(toRRule(r))` for every `recurrencePresets` entry and the AC 11 rule | equal (Storybook story "Round trip" shows each rule and its text) |
-| 24 | `describeRecurrence` | "Every hour at :15", "Every day at 9:00", "Every weekday at 9:00", "Every 2 weeks on Mon and Wed at 9:30", "Every month on the 15th at 9:00", "Every month on the last Friday at 17:00", "…, 5 times", "…, until 31 Mar 2027" |
+| 24 | `describeRecurrence` | "Every hour at :15", "Every day at 9:00", "Every weekday at 9:00", "Every 2 weeks on Mon and Wed at 9:30", "Every month on the 15th at 9:00", "Every month on the last Friday at 17:00", "…, 5 times", "…, until Mar 31, 2027" |
 | 25 | whole suite | `just fmt && just verify` clean, zero warnings, no failures |
 | 26 | live on dev.denrei.dev | an online runner receives the scheduled prompt and the UI shows the run |
 | 27 | a loop whose only session is closed with an unsent prompt; a loop whose open session is `asking` | the first is not in flight (a tick opens a run); the second is (409 on Run now) |
