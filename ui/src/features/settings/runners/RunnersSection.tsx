@@ -93,9 +93,7 @@ denrei-runner run${urlFlag} -- npx -y @agentclientprotocol/claude-agent-acp`
                             >
                                 Add an agent
                             </Link>
-                            , then choose it under “Act as” when you log in to Denrei. Log in once. To reconnect, run
-                            only the second command. Install Node.js 22+ with npm and sign in to Claude Code. Run these
-                            commands outside a Git repository. The agent runs with your permissions.
+                            , then run these commands outside a Git repository.
                         </>
                     }
                     action={
