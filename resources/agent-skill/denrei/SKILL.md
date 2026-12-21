@@ -45,7 +45,8 @@ Status names come from `project_get`. A project starts with Backlog, Todo, In Pr
   - To read the answer, call `issue_get` on each blocker of your blocked issues, and read its comments. If the answer is a decision, record it with `memory_record`. Otherwise comment on your issue. Then move the question issue to Done.
   - Denrei sends no notifications, so a person sees a question only as an issue assigned to them.
 - **Hand off or stop** (you cannot finish, or a person asks you to stop): call `comment_create` with a note that reads without the thread: what is finished and what is not, where the work is, any open decision and who owns it, and the next step. Then call `issue_update {key, delegate: "none", status: <the unstarted status>}`, or set the next owner.
-- **Pull request opened**: immediately call `issue_update {key, status: "In Review"}` for the linked issue. Do not wait for checks or a closing comment. Opening a pull request does not pass any criteria.
+- **GitHub**: a workspace member connects GitHub once in Settings → Integrations → GitHub → Connect GitHub and selects repositories on GitHub. For an existing installation, they choose Sign in with GitHub. Put the issue key (for example, `ABC-12`) in the **pull request title** so Denrei links it to the issue.
+- **Pull request opened**: immediately call `issue_update {key, status: "In Review"}` for the issue. Do not wait for the GitHub link, checks or a closing comment. Opening a pull request does not pass any criteria.
 - **Testing**: when checks start without a pull request, call `issue_update {key, status: "Testing"}`. With an open pull request, keep the issue In Review while checks run. No comment.
 - **Live check** (each time you run the work for real): call `criteria_update {key, mark: [{criterion_id, status}]}` with `passed` or `failed` for each criterion the check covered. Never mark from reading the code. Denrei blocks nothing, so the rule is yours.
 - **Failed criterion**: set the issue back to In Progress, fix the work and check again. Mark it `passed` only if the check passes. Once all criteria pass, return an issue with an open pull request to In Review. If you cannot fix it, the issue stays In Progress. Use the Blocked or Hand off step.
@@ -75,7 +76,7 @@ issue_get {key: "ABC-12"}                                          -> body, no c
 issue_update {key: "ABC-12", delegate: "me", status: "In Progress"}
 Inspect how the ledger writer chooses the refund currency.
 criteria_update {key: "ABC-12", add: ["The ledger records refunds in the order currency."]}
-Change the ledger writer and open a pull request for ABC-12.
+Change the ledger writer and open a pull request titled "ABC-12 Post refunds in the order currency".
 issue_update {key: "ABC-12", status: "In Review"}
 criteria_update {key: "ABC-12", mark: [{criterion_id: "<id>", status: "passed"}]}   (after the live check)
 issue_create {project: "ABC", title: "Cap refund retries", type: "task", criteria: ["Retries stop after 3 attempts."]}   -> ABC-31
