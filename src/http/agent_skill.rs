@@ -8,8 +8,8 @@ use serde_json::json;
 use tar::{Builder, Header};
 
 pub const NAME: &str = "denrei";
-pub const DESCRIPTION: &str = "Rules and MCP tool workflow for Denrei issues, epics, pages, comments and acceptance criteria. Invoke whenever a task involves Denrei, tickets assigned to you, work assigned to me, closing an issue, or a postmortem. Also covers an issue key such as ABC-12, a Denrei link, blockers, handoffs, sub-issues, ADRs, runbooks and project memory.";
-pub const FILES: [(&str, &str); 6] = [
+pub const DESCRIPTION: &str = "Rules and MCP tool workflow for Denrei issues, epics, releases, pages, comments and acceptance criteria. Invoke whenever a task involves Denrei, tickets assigned to you, work assigned to me, closing an issue, or a postmortem. Also covers an issue key such as ABC-12, a Denrei link, blockers, handoffs, sub-issues, ADRs, runbooks and project memory.";
+pub const FILES: [(&str, &str); 7] = [
     ("SKILL.md", include_str!("../../resources/agent-skill/denrei/SKILL.md")),
     (
         "references/comments.md",
@@ -22,6 +22,10 @@ pub const FILES: [(&str, &str); 6] = [
     (
         "references/pages.md",
         include_str!("../../resources/agent-skill/denrei/references/pages.md"),
+    ),
+    (
+        "references/releases.md",
+        include_str!("../../resources/agent-skill/denrei/references/releases.md"),
     ),
     (
         "references/style.md",

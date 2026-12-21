@@ -1,7 +1,7 @@
 ---
 name: denrei
 description: >-
-  Rules and MCP tool workflow for Denrei issues, epics, pages, comments and acceptance criteria.
+  Rules and MCP tool workflow for Denrei issues, epics, releases, pages, comments and acceptance criteria.
   Invoke whenever a task involves Denrei, tickets assigned to you, work assigned to me, closing an
   issue, or a postmortem. Also covers an issue key such as ABC-12, a Denrei link, blockers,
   handoffs, sub-issues, ADRs, runbooks and project memory.
@@ -101,6 +101,7 @@ page_update {page, base_version: "v4", body: <merged>}             -> saved
 Full parameters, enums, limits and errors are in `references/tools.md`.
 
 - **Orient**: `project_list`, `project_get {project}` (statuses, labels, members, epics), `memory_list {project, kind?, query?}`
+- **Plan or record a release**: find it with `release_list {project, version}`, review readiness with `release_get {release_id}`, and follow `references/releases.md` for release notes, app versions and CI.
 - **Find issues**: `issue_list {project, status?, assignee?, delegate?, epic?, parent?, query?, filter?: open|ready|blocked, labels?, priority?, type?, updated_since?, limit?: up to 100, cursor?}`. Send `next_cursor` back as `cursor` to get the next page.
 - **Read one issue**: `issue_get {key}` returns the body, comments, relations and `criteria: {issue_id, criteria: [{criterion_id, text, status}]}`. Status is `open`, `passed` or `failed`.
 - **Create an issue**: `issue_create {project, title, type: bug|task, description?, criteria?: string[], status?, priority?: urgent|high|medium|low|none, labels?, epic?, parent?, assignee?, delegate?}`. Write the criteria now, in list order. An issue holds at most 50. If your user is an agent and you pass `delegate`, also pass a person as `assignee`. It goes to the first backlog status if you give none.
@@ -237,4 +238,5 @@ The templates in these files show what to cover, not wording to copy. Always wri
 - **Issues and epics** (`references/issues-and-epics.md`): full templates and examples for bug, task, feature, sub-issue, epic and epic status update.
 - **Comments** (`references/comments.md`): each comment kind with a good and a bad example, and the review format.
 - **Pages** (`references/pages.md`): how to pick a page type, one template per type, the Glossary page guide, naming and nesting.
+- **Releases** (`references/releases.md`): plan issues, write release notes, record app versions and report a release from CI.
 - **Style** (`references/style.md`): the banned patterns with before and after pairs, more patterns to avoid, and a self-check pass.

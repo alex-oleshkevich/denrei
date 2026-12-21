@@ -22,7 +22,7 @@ Version 1 has two nouns: **App** (one part of a product that ships) and **Releas
 - **Release** asks for confirmation in a dialog with the release date (today by default; the server accepts up to one day after UTC today) and a warning when the release is not ready. Releasing never blocks and has no Undo. Other stage moves, Cancel and Reopen show a toast with Undo.
 - Releasing stamps the release date and adds a live version row for each covered app. Releasing a release in the Released stage changes nothing and returns it; releasing a canceled release is an error.
 - A released or canceled release is frozen: no issue joins it, its apps and versions do not change. An unfinished issue may leave it.
-- A release that was ever released is never deleted. Other releases go to the trash for 30 days, as epics do; while a release is in the trash its issues show no release and it drops out of filters and readiness; restoring brings everything back, and is refused when another release took its version.
+- A release that was ever released is never deleted. Other releases go to the trash for 30 days, as epics do. While a release is in the trash, its issues show no release and it drops out of filters and readiness. Restoring a planned or in-progress release is refused when another release took its version. A restored canceled release keeps its canceled stage.
 - Every release change goes to the activity log and shows as a feed on the release page. An edit of the notes logs one "notes updated" line, not the text.
 - Releases sort by target date (none last), then creation time; releases in the Released stage by release date, newest first.
 - ⌘K finds releases by name and version.
@@ -75,7 +75,7 @@ New release and New app (global, with a project picker outside a project); Relea
 
 - Scripts and CI use personal API keys limited to the project; the key's owner is the actor.
 - Routes address a release by its id under the project id. A script finds a release with `GET …/releases?version=3.2`, in any letter case; canceled and trashed releases are skipped.
-- MCP: `app_list`, `app_create`, `app_update`, `app_set_version`, `release_list`, `release_get`, `release_create`, `release_update` (refuses stage released), `release_ship`, `release_delete`, `release_restore`; `release_list` takes a version and a trashed filter. `issue_create` and `issue_update` take a release and apps; `issue_list` filters by them (a release id or none, app names); `project_get` lists apps and the version scheme. Every tool checks the project scope.
+- MCP: `app_list`, `app_versions`, `app_create`, `app_update`, `app_set_version`, `release_list`, `release_get`, `release_create`, `release_update` (refuses stage released), `release_ship`, `release_delete`, `release_restore`; `release_list` takes a version and a trashed filter. `issue_create` and `issue_update` take a release and apps; `issue_list` filters by them (a release id or none, app names); `project_get` lists apps and the version scheme. Every tool checks the project scope.
 - Any active member may do everything above.
 - Every change shows on every open tab through live sync.
 
