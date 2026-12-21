@@ -16,7 +16,9 @@ releases_url="${DENREI_URL}/api/workspaces/${DENREI_WORKSPACE}/projects/${DENREI
 releases=$(curl --fail-with-body --silent --show-error \
   --header "Authorization: Bearer ${DENREI_API_KEY}" \
   --get --data-urlencode "version=${RELEASE_VERSION}" "$releases_url")
-release_id=$(printf '%s\n' "$releases" | jq -er 'if length == 1 then .[0].release_id else error("Expected one release") end')
+release_id=$(printf '%s\n' "$releases" | jq -er --arg version "$RELEASE_VERSION" \
+  'if length == 1 and (.[0].version | ascii_downcase) == ($version | ascii_downcase)
+   then .[0].release_id else error("Expected one release with this version") end')
 
 curl --fail-with-body --silent --show-error \
   --header "Authorization: Bearer ${DENREI_API_KEY}" \

@@ -4,7 +4,8 @@ use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use serde::Deserialize;
 
-use super::apps::{ProjectParams, workspace_id};
+use super::apps::workspace_id;
+use super::projects::ProjectParams;
 use super::workspaces::SlugParam;
 use crate::actions::activity::ActivityView;
 use crate::actions::projects::find_project;

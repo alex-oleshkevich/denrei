@@ -147,10 +147,6 @@ pub async fn release_rows(
     offset: i64,
 ) -> laravel::Result<Vec<ReleaseView>> {
     let version = version.map(str::trim);
-    if version.is_some_and(|version| version.contains('\0')) {
-        return Err(InvalidInput::new().with("version", "Invalid version.").into());
-    }
-
     let is_live = trash != ReleaseTrash::Only;
     let is_trashed = trash != ReleaseTrash::Live;
     db::query!(
@@ -189,6 +185,14 @@ pub async fn find_release(workspace_id: Uuid, project_id: Uuid, release_id: Uuid
     )
     .await?
     .ok_or_else(|| laravel::abort(404))
+}
+
+async fn live_release_apps(release: &Release) -> laravel::Result<Vec<ReleaseApp>> {
+    Ok(release_view(release.workspace_id, release.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?
+        .apps
+        .0)
 }
 
 pub async fn release_detail(release: Release) -> laravel::Result<ReleaseDetail> {
@@ -536,18 +540,17 @@ pub async fn update_release(
             return Err(laravel::abort(404));
         }
 
-        let current = release_detail(release.clone()).await?;
+        let old_apps = live_release_apps(&release).await?;
         let stage = change.stage.present().copied().unwrap_or(release.stage);
         if change.stage.present().is_some() {
             check_stage_change(&release, stage)?;
         }
-        let old_apps = &current.release.view.apps.0;
         let version = release_version(change.version.present().unwrap_or(&release.version), "version")?;
         let apps = match change.apps.present() {
             Some(apps) => checked_apps(project_id, apps, &version).await?,
             None => old_apps.clone(),
         };
-        check_frozen_changes(release.stage, version != release.version, &apps != old_apps)?;
+        check_frozen_changes(release.stage, version != release.version, apps != old_apps)?;
         if stage != ReleaseStage::Canceled && (version != release.version || release.stage == ReleaseStage::Canceled) {
             ensure_version_is_free(project_id, Some(release_id), &version).await?;
         }
@@ -598,9 +601,9 @@ pub async fn update_release(
             }
         }
         if changes.len() == 1 {
-            return Ok(version_write(&project, current));
+            return Ok(version_write(&project, release_detail(release).await?));
         }
-        if &apps != old_apps {
+        if apps != old_apps {
             replace_apps(&release, &apps).await?;
         }
         update!(release {
@@ -672,7 +675,7 @@ pub async fn ship_release(
         }
 
         let day = release_day(input.released_on, today_utc())?;
-        let detail = release_detail(release.clone()).await?;
+        let apps = live_release_apps(&release).await?;
         let stage = ReleaseStage::Released;
         let released_on = Some(day);
         update!(release { stage, released_on }).await?;
@@ -684,7 +687,7 @@ pub async fn ship_release(
             },
             release_activity(&release, actor_id, "release.released", json!({ "released_on": day })).await?,
         ];
-        for app in detail.release.view.apps.0 {
+        for app in apps {
             AppVersion::record(
                 tx,
                 NewAppVersion {

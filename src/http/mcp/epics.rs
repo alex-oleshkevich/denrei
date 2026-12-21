@@ -1,12 +1,12 @@
 use laravel::db;
 use laravel::str::Uuid;
-use laravel::time::civil::Date;
 use laravel::validation::{Sometimes, Validate};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
 use serde_json::json;
 
+use super::apps::parse_date;
 use super::{
     Caller, Denrei, ToolError, ToolResult, clearable, invalid, not_found, page_limit, parse_enum, parse_id,
     parse_member, present, project_named, reply, resolve_titles, split_page,
@@ -26,11 +26,6 @@ pub(super) fn parse_hue(text: &str) -> Result<Hue, ToolError> {
         &text.to_lowercase(),
         "hue must be one of red, orange, amber, green, teal, blue, indigo, purple, pink.",
     )
-}
-
-fn parse_date(field: &str, text: &str) -> Result<Date, ToolError> {
-    text.parse()
-        .map_err(|_| invalid(format!("{field} must be YYYY-MM-DD.")))
 }
 
 pub(super) async fn epic_in_scope(caller: &Caller, epic_id: &str) -> Result<Epic, ToolError> {

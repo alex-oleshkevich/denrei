@@ -807,7 +807,9 @@ async fn move_sub_issues(
             FROM descendants, statuses
             WHERE issues.id = descendants.id AND statuses.id = issues.status_id
               AND statuses.category IN ('backlog', 'unstarted', 'started') AND issues.deleted_at IS NULL
-              AND (descendants.release_id IS NULL OR descendants.release_id = {parent.release_id})
+              AND (descendants.release_id IS NULL OR descendants.release_id = {parent.release_id}
+                   OR EXISTS (SELECT 1 FROM releases r
+                              WHERE r.id = descendants.release_id AND r.deleted_at IS NOT NULL))
               AND descendants.release_id IS DISTINCT FROM {release_id}
             RETURNING issues.id, descendants.release_id AS previous_release_id
          )

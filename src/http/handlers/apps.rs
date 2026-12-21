@@ -7,14 +7,9 @@ use crate::actions::apps::{
     APP_HISTORY_LIMIT, AppHistoryRow, AppName, AppView, SetVersion, app_history, app_rows, save_app, set_app_version,
 };
 use crate::actions::projects::find_project;
+use crate::http::handlers::projects::ProjectParams;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::User;
-
-#[derive(Deserialize)]
-pub struct ProjectParams {
-    pub slug: SlugParam,
-    pub project_id: Uuid,
-}
 
 #[derive(Deserialize)]
 pub struct AppParams {

@@ -170,12 +170,10 @@ impl Readiness {
             })
             .collect()
         };
-        let remaining = limit as usize - reasons.len();
         reasons.extend(
             epics
                 .iter()
                 .filter(|epic| !epic.outside_open_issues.0.is_empty())
-                .take(remaining)
                 .map(|epic| Reason::OpenEpic {
                     epic_id: epic.epic_id,
                     title: epic.title.clone(),
