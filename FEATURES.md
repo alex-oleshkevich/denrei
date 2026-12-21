@@ -32,7 +32,7 @@
 - ✅ Page nesting: subpages in a tree, ancestor crumbs, drag to move (plan `docs/plans/page-nesting.md`)
 - 🚧 Apps: apps in Project settings, each with its live version
 - 🚧 Releases: releases with stages, readiness and a release page, and at most one release on an issue
-- 📋 Version scheme: None, SemVer or CalVer suggestions for release and app versions
+- 🚧 Version scheme: None, SemVer or CalVer suggestions for release and app versions
 - 💤 Page history, live co-editing and inline comments on pages
 
 ## Issues

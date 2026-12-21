@@ -1,6 +1,6 @@
 import { delay, HttpResponse, http } from "msw"
 import { Route } from "@/routes/$workspace/settings/projects.$key"
-import { sampleUser, sampleWorkspaces } from "@/test/sample-data"
+import { sampleProjects, sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 
@@ -19,6 +19,17 @@ const meta = preview.meta({
 
 export const Default = meta.story({
     render: projectAt("MOB"),
+})
+
+export const CalVer = meta.story({
+    render: projectAt("MOB", "calver"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/calver/projects", () =>
+                HttpResponse.json(sampleProjects.map((project) => ({ ...project, version_scheme: "calver" }))),
+            ),
+        )
+    },
 })
 
 export const Loading = meta.story({
