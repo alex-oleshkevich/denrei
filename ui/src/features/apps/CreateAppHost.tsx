@@ -75,6 +75,7 @@ function CreateAppSession({ workspace, projects, defaultProjectId }: CreateAppSe
                 projects={projects}
                 value={projectId}
                 onChange={(picked) => {
+                    if (create.isPending) return
                     create.reset()
                     setProjectId(picked)
                 }}

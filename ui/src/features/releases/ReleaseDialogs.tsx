@@ -17,9 +17,11 @@ export type ReleaseDialogsProps = {
     onClose: () => void
 }
 
-export function ReleaseDialogs({ workspace, project_id, dialog: { kind, release }, onClose }: ReleaseDialogsProps) {
+export function ReleaseDialogs({ workspace, project_id, dialog, onClose }: ReleaseDialogsProps) {
     const { apps } = useProjectApps(workspace, project_id)
-    const { updateRelease } = useProjectReleases(workspace, project_id)
+    const { releases, updateRelease } = useProjectReleases(workspace, project_id)
+    const { kind } = dialog
+    const release = releases.find((candidate) => candidate.release_id === dialog.release.release_id) ?? dialog.release
     const save = useMutation({
         mutationFn: (change: ReleaseChange) => updateRelease(release.release_id, change),
         onSuccess: (reply) => {

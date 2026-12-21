@@ -176,7 +176,7 @@ function ReleaseBody({ workspace, project, detail, onRestore }: ReleaseBodyProps
             <DocumentEditor
                 key={`${release_id}:${field}`}
                 value={release[field]}
-                onCommit={(value) => value !== release[field] && change({ [field]: value })}
+                onCommit={(value) => change({ [field]: value })}
                 editable={!isTrashed}
                 aria-label={label}
                 placeholder={placeholder}
@@ -205,7 +205,7 @@ function ReleaseBody({ workspace, project, detail, onRestore }: ReleaseBodyProps
                     {readiness && (
                         <ReleaseReadiness
                             reasons={readiness.reasons.map((reason) => toReadinessReason(workspace, reason))}
-                            target_date={release.target_date}
+                            passed_target_date={readiness.is_target_date_past ? release.target_date : null}
                         />
                     )}
                     <ReleaseApps
