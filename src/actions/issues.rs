@@ -115,6 +115,20 @@ impl IssueView {
     }
 }
 
+async fn issue_label_ids(issue_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
+    let live_label_ids = db::table("labels").select(["id"]).filter(col("deleted_at").is_null());
+    let rows = IssueLabel::query()
+        .filter(IssueLabel::issue_id.is_in(issue_ids) & IssueLabel::label_id.is_in(live_label_ids))
+        .order_by(IssueLabel::label_id.asc())
+        .get()
+        .await?;
+    let mut by_issue: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for row in rows {
+        by_issue.entry(row.issue_id).or_default().push(row.label_id);
+    }
+    Ok(by_issue)
+}
+
 pub async fn issue_views(issues: &[Issue]) -> laravel::Result<Vec<IssueView>> {
     let issue_ids: Vec<Uuid> = issues.iter().map(|issue| issue.id).collect();
     let epic_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.epic_id).collect();
@@ -127,16 +141,7 @@ pub async fn issue_views(issues: &[Issue]) -> laravel::Result<Vec<IssueView>> {
         .filter(Issue::id.is_in(parent_ids) & Issue::deleted_at.is_not_null())
         .pluck(Issue::id)
         .await?;
-    let live_label_ids = db::table("labels").select(["id"]).filter(col("deleted_at").is_null());
-    let rows = IssueLabel::query()
-        .filter(IssueLabel::issue_id.is_in(issue_ids.clone()) & IssueLabel::label_id.is_in(live_label_ids))
-        .order_by(IssueLabel::label_id.asc())
-        .get()
-        .await?;
-    let mut by_issue: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-    for row in rows {
-        by_issue.entry(row.issue_id).or_default().push(row.label_id);
-    }
+    let mut by_issue = issue_label_ids(issue_ids.clone()).await?;
 
     let release_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.release_id).collect();
     let trashed_releases: HashSet<Uuid> = Release::query()
@@ -199,6 +204,21 @@ pub struct EpicRef {
     pub title: String,
 }
 
+#[derive(Clone, db::FromRow, Serialize)]
+pub struct ReleaseRef {
+    pub release_id: Uuid,
+    pub version: String,
+    pub name: Option<String>,
+    #[serde(skip)]
+    project_id: Uuid,
+}
+
+#[derive(db::FromRow)]
+struct IssueApps {
+    issue_id: Uuid,
+    names: db::Json<Vec<String>>,
+}
+
 #[derive(Serialize)]
 pub struct IssueSummary {
     pub key: String,
@@ -210,8 +230,8 @@ pub struct IssueSummary {
     pub delegate: Option<Person>,
     pub labels: Vec<String>,
     pub epic: Option<EpicRef>,
-    pub release_id: Option<Uuid>,
-    pub app_ids: Vec<Uuid>,
+    pub release: Option<ReleaseRef>,
+    pub apps: Vec<String>,
     pub parent: Option<String>,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -224,16 +244,70 @@ fn priority_name(priority: i16) -> &'static str {
         .unwrap_or(PRIORITY_NAMES[0])
 }
 
+async fn issue_release_refs(
+    workspace_id: Uuid,
+    issues: &[Issue],
+) -> laravel::Result<HashMap<(Uuid, Uuid), ReleaseRef>> {
+    let release_ids = db::Json(issues.iter().filter_map(|issue| issue.release_id).collect::<Vec<_>>());
+    let rows = db::query!(
+        "SELECT id AS release_id, project_id, version, name FROM releases
+         WHERE workspace_id = {workspace_id} AND deleted_at IS NULL
+           AND id IN (SELECT value::uuid FROM jsonb_array_elements_text({release_ids}::jsonb))"
+    )
+    .select_as::<ReleaseRef>()
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|release| ((release.project_id, release.release_id), release))
+        .collect())
+}
+
+async fn issue_app_names(workspace_id: Uuid, issue_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<String>>> {
+    let issue_ids = db::Json(issue_ids);
+    let rows = db::query!(
+        "SELECT ia.issue_id, jsonb_agg(a.name ORDER BY a.name, a.id) AS names
+         FROM issue_apps ia
+         JOIN issues i ON i.id = ia.issue_id
+         JOIN apps a ON a.id = ia.app_id AND a.workspace_id = i.workspace_id AND a.project_id = i.project_id
+         WHERE i.workspace_id = {workspace_id}
+           AND ia.issue_id IN (SELECT value::uuid FROM jsonb_array_elements_text({issue_ids}::jsonb))
+         GROUP BY ia.issue_id"
+    )
+    .select_as::<IssueApps>()
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.issue_id, row.names.0)).collect())
+}
+
+async fn issue_label_names(issue_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<String>>> {
+    let labels_by_issue = issue_label_ids(issue_ids).await?;
+    let label_ids: Vec<Uuid> = labels_by_issue.values().flatten().copied().collect();
+    let labels: HashMap<Uuid, String> = Label::query()
+        .filter(Label::id.is_in(label_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|label| (label.id, label.name))
+        .collect();
+    Ok(labels_by_issue
+        .into_iter()
+        .map(|(issue_id, ids)| (issue_id, ids.iter().filter_map(|id| labels.get(id).cloned()).collect()))
+        .collect())
+}
+
 pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSummary>> {
-    let views = issue_views(issues).await?;
+    let Some(first) = issues.first() else {
+        return Ok(Vec::new());
+    };
+    let issue_ids: Vec<Uuid> = issues.iter().map(|issue| issue.id).collect();
+    let mut labels_by_issue = issue_label_names(issue_ids.clone()).await?;
+    let mut apps_by_issue = issue_app_names(first.workspace_id, issue_ids).await?;
+    let releases = issue_release_refs(first.workspace_id, issues).await?;
     let project_ids: Vec<Uuid> = issues.iter().map(|issue| issue.project_id).collect();
     let status_ids: Vec<Uuid> = issues.iter().map(|issue| issue.status_id).collect();
     let user_ids: Vec<Uuid> = issues
         .iter()
-        .flat_map(|issue| [issue.assignee_id, issue.delegate_id])
-        .flatten()
+        .flat_map(|issue| [issue.assignee_id, issue.delegate_id].into_iter().flatten())
         .collect();
-    let label_ids: Vec<Uuid> = views.iter().flat_map(|view| view.label_ids.clone()).collect();
     let epic_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.epic_id).collect();
     let parent_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.parent_id).collect();
 
@@ -276,13 +350,6 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
         .into_iter()
         .map(|user| (user.id, user.name))
         .collect();
-    let labels: HashMap<Uuid, String> = Label::query()
-        .filter(Label::id.is_in(label_ids))
-        .get()
-        .await?
-        .into_iter()
-        .map(|label| (label.id, label.name))
-        .collect();
     let person = |user_id: Option<Uuid>| {
         user_id.and_then(|user_id| {
             people.get(&user_id).map(|name| Person {
@@ -294,8 +361,7 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
 
     Ok(issues
         .iter()
-        .zip(views)
-        .map(|(issue, view)| IssueSummary {
+        .map(|issue| IssueSummary {
             key: format!(
                 "{}-{}",
                 projects.get(&issue.project_id).map_or("", String::as_str),
@@ -307,15 +373,18 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
             priority: priority_name(issue.priority),
             assignee: person(issue.assignee_id),
             delegate: person(issue.delegate_id),
-            labels: view.label_ids.iter().filter_map(|id| labels.get(id).cloned()).collect(),
+            labels: labels_by_issue.remove(&issue.id).unwrap_or_default(),
             epic: issue.epic_id.and_then(|epic_id| {
                 epics.get(&epic_id).map(|title| EpicRef {
                     epic_id,
                     title: title.clone(),
                 })
             }),
-            release_id: view.release_id,
-            app_ids: view.app_ids,
+            release: issue
+                .release_id
+                .and_then(|id| releases.get(&(issue.project_id, id)))
+                .cloned(),
+            apps: apps_by_issue.remove(&issue.id).unwrap_or_default(),
             parent: issue.parent_id.and_then(|parent_id| {
                 parents.get(&parent_id).map(|(project_id, number)| {
                     format!("{}-{number}", projects.get(project_id).map_or("", String::as_str))

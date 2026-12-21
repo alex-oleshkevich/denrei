@@ -67,7 +67,7 @@ pub async fn index(
             workspace_id,
             Some(params.project_id),
             None,
-            filters.version.as_deref().map(str::trim),
+            filters.version.as_deref(),
             filters.trashed,
             RELEASE_LIMIT,
             0,

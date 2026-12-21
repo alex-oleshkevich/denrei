@@ -68,6 +68,10 @@ async fn release_versions_conflict_on_create_and_restore(app: Application) {
         .json();
     let rows = rows.as_array().expect("releases");
     assert_eq!(rows.len(), 1);
+    app.get(format!("{releases}?version=3%002"))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable();
     assert_eq!(rows[0]["name"], "Second");
 }
 
@@ -208,6 +212,8 @@ async fn a_canceled_release_cannot_reopen_after_its_version_is_reused(app: Appli
         .await
         .assert_ok();
     create(&app, &owner, &project, json!({ "version": "2.0" })).await;
+    app.delete(&path).acting_as(&owner).await.assert_no_content();
+    app.post(format!("{path}/restore")).acting_as(&owner).await.assert_ok();
     app.post(format!("{path}/ship"))
         .json(json!({}))
         .acting_as(&owner)

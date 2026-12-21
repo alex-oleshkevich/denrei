@@ -475,7 +475,10 @@ async fn project_deltas_carry_their_view_and_never_a_foreign_one(app: Applicatio
     let project = next_json(&mut socket).await["changes"][0]["data"].clone();
     assert_eq!(
         project,
-        json!({ "project_id": own_project.id.to_string(), "key": "PAY", "name": "Payments", "hue": "blue" })
+        json!({
+            "project_id": own_project.id.to_string(), "key": "PAY", "name": "Payments", "hue": "blue",
+            "version_scheme": "none", "calver_format": "YYYYMMDD.PATCH"
+        })
     );
     assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());
 }

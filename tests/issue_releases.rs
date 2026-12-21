@@ -143,7 +143,7 @@ async fn mcp_filters_release_and_apps_and_hides_trashed_releases(app: Applicatio
     let project = a_project(&app, "acme", &owner, "DEN").await;
     let project_id = project_id(&project);
     let mut planned = release(workspace.id, project_id, "3.2", ReleaseStage::Planned).await;
-    let web = create!(App {
+    let _web = create!(App {
         workspace_id: workspace.id,
         project_id,
         name: "Web"
@@ -160,7 +160,7 @@ async fn mcp_filters_release_and_apps_and_hides_trashed_releases(app: Applicatio
         }),
     )
     .await;
-    assert_eq!(created["structuredContent"]["issue"]["app_ids"], json!([web.id]));
+    assert_eq!(created["structuredContent"]["issue"]["apps"], json!(["Web"]));
     an_issue(&app, "acme", &project, &owner, "Unscheduled").await;
 
     assert_listed_keys(&app, &token, json!({"release": planned.id}), &["DEN-1"]).await;
@@ -177,15 +177,18 @@ async fn mcp_filters_release_and_apps_and_hides_trashed_releases(app: Applicatio
     )
     .await;
     assert_eq!(edited["structuredContent"]["issue"]["title"], "Edited");
-    assert_eq!(edited["structuredContent"]["issue"]["release_id"], Value::Null);
+    assert_eq!(edited["structuredContent"]["issue"]["release"], Value::Null);
     assert_listed_keys(&app, &token, json!({"release": "none"}), &["DEN-1", "DEN-2"]).await;
     assert_listed_keys(&app, &token, json!({"release": planned.id}), &[]).await;
 
     let deleted_at: Option<Timestamp> = None;
     update!(planned { deleted_at }).await.expect("a restored release");
     let fetched = tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await;
-    assert_eq!(fetched["structuredContent"]["issue"]["release_id"], json!(planned.id));
-    assert_eq!(fetched["structuredContent"]["issue"]["app_ids"], json!([web.id]));
+    assert_eq!(
+        fetched["structuredContent"]["issue"]["release"],
+        json!({ "release_id": planned.id, "version": "3.2", "name": null })
+    );
+    assert_eq!(fetched["structuredContent"]["issue"]["apps"], json!(["Web"]));
 }
 
 // GIVEN a parent in 3.1, a child with the release omitted and a grandchild with explicit null

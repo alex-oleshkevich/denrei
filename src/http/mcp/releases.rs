@@ -6,8 +6,7 @@ use serde_json::json;
 
 use super::apps::{finish_page, page_offset, parse_date, scoped_project};
 use super::{
-    Caller, Denrei, ToolError, ToolResult, clearable, invalid, not_found, page_limit, parse_enum, parse_id, present,
-    reply,
+    Caller, Denrei, ToolError, ToolResult, clearable, not_found, page_limit, parse_enum, parse_id, present, reply,
 };
 use crate::actions::releases::{
     NewRelease, ReleaseAppInput, ReleaseChange, ReleaseTrash, ShipRelease, create_release, release_detail,
@@ -93,15 +92,11 @@ impl Denrei {
             .map(|value| parse_enum(value, "trashed must be live, include or only."))
             .transpose()?
             .unwrap_or_default();
-        let version = params.version.as_deref().map(str::trim);
-        if version.is_some_and(|version| version.contains('\0')) {
-            return Err(invalid("Invalid version."));
-        }
         let mut releases = release_rows(
             caller.workspace_id,
             Some(project.id),
             None,
-            version,
+            params.version.as_deref(),
             trashed,
             limit + 1,
             offset,
@@ -172,7 +167,7 @@ impl Denrei {
         reply(serde_json::to_value(detail).map_err(laravel::Error::from)?)
     }
 
-    #[tool(description = "Ship a release and record the versions of its apps.")]
+    #[tool(description = "Mark a release as released and record the versions of its apps.")]
     async fn release_ship(&self, Parameters(params): Parameters<ReleaseShip>, caller: Caller) -> ToolResult {
         let release = scoped_release(&caller, &params.release_id).await?;
         let released_on = params
@@ -191,7 +186,7 @@ impl Denrei {
         reply(serde_json::to_value(detail).map_err(laravel::Error::from)?)
     }
 
-    #[tool(description = "Move a release to the trash. Previously shipped releases cannot be deleted.")]
+    #[tool(description = "Move a release to the trash. Previously released versions cannot be deleted.")]
     async fn release_delete(&self, Parameters(params): Parameters<ReleaseId>, caller: Caller) -> ToolResult {
         let release = scoped_release(&caller, &params.release_id).await?;
         let detail = set_release_deleted_at(
