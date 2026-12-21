@@ -456,6 +456,15 @@ export const commands: readonly Command[] = [
         run: ({ epics }) => epics.create(),
     },
     {
+        id: "new-release",
+        title: "New release",
+        section: "General",
+        keywords: ["create", "version"],
+        scope: "global",
+        when: hasWorkspace,
+        run: () => openOverlay("createRelease"),
+    },
+    {
         id: "new-agent",
         title: "New agent",
         section: "General",

@@ -1,6 +1,6 @@
 import type { Hue } from "@denrei/kit/components/app/initial-mark"
 import { useLiveQuery } from "@tanstack/react-db"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { ActivityData, IssueType } from "@/features/issues"
@@ -209,6 +209,7 @@ export function useVersionSuggestion(slug: string, project_id: string, params: S
                 getToken,
             ),
         enabled: isWanted,
+        placeholderData: keepPreviousData,
         staleTime: 0,
         gcTime: 0,
     })
