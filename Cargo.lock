@@ -928,6 +928,7 @@ dependencies = [
  "clap",
  "denrei-client",
  "futures-util",
+ "rustix",
  "rustls",
  "serde_json",
  "tokio",

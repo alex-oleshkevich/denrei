@@ -3,7 +3,7 @@
 mod common;
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -28,6 +28,7 @@ const ACCESS_TOKEN: &str = "dr_at_stored";
 const NAME: &str = "laptop";
 const FAR_FUTURE: i64 = i64::MAX;
 const LIMIT: Duration = Duration::from_secs(10);
+const HOST_FAILURE_LIMIT: Duration = Duration::from_secs(3);
 const SETTLE: Duration = Duration::from_millis(600);
 const SENDS_PER_SECOND: usize = 40;
 const WINDOW_TOLERANCE: Duration = Duration::from_millis(900);
@@ -527,9 +528,36 @@ fn started_containers(scratch: &Scratch) -> usize {
 
 #[tokio::test]
 async fn host_runs_the_local_command_and_shuts_it_down() {
-    let (listener, options, home) = host().await;
     let scratch = Scratch::new("host-command");
-    let path = format!(".:{}", fake_docker(&scratch, DOCKER_OK));
+    check_host_retry(&scratch).await;
+}
+
+#[tokio::test]
+async fn host_retries_after_the_agent_exits_with_a_child_holding_stdout() {
+    let scratch = Scratch::new("host-crash");
+    let executable = scratch.root.join("fake agent");
+    let crash = r#"#!/bin/sh
+set -eu
+IFS= read -r line
+case "$line" in *\"method\":\"initialize\"*) ;; *) exit 1 ;; esac
+trap '' TERM
+/bin/sleep 15 &
+printf '%s\n' "$!" > crash.pid
+exit 1
+"#;
+    std::fs::write(&executable, crash).unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
+
+    check_host_retry(&scratch).await;
+
+    let work_dir = scratch.root.join("workspace/sessions").join(SESSION_ID);
+    let pid = std::fs::read_to_string(work_dir.join("crash.pid")).unwrap();
+    assert_processes_stopped(&pid).await;
+}
+
+async fn check_host_retry(scratch: &Scratch) {
+    let (listener, options, home) = host().await;
+    let path = format!(".:{}", fake_docker(scratch, DOCKER_OK));
     let workspace = scratch.root.join("workspace");
     let executable = scratch.root.join("fake agent");
     std::fs::create_dir(&workspace).unwrap();
@@ -562,7 +590,8 @@ async fn host_runs_the_local_command_and_shuts_it_down() {
         .unwrap();
     answer_of(&mut socket).await;
     timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
-    assert_eq!(answer_of(&mut socket).await["params"]["error_reason"], "turn_failed");
+    let failure = timeout(HOST_FAILURE_LIMIT, answer_of(&mut socket)).await.unwrap();
+    assert_eq!(failure["params"]["error_reason"], "turn_failed");
 
     std::fs::write(&executable, HOST_AGENT).unwrap();
     std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
@@ -595,6 +624,11 @@ async fn host_runs_the_local_command_and_shuts_it_down() {
     );
     let pids = std::fs::read_to_string(work_dir.join("agent.pids")).unwrap();
     stop_runner(&mut socket, runner).await;
+    assert_processes_stopped(&pids).await;
+    assert!(!scratch.root.join("bin/docker.log").exists());
+}
+
+async fn assert_processes_stopped(pids: &str) {
     for pid in pids.lines() {
         let status = tokio::process::Command::new("ps")
             .args(["-p", pid, "-o", "state="])
@@ -608,7 +642,24 @@ async fn host_runs_the_local_command_and_shuts_it_down() {
             "{pid}: {status}"
         );
     }
-    assert!(!scratch.root.join("bin/docker.log").exists());
+}
+
+async fn assert_run_rejected(workspace: &Path, flags: &[&str], path: Option<&str>, error: &str) {
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"));
+    command
+        .args(["run", "--url", "http://127.0.0.1:1", "--name", NAME, "--workspace"])
+        .arg(workspace)
+        .args(flags)
+        .kill_on_drop(true);
+    if let Some(path) = path {
+        command.env("PATH", path);
+    }
+
+    let output = timeout(LIMIT, command.output()).await.unwrap().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{flags:?} {path:?} {stderr}");
+    assert!(stderr.contains(error), "{flags:?} {path:?} {stderr}");
+    assert!(!workspace.exists(), "{flags:?} {path:?}");
 }
 
 #[tokio::test]
@@ -632,22 +683,7 @@ async fn invalid_sandbox_options_fail_before_workspace_creation() {
         ),
     ];
     for (flags, error) in cases {
-        let output = timeout(
-            LIMIT,
-            tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
-                .args(["run", "--url", "http://127.0.0.1:1", "--name", NAME, "--workspace"])
-                .arg(&workspace)
-                .args(*flags)
-                .kill_on_drop(true)
-                .output(),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(2), "{flags:?} {stderr}");
-        assert!(stderr.contains(error), "{flags:?} {stderr}");
-        assert!(!workspace.exists(), "{flags:?}");
+        assert_run_rejected(&workspace, flags, None, error).await;
     }
 }
 
@@ -655,27 +691,10 @@ async fn invalid_sandbox_options_fail_before_workspace_creation() {
 async fn a_bare_host_command_requires_an_absolute_search_path() {
     let scratch = Scratch::new("host-search-path");
     let workspace = scratch.root.join("workspace");
+    let flags = ["--sandbox", "host", "--", "trusted-agent"];
+    let error = "use a path for the agent executable when PATH contains relative entries";
     for path in [".:/usr/bin:/bin", ":/usr/bin:/bin"] {
-        let output = timeout(
-            LIMIT,
-            tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
-                .args(["run", "--url", "http://127.0.0.1:1", "--name", NAME, "--workspace"])
-                .arg(&workspace)
-                .args(["--sandbox", "host", "--", "trusted-agent"])
-                .env("PATH", path)
-                .kill_on_drop(true)
-                .output(),
-        )
-        .await
-        .unwrap()
-        .unwrap();
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(2), "{path}: {stderr}");
-        assert!(
-            stderr.contains("use a path for the agent executable when PATH contains relative entries"),
-            "{path}: {stderr}"
-        );
-        assert!(!workspace.exists(), "{path}");
+        assert_run_rejected(&workspace, &flags, Some(path), error).await;
     }
 }
 
