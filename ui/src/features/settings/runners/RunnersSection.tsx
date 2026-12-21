@@ -44,8 +44,9 @@ export function RunnersSection({
         [runners, selected],
     )
     const clear = () => setSelected([])
-    const command = `denrei-runner login --url ${appUrl}
-denrei-runner run --url ${appUrl} --sandbox docker --env CLAUDE_CODE_OAUTH_TOKEN -- ghcr.io/alex-oleshkevich/denrei-agent-claude:0.117.1`
+    const urlFlag = appUrl === "https://denrei.dev" ? "" : ` --url ${appUrl}`
+    const command = `denrei-runner login${urlFlag}
+denrei-runner run${urlFlag} -- claude-agent-acp`
 
     return (
         <div className="@container/panel flex flex-col gap-4">
@@ -92,7 +93,8 @@ denrei-runner run --url ${appUrl} --sandbox docker --env CLAUDE_CODE_OAUTH_TOKEN
                             >
                                 Add an agent
                             </Link>
-                            , then run:
+                            , then run these commands outside a Git repository. This example runs your installed Claude
+                            ACP adapter with your permissions.
                         </>
                     }
                     action={

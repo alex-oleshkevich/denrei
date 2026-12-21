@@ -38,6 +38,10 @@ export const Empty = meta.story({
     args: { runners: [] },
 })
 
+export const EmptySelfHosted = meta.story({
+    args: { runners: [], appUrl: "https://denrei.example.com" },
+})
+
 export const Loading = meta.story({ args: { runners: [], isLoading: true } })
 
 export const LoadError = meta.story({
