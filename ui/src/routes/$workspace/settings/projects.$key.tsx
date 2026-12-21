@@ -4,7 +4,7 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { GitMerge, Lightbulb, ListChecks, Tag } from "lucide-react"
+import { Boxes, GitMerge, Lightbulb, ListChecks, Tag } from "lucide-react"
 import { useRef } from "react"
 import { usePageCommandContext } from "@/commands"
 import { ProjectDangerZone, ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
@@ -128,6 +128,17 @@ function ProjectSettingsRoute() {
                         render={
                             <Link
                                 to="/$workspace/settings/projects/$key/labels"
+                                params={{ workspace, key: project.key }}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        icon={<Boxes />}
+                        title="Apps"
+                        description={`What ${project.name} ships, with each live version`}
+                        render={
+                            <Link
+                                to="/$workspace/settings/projects/$key/apps"
                                 params={{ workspace, key: project.key }}
                             />
                         }

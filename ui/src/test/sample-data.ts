@@ -233,14 +233,19 @@ const sampleAppVersion = (
     created_at: `${released_on}T10:00:00Z`,
 })
 
-/** The history of each sample app by app_id; only Web has more than its live version. */
-export const sampleAppVersions: Record<string, AppVersionView[]> = {
-    [sampleApps[0]?.app_id ?? ""]: [
-        sampleAppVersion(1, "3.2.0", "2026-12-03", "3.2 · December", 1),
-        sampleAppVersion(2, "3.1.1", "2026-11-12", null, 2),
-        sampleAppVersion(3, "3.1.0", "2026-10-29", "3.1 · November", 0),
-    ],
-}
+const WEB_HISTORY = [
+    sampleAppVersion(1, "3.2.0", "2026-12-03", "3.2 · December", 1),
+    sampleAppVersion(2, "3.1.1", "2026-11-12", null, 2),
+    sampleAppVersion(3, "3.1.0", "2026-10-29", "3.1 · November", 0),
+]
+
+export const sampleAppVersions: Record<string, AppVersionView[]> = Object.fromEntries(
+    sampleApps.map(({ app_id, name, live_version, live_released_on }, index) => {
+        if (name === "Web") return [app_id, WEB_HISTORY]
+        if (!live_version || !live_released_on) return [app_id, []]
+        return [app_id, [sampleAppVersion(index + 3, live_version, live_released_on, null, 0)]]
+    }),
+)
 
 export const sampleLabels: WorkspaceLabel[] = LABEL_SEED.map(([name, hue, group_name, project_id], index) => ({
     label_id: `01900000-0000-7000-8000-0000000002${index}0`,

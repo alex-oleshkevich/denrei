@@ -53,6 +53,7 @@ import { Route as WorkspaceProjectsKeyPagesIndexRouteImport } from './routes/$wo
 import { Route as WorkspaceProjectsKeyReleasesIndexRouteImport } from './routes/$workspace/projects.$key.releases.index'
 import { Route as WorkspaceProjectsKeyReleasesRelease_idRouteImport } from './routes/$workspace/projects.$key.releases.$release_id'
 import { Route as WorkspaceProjectsKeySessionsIndexRouteImport } from './routes/$workspace/projects.$key.sessions.index'
+import { Route as WorkspaceSettingsProjectsKeyAppsRouteImport } from './routes/$workspace/settings/projects.$key_.apps'
 import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key_.labels'
 import { Route as WorkspaceSettingsProjectsKeyMemoriesRouteImport } from './routes/$workspace/settings/projects.$key_.memories'
 
@@ -295,6 +296,12 @@ const WorkspaceProjectsKeySessionsIndexRoute =
     path: '/projects/$key/sessions/',
     getParentRoute: () => WorkspaceRouteRoute,
   } as any)
+const WorkspaceSettingsProjectsKeyAppsRoute =
+  WorkspaceSettingsProjectsKeyAppsRouteImport.update({
+    id: '/projects/$key_/apps',
+    path: '/projects/$key/apps',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 const WorkspaceSettingsProjectsKeyLabelsRoute =
   WorkspaceSettingsProjectsKeyLabelsRouteImport.update({
     id: '/projects/$key_/labels',
@@ -349,6 +356,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
+  '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
@@ -395,6 +403,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings/integrations': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
+  '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
   '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/projects/$key/epics': typeof WorkspaceProjectsKeyEpicsIndexRoute
@@ -444,6 +453,7 @@ export interface FileRoutesById {
   '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
+  '/$workspace/settings/projects/$key_/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
   '/$workspace/settings/projects/$key_/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
   '/$workspace/settings/projects/$key_/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
@@ -494,6 +504,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
+    | '/$workspace/settings/projects/$key/apps'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
     | '/$workspace/projects/$key/epics/'
@@ -540,6 +551,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/integrations'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
+    | '/$workspace/settings/projects/$key/apps'
     | '/$workspace/settings/projects/$key/labels'
     | '/$workspace/settings/projects/$key/memories'
     | '/$workspace/projects/$key/epics'
@@ -588,6 +600,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
+    | '/$workspace/settings/projects/$key_/apps'
     | '/$workspace/settings/projects/$key_/labels'
     | '/$workspace/settings/projects/$key_/memories'
     | '/$workspace/projects/$key/epics/'
@@ -921,6 +934,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceProjectsKeySessionsIndexRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/$workspace/settings/projects/$key_/apps': {
+      id: '/$workspace/settings/projects/$key_/apps'
+      path: '/projects/$key/apps'
+      fullPath: '/$workspace/settings/projects/$key/apps'
+      preLoaderRoute: typeof WorkspaceSettingsProjectsKeyAppsRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
     '/$workspace/settings/projects/$key_/labels': {
       id: '/$workspace/settings/projects/$key_/labels'
       path: '/projects/$key/labels'
@@ -952,6 +972,7 @@ interface WorkspaceSettingsRouteRouteChildren {
   WorkspaceSettingsMcpServersMcp_server_idRoute: typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRoute
   WorkspaceSettingsIntegrationsIndexRoute: typeof WorkspaceSettingsIntegrationsIndexRoute
+  WorkspaceSettingsProjectsKeyAppsRoute: typeof WorkspaceSettingsProjectsKeyAppsRoute
   WorkspaceSettingsProjectsKeyLabelsRoute: typeof WorkspaceSettingsProjectsKeyLabelsRoute
   WorkspaceSettingsProjectsKeyMemoriesRoute: typeof WorkspaceSettingsProjectsKeyMemoriesRoute
 }
@@ -974,6 +995,8 @@ const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
     WorkspaceSettingsProjectsKeyRoute: WorkspaceSettingsProjectsKeyRoute,
     WorkspaceSettingsIntegrationsIndexRoute:
       WorkspaceSettingsIntegrationsIndexRoute,
+    WorkspaceSettingsProjectsKeyAppsRoute:
+      WorkspaceSettingsProjectsKeyAppsRoute,
     WorkspaceSettingsProjectsKeyLabelsRoute:
       WorkspaceSettingsProjectsKeyLabelsRoute,
     WorkspaceSettingsProjectsKeyMemoriesRoute:

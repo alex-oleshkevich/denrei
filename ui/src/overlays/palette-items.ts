@@ -23,6 +23,7 @@ const WIKI_HOME = "wiki"
 const PROJECT_SETTINGS = [
     { id: "general", title: "Project settings", path: "", extra: [] },
     { id: "labels", title: "Labels", path: "/labels", extra: ["tags"] },
+    { id: "apps", title: "Apps", path: "/apps", extra: ["versions"] },
     { id: "memories", title: "Agent memories", path: "/memories", extra: ["memories", "decisions"] },
 ] as const
 

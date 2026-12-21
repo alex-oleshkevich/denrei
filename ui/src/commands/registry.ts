@@ -17,6 +17,7 @@ export type CommandSection =
     | "Page"
     | "MCP server"
     | "Loop"
+    | "App"
 export type CommandScope =
     | "global"
     | "members"
@@ -39,6 +40,7 @@ export type CommandScope =
     | "loops"
     | "loopList"
     | "release"
+    | "app"
     | "labels"
     | "mcpServers"
     | "mcpServer"
@@ -88,6 +90,7 @@ export type CommandContext = {
     projects?: { create(): void; list: readonly PaletteProject[] }
     projectSettings?: { toggleCloseOnMerge(): void; toggleRequirePassedCriteria(): void }
     epics?: { create(): void }
+    app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
     mcpServers?: { create(): void }
     mcpServer?: {
@@ -519,6 +522,32 @@ export const commands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: () => openOverlay("createRelease"),
+    },
+    {
+        id: "new-app",
+        title: "New app",
+        section: "General",
+        keywords: ["create"],
+        scope: "global",
+        when: hasWorkspace,
+        run: () => openOverlay("createApp"),
+    },
+    {
+        id: "rename-app",
+        title: "Rename app",
+        section: "App",
+        scope: "app",
+        movesFocus: true,
+        run: ({ app }) => app.rename(),
+    },
+    {
+        id: "set-app-version",
+        title: "Set live version",
+        section: "App",
+        keywords: ["release", "deploy"],
+        scope: "app",
+        movesFocus: true,
+        run: ({ app }) => app.setVersion(),
     },
     {
         id: "new-agent",
@@ -1179,7 +1208,7 @@ export const commands: readonly Command[] = [
 
 export const subjectLabel = (ctx: CommandContext): string | undefined => {
     if (ctx.issue) return `${ctx.issue.key} ${ctx.issue.title}`
-    return ctx.epic?.issuePreset.title ?? (ctx.release ?? ctx.page ?? ctx.session ?? ctx.loop)?.title
+    return ctx.epic?.issuePreset.title ?? (ctx.release ?? ctx.page ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
 }
 
 export const commandIdsOf = (scope: CommandScope): string[] =>

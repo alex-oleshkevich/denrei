@@ -8,6 +8,7 @@ export type OverlayName =
     | "createEpic"
     | "createLoop"
     | "createRelease"
+    | "createApp"
     | "createLabel"
     | "inviteMembers"
     | "createAgent"
