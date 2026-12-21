@@ -79,6 +79,8 @@ const longProjects = ["one", "two", "three"].map((word, index) => ({
     require_passed_criteria: true,
     project_id: `01900000-0000-7000-8000-00000000c0${index}`,
     name: `Project ${word} with an extremely long title that must truncate`,
+    version_scheme: "none" as const,
+    calver_format: "YYYYMMDD.PATCH",
 }))
 
 const onCreate = fn(async () => "dr_key_sample_secret")

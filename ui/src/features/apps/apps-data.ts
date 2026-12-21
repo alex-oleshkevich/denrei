@@ -1,0 +1,98 @@
+import { useLiveQuery } from "@tanstack/react-db"
+import { useMemo } from "react"
+import { useAuthAdapter } from "@/auth/adapter"
+import { api, type TokenGetter } from "@/lib/api"
+import { collectionCache, createWorkspaceCollection, useLiveFetch } from "@/lib/live"
+import { workspaceQueryKey } from "@/lib/live/sync"
+import { queryClient } from "@/lib/query-client"
+import type { AppData } from "./AppsSection"
+import type { SetVersionInput } from "./app-dialogs"
+
+const APPS_MODEL = "apps"
+
+export type AppView = AppData & { project_id: string; created_at: string; updated_at: string }
+
+export type AppVersionView = {
+    app_version_id: string
+    version: string
+    released_on: string
+    release: string | null
+    actor_id: string
+    on_behalf_of: string | null
+    created_at: string
+}
+
+const appsPath = (slug: string, project_id: string) =>
+    `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}/apps`
+
+function createAppCollection(slug: string, project_id: string, getToken: TokenGetter) {
+    const apps: ReturnType<typeof createWorkspaceCollection<AppView>> = createWorkspaceCollection<AppView>({
+        slug,
+        model: APPS_MODEL,
+        scope: project_id,
+        queryFn: () => api<AppView[]>("GET", appsPath(slug, project_id), undefined, getToken),
+        getKey: (app) => app.app_id,
+        accepts: (app) => app.project_id === project_id,
+        onUpdate: async ({ transaction }) => {
+            await Promise.all(
+                transaction.mutations.map(async ({ key, changes: { name } }) =>
+                    apps.utils.writeUpsert(
+                        await api<AppView>("PATCH", `${appsPath(slug, project_id)}/${key}`, { name }, getToken),
+                    ),
+                ),
+            )
+        },
+    })
+    return apps
+}
+
+const appCollections = collectionCache((collection: ReturnType<typeof createAppCollection>) => collection)
+
+export function useProjectApps(slug: string, project_id: string) {
+    const { getToken } = useAuthAdapter()
+    const collection = appCollections(`${slug}:${project_id}`, () => createAppCollection(slug, project_id, getToken))
+    const query = useLiveQuery(collection)
+
+    const apps = useMemo(() => [...query.data].sort((a, b) => a.name.localeCompare(b.name)), [query.data])
+    const actions = useMemo(
+        () => ({
+            createApp: async (name: string) => {
+                const created = await api<AppView>("POST", appsPath(slug, project_id), { name }, getToken)
+                collection.utils.writeUpsert(created)
+                return created
+            },
+            renameApp: (app_id: string, name: string) =>
+                collection.update(app_id, (draft) => void Object.assign(draft, { name })).when("settled"),
+            setAppVersion: async (app_id: string, input: SetVersionInput) => {
+                const path = `${appsPath(slug, project_id)}/${app_id}/versions`
+                collection.utils.writeUpsert(await api<AppView>("POST", path, input, getToken))
+            },
+        }),
+        [collection, slug, project_id, getToken],
+    )
+
+    return {
+        apps,
+        isLoading: query.isLoading,
+        error:
+            query.isSyncError || query.isLoadingError
+                ? queryClient.getQueryState(workspaceQueryKey(slug, APPS_MODEL, project_id))?.error
+                : undefined,
+        retry: () => void collection.utils.refetch(),
+        ...actions,
+    }
+}
+
+export function useAppVersions(slug: string, project_id: string, app_id: string) {
+    const { getToken } = useAuthAdapter()
+    // A rename of a release changes the labels in the history.
+    const query = useLiveFetch(slug, [APPS_MODEL, "releases"], `versions:${app_id}`, () =>
+        api<AppVersionView[]>("GET", `${appsPath(slug, project_id)}/${app_id}/versions`, undefined, getToken),
+    )
+    return {
+        versions: query.data ?? [],
+        isLoading: query.isLoading,
+        error: query.error,
+        retry: () => void query.refetch(),
+    }
+}
