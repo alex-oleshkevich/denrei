@@ -1,0 +1,2 @@
+- name: Validate release dependencies against Cargo.lock
+  run: cargo fetch --locked

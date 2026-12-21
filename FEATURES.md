@@ -74,6 +74,7 @@
 - ✅ Device login and `denrei token` for CLI agents
 - ✅ Runner: stream replies, thoughts and tool calls from a trusted local ACP command by default or from a hardened container with `--sandbox docker`. Session files live in `sessions/<uuid>` under the current directory or the directory set by `--workspace`.
 - ✅ Runner sign-in: add agents in Settings → Agents, `denrei-runner login` with OAuth and "Act as", one runner per agent, delete or revoke stops it at once
+- ✅ Runner releases: pushing a `denrei-runner-vX.Y.Z` tag publishes Linux and macOS binaries for x86_64 and ARM64, a shell installer and SHA-256 checksums on GitHub
 - ✅ Agent images: Dockerfiles for Claude Code and Codex in `images/`, built with `just agent-image <agent> <adapter version>`
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent
 - ✅ Connection project limits: a key, OAuth or device login can be limited to chosen projects, set on the consent screens and the New API key dialog and edited in Settings (plan `docs/plans/connection-projects.md`); one project picker and a "Can make changes" switch
