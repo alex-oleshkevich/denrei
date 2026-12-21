@@ -31,6 +31,8 @@ export type IssueData = {
     reporter_id: string
     parent_id: string | null
     epic_id: string | null
+    release_id: string | null
+    app_ids: string[]
     label_ids: string[]
     created_at: string
     updated_at: string
@@ -55,6 +57,8 @@ export type IssueInput = {
     assignee_id?: string | null
     parent_id?: string
     epic_id?: string
+    release_id?: string | null
+    app_ids?: string[]
     label_ids?: string[]
 }
 
@@ -72,6 +76,8 @@ export type IssueChange = Partial<
         | "label_ids"
         | "parent_id"
         | "epic_id"
+        | "release_id"
+        | "app_ids"
     >
 >
 

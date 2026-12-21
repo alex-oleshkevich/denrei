@@ -36,6 +36,8 @@ export const LongNames = meta.story({
                 key: "LONG",
                 name: "An extremely long project name that cannot fit the sidebar",
                 hue: "pink",
+                version_scheme: "none",
+                calver_format: "YYYYMMDD.PATCH",
             },
             ...sampleProjects,
         ],

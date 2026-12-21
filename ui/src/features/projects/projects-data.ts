@@ -9,8 +9,18 @@ import { queryClient } from "@/lib/query-client"
 
 const PROJECTS_MODEL = "projects"
 
-export type ProjectData = { project_id: string; key: string; name: string; hue: Hue }
+export type VersionScheme = "none" | "semver" | "calver"
+
+export type ProjectData = {
+    project_id: string
+    key: string
+    name: string
+    hue: Hue
+    version_scheme: VersionScheme
+    calver_format: string
+}
 export type ProjectInput = Pick<ProjectData, "name" | "key" | "hue">
+export type ProjectChange = Partial<ProjectInput & Pick<ProjectData, "version_scheme" | "calver_format">>
 
 type ProjectCollection = ReturnType<typeof createProjectCollection>
 
@@ -68,7 +78,7 @@ export function useWorkspaceProjects(slug: string) {
         return {
             createProject: async (input: ProjectInput) =>
                 save(await api<ProjectData>("POST", projectsPath(slug), input, getToken)),
-            updateProject: async (project_id: string, change: Partial<ProjectInput>) =>
+            updateProject: async (project_id: string, change: ProjectChange) =>
                 save(await api<ProjectData>("PATCH", `${projectsPath(slug)}/${project_id}`, change, getToken)),
             deleteProject: (project_id: string) =>
                 api<void>("DELETE", `${projectsPath(slug)}/${project_id}`, undefined, getToken),

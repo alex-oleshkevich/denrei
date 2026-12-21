@@ -2,7 +2,14 @@ import preview from "../../../.storybook/preview"
 import { ProjectTree } from "./ProjectTree"
 import type { ProjectData } from "./projects-data"
 
-const project: ProjectData = { project_id: "p-mobile", key: "MOB", name: "Mobile app", hue: "purple" }
+const project: ProjectData = {
+    project_id: "p-mobile",
+    key: "MOB",
+    name: "Mobile app",
+    hue: "purple",
+    version_scheme: "none",
+    calver_format: "YYYYMMDD.PATCH",
+}
 
 const meta = preview.meta({
     component: ProjectTree,
