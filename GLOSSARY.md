@@ -261,3 +261,15 @@ only. A new term goes here before a schema or code uses it.
 **Quota**
 : A usage limit of the agent account a runner signs in with, over a time window such as 5 hours
   or a week. It resets at a set time. It belongs to the runner's account, not to a session.
+
+**Loop**
+: Written instructions that an agent runs on a schedule. A loop has an owner, an agent, an optional
+  project, a recurrence and an on or off state. Each due time opens a new session.
+
+**Loop run**
+: A session that a loop opened, on its schedule or with "Run now". The session's `loop_id` links it
+  to the loop; the loop's owner is the session's starter.
+
+**Recurrence**
+: When a loop runs: an RRULE (RFC 5545) with a start date, in the workspace timezone. The shortest
+  gap between runs is one hour.
