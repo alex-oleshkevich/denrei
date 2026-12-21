@@ -8,7 +8,7 @@ Original spec sections: §4.9. Section numbers (§) in this file keep the origin
 
 **Delegation**
 - Issue sidebar: *Assignee* (human, accountable) + *Agent* (delegate). Delegating without an assignee sets the delegator as assignee.
-- Triggers that open an **agent session**: delegate set, @mention in a comment/page, triage rule "delegate to agent", "Generate with agent" on epic/release, a **loop run** (`loop` trigger, see `loops.md` §4.18).
+- Triggers that open an **agent session**: delegate set, @mention in a comment/page, triage rule "delegate to agent", "Generate with agent" on epic/release, a **loop run** (a session with `loop_id` set, see `loops.md` §4.18).
 - Session statuses: `idle` (no prompt in flight), `running`, `asking` (an approval is open), `error` (the last prompt failed) and `closed`; an offline runner shows beside the status.
 - Activities: `thought`, `action{name, param, result}`, `elicitation{body, signal?: select|auth, options?}`, `response`, `error`, human `prompt{signal?: stop}`; ephemeral thought/action supported.
 - **Plan** checklist on session; **external URLs** (agent dashboard, PR).
@@ -45,6 +45,6 @@ Original spec sections: §4.9. Section numbers (§) in this file keep the origin
 - Built-in **Denrei** (`denrei`) cannot be deleted. Its model, instructions, skills and permission can be edited. Default permission is Suggest only. Seed also includes Triage bot (Triage) and Release scribe (Writing, Summaries).
 - Profile adds an Internal panel: model, skills, permission, instructions and usage this month. Sessions use the existing session view (thought, Denrei tool action, response). No terminal.
 - Assignee and delegate pickers list internal agents with Work on issues. @mention lists internal agents with Chat or Writing.
-- Assigning or delegating one starts a session (trigger `delegated`). Mentions use `mention`. Loop runs use `loop`.
+- Assigning or delegating one starts a session (trigger `delegated`). Mentions use `mention`. Loop runs set `loop_id` instead.
 - When AI is not set up, Create stays enabled and the dialog links to Settings → AI. Existing internal agents show "Paused: AI not set up".
 
