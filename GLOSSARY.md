@@ -224,8 +224,8 @@ only. A new term goes here before a schema or code uses it.
 
 **Session status**
 : Where a session stands: `idle` (no prompt in flight), `running` (a prompt in flight), `asking`
-  (an approval is open), `error` (the last prompt failed) or `closed`. A runner that is offline
-  is shown beside the status, not as one.
+  (an approval is open), `error` (the last prompt failed) or `closed`. While its runner is
+  offline, an idle or running session shows "Offline", which is not a status.
   _Avoid_: state
 
 **Session entry**
@@ -261,3 +261,15 @@ only. A new term goes here before a schema or code uses it.
 **Quota**
 : A usage limit of the agent account a runner signs in with, over a time window such as 5 hours
   or a week. It resets at a set time. It belongs to the runner's account, not to a session.
+
+**Loop**
+: Written instructions that an agent runs on a schedule. A loop has an owner, an agent, an optional
+  project, a recurrence and an on or off state. Each due time opens a new session.
+
+**Loop run**
+: A session that a loop opened, on its schedule or with "Run now". The session's `loop_id` links it
+  to the loop; the loop's owner is the session's starter.
+
+**Recurrence**
+: When a loop runs: an RRULE (RFC 5545) with a start date, in the workspace timezone. The shortest
+  gap between runs is one hour.

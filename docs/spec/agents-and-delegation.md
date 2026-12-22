@@ -8,7 +8,7 @@ Original spec sections: §4.9. Section numbers (§) in this file keep the origin
 
 **Delegation**
 - Issue sidebar: *Assignee* (human, accountable) + *Agent* (delegate). Delegating without an assignee sets the delegator as assignee.
-- Triggers that open an **agent session**: delegate set, @mention in a comment/page, triage rule "delegate to agent", "Generate with agent" on epic/release, a **loop run** (`loop` trigger, see `loops.md` §4.18).
+- Triggers that open an **agent session**: delegate set, @mention in a comment/page, triage rule "delegate to agent", "Generate with agent" on epic/release, a **loop run** (`loop` trigger).
 - Session statuses: `idle` (no prompt in flight), `running`, `asking` (an approval is open), `error` (the last prompt failed) and `closed`; an offline runner shows beside the status.
 - Activities: `thought`, `action{name, param, result}`, `elicitation{body, signal?: select|auth, options?}`, `response`, `error`, human `prompt{signal?: stop}`; ephemeral thought/action supported.
 - **Plan** checklist on session; **external URLs** (agent dashboard, PR).

@@ -373,7 +373,7 @@ pub async fn interrupt_lost_turns(key: &RunnerKey, running: &[String]) -> larave
 
     let mut changes = Vec::new();
     for mut session in lost {
-        set_status(&mut session, SessionStatus::Idle, None).await?;
+        set_status(&mut session, SessionStatus::Error, Some(SessionErrorReason::TurnFailed)).await?;
         let error = insert_error(&session, ErrorReason::TurnFailed, Some(StopReason::Interrupted)).await?;
         changes.push(session_change(session.id, Action::Update));
         changes.push(entry_change(error.id, Action::Insert));

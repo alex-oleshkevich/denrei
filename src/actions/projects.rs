@@ -2,7 +2,7 @@ use laravel::db::{self, Json};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::{InvalidInput, Sometimes};
+use laravel::validation::{InvalidInput, Sometimes, invalid};
 use serde::Serialize;
 use tracing::error;
 
@@ -31,11 +31,11 @@ pub struct ProjectChange {
 
 #[derive(Serialize)]
 pub struct ProjectView {
-    project_id: Uuid,
-    key: String,
-    name: String,
-    hue: Hue,
-    close_on_merge: bool,
+    pub(crate) project_id: Uuid,
+    pub(crate) key: String,
+    pub(crate) name: String,
+    pub(crate) hue: Hue,
+    pub(crate) close_on_merge: bool,
 }
 
 impl From<&Project> for ProjectView {
@@ -52,6 +52,14 @@ impl From<&Project> for ProjectView {
 
 pub async fn find_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<Option<Project>> {
     Project::first_where(Project::workspace_id.eq(workspace_id) & Project::id.eq(project_id)).await
+}
+
+pub(super) async fn ensure_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<()> {
+    if find_project(workspace_id, project_id).await?.is_none() {
+        invalid!(project_id => "The project does not exist in this workspace.");
+    }
+
+    Ok(())
 }
 
 pub async fn find_project_by_key(workspace_id: Uuid, key: &str) -> laravel::Result<Option<Project>> {

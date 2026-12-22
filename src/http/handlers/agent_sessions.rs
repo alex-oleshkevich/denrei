@@ -10,8 +10,8 @@ use crate::actions::agent_sessions::{
     set_options, start_session, steer_prompt, stop_session,
 };
 use crate::actions::projects::find_project_by_key;
-use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::models::{User, UserKind};
+use crate::http::handlers::workspaces::{SlugParam, active_membership, human_workspace};
+use crate::models::User;
 
 #[derive(Deserialize)]
 pub struct SessionParams {
@@ -28,7 +28,7 @@ pub struct MessageParams {
 
 #[derive(Serialize)]
 pub struct SessionStarted {
-    session_id: Uuid,
+    pub(super) session_id: Uuid,
 }
 
 #[laravel::input]
@@ -67,6 +67,7 @@ pub struct SessionOptionsInput {
 #[laravel::query]
 pub struct SessionFilters {
     project: Option<String>,
+    loop_id: Option<Uuid>,
 }
 
 #[laravel::query]
@@ -92,7 +93,9 @@ pub async fn index(
         None => None,
     };
 
-    Ok(Json(session_summaries(workspace.id, project_id).await?))
+    Ok(Json(
+        session_summaries(workspace.id, project_id, filters.loop_id).await?,
+    ))
 }
 
 pub async fn store(
@@ -113,6 +116,8 @@ pub async fn store(
             file_ids: input.file_ids,
             model: input.model,
             effort: input.effort,
+            title: None,
+            loop_id: None,
         },
     )
     .await?;
@@ -186,12 +191,7 @@ pub async fn release(
         session_id,
     }): Params<SessionParams>,
 ) -> laravel::Result<NoContent> {
-    if user.kind == UserKind::Agent {
-        return Err(laravel::abort(403));
-    }
-    let (workspace, _) = active_membership(&slug, user.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
+    let workspace = human_workspace(&user, &slug).await?;
     release_queue(workspace.id, session_id).await?;
 
     Ok(NoContent)
@@ -226,12 +226,7 @@ pub async fn steer_message(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<MessageParams>,
 ) -> laravel::Result<Json<Value>> {
-    if user.kind == UserKind::Agent {
-        return Err(laravel::abort(403));
-    }
-    let (workspace, _) = active_membership(&params.slug.0, user.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
+    let workspace = human_workspace(&user, &params.slug.0).await?;
     steer_prompt(workspace.id, params.session_id, params.entry_id).await?;
 
     message_view(workspace.id, params.entry_id).await

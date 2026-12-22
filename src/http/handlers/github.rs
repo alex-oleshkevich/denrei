@@ -15,9 +15,8 @@ use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::record_code_host_change;
 use crate::config::github::Github;
 use crate::http::github::{self, Installation};
-use crate::http::handlers::oauth::ensure_human;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::http::principal::is_active_member;
+use crate::http::principal::{ensure_human, is_active_member};
 use crate::models::{CodeHost, CodeHostKind, CodeHostState, User, Workspace};
 
 const STATE_MINUTES: i64 = 10;

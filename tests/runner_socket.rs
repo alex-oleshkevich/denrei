@@ -798,6 +798,8 @@ async fn queued(world: &World, agent_id: Uuid, text: &str) -> (AgentSession, Ses
             file_ids: Vec::new(),
             model: None,
             effort: None,
+            title: None,
+            loop_id: None,
         },
     )
     .await
@@ -1594,6 +1596,8 @@ async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(ap
             file_ids: Vec::new(),
             model: None,
             effort: None,
+            title: None,
+            loop_id: None,
         },
     )
     .await
@@ -1644,8 +1648,8 @@ async fn assert_interrupted(session_id: Uuid) {
     let session = AgentSession::find_or_fail(session_id).await.expect("a session");
     let interrupted = json!({ "reason": "turn_failed", "resets_at": null, "stop_reason": "interrupted" });
 
-    assert_eq!(session.status, SessionStatus::Idle);
-    assert!(session.error_reason.is_none());
+    assert_eq!(session.status, SessionStatus::Error);
+    assert_eq!(session.error_reason, Some(SessionErrorReason::TurnFailed));
     assert_eq!(error_bodies(session_id).await, vec![interrupted]);
 }
 
@@ -1659,7 +1663,7 @@ fn hello_listing(running: Value) -> Value {
 // GIVEN sessions A running, B asking, C running and D idle
 // AND a running session of another agent, and a running session of this agent's id in another workspace
 // WHEN the agent's runner says hello listing C and an id that is no session
-// THEN A and B read idle with no error reason and one "interrupted" error entry each
+// THEN A and B read error with reason turn_failed and one "interrupted" error entry each
 // AND C and D keep their status and the two foreign sessions stay running
 #[laravel::test(app = app_with_slow_pings)]
 async fn a_hello_interrupts_the_turns_the_runner_no_longer_has(app: Application) {

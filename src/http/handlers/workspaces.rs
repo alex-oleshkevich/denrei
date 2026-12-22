@@ -6,7 +6,8 @@ use laravel::validation::{Field, RuleError, ValidationRule};
 use serde::{Deserialize, Serialize};
 
 use crate::actions;
-use crate::actions::agent_sessions::set_close_days;
+use crate::actions::workspaces::update_settings;
+use crate::http::principal::{active_member, ensure_human};
 use crate::models::{User, Workspace, WorkspaceMember};
 use crate::rules::NoHiddenCharacters;
 
@@ -17,6 +18,7 @@ pub struct WorkspaceView {
     slug: String,
     role: String,
     session_close_days: i16,
+    timezone: String,
 }
 
 impl WorkspaceView {
@@ -27,6 +29,7 @@ impl WorkspaceView {
             slug: workspace.slug.clone(),
             role: member.role.clone(),
             session_close_days: workspace.session_close_days,
+            timezone: workspace.timezone.clone(),
         }
     }
 }
@@ -96,6 +99,8 @@ pub async fn store(
 #[validate(authenticated)]
 pub struct WorkspaceChange {
     session_close_days: Sometimes<i16>,
+    #[validate(min_length(1), max_length(64))]
+    timezone: Sometimes<String>,
 }
 
 pub async fn update(
@@ -103,13 +108,17 @@ pub async fn update(
     Params(SlugParam(slug)): Params<SlugParam>,
     Valid(change): Valid<WorkspaceChange>,
 ) -> laravel::Result<Json<WorkspaceView>> {
-    let (workspace, member) = active_membership(&slug, user.id)
+    let workspace = Workspace::first_where(Workspace::slug.eq(slug))
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    if let Some(days) = change.session_close_days.present() {
-        set_close_days(workspace.id, *days).await?;
-    }
-    let workspace = Workspace::find_or_fail(workspace.id).await?;
+    let timezone = change.timezone.present().map(String::as_str);
+    let (workspace, member) = update_settings(
+        workspace.id,
+        &user,
+        change.session_close_days.present().copied(),
+        timezone,
+    )
+    .await?;
 
     Ok(Json(WorkspaceView::new(&workspace, &member)))
 }
@@ -150,14 +159,16 @@ pub async fn active_membership(slug: &str, user_id: Uuid) -> laravel::Result<Opt
     let Some(workspace) = Workspace::first_where(Workspace::slug.eq(slug)).await? else {
         return Ok(None);
     };
-    let member = WorkspaceMember::query()
-        .filter(
-            WorkspaceMember::workspace_id.eq(workspace.id)
-                & WorkspaceMember::user_id.eq(user_id)
-                & WorkspaceMember::removed_at.is_null(),
-        )
-        .first()
-        .await?;
+    let member = active_member(workspace.id, user_id).await?;
 
     Ok(member.map(|member| (workspace, member)))
+}
+
+pub async fn human_workspace(user: &User, slug: &str) -> laravel::Result<Workspace> {
+    ensure_human(user)?;
+    let (workspace, _) = active_membership(slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(workspace)
 }

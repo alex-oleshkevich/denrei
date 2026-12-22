@@ -1,5 +1,5 @@
 use app::actions::workspaces::create_with_owner;
-use app::models::{User, Workspace, WorkspaceInvitation, WorkspaceMember};
+use app::models::{User, UserKind, Workspace, WorkspaceInvitation, WorkspaceMember};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -21,6 +21,19 @@ pub async fn join(workspace: &Workspace, user: &User, role: &str) {
     })
     .await
     .expect("a member");
+}
+
+pub async fn an_agent(workspace: &Workspace, name: &str) -> User {
+    let agent = create!(User {
+        name,
+        email: format!("{}@agents.invalid", name.to_lowercase()),
+        kind: UserKind::Agent,
+    })
+    .await
+    .expect("an agent");
+    join(workspace, &agent, "member").await;
+
+    agent
 }
 
 pub async fn join_disabled(workspace: &Workspace, user: &User) {

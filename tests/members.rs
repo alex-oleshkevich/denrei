@@ -1,6 +1,7 @@
 #[expect(dead_code, reason = "the shared http helpers are used by other test files")]
 #[path = "common/http.rs"]
 mod http;
+#[expect(dead_code, reason = "the shared roster has helpers other test files use")]
 #[path = "common/roster.rs"]
 mod roster;
 
