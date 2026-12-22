@@ -896,6 +896,8 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
             file_ids: Vec::new(),
             model: Some("sonnet".into()),
             effort: Some("low".into()),
+            title: None,
+            loop_id: None,
         },
     )
     .await
