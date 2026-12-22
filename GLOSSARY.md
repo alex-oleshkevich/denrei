@@ -224,8 +224,8 @@ only. A new term goes here before a schema or code uses it.
 
 **Session status**
 : Where a session stands: `idle` (no prompt in flight), `running` (a prompt in flight), `asking`
-  (an approval is open), `error` (the last prompt failed) or `closed`. A runner that is offline
-  is shown beside the status, not as one.
+  (an approval is open), `error` (the last prompt failed) or `closed`. While its runner is
+  offline, an idle or running session shows "Offline", which is not a status.
   _Avoid_: state
 
 **Session entry**
