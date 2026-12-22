@@ -464,6 +464,36 @@ impl SendWindow {
         )
     }
 
+    async fn send_outbound(
+        &mut self,
+        socket: &mut Socket,
+        agents: &mut Agents,
+        mut message: Outbound,
+    ) -> Result<(), Error> {
+        if let Outbound::Options(options) = &message
+            && !agents.remember_options(options)
+        {
+            return Ok(());
+        }
+        agents.observe(&mut message);
+        let frame = outbound_frame(&message, &mut self.next_id);
+        if matches!(message, Outbound::Quota(_)) {
+            if agents.quota.as_ref() == Some(&frame) {
+                return Ok(());
+            }
+            agents.quota = Some(frame.clone());
+        }
+        self.send(socket, frame).await?;
+        if let Outbound::State(state) = &message
+            && state.state != State::Running
+            && let Some(stored) = agents.last_states.get(&state.session_id)
+        {
+            let receipt = self.receipt(&state.session_id, stored);
+            self.send(socket, receipt).await?;
+        }
+        Ok(())
+    }
+
     async fn send(&mut self, socket: &mut Socket, text: String) -> Result<(), Error> {
         while self.sent.front().is_some_and(|at| at.elapsed() >= SEND_WINDOW) {
             self.sent.pop_front();
@@ -964,29 +994,9 @@ async fn session(
                     None => return connection_failed(&"host dropped the connection"),
                 }
             }
-            Some(mut message) = agents.inbox.recv(), if answered => {
-                if let Outbound::Options(options) = &message && !agents.remember_options(options) {
-                    continue;
-                }
-                agents.observe(&mut message);
-                let frame = outbound_frame(&message, &mut window.next_id);
-                if matches!(message, Outbound::Quota(_)) {
-                    if agents.quota.as_ref() == Some(&frame) {
-                        continue;
-                    }
-                    agents.quota = Some(frame.clone());
-                }
-                if let Err(error) = window.send(&mut socket, frame).await {
+            Some(message) = agents.inbox.recv(), if answered => {
+                if let Err(error) = window.send_outbound(&mut socket, agents, message).await {
                     return connection_failed(&error);
-                }
-                if let Outbound::State(state) = &message
-                    && state.state != State::Running
-                    && let Some(stored) = agents.last_states.get(&state.session_id)
-                {
-                    let receipt = window.receipt(&state.session_id, stored);
-                    if let Err(error) = window.send(&mut socket, receipt).await {
-                        return connection_failed(&error);
-                    }
                 }
             }
             () = sleep_until(last_seen + timing.ping_timeout) => return connection_failed(&"host went silent"),
