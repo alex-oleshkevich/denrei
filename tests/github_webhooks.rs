@@ -463,6 +463,22 @@ async fn a_merge_closes_the_issue_once(app: Application) {
     assert_eq!(linked.status(&app).await, linked.backlog);
 }
 
+// GIVEN DEN-1 with an open criterion and one linked pull request
+// WHEN the pull request merges
+// THEN DEN-1 is Done.
+#[laravel::test(app = configured_app)]
+async fn a_merge_closes_an_issue_with_open_criteria(app: Application) {
+    let linked = an_issue_with_open_pulls(&app, &[1]).await;
+    app.post(format!("{}/criteria", linked.url))
+        .json(json!({ "text": "Retries stop after 3 attempts" }))
+        .acting_as(&linked.owner)
+        .await
+        .assert_created();
+
+    merge_pull(&app, 1).await;
+    assert_eq!(linked.status(&app).await, linked.done);
+}
+
 // GIVEN DEN-1 with two open linked pull requests
 // WHEN the first one merges
 // THEN DEN-1 keeps its status
