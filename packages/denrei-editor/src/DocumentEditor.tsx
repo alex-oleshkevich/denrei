@@ -19,7 +19,10 @@ export function lazyEditor(props: EditorImplProps, fallback: ReactNode) {
 export function DocumentEditor(props: DocumentEditorProps) {
     return lazyEditor(
         props,
-        <div className="min-w-0" style={{ minHeight: props.minHeight }}>
+        <div
+            className={`min-w-0 ${props.handles === false ? "" : "pointer-coarse:pl-6"}`}
+            style={{ minHeight: props.minHeight }}
+        >
             <RichTextView
                 markdown={props.value}
                 renderReference={props.renderReference}

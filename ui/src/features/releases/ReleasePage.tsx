@@ -75,6 +75,7 @@ type ProjectReleasePageProps = { workspace: string; project: ProjectData; releas
 function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePageProps) {
     const navigate = useNavigate()
     const { detail, error, retry } = useRelease(workspace, project.project_id, release_id)
+    const { isLoading: areAppsLoading } = useProjectApps(workspace, project.project_id)
     const leave = useCallback(
         () => void navigate({ to: "/$workspace/projects/$key/releases", params: { workspace, key: project.key } }),
         [navigate, workspace, project.key],
@@ -98,6 +99,7 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
             )
         return <ReleaseLoading />
     }
+    if (areAppsLoading) return <ReleaseLoading />
 
     const canShip = !commands.isTrashed && (commands.stage === "planned" || commands.stage === "in_progress")
 

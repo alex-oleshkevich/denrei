@@ -1,6 +1,5 @@
 import { TextField } from "@denrei/kit/components/app/auth-fields"
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
-import { apiFormErrors } from "@denrei/kit/components/app/form"
 import { InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { DatePicker } from "@denrei/kit/components/app/pickers"
 import { Chip } from "@denrei/kit/components/app/pills"
@@ -10,6 +9,7 @@ import { CalendarDays, Check } from "lucide-react"
 import { useRef, useState } from "react"
 import { type ProjectData, ProjectPicker } from "@/features/projects"
 import { MAX_VERSION_LENGTH, ReleaseAppsField } from "./ReleaseAppsField"
+import { releaseFormErrors } from "./release-dialogs"
 import type { ReleaseInput, VersionBump, VersionSuggestion } from "./releases-data"
 
 const DIALOG_WIDTH_PX = 560
@@ -68,7 +68,7 @@ export function NewReleaseDialog({
         typedAppVersions[app_id] ??
         (isSemver ? suggestion?.apps.find((app) => app.app_id === app_id)?.version : undefined) ??
         version
-    const errors = apiFormErrors(error, ["version", "name", "target_date", "apps"])
+    const errors = releaseFormErrors(error, ["version", "name", "target_date", "apps"])
     const isWaiting = isSuggesting && typedVersion === undefined
 
     const pickBump = (next: VersionBump) => {

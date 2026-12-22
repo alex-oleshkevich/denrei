@@ -3,6 +3,7 @@ import { DateField } from "@denrei/kit/components/app/date-field"
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { apiFormErrors } from "@denrei/kit/components/app/form"
 import { FieldError } from "@denrei/kit/components/ui/field"
+import { ApiError } from "@denrei/kit/lib/api-error"
 import { type ReactNode, type RefObject, useRef, useState } from "react"
 import { MAX_VERSION_LENGTH, ReleaseAppsField } from "./ReleaseAppsField"
 import { type ReleaseData, releaseLabel } from "./release-parts"
@@ -10,6 +11,14 @@ import type { ReleaseAppVersion } from "./releases-data"
 
 const DIALOG_WIDTH_PX = 480
 const MAX_NAME_LENGTH = 255
+
+const CONFLICT = 409
+
+/** The server refuses a taken version with a plain conflict that names no field. */
+export function releaseFormErrors(error: unknown, fieldNames: readonly string[]): ReturnType<typeof apiFormErrors> {
+    if (error instanceof ApiError && error.status === CONFLICT) return { fields: { version: error.message } }
+    return apiFormErrors(error, fieldNames)
+}
 
 type SaveState = {
     isPending?: boolean
@@ -27,7 +36,7 @@ type SaveDialogProps = SaveState & {
 }
 
 function SaveDialog({ title, isIncomplete, isPending, error, fields, onClose, children, ...props }: SaveDialogProps) {
-    const { form } = apiFormErrors(error, fields)
+    const { form } = releaseFormErrors(error, fields)
     return (
         <DialogShell
             open
@@ -68,7 +77,7 @@ export function ChangeVersionDialog({ release, onSubmit, ...state }: ChangeVersi
                 maxLength={MAX_VERSION_LENGTH}
                 spellCheck={false}
                 autoComplete="off"
-                error={apiFormErrors(state.error, ["version"]).fields.version}
+                error={releaseFormErrors(state.error, ["version"]).fields.version}
                 required
                 ref={versionRef}
             />
@@ -100,7 +109,7 @@ export function RenameReleaseDialog({ release, onSubmit, ...state }: RenameRelea
                 onChange={(event) => setName(event.target.value)}
                 maxLength={MAX_NAME_LENGTH}
                 autoComplete="off"
-                error={apiFormErrors(state.error, ["name"]).fields.name}
+                error={releaseFormErrors(state.error, ["name"]).fields.name}
                 ref={nameRef}
             />
         </SaveDialog>
@@ -130,7 +139,7 @@ export function TargetDateDialog({ release, onSubmit, ...state }: TargetDateDial
                 value={targetDate}
                 onChange={setTargetDate}
                 clearLabel="Remove target date"
-                error={apiFormErrors(state.error, ["target_date"]).fields.target_date}
+                error={releaseFormErrors(state.error, ["target_date"]).fields.target_date}
             />
         </SaveDialog>
     )
@@ -175,7 +184,7 @@ export function ChangeAppsDialog({ release, apps, onSubmit, ...state }: ChangeAp
                         isIncluded: versions.get(app.app_id) !== undefined,
                         version: versions.get(app.app_id) ?? "",
                     }))}
-                    error={apiFormErrors(state.error, ["apps"]).fields.apps}
+                    error={releaseFormErrors(state.error, ["apps"]).fields.apps}
                     onIncludedChange={(app_id, isIncluded) => change(app_id, isIncluded ? release.version : undefined)}
                     onVersionChange={change}
                 />
