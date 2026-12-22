@@ -33,7 +33,7 @@ export function sampleLoop(overrides: Partial<LoopView> = {}): LoopView {
         agent: claude ? { user_id: claude.user_id, name: claude.name } : null,
         project: null,
         owner: me,
-        last_run: { session_id: "session-1", status: "idle", started_at: hoursAgo(21) },
+        last_run: { session_id: "session-1", status: "idle", started_at: hoursAgo(21), is_runner_offline: false },
         is_in_flight: false,
         has_instructions: true,
         ...overrides,
@@ -50,7 +50,7 @@ export const sampleLoops: LoopView[] = [
         project: sampleProjects[1] ?? null,
         next_run_at: "2027-01-08T15:30:00Z",
         upcoming_runs: ["2027-01-08T15:30:00Z", "2027-01-15T15:30:00Z", "2027-01-22T15:30:00Z"],
-        last_run: { session_id: "session-2", status: "error", started_at: hoursAgo(120) },
+        last_run: { session_id: "session-2", status: "error", started_at: hoursAgo(120), is_runner_offline: false },
     }),
     sampleLoop({
         loop_id: "loop-flaky-tests",
@@ -62,7 +62,7 @@ export const sampleLoops: LoopView[] = [
         owner: grace ? { user_id: grace.user_id, name: grace.name } : me,
         next_run_at: "2027-01-04T10:15:00Z",
         upcoming_runs: ["2027-01-04T10:15:00Z", "2027-01-04T12:15:00Z", "2027-01-04T14:15:00Z"],
-        last_run: { session_id: "session-3", status: "running", started_at: hoursAgo(0.1) },
+        last_run: { session_id: "session-3", status: "running", started_at: hoursAgo(0.1), is_runner_offline: false },
         is_in_flight: true,
     }),
     sampleLoop({

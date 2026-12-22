@@ -30,6 +30,19 @@ export const LastRunFailed = meta.story({ args: { loop: sampleLoops[1] } })
 
 export const Running = meta.story({ args: { loop: sampleLoops[2] } })
 
+export const RunnerOffline = meta.story({
+    args: {
+        loop: sampleLoop({
+            last_run: {
+                session_id: "session-3",
+                status: "running",
+                started_at: "2026-12-22T08:00:00Z",
+                is_runner_offline: true,
+            },
+        }),
+    },
+})
+
 export const NeverRun = meta.story({ args: { loop: sampleLoops[3] } })
 
 export const LongTitle = meta.story({ args: { loop: sampleLoops[4] } })

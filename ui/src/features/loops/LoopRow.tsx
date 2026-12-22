@@ -65,7 +65,7 @@ const LoopRowView = memo(function LoopRowView({ loop, workspace, focused, getCom
     return (
         <ListRow focused={focused} {...props}>
             {last_run ? (
-                <SessionStatusIcon status={last_run.status} />
+                <SessionStatusIcon status={last_run.status} isRunnerOffline={last_run.is_runner_offline} />
             ) : (
                 <Circle role="img" aria-label="Never run" className="size-3.5 shrink-0 text-fg-quaternary" />
             )}

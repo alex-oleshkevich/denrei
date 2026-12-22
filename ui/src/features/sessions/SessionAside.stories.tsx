@@ -81,7 +81,6 @@ export const RunnerOffline = meta.story({
     args: {
         session: {
             ...session1,
-            status: "idle",
             runner: sessionNamed("session-3").runner,
             quotas: session1.quotas && {
                 ...session1.quotas,

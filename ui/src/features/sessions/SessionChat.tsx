@@ -176,6 +176,7 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
                 {row.type === "tools" && (
                     <ToolRow
                         tool={row.tools}
+                        isRunnerOffline={isRunnerOffline(session.runner)}
                         open={openIds.has(row.key)}
                         onOpenChange={(open) => {
                             // Opening a group should keep its trigger in view, even at the bottom.

@@ -9,9 +9,9 @@ import type { Change } from "@/lib/live/frames"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 
-const LIVE_MODELS = ["loops", "agent_sessions", "projects", "workspaces", "workspace_members"] as const
+const LIVE_MODELS = ["loops", "agent_sessions", "runners", "projects", "workspaces", "workspace_members"] as const
 
-export type LastRun = { session_id: string; status: SessionStatus; started_at: string }
+export type LastRun = { session_id: string; status: SessionStatus; started_at: string; is_runner_offline: boolean }
 
 export type LoopSummary = {
     loop_id: string

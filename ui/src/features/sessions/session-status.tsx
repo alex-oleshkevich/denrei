@@ -13,8 +13,11 @@ export const STATUS_LABEL: Record<SessionStatus, string> = {
 const shownStatusOf = (status: SessionStatus, isRunnerOffline?: boolean) =>
     status === "running" && isRunnerOffline ? "idle" : status
 
-export const statusLabelOf = (status: SessionStatus, isRunnerOffline = false) =>
-    shownStatusOf(status, isRunnerOffline) === "idle" && isRunnerOffline ? "Offline" : STATUS_LABEL[status]
+const isShownOffline = (status: SessionStatus, isRunnerOffline?: boolean) =>
+    Boolean(isRunnerOffline) && shownStatusOf(status, isRunnerOffline) === "idle"
+
+export const statusLabelOf = (status: SessionStatus, isRunnerOffline?: boolean) =>
+    isShownOffline(status, isRunnerOffline) ? "Offline" : STATUS_LABEL[status]
 
 const STATUS_TONE: Record<SessionStatus, string> = {
     idle: "text-fg-secondary",
@@ -26,6 +29,8 @@ const STATUS_TONE: Record<SessionStatus, string> = {
 
 const RADIUS = 5.5
 const HALF_FILL_LENGTH = Math.PI * 3
+const OFFLINE_DASHES = 8
+const OFFLINE_DASH_SPACING = (2 * Math.PI * RADIUS) / OFFLINE_DASHES
 
 const MARK_PROPS = {
     fill: "none",
@@ -58,6 +63,11 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({
                 fill={isFilled ? "currentColor" : "none"}
                 stroke="currentColor"
                 strokeWidth="1.5"
+                strokeDasharray={
+                    isShownOffline(status, isRunnerOffline)
+                        ? `${OFFLINE_DASH_SPACING / 2} ${OFFLINE_DASH_SPACING / 2}`
+                        : undefined
+                }
             />
             {shownStatus === "running" && (
                 <circle

@@ -2,6 +2,7 @@ import { Person } from "@denrei/kit/components/app/people"
 import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@denrei/kit/components/ui/trace"
+import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle, Repeat2, Server } from "lucide-react"
 import { memo, type ReactNode } from "react"
@@ -151,9 +152,9 @@ const STEP_LABEL: Record<SessionStep["status"], string> = {
     completed: "Done",
 }
 
-type StepsSectionProps = { steps: readonly SessionStep[] }
+type StepsSectionProps = { steps: readonly SessionStep[]; isRunnerOffline: boolean }
 
-function StepsSection({ steps }: StepsSectionProps) {
+function StepsSection({ steps, isRunnerOffline }: StepsSectionProps) {
     return (
         <Trace role="list" className="gap-1.5 px-2">
             {steps.map((step) => (
@@ -166,7 +167,9 @@ function StepsSection({ steps }: StepsSectionProps) {
                             : "items-start text-fg-secondary text-ui"
                     }
                 >
-                    <TraceIcon className="h-5">{STEP_ICON[step.status]}</TraceIcon>
+                    <TraceIcon className={cn("h-5", isRunnerOffline && "[&_svg]:animate-none")}>
+                        {STEP_ICON[step.status]}
+                    </TraceIcon>
                     <TraceTitle className="whitespace-normal wrap-anywhere">
                         <span className="sr-only">{STEP_LABEL[step.status]}: </span>
                         {step.content}
@@ -254,7 +257,7 @@ export const SessionAside = memo(function SessionAside({ session, workspace, now
             </PropGroup>
             {steps.length > 0 && (
                 <PropGroup title="Steps">
-                    <StepsSection steps={steps} />
+                    <StepsSection steps={steps} isRunnerOffline={isRunnerOffline(session.runner)} />
                 </PropGroup>
             )}
         </div>

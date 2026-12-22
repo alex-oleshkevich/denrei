@@ -43,6 +43,10 @@ export const ContextFull = meta.story({
     args: { session: withContext(97) },
 })
 
+export const RunnerOffline = meta.story({
+    args: { session: { ...sessionNamed("session-1"), runner: sessionNamed("session-3").runner } },
+})
+
 export const AgentLogos = meta.story({
     args: { session: sessionNamed("session-3") },
 })
