@@ -26,7 +26,7 @@ const MAX_LISTED_SESSIONS: u64 = 500;
 const MAX_LOADED_ENTRIES: u64 = 2000;
 const MAX_TITLE_CHARS: usize = 256;
 const MAX_PROMPT_CHARS: usize = 100_000;
-const MAX_SWEPT_WORKSPACES: i64 = 100;
+const MAX_SWEPT_WORKSPACES: u64 = 100;
 const MAX_MENTIONED_AGENTS: usize = 10;
 const MENTION_OPEN: &str = "[[user:";
 const UUID_LENGTH: usize = 36;
@@ -154,16 +154,6 @@ pub struct NewSession {
     pub file_ids: Vec<Uuid>,
     pub model: Option<String>,
     pub effort: Option<String>,
-}
-
-#[derive(db::FromRow)]
-struct OverdueWorkspace {
-    workspace_id: Uuid,
-}
-
-#[derive(db::FromRow)]
-struct ClosedSession {
-    id: Uuid,
 }
 
 pub async fn find_session(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Option<AgentSession>> {
@@ -686,26 +676,22 @@ pub async fn set_close_days(workspace_id: Uuid, days: i16) -> laravel::Result<()
 }
 
 pub async fn close_idle_sessions() -> laravel::Result<()> {
-    let overdue = db::query!(
-        "SELECT DISTINCT s.workspace_id FROM agent_sessions s JOIN workspaces w ON w.id = s.workspace_id WHERE s.closed_at IS NULL AND s.last_activity_at < now() - interval '1 day' AND s.last_activity_at < now() - make_interval(days => w.session_close_days) LIMIT {MAX_SWEPT_WORKSPACES}"
-    )
-    .select_as::<OverdueWorkspace>()
-    .await?;
+    let idle = db::raw!(
+        "agent_sessions.last_activity_at < now() - interval '1 day' AND agent_sessions.last_activity_at < now() - (SELECT make_interval(days => w.session_close_days) FROM workspaces w WHERE w.id = agent_sessions.workspace_id)"
+    );
+    let overdue = AgentSession::query()
+        .filter(AgentSession::closed_at.is_null() & !awaits_first_send() & idle)
+        .distinct()
+        .limit(MAX_SWEPT_WORKSPACES)
+        .pluck(AgentSession::workspace_id)
+        .await?;
 
-    for OverdueWorkspace { workspace_id } in overdue {
+    for workspace_id in overdue {
         db::transaction(async |tx| {
             let workspace = lock_workspace(workspace_id).await?;
             let close_days = i32::from(workspace.session_close_days);
-            let closed = db::query!(
-                tx,
-                "UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE workspace_id = {workspace_id} AND closed_at IS NULL AND last_activity_at < now() - make_interval(days => {close_days}) RETURNING id"
-            )
-            .update_returning_all_as::<ClosedSession>()
-            .await?;
-            let changes: Vec<Change> = closed
-                .into_iter()
-                .map(|session| session_change(session.id, Action::Update))
-                .collect();
+            let idle = db::raw!("agent_sessions.last_activity_at < now() - make_interval(days => {close_days}::int)");
+            let changes = close_sessions(workspace_id, !awaits_first_send() & idle).await?;
 
             record_change(tx, workspace_id, &changes).await?;
 
@@ -717,21 +703,30 @@ pub async fn close_idle_sessions() -> laravel::Result<()> {
     Ok(())
 }
 
-pub async fn close_agent_sessions(
-    tx: &mut Transaction<'_>,
-    workspace_id: Uuid,
-    agent_id: Uuid,
-) -> laravel::Result<Vec<Change>> {
-    let closed = db::query!(
-        tx,
-        "UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE workspace_id = {workspace_id} AND agent_id = {agent_id} AND closed_at IS NULL RETURNING id"
+// A session whose prompt never reached a runner has no state on one, so the agent's next runner can take it.
+pub fn awaits_first_send() -> Condition {
+    db::raw!(
+        "(SELECT bool_and(e.sent_at IS NULL) FROM session_entries e WHERE e.workspace_id = agent_sessions.workspace_id AND e.session_id = agent_sessions.id AND e.kind = 'prompt') IS TRUE"
     )
-    .update_returning_all_as::<ClosedSession>()
-    .await?;
+    .into()
+}
 
-    Ok(closed
+// The caller holds the workspace lock, so no session changes between the read and the update.
+pub async fn close_sessions(workspace_id: Uuid, filter: Condition) -> laravel::Result<Vec<Change>> {
+    let session_ids = AgentSession::query()
+        .filter(AgentSession::workspace_id.eq(workspace_id) & AgentSession::closed_at.is_null() & filter)
+        .pluck(AgentSession::id)
+        .await?;
+    AgentSession::query()
+        .filter(AgentSession::id.is_in(session_ids.clone()))
+        .update()
+        .status(SessionStatus::Closed)
+        .closed_at(Some(laravel::now()))
+        .await?;
+
+    Ok(session_ids
         .into_iter()
-        .map(|session| session_change(session.id, Action::Update))
+        .map(|session_id| session_change(session_id, Action::Update))
         .collect())
 }
 
