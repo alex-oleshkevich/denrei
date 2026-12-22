@@ -12,7 +12,7 @@ Original spec sections: §4.9. Section numbers (§) in this file keep the origin
 - Session statuses: `idle` (no prompt in flight), `running`, `asking` (an approval is open), `error` (the last prompt failed) and `closed`; an offline runner shows beside the status.
 - Activities: `thought`, `action{name, param, result}`, `elicitation{body, signal?: select|auth, options?}`, `response`, `error`, human `prompt{signal?: stop}`; ephemeral thought/action supported.
 - **Plan** checklist on session; **external URLs** (agent dashboard, PR).
-- Responsiveness: no activity within 10 s of a prompt shows "No answer from <agent> yet"; a session closes after the workspace's inactivity limit (3 days by default), whatever its status, and stays read-only. A session with a waiting prompt and none sent yet is the exception: the limit and deleting its runner leave it open, and the agent's next runner takes the prompt. Deleting a runner closes the agent's other sessions; removing the agent closes all of them.
+- Responsiveness: no activity within 10 s of a prompt shows "No answer from <agent> yet"; a session closes after the workspace's inactivity limit (3 days by default), whatever its status, and stays read-only.
 - **Stop** cancels the running prompt; the session becomes `idle`.
 - Conventions enforced server-side (configurable): when an agent starts, move issue to first `started` status; agent PR link auto-attaches to issue.
 - **Guidance**: markdown at workspace and project level (project wins on conflict, both sent), versioned.
