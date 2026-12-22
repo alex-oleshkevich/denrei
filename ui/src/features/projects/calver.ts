@@ -3,9 +3,15 @@ const DATE_TOKENS = /YYYY|YY|MM|DD|WW/g
 
 const twoDigits = (value: number) => String(value).padStart(2, "0")
 
-function isoWeek(day: Date) {
+// The Thursday of an ISO week lies in the year the week belongs to.
+function isoThursday(day: Date) {
     const thursday = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()))
     thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7))
+    return thursday
+}
+
+function isoWeek(day: Date) {
+    const thursday = isoThursday(day)
     return Math.floor((thursday.getTime() - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / MS_PER_WEEK) + 1
 }
 
@@ -14,7 +20,8 @@ export function nextCalverVersion(format: string, today: Date, versions: readonl
     const [head, tail, ...more] = format.split("PATCH")
     if (head === undefined || tail === undefined || more.length > 0 || !format.match(DATE_TOKENS)) return undefined
 
-    const year = String(today.getUTCFullYear())
+    const yearOf = format.includes("WW") && !format.includes("MM") ? isoThursday(today) : today
+    const year = String(yearOf.getUTCFullYear())
     const values: Record<string, string> = {
         YYYY: year,
         YY: year.slice(-2),
