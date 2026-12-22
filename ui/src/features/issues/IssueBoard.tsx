@@ -8,13 +8,18 @@ import { toast } from "@denrei/kit/components/ui/toast"
 import { cn } from "@denrei/kit/lib/utils"
 import {
     type Announcements,
+    type CollisionDetection,
+    closestCenter,
     DndContext,
     type DragEndEvent,
     DragOverlay,
     type DragStartEvent,
+    getClientRect,
     type KeyboardCoordinateGetter,
     KeyboardSensor,
     PointerSensor,
+    pointerWithin,
+    rectIntersection,
     type UniqueIdentifier,
     useDraggable,
     useSensor,
@@ -59,6 +64,14 @@ const OVERSCAN_CARDS = 6
 const KEYBOARD_CODES = { start: ["KeyM"], end: ["KeyM", "Enter"], cancel: ["Escape"] }
 const MOVE_INSTRUCTIONS = "Press M to move, arrows to choose a column, M or Enter to drop, Escape to cancel."
 const NO_SEARCH: IssueViewSearch = {}
+// dnd-kit ignores CSS transforms by default, and the virtualizer places cards with one.
+const MEASURING = { draggable: { measure: getClientRect } }
+
+const targetColumn: CollisionDetection = (args) => {
+    if (!args.pointerCoordinates) return closestCenter(args)
+    const columns = pointerWithin(args)
+    return columns.length > 0 ? columns : rectIntersection(args)
+}
 
 const moveToNextColumn: KeyboardCoordinateGetter = (event, { context, currentCoordinates }) => {
     const direction = event.code === "ArrowRight" ? 1 : event.code === "ArrowLeft" ? -1 : 0
@@ -466,6 +479,8 @@ export function IssueBoard({
     return (
         <DndContext
             sensors={sensors}
+            collisionDetection={targetColumn}
+            measuring={MEASURING}
             accessibility={{ announcements, screenReaderInstructions: { draggable: MOVE_INSTRUCTIONS } }}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
