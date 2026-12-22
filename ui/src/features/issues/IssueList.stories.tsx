@@ -68,6 +68,16 @@ export const GroupedByEpic = meta.story({
     args: { issues: epicIssues, search: { groupBy: "epic" } },
 })
 
+const buildAgent = { id: "agent-1", name: "Build Agent", hue: "indigo" as const, agent: true }
+
+export const Delegated = meta.story({
+    args: {
+        people: [...people, buildAgent],
+        agents: [buildAgent],
+        issues: sampleIssues.map((issue, index) => ({ ...issue, delegate_id: index % 2 ? null : buildAgent.id })),
+    },
+})
+
 export const Empty = meta.story({
     args: { issues: [] },
 })

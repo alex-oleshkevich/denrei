@@ -53,6 +53,7 @@ export type IssueInput = {
     status_id?: string
     priority?: number
     assignee_id?: string | null
+    delegate_id?: string | null
     parent_id?: string
     epic_id?: string
     label_ids?: string[]
