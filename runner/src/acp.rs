@@ -319,7 +319,18 @@ async fn run_turns(
             send(outbound, Outbound::State(idle_state(session_id, StopReason::EndTurn))).await;
         } else {
             *phase = Phase::Turn;
-            if let Some(ending) = run_turn(cx, &mut live, &prompt, session_id, channels, outbound, fold).await? {
+            fold.start(&prompt.prompt_id);
+            if let Err(error) = set_options(cx, &mut live, &prompt).await {
+                if is_connection_terminated(&error) || is_incoming_transport_closed(&error) {
+                    return Err(error);
+                }
+                warn!(session_id, error = %logged(&error), "the agent refused a config option");
+                send(
+                    outbound,
+                    Outbound::State(error_state(session_id, ErrorReason::TurnFailed)),
+                )
+                .await;
+            } else if let Some(ending) = run_turn(cx, &mut live, &prompt, session_id, channels, outbound, fold).await? {
                 return Ok(ending);
             }
         }
@@ -570,19 +581,6 @@ async fn run_turn(
     outbound: &mpsc::Sender<Outbound>,
     fold: &mut Fold,
 ) -> Result<Option<Ending>, Error> {
-    if let Err(error) = set_options(cx, live, prompt).await {
-        if is_connection_terminated(&error) || is_incoming_transport_closed(&error) {
-            return Err(error);
-        }
-        warn!(session_id, error = %logged(&error), "the agent refused a config option");
-        send(
-            outbound,
-            Outbound::State(error_state(session_id, ErrorReason::TurnFailed)),
-        )
-        .await;
-        return Ok(None);
-    }
-    fold.start(&prompt.prompt_id);
     send(outbound, Outbound::State(session_state(session_id, State::Running))).await;
     live.session.send_prompt(strip_invisible(&prompt.text))?;
 
