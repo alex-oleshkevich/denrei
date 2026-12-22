@@ -75,6 +75,7 @@ const sampleConnections: ConnectionData[] = [
 const longProjects = ["one", "two", "three"].map((word, index) => ({
     key: `LP${index}`,
     hue: "teal" as const,
+    close_on_merge: true,
     project_id: `01900000-0000-7000-8000-00000000c0${index}`,
     name: `Project ${word} with an extremely long title that must truncate`,
 }))

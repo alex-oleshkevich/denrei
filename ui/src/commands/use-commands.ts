@@ -29,6 +29,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     members: 1,
     agents: 1,
     projects: 1,
+    projectSettings: 1,
     epics: 1,
     labels: 1,
     github: 1,

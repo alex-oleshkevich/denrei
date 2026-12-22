@@ -39,6 +39,8 @@ pub struct Project {
     pub version_scheme: VersionScheme,
     #[default]
     pub calver_format: String,
+    #[default]
+    pub close_on_merge: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

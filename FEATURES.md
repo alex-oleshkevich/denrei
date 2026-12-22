@@ -61,6 +61,7 @@
 - ✅ References and Mentioned in on the issue page
 - 📋 Notifications: header bell and Inbox
 - 🚧 Git integration, basic
+- ✅ Close on PR merge: when the last open pull request linked to an issue merges, the issue moves to Done; a project setting turns it off
 
 ## Settings
 
