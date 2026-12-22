@@ -1,5 +1,5 @@
 export function createSaveQueue<T>() {
-    const saves = new Map<string | number, Promise<T>>()
+    const saves = new Map<string | number, Promise<T | undefined>>()
     return {
         // A save sends whole values, so the saves of one key run in order and the last one wins.
         saveInOrder: <Saved extends T>(key: string | number, send: () => Promise<Saved>) => {
@@ -7,10 +7,13 @@ export function createSaveQueue<T>() {
             saves.set(key, save)
             return save
         },
-        // Unlike a save, it is not sent when the save before it failed.
+        // Unlike a save, it is not sent when the save before it failed. Its own failure never blocks the next one.
         sendAfterSaves: <Sent extends T>(key: string | number, send: () => Promise<Sent>) => {
             const sent = (saves.get(key) ?? Promise.resolve()).then(send)
-            saves.set(key, sent)
+            saves.set(
+                key,
+                sent.catch(() => undefined),
+            )
             return sent
         },
         isLatestSave: (key: string | number, save: Promise<T>) => saves.get(key) === save,

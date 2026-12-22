@@ -164,7 +164,7 @@ export function useLoopActions(slug: string) {
             )
 
         const duplicate = async (loopId: string) => {
-            const copy = await inOrder(loopId, () =>
+            const copy = await loopRequests.sendAfterSaves(`${slug}:${loopId}`, () =>
                 api<LoopView>("POST", `${loopPath(slug, loopId)}/duplicate`, {}, getToken),
             )
             showLoop(copy)
