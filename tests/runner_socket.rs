@@ -937,7 +937,13 @@ async fn runner_choices_are_scoped_to_the_owned_session(app: Application) {
         assert_eq!(choices[0]["runner"]["efforts"][0]["id"], effort);
     }
     let choose = |session_id, model: &str, effort: &str| {
-        set_options(world.workspace.id, session_id, world.owner_id, Some(model.into()), Some(effort.into()))
+        set_options(
+            world.workspace.id,
+            session_id,
+            world.owner_id,
+            Some(model.into()),
+            Some(effort.into()),
+        )
     };
     choose(first.id, "fast", "low").await.expect("first choices");
     choose(second.id, "deep", "high").await.expect("second choices");
