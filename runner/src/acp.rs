@@ -35,7 +35,8 @@ pub const CUT_NOTE: &str = "Output cut at 1 MiB.";
 pub const MAX_TURN_ENTRIES: usize = 1_000;
 pub const MAX_TURN_BYTES: usize = 32 * 1024 * 1024;
 const LOG_TEXT_CHARS: usize = 200;
-const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(30);
+// A first `npx` start downloads the adapter, and stopping it halfway leaves a broken install.
+const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(600);
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_BATCH_BYTES: usize = 4 * 1024 * 1024;
 const PERMISSIVE_MODES: [&str; 2] = ["bypassPermissions", "agent-full-access"];
