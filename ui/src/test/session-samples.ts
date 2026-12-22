@@ -133,6 +133,30 @@ const runningTool = tool("s1-e30", 1.2, {
     content: [{ type: "text", text: "RUN  v3.2.4 /work/mobile\n" }],
 })
 
+export const epicLookup: SessionEntry[] = [
+    prompt("question", user, "What epic should I start working on?", 10),
+    tool("list", 9, { kind: "execute", title: "ls -la && find . -maxdepth 3" }),
+    tool("cli", 8, { kind: "execute", title: "which denrei jira gh linear" }),
+    tool("epics", 7, { kind: "execute", title: "timeout 20 jira epic list --plain --table" }),
+    tool("help", 6, { kind: "execute", title: "timeout 20 jira --help" }),
+    tool("skill", 5, { kind: "other", title: "Load skill: jira" }),
+    tool("prime", 4, { kind: "execute", title: "timeout 20 jira prime" }),
+    reply("progress", "Checking Jira for open epics now.", 3),
+    tool("issues", 2, { kind: "execute", title: "jira issue list --my --json" }),
+    tool("parents", 1.5, { kind: "execute", title: "jira issue list --type Epic --json" }),
+    tool("show", 1, {
+        kind: "execute",
+        title: "jira issue show MOB-12 --json",
+        content: [{ type: "text", text: "MOB-12 · Fix the login screen" }],
+    }),
+    reply("answer", "I’d start with MOB-12. It blocks the mobile release.", 0),
+]
+
+export const activeTools: SessionEntry[] = [
+    tool("failed", 2, { kind: "execute", title: "jira epic list", status: "failed" }),
+    runningTool,
+]
+
 const longThreadEntries: SessionEntry[] = [
     prompt(
         "s1-e1",

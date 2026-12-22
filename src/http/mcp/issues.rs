@@ -295,6 +295,7 @@ impl Denrei {
             name: present(non_empty(params.name)),
             key: present(non_empty(params.key)),
             hue: present(params.hue.as_deref().map(parse_hue).transpose()?),
+            close_on_merge: Sometimes::Missing,
         };
         change.validate().await?;
         let view = update_project(caller.workspace_id, project.id, &change).await?;

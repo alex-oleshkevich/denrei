@@ -60,6 +60,7 @@
 - ✅ References and Mentioned in on the issue page
 - 📋 Notifications: header bell and Inbox
 - 🚧 Git integration, basic
+- ✅ Close on PR merge: when the last open pull request linked to an issue merges, the issue moves to Done; a project setting turns it off
 
 ## Settings
 
@@ -75,7 +76,7 @@
 - ✅ MCP list tools take a limit and a cursor and return `next_cursor`
 - ✅ Device login and `denrei token` for CLI agents
 - ✅ Runner: stream replies, thoughts and tool calls from a trusted local ACP command by default or from a hardened container with `--sandbox docker`. Session files live in `sessions/<uuid>` under the current directory or the directory set by `--workspace`.
-- ✅ Runner sign-in: add agents in Settings → Agents, `denrei-runner login` with OAuth and "Act as", one runner per agent, delete or revoke stops it at once
+- ✅ Runner sign-in: add agents in Settings → Agents, `denrei-runner login` with OAuth and "Act as", paste the failed page's address into the terminal when the browser is on another device, one runner per agent, delete or revoke stops it at once
 - ✅ Runner releases: pushing a `denrei-runner-vX.Y.Z` tag publishes Linux and macOS binaries for x86_64 and ARM64, a shell installer and SHA-256 checksums on GitHub
 - ✅ Agent images: Dockerfiles for Claude Code and Codex in `images/`, built with `just agent-image <agent> <adapter version>`
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent
@@ -83,7 +84,7 @@
 - ✅ Per-project MCP URL: `/mcp/<KEY>` limits every call to that project and gets its own sign-in, so agents on one machine keep separate projects
 - ✅ Agent memories: project decisions agents record through MCP tools; people read, filter and delete them on a settings page
 - ✅ Denrei agent skill: `resources/agent-skill/denrei`, installable with apm (plan `docs/plans/agent-skill.md`)
-- 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, aside and dock, mentions that start sessions, close after idle days, live updates (plan `docs/plans/session-mockups.md`)
+- 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, grouped tool calls that expand to show commands and output, aside and dock, mentions that start sessions, close after idle days, live updates (plan `docs/plans/session-mockups.md`)
 - 🚧 Sessions: send to the queue or steer into the running turn; steer, edit, move and remove waiting messages; stop a running turn
 - 🚧 Sessions: choose the model and effort reported by the connected runner or restore the agent defaults
 - ✅ Serve the agent skill from each instance: MCP instructions, skills over MCP and a `/.well-known/agent-skills` index

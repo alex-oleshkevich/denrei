@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::actions::projects::ProjectScope;
-use crate::models::{Activity, Issue};
+use crate::models::{Activity, Issue, User, UserKind};
 use crate::sync::{Action, Change};
 
 #[derive(Serialize)]
@@ -15,6 +15,7 @@ pub struct ActivityView {
     issue_id: Option<Uuid>,
     epic_id: Option<Uuid>,
     actor_id: Uuid,
+    actor_name: Option<String>,
     on_behalf_of: Option<Uuid>,
     kind: String,
     data: Value,
@@ -28,12 +29,41 @@ impl From<&Activity> for ActivityView {
             issue_id: activity.issue_id,
             epic_id: activity.epic_id,
             actor_id: activity.actor_id,
+            actor_name: None,
             on_behalf_of: activity.on_behalf_of,
             kind: activity.kind.clone(),
             data: activity.data.clone(),
             created_at: activity.created_at,
         }
     }
+}
+
+// A service account is in no member list, so the view carries its name.
+pub async fn issue_activity_views(activity: &[Activity]) -> laravel::Result<Vec<ActivityView>> {
+    let actor_ids: Vec<Uuid> = activity.iter().map(|row| row.actor_id).collect();
+    let services = User::query()
+        .filter(User::id.is_in(actor_ids) & User::kind.eq(UserKind::Service))
+        .get()
+        .await?;
+
+    Ok(activity
+        .iter()
+        .map(|row| ActivityView {
+            actor_name: services
+                .iter()
+                .find(|service| service.id == row.actor_id)
+                .map(|service| service.name.clone()),
+            ..ActivityView::from(row)
+        })
+        .collect())
+}
+
+pub async fn activity_view(workspace_id: Uuid, activity_id: Uuid) -> laravel::Result<Option<ActivityView>> {
+    let activity = Activity::query()
+        .filter(Activity::workspace_id.eq(workspace_id) & Activity::id.eq(activity_id))
+        .get()
+        .await?;
+    Ok(issue_activity_views(&activity).await?.pop())
 }
 
 pub async fn record_activity(
