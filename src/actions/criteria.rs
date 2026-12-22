@@ -146,7 +146,7 @@ pub async fn ensure_criteria_passed(
             if text.len() < row.text.len() {
                 text.push('…');
             }
-            format!("\"{text}\"")
+            format!("{text:?}")
         })
         .collect();
     let mut named = named.join(", ");
