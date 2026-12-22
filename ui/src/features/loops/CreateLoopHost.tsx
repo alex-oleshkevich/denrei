@@ -1,13 +1,12 @@
 import { defaultRecurrence, todayIn, toRRule } from "@denrei/kit/lib/recurrence"
-import { useNavigate } from "@tanstack/react-router"
-import { useCallback, useEffect, useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { closeOverlay, useOverlayRequest } from "@/commands"
 import { useWorkspacePeople } from "@/features/issues"
 import { useWorkspaceProjects } from "@/features/projects"
 import { useAgentChoices } from "@/features/sessions"
 import { useWorkspaceSettings } from "@/features/settings"
 import { CreateLoopDialog, type LoopDraft } from "./CreateLoopDialog"
-import { useLoopActions } from "./loops-data"
+import { useLoopCommands } from "./use-loop-commands"
 
 export type CreateLoopHostProps = { workspace: string; viewerId: string; canManage: boolean }
 
@@ -20,8 +19,7 @@ export function CreateLoopHost({ workspace, viewerId, canManage }: CreateLoopHos
 }
 
 function CreateLoopSession({ workspace, viewerId, canManage }: CreateLoopHostProps) {
-    const navigate = useNavigate()
-    const { create } = useLoopActions(workspace)
+    const { openLoop, actions } = useLoopCommands(workspace)
     const { timezone } = useWorkspaceSettings(workspace)
     const { agents, agentsState, retry } = useAgentChoices(workspace)
     const { projects } = useWorkspaceProjects(workspace)
@@ -41,11 +39,6 @@ function CreateLoopSession({ workspace, viewerId, canManage }: CreateLoopHostPro
         }),
         [firstOnlineAgentId, viewerId, timezone],
     )
-    const openLoop = useCallback(
-        (loop_id: string) => navigate({ to: "/$workspace/loops/$loop_id", params: { workspace, loop_id } }),
-        [navigate, workspace],
-    )
-    const changeOpen = useCallback((open: boolean) => !open && closeOverlay(), [])
 
     return (
         <CreateLoopDialog
@@ -58,9 +51,9 @@ function CreateLoopSession({ workspace, viewerId, canManage }: CreateLoopHostPro
             projects={projects}
             people={assignable}
             canChangeOwner={canManage}
-            onCreate={create}
+            onCreate={actions.create}
             onOpenLoop={openLoop}
-            onOpenChange={changeOpen}
+            onOpenChange={(open) => !open && closeOverlay()}
         />
     )
 }

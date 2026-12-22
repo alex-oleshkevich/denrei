@@ -15,9 +15,9 @@ import { LoopProperties, type LoopPropertiesProps } from "./LoopProperties"
 const MAX_TITLE_LENGTH = 256
 const AVATAR_SIZE = 16
 
-type LoopAsideProps = Omit<LoopPropertiesProps, "open" | "onOpenChange"> & { pickers: PickerStore<LoopPickerKind> }
-
-export type LoopOverviewProps = LoopAsideProps
+export type LoopOverviewProps = Omit<LoopPropertiesProps, "open" | "onOpenChange"> & {
+    pickers: PickerStore<LoopPickerKind>
+}
 
 export const LoopOverview = memo(function LoopOverview(props: LoopOverviewProps) {
     const { enabled, agent, recurrence } = props.loop
@@ -39,7 +39,7 @@ export const LoopOverview = memo(function LoopOverview(props: LoopOverviewProps)
     )
 })
 
-const LoopAside = memo(function LoopAside({ pickers, ...props }: LoopAsideProps) {
+const LoopAside = memo(function LoopAside({ pickers, ...props }: LoopOverviewProps) {
     const { open, openChange } = usePickerOpen(pickers)
     return <LoopProperties {...props} open={open} onOpenChange={openChange} />
 })

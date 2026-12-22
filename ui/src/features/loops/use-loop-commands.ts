@@ -1,13 +1,13 @@
 import { toast } from "@denrei/kit/components/ui/toast"
 import { useNavigate } from "@tanstack/react-router"
-import { useCallback, useMemo } from "react"
+import { useCallback } from "react"
 import { type CommandContext, commandActions, commandIdsOf, type LoopPickerKind } from "@/commands"
 import { apiErrorMessage } from "@/lib/api"
 import { type LoopSummary, useLoopActions } from "./loops-data"
 
 export type LoopCommands = NonNullable<CommandContext["loop"]>
 
-export type LoopCommandOptions = {
+type LoopCommandOptions = {
     canEdit: boolean
     canChangeOwner: boolean
     remove: () => void
@@ -95,5 +95,5 @@ export function useLoopCommands(workspace: string) {
         [actions],
     )
 
-    return useMemo(() => ({ commandsFor, openLoop, remove, actions }), [commandsFor, openLoop, remove, actions])
+    return { commandsFor, openLoop, remove, actions }
 }

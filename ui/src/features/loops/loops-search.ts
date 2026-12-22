@@ -2,7 +2,7 @@ import type { TabItem } from "@denrei/kit/components/app/responsive"
 import type { ProjectData } from "@/features/projects"
 import type { LoopSummary } from "./loops-data"
 
-export type LoopsTab = "mine" | "all"
+type LoopsTab = "mine" | "all"
 export type LoopStatusFilter = "on" | "off"
 
 export const LOOP_TAB_ITEMS: readonly TabItem<LoopsTab>[] = [
@@ -41,7 +41,7 @@ export function filterLoops(
     )
 }
 
-export type LoopGroup = { group_id: string; project: ProjectData | null; loops: LoopSummary[] }
+type LoopGroup = { group_id: string; project: ProjectData | null; loops: LoopSummary[] }
 
 export function groupLoops(loops: readonly LoopSummary[]): LoopGroup[] {
     const groups = new Map<string, LoopGroup>()

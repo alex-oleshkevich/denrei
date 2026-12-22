@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query"
 import { HttpResponse, http } from "msw"
-import type { ComponentType } from "react"
+import { type ComponentType, useState } from "react"
 import { fn } from "storybook/test"
 import { queryClient } from "@/lib/query-client"
 import { sampleMembers, sampleProjects, sampleUser } from "@/test/sample-data"
@@ -136,6 +136,19 @@ export const loopBlockArgs = {
     onChange: fn(async () => true),
     onEnabledChange: fn(),
 } satisfies LoopPropertiesProps
+
+type SearchProps<Search> = { search: Search; onSearchChange: (search: Search) => void }
+
+export function useSearchState<Search>({ search: initial, onSearchChange }: SearchProps<Search>) {
+    const [search, setSearch] = useState(initial)
+    return {
+        search,
+        onSearchChange: (next: Search) => {
+            setSearch(next)
+            onSearchChange(next)
+        },
+    }
+}
 
 export const withLoopQueries = (className: string) => (Story: ComponentType) => (
     <QueryClientProvider client={queryClient}>

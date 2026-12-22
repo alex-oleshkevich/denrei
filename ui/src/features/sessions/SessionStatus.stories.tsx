@@ -10,28 +10,18 @@ const meta = preview.meta({
 })
 
 export const AllStatuses = meta.story({
-    render: () => (
+    render: ({ isRunnerOffline }) => (
         <ul className="flex flex-col gap-2">
             {SESSION_STATUSES.map((status) => (
                 <li key={status}>
-                    <SessionStatusLabel status={status} />
+                    <SessionStatusLabel status={status} isRunnerOffline={isRunnerOffline} />
                 </li>
             ))}
         </ul>
     ),
 })
 
-export const RunnerOffline = meta.story({
-    render: () => (
-        <ul className="flex flex-col gap-2">
-            {SESSION_STATUSES.map((status) => (
-                <li key={status}>
-                    <SessionStatusLabel status={status} isRunnerOffline />
-                </li>
-            ))}
-        </ul>
-    ),
-})
+export const RunnerOffline = meta.story({ ...AllStatuses.input, args: { isRunnerOffline: true } })
 
 export const IconOnly = meta.story({
     render: () => (

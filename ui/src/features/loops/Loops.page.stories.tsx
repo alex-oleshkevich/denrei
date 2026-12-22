@@ -1,27 +1,15 @@
 import { delay, HttpResponse, http } from "msw"
-import { useState } from "react"
 import { fn } from "storybook/test"
 import { sampleUser } from "@/test/sample-data"
 import { ScreenAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
 import { LoopsPage, type LoopsPageProps } from "./LoopsPage"
-import { mockLoops, sampleLoops } from "./loops-sample"
-import type { LoopsSearch } from "./loops-search"
+import { mockLoops, sampleLoops, useSearchState } from "./loops-sample"
 
 const LOOPS_URL = "/api/workspaces/:slug/loops"
 
-function Stateful({ search: initial, onSearchChange, ...props }: LoopsPageProps) {
-    const [search, setSearch] = useState<LoopsSearch>(initial)
-    return (
-        <LoopsPage
-            {...props}
-            search={search}
-            onSearchChange={(next) => {
-                setSearch(next)
-                onSearchChange(next)
-            }}
-        />
-    )
+function Stateful(props: LoopsPageProps) {
+    return <LoopsPage {...props} {...useSearchState(props)} />
 }
 
 const meta = preview.meta({

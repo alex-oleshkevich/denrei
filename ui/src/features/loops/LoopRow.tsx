@@ -18,7 +18,7 @@ import { LOOPS_PAGE, type LoopCommands, loopMenuActions } from "./use-loop-comma
 
 const AVATAR_SIZE = 16
 
-export const loopColumn = {
+const loopColumn = {
     schedule: "w-64",
     agent: "w-32",
     owner: "w-32",

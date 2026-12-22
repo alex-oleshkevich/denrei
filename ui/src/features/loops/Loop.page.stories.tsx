@@ -1,13 +1,12 @@
 import { delay, HttpResponse, http } from "msw"
-import { useState } from "react"
 import { fn } from "storybook/test"
-import { sampleUser } from "@/test/sample-data"
+import { sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { ScreenAt, screen } from "@/test/screen-story"
 import { mockAgentChoices, mockSessions } from "@/test/session-handlers"
 import { sampleSessionSummaries } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
-import { LoopPage, type LoopPageProps, type LoopSearch } from "./LoopPage"
-import { mockLoops, sampleLoops } from "./loops-sample"
+import { LoopPage, type LoopPageProps } from "./LoopPage"
+import { mockLoops, sampleLoops, useSearchState } from "./loops-sample"
 
 const LOOP_URL = "/api/workspaces/:slug/loops/:loop_id"
 const SESSIONS_URL = "/api/workspaces/:slug/sessions"
@@ -19,30 +18,13 @@ const triageRuns = sampleSessionSummaries.slice(0, triageRunStarts.length).map((
     started_at: triageRunStarts[run] ?? session.started_at,
 }))
 
-const mockWorkspace = (role = "owner") =>
-    http.get("/api/workspaces/:slug", ({ params }) =>
-        HttpResponse.json({
-            workspace_id: "01900000-0000-7000-8000-000000000001",
-            name: "Acme Studio",
-            slug: params.slug,
-            role,
-            session_close_days: 3,
-            timezone: "Europe/Warsaw",
-        }),
+const mockWorkspace = () =>
+    http.get("/api/workspaces/:slug", () =>
+        HttpResponse.json({ ...sampleWorkspaces[0], session_close_days: 3, timezone: "Europe/Warsaw" }),
     )
 
-function Stateful({ search: initial, onSearchChange, ...props }: LoopPageProps) {
-    const [search, setSearch] = useState<LoopSearch>(initial)
-    return (
-        <LoopPage
-            {...props}
-            search={search}
-            onSearchChange={(next) => {
-                setSearch(next)
-                onSearchChange(next)
-            }}
-        />
-    )
+function Stateful(props: LoopPageProps) {
+    return <LoopPage {...props} {...useSearchState(props)} />
 }
 
 const meta = preview.meta({

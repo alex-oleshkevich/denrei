@@ -11,7 +11,7 @@ import { workspaceQueryKey } from "@/lib/live/sync"
 
 const LIVE_MODELS = ["loops", "agent_sessions", "runners", "projects", "workspaces", "workspace_members"] as const
 
-export type LastRun = { session_id: string; status: SessionStatus; started_at: string; is_runner_offline: boolean }
+type LastRun = { session_id: string; status: SessionStatus; started_at: string; is_runner_offline: boolean }
 
 export type LoopSummary = {
     loop_id: string
@@ -55,9 +55,6 @@ const isRunOf = (change: Change, loopId?: string) =>
 
 const loopIdOf = (loop: LoopSummary) => loop.loop_id
 
-// The hub sends loop changes without data, so only a delete can be applied in place.
-const needsRefetch = (change: Change) => change.action !== "D" && !change.data
-
 export function useLoops(slug: string) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
@@ -69,7 +66,8 @@ export function useLoops(slug: string) {
         () => api<LoopSummary[]>("GET", loopsPath(slug), undefined, getToken),
         {
             patch: (model, changes) => {
-                if (model === "loops" && !changes.some(needsRefetch))
+                // The hub sends loop changes without data, so only a delete can be applied in place.
+                if (model === "loops" && changes.every(({ action }) => action === "D"))
                     return void queryClient.setQueryData<LoopSummary[]>(
                         queryKey,
                         (loops) => loops && patchRows(loops, changes, loopIdOf),
@@ -100,13 +98,7 @@ export function useLoop(slug: string, loopId: string) {
         {
             retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
             patch: (model, changes) => {
-                if (model === "loops") {
-                    const own = changes.filter(({ id }) => id === loopId).at(-1)
-                    if (!own) return
-                    if (own.action === "D" || needsRefetch(own))
-                        return void queryClient.invalidateQueries({ queryKey, exact: true })
-                    return void queryClient.setQueryData<LoopView>(queryKey, (loop) => loop && { ...loop, ...own.data })
-                }
+                if (model === "loops" && !changes.some(({ id }) => id === loopId)) return
                 if (model === "agent_sessions" && !changes.some((change) => isRunOf(change, loopId))) return
                 void queryClient.invalidateQueries({ queryKey, exact: true })
             },

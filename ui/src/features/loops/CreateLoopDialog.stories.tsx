@@ -1,14 +1,10 @@
 import { defaultRecurrence, toRRule } from "@denrei/kit/lib/recurrence"
-import { QueryClientProvider } from "@tanstack/react-query"
 import { fn } from "storybook/test"
-import { queryClient } from "@/lib/query-client"
-import { sampleMembers, sampleProjects, sampleUser } from "@/test/sample-data"
+import { sampleProjects, sampleUser } from "@/test/sample-data"
 import { sampleAgentChoices } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { CreateLoopDialog, type LoopDraft } from "./CreateLoopDialog"
-import { mockLoopPreview, sampleLoop } from "./loops-sample"
-
-const people = sampleMembers.map(({ user_id, name }) => ({ id: user_id, name, hue: "blue" as const }))
+import { loopBlockArgs, mockLoopPreview, sampleLoop, withLoopQueries } from "./loops-sample"
 
 const empty: LoopDraft = {
     title: "",
@@ -40,20 +36,14 @@ const meta = preview.meta({
         agentsState: "ready",
         onRetryAgents: fn(),
         projects: sampleProjects,
-        people,
+        people: loopBlockArgs.people,
         canChangeOwner: true,
         onCreate: fn(async () => sampleLoop()),
         onOpenLoop: fn(),
         onOpenChange: fn(),
     },
     parameters: { layout: "fullscreen" },
-    decorators: [
-        (Story) => (
-            <QueryClientProvider client={queryClient}>
-                <Story />
-            </QueryClientProvider>
-        ),
-    ],
+    decorators: [withLoopQueries("contents")],
     beforeEach({ msw }) {
         msw.use(mockLoopPreview())
     },

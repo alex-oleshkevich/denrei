@@ -3,7 +3,7 @@ import { fromRRule, type Recurrence, recurrencePresets, toRRule } from "../../..
 import { RecurrenceDialog } from "../recurrence-dialog"
 import { type PickerBaseProps, PickerList, PickerPopover, usePickerOpen } from "./PickerList"
 
-export type RecurrenceDraft = { value: Recurrence; startsOn: string }
+type RecurrenceDraft = { value: Recurrence; startsOn: string }
 
 export type RecurrencePickerProps = PickerBaseProps & {
     value: Recurrence

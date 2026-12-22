@@ -45,17 +45,6 @@ export const defaultRecurrence: Recurrence = {
     end: { kind: "never" },
 }
 
-export const recurrencePresets: { label: string; recurrence: Recurrence }[] = [
-    { label: "Every hour", recurrence: { ...defaultRecurrence, unit: "hour" } },
-    { label: "Every day at 9:00", recurrence: defaultRecurrence },
-    {
-        label: "Every weekday at 9:00",
-        recurrence: { ...defaultRecurrence, unit: "week", weekdays: ["MO", "TU", "WE", "TH", "FR"] },
-    },
-    { label: "Every week on Monday at 9:00", recurrence: { ...defaultRecurrence, unit: "week" } },
-    { label: "Every month on the 1st at 9:00", recurrence: { ...defaultRecurrence, unit: "month" } },
-]
-
 export function toRRule(recurrence: Recurrence): string {
     const { unit, interval, monthly, end } = recurrence
     const parts = [`FREQ=${FREQUENCIES[unit]}`]
@@ -120,9 +109,7 @@ export function describeRecurrence(recurrence: Recurrence): string {
     else if (unit === "week") {
         const days = recurrence.weekdays
         const names = days.map(days.length === 1 ? dayName : shortName)
-        text = days.length
-            ? `${every(interval, "week")} on ${listFormat.format(names)} ${at}`
-            : `${every(interval, "week")} ${at}`
+        text = `${every(interval, "week")} on ${listFormat.format(names)} ${at}`
     } else if (monthly.kind === "day")
         text = `${every(interval, "month")} on the ${enUS.localize.ordinalNumber(monthly.day)} ${at}`
     else {
@@ -133,6 +120,16 @@ export function describeRecurrence(recurrence: Recurrence): string {
     if (end.kind === "until") return `${text}, until ${formatDay(end.date)}`
     return text
 }
+
+const presets: Recurrence[] = [
+    { ...defaultRecurrence, unit: "hour" },
+    defaultRecurrence,
+    { ...defaultRecurrence, unit: "week", weekdays: ["MO", "TU", "WE", "TH", "FR"] },
+    { ...defaultRecurrence, unit: "week" },
+    { ...defaultRecurrence, unit: "month" },
+]
+
+export const recurrencePresets = presets.map((recurrence) => ({ label: describeRecurrence(recurrence), recurrence }))
 
 export const todayIn = (timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date())
 
