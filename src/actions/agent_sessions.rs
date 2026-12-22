@@ -1132,10 +1132,10 @@ async fn check_options(
         return Ok(());
     };
 
-    if model.is_some_and(|model| models.iter().all(|choice| choice.id != model)) {
+    if model != current.0 && model.is_some_and(|model| models.iter().all(|choice| choice.id != model)) {
         invalid!(model => "The agent's runner does not offer this model.");
     }
-    if effort.is_some_and(|effort| efforts.iter().all(|choice| choice.id != effort)) {
+    if effort != current.1 && effort.is_some_and(|effort| efforts.iter().all(|choice| choice.id != effort)) {
         invalid!(effort => "The agent's runner does not offer this effort.");
     }
 

@@ -480,17 +480,13 @@ async fn an_agent_that_stays_signed_out_fails_the_turn() {
     );
 }
 
-// GIVEN a model change that removes the original effort from the choices
+// GIVEN a Claude agent that offers the model "sonnet", and a prompt that asks for it
 // WHEN the runner drives the turn
-// THEN the model changes before the prompt and the agent keeps its own effort
+// THEN the agent gets a config option change for "model" to "sonnet" before the prompt
 #[tokio::test]
 async fn a_model_the_agent_offers_is_set_before_the_prompt() {
     let mut script = claude_setup();
-    script[5]["result"]["configOptions"][1]["currentValue"] = json!("high");
-    script[8]["params"]["update"]["configOptions"][1]["currentValue"] = json!("high");
-    let mut change = fixture(CLAUDE, 141, 142);
-    change[1]["result"]["configOptions"][1]["options"] = json!([{"value":"default", "name":"Default"}]);
-    script.extend(change);
+    script.extend(fixture(CLAUDE, 141, 142));
     script.extend([prompt_request("turn"), end_turn("turn")]);
     let asking = Prompt {
         model: Some("sonnet".to_owned()),
@@ -511,7 +507,38 @@ async fn a_model_the_agent_offers_is_set_before_the_prompt() {
     );
     assert_eq!(played.requests[3]["params"]["configId"], "model");
     assert_eq!(played.requests[3]["params"]["value"], "sonnet");
+}
 
+// GIVEN a model change that leaves only the effort "Default"
+// WHEN a prompt asks for that model and the effort "high"
+// THEN the prompt is sent without an effort change
+// AND the last options report of the session has no efforts
+#[tokio::test]
+async fn an_effort_the_model_does_not_offer_does_not_fail_the_turn() {
+    let mut script = claude_setup();
+    let mut change = fixture(CLAUDE, 141, 142);
+    change[1]["result"]["configOptions"][1]["currentValue"] = json!("default");
+    change[1]["result"]["configOptions"][1]["options"] = json!([{"value":"default", "name":"Default"}]);
+    script.extend(change);
+    script.extend([prompt_request("turn"), end_turn("turn")]);
+    let asking = Prompt {
+        model: Some("sonnet".to_owned()),
+        effort: Some("high".to_owned()),
+        ..prompt("p1", "go")
+    };
+
+    let played = play(script, vec![asking]).await;
+
+    assert_eq!(
+        methods(&played),
+        [
+            "initialize",
+            "session/new",
+            "session/set_mode",
+            "session/set_config_option",
+            "session/prompt"
+        ]
+    );
     let latest = played.outbound.iter().rev().find_map(|message| match message {
         Outbound::Options(options) if options.session_id.is_some() => Some(options),
         _ => None,

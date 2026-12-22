@@ -187,9 +187,9 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: status (a runner row's `status` is only online or disconnected)
 
 **Agent options**
-: The models and efforts the runner reports in `session/state`, kept in memory while the runner
-  is connected. They are gone when it disconnects or the server restarts. Efforts are those of the
-  agent's default model.
+: The models and efforts the runner reports in `runner/options`, kept in memory while the runner
+  is connected. The runner default has the efforts of the agent's default model. The list of an
+  open session replaces the default for that session.
   _Avoid_: capabilities (ACP's word for protocol features)
 
 **Delegate**

@@ -59,7 +59,10 @@ while IFS= read -r line; do
             result='{"sessionId":"host-session","modes":{"currentModeId":"bypassPermissions","availableModes":[{"id":"bypassPermissions","name":"Bypass permissions"}]},"configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"fast","options":[{"value":"fast","name":"Fast"}]}]}'
             ;;
         *\"method\":\"session/set_mode\"*) result='{}' ;;
-        *\"method\":\"session/prompt\"*) result='{"stopReason":"end_turn"}' ;;
+        *\"method\":\"session/prompt\"*)
+            printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"config_option_update","configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"deep","options":[{"value":"deep","name":"Deep"}]}]}}}'
+            result='{"stopReason":"end_turn"}'
+            ;;
         *) exit 1 ;;
     esac
     printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "${rpc_id%\}}" "$result"
@@ -527,7 +530,10 @@ fn started_containers(scratch: &Scratch) -> usize {
         .count()
 }
 
-// A fresh runner can populate the composer without starting a conversation.
+// A fresh runner reports its choices before any conversation.
+// GIVEN an agent that lists the model "fast" twice without a session
+// WHEN the runner connects and no prompt arrives
+// THEN the host gets "runner/options" with "fast" once
 #[tokio::test]
 async fn options_arrive_before_the_first_prompt() {
     let (listener, options, home) = host().await;
@@ -662,12 +668,18 @@ async fn check_turn_and_reconnect(mut socket: HostSocket, listener: &TcpListener
     let choices = answer_of(&mut socket).await;
     assert_eq!(choices["method"], "runner/options");
     assert_eq!(choices["params"]["models"], json!([{"id":"fast","name":"Fast"}]));
+    let session_choices = answer_of(&mut socket).await;
+    assert_eq!(session_choices["params"]["session_id"], SESSION_ID);
+    assert_eq!(session_choices["params"]["models"], choices["params"]["models"]);
     assert_eq!(answer_of(&mut socket).await["params"]["state"], "running");
+    let switched = answer_of(&mut socket).await;
+    assert_eq!(switched["params"]["models"], json!([{"id":"deep","name":"Deep"}]));
     assert_eq!(answer_of(&mut socket).await["params"]["stop_reason"], "end_turn");
     close_with(&mut socket, RECONNECT_CLOSE).await;
     let (mut socket, _) = timeout(LIMIT, accept(listener)).await.unwrap();
     hello_back(&mut socket).await;
     assert_eq!(answer_of(&mut socket).await, choices);
+    assert_eq!(answer_of(&mut socket).await, switched);
     socket
 }
 

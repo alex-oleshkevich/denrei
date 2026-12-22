@@ -398,7 +398,7 @@ async fn fail_open_tools(workspace_id: Uuid, session_id: Uuid) -> laravel::Resul
         .collect())
 }
 
-async fn agent_session(key: &RunnerKey, session_id: &str) -> laravel::Result<Option<AgentSession>> {
+pub(crate) async fn agent_session(key: &RunnerKey, session_id: &str) -> laravel::Result<Option<AgentSession>> {
     let Ok(session_id) = Uuid::parse_str(session_id) else {
         return Ok(None);
     };

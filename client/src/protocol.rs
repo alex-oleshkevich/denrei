@@ -27,8 +27,8 @@ const MAX_LABELS: usize = 16;
 const MAX_LABEL_KEY_CHARS: usize = 32;
 const MAX_ID_BYTES: usize = 128;
 pub const MAX_CHOICES: usize = 50;
-pub const MAX_CHOICE_ID_CHARS: usize = 100;
-pub const MAX_CHOICE_NAME_CHARS: usize = 200;
+const MAX_CHOICE_ID_CHARS: usize = 100;
+const MAX_CHOICE_NAME_CHARS: usize = 200;
 
 #[derive(Serialize, Deserialize)]
 pub struct Hello {
@@ -141,8 +141,6 @@ pub struct AgentOptions {
     pub session_id: Option<String>,
     pub models: Vec<AgentChoice>,
     pub efforts: Vec<AgentChoice>,
-    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
-    pub modes: Vec<AgentChoice>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -160,19 +158,11 @@ impl AgentChoice {
 }
 
 impl AgentOptions {
-    pub fn validate(&self) -> Result<(), &'static str> {
-        for choices in [&self.models, &self.efforts] {
-            if choices.len() > MAX_CHOICES {
-                return Err("too many choices");
-            }
+    pub fn is_valid(&self) -> bool {
+        [&self.models, &self.efforts].into_iter().all(|choices| {
             let mut ids = HashSet::new();
-            for choice in choices {
-                if !choice.is_valid() || !ids.insert(&choice.id) {
-                    return Err("invalid choice");
-                }
-            }
-        }
-        Ok(())
+            choices.len() <= MAX_CHOICES && choices.iter().all(|choice| choice.is_valid() && ids.insert(&choice.id))
+        })
     }
 }
 

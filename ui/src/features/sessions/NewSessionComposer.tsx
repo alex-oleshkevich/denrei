@@ -58,8 +58,8 @@ export function NewSessionComposer({
         agents[0]
     const runner = agent?.runner ?? undefined
     const isOffline = runner !== undefined && !runner.is_online
-    const model = runner?.is_online && runner.models.some(({ id }) => id === selectedModel) ? selectedModel : null
-    const effort = runner?.is_online && runner.efforts.some(({ id }) => id === selectedEffort) ? selectedEffort : null
+    const model = runner?.models.some(({ id }) => id === selectedModel) ? selectedModel : null
+    const effort = runner?.efforts.some(({ id }) => id === selectedEffort) ? selectedEffort : null
     const offlineReason = isOffline ? `${runner.name} is offline.` : undefined
 
     const pickAgent = (next: string) => {

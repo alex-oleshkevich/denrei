@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::Child;
 use tokio::sync::mpsc;
-use tokio::time::{Instant, sleep_until, timeout};
+use tokio::time::{Instant, error::Elapsed, sleep_until, timeout};
 use tracing::{info, warn};
 
 use crate::sandbox::{self, Backend, Sandbox, SandboxSpec};
@@ -114,6 +114,7 @@ impl Channels<'_> {
 struct Live {
     session: ActiveSession<'static, Agent>,
     options: Vec<schema::SessionConfigOption>,
+    original_model: Option<String>,
     original_effort: Option<String>,
     reset_model: Option<String>,
     reset_effort: Option<String>,
@@ -332,15 +333,7 @@ async fn run_turns(
             let configured = set_options(cx, &mut live, &prompt).await;
             report_options(Some(session_id), &live.options, outbound).await;
             if let Err(error) = configured {
-                if is_connection_terminated(&error) || is_incoming_transport_closed(&error) {
-                    return Err(error);
-                }
-                warn!(session_id, error = %logged(&error), "the agent refused a config option");
-                send(
-                    outbound,
-                    Outbound::State(error_state(session_id, ErrorReason::TurnFailed)),
-                )
-                .await;
+                finish_turn(Err(error), session_id, outbound, fold, None, false).await?;
             } else if let Some(ending) = run_turn(cx, &mut live, &prompt, session_id, channels, outbound, fold).await? {
                 return Ok(ending);
             }
@@ -417,11 +410,13 @@ async fn start_agent(cx: &ConnectionTo<Agent>, cwd: &Path) -> Result<Live, Error
         .await?;
 
     let options = response.config_options.unwrap_or_default();
-    let original_effort = selection(&options, &schema::SessionConfigOptionCategory::ThoughtLevel)
-        .map(|(_, select)| select.current_value.0.to_string());
+    let current = |category| selection(&options, &category).map(|(_, select)| select.current_value.0.to_string());
+    let original_model = current(schema::SessionConfigOptionCategory::Model);
+    let original_effort = current(schema::SessionConfigOptionCategory::ThoughtLevel);
     Ok(Live {
         session,
         options,
+        original_model,
         original_effort,
         reset_model: None,
         reset_effort: None,
@@ -475,13 +470,18 @@ async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt)
         let Some(target) = value.as_ref().or(default.as_ref()) else {
             continue;
         };
-        let (id, select) = selection(&live.options, &category).ok_or_else(Error::invalid_params)?;
-        if value.is_some() && &*select.current_value.0 == target {
+        let option = selection(&live.options, &category);
+        if value.is_some() && option.is_some_and(|(_, select)| &*select.current_value.0 == target) {
             continue;
         }
-        if !offered(select).any(|offer| &*offer.value.0 == target) {
-            return Err(Error::invalid_params());
-        }
+        let Some((id, select)) = option.filter(|(_, select)| offered(select).any(|offer| &*offer.value.0 == target))
+        else {
+            warn!(value = ?capped(target), "the agent does not offer this value");
+            if is_model {
+                return Err(Error::invalid_params());
+            }
+            continue;
+        };
 
         let request =
             schema::SetSessionConfigOptionRequest::new(live.session.session_id().clone(), id.clone(), target.as_str());
@@ -495,7 +495,9 @@ async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt)
         if restored {
             *default = None;
         } else {
-            default.get_or_insert_with(|| select.current_value.0.to_string());
+            // The agent can switch its own model, so the model to restore is the one from session start.
+            let original = live.original_model.as_ref().filter(|_| is_model);
+            default.get_or_insert_with(|| original.map_or_else(|| select.current_value.0.to_string(), String::clone));
         }
         live.options = response.config_options;
         if is_model {
@@ -532,13 +534,16 @@ fn offered(select: &schema::SessionConfigSelect) -> impl Iterator<Item = &schema
 }
 
 pub async fn discover_options(spec: SandboxSpec, outbound: &mpsc::Sender<Outbound>) {
-    let Ok(Sandbox {
+    let Sandbox {
         mut child,
         stdin,
         stdout,
-    }) = sandbox::start(&spec)
-    else {
-        return;
+    } = match sandbox::start(&spec) {
+        Ok(sandbox) => sandbox,
+        Err(error) => {
+            warn!(error = %capped(&error.to_string()), "cannot start the options query");
+            return;
+        }
     };
     let transport = Lines::new(line_sink(stdin), line_stream(stdout));
     let query = Client.v1().connect_with(transport, async |cx: ConnectionTo<Agent>| {
@@ -555,13 +560,34 @@ pub async fn discover_options(spec: SandboxSpec, outbound: &mpsc::Sender<Outboun
         }
         Ok(())
     });
-    let result = spec.backend.until_shutdown(timeout(DISCOVERY_TIMEOUT, query)).await;
-    if matches!(result, Some(Err(_) | Ok(Err(_)))) {
-        warn!("could not read agent options before the first session");
-    }
+    log_query_failure(spec.backend.until_shutdown(timeout(DISCOVERY_TIMEOUT, query)).await);
     if let Err(error) = spec.finish(&mut child, true).await {
         warn!(error = %capped(&error.to_string()), "cannot clean up the options query");
     }
+}
+
+fn log_query_failure(result: Option<Result<Result<(), Error>, Elapsed>>) {
+    match result {
+        Some(Err(error)) => warn!(%error, "the options query took too long"),
+        Some(Ok(Err(error))) => warn!(error = %logged(&error), "could not read agent options before the first session"),
+        _ => {}
+    }
+}
+
+fn choices(config: &[schema::SessionConfigOption], category: &schema::SessionConfigOptionCategory) -> Vec<AgentChoice> {
+    let Some((_, select)) = selection(config, category) else {
+        return Vec::new();
+    };
+    let mut ids = HashSet::new();
+
+    offered(select)
+        .map(|item| AgentChoice {
+            id: item.value.0.to_string(),
+            name: item.name.clone(),
+        })
+        .filter(|choice| choice.is_valid() && ids.insert(choice.id.clone()))
+        .take(MAX_CHOICES)
+        .collect()
 }
 
 async fn report_options(
@@ -569,29 +595,11 @@ async fn report_options(
     config: &[schema::SessionConfigOption],
     outbound: &mpsc::Sender<Outbound>,
 ) {
-    let mut options = AgentOptions {
+    let options = AgentOptions {
         session_id: session_id.map(str::to_owned),
-        ..AgentOptions::default()
+        models: choices(config, &schema::SessionConfigOptionCategory::Model),
+        efforts: choices(config, &schema::SessionConfigOptionCategory::ThoughtLevel),
     };
-    for option in config {
-        let choices = match option.category {
-            Some(schema::SessionConfigOptionCategory::Model) => &mut options.models,
-            Some(schema::SessionConfigOptionCategory::ThoughtLevel) => &mut options.efforts,
-            _ => continue,
-        };
-        let schema::SessionConfigKind::Select(select) = &option.kind else {
-            continue;
-        };
-        let mut ids = HashSet::new();
-        *choices = offered(select)
-            .map(|item| AgentChoice {
-                id: item.value.0.to_string(),
-                name: item.name.clone(),
-            })
-            .filter(|choice| choice.is_valid() && ids.insert(choice.id.clone()))
-            .take(MAX_CHOICES)
-            .collect();
-    }
     if !options.models.is_empty() || !options.efforts.is_empty() {
         send(outbound, Outbound::Options(options)).await;
     }

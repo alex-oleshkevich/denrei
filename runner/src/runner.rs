@@ -284,26 +284,19 @@ impl Agents {
     }
 
     fn remember_options(&mut self, options: &protocol::AgentOptions) -> bool {
-        let Some(id) = &options.session_id else {
-            if self.options.is_some() {
-                return false;
-            }
-            self.options = Some(options.clone());
-            return true;
+        let remembered = match &options.session_id {
+            None => &mut self.options,
+            Some(id) => match self.sessions.get_mut(id) {
+                Some(session) => &mut session.options,
+                None => return false,
+            },
         };
-        let Some(session) = self.sessions.get_mut(id) else {
-            return false;
-        };
-        if session
-            .options
-            .as_ref()
-            .or(self.options.as_ref())
-            .is_some_and(|current| current.models == options.models && current.efforts == options.efforts)
-        {
-            return false;
-        }
-        session.options = Some(options.clone());
-        true
+
+        let is_changed = remembered.replace(options.clone()).as_ref() != Some(options);
+
+        // A reconnect skips a list equal to the default, so the server needs it again once they differ.
+        is_changed
+            || options.session_id.is_some() && self.options.as_ref().is_some_and(|default| differs(options, default))
     }
 
     fn observe(&mut self, message: &Outbound) {
@@ -429,8 +422,15 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
         *answered = true;
         if let Some(options) = &agents.options {
+            // The server falls back to the runner default, so equal session lists need no replay.
+            let differing = agents
+                .sessions
+                .values()
+                .filter_map(|session| session.options.as_ref())
+                .filter(|session| differs(session, options));
+
             return std::iter::once(options)
-                .chain(agents.sessions.values().filter_map(|s| s.options.as_ref()))
+                .chain(differing)
                 .take(MAX_LIVE_SESSIONS + 1)
                 .map(options_frame)
                 .collect();
@@ -441,8 +441,9 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
         }
         let launch = agents.launch.clone();
         agents.discovery = Some(agents.tasks.spawn(async move {
-            if let Ok(spec) = launch.spec(DISCOVERY_ID).await {
-                acp::discover_options(spec, &launch.outbound).await;
+            match launch.spec(DISCOVERY_ID).await {
+                Ok(spec) => acp::discover_options(spec, &launch.outbound).await,
+                Err(error) => warn!(error = ?error, "cannot start the options query"),
             }
         }));
     } else if let Some(error) = message.error {
@@ -450,6 +451,10 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
     }
 
     Vec::new()
+}
+
+fn differs(session: &protocol::AgentOptions, default: &protocol::AgentOptions) -> bool {
+    session.models != default.models || session.efforts != default.efforts
 }
 
 fn options_frame(options: &protocol::AgentOptions) -> String {
@@ -604,7 +609,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         }
         Backend::Docker(_) => {
             agents.tasks.shutdown().await;
-            if !agents.sessions.is_empty()
+            if (!agents.sessions.is_empty() || agents.discovery.is_some())
                 && let Err(error) = sandbox::sweep(&agents.launch.runner).await
             {
                 warn!(error = ?acp::capped(&error), "cannot remove the session containers");

@@ -876,6 +876,7 @@ async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Applica
         )
         .await;
     }
+    send_entries(&mut runner, 100, laravel::str::uuid7(), json!([])).await;
     eventually(async || {
         let choices = agent_choices(world.workspace.id, None).await.expect("agent choices");
         let value = serde_json::to_value(choices).expect("json");
@@ -998,7 +999,7 @@ async fn check_rejected_options(world: &World, mut runner: Socket, agent: &User,
     let stale = registry.register(key.clone(), sender.clone());
     let current = registry.register(key.clone(), sender);
     let fallback: AgentOptions = serde_json::from_value(global.clone()).expect("options");
-    registry.set_options(&key, current, fallback.clone());
+    registry.set_options(&key, current, None, fallback.clone());
     let mut stale_options = global;
     stale_options["session_id"] = json!(first.id);
     stale_options["models"][0]["id"] = json!("refused");
@@ -1022,12 +1023,13 @@ fn runner_session_choice_cache_is_bounded() {
     let (sender, _) = tokio::sync::mpsc::channel(1);
     let generation = registry.register(key.clone(), sender);
     let fallback = AgentOptions::default();
-    registry.set_options(&key, generation, fallback.clone());
+    registry.set_options(&key, generation, None, fallback.clone());
     for number in 1..=MAX_LIVE_SESSIONS + 1 {
         let session_id = Uuid::from_u128(number as u128);
         registry.set_options(
             &key,
             generation,
+            Some(session_id),
             AgentOptions {
                 session_id: Some(session_id.to_string()),
                 ..AgentOptions::default()
