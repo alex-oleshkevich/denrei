@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::actions::activity::record_activity;
 use crate::actions::members::lock_workspace;
-use crate::actions::pull_requests::{active_installation, matching_issue_ids, pull_request_title};
+use crate::actions::pull_requests::{active_installation, close_merged_issue, matching_issue_ids, pull_request_title};
 use crate::http::github::repository_path;
 use crate::models::{CodeHost, User, UserKind};
 use crate::rules::strip_hidden_characters;
@@ -124,18 +124,21 @@ impl RecordPullRequestActivity {
 
             let mut changes = Vec::new();
             for issue_id in issue_ids {
-                changes.extend(
-                    record_activity(
-                        workspace_id,
-                        issue_id,
-                        actor_id,
-                        None,
-                        &self.kind,
-                        data.clone(),
-                        Some(self.created_at),
-                    )
-                    .await?,
-                );
+                let recorded = record_activity(
+                    workspace_id,
+                    issue_id,
+                    actor_id,
+                    None,
+                    &self.kind,
+                    data.clone(),
+                    Some(self.created_at),
+                )
+                .await?;
+                // Only a first delivery closes, so a redelivery cannot undo a reopen.
+                if recorded.is_some() && self.kind == "pull_request.merged" {
+                    close_merged_issue(workspace_id, issue_id, actor_id).await?;
+                }
+                changes.extend(recorded);
             }
             if !changes.is_empty() {
                 record_change(tx, workspace_id, &changes).await?;

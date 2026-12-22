@@ -13,7 +13,7 @@ use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio_postgres::tls::NoTlsStream;
 use tokio_postgres::{AsyncMessage, Client, Config, Connection, NoTls, Socket};
 
-use crate::actions::activity::ActivityView;
+use crate::actions::activity::activity_view;
 use crate::actions::agent_memories::memory_view;
 use crate::actions::agent_sessions::{session_entry_view, session_summary};
 use crate::actions::comments::comment_view;
@@ -28,7 +28,7 @@ use crate::actions::pull_requests::pull_requests_view;
 use crate::actions::references::references_view;
 use crate::actions::relations::relations_view;
 use crate::actions::runners::runner_view;
-use crate::models::{Activity, Comment, EpicComment, Workspace, WorkspaceInvitation};
+use crate::models::{Comment, EpicComment, Workspace, WorkspaceInvitation};
 
 const WORKSPACE_BUFFER: usize = 256;
 const LISTENER_RETRY: Duration = Duration::from_secs(1);
@@ -263,10 +263,8 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             Some(issue) => Some(serde_json::to_value(issue_view(&issue).await?)?),
             None => None,
         },
-        "activity" => Activity::first_where(Activity::workspace_id.eq(workspace_id) & Activity::id.eq(id))
+        "activity" => activity_view(workspace_id, id)
             .await?
-            .as_ref()
-            .map(ActivityView::from)
             .map(serde_json::to_value)
             .transpose()?,
         "labels" => find_label(workspace_id, id)

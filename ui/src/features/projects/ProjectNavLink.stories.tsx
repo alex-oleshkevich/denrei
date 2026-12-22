@@ -2,7 +2,13 @@ import preview from "../../../.storybook/preview"
 import { ProjectNavLink } from "./ProjectNavLink"
 import type { ProjectData } from "./projects-data"
 
-const project: ProjectData = { project_id: "p-mobile", key: "MOB", name: "Mobile app", hue: "purple" }
+const project: ProjectData = {
+    project_id: "p-mobile",
+    key: "MOB",
+    name: "Mobile app",
+    hue: "purple",
+    close_on_merge: true,
+}
 
 const meta = preview.meta({
     component: ProjectNavLink,

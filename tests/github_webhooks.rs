@@ -2,7 +2,7 @@ use std::net::Ipv4Addr;
 
 use app::jobs::sync_pull_request::{SyncPullRequest, rollup_checks};
 use app::models::PullRequestChecks::{Failing, Passing, Running};
-use app::models::{Activity, CodeHost, CodeHostKind, CodeHostState};
+use app::models::{Activity, CodeHost, CodeHostKind, CodeHostState, Status, StatusCategory, User};
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::http::client;
 use laravel::model::create;
@@ -20,7 +20,7 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
-use http::{a_project, an_issue};
+use http::{a_project, an_issue, issue_url};
 use roster::{a_user, a_workspace};
 
 const HOOK: &str = "/hooks/github";
@@ -30,6 +30,7 @@ const SIGNATURE_FAILURE_LIMIT: usize = 60;
 const CLIENT_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 const OTHER_IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 2);
 const PR_URL: &str = "api.github.com/repos/acme/api/pulls/1";
+const SECOND_PR_URL: &str = "api.github.com/repos/acme/api/pulls/2";
 const INSTALLATION_TOKEN_URL: &str = "api.github.com/app/installations/101/access_tokens";
 const HEAD_SHA: &str = "abcdef0123456789abcdef0123456789abcdef01";
 const CHECK_RUNS_QUERY: &str = "check-runs?filter=latest&per_page=100";
@@ -330,4 +331,157 @@ async fn installation_token_is_exchanged_and_refreshed_once_after_unauthorized(a
                 .has_header("authorization", &format!("Bearer {token}"))
         );
     }
+}
+
+struct LinkedIssue {
+    owner: User,
+    project: Value,
+    url: String,
+    backlog: Value,
+    done: Value,
+}
+
+impl LinkedIssue {
+    async fn status(&self, app: &Application) -> Value {
+        app.get("/api/workspaces/acme/issues/DEN-1")
+            .acting_as(&self.owner)
+            .await
+            .assert_ok()
+            .json()["status_id"]
+            .clone()
+    }
+}
+
+// DEN-1 with pull requests the sync job stored as open.
+async fn an_issue_with_open_pulls(app: &Application, numbers: &[i32]) -> LinkedIssue {
+    let owner = a_user("owner@example.test").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let host = code_host(workspace.id).await;
+    let project = a_project(app, "acme", &owner, "DEN").await;
+    let issue = an_issue(app, "acme", &project, &owner, "Retry webhooks").await;
+    app.freeze_time();
+
+    let project_id = project["project_id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    let done = Status::first_where(Status::project_id.eq(project_id) & Status::category.eq(StatusCategory::Completed))
+        .await
+        .unwrap()
+        .unwrap();
+
+    let expires_at = laravel::now().plus(1.hour()).timestamp();
+    let _fake = client::fake()
+        .prevent_stray_requests()
+        .with(
+            INSTALLATION_TOKEN_URL,
+            json!({"token": "fixture-token", "expires_at": expires_at}),
+        )
+        .with(PR_URL, github_pull(1, "DEN-1 Retry webhooks"))
+        .with(SECOND_PR_URL, github_pull(2, "DEN-1 Retry webhooks"))
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/{CHECK_RUNS_QUERY}"),
+            json!({"total_count": 0, "check_runs": []}),
+        )
+        .with(
+            &format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}/status"),
+            json!({"total_count": 0, "state": "pending"}),
+        );
+    for &number in numbers {
+        app.job(SyncPullRequest {
+            workspace_id: workspace.id,
+            code_host_id: host.id,
+            installation_id: 101,
+            repository_id: 201,
+            path: "acme/api".into(),
+            number,
+        })
+        .await
+        .assert_succeeded();
+    }
+
+    LinkedIssue {
+        url: issue_url("acme", &project, &issue),
+        backlog: issue["status_id"].clone(),
+        owner,
+        project,
+        done: json!(done.id),
+    }
+}
+
+// The clock is frozen, so the debounced state sync stays queued behind the activity job.
+async fn merge_pull(app: &Application, number: i32) {
+    let delivery = json!({
+        "action": "closed", "number": number,
+        "installation": {"id": 101}, "repository": {"id": 201, "full_name": "acme/api"},
+        "pull_request": {"number": number, "title": "DEN-1 Retry webhooks", "merged": true,
+            "merged_by": {"login": "octocat"}, "merged_at": "2026-12-19T12:00:00Z"},
+    });
+    signed_delivery(app, "pull_request", delivery.to_string())
+        .await
+        .assert_status(202);
+    work_queue(app).await;
+}
+
+// GIVEN DEN-1 with one linked pull request
+// WHEN GitHub reports its merge before the stored state changes
+// THEN DEN-1 is Done and its activity names GitHub
+// AND a redelivery leaves DEN-1 reopened after a person moves it back.
+#[laravel::test(app = configured_app)]
+async fn a_merge_closes_the_issue_once(app: Application) {
+    let linked = an_issue_with_open_pulls(&app, &[1]).await;
+
+    merge_pull(&app, 1).await;
+    assert_eq!(linked.status(&app).await, linked.done);
+    let activity = app
+        .get(format!("{}/activity", linked.url))
+        .acting_as(&linked.owner)
+        .await
+        .assert_ok()
+        .json();
+    let moved = activity
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["data"]["field"] == "status_id")
+        .unwrap();
+    assert_eq!(moved["actor_name"], "GitHub");
+
+    app.patch(&linked.url)
+        .json(json!({ "status_id": linked.backlog }))
+        .acting_as(&linked.owner)
+        .await
+        .assert_ok();
+    merge_pull(&app, 1).await;
+    assert_eq!(linked.status(&app).await, linked.backlog);
+}
+
+// GIVEN DEN-1 with two open linked pull requests
+// WHEN the first one merges
+// THEN DEN-1 keeps its status
+// AND it is Done after the second merges, though the first is still stored as open.
+#[laravel::test(app = configured_app)]
+async fn the_last_merge_closes_the_issue(app: Application) {
+    let linked = an_issue_with_open_pulls(&app, &[1, 2]).await;
+
+    merge_pull(&app, 1).await;
+    assert_eq!(linked.status(&app).await, linked.backlog);
+
+    merge_pull(&app, 2).await;
+    assert_eq!(linked.status(&app).await, linked.done);
+}
+
+// GIVEN project DEN with "Close on PR merge" off
+// WHEN the only linked pull request of DEN-1 merges
+// THEN DEN-1 keeps its status.
+#[laravel::test(app = configured_app)]
+async fn a_project_can_keep_issues_open_on_merge(app: Application) {
+    let linked = an_issue_with_open_pulls(&app, &[1]).await;
+    let project_id = linked.project["project_id"].as_str().unwrap();
+    app.patch(format!("/api/workspaces/acme/projects/{project_id}"))
+        .json(json!({ "close_on_merge": false }))
+        .acting_as(&linked.owner)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "close_on_merge": false }));
+
+    merge_pull(&app, 1).await;
+    assert_eq!(linked.status(&app).await, linked.backlog);
 }

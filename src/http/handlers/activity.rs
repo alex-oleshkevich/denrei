@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::actions::activity::{ActivityView, without_relations_outside_scope};
+use crate::actions::activity::{ActivityView, issue_activity_views, without_relations_outside_scope};
 use crate::actions::issues::find_issue_in_project;
 use crate::actions::projects::ProjectScope;
 use crate::http::handlers::issues::IssueParams;
@@ -33,5 +33,5 @@ pub async fn index(
     activity.reverse();
     let activity = without_relations_outside_scope(workspace.id, &scope, activity).await?;
 
-    Ok(Json(activity.iter().map(ActivityView::from).collect()))
+    Ok(Json(issue_activity_views(&activity).await?))
 }
