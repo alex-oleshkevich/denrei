@@ -5,6 +5,7 @@ export function createSaveQueue<T>() {
         saveInOrder: <Saved extends T>(key: string | number, send: () => Promise<Saved>) => {
             const save = (saves.get(key) ?? Promise.resolve()).catch(() => undefined).then(send)
             saves.set(key, save)
+            save.catch(() => saves.get(key) === save && saves.delete(key))
             return save
         },
         // Unlike a save, it is not sent when the save before it failed. Its own failure never blocks the next one.

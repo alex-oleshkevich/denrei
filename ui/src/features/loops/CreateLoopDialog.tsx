@@ -110,9 +110,11 @@ export function CreateLoopDialog({
     const hint = runsAsHint(agentsState, onRetryAgents, agents, agentId)
 
     // Agents and the workspace time zone load after the dialog opens; a field the user has not set takes them then.
+    // Validating a field marks it touched, so this write skips it.
     useEffect(() => {
         for (const name of ["agent_id", "starts_on"] as const) {
-            if (!form.getFieldMeta(name)?.isTouched) form.setFieldValue(name, defaults[name], { dontUpdateMeta: true })
+            if (!form.getFieldMeta(name)?.isTouched)
+                form.setFieldValue(name, defaults[name], { dontUpdateMeta: true, dontValidate: true })
         }
     }, [form, defaults])
 
