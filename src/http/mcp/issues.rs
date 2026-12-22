@@ -27,7 +27,7 @@ use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::members::{MemberView, member_views};
 use crate::actions::projects::{ProjectChange, ProjectScope, ProjectView, list_projects, update_project};
 use crate::actions::relations::{contains_pattern, relations_view};
-use crate::models::{Issue, Label, Project, Status, UserKind};
+use crate::models::{App, Issue, Label, Project, Status, UserKind};
 
 const OPEN_CATEGORIES: &[&str] = &["backlog", "unstarted", "started"];
 const UNSTARTED_CATEGORIES: &[&str] = &["backlog", "unstarted"];
@@ -177,7 +177,7 @@ enum AppFilter {
     Names(Vec<String>),
 }
 
-fn app_filter(filter: &AppFilter) -> Result<db::Condition, ToolError> {
+async fn app_filter(projects: &[Project], filter: &AppFilter) -> Result<db::Condition, ToolError> {
     let names = match filter {
         AppFilter::Name(name) if name == CLEAR => {
             return Ok(db::raw!("NOT EXISTS (SELECT 1 FROM issue_apps ia WHERE ia.issue_id = issues.id)").into());
@@ -185,7 +185,13 @@ fn app_filter(filter: &AppFilter) -> Result<db::Condition, ToolError> {
         AppFilter::Name(name) => std::slice::from_ref(name),
         AppFilter::Names(names) => names.as_slice(),
     };
-    let names = db::Json(app_names(names)?);
+    let names = app_names(names)?;
+    let project_ids: Vec<Uuid> = projects.iter().map(|project| project.id).collect();
+    let apps = App::query().filter(App::project_id.is_in(project_ids)).get().await?;
+    for name in &names {
+        pick(&apps, name, "app", |app: &App| &app.name)?;
+    }
+    let names = db::Json(names);
 
     Ok(db::raw!(
         "NOT EXISTS (
@@ -453,7 +459,10 @@ impl Denrei {
         let delegate_id = parse_member(&caller, "delegate", params.delegate.as_deref())?;
         let epic_id = parse_epic(params.epic.as_deref())?;
         let release_id = clearable(params.release.as_deref(), |text| parse_id("release", text))?;
-        let app = params.app.as_ref().map(app_filter).transpose()?;
+        let app = match &params.app {
+            Some(filter) => Some(app_filter(&projects, filter).await?),
+            None => None,
+        };
         let parent_id = parse_parent(&caller, params.parent.as_deref()).await?;
         let is_ready = params.filter.as_deref() == Some("ready");
         let state = match params.filter.as_deref() {
