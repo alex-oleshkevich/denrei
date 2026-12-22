@@ -487,6 +487,7 @@ async fn an_agent_that_stays_signed_out_fails_the_turn() {
 async fn a_model_the_agent_offers_is_set_before_the_prompt() {
     let mut script = claude_setup();
     script[5]["result"]["configOptions"][1]["currentValue"] = json!("high");
+    script[8]["params"]["update"]["configOptions"][1]["currentValue"] = json!("high");
     let mut change = fixture(CLAUDE, 141, 142);
     change[1]["result"]["configOptions"][1]["options"] = json!([{"value":"default", "name":"Default"}]);
     script.extend(change);
@@ -510,6 +511,12 @@ async fn a_model_the_agent_offers_is_set_before_the_prompt() {
     );
     assert_eq!(played.requests[3]["params"]["configId"], "model");
     assert_eq!(played.requests[3]["params"]["value"], "sonnet");
+
+    let latest = played.outbound.iter().rev().find_map(|message| match message {
+        Outbound::Options(options) if options.session_id.is_some() => Some(options),
+        _ => None,
+    });
+    assert!(latest.is_some_and(|options| options.efforts.is_empty()));
 }
 
 // GIVEN switching from Opus to Haiku changes the current effort from high to medium
@@ -520,6 +527,8 @@ async fn claude_choices_are_reported_and_both_defaults_can_be_restored() {
     let mut script = claude_setup();
     script[5]["result"]["configOptions"][0]["currentValue"] = json!("opus");
     script[5]["result"]["configOptions"][1]["currentValue"] = json!("high");
+    script[8]["params"]["update"]["configOptions"][0]["currentValue"] = json!("opus");
+    script[8]["params"]["update"]["configOptions"][1]["currentValue"] = json!("high");
     for (id, model, effort) in [
         ("model", "haiku", "medium"),
         ("effort", "haiku", "low"),

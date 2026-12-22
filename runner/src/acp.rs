@@ -17,7 +17,7 @@ use denrei_client::protocol::{
     MAX_ENTRY_ID_CHARS, MAX_LOCATIONS, MAX_TITLE_CHARS, Prompt, SessionState, State, SteerOutcome, SteerReply,
     StopReason, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
 };
-use futures_util::{Sink, Stream, sink, stream};
+use futures_util::{FutureExt, Sink, Stream, sink, stream};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::Child;
@@ -320,6 +320,14 @@ async fn run_turns(
         } else {
             *phase = Phase::Turn;
             fold.start(&prompt.prompt_id);
+
+            // Apply queued session/set_mode updates before a model change replaces the effort choices.
+            while let Some(message) = live.session.read_update().now_or_never() {
+                if let SessionMessage::Message(dispatch) = message? {
+                    apply_update(dispatch, &mut live, session_id, outbound, fold, &mut None).await;
+                }
+            }
+
             let configured = set_options(cx, &mut live, &prompt).await;
             report_options(Some(session_id), &live.options, outbound).await;
             if let Err(error) = configured {
@@ -467,7 +475,6 @@ async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt)
             continue;
         };
         let (id, select) = selection(&live.options, &category).ok_or_else(Error::invalid_params)?;
-        // A queued config update from session/set_mode can still show the pre-override value.
         if value.is_some() && &*select.current_value.0 == target {
             continue;
         }
