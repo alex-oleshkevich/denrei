@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
-use std::io::{self, Write};
+use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::net::Ipv4Addr;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -30,6 +30,7 @@ const VERIFIER_BYTES: usize = 32;
 const STATE_BYTES: usize = 16;
 const BLANK_LINE_BYTES: usize = 2;
 const MISMATCH_MESSAGE: &str = "The sign-in answer did not match. Run the command again.";
+const DENIED_MESSAGE: &str = "The sign-in was denied.";
 
 pub type Credentials = BTreeMap<String, Credential>;
 
@@ -329,6 +330,17 @@ pub async fn browser_flow(
 
 async fn wait_for_callback(listener: &TcpListener, state: &str) -> Result<String, LoginError> {
     let (sender, mut receiver) = mpsc::channel(1);
+    if io::stdin().is_terminal() {
+        writeln!(
+            io::stdout(),
+            "If your browser is on another device, sign-in ends on a page that does not load. \
+             Copy that page's address, paste it here within a minute and press Enter."
+        )?;
+        let (state, sender) = (state.to_owned(), sender.clone());
+        // A blocked read on Tokio's stdin would keep the process from exiting.
+        std::thread::spawn(move || read_pasted_callback(&state, &sender));
+    }
+
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -340,29 +352,69 @@ async fn wait_for_callback(listener: &TcpListener, state: &str) -> Result<String
     }
 }
 
-async fn handle_connection(mut stream: TcpStream, state: String, outcomes: mpsc::Sender<Result<String, &'static str>>) {
-    let Ok(Ok(target)) = timeout(REQUEST_TIMEOUT, read_request_target(&mut stream)).await else {
-        return;
-    };
-    let Some(callback) = Url::parse(&format!("http://127.0.0.1{target}"))
+#[derive(Debug, PartialEq)]
+pub enum Callback {
+    Code(String),
+    Denied,
+    Mismatch,
+}
+
+pub fn read_callback(address: &str, state: &str) -> Option<Callback> {
+    let callback = Url::parse(address)
         .ok()
-        .filter(|callback| callback.path() == "/callback")
-    else {
-        respond(&mut stream, "404 Not Found", "Not found.").await;
-        return;
-    };
+        .filter(|callback| callback.path() == "/callback")?;
     let param = |name: &str| {
         callback
             .query_pairs()
             .find(|(key, _)| key == name)
             .map(|(_, value)| value.into_owned())
     };
-    let outcome = if param("state").as_deref() != Some(state.as_str()) {
-        Err(MISMATCH_MESSAGE)
+
+    Some(if param("state").as_deref() != Some(state) {
+        Callback::Mismatch
     } else if param("error").is_some() {
-        Err("The sign-in was denied.")
+        Callback::Denied
     } else {
-        param("code").ok_or(MISMATCH_MESSAGE)
+        param("code").map_or(Callback::Mismatch, Callback::Code)
+    })
+}
+
+fn read_pasted_callback(state: &str, outcomes: &mpsc::Sender<Result<String, &'static str>>) {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let mut input = io::stdin().lock().take(MAX_CALLBACK_BYTES);
+        let Ok(1..) = input.read_until(b'\n', &mut line) else {
+            return;
+        };
+        let reason = match read_callback(&String::from_utf8_lossy(&line), state) {
+            Some(Callback::Code(code)) => {
+                let _ = outcomes.blocking_send(Ok(code));
+                return;
+            }
+            Some(Callback::Denied) => {
+                let _ = outcomes.blocking_send(Err(DENIED_MESSAGE));
+                return;
+            }
+            Some(Callback::Mismatch) => "That address does not belong to this sign-in.",
+            None => "That is not the address of the page that did not load.",
+        };
+        let _ = writeln!(io::stdout(), "{reason} Paste it again:");
+    }
+}
+
+async fn handle_connection(mut stream: TcpStream, state: String, outcomes: mpsc::Sender<Result<String, &'static str>>) {
+    let Ok(Ok(target)) = timeout(REQUEST_TIMEOUT, read_request_target(&mut stream)).await else {
+        return;
+    };
+    let Some(callback) = read_callback(&format!("http://127.0.0.1{target}"), &state) else {
+        respond(&mut stream, "404 Not Found", "Not found.").await;
+        return;
+    };
+    let outcome = match callback {
+        Callback::Code(code) => Ok(code),
+        Callback::Denied => Err(DENIED_MESSAGE),
+        Callback::Mismatch => Err(MISMATCH_MESSAGE),
     };
     match &outcome {
         Ok(_) => respond(&mut stream, "200 OK", "Signed in. You can close this tab.").await,

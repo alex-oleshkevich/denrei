@@ -412,6 +412,7 @@ impl Denrei {
                     .transpose()?,
             ),
             calver_format: present(params.calver_format),
+            close_on_merge: Sometimes::Missing,
         };
         change.validate().await?;
         let view = update_project(caller.workspace_id, project.id, &change).await?;

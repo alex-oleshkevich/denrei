@@ -32,6 +32,17 @@ export const CalVer = meta.story({
     },
 })
 
+export const CloseOnMergeOff = meta.story({
+    render: projectAt("MOB", "keeps-open"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/keeps-open/projects", () =>
+                HttpResponse.json(sampleProjects.map((project) => ({ ...project, close_on_merge: false }))),
+            ),
+        )
+    },
+})
+
 export const Loading = meta.story({
     render: projectAt("MOB", "loading"),
     beforeEach({ msw }) {

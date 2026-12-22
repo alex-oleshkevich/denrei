@@ -126,10 +126,16 @@ export const IssueActivity = memo(function IssueActivity({
                     return (
                         <FeedEvent
                             key={entry.id}
-                            icon={<Person person={personOf(event.actor_id)} size={AVATAR_SIZE} />}
+                            icon={
+                                event.actor_name ? (
+                                    <GitFork />
+                                ) : (
+                                    <Person person={personOf(event.actor_id)} size={AVATAR_SIZE} />
+                                )
+                            }
                             time={compactAgo(event.created_at)}
                         >
-                            {nameOf(event.actor_id)}
+                            {event.actor_name ?? nameOf(event.actor_id)}
                             {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
                             {describeActivity(event, { people, statuses, labels, releases, apps })}
                         </FeedEvent>

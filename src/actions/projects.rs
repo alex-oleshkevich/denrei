@@ -30,6 +30,7 @@ pub struct ProjectChange {
     pub version_scheme: Sometimes<VersionScheme>,
     #[validate(required, max_length(64), NoHiddenCharacters)]
     pub calver_format: Sometimes<String>,
+    pub close_on_merge: Sometimes<bool>,
 }
 
 #[derive(Serialize)]
@@ -40,6 +41,7 @@ pub struct ProjectView {
     hue: Hue,
     version_scheme: VersionScheme,
     calver_format: String,
+    close_on_merge: bool,
 }
 
 impl From<&Project> for ProjectView {
@@ -51,6 +53,7 @@ impl From<&Project> for ProjectView {
             hue: project.hue,
             version_scheme: project.version_scheme,
             calver_format: project.calver_format.clone(),
+            close_on_merge: project.close_on_merge,
         }
     }
 }
@@ -177,13 +180,19 @@ pub async fn update_project(
                 .with("calver_format", "The format must contain a date token and PATCH.")
                 .into());
         }
+        let close_on_merge = change
+            .close_on_merge
+            .present()
+            .copied()
+            .unwrap_or(project.close_on_merge);
         ensure_key_is_free(workspace_id, &key, Some(project.id)).await?;
         update!(project {
             name,
             key,
             hue,
             version_scheme,
-            calver_format
+            calver_format,
+            close_on_merge
         })
         .await?;
         let change = Change {

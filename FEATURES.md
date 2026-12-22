@@ -38,6 +38,7 @@
 ## Issues
 
 - ✅ Issue list grouped by status, create dialog, issue page, peek, property pickers, keyboard navigation
+- 🚧 Delegate an issue to an agent from the create dialog, an issue row in the list and a board card's right-click menu
 - ✅ Issue type and reporter
 - ✅ Previous and next issue, issue menu
 - ✅ Soft delete with restore and 30-day purge
@@ -60,6 +61,7 @@
 - ✅ References and Mentioned in on the issue page
 - 📋 Notifications: header bell and Inbox
 - 🚧 Git integration, basic
+- ✅ Close on PR merge: when the last open pull request linked to an issue merges, the issue moves to Done; a project setting turns it off
 
 ## Settings
 
@@ -75,7 +77,7 @@
 - ✅ MCP list tools take a limit and a cursor and return `next_cursor`
 - ✅ Device login and `denrei token` for CLI agents
 - ✅ Runner: stream replies, thoughts and tool calls from a trusted local ACP command by default or from a hardened container with `--sandbox docker`. Session files live in `sessions/<uuid>` under the current directory or the directory set by `--workspace`.
-- ✅ Runner sign-in: add agents in Settings → Agents, `denrei-runner login` with OAuth and "Act as", one runner per agent, delete or revoke stops it at once
+- ✅ Runner sign-in: add agents in Settings → Agents, `denrei-runner login` with OAuth and "Act as", paste the failed page's address into the terminal when the browser is on another device, one runner per agent, delete or revoke stops it at once
 - ✅ Runner releases: pushing a `denrei-runner-vX.Y.Z` tag publishes Linux and macOS binaries for x86_64 and ARM64, a shell installer and SHA-256 checksums on GitHub
 - ✅ Agent images: Dockerfiles for Claude Code and Codex in `images/`, built with `just agent-image <agent> <adapter version>`
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent

@@ -35,6 +35,7 @@ Providers: **GitHub** (App), **GitLab** (OAuth app + group/project webhooks, sel
 - Linking: branch name, PR/MR title, magic words (closing / non-closing / relation / ignore), commit messages on push, `KEY-NEW` creates issue from PR (P1). Agent session external-URL PR auto-links.
 - Issue attachment card: PR/MR state (draft/open/merged/closed), review state with reviewer avatars, checks summary, preview links, branch, commits list.
 - Project git automation map: branch pushed / PR opened / review requested / merged → status; multi-PR rule as §4.8.
+- Close on PR merge (built, project setting, on by default): when the last open or draft pull request linked to an issue merges, the issue moves to Done, even with open acceptance criteria, and the activity names GitHub. A pull request closed without merging never closes an issue, a completed, canceled or duplicate issue stays as it is, and a redelivered merge does nothing.
 - Repo views in project: open PRs/MRs by issue, recent commits, unlinked PRs (suggest link) — P1.
 - Out of scope v1: two-way issue sync, in-app diff review.
 

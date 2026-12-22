@@ -19,6 +19,7 @@ import { appNames } from "./AppPicker"
 import type { EpicData } from "./epics-data"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
 import { groupDisplayOf } from "./group-display"
+import { DelegatePicker } from "./IssuePropertyPickers"
 import { IssueRow, type WrapProperty } from "./IssueRow"
 import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
@@ -305,6 +306,7 @@ export function IssueList({
                             status={statusById.get(issue.status_id)}
                             statusOptions={statusOptions}
                             assignable={assignable}
+                            agents={agents}
                             assignee={issue.assignee_id ? peopleById.get(issue.assignee_id) : undefined}
                             delegate={issue.delegate_id ? peopleById.get(issue.delegate_id) : undefined}
                             labelById={labelById}
@@ -350,6 +352,7 @@ type ConnectedRowProps = {
     status: StatusData | undefined
     statusOptions: readonly (StatusData & { id: string })[]
     assignable: readonly PersonOption[]
+    agents: readonly PersonOption[]
     assignee: PersonOption | undefined
     delegate: PersonOption | undefined
     labelById: ReadonlyMap<string, WorkspaceLabel>
@@ -368,6 +371,7 @@ function ConnectedRowView({
     status,
     statusOptions,
     assignable,
+    agents,
     assignee,
     delegate,
     labelById,
@@ -381,7 +385,7 @@ function ConnectedRowView({
 }: ConnectedRowProps) {
     const key = issueKey({ key: projectKey }, issue)
     const link = useMemo(() => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />, [workspace, key])
-    const { issue_id, status_id, priority, assignee_id, label_ids } = issue
+    const { issue_id, status_id, priority, assignee_id, delegate_id, label_ids } = issue
     const labels = useMemo(() => labelsOf(label_ids, labelById), [label_ids, labelById])
     const wrapProperty = useCallback<WrapProperty>(
         (property, trigger): ReactNode => {
@@ -403,6 +407,18 @@ function ConnectedRowView({
                     </PriorityPicker>
                 )
             }
+            if (property === "delegate") {
+                return (
+                    <DelegatePicker
+                        value={delegate_id ?? undefined}
+                        agents={agents}
+                        onChange={(id) => onChange(issue_id, { delegate_id: id })}
+                        align="end"
+                    >
+                        {trigger}
+                    </DelegatePicker>
+                )
+            }
             return (
                 <PersonPicker
                     value={assignee_id ?? undefined}
@@ -414,7 +430,7 @@ function ConnectedRowView({
                 </PersonPicker>
             )
         },
-        [issue_id, status_id, priority, assignee_id, statusOptions, assignable, onChange],
+        [issue_id, status_id, priority, assignee_id, delegate_id, statusOptions, assignable, agents, onChange],
     )
     return (
         <IssueRow
@@ -426,6 +442,7 @@ function ConnectedRowView({
             priority={issue.priority}
             assignee={assignee}
             delegate={delegate}
+            canDelegate
             labels={labels}
             release={release}
             apps={apps}

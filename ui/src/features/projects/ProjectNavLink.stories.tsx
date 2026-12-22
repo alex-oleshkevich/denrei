@@ -9,6 +9,7 @@ const project: ProjectData = {
     hue: "purple",
     version_scheme: "none",
     calver_format: "YYYYMMDD.PATCH",
+    close_on_merge: true,
 }
 
 const meta = preview.meta({

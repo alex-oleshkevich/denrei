@@ -21,6 +21,7 @@ export type CommandScope =
     | "members"
     | "agents"
     | "projects"
+    | "projectSettings"
     | "issue"
     | "criterion"
     | "issueList"
@@ -79,6 +80,7 @@ export type CommandContext = {
     members?: { invite(): void }
     agents?: { create(): void }
     projects?: { create(): void; list: readonly PaletteProject[] }
+    projectSettings?: { toggleCloseOnMerge(): void }
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
@@ -971,6 +973,14 @@ export const commands: readonly Command[] = [
         keywords: ["create"],
         scope: "projects",
         run: ({ projects }) => projects.create(),
+    },
+    {
+        id: "toggle-close-on-merge",
+        title: "Toggle close on PR merge",
+        section: "General",
+        keywords: ["github", "pull request", "done"],
+        scope: "projectSettings",
+        run: ({ projectSettings }) => projectSettings.toggleCloseOnMerge(),
     },
 ]
 

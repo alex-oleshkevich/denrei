@@ -37,6 +37,15 @@ const pullRequestLines = [
     pullRequestLine("pull_request.opened", "octocat", "Retry webhooks", "2026-02-04T09:00:00Z"),
     pullRequestLine("pull_request.approved", "hubot", "Retry webhooks", "2026-02-04T11:00:00Z"),
     pullRequestLine("pull_request.merged", "octocat", "Retry webhooks", "2026-02-04T12:00:00Z"),
+    {
+        activity_id: "closed-on-merge",
+        issue_id: sampleActivity[0]?.issue_id ?? "",
+        actor_id: "github-service-account",
+        actor_name: "GitHub",
+        kind: "issue.changed",
+        data: { field: "status_id", to: sampleStatuses.find((status) => status.category === "completed")?.status_id },
+        created_at: "2026-02-04T12:00:01Z",
+    },
     pullRequestLine("pull_request.closed", "octocat", "Retry webhooks", "2026-02-05T08:00:00Z"),
     pullRequestLine(
         "pull_request.opened",

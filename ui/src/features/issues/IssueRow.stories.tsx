@@ -1,6 +1,7 @@
 import { GroupBand, List } from "@denrei/kit/components/app/list"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Plus } from "lucide-react"
+import type { ReactElement } from "react"
 import { fn } from "storybook/test"
 import { sampleLabels } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
@@ -70,6 +71,12 @@ export const DelegatedNarrow = meta.story({
     ...Narrow.input,
     args: { ...Narrow.input.args, delegate: buildAgent },
 })
+
+const picking = { canDelegate: true, wrapProperty: (_property: unknown, trigger: ReactElement) => trigger }
+
+export const DelegateButton = meta.story({ args: { ...picking, delegate: buildAgent } })
+
+export const DelegateButtonEmpty = meta.story({ args: { ...picking, focused: true } })
 
 export const DelegatedDark = meta.story({ ...Delegated.input, globals: { theme: "dark" } })
 

@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import { api, type TokenGetter } from "@/lib/api"
 import { createWorkspaceCollection, liveSync } from "@/lib/live"
+import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 import { queryClient } from "@/lib/query-client"
 
@@ -18,6 +19,7 @@ export type ProjectData = {
     hue: Hue
     version_scheme: VersionScheme
     calver_format: string
+    close_on_merge: boolean
 }
 export type ProjectInput = Pick<ProjectData, "name" | "key" | "hue">
 export type ProjectChange = Partial<ProjectInput & Pick<ProjectData, "version_scheme" | "calver_format">>
@@ -27,11 +29,23 @@ type ProjectCollection = ReturnType<typeof createProjectCollection>
 const projectsPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}/projects`
 
 export function createProjectCollection(slug: string, getToken: TokenGetter) {
-    const collection = createWorkspaceCollection<ProjectData>({
+    const { saveInOrder, isLatestSave } = createSaveQueue<ProjectData>()
+    const collection: ReturnType<typeof createWorkspaceCollection<ProjectData>> = createWorkspaceCollection({
         slug,
         model: PROJECTS_MODEL,
         queryFn: () => api<ProjectData[]>("GET", projectsPath(slug), undefined, getToken),
-        getKey: (project) => project.project_id,
+        getKey: (project: ProjectData) => project.project_id,
+        onUpdate: async ({ transaction }) => {
+            await Promise.all(
+                transaction.mutations.map(async ({ key, changes }) => {
+                    const save = saveInOrder(key, () =>
+                        api<ProjectData>("PATCH", `${projectsPath(slug)}/${key}`, changes, getToken),
+                    )
+                    const project = await save
+                    if (isLatestSave(key, save)) collection.utils.writeUpsert(project)
+                }),
+            )
+        },
     })
 
     // A deleted project takes rows of other projects with it; the collections that hold them cannot see which.
@@ -80,6 +94,8 @@ export function useWorkspaceProjects(slug: string) {
                 save(await api<ProjectData>("POST", projectsPath(slug), input, getToken)),
             updateProject: async (project_id: string, change: ProjectChange) =>
                 save(await api<ProjectData>("PATCH", `${projectsPath(slug)}/${project_id}`, change, getToken)),
+            setCloseOnMerge: (project_id: string, close_on_merge: boolean) =>
+                collection.update(project_id, (draft) => void Object.assign(draft, { close_on_merge })).when("settled"),
             deleteProject: (project_id: string) =>
                 api<void>("DELETE", `${projectsPath(slug)}/${project_id}`, undefined, getToken),
         }

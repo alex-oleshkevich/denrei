@@ -68,7 +68,7 @@ function CreateIssueSession({
     const [projectId, setProjectId] = useState(defaultProjectId)
     const { statuses, isLoading, error, retry } = useProjectStatuses(workspace, projectId)
     const createIssue = useCreateIssue(workspace, projectId)
-    const { people, assignable } = useWorkspacePeople(workspace)
+    const { people, assignable, agents } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const { releases } = useProjectReleases(workspace, projectId)
     const { apps } = useProjectApps(workspace, projectId)
@@ -87,6 +87,7 @@ function CreateIssueSession({
             onRetryStatuses={retry}
             people={people}
             assignable={assignable}
+            agents={agents}
             workspace={workspace}
             labels={labels}
             releases={releases}
