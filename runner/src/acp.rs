@@ -35,6 +35,7 @@ pub const CUT_NOTE: &str = "Output cut at 1 MiB.";
 pub const MAX_TURN_ENTRIES: usize = 1_000;
 pub const MAX_TURN_BYTES: usize = 32 * 1024 * 1024;
 const LOG_TEXT_CHARS: usize = 200;
+const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_BATCH_BYTES: usize = 4 * 1024 * 1024;
 const PERMISSIVE_MODES: [&str; 2] = ["bypassPermissions", "agent-full-access"];
@@ -112,7 +113,9 @@ impl Channels<'_> {
 struct Live {
     session: ActiveSession<'static, Agent>,
     options: Vec<schema::SessionConfigOption>,
-    defaults: HashMap<schema::SessionConfigId, String>,
+    original_effort: Option<String>,
+    reset_model: Option<String>,
+    reset_effort: Option<String>,
     can_steer: bool,
     injected: HashSet<String>,
 }
@@ -308,6 +311,8 @@ async fn run_turns(
         Some(()) = channels.stops.recv() => return Ok(Ending::Abandoned),
         live = start_agent(cx, cwd) => live?,
     };
+    // Adapters without session/options first expose defaults in session/new.
+    report_options(&live.options, outbound).await;
 
     loop {
         if live.injected.contains(&prompt.prompt_id) {
@@ -389,10 +394,15 @@ async fn start_agent(cx: &ConnectionTo<Agent>, cwd: &Path) -> Result<Live, Error
         .block_task()
         .await?;
 
+    let options = response.config_options.unwrap_or_default();
+    let original_effort = selection(&options, &schema::SessionConfigOptionCategory::ThoughtLevel)
+        .map(|(_, select)| select.current_value.0.to_string());
     Ok(Live {
         session,
-        options: response.config_options.unwrap_or_default(),
-        defaults: HashMap::new(),
+        options,
+        original_effort,
+        reset_model: None,
+        reset_effort: None,
         can_steer,
         injected: HashSet::new(),
     })
@@ -414,51 +424,73 @@ async fn new_session(
     cx.build_session(cwd).block_task().start_session().await
 }
 
-async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt) {
+fn selection<'a>(
+    options: &'a [schema::SessionConfigOption],
+    category: &schema::SessionConfigOptionCategory,
+) -> Option<(&'a schema::SessionConfigId, &'a schema::SessionConfigSelect)> {
+    let option = options
+        .iter()
+        .find(|option| option.category.as_ref() == Some(category))?;
+    let schema::SessionConfigKind::Select(select) = &option.kind else {
+        return None;
+    };
+    Some((&option.id, select))
+}
+
+async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt) -> Result<(), Error> {
     let wanted = [
         (schema::SessionConfigOptionCategory::Model, &prompt.model),
         (schema::SessionConfigOptionCategory::ThoughtLevel, &prompt.effort),
     ];
 
     for (category, value) in wanted {
-        let Some(option) = live
-            .options
-            .iter()
-            .find(|option| option.category.as_ref() == Some(&category))
-        else {
+        let is_model = category == schema::SessionConfigOptionCategory::Model;
+        let default = if is_model {
+            &mut live.reset_model
+        } else {
+            &mut live.reset_effort
+        };
+        let Some(target) = value.as_ref().or(default.as_ref()) else {
             continue;
         };
-        let schema::SessionConfigKind::Select(select) = &option.kind else {
-            continue;
-        };
-        let reset = value.is_none();
-        let Some(value) = value.as_ref().or_else(|| live.defaults.get(&option.id)) else {
-            continue;
-        };
+        let (id, select) = selection(&live.options, &category).ok_or_else(Error::invalid_params)?;
         // A queued config update from session/set_mode can still show the pre-override value.
-        if (!reset && &*select.current_value.0 == value) || !offered(select).any(|offer| &*offer.value.0 == value) {
+        if value.is_some() && &*select.current_value.0 == target {
             continue;
+        }
+        if !offered(select).any(|offer| &*offer.value.0 == target) {
+            return Err(Error::invalid_params());
         }
 
-        let request = schema::SetSessionConfigOptionRequest::new(
-            live.session.session_id().clone(),
-            option.id.clone(),
-            value.as_str(),
-        );
-        match cx.send_request(request).block_task().await {
-            Ok(response) => {
-                if reset {
-                    live.defaults.remove(&option.id);
-                } else {
-                    live.defaults
-                        .entry(option.id.clone())
-                        .or_insert_with(|| select.current_value.0.to_string());
-                }
-                live.options = response.config_options;
-            }
-            Err(error) => warn!(error = %logged(&error), "the agent refused a config option"),
+        let request =
+            schema::SetSessionConfigOptionRequest::new(live.session.session_id().clone(), id.clone(), target.as_str());
+        let response = cx.send_request(request).block_task().await?;
+        if selection(&response.config_options, &category)
+            .is_none_or(|(_, selected)| &*selected.current_value.0 != target)
+        {
+            return Err(Error::invalid_params());
+        }
+        let restored = default.as_ref() == Some(target);
+        if restored {
+            *default = None;
+        } else {
+            default.get_or_insert_with(|| select.current_value.0.to_string());
+        }
+        live.options = response.config_options;
+        if is_model {
+            // Changing models can also replace the effort and its available choices.
+            live.reset_effort = if restored {
+                let effort = selection(&live.options, &schema::SessionConfigOptionCategory::ThoughtLevel);
+                live.original_effort
+                    .as_ref()
+                    .filter(|value| effort.is_none_or(|(_, select)| &*select.current_value.0 != *value))
+                    .cloned()
+            } else {
+                None
+            };
         }
     }
+    Ok(())
 }
 
 fn offered(select: &schema::SessionConfigSelect) -> impl Iterator<Item = &schema::SessionConfigSelectOption> {
@@ -470,9 +502,42 @@ fn offered(select: &schema::SessionConfigSelect) -> impl Iterator<Item = &schema
     flat.iter().chain(grouped.iter().flat_map(|group| &group.options))
 }
 
-async fn report_options(live: &Live, outbound: &mpsc::Sender<Outbound>) {
+pub async fn discover_options(spec: SandboxSpec, outbound: &mpsc::Sender<Outbound>) {
+    let Ok(Sandbox {
+        mut child,
+        stdin,
+        stdout,
+    }) = sandbox::start(&spec)
+    else {
+        return;
+    };
+    let transport = Lines::new(line_sink(stdin), line_stream(stdout));
+    let query = Client.v1().connect_with(transport, async |cx: ConnectionTo<Agent>| {
+        let agent = cx
+            .send_request(schema::InitializeRequest::new(ProtocolVersion::V1))
+            .block_task()
+            .await?;
+        if agent.agent_capabilities.session_capabilities.options.is_some() {
+            let request = schema::SessionOptionsRequest::new(spec.cwd());
+            let response = cx.send_request(request).block_task().await?;
+            if let Some(config) = response.config_options {
+                report_options(&config, outbound).await;
+            }
+        }
+        Ok(())
+    });
+    let result = spec.backend.until_shutdown(timeout(DISCOVERY_TIMEOUT, query)).await;
+    if matches!(result, Some(Err(_) | Ok(Err(_)))) {
+        warn!("could not read agent options before the first session");
+    }
+    if let Err(error) = spec.finish(&mut child, true).await {
+        warn!(error = %capped(&error.to_string()), "cannot clean up the options query");
+    }
+}
+
+async fn report_options(config: &[schema::SessionConfigOption], outbound: &mpsc::Sender<Outbound>) {
     let mut options = AgentOptions::default();
-    for option in &live.options {
+    for option in config {
         let choices = match option.category {
             Some(schema::SessionConfigOptionCategory::Model) => &mut options.models,
             Some(schema::SessionConfigOptionCategory::ThoughtLevel) => &mut options.efforts,
@@ -481,16 +546,17 @@ async fn report_options(live: &Live, outbound: &mpsc::Sender<Outbound>) {
         let schema::SessionConfigKind::Select(select) = &option.kind else {
             continue;
         };
+        let mut ids = HashSet::new();
         *choices = offered(select)
-            .filter(|item| &*item.value.0 != "default")
-            .take(MAX_CHOICES)
             .map(|item| AgentChoice {
                 id: item.value.0.to_string(),
                 name: item.name.clone(),
             })
+            .filter(|choice| choice.is_valid() && ids.insert(choice.id.clone()))
+            .take(MAX_CHOICES)
             .collect();
     }
-    if options.validate().is_ok() {
+    if !options.models.is_empty() || !options.efforts.is_empty() {
         send(outbound, Outbound::Options(options)).await;
     }
 }
@@ -504,8 +570,18 @@ async fn run_turn(
     outbound: &mpsc::Sender<Outbound>,
     fold: &mut Fold,
 ) -> Result<Option<Ending>, Error> {
-    set_options(cx, live, prompt).await;
-    report_options(live, outbound).await;
+    if let Err(error) = set_options(cx, live, prompt).await {
+        if is_connection_terminated(&error) || is_incoming_transport_closed(&error) {
+            return Err(error);
+        }
+        warn!(session_id, error = %logged(&error), "the agent refused a config option");
+        send(
+            outbound,
+            Outbound::State(error_state(session_id, ErrorReason::TurnFailed)),
+        )
+        .await;
+        return Ok(None);
+    }
     fold.start(&prompt.prompt_id);
     send(outbound, Outbound::State(session_state(session_id, State::Running))).await;
     live.session.send_prompt(strip_invisible(&prompt.text))?;
@@ -693,7 +769,6 @@ async fn apply_update(
     let Some(update) = update else { return };
     if let schema::SessionUpdate::ConfigOptionUpdate(config) = update {
         live.options = config.config_options;
-        report_options(live, outbound).await;
         return;
     }
 

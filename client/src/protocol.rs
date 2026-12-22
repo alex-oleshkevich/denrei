@@ -149,6 +149,14 @@ pub struct AgentChoice {
     pub name: String,
 }
 
+impl AgentChoice {
+    pub fn is_valid(&self) -> bool {
+        self.id != "default"
+            && valid_choice(&self.id, MAX_CHOICE_ID_CHARS)
+            && valid_choice(&self.name, MAX_CHOICE_NAME_CHARS)
+    }
+}
+
 impl AgentOptions {
     pub fn validate(&self) -> Result<(), &'static str> {
         for choices in [&self.models, &self.efforts] {
@@ -157,11 +165,7 @@ impl AgentOptions {
             }
             let mut ids = HashSet::new();
             for choice in choices {
-                if choice.id == "default"
-                    || !valid_choice(&choice.id, MAX_CHOICE_ID_CHARS)
-                    || !valid_choice(&choice.name, MAX_CHOICE_NAME_CHARS)
-                    || !ids.insert(&choice.id)
-                {
+                if !choice.is_valid() || !ids.insert(&choice.id) {
                     return Err("invalid choice");
                 }
             }

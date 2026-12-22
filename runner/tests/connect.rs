@@ -515,6 +515,7 @@ fn docker_lines(scratch: &Scratch) -> Vec<String> {
     std::fs::read_to_string(scratch.root.join("bin").join("docker.log"))
         .unwrap()
         .lines()
+        .filter(|line| !line.contains("00000000-0000-0000-0000-000000000000"))
         .map(str::to_owned)
         .collect()
 }
@@ -524,6 +525,36 @@ fn started_containers(scratch: &Scratch) -> usize {
         .iter()
         .filter(|line| line.starts_with("run "))
         .count()
+}
+
+// A fresh runner can populate the composer without starting a conversation.
+#[tokio::test]
+async fn options_arrive_before_the_first_prompt() {
+    let (listener, options, home) = host().await;
+    let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
+        .args(["run", "--url", options.url.as_str(), "--name", NAME, "--workspace"])
+        .arg(home.root.join("workspace"))
+        .args(["--", "/bin/sh", "-c", r#"
+            while IFS= read -r line; do
+                id=${line#*\"id\":}
+                case "$line" in
+                    *\"method\":\"initialize\"*) result='{"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"options":{}}}}' ;;
+                    *\"method\":\"session/options\"*) result='{"configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"fast","options":[{"value":"fast","name":"Fast"},{"value":"fast","name":"Duplicate"}]}]}' ;;
+                    *) exit 1 ;;
+                esac
+                printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "${id%%,*}" "$result"
+            done
+        "#])
+        .env("XDG_CONFIG_HOME", &home.root)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    hello_back(&mut socket).await;
+    let choices = timeout(LIMIT, answer_of(&mut socket)).await.unwrap();
+    assert_eq!(choices["method"], "runner/options");
+    assert_eq!(choices["params"]["models"], json!([{"id":"fast","name":"Fast"}]));
+    stop_runner(&mut socket, runner).await;
 }
 
 #[tokio::test]

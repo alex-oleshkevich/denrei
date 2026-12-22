@@ -54,6 +54,7 @@ const JITTER_FLOOR: f64 = 0.5;
 const FRACTION_BITS: u32 = 53;
 const RESERVED_LABELS: [&str; 3] = ["os", "arch", "sandbox"];
 const MAX_CUSTOM_LABELS: usize = 13;
+const DISCOVERY_ID: &str = "00000000-0000-0000-0000-000000000000";
 
 type Connected = (Socket, Response<Option<Vec<u8>>>);
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -201,9 +202,13 @@ impl Launch {
     }
 
     async fn spec(&self, session_id: &str) -> Result<SandboxSpec, String> {
-        let (agent_name, agent_email) = agent_identity(&self.account)
-            .await
-            .map_err(|error| acp::capped(&error.to_string()))?;
+        let (agent_name, agent_email) = if session_id == DISCOVERY_ID {
+            Default::default()
+        } else {
+            agent_identity(&self.account)
+                .await
+                .map_err(|error| acp::capped(&error.to_string()))?
+        };
         let (work_dir, owner) = sandbox::prepare_session(&self.workspace, session_id)
             .await
             .map_err(|error| error.to_string())?;
@@ -397,6 +402,12 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
         if let Some(options) = &agents.options {
             return vec![options_frame(options)];
         }
+        let launch = agents.launch.clone();
+        agents.tasks.spawn(async move {
+            if let Ok(spec) = launch.spec(DISCOVERY_ID).await {
+                acp::discover_options(spec, &launch.outbound).await;
+            }
+        });
     } else if let Some(error) = message.error {
         warn!(code = error.code, reason = ?acp::capped(&error.message), "host refused a message");
     }
@@ -823,10 +834,7 @@ async fn session(
                 }
             }
             Some(message) = agents.inbox.recv(), if answered => {
-                if let Outbound::Options(options) = &message
-                    && (agents.options.as_ref() == Some(options)
-                        || (agents.options.is_none() && options == &protocol::AgentOptions::default()))
-                {
+                if matches!(message, Outbound::Options(_)) && agents.options.is_some() {
                     continue;
                 }
                 agents.observe(&message);

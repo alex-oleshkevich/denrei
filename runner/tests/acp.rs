@@ -480,13 +480,16 @@ async fn an_agent_that_stays_signed_out_fails_the_turn() {
     );
 }
 
-// GIVEN a Claude agent that offers the model "sonnet", and a prompt that asks for it
+// GIVEN a model change that removes the original effort from the choices
 // WHEN the runner drives the turn
-// THEN the agent gets a config option change for "model" to "sonnet" before the prompt
+// THEN the model changes before the prompt and the agent keeps its own effort
 #[tokio::test]
 async fn a_model_the_agent_offers_is_set_before_the_prompt() {
     let mut script = claude_setup();
-    script.extend(fixture(CLAUDE, 141, 142));
+    script[5]["result"]["configOptions"][1]["currentValue"] = json!("high");
+    let mut change = fixture(CLAUDE, 141, 142);
+    change[1]["result"]["configOptions"][1]["options"] = json!([{"value":"default", "name":"Default"}]);
+    script.extend(change);
     script.extend([prompt_request("turn"), end_turn("turn")]);
     let asking = Prompt {
         model: Some("sonnet".to_owned()),
@@ -509,24 +512,33 @@ async fn a_model_the_agent_offers_is_set_before_the_prompt() {
     assert_eq!(played.requests[3]["params"]["value"], "sonnet");
 }
 
-// GIVEN Claude offers a model and effort override and a default for each
+// GIVEN switching from Opus to Haiku changes the current effort from high to medium
 // WHEN one turn uses both overrides and the next uses the defaults
-// THEN the menus contain only the named choices and Claude resets both fields
+// THEN the menus contain only the named choices and Claude restores Opus and high
 #[tokio::test]
 async fn claude_choices_are_reported_and_both_defaults_can_be_restored() {
     let mut script = claude_setup();
-    script.extend(fixture(CLAUDE, 141, 144));
-    script.extend([prompt_request("first"), end_turn("first")]);
-    for (id, effort) in [("reset-model", "low"), ("reset-effort", "default")] {
+    script[5]["result"]["configOptions"][0]["currentValue"] = json!("opus");
+    script[5]["result"]["configOptions"][1]["currentValue"] = json!("high");
+    for (id, model, effort) in [
+        ("model", "haiku", "medium"),
+        ("effort", "haiku", "low"),
+        ("reset-model", "opus", "medium"),
+        ("reset-effort", "opus", "high"),
+    ] {
         let mut options = script[5]["result"]["configOptions"].clone();
+        options[0]["currentValue"] = json!(model);
         options[1]["currentValue"] = json!(effort);
         script.push(json!({"id":id, "method":"session/set_config_option"}));
         script.push(json!({"jsonrpc":"2.0", "id":id, "result":{"configOptions":options}}));
+        if id == "effort" {
+            script.extend([prompt_request("first"), end_turn("first")]);
+        }
     }
     script.extend([prompt_request("second"), end_turn("second")]);
 
     let first = Prompt {
-        model: Some("sonnet".into()),
+        model: Some("haiku".into()),
         effort: Some("low".into()),
         ..prompt("p1", "first")
     };
@@ -556,7 +568,32 @@ async fn claude_choices_are_reported_and_both_defaults_can_be_restored() {
         .filter(|request| request["method"] == "session/set_config_option")
         .map(|request| &request["params"]["value"])
         .collect::<Vec<_>>();
-    assert_eq!(selected, ["sonnet", "low", "default", "default"]);
+    assert_eq!(selected, ["haiku", "low", "opus", "high"]);
+}
+
+// GIVEN a live agent that refuses a model change and does not offer a second model
+// WHEN the runner receives both prompts
+// THEN both turns fail without sending either prompt under the wrong model
+#[tokio::test]
+async fn unavailable_or_refused_options_fail_the_turn_before_prompting() {
+    let mut script = claude_setup();
+    script.extend([
+        json!({"id":"model", "method":"session/set_config_option"}),
+        json!({"jsonrpc":"2.0", "id":"model", "error":{"code":-32602, "message":"refused"}}),
+        wait(SETTLE_MS),
+    ]);
+    let prompts = ["sonnet", "unavailable"].map(|model| Prompt {
+        model: Some(model.into()),
+        ..prompt(model, "go")
+    });
+
+    let played = play(script, Vec::from(prompts)).await;
+
+    assert_eq!(
+        states(&played.outbound),
+        [(State::Error, Some(ErrorReason::TurnFailed), None); 2]
+    );
+    assert!(!methods(&played).contains(&"session/prompt"));
 }
 
 // GIVEN the agent answers the first prompt with a JSON-RPC error and the second with a short reply
