@@ -11,7 +11,6 @@ A **workflow** is one trigger followed by steps with branches: "when this happen
 - Fields: name, `enabled`, `status` (`draft | published`), `version` (0 until first published), draft graph, last published snapshot, owner. **New workflows start disabled.** Runs use the published snapshot; editing the draft changes nothing until Publish.
 - Project feature **Workflows** (`project.features.workflows`, on by default). Off hides the sidebar item, routes and ⌘K commands, and `fireWorkflows` does nothing; data is kept (domain-model.md, Project features).
 - Triage rules, the Done-gate "mark Done on Production" switch and the release "Also runs" setting stay simple settings; workflows do not replace them yet.
-- **Loops are workflows** (D1, `loops.md`): a loop is a workflow tagged as one (`loop` settings: slug, description, icon, scope, connectors, access, filter text) with a Schedule or Issue trigger and one Run agent step. Loop runs are workflow runs that also carry the agent's output and the person's feedback. The Loops page is a filtered view over these workflows; they also appear in the Workflows list, marked "Loop".
 
 #### Editor
 - **Auto layout only** (D2): nodes flow top to bottom; the user edits structure, never geometry. No dragging.

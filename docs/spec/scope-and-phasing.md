@@ -14,7 +14,7 @@ Cycles/sprints, Gantt dependencies, initiatives, customer requests, SLAs, insigh
 | Assistant (§4.17: chat, proposal cards, apply/undo, BYOK) | P1 | `assistant.md` |
 | Spec → issues ("Break down into issues"), re-plan proposals | P1 | depend on the Assistant cards |
 | Design and references (§4.20: references with inheritance and brand kit, plan Design view with live HTML screens, design check in Review, `references.*` MCP tools) | P1 | `design-and-references.md`; storage through `go-components/files`; Figma import not planned |
-| Loops (§4.18: schedule/issue triggers, runs, templates) | P1 | `loops.md`; run as agent sessions |
+| Loops (§4.18: schedule/issue triggers, runs, templates) | P1 | run as agent sessions |
 
 Still **not planned**: cycles, initiatives and Gantt dependencies (see §4.16 above). The Roadmap timeline (§4.21, P1) is planned.
 

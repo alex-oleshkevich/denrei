@@ -62,7 +62,6 @@ Section numbers (§) inside the references keep the original spec numbering.
 | Activity log, live sync, WebSocket protocol, reconnect | `live-sync.md` | 4.14 |
 | Clerk vs none, auth middleware, principals | `auth-modes.md` | 5 |
 | Assistant chat, proposal cards, apply/undo, BYOK model provider | `assistant.md` | 4.17 |
-| Loops: agent automations, triggers, runs, templates | `loops.md` | 4.18 |
 | Pages wiki, wikilinks, editor features | `pages-wiki.md` | 4.6 |
 | Explicit non-goals, stack summary, phases 1-5 | `scope-and-phasing.md` | 4.16, 6, 7 |
 | References, brand kit, plan Design view (live HTML screens), design check, reference storage | `design-and-references.md` | 4.20 |
