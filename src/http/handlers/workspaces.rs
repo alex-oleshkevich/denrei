@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions;
 use crate::actions::workspaces::update_settings;
+use crate::http::principal::{active_member, ensure_human};
 use crate::models::{User, Workspace, WorkspaceMember};
 use crate::rules::NoHiddenCharacters;
 
@@ -158,14 +159,16 @@ pub async fn active_membership(slug: &str, user_id: Uuid) -> laravel::Result<Opt
     let Some(workspace) = Workspace::first_where(Workspace::slug.eq(slug)).await? else {
         return Ok(None);
     };
-    let member = WorkspaceMember::query()
-        .filter(
-            WorkspaceMember::workspace_id.eq(workspace.id)
-                & WorkspaceMember::user_id.eq(user_id)
-                & WorkspaceMember::removed_at.is_null(),
-        )
-        .first()
-        .await?;
+    let member = active_member(workspace.id, user_id).await?;
 
     Ok(member.map(|member| (workspace, member)))
+}
+
+pub async fn human_workspace(user: &User, slug: &str) -> laravel::Result<Workspace> {
+    ensure_human(user)?;
+    let (workspace, _) = active_membership(slug, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+
+    Ok(workspace)
 }

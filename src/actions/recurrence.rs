@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::iter::successors;
 
 use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
@@ -10,7 +9,6 @@ use rrule::{RRuleSet, Tz};
 const MAX_RULE_CHARS: usize = 500;
 const MAX_TIMEZONE_CHARS: usize = 64;
 const MAX_ITERATED_OCCURRENCES: usize = 70_000;
-const SECONDS_PER_HOUR: i64 = 3600;
 const ALLOWED_PARTS: [&str; 9] = [
     "FREQ",
     "INTERVAL",
@@ -24,18 +22,7 @@ const ALLOWED_PARTS: [&str; 9] = [
 ];
 const WEEKDAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
-pub struct Recurrence(Option<Schedule>);
-
-enum Schedule {
-    Calendar(RRuleSet),
-    Hourly {
-        first: Timestamp,
-        interval_seconds: i64,
-        count: usize,
-        until: Timestamp,
-        timezone: TimeZone,
-    },
-}
+pub struct Recurrence(Option<RRuleSet>);
 
 impl Recurrence {
     pub fn parse(rule: &str, starts_on: Date, timezone: &str) -> laravel::Result<Self> {
@@ -64,27 +51,6 @@ impl Recurrence {
         } else {
             Timestamp::MAX
         };
-        if parts["FREQ"] == "HOURLY" {
-            let (Ok(minute), Ok(interval), Ok(count)) = (
-                parts["BYMINUTE"].parse::<i64>(),
-                parts.get("INTERVAL").unwrap_or(&"1").parse::<i64>(),
-                parts.get("COUNT").unwrap_or(&"0").parse::<usize>(),
-            ) else {
-                return invalid_rule();
-            };
-            let first = starts_on
-                .to_zoned_datetime(timezone.clone())?
-                .timestamp()
-                .checked_add(minute.minutes())?;
-            return Ok(Self(Some(Schedule::Hourly {
-                first,
-                interval_seconds: interval * SECONDS_PER_HOUR,
-                count,
-                until: end,
-                timezone,
-            })));
-        }
-
         // Calendar rules without COUNT can resume from a stored occurrence to keep iteration short.
         let start = match previous_run.filter(|_| !parts.contains_key("COUNT")) {
             Some(previous) => previous,
@@ -108,7 +74,7 @@ impl Recurrence {
         let anchor = RRuleSet::new(anchor.get_dt_start().with_timezone(&calendar_zone));
 
         match anchor.set_from_string(&format!("RRULE:{rule}")) {
-            Ok(set) => Ok(Self(Some(Schedule::Calendar(set)))),
+            Ok(set) => Ok(Self(Some(set.limit()))),
             Err(_) => invalid_rule(),
         }
     }
@@ -118,50 +84,18 @@ impl Recurrence {
     }
 
     pub fn upcoming(&self, after: Timestamp, count: usize) -> Vec<Timestamp> {
-        match &self.0 {
-            Some(Schedule::Calendar(rule)) => {
-                let mut previous = None;
-                rule.clone()
-                    .limit()
-                    .into_iter()
-                    .take(MAX_ITERATED_OCCURRENCES)
-                    .filter_map(|occurrence| Timestamp::from_second(occurrence.timestamp()).ok())
-                    .filter(|&occurrence| previous.replace(occurrence) != Some(occurrence))
-                    .filter(|occurrence| *occurrence > after)
-                    .take(count)
-                    .collect()
-            }
-            Some(Schedule::Hourly {
-                first,
-                interval_seconds,
-                count: limit,
-                until,
-                timezone,
-            }) => {
-                let interval = *interval_seconds;
-                let start = if *limit == 0 {
-                    let elapsed = (after.as_second() - first.as_second()).max(0);
-                    first.as_second() + elapsed / interval * interval
-                } else {
-                    first.as_second()
-                };
-                successors(Some(start), |second| Some(second + interval))
-                    .map_while(|second| Timestamp::from_second(second).ok())
-                    .take_while(|occurrence| occurrence <= until)
-                    .filter(|occurrence| {
-                        let local = timezone.to_datetime(*occurrence);
-                        timezone
-                            .to_ambiguous_timestamp(local)
-                            .earlier()
-                            .is_ok_and(|earlier| earlier == *occurrence)
-                    })
-                    .take(if *limit == 0 { usize::MAX } else { *limit })
-                    .filter(|occurrence| *occurrence > after)
-                    .take(count)
-                    .collect()
-            }
-            None => Vec::new(),
-        }
+        let Some(set) = &self.0 else {
+            return Vec::new();
+        };
+
+        let mut previous = None;
+        set.into_iter()
+            .take(MAX_ITERATED_OCCURRENCES)
+            .filter_map(|occurrence| Timestamp::from_second(occurrence.timestamp()).ok())
+            .filter(|&occurrence| previous.replace(occurrence) != Some(occurrence))
+            .filter(|occurrence| *occurrence > after)
+            .take(count)
+            .collect()
     }
 }
 

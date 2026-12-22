@@ -10,8 +10,7 @@ use crate::actions::agent_sessions::{
     set_options, start_session, steer_prompt, stop_session,
 };
 use crate::actions::projects::find_project_by_key;
-use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::http::principal::ensure_human;
+use crate::http::handlers::workspaces::{SlugParam, active_membership, human_workspace};
 use crate::models::User;
 
 #[derive(Deserialize)]
@@ -187,10 +186,7 @@ pub async fn release(
         session_id,
     }): Params<SessionParams>,
 ) -> laravel::Result<NoContent> {
-    ensure_human(&user)?;
-    let (workspace, _) = active_membership(&slug, user.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
+    let workspace = human_workspace(&user, &slug).await?;
     release_queue(workspace.id, session_id).await?;
 
     Ok(NoContent)
@@ -225,10 +221,7 @@ pub async fn steer_message(
     Authenticated(user): Authenticated<User>,
     Params(params): Params<MessageParams>,
 ) -> laravel::Result<Json<Value>> {
-    ensure_human(&user)?;
-    let (workspace, _) = active_membership(&params.slug.0, user.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
+    let workspace = human_workspace(&user, &params.slug.0).await?;
     steer_prompt(workspace.id, params.session_id, params.entry_id).await?;
 
     message_view(workspace.id, params.entry_id).await

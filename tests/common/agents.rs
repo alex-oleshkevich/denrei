@@ -1,17 +1,10 @@
-use app::models::{Runner, User, UserKind, Workspace};
+use app::models::{Runner, User, Workspace};
 use laravel::model::create;
 
-use crate::roster::join;
+use crate::roster::an_agent;
 
 pub async fn an_agent_with_runner(workspace: &Workspace, name: &str, status: &str) -> User {
-    let agent = create!(User {
-        name,
-        email: format!("{}@agents.invalid", name.to_lowercase()),
-        kind: UserKind::Agent,
-    })
-    .await
-    .expect("an agent");
-    join(workspace, &agent, "member").await;
+    let agent = an_agent(workspace, name).await;
     create!(Runner {
         workspace_id: workspace.id,
         user_id: agent.id,

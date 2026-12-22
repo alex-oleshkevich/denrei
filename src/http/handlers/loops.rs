@@ -10,9 +10,8 @@ use crate::actions::loops::{
     run_loop, update_loop,
 };
 use crate::http::handlers::agent_sessions::SessionStarted;
-use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::http::principal::ensure_human;
-use crate::models::{User, Workspace};
+use crate::http::handlers::workspaces::{SlugParam, human_workspace};
+use crate::models::User;
 
 #[derive(Deserialize)]
 pub struct LoopParams {
@@ -128,13 +127,4 @@ pub async fn preview(
     let upcoming_runs = preview_recurrence(&workspace.timezone, &input.recurrence, input.starts_on)?;
 
     Ok(Json(RecurrencePreview { upcoming_runs }))
-}
-
-async fn human_workspace(user: &User, slug: &str) -> laravel::Result<Workspace> {
-    ensure_human(user)?;
-    let (workspace, _) = active_membership(slug, user.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
-
-    Ok(workspace)
 }

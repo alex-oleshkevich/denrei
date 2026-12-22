@@ -11,8 +11,7 @@ use crate::actions::connections::{close_runners, revoke};
 use crate::actions::members::{lock_workspace, manager};
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runners::{active_agents, delete_agent_runners};
-use crate::http::handlers::workspaces::{SlugParam, active_membership};
-use crate::http::principal::ensure_human;
+use crate::http::handlers::workspaces::{SlugParam, human_workspace};
 use crate::models::{Connection, User, WorkspaceMember};
 use crate::runner::RunnerKey;
 use crate::sync::{Action, Change, record_change};
@@ -47,10 +46,7 @@ pub async fn store(
     Params(SlugParam(slug)): Params<SlugParam>,
     Valid(input): Valid<NewAgent>,
 ) -> laravel::Result<Created<AgentCreated>> {
-    ensure_human(&user)?;
-    let (workspace, _) = active_membership(&slug, user.id)
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
+    let workspace = human_workspace(&user, &slug).await?;
 
     let created = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;

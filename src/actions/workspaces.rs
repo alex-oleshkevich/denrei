@@ -7,6 +7,7 @@ use laravel::validation::invalid;
 use crate::actions::loops::reschedule_loops;
 use crate::actions::members::lock_workspace;
 use crate::actions::recurrence::parse_timezone;
+use crate::http::principal::active_member;
 use crate::models::{MemberPolicy, User, Workspace, WorkspaceMember};
 use crate::sync::{Action, Change, record_change};
 
@@ -53,13 +54,9 @@ pub async fn update_settings(
 ) -> laravel::Result<(Workspace, WorkspaceMember)> {
     db::transaction(async |tx| {
         let mut workspace = lock_workspace(workspace_id).await?;
-        let member = WorkspaceMember::first_where(
-            WorkspaceMember::workspace_id.eq(workspace_id)
-                & WorkspaceMember::user_id.eq(user.id)
-                & WorkspaceMember::removed_at.is_null(),
-        )
-        .await?
-        .ok_or_else(|| laravel::abort(404))?;
+        let member = active_member(workspace_id, user.id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
         if let Some(timezone) = timezone {
             user.authorize(MemberPolicy::manage, &member).await?;
             parse_timezone(timezone)?;

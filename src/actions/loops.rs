@@ -14,8 +14,8 @@ use crate::actions::issues::{ensure_active_member, ensure_user_kind};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectView, ensure_project};
 use crate::actions::recurrence::Recurrence;
-use crate::http::principal::is_active_member;
-use crate::models::{Hue, Loop, MemberPolicy, SessionStatus, User, UserKind, Workspace, WorkspaceMember};
+use crate::http::principal::{active_member, is_active_member};
+use crate::models::{Hue, Loop, MemberPolicy, SessionStatus, User, UserKind, Workspace};
 use crate::rules::NoHiddenCharacters;
 use crate::runner::{RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
@@ -91,9 +91,9 @@ struct LoopRow {
     is_in_flight: bool,
 }
 
-impl From<LoopRow> for LoopView {
-    fn from(row: LoopRow) -> Self {
-        let project = match (row.project_id, row.project_key, row.project_name, row.project_hue) {
+impl LoopRow {
+    fn into_view(self, workspace_id: Uuid, registry: &RunnerRegistry) -> LoopView {
+        let project = match (self.project_id, self.project_key, self.project_name, self.project_hue) {
             (Some(project_id), Some(key), Some(name), Some(hue)) => Some(ProjectView {
                 project_id,
                 key,
@@ -102,38 +102,40 @@ impl From<LoopRow> for LoopView {
             }),
             _ => None,
         };
-        let last_run = match (row.last_session_id, row.last_status, row.last_started_at) {
+        let last_run = match (self.last_session_id, self.last_status, self.last_started_at) {
             (Some(session_id), Some(status), Some(started_at)) => Some(LastRun {
                 session_id,
                 status,
                 started_at,
-                is_runner_offline: false,
+                is_runner_offline: self
+                    .last_runner_user_id
+                    .is_some_and(|user_id| !registry.accepts_work(&RunnerKey { workspace_id, user_id })),
             }),
             _ => None,
         };
 
-        Self {
-            loop_id: row.loop_id,
-            title: row.title,
-            description: row.description,
-            instructions: row.instructions,
-            has_instructions: row.has_instructions,
-            recurrence: row.recurrence,
-            starts_on: row.starts_on,
-            enabled: row.enabled,
-            next_run_at: row.next_run_at,
+        LoopView {
+            loop_id: self.loop_id,
+            title: self.title,
+            description: self.description,
+            instructions: self.instructions,
+            has_instructions: self.has_instructions,
+            recurrence: self.recurrence,
+            starts_on: self.starts_on,
+            enabled: self.enabled,
+            next_run_at: self.next_run_at,
             upcoming_runs: Vec::new(),
-            agent: row
+            agent: self
                 .agent_id
-                .zip(row.agent_name)
+                .zip(self.agent_name)
                 .map(|(user_id, name)| MemberRef { user_id, name }),
             project,
             owner: MemberRef {
-                user_id: row.owner_id,
-                name: row.owner_name,
+                user_id: self.owner_id,
+                name: self.owner_name,
             },
             last_run,
-            is_in_flight: row.is_in_flight,
+            is_in_flight: self.is_in_flight,
         }
     }
 }
@@ -159,9 +161,7 @@ pub struct LoopChange {
 }
 
 async fn find_loop(workspace_id: Uuid, loop_id: Uuid) -> laravel::Result<Loop> {
-    Loop::query()
-        .filter(Loop::workspace_id.eq(workspace_id) & Loop::id.eq(loop_id))
-        .first()
+    Loop::first_where(Loop::workspace_id.eq(workspace_id) & Loop::id.eq(loop_id))
         .await?
         .ok_or_else(|| laravel::abort(404))
 }
@@ -173,7 +173,7 @@ pub async fn loop_views(workspace_id: Uuid) -> laravel::Result<Vec<LoopView>> {
 
     Ok(rows
         .into_iter()
-        .map(|row| with_runner_state(workspace_id, &registry, row))
+        .map(|row| row.into_view(workspace_id, &registry))
         .collect())
 }
 
@@ -185,22 +185,10 @@ pub async fn loop_view(workspace: &Workspace, loop_id: Uuid) -> laravel::Result<
     let recurrence = Recurrence::with_anchor(&row.recurrence, row.starts_on, row.next_run_at, &workspace.timezone)?;
     let upcoming_runs = recurrence.upcoming(laravel::now().timestamp(), UPCOMING_RUNS);
     let registry = laravel::resolve::<RunnerRegistry>().await?;
-    let mut view = with_runner_state(workspace.id, &registry, row);
+    let mut view = row.into_view(workspace.id, &registry);
     view.upcoming_runs = upcoming_runs;
 
     Ok(view)
-}
-
-fn with_runner_state(workspace_id: Uuid, registry: &RunnerRegistry, row: LoopRow) -> LoopView {
-    let is_runner_offline = row
-        .last_runner_user_id
-        .is_some_and(|user_id| !registry.accepts_work(&RunnerKey { workspace_id, user_id }));
-    let mut view = LoopView::from(row);
-    if let Some(last_run) = &mut view.last_run {
-        last_run.is_runner_offline = is_runner_offline;
-    }
-
-    view
 }
 
 pub async fn create_loop(workspace_id: Uuid, user: &User, change: LoopChange) -> laravel::Result<Uuid> {
@@ -393,13 +381,9 @@ async fn authorize_change(
     owner_id: Uuid,
     new_owner: Option<Uuid>,
 ) -> laravel::Result<()> {
-    let member = WorkspaceMember::first_where(
-        WorkspaceMember::workspace_id.eq(workspace_id)
-            & WorkspaceMember::user_id.eq(user.id)
-            & WorkspaceMember::removed_at.is_null(),
-    )
-    .await?
-    .ok_or_else(|| laravel::abort(404))?;
+    let member = active_member(workspace_id, user.id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
     let can_manage = MemberPolicy::manage(user, &member);
     if user.id != owner_id && !can_manage {
         return Err(laravel::abort(403));
@@ -574,10 +558,7 @@ fn ensure_can_run(agent_id: Option<Uuid>, instructions: &str) -> laravel::Result
     let Some(agent_id) = agent_id else {
         invalid!(agent_id => "Choose the agent that runs this loop.");
     };
-    if instructions
-        .trim_matches(|character| INSTRUCTION_WHITESPACE.contains(character))
-        .is_empty()
-    {
+    if instructions.trim().is_empty() {
         invalid!(instructions => "Write the instructions.");
     }
 

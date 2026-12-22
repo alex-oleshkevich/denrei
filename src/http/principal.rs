@@ -48,15 +48,17 @@ pub(super) fn ensure_human(user: &User) -> laravel::Result<()> {
     Ok(())
 }
 
-pub async fn is_active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result<bool> {
-    let membership = WorkspaceMember::first_where(
+pub async fn active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result<Option<WorkspaceMember>> {
+    WorkspaceMember::first_where(
         WorkspaceMember::workspace_id.eq(workspace_id)
             & WorkspaceMember::user_id.eq(user_id)
             & WorkspaceMember::removed_at.is_null(),
     )
-    .await?;
+    .await
+}
 
-    Ok(membership.is_some())
+pub async fn is_active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result<bool> {
+    Ok(active_member(workspace_id, user_id).await?.is_some())
 }
 
 pub async fn principal(token: &str) -> laravel::Result<Option<Principal>> {
