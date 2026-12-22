@@ -20,6 +20,15 @@ fn semver_selects_the_highest_version_and_applies_each_bump() {
     assert_eq!(Semver::next(None, VersionBump::Minor).as_deref(), Some("0.1.0"));
 }
 
+// GIVEN a CalVer format of year and ISO week
+// WHEN a version is generated for January 1, 2027, in the last week of 2026
+// THEN the year is the year of that week
+#[test]
+fn calver_takes_the_year_of_the_iso_week() {
+    let format = CalverFormat::parse("YYYY.WW.PATCH").expect("CalVer format");
+    assert_eq!(format.render(Date::new(2027, 1, 1).expect("date"), 1), "2026.53.1");
+}
+
 // GIVEN a CalVer format with calendar tokens and PATCH
 // WHEN a version is parsed or generated for January 2, 2025
 // THEN the date tokens are padded and only versions with the matching date contribute a PATCH

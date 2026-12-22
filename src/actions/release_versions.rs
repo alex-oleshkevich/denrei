@@ -93,10 +93,10 @@ impl CalverPart {
         }
     }
 
-    fn render(self, date: Date, patch: u64) -> String {
+    fn render(self, date: Date, year: i16, patch: u64) -> String {
         match self {
-            Self::Year => format!("{:04}", date.year()),
-            Self::ShortYear => format!("{:02}", date.year().rem_euclid(100)),
+            Self::Year => format!("{year:04}"),
+            Self::ShortYear => format!("{:02}", year.rem_euclid(100)),
             Self::Month => format!("{:02}", date.month()),
             Self::Day => format!("{:02}", date.day()),
             Self::Week => format!("{:02}", date.iso_week_date().week()),
@@ -171,7 +171,7 @@ impl CalverFormat {
                 }
                 CalverPart::Text(character) if text.eq_ignore_ascii_case(&character.to_string()) => {}
                 CalverPart::Text(_) => return None,
-                _ if date.is_some_and(|day| part.render(day, 0) != text) => return None,
+                _ if date.is_some_and(|day| part.render(day, self.year(day), 0) != text) => return None,
                 _ => {
                     number(text)?;
                 }
@@ -181,7 +181,18 @@ impl CalverFormat {
         patch
     }
 
+    /// The first days of January can belong to the last week of the year before.
+    fn year(&self, date: Date) -> i16 {
+        let has = |wanted: fn(&CalverPart) -> bool| self.parts.iter().any(wanted);
+        if has(|part| matches!(part, CalverPart::Week)) && !has(|part| matches!(part, CalverPart::Month)) {
+            date.iso_week_date().year()
+        } else {
+            date.year()
+        }
+    }
+
     pub fn render(&self, date: Date, patch: u64) -> String {
-        self.parts.iter().map(|&part| part.render(date, patch)).collect()
+        let year = self.year(date);
+        self.parts.iter().map(|&part| part.render(date, year, patch)).collect()
     }
 }
