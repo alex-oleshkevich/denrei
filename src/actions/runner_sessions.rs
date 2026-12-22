@@ -244,16 +244,18 @@ pub async fn store_entries(key: &RunnerKey, entries: Entries) -> laravel::Result
         Ok(validated) => validated,
         Err(reason) => return Ok(Err(reason)),
     };
+    if validated.is_empty() {
+        return Ok(agent_session(key, &entries.session_id)
+            .await?
+            .map(|_| ())
+            .ok_or("unknown session"));
+    }
 
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
         let Some(mut session) = agent_session(key, &entries.session_id).await? else {
             return Ok(Err("unknown session"));
         };
-        if validated.is_empty() {
-            return Ok(Ok(()));
-        }
-
         let session_id = session.id;
         let acp_ids: Vec<String> = validated.iter().map(|entry| entry.entry_id.clone()).collect();
         let rows = validated.iter().map(|entry| {

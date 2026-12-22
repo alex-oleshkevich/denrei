@@ -229,17 +229,23 @@ impl Launch {
 }
 
 struct SessionChannels {
+    prompt_id: String,
     options: Option<protocol::AgentOptions>,
     turns: mpsc::UnboundedSender<Prompt>,
     steers: mpsc::UnboundedSender<Steer>,
     stops: mpsc::UnboundedSender<()>,
 }
 
+struct TerminalState {
+    prompt_id: String,
+    frame: String,
+}
+
 struct Agents {
     sessions: HashMap<String, SessionChannels>,
     seen_prompts: HashSet<String>,
     live: BTreeSet<String>,
-    last_states: HashMap<String, String>,
+    last_states: HashMap<String, TerminalState>,
     options: Option<protocol::AgentOptions>,
     discovery: Option<AbortHandle>,
     quota: Option<String>,
@@ -255,7 +261,9 @@ impl Agents {
         }
 
         self.live.insert(prompt.session_id.clone());
-        if let Some(channels) = self.sessions.get(&prompt.session_id) {
+        self.last_states.remove(&prompt.session_id);
+        if let Some(channels) = self.sessions.get_mut(&prompt.session_id) {
+            channels.prompt_id.clone_from(&prompt.prompt_id);
             match channels.turns.send(prompt) {
                 Ok(()) => return true,
                 Err(returned) => prompt = returned.0,
@@ -266,10 +274,12 @@ impl Agents {
         let (steers, steer_receiver) = mpsc::unbounded_channel();
         let (stops, stop_receiver) = mpsc::unbounded_channel();
         let session_id = prompt.session_id.clone();
+        let prompt_id = prompt.prompt_id.clone();
         let _ = turns.send(prompt);
         self.sessions.insert(
             session_id.clone(),
             SessionChannels {
+                prompt_id,
                 options: None,
                 turns,
                 steers,
@@ -302,17 +312,34 @@ impl Agents {
             || options.session_id.is_some() && self.options.as_ref().is_some_and(|default| differs(options, default))
     }
 
-    fn observe(&mut self, message: &Outbound) {
+    fn observe(&mut self, message: &mut Outbound) {
         if let Outbound::State(state) = message
             && state.state != State::Running
         {
+            let Some(channels) = self.sessions.get(&state.session_id) else {
+                return;
+            };
+            let usage = state.usage.get_or_insert_with(|| protocol::SessionUsage {
+                prompt_id: channels.prompt_id.clone(),
+                ..protocol::SessionUsage::default()
+            });
+            if usage.prompt_id != channels.prompt_id {
+                return;
+            }
+            let prompt_id = usage.prompt_id.clone();
             self.live.remove(&state.session_id);
-            self.last_states.insert(state.session_id.clone(), state_frame(state));
+            self.last_states.insert(
+                state.session_id.clone(),
+                TerminalState {
+                    prompt_id,
+                    frame: state_frame(state),
+                },
+            );
         }
     }
 
     fn running(&self) -> Vec<String> {
-        self.live.iter().take(MAX_LIVE_SESSIONS).cloned().collect()
+        self.live.iter().chain(self.last_states.keys()).cloned().collect()
     }
 
     fn steer(&mut self, steer: Steer) -> Option<String> {
@@ -363,13 +390,26 @@ fn handle_request(agents: &mut Agents, message: Incoming) -> Vec<String> {
     }
 
     let session_id = prompt.session_id.clone();
+    let prompt_id = prompt.prompt_id.clone();
+    if !agents.seen_prompts.contains(&prompt_id)
+        && !agents.live.contains(&session_id)
+        && !agents.last_states.contains_key(&session_id)
+        && agents.live.len() + agents.last_states.len() >= MAX_LIVE_SESSIONS
+    {
+        return vec![protocol::error(
+            &id,
+            protocol::INVALID_PARAMS,
+            "too many sessions awaiting completion",
+        )];
+    }
     let is_new = agents.prompt(prompt);
     let mut frames = vec![protocol::reply(&id, &json!({}))];
     if !is_new
         && !agents.live.contains(&session_id)
         && let Some(stored) = agents.last_states.get(&session_id)
+        && stored.prompt_id == prompt_id
     {
-        frames.push(stored.clone());
+        frames.push(stored.frame.clone());
     }
 
     frames
@@ -392,11 +432,36 @@ fn checked_stop(params: Option<Value>) -> Option<String> {
 
 struct SendWindow {
     sent: VecDeque<Instant>,
+    next_id: u64,
+    receipts: HashMap<u64, (String, String)>,
 }
 
 impl SendWindow {
     fn new() -> Self {
-        Self { sent: VecDeque::new() }
+        Self {
+            sent: VecDeque::new(),
+            next_id: HELLO_ID + 1,
+            receipts: HashMap::new(),
+        }
+    }
+
+    fn receipt(&mut self, session_id: &str, state: &TerminalState) -> String {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.receipts
+            .retain(|_, (stored_session_id, _)| stored_session_id != session_id);
+        self.receipts
+            .insert(id, (session_id.to_owned(), state.prompt_id.clone()));
+
+        // The reply proves the server consumed the preceding terminal notification in this socket's order.
+        protocol::request(
+            id,
+            protocol::SESSION_ENTRIES,
+            &protocol::Entries {
+                session_id: session_id.to_owned(),
+                entries: Vec::new(),
+            },
+        )
     }
 
     async fn send(&mut self, socket: &mut Socket, text: String) -> Result<(), Error> {
@@ -414,12 +479,22 @@ impl SendWindow {
     }
 }
 
-fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
+fn route(agents: &mut Agents, text: &str, answered: &mut bool, window: &mut SendWindow) -> Vec<String> {
     let Ok(message) = serde_json::from_str::<Incoming>(text) else {
         return Vec::new();
     };
     if message.method.is_some() {
         return handle_request(agents, message);
+    }
+    if let Some(id) = message.id.as_ref().and_then(Value::as_u64)
+        && (message.result.is_some() || message.error.is_some())
+        && let Some((session_id, prompt_id)) = window.receipts.remove(&id)
+        && agents
+            .last_states
+            .get(&session_id)
+            .is_some_and(|state| state.prompt_id == prompt_id)
+    {
+        agents.last_states.remove(&session_id);
     }
 
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
@@ -440,6 +515,10 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
                 .collect();
         }
         frames.extend(agents.quota.iter().cloned());
+        for (session_id, state) in &agents.last_states {
+            frames.push(state.frame.clone());
+            frames.push(window.receipt(session_id, state));
+        }
         // In Docker, a second lookup would remove the container of the first.
         if agents.options.is_none() && agents.discovery.as_ref().is_none_or(AbortHandle::is_finished) {
             let launch = agents.launch.clone();
@@ -862,7 +941,6 @@ async fn session(
 
     let mut last_seen = Instant::now();
     let mut answered = false;
-    let mut next_id = HELLO_ID + 1;
     loop {
         tokio::select! {
             frame = socket.next() => {
@@ -874,7 +952,7 @@ async fn session(
                             close(&mut socket, "runner stopped", timing).await;
                             return End::Exit(2);
                         }
-                        for reply in route(agents, &text, &mut answered) {
+                        for reply in route(agents, &text, &mut answered, &mut window) {
                             if let Err(error) = window.send(&mut socket, reply).await {
                                 return connection_failed(&error);
                             }
@@ -886,12 +964,12 @@ async fn session(
                     None => return connection_failed(&"host dropped the connection"),
                 }
             }
-            Some(message) = agents.inbox.recv(), if answered => {
+            Some(mut message) = agents.inbox.recv(), if answered => {
                 if let Outbound::Options(options) = &message && !agents.remember_options(options) {
                     continue;
                 }
-                agents.observe(&message);
-                let frame = outbound_frame(&message, &mut next_id);
+                agents.observe(&mut message);
+                let frame = outbound_frame(&message, &mut window.next_id);
                 if matches!(message, Outbound::Quota(_)) {
                     if agents.quota.as_ref() == Some(&frame) {
                         continue;
@@ -900,6 +978,15 @@ async fn session(
                 }
                 if let Err(error) = window.send(&mut socket, frame).await {
                     return connection_failed(&error);
+                }
+                if let Outbound::State(state) = &message
+                    && state.state != State::Running
+                    && let Some(stored) = agents.last_states.get(&state.session_id)
+                {
+                    let receipt = window.receipt(&state.session_id, stored);
+                    if let Err(error) = window.send(&mut socket, receipt).await {
+                        return connection_failed(&error);
+                    }
                 }
             }
             () = sleep_until(last_seen + timing.ping_timeout) => return connection_failed(&"host went silent"),

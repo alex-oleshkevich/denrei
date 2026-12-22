@@ -508,7 +508,30 @@ fn stop_request(id: u64, session_id: &str) -> String {
 }
 
 async fn answer_of(socket: &mut HostSocket) -> Value {
-    serde_json::from_str(&first_text(socket).await).unwrap()
+    loop {
+        let frame: Value = serde_json::from_str(&first_text(socket).await).unwrap();
+        if frame["method"] != "session/entries" || frame["params"]["entries"] != json!([]) {
+            return frame;
+        }
+        socket
+            .send(Message::text(
+                json!({ "jsonrpc": "2.0", "id": frame["id"], "result": {} }).to_string(),
+            ))
+            .await
+            .unwrap();
+    }
+}
+
+async fn acknowledge_terminal(socket: &mut HostSocket) {
+    let receipt: Value = serde_json::from_str(&first_text(socket).await).unwrap();
+    assert_eq!(receipt["method"], "session/entries");
+    assert_eq!(receipt["params"]["entries"], json!([]));
+    socket
+        .send(Message::text(
+            json!({ "jsonrpc": "2.0", "id": receipt["id"], "result": {} }).to_string(),
+        ))
+        .await
+        .unwrap();
 }
 
 async fn stop_runner(socket: &mut HostSocket, mut runner: Child) {
@@ -699,6 +722,8 @@ async fn check_turn_and_reconnect(mut socket: HostSocket, listener: &TcpListener
     assert_eq!(answer_of(&mut socket).await, choices);
     assert_eq!(answer_of(&mut socket).await, switched);
     assert_eq!(answer_of(&mut socket).await, quota);
+    assert_eq!(answer_of(&mut socket).await, done);
+    acknowledge_terminal(&mut socket).await;
     socket
 }
 
@@ -883,6 +908,7 @@ async fn the_hello_lists_the_sessions_that_have_not_reported_a_state() {
     let second = hello_running(&mut socket).await;
     socket.send(Message::text(HELLO_ANSWER)).await.unwrap();
     let state = answer_of(&mut socket).await;
+    acknowledge_terminal(&mut socket).await;
     close_with(&mut socket, RECONNECT_CLOSE).await;
 
     let (mut socket, _) = accept(&listener).await;
@@ -893,6 +919,79 @@ async fn the_hello_lists_the_sessions_that_have_not_reported_a_state() {
     assert_eq!(second, json!([SESSION_ID]));
     assert_eq!(state["method"], "session/state");
     assert_eq!(third, json!([]));
+}
+
+// A terminal notification is retained until an ordered receipt or a new prompt proves delivery.
+// GIVEN a completed turn whose receipt was lost with the connection
+// WHEN the runner reconnects, starts another turn and receives the old receipt late
+// THEN hello protects the pending completion and replays its original prompt's state
+// AND the old receipt and an old duplicate prompt cannot discard or replay the newer completion.
+#[tokio::test]
+async fn terminal_replay_tracks_the_original_prompt_until_receipted() {
+    let (listener, options, home) = host().await;
+    let (runner, _scratch) = binary(&options, &home).await;
+    let (mut socket, _) = accept(&listener).await;
+    hello_back(&mut socket).await;
+    socket
+        .send(Message::text(prompt_request(10, SESSION_ID)))
+        .await
+        .unwrap();
+    answer_of(&mut socket).await;
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    let first = answer_of(&mut socket).await;
+    assert_eq!(first["params"]["usage"]["prompt_id"], PROMPT_ID);
+    drop(socket);
+
+    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    assert_eq!(hello_running(&mut socket).await, json!([SESSION_ID]));
+    socket.send(Message::text(HELLO_ANSWER)).await.unwrap();
+    assert_eq!(answer_of(&mut socket).await, first);
+    let old_receipt: Value = serde_json::from_str(&first_text(&mut socket).await).unwrap();
+    assert_eq!(old_receipt["method"], "session/entries");
+
+    let next = json!({ "session_id": SESSION_ID, "prompt_id": NEXT_PROMPT_ID, "text": "next", "files": [] });
+    socket
+        .send(Message::text(request(11, "session/prompt", &next)))
+        .await
+        .unwrap();
+    assert_eq!(answer_of(&mut socket).await["id"], 11);
+    timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
+    let second = answer_of(&mut socket).await;
+    assert_eq!(second["params"]["usage"]["prompt_id"], NEXT_PROMPT_ID);
+    let new_receipt: Value = serde_json::from_str(&first_text(&mut socket).await).unwrap();
+    assert_eq!(new_receipt["method"], "session/entries");
+    socket
+        .send(Message::text(
+            json!({ "jsonrpc": "2.0", "id": old_receipt["id"], "result": {} }).to_string(),
+        ))
+        .await
+        .unwrap();
+    socket
+        .send(Message::text(request(12, "unknown", &json!({}))))
+        .await
+        .unwrap();
+    assert_eq!(answer_of(&mut socket).await["id"], 12);
+    drop(socket);
+
+    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    assert_eq!(hello_running(&mut socket).await, json!([SESSION_ID]));
+    socket.send(Message::text(HELLO_ANSWER)).await.unwrap();
+    assert_eq!(answer_of(&mut socket).await, second);
+    socket
+        .send(Message::text(prompt_request(13, SESSION_ID)))
+        .await
+        .unwrap();
+    assert_eq!(answer_of(&mut socket).await["id"], 13);
+    socket
+        .send(Message::text(request(14, "unknown", &json!({}))))
+        .await
+        .unwrap();
+    assert_eq!(answer_of(&mut socket).await["id"], 14);
+    close_with(&mut socket, RECONNECT_CLOSE).await;
+
+    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    assert_eq!(hello_running(&mut socket).await, json!([]));
+    stop_runner(&mut socket, runner).await;
 }
 
 // GIVEN a host that answers the hello
@@ -982,7 +1081,7 @@ async fn serve_identities(listener: &TcpListener, count: usize) {
 
 // GIVEN a host that answers the hello and then sends 45 session/prompt requests for 45 sessions at once
 // WHEN the runner answers each and each session ends with a session/state error
-// THEN the host receives 90 messages
+// THEN the host receives 135 messages, including each terminal receipt request
 // AND any 41 messages in a row span at least 900 ms
 #[tokio::test]
 async fn the_runner_sends_at_most_40_messages_in_one_second() {
@@ -1004,7 +1103,7 @@ async fn the_runner_sends_at_most_40_messages_in_one_second() {
     let (_, times) = timeout(LIMIT * 3, async {
         tokio::join!(
             serve_identities(&listener, BURST_SESSIONS),
-            arrival_times(&mut socket, 2 * BURST_SESSIONS)
+            arrival_times(&mut socket, 3 * BURST_SESSIONS)
         )
     })
     .await
@@ -1092,7 +1191,8 @@ async fn a_stop_while_the_session_starts_removes_the_container_and_the_next_prom
     assert_eq!(answer, json!({ "jsonrpc": "2.0", "id": 11, "result": {} }));
     assert_eq!(
         state["params"],
-        json!({ "session_id": SESSION_ID, "state": "idle", "stop_reason": "cancelled" })
+        json!({ "session_id": SESSION_ID, "state": "idle", "stop_reason": "cancelled",
+            "usage": { "prompt_id": PROMPT_ID, "active_ms": 0, "context": null, "tokens": null, "cost_micro_usd": null } })
     );
     assert!(removed);
     assert_eq!(started_containers(&scratch), started_before + 1);

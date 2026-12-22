@@ -901,7 +901,7 @@ async fn finish_turn(
     let (mut state, tokens) = match response {
         Ok(response) => (
             idle_state(session_id, stop_reason(&response.stop_reason)),
-            response.usage,
+            turn_tokens(&response),
         ),
         Err(error) if is_connection_terminated(&error) || is_incoming_transport_closed(&error) => return Err(error),
         Err(_) if is_cancelling => (cancelled_state(session_id), None),
@@ -911,7 +911,7 @@ async fn finish_turn(
         }
     };
 
-    state.usage = fold.usage(tokens.as_ref());
+    state.usage = fold.usage(tokens);
     flush_turn(session_id, outbound, fold, held).await;
     send(outbound, Outbound::State(state)).await;
 
@@ -1057,44 +1057,95 @@ where
     Ok(Some(String::from_utf8_lossy(&line).into_owned()))
 }
 
+fn turn_tokens(response: &schema::PromptResponse) -> Option<TokenUsage> {
+    // Claude can zero the cancelled turn's usage while retaining counts by model.
+    if matches!(response.stop_reason, schema::StopReason::Cancelled)
+        && response.usage.as_ref().is_none_or(|usage| usage.total_tokens == 0)
+        && let Some(tokens) = claude_model_tokens(response)
+    {
+        return Some(tokens);
+    }
+
+    response.usage.as_ref().map(|usage| TokenUsage {
+        // Claude reports tokens written to the cache separately from uncached input.
+        input: usage
+            .input_tokens
+            .saturating_add(usage.cached_write_tokens.unwrap_or_default()),
+        output: usage.output_tokens,
+        cached_input: usage.cached_read_tokens.unwrap_or_default(),
+    })
+}
+
+fn claude_model_tokens(response: &schema::PromptResponse) -> Option<TokenUsage> {
+    let models = response.meta.as_ref()?.get("quota")?["model_usage"].as_array()?;
+    let mut tokens = TokenUsage {
+        input: 0,
+        output: 0,
+        cached_input: 0,
+    };
+    for model in models {
+        let count = &model["token_count"];
+        tokens.input = tokens
+            .input
+            .checked_add(count["inputTokens"].as_u64()?)?
+            .checked_add(count["cachedWriteTokens"].as_u64().unwrap_or_default())?;
+        tokens.output = tokens.output.checked_add(count["outputTokens"].as_u64()?)?;
+        tokens.cached_input = tokens
+            .cached_input
+            .checked_add(count["cachedInputTokens"].as_u64().unwrap_or_default())?;
+    }
+    (!models.is_empty()).then_some(tokens)
+}
+
 fn claude_quota(limit: &Value) -> Option<RunnerQuota> {
-    let mut windows: Vec<_> = limit["unifiedWindows"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(name, window)| quota_window(name, window))
-        .take(MAX_QUOTA_WINDOWS)
-        .collect();
-    if windows.is_empty() {
-        windows.push(quota_window(limit["rateLimitType"].as_str()?, limit)?);
+    let named = limit["rateLimitType"].as_str();
+    let unified = &limit["unifiedWindows"];
+    let mut windows = Vec::new();
+    if let Some(name) = named
+        && let Some(window) = quota_window(name, limit, &unified[name])
+    {
+        windows.push(window);
+    }
+    for (name, details) in unified.as_object().into_iter().flatten() {
+        if windows.len() == MAX_QUOTA_WINDOWS {
+            break;
+        }
+        if Some(name.as_str()) != named
+            && let Some(window) = quota_window(name, details, &Value::Null)
+        {
+            windows.push(window);
+        }
     }
 
     let quota = RunnerQuota { windows };
     quota.validate().ok().map(|()| quota)
 }
 
-fn quota_window(name: &str, window: &Value) -> Option<QuotaWindow> {
+fn quota_window(name: &str, window: &Value, details: &Value) -> Option<QuotaWindow> {
     let name = match name {
         "five_hour" => "5-hour",
         "seven_day" => "Weekly",
         other if other.len() <= MAX_NAME_CHARS => other,
         _ => return None,
     };
-    let state = match window["status"].as_str()? {
-        "allowed" => QuotaState::Ok,
-        "allowed_warning" => QuotaState::Warning,
-        "rejected" => QuotaState::Hit,
-        _ => return None,
-    };
     let used_percent = window["utilization"]
         .as_f64()
+        .or_else(|| details["utilization"].as_f64())
         .filter(|value| (0.0..=1.0).contains(value))
         .map(|value| (value * PERCENT).round() as u8);
+    let resets_at = window["resetsAt"].as_i64().or_else(|| details["resetsAt"].as_i64());
+    let state = match window["status"].as_str().or_else(|| details["status"].as_str()) {
+        Some("allowed") => QuotaState::Ok,
+        Some("allowed_warning") => QuotaState::Warning,
+        Some("rejected") => QuotaState::Hit,
+        None if used_percent.is_some() || resets_at.is_some() => QuotaState::Ok,
+        _ => return None,
+    };
 
     Some(QuotaWindow {
         name: name.to_owned(),
         used_percent,
-        resets_at: window["resetsAt"].as_i64(),
+        resets_at,
         state,
     })
 }
@@ -1109,19 +1160,12 @@ impl Fold {
         };
     }
 
-    fn usage(&self, tokens: Option<&schema::Usage>) -> Option<SessionUsage> {
+    fn usage(&self, tokens: Option<TokenUsage>) -> Option<SessionUsage> {
         let usage = SessionUsage {
             prompt_id: self.prompt_id.clone(),
             active_ms: self.started_at?.elapsed().as_millis() as u64,
             context: self.context.clone(),
-            tokens: tokens.map(|usage| TokenUsage {
-                // Claude reports tokens written to the cache separately from uncached input.
-                input: usage
-                    .input_tokens
-                    .saturating_add(usage.cached_write_tokens.unwrap_or_default()),
-                output: usage.output_tokens,
-                cached_input: usage.cached_read_tokens.unwrap_or_default(),
-            }),
+            tokens,
             cost_micro_usd: self
                 .total_cost
                 .map(|total| total.checked_sub(self.previous_cost).unwrap_or(total)),

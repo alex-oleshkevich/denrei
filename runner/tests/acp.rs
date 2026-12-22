@@ -352,15 +352,21 @@ fn claude_replay() -> Vec<Value> {
     fixture(CLAUDE, 0, 85)
 }
 
-// GIVEN two recorded Claude turns with cumulative costs of 40,763 and 54,233 microdollars
+// GIVEN two completed Claude turns and one cancelled turn
 // WHEN the runner receives the final prompt results
 // THEN the first turn reports its tokens, context, elapsed time and a weekly quota at 23%
 // AND the second turn reports only its own 13,470 microdollars and 33 output tokens
+// AND the cancelled turn recovers its model counts from the zeroed result
 #[tokio::test(start_paused = true)]
 async fn claude_usage_is_reported_once_per_turn() {
-    let mut script = fixture(CLAUDE, 0, 95);
+    let mut script = fixture(CLAUDE, 0, 98);
+    script.extend(fixture(CLAUDE, 100, 102));
     script.insert(85, wait(SETTLE_MS));
-    let played = play(script, vec![prompt("p1", "one"), prompt("p2", "two")]).await;
+    let played = play(
+        script,
+        vec![prompt("p1", "one"), prompt("p2", "two"), prompt("p3", "three")],
+    )
+    .await;
     let mut usage = Vec::new();
     let mut windows = Vec::new();
     for event in &played.outbound {
@@ -372,7 +378,7 @@ async fn claude_usage_is_reported_once_per_turn() {
         }
     }
 
-    assert_eq!(usage.len(), 2);
+    assert_eq!(usage.len(), 3);
     assert_eq!(usage[0].prompt_id, "p1");
     assert_eq!(usage[0].active_ms, SETTLE_MS);
     assert_eq!(usage[0].cost_micro_usd, Some(40_763));
@@ -394,6 +400,16 @@ async fn claude_usage_is_reported_once_per_turn() {
     assert_eq!(usage[1].prompt_id, "p2");
     assert_eq!(usage[1].cost_micro_usd, Some(13_470));
     assert_eq!(usage[1].tokens.as_ref().unwrap().output, 33);
+    assert_eq!(usage[2].prompt_id, "p3");
+    assert_eq!(usage[2].cost_micro_usd, Some(4_854));
+    assert_eq!(
+        usage[2].tokens,
+        Some(TokenUsage {
+            input: 70,
+            output: 214,
+            cached_input: 24_422,
+        })
+    );
     assert_eq!(
         windows,
         [QuotaWindow {
@@ -403,6 +419,41 @@ async fn claude_usage_is_reported_once_per_turn() {
             state: QuotaState::Ok,
         }]
     );
+}
+
+// GIVEN a five-hour warning and a weekly window without a status
+// WHEN Claude reports only the weekly window in unifiedWindows
+// THEN the runner sends both windows with their available details
+#[tokio::test]
+async fn claude_preserves_the_named_limit_and_partial_windows() {
+    let mut script = claude_setup();
+    script.extend([
+        prompt_request("turn"),
+        update(json!({
+            "sessionUpdate": "usage_update", "used": 12, "size": 128,
+            "_meta": { "_claude/rateLimit": {
+                "rateLimitType": "five_hour", "status": "allowed_warning", "resetsAt": 1_797_858_000,
+                "unifiedWindows": { "seven_day": { "utilization": 0.42 } }
+            }}
+        })),
+        end_turn("turn"),
+    ]);
+
+    let played = play(script, vec![prompt("p1", "one")]).await;
+    let quota = played
+        .outbound
+        .iter()
+        .find_map(|event| match event {
+            Outbound::Quota(quota) => Some(quota),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(quota.windows.len(), 2);
+    assert_eq!(quota.windows[0].name, "5-hour");
+    assert_eq!(quota.windows[0].state, QuotaState::Warning);
+    assert_eq!(quota.windows[0].resets_at, Some(1_797_858_000));
+    assert_eq!(quota.windows[1].name, "Weekly");
+    assert_eq!(quota.windows[1].used_percent, Some(42));
 }
 
 // GIVEN the agent replays a recorded Claude turn for prompt "p1"
