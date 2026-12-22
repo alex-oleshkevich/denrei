@@ -135,7 +135,7 @@ export function WaitingMessagesConnected({
                 runner={session.runner}
                 agentName={agentNameOf(session)}
                 workspace={workspace}
-                editingId={editingId}
+                editingId={isClosed ? undefined : editingId}
                 isWorking={isWorking}
                 getActions={(message) =>
                     isClosed ? [] : commandActions(WAITING_MESSAGE_COMMAND_IDS, { waitingMessage: contextOf(message) })
