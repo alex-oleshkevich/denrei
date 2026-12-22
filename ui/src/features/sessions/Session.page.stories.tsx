@@ -123,6 +123,13 @@ export const WaitingForARunner = meta.story({
     },
 })
 
+export const ClosedWhileWaiting = meta.story({
+    render: sessionPage("session-9"),
+    beforeEach({ msw }) {
+        msw.use(...handlersFor({ ...waitingForRunner, status: "closed" }))
+    },
+})
+
 export const ClosedMembersDeleted = meta.story({
     render: sessionPage("session-10"),
     beforeEach({ msw }) {

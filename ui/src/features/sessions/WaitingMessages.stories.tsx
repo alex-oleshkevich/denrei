@@ -64,6 +64,7 @@ const meta = preview.meta({
         workspace: "acme",
         editingId: undefined,
         isWorking: true,
+        isClosed: false,
         isHeld: false,
         onRelease: fn(),
         onFocusChange: fn(),
@@ -112,6 +113,7 @@ export const SteerNotInFlight = meta.story({
     args: {
         runner: offline,
         isWorking: false,
+        isClosed: false,
         ...rows([waiting("w-steer", "Use the staging database.", -1, { steer: "requested" })], false),
     },
 })
