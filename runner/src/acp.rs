@@ -312,7 +312,7 @@ async fn run_turns(
         live = start_agent(cx, cwd) => live?,
     };
     // Adapters without session/options first expose defaults in session/new.
-    report_options(&live.options, outbound).await;
+    report_options(None, &live.options, outbound).await;
 
     loop {
         if live.injected.contains(&prompt.prompt_id) {
@@ -320,7 +320,9 @@ async fn run_turns(
         } else {
             *phase = Phase::Turn;
             fold.start(&prompt.prompt_id);
-            if let Err(error) = set_options(cx, &mut live, &prompt).await {
+            let configured = set_options(cx, &mut live, &prompt).await;
+            report_options(Some(session_id), &live.options, outbound).await;
+            if let Err(error) = configured {
                 if is_connection_terminated(&error) || is_incoming_transport_closed(&error) {
                     return Err(error);
                 }
@@ -489,19 +491,27 @@ async fn set_options(cx: &ConnectionTo<Agent>, live: &mut Live, prompt: &Prompt)
         }
         live.options = response.config_options;
         if is_model {
-            // Changing models can also replace the effort and its available choices.
-            live.reset_effort = if restored {
-                let effort = selection(&live.options, &schema::SessionConfigOptionCategory::ThoughtLevel);
-                live.original_effort
-                    .as_ref()
-                    .filter(|value| effort.is_none_or(|(_, select)| &*select.current_value.0 != *value))
-                    .cloned()
-            } else {
-                None
-            };
+            live.reset_effort = effort_after_switch(live, restored);
         }
     }
     Ok(())
+}
+
+fn effort_after_switch(live: &Live, restored: bool) -> Option<String> {
+    let (_, effort) = selection(&live.options, &schema::SessionConfigOptionCategory::ThoughtLevel)?;
+    let target = if restored {
+        live.original_effort.as_deref()?
+    } else {
+        // Claude can keep the previous effort pinned across a model change.
+        let previous = live.reset_effort.as_deref()?;
+        if offered(effort).any(|entry| &*entry.value.0 == "default") {
+            "default"
+        } else {
+            previous
+        }
+    };
+    (&*effort.current_value.0 != target && offered(effort).any(|entry| &*entry.value.0 == target))
+        .then(|| target.to_owned())
 }
 
 fn offered(select: &schema::SessionConfigSelect) -> impl Iterator<Item = &schema::SessionConfigSelectOption> {
@@ -532,7 +542,7 @@ pub async fn discover_options(spec: SandboxSpec, outbound: &mpsc::Sender<Outboun
             let request = schema::SessionOptionsRequest::new(spec.cwd());
             let response = cx.send_request(request).block_task().await?;
             if let Some(config) = response.config_options {
-                report_options(&config, outbound).await;
+                report_options(None, &config, outbound).await;
             }
         }
         Ok(())
@@ -546,8 +556,15 @@ pub async fn discover_options(spec: SandboxSpec, outbound: &mpsc::Sender<Outboun
     }
 }
 
-async fn report_options(config: &[schema::SessionConfigOption], outbound: &mpsc::Sender<Outbound>) {
-    let mut options = AgentOptions::default();
+async fn report_options(
+    session_id: Option<&str>,
+    config: &[schema::SessionConfigOption],
+    outbound: &mpsc::Sender<Outbound>,
+) {
+    let mut options = AgentOptions {
+        session_id: session_id.map(str::to_owned),
+        ..AgentOptions::default()
+    };
     for option in config {
         let choices = match option.category {
             Some(schema::SessionConfigOptionCategory::Model) => &mut options.models,
@@ -767,6 +784,7 @@ async fn apply_update(
     let Some(update) = update else { return };
     if let schema::SessionUpdate::ConfigOptionUpdate(config) = update {
         live.options = config.config_options;
+        report_options(Some(session_id), &live.options, outbound).await;
         return;
     }
 

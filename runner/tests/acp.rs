@@ -523,6 +523,8 @@ async fn claude_choices_are_reported_and_both_defaults_can_be_restored() {
     for (id, model, effort) in [
         ("model", "haiku", "medium"),
         ("effort", "haiku", "low"),
+        ("switch", "sonnet", "low"),
+        ("unpin", "sonnet", "default"),
         ("reset-model", "opus", "medium"),
         ("reset-effort", "opus", "high"),
     ] {
@@ -533,6 +535,8 @@ async fn claude_choices_are_reported_and_both_defaults_can_be_restored() {
         script.push(json!({"jsonrpc":"2.0", "id":id, "result":{"configOptions":options}}));
         if id == "effort" {
             script.extend([prompt_request("first"), end_turn("first")]);
+        } else if id == "unpin" {
+            script.extend([prompt_request("switch-only"), end_turn("switch-only")]);
         }
     }
     script.extend([prompt_request("second"), end_turn("second")]);
@@ -542,7 +546,11 @@ async fn claude_choices_are_reported_and_both_defaults_can_be_restored() {
         effort: Some("low".into()),
         ..prompt("p1", "first")
     };
-    let played = play(script, vec![first, prompt("p2", "second")]).await;
+    let switch = Prompt {
+        model: Some("sonnet".into()),
+        ..prompt("ps", "switch-only")
+    };
+    let played = play(script, vec![first, switch, prompt("p2", "second")]).await;
     let Some(Outbound::Options(choices)) = played.outbound.first() else {
         panic!("missing choices");
     };
@@ -568,7 +576,7 @@ async fn claude_choices_are_reported_and_both_defaults_can_be_restored() {
         .filter(|request| request["method"] == "session/set_config_option")
         .map(|request| &request["params"]["value"])
         .collect::<Vec<_>>();
-    assert_eq!(selected, ["haiku", "low", "opus", "high"]);
+    assert_eq!(selected, ["haiku", "low", "sonnet", "default", "opus", "high"]);
 }
 
 // GIVEN a live agent that refuses a model change and does not offer a second model

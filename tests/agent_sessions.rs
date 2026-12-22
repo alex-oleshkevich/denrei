@@ -319,6 +319,7 @@ async fn options_must_be_offered_by_the_connected_runner(app: Application) {
         &key,
         generation,
         AgentOptions {
+            session_id: None,
             models: vec![choice("fast")],
             efforts: vec![choice("low")],
             modes: Vec::new(),

@@ -137,6 +137,8 @@ pub struct SessionState {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AgentOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
     pub models: Vec<AgentChoice>,
     pub efforts: Vec<AgentChoice>,
     #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]

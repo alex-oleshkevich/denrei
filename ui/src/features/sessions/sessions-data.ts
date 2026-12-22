@@ -305,10 +305,11 @@ export function useStartSession(slug: string) {
     }
 }
 
-export function useAgentChoices(slug: string) {
+export function useAgentChoices(slug: string, sessionId = "") {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, ["agent-choices", "runners", "workspace_members"], "", () =>
-        api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices`, undefined, getToken),
+    const search = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""
+    const query = useLiveFetch(slug, ["agent-choices", "runners", "workspace_members"], sessionId, () =>
+        api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices${search}`, undefined, getToken),
     )
 
     return {

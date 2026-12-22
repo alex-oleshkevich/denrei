@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use denrei_client::protocol::MAX_LIVE_SESSIONS;
 pub use denrei_client::protocol::{AgentChoice, AgentOptions};
 use laravel::container::singleton;
 use laravel::str::Uuid;
@@ -79,6 +80,7 @@ struct RunnerHandle {
     wake: Arc<Notify>,
     state: AgentState,
     options: Option<AgentOptions>,
+    session_options: HashMap<Uuid, AgentOptions>,
 }
 
 #[derive(Default)]
@@ -141,6 +143,7 @@ impl RunnerRegistry {
             wake: Arc::new(Notify::new()),
             state: AgentState::Idle,
             options: None,
+            session_options: HashMap::new(),
         };
         if let Some(replaced) = lock(&self.active).insert(key, handle) {
             let _ = replaced
@@ -215,14 +218,42 @@ impl RunnerRegistry {
         lock(&self.active).get(key)?.options.clone()
     }
 
+    pub fn options_for_session(&self, key: &RunnerKey, session_id: Option<Uuid>) -> Option<AgentOptions> {
+        let active = lock(&self.active);
+        let handle = active.get(key)?;
+
+        session_id
+            .and_then(|session_id| handle.session_options.get(&session_id))
+            .or(handle.options.as_ref())
+            .cloned()
+    }
+
     pub fn set_options(&self, key: &RunnerKey, generation: u64, options: AgentOptions) -> bool {
-        match lock(&self.active).get_mut(key) {
-            Some(handle) if handle.generation == generation && handle.options.as_ref() != Some(&options) => {
-                handle.options = Some(options);
-                true
+        let mut active = lock(&self.active);
+        let Some(handle) = active.get_mut(key).filter(|handle| handle.generation == generation) else {
+            return false;
+        };
+        if let Some(session_id) = &options.session_id {
+            let Ok(session_id) = Uuid::parse_str(session_id) else {
+                return false;
+            };
+            if handle.session_options.get(&session_id) == Some(&options) {
+                return false;
             }
-            _ => false,
+            if handle.session_options.len() >= MAX_LIVE_SESSIONS
+                && !handle.session_options.contains_key(&session_id)
+                && let Some(oldest) = handle.session_options.keys().min().copied()
+            {
+                handle.session_options.remove(&oldest);
+            }
+            handle.session_options.insert(session_id, options);
+        } else {
+            if handle.options.as_ref() == Some(&options) {
+                return false;
+            }
+            handle.options = Some(options);
         }
+        true
     }
 }
 

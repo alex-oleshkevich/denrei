@@ -227,6 +227,7 @@ impl Launch {
 }
 
 struct SessionChannels {
+    options: Option<protocol::AgentOptions>,
     turns: mpsc::UnboundedSender<Prompt>,
     steers: mpsc::UnboundedSender<Steer>,
     stops: mpsc::UnboundedSender<()>,
@@ -262,8 +263,15 @@ impl Agents {
         let (stops, stop_receiver) = mpsc::unbounded_channel();
         let session_id = prompt.session_id.clone();
         let _ = turns.send(prompt);
-        self.sessions
-            .insert(session_id.clone(), SessionChannels { turns, steers, stops });
+        self.sessions.insert(
+            session_id.clone(),
+            SessionChannels {
+                options: None,
+                turns,
+                steers,
+                stops,
+            },
+        );
         while self.tasks.try_join_next().is_some() {}
         self.tasks.spawn(
             self.launch
@@ -274,10 +282,30 @@ impl Agents {
         true
     }
 
-    fn observe(&mut self, message: &Outbound) {
-        if let Outbound::Options(options) = message {
+    fn remember_options(&mut self, options: &protocol::AgentOptions) -> bool {
+        let Some(id) = &options.session_id else {
+            if self.options.is_some() {
+                return false;
+            }
             self.options = Some(options.clone());
+            return true;
+        };
+        let Some(session) = self.sessions.get_mut(id) else {
+            return false;
+        };
+        if session
+            .options
+            .as_ref()
+            .or(self.options.as_ref())
+            .is_some_and(|current| current.models == options.models && current.efforts == options.efforts)
+        {
+            return false;
         }
+        session.options = Some(options.clone());
+        true
+    }
+
+    fn observe(&mut self, message: &Outbound) {
         if let Outbound::State(state) = message
             && state.state != State::Running
         {
@@ -400,7 +428,11 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
         *answered = true;
         if let Some(options) = &agents.options {
-            return vec![options_frame(options)];
+            return std::iter::once(options)
+                .chain(agents.sessions.values().filter_map(|s| s.options.as_ref()))
+                .take(MAX_LIVE_SESSIONS + 1)
+                .map(options_frame)
+                .collect();
         }
         let launch = agents.launch.clone();
         agents.tasks.spawn(async move {
@@ -834,7 +866,7 @@ async fn session(
                 }
             }
             Some(message) = agents.inbox.recv(), if answered => {
-                if matches!(message, Outbound::Options(_)) && agents.options.is_some() {
+                if let Outbound::Options(options) = &message && !agents.remember_options(options) {
                     continue;
                 }
                 agents.observe(&message);

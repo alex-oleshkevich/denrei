@@ -233,7 +233,12 @@ pub async fn session_entry_view(workspace_id: Uuid, entry_id: Uuid) -> laravel::
     }
 }
 
-pub async fn agent_choices(workspace_id: Uuid) -> laravel::Result<Vec<AgentChoiceView>> {
+pub async fn agent_choices(workspace_id: Uuid, session_id: Option<Uuid>) -> laravel::Result<Vec<AgentChoiceView>> {
+    if let Some(session_id) = session_id
+        && find_session(workspace_id, session_id).await?.is_none()
+    {
+        return Err(laravel::abort(404));
+    }
     let agents = active_agents(workspace_id).await?;
     let runners: HashMap<Uuid, Runner> = Runner::query()
         .filter(Runner::workspace_id.eq(workspace_id))
@@ -252,7 +257,7 @@ pub async fn agent_choices(workspace_id: Uuid) -> laravel::Result<Vec<AgentChoic
                     workspace_id,
                     user_id: agent.id,
                 };
-                let options = registry.options(&key).unwrap_or_default();
+                let options = registry.options_for_session(&key, session_id).unwrap_or_default();
 
                 RunnerChoice {
                     runner_id: runner.id,
@@ -283,7 +288,14 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
         workspace_id,
         user_id: input.agent_id,
     };
-    check_options(&key, (None, None), input.model.as_deref(), input.effort.as_deref()).await?;
+    check_options(
+        &key,
+        None,
+        (None, None),
+        input.model.as_deref(),
+        input.effort.as_deref(),
+    )
+    .await?;
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -629,7 +641,7 @@ pub async fn set_options(
         if current == (model.as_deref(), effort.as_deref()) {
             return Ok(());
         }
-        check_options(&key, current, model.as_deref(), effort.as_deref()).await?;
+        check_options(&key, Some(session_id), current, model.as_deref(), effort.as_deref()).await?;
         let body = json!({
             "before": option_label(session.model.as_deref(), session.effort.as_deref()),
             "after": option_label(model.as_deref(), effort.as_deref()),
@@ -1100,6 +1112,7 @@ fn mentioned_user_ids(text: &str) -> Vec<Uuid> {
 
 async fn check_options(
     key: &RunnerKey,
+    session_id: Option<Uuid>,
     current: (Option<&str>, Option<&str>),
     model: Option<&str>,
     effort: Option<&str>,
@@ -1115,7 +1128,7 @@ async fn check_options(
 
         return Ok(());
     }
-    let Some(AgentOptions { models, efforts, .. }) = registry.options(key) else {
+    let Some(AgentOptions { models, efforts, .. }) = registry.options_for_session(key, session_id) else {
         return Ok(());
     };
 

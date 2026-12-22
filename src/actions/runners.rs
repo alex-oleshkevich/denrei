@@ -184,12 +184,47 @@ pub async fn update_options(key: &RunnerKey, generation: u64, options: AgentOpti
     }
     let registry = laravel::resolve::<RunnerRegistry>().await?;
 
-    if registry.set_options(key, generation, options)
-        && let Some(runner) = find_runner(key).await?
-    {
-        publish_state(key.workspace_id, runner.id).await?;
-    }
-    Ok(())
+    db::transaction(async |tx| {
+        lock_workspace(key.workspace_id).await?;
+        if registry.waker(key, generation).is_none() {
+            return Ok(());
+        }
+        if let Some(session_id) = &options.session_id {
+            let Ok(session_id) = Uuid::parse_str(session_id) else {
+                return Ok(());
+            };
+            if !AgentSession::query()
+                .filter(
+                    AgentSession::workspace_id.eq(key.workspace_id)
+                        & AgentSession::agent_id.eq(key.user_id)
+                        & AgentSession::id.eq(session_id)
+                        & AgentSession::closed_at.is_null(),
+                )
+                .exists()
+                .await?
+            {
+                return Ok(());
+            }
+        }
+        let Some(runner) = find_runner(key).await? else {
+            return Ok(());
+        };
+        if registry.set_options(key, generation, options) {
+            record_change(
+                tx,
+                key.workspace_id,
+                &[Change {
+                    model: "runners",
+                    id: runner.id,
+                    action: Action::Update,
+                }],
+            )
+            .await?;
+        }
+
+        Ok(())
+    })
+    .await
 }
 
 pub async fn delete_agent_runners(
