@@ -13,7 +13,8 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use denrei_client::login::{
-    Credential, Credentials, LoginError, browser_flow, exchange_code, prepare_directory, token, write_credentials,
+    Callback, Credential, Credentials, LoginError, browser_flow, exchange_code, prepare_directory, read_callback,
+    token, write_credentials,
 };
 use fake_http::{fake_http, install_crypto_provider};
 use reqwest::Url;
@@ -184,4 +185,21 @@ async fn a_callback_with_another_state_is_refused() {
     };
     assert_eq!(text, "The sign-in answer did not match. Run the command again.");
     assert!(fake.requests.try_recv().is_err());
+}
+
+// GIVEN a sign-in with the state "state_1"
+// WHEN callback addresses are read
+// THEN only the address with that state gives its code
+// AND a denied sign-in is reported as denied
+// AND another state is a mismatch, even with a code
+#[test]
+fn a_callback_address_counts_only_for_its_own_sign_in() {
+    let read = |query: &str| read_callback(&format!("http://127.0.0.1:53117/callback?{query}\n"), "state_1");
+
+    assert_eq!(
+        read("code=code_1&state=state_1"),
+        Some(Callback::Code("code_1".to_owned()))
+    );
+    assert_eq!(read("error=access_denied&state=state_1"), Some(Callback::Denied));
+    assert_eq!(read("code=code_1&state=another"), Some(Callback::Mismatch));
 }
