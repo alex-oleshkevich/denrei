@@ -26,6 +26,7 @@ pub struct ProjectChange {
     #[validate(required, regex(r"\A[A-Z][A-Z0-9]{1,4}\z"))]
     pub key: Sometimes<String>,
     pub hue: Sometimes<Hue>,
+    pub close_on_merge: Sometimes<bool>,
 }
 
 #[derive(Serialize)]
@@ -34,6 +35,7 @@ pub struct ProjectView {
     pub(crate) key: String,
     pub(crate) name: String,
     pub(crate) hue: Hue,
+    pub(crate) close_on_merge: bool,
 }
 
 impl From<&Project> for ProjectView {
@@ -43,6 +45,7 @@ impl From<&Project> for ProjectView {
             key: project.key.clone(),
             name: project.name.clone(),
             hue: project.hue,
+            close_on_merge: project.close_on_merge,
         }
     }
 }
@@ -161,8 +164,19 @@ pub async fn update_project(
         let key = change.key.present().unwrap_or(&project.key).clone();
         let name = change.name.present().unwrap_or(&project.name).clone();
         let hue = change.hue.present().copied().unwrap_or(project.hue);
+        let close_on_merge = change
+            .close_on_merge
+            .present()
+            .copied()
+            .unwrap_or(project.close_on_merge);
         ensure_key_is_free(workspace_id, &key, Some(project.id)).await?;
-        update!(project { name, key, hue }).await?;
+        update!(project {
+            name,
+            key,
+            hue,
+            close_on_merge
+        })
+        .await?;
         let change = Change {
             model: "projects",
             id: project.id,

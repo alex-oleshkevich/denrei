@@ -3,9 +3,12 @@ use std::sync::LazyLock;
 
 use laravel::db::{self, FromRow, Json, Transaction};
 use laravel::str::Uuid;
+use laravel::validation::Sometimes;
 use laravel::validation::regex::Regex;
 use serde::Serialize;
 
+use crate::actions::issues::{IssueChange, update_issue};
+use crate::actions::projects::ProjectScope;
 use crate::models::{CodeHost, CodeHostState};
 use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
@@ -66,6 +69,41 @@ pub(crate) async fn matching_issue_ids(workspace_id: Uuid, keys: &[String]) -> l
     )
     .select_as::<Uuid>()
     .await
+}
+
+pub(crate) async fn close_merged_issue(workspace_id: Uuid, issue_id: Uuid, actor_id: Uuid) -> laravel::Result<()> {
+    // Pull request states sync later, so a recorded merge counts while the stored state still says open.
+    let target = db::query!(
+        "SELECT i.project_id, done.id FROM issues i
+         JOIN projects p ON p.id = i.project_id AND p.workspace_id = {workspace_id} AND p.close_on_merge
+         JOIN statuses current ON current.id = i.status_id
+         JOIN statuses done ON done.project_id = p.id AND done.category = 'completed'
+         WHERE i.workspace_id = {workspace_id} AND i.id = {issue_id}
+           AND current.category NOT IN ('completed', 'canceled', 'duplicate')
+           AND NOT EXISTS (
+               SELECT 1 FROM pull_request_issues links
+               JOIN pull_requests pr ON pr.id = links.pull_request_id AND pr.workspace_id = {workspace_id}
+               JOIN repositories r ON r.id = pr.repository_id AND r.workspace_id = {workspace_id}
+               WHERE links.issue_id = i.id AND pr.state IN ('open', 'draft') AND NOT EXISTS (
+                   SELECT 1 FROM activity merged
+                   WHERE merged.issue_id = i.id AND merged.kind = 'pull_request.merged'
+                     AND starts_with(merged.data->>'event_key', concat(r.host_repository_id, ':', pr.number, ':'))
+               )
+           )
+         ORDER BY done.sort_order, done.id LIMIT 1"
+    )
+    .select_as::<(Uuid, Uuid)>()
+    .await?;
+    let Some(&(project_id, status_id)) = target.first() else {
+        return Ok(());
+    };
+
+    let change = IssueChange {
+        status_id: Sometimes::Present(status_id),
+        ..IssueChange::default()
+    };
+    update_issue(workspace_id, actor_id, project_id, issue_id, change, &ProjectScope::All).await?;
+    Ok(())
 }
 
 pub(crate) async fn delete_orphaned_pull_requests(workspace_id: Uuid) -> laravel::Result<()> {

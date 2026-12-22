@@ -82,6 +82,7 @@ struct LoopRow {
     project_key: Option<String>,
     project_name: Option<String>,
     project_hue: Option<Hue>,
+    close_on_merge: Option<bool>,
     owner_id: Uuid,
     owner_name: String,
     last_session_id: Option<Uuid>,
@@ -93,12 +94,19 @@ struct LoopRow {
 
 impl LoopRow {
     fn into_view(self, workspace_id: Uuid, registry: &RunnerRegistry) -> LoopView {
-        let project = match (self.project_id, self.project_key, self.project_name, self.project_hue) {
-            (Some(project_id), Some(key), Some(name), Some(hue)) => Some(ProjectView {
+        let project = match (
+            self.project_id,
+            self.project_key,
+            self.project_name,
+            self.project_hue,
+            self.close_on_merge,
+        ) {
+            (Some(project_id), Some(key), Some(name), Some(hue), Some(close_on_merge)) => Some(ProjectView {
                 project_id,
                 key,
                 name,
                 hue,
+                close_on_merge,
             }),
             _ => None,
         };
@@ -528,7 +536,7 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
         "SELECT l.id AS loop_id, l.title, l.description, {instructions} AS instructions, l.recurrence, l.starts_on, l.enabled, l.next_run_at, \
                 btrim(l.instructions, $3) <> '' AS has_instructions, \
                 l.agent_id, agent.name AS agent_name, \
-                l.project_id, p.key AS project_key, p.name AS project_name, p.hue AS project_hue, \
+                l.project_id, p.key AS project_key, p.name AS project_name, p.hue AS project_hue, p.close_on_merge, \
                 l.owner_id, owner.name AS owner_name, \
                 last_run.id AS last_session_id, last_run.status AS last_status, last_run.started_at AS last_started_at, \
                 runner.user_id AS last_runner_user_id, \
