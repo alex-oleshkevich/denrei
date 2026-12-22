@@ -130,7 +130,7 @@ issue_update {key: "ABC-12", delegate: "me", status: "In Progress"}
 - **`edit`**: a list of `{criterion_id, text}`. It changes the text and keeps the status. Text is at most 500 characters. Edit only criteria you wrote.
 - **`remove`**: a list of criterion ids. It deletes them for good. Remove only criteria you wrote.
 - No tool reorders criteria. People reorder them in the UI.
-- Denrei blocks nothing on criteria. It does not stop a move to In Review while a criterion is open or failed.
+- `issue_update` refuses a move to In Review or a completed status while a criterion is open or failed. The error names those criteria. The project setting "Require passed criteria" turns this off.
 
 ```
 criteria_update {key: "ABC-12", mark: [{criterion_id: "<id>", status: "passed"}]}

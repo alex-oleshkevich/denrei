@@ -47,7 +47,7 @@ Paused: ledger
 
 ## Closing comment
 
-When you open a pull request, immediately move the linked issue to In Review with `issue_update`, even if checks are pending. Without a pull request, move it to In Review only after the closing comment and once all sub-issues are Done or Canceled.
+When you open a pull request, move the linked issue to In Review with `issue_update` once every criterion is passed, even if checks are pending. Without a pull request, move it to In Review only after the closing comment and once all sub-issues are Done or Canceled.
 
 Post the comment once all criteria pass. File follow-ups first so you can name their keys. In at most 80 words, say what changed for the reader, which checks ran, which checks you skipped and what you filed. Omit parts that do not apply.
 

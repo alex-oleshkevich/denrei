@@ -4,7 +4,7 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { GitMerge, Lightbulb, Tag } from "lucide-react"
+import { GitMerge, Lightbulb, ListChecks, Tag } from "lucide-react"
 import { useRef } from "react"
 import { usePageCommandContext } from "@/commands"
 import { ProjectDangerZone, ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
@@ -22,7 +22,7 @@ function ProjectSettingsRoute() {
     const { user } = Route.useRouteContext()
     const navigate = useNavigate()
     const hasAccess = useWorkspaceAccess(workspace)
-    const { projects, isLoading, error, updateProject, setCloseOnMerge, deleteProject } =
+    const { projects, isLoading, error, updateProject, setCloseOnMerge, setRequirePassedCriteria, deleteProject } =
         useWorkspaceProjects(workspace)
     const rekeyedProjectId = useRef<string | undefined>(undefined)
     const project =
@@ -38,7 +38,15 @@ function ProjectSettingsRoute() {
             toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
         }
     }
-    usePageCommandContext({ projectSettings: project && { toggleCloseOnMerge } })
+    const toggleRequirePassedCriteria = async () => {
+        if (!project) return
+        try {
+            await setRequirePassedCriteria(project.project_id, !project.require_passed_criteria)
+        } catch (error) {
+            toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
+        }
+    }
+    usePageCommandContext({ projectSettings: project && { toggleCloseOnMerge, toggleRequirePassedCriteria } })
 
     if (!hasAccess) {
         return (
@@ -97,6 +105,19 @@ function ProjectSettingsRoute() {
                                 aria-label="Close on PR merge"
                                 checked={project.close_on_merge}
                                 onCheckedChange={toggleCloseOnMerge}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        icon={<ListChecks />}
+                        title="Require passed criteria"
+                        description="Agents can move an issue to In Review or Done only when every criterion is passed."
+                        columns
+                        control={
+                            <Switch
+                                aria-label="Require passed criteria"
+                                checked={project.require_passed_criteria}
+                                onCheckedChange={toggleRequirePassedCriteria}
                             />
                         }
                     />

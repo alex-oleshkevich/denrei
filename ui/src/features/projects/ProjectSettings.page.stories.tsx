@@ -32,6 +32,17 @@ export const CloseOnMergeOff = meta.story({
     },
 })
 
+export const RequirePassedCriteriaOff = meta.story({
+    render: projectAt("MOB", "unchecked"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/unchecked/projects", () =>
+                HttpResponse.json(sampleProjects.map((project) => ({ ...project, require_passed_criteria: false }))),
+            ),
+        )
+    },
+})
+
 export const Loading = meta.story({
     render: projectAt("MOB", "loading"),
     beforeEach({ msw }) {

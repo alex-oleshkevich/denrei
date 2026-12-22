@@ -27,6 +27,7 @@ pub struct ProjectChange {
     pub key: Sometimes<String>,
     pub hue: Sometimes<Hue>,
     pub close_on_merge: Sometimes<bool>,
+    pub require_passed_criteria: Sometimes<bool>,
 }
 
 #[derive(Serialize)]
@@ -36,6 +37,7 @@ pub struct ProjectView {
     name: String,
     hue: Hue,
     close_on_merge: bool,
+    require_passed_criteria: bool,
 }
 
 impl From<&Project> for ProjectView {
@@ -46,6 +48,7 @@ impl From<&Project> for ProjectView {
             name: project.name.clone(),
             hue: project.hue,
             close_on_merge: project.close_on_merge,
+            require_passed_criteria: project.require_passed_criteria,
         }
     }
 }
@@ -161,12 +164,18 @@ pub async fn update_project(
             .present()
             .copied()
             .unwrap_or(project.close_on_merge);
+        let require_passed_criteria = change
+            .require_passed_criteria
+            .present()
+            .copied()
+            .unwrap_or(project.require_passed_criteria);
         ensure_key_is_free(workspace_id, &key, Some(project.id)).await?;
         update!(project {
             name,
             key,
             hue,
-            close_on_merge
+            close_on_merge,
+            require_passed_criteria
         })
         .await?;
         let change = Change {

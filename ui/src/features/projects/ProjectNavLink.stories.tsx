@@ -8,6 +8,7 @@ const project: ProjectData = {
     name: "Mobile app",
     hue: "purple",
     close_on_merge: true,
+    require_passed_criteria: true,
 }
 
 const meta = preview.meta({

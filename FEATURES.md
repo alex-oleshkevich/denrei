@@ -50,6 +50,7 @@
 - ✅ Activity and comments, with replies, reactions and file attachments
 - ✅ Labels: create from picker, merge, archive
 - ✅ Acceptance criteria: an ordered list on each issue, each open, passed or failed; people add, edit, reorder, mark and delete them on the issue page and in the peek by mouse, V/X/O keys and Cmd+K; agents use `issue_get`, `issue_create` and `criteria_update`
+- ✅ Require passed criteria: agents cannot move an issue to In Review or Done while a criterion is open or failed; a project setting turns it off
 - 🚧 Soft delete for epics, comments and labels, with a Trashed tab on every list: pages have it, the other lists do not yet
 - 📋 Cost
 - ✅ Board view and list/board switch, drag between status or label columns, keyboard move with M, undo toast

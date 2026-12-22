@@ -16,7 +16,7 @@ use super::{
     reply, resolve_titles, split_page, status_id,
 };
 use crate::actions::comments::issue_comments;
-use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view};
+use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view, ensure_criteria_passed};
 use crate::actions::epics::{EpicTrash, project_epics};
 use crate::actions::issues::{
     IssueChange, NewIssue, create_issue, find_issue, issue_summaries, issue_summary, project_statuses, set_deleted_at,
@@ -296,6 +296,7 @@ impl Denrei {
             key: present(non_empty(params.key)),
             hue: present(params.hue.as_deref().map(parse_hue).transpose()?),
             close_on_merge: Sometimes::Missing,
+            require_passed_criteria: Sometimes::Missing,
         };
         change.validate().await?;
         let view = update_project(caller.workspace_id, project.id, &change).await?;
@@ -503,6 +504,9 @@ impl Denrei {
         change.validate().await?;
 
         db::transaction(async |_| {
+            if let Some(status_id) = status_id {
+                ensure_criteria_passed(caller.workspace_id, issue.project_id, issue.id, status_id).await?;
+            }
             update_issue(
                 caller.workspace_id,
                 caller.user_id,

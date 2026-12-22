@@ -476,7 +476,8 @@ async fn project_deltas_carry_their_view_and_never_a_foreign_one(app: Applicatio
     assert_eq!(
         project,
         json!({
-            "project_id": own_project.id.to_string(), "key": "PAY", "name": "Payments", "hue": "blue", "close_on_merge": true
+            "project_id": own_project.id.to_string(), "key": "PAY", "name": "Payments", "hue": "blue", "close_on_merge": true,
+            "require_passed_criteria": true
         })
     );
     assert!(next_json(&mut socket).await["changes"][0]["data"].is_null());

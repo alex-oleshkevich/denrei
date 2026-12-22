@@ -4,7 +4,14 @@ import preview from "../../../.storybook/preview"
 import { ProjectGeneralSettings } from "./ProjectGeneralSettings"
 import type { ProjectData } from "./projects-data"
 
-const project: ProjectData = { project_id: "p-api", key: "API", name: "API", hue: "teal", close_on_merge: true }
+const project: ProjectData = {
+    project_id: "p-api",
+    key: "API",
+    name: "API",
+    hue: "teal",
+    close_on_merge: true,
+    require_passed_criteria: true,
+}
 
 const meta = preview.meta({
     component: ProjectGeneralSettings,
