@@ -17,6 +17,7 @@ use crate::actions::recurrence::Recurrence;
 use crate::http::principal::is_active_member;
 use crate::models::{Hue, Loop, MemberPolicy, SessionStatus, User, UserKind, Workspace, WorkspaceMember};
 use crate::rules::NoHiddenCharacters;
+use crate::runner::{RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
 
 const MAX_LOOPS: u64 = 200;
@@ -41,6 +42,7 @@ pub struct LastRun {
     session_id: Uuid,
     status: SessionStatus,
     started_at: Timestamp,
+    is_runner_offline: bool,
 }
 
 #[derive(Serialize)]
@@ -85,6 +87,7 @@ struct LoopRow {
     last_session_id: Option<Uuid>,
     last_status: Option<SessionStatus>,
     last_started_at: Option<Timestamp>,
+    last_runner_user_id: Option<Uuid>,
     is_in_flight: bool,
 }
 
@@ -104,6 +107,7 @@ impl From<LoopRow> for LoopView {
                 session_id,
                 status,
                 started_at,
+                is_runner_offline: false,
             }),
             _ => None,
         };
@@ -165,7 +169,12 @@ async fn find_loop(workspace_id: Uuid, loop_id: Uuid) -> laravel::Result<Loop> {
 pub async fn loop_views(workspace_id: Uuid) -> laravel::Result<Vec<LoopView>> {
     let rows = loop_rows(workspace_id, None).await?;
 
-    Ok(rows.into_iter().map(LoopView::from).collect())
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| with_runner_state(workspace_id, &registry, row))
+        .collect())
 }
 
 pub async fn loop_view(workspace: &Workspace, loop_id: Uuid) -> laravel::Result<LoopView> {
@@ -175,10 +184,23 @@ pub async fn loop_view(workspace: &Workspace, loop_id: Uuid) -> laravel::Result<
         .ok_or_else(|| laravel::abort(404))?;
     let recurrence = Recurrence::with_anchor(&row.recurrence, row.starts_on, row.next_run_at, &workspace.timezone)?;
     let upcoming_runs = recurrence.upcoming(laravel::now().timestamp(), UPCOMING_RUNS);
-    let mut view = LoopView::from(row);
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+    let mut view = with_runner_state(workspace.id, &registry, row);
     view.upcoming_runs = upcoming_runs;
 
     Ok(view)
+}
+
+fn with_runner_state(workspace_id: Uuid, registry: &RunnerRegistry, row: LoopRow) -> LoopView {
+    let is_runner_offline = row
+        .last_runner_user_id
+        .is_some_and(|user_id| !registry.accepts_work(&RunnerKey { workspace_id, user_id }));
+    let mut view = LoopView::from(row);
+    if let Some(last_run) = &mut view.last_run {
+        last_run.is_runner_offline = is_runner_offline;
+    }
+
+    view
 }
 
 pub async fn create_loop(workspace_id: Uuid, user: &User, change: LoopChange) -> laravel::Result<Uuid> {
@@ -525,15 +547,17 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
                 l.project_id, p.key AS project_key, p.name AS project_name, p.hue AS project_hue, \
                 l.owner_id, owner.name AS owner_name, \
                 last_run.id AS last_session_id, last_run.status AS last_status, last_run.started_at AS last_started_at, \
+                runner.user_id AS last_runner_user_id, \
                 {IN_FLIGHT} AS is_in_flight \
          FROM loops l \
          JOIN users owner ON owner.id = l.owner_id \
          LEFT JOIN users agent ON agent.id = l.agent_id \
          LEFT JOIN projects p ON p.id = l.project_id \
          LEFT JOIN LATERAL ( \
-             SELECT s.id, s.status, s.started_at FROM agent_sessions s \
+             SELECT s.id, s.status, s.started_at, s.agent_id FROM agent_sessions s \
              WHERE s.loop_id = l.id ORDER BY s.started_at DESC, s.id DESC LIMIT 1 \
          ) last_run ON true \
+         LEFT JOIN runners runner ON runner.workspace_id = l.workspace_id AND runner.user_id = last_run.agent_id \
          WHERE l.workspace_id = $1 AND ($2::uuid IS NULL OR l.id = $2) \
          ORDER BY l.title, l.id"
     );
