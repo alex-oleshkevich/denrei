@@ -3,7 +3,7 @@ import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { positionStyle } from "@denrei/kit/components/app/list"
 import type { PersonData } from "@denrei/kit/components/app/people"
 import { Pill } from "@denrei/kit/components/app/pills"
-import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { SettingsBox, SettingsRow, SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { formatDay } from "@denrei/kit/lib/dates"
 import { History, Pencil, Plus } from "lucide-react"
@@ -42,22 +42,23 @@ export function AppVersionHistory({
     onSetVersion,
 }: AppVersionHistoryProps) {
     return (
-        <SettingsGroup
-            title={name}
-            description="Version history"
-            actions={
-                <>
-                    <Button variant="ghost" onClick={onRename}>
-                        <Pencil />
-                        Rename
-                    </Button>
-                    <Button onClick={onSetVersion}>
-                        <Plus />
-                        Set live version
-                    </Button>
-                </>
-            }
-        >
+        <>
+            <SettingsTitle
+                title={name}
+                description="Version history"
+                actions={
+                    <>
+                        <Button variant="ghost" onClick={onRename}>
+                            <Pencil />
+                            Rename
+                        </Button>
+                        <Button onClick={onSetVersion}>
+                            <Plus />
+                            Set live version
+                        </Button>
+                    </>
+                }
+            />
             <SettingsBox>
                 <BlockState
                     error={error}
@@ -78,7 +79,7 @@ export function AppVersionHistory({
                     <VersionRows versions={versions} />
                 </BlockState>
             </SettingsBox>
-        </SettingsGroup>
+        </>
     )
 }
 

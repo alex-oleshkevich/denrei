@@ -10,7 +10,11 @@ type SettingsPageProps = { title: string; description?: string; rows: { title: s
 function SettingsPageSample({ title, description, rows }: SettingsPageProps) {
     return (
         <div className="@container/panel max-w-3xl p-6">
-            <SettingsTitle title={title} description={description} />
+            <SettingsTitle
+                title={title}
+                description={description}
+                actions={<Button variant="outline">Export</Button>}
+            />
             <SettingsGroup title="Notifications" description="Where Denrei reaches you.">
                 <SettingsBox>
                     {rows.map((row) => (

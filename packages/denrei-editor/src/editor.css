@@ -10,9 +10,10 @@
     @apply text-ui;
     --doc-size: var(--text-ui);
 }
-/* A keystroke in a 1,000-block document fits one 120 Hz frame only when blocks off screen skip layout and paint. */
-[data-slot="rich-text"] > *,
-[data-slot="rich-editor"] .ProseMirror > * {
+/* A keystroke in a 1,000-block document fits one 120 Hz frame only when blocks off screen skip layout and paint.
+   The first blocks are exempt: they would first paint one line high and then push the page down. */
+[data-slot="rich-text"] > :nth-child(n + 30),
+[data-slot="rich-editor"] .ProseMirror > :nth-child(n + 30) {
     content-visibility: auto;
     contain-intrinsic-size: auto 1lh;
     overflow-clip-margin: --spacing(1);

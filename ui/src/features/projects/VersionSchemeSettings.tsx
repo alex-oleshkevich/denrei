@@ -85,24 +85,24 @@ function CalverFormat({ format, versions, onSave }: CalverFormatProps) {
                     }}
                 >
                     <form.AppField name="calver_format">
-                        {(field) => <field.TextField label="Format" maxLength={MAX_FORMAT_LENGTH} spellCheck={false} />}
-                    </form.AppField>
-                    <form.Subscribe selector={(state) => state.values.calver_format}>
-                        {(typed) => {
-                            const next = nextCalverVersion(typed, new Date(), versions)
+                        {(field) => {
+                            const next = nextCalverVersion(field.state.value, new Date(), versions)
+                            const hasError = field.state.meta.errors.length > 0
                             return (
-                                <p aria-live="polite" className="wrap-anywhere text-fg-secondary text-ui">
-                                    {next ? (
-                                        <>
-                                            Next version: <span className="tabular font-medium">{next}</span>
-                                        </>
-                                    ) : (
-                                        "A format needs a date token and PATCH."
-                                    )}
-                                </p>
+                                <>
+                                    <field.TextField label="Format" maxLength={MAX_FORMAT_LENGTH} spellCheck={false} />
+                                    <p aria-live="polite" className="wrap-anywhere text-fg-secondary text-ui">
+                                        {next && (
+                                            <>
+                                                Next version: <span className="tabular font-medium">{next}</span>
+                                            </>
+                                        )}
+                                        {!next && !hasError && "A format needs a date token and PATCH."}
+                                    </p>
+                                </>
                             )
                         }}
-                    </form.Subscribe>
+                    </form.AppField>
                     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-meta">
                         {CALVER_TOKENS.map(([token, meaning]) => (
                             <div key={token} className="contents">
