@@ -14,6 +14,7 @@ export type CommandSection =
     | "Session"
     | "Epic"
     | "Page"
+    | "MCP server"
 export type CommandScope =
     | "global"
     | "members"
@@ -33,6 +34,8 @@ export type CommandScope =
     | "epics"
     | "epic"
     | "labels"
+    | "mcpServers"
+    | "mcpServer"
     | "shell"
     | "github"
     | "codeHost"
@@ -73,6 +76,15 @@ export type CommandContext = {
     projectSettings?: { toggleCloseOnMerge(): void }
     epics?: { create(): void }
     labels?: { create(): void }
+    mcpServers?: { create(): void }
+    mcpServer?: {
+        allTools: boolean
+        canReconnect: boolean
+        refresh(): void
+        reconnect(): void
+        setAllTools(all_tools: boolean): void
+        remove(): void
+    }
     shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
     github?: { connect(): void; signIn(): void }
     codeHost?: { disconnect(): void }
@@ -353,6 +365,66 @@ export const commands: readonly Command[] = [
         keywords: ["create", "tag"],
         scope: "labels",
         run: ({ labels }) => labels.create(),
+    },
+    {
+        id: "add-mcp-server",
+        title: "Add MCP server",
+        section: "General",
+        keywords: ["create", "new", "integration", "tools"],
+        hotkey: "M",
+        scope: "mcpServers",
+        run: ({ mcpServers }) => mcpServers.create(),
+    },
+    {
+        id: "mcp-server-refresh",
+        title: "Refresh",
+        section: "MCP server",
+        hotkey: "R",
+        keywords: ["reload", "tools", "mcp"],
+        scope: "mcpServer",
+        run: ({ mcpServer }) => mcpServer.refresh(),
+    },
+    {
+        id: "mcp-server-reconnect",
+        title: "Reconnect",
+        section: "MCP server",
+        hotkey: "Shift+R",
+        keywords: ["connect", "oauth", "headers", "sign in", "mcp"],
+        scope: "mcpServer",
+        when: ({ mcpServer }) => mcpServer?.canReconnect === true,
+        run: ({ mcpServer }) => mcpServer.reconnect(),
+    },
+    {
+        id: "mcp-server-choose-tools",
+        title: "Choose tools",
+        section: "MCP server",
+        hotkey: "T",
+        keywords: ["manual", "mcp"],
+        scope: "mcpServer",
+        when: ({ mcpServer }) => mcpServer?.allTools === true,
+        run: ({ mcpServer }) => mcpServer.setAllTools(false),
+    },
+    {
+        id: "mcp-server-expose-all-tools",
+        title: "Expose all tools",
+        section: "MCP server",
+        hotkey: "Shift+T",
+        keywords: ["automatic", "mcp"],
+        scope: "mcpServer",
+        when: ({ mcpServer }) => mcpServer?.allTools === false,
+        run: ({ mcpServer }) => mcpServer.setAllTools(true),
+    },
+    {
+        id: "mcp-server-remove",
+        title: "Remove MCP server",
+        section: "MCP server",
+        hotkey: "Mod+Backspace",
+        keywords: ["delete", "mcp"],
+        scope: "mcpServer",
+        destructive: true,
+        startsGroup: true,
+        movesFocus: true,
+        run: ({ mcpServer }) => mcpServer.remove(),
     },
     {
         id: "new-session",

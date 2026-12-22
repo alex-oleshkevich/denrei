@@ -48,7 +48,7 @@ function WorkspaceShell() {
     })
     const routeProject = projects.find((project) => project.key === routeProjectKey)
     const newPage = useNewPage(workspace.slug, routeProject?.project_id ?? null)
-    const goToSettings = (section: "agents" | "labels" | "members") =>
+    const goToSettings = (section: "agents" | "labels" | "members" | "mcp-servers") =>
         router.navigate({ to: `/$workspace/settings/${section}`, params: { workspace: workspace.slug } })
     const projectsContext = { create: () => setIsCreatingProject(true), list: projects }
     const epics = { create: () => openOverlay("createEpic") }
@@ -65,6 +65,12 @@ function WorkspaceShell() {
             void goToSettings("agents").catch(closeOverlay)
         },
     }
+    const mcpServers = {
+        create: () => {
+            openOverlay("addMcpServer")
+            void goToSettings("mcp-servers").catch(closeOverlay)
+        },
+    }
     const members = MANAGER_ROLES.includes(workspace.role)
         ? {
               invite: () => {
@@ -73,7 +79,7 @@ function WorkspaceShell() {
               },
           }
         : undefined
-    usePageCommandContext({ projects: projectsContext, epics, pages, labels, agents, members }, "shell")
+    usePageCommandContext({ projects: projectsContext, epics, pages, labels, agents, mcpServers, members }, "shell")
 
     const create = async (input: Parameters<typeof createProject>[0]) => {
         const project = await createProject(input)
