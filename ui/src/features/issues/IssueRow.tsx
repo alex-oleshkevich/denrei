@@ -4,6 +4,7 @@ import { Person, type PersonData } from "@denrei/kit/components/app/people"
 import { type LabelData, LabelPills } from "@denrei/kit/components/app/pills"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { cn } from "@denrei/kit/lib/utils"
+import { Bot } from "lucide-react"
 import type { ComponentProps, ReactElement, ReactNode } from "react"
 import { memo } from "react"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, type StatusIconData, TypeIcon } from "./issue-icons"
@@ -12,7 +13,7 @@ import type { IssueViewSearch } from "./view-search"
 
 const ROW_LABELS = 2
 
-export type IssueProperty = "status" | "priority" | "assignee"
+export type IssueProperty = "status" | "priority" | "assignee" | "delegate"
 
 /** Wraps a property trigger (a real button that spreads props and ref) in a picker. Keep it stable so memoized rows skip re-rendering. */
 export type WrapProperty = (property: IssueProperty, trigger: ReactElement) => ReactNode
@@ -21,6 +22,7 @@ const propertyName: Record<IssueProperty, string> = {
     status: "Status",
     priority: "Priority",
     assignee: "Assignee",
+    delegate: "Delegate",
 }
 
 const triggerClass =
@@ -44,6 +46,9 @@ function propertyTrigger(
     )
 }
 
+const hoverOnly =
+    "opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 group-data-focused:opacity-100 aria-expanded:opacity-100"
+
 const stretchedLink =
     "min-w-0 font-medium text-fg-secondary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-focus focus-visible:after:-outline-offset-2"
 
@@ -66,6 +71,7 @@ export type IssueRowProps = Omit<ComponentProps<"div">, "title" | "children"> & 
     priority: number
     assignee?: PersonData
     delegate?: PersonData
+    canDelegate?: boolean
     labels?: readonly LabelData[]
     hide?: IssueViewSearch["hide"]
     /** Relative time, e.g. "2h". */
@@ -89,6 +95,7 @@ export const IssueRow = memo(function IssueRow({
     priority,
     assignee,
     delegate,
+    canDelegate,
     labels,
     hide,
     updated,
@@ -104,6 +111,7 @@ export const IssueRow = memo(function IssueRow({
             <Person person={assignee} />
         </>
     )
+    const wrapDelegate = canDelegate ? wrapProperty : undefined
     return (
         <ListRow {...props} className={cn("@max-md/panel:h-[calc(var(--spacing-row)*1.6)]", className)}>
             {propertyTrigger(
@@ -144,13 +152,27 @@ export const IssueRow = memo(function IssueRow({
                     </RowColumn>
                 )}
                 <RowColumn priority={3}>
-                    {propertyTrigger(
-                        wrapProperty,
-                        "assignee",
-                        `Assignee: ${assignee?.name ?? "Unassigned"}${delegate ? `, delegate: ${delegate.name}` : ""}`,
-                        "-my-0.5 -mr-0.5 ml-1 flex items-center -space-x-1 rounded-full p-0.5",
-                        assigneeMark,
-                    )}
+                    <span className="-my-0.5 -mr-0.5 ml-1 flex items-center">
+                        {(delegate || wrapDelegate) &&
+                            propertyTrigger(
+                                wrapDelegate,
+                                "delegate",
+                                `Delegate: ${delegate?.name ?? "None"}`,
+                                cn("flex p-0.5", !delegate && hoverOnly),
+                                delegate ? (
+                                    <Person person={delegate} />
+                                ) : (
+                                    <Bot role="img" aria-label="None" className="size-[18px] text-fg-tertiary" />
+                                ),
+                            )}
+                        {propertyTrigger(
+                            wrapProperty,
+                            "assignee",
+                            `Assignee: ${assignee?.name ?? "Unassigned"}`,
+                            "flex rounded-full p-0.5",
+                            <Person person={assignee} />,
+                        )}
+                    </span>
                 </RowColumn>
                 {!hide?.includes("updated") && (
                     <RowColumn priority={2}>

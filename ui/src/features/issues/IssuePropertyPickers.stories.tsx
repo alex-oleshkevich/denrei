@@ -2,7 +2,7 @@ import { Chip } from "@denrei/kit/components/app/pills"
 import { fn } from "storybook/test"
 import { sampleIssue, sampleMembers, sampleStatuses } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
-import { IssuePropertyPickers, ReporterPicker } from "./IssuePropertyPickers"
+import { DelegatePicker, IssuePropertyPickers, ReporterPicker } from "./IssuePropertyPickers"
 
 const people = sampleMembers.map((member) => ({
     id: member.user_id,
@@ -49,5 +49,16 @@ export const ReporterOnly = meta.story({
         >
             <Chip label="reporter" />
         </ReporterPicker>
+    ),
+})
+
+export const DelegateOnly = meta.story({
+    render: (args) => (
+        <DelegatePicker
+            agents={[{ id: "agent-1", name: "Build Agent", hue: "indigo", agent: true }]}
+            onChange={(delegate_id) => args.onChange({ delegate_id })}
+        >
+            <Chip label="delegate" />
+        </DelegatePicker>
     ),
 })

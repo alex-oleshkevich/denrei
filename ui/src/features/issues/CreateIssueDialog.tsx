@@ -46,6 +46,7 @@ export type CreateIssueDialogProps = {
     onRetryStatuses?: () => void
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
+    agents: readonly PersonOption[]
     workspace?: string
     labels: readonly WorkspaceLabel[]
     defaultStatusId?: string
@@ -65,11 +66,19 @@ type Draft = {
     priority: number
     type: IssueType
     assignee_id: string | null
+    delegate_id: string | null
     label_ids: string[]
 }
 
 const BACKLOG: readonly StatusCategory[] = ["backlog"]
-const EMPTY_DRAFT: Draft = { status_id: undefined, priority: 0, type: "task", assignee_id: null, label_ids: [] }
+const EMPTY_DRAFT: Draft = {
+    status_id: undefined,
+    priority: 0,
+    type: "task",
+    assignee_id: null,
+    delegate_id: null,
+    label_ids: [],
+}
 
 function errorMessage(error: unknown): string {
     if (!(error instanceof ApiError)) return NETWORK_ERROR_MESSAGE
@@ -87,6 +96,7 @@ function CreateIssueForm({
     onRetryStatuses,
     people,
     assignable,
+    agents,
     workspace,
     labels,
     defaultStatusId,
@@ -134,6 +144,7 @@ function CreateIssueForm({
                 status_id: status.status_id,
                 priority: draft.priority,
                 assignee_id: draft.assignee_id,
+                delegate_id: draft.delegate_id,
                 label_ids: pickedLabels.map((label) => label.label_id),
                 parent_id: parent?.issue_id,
                 epic_id: epic?.epic_id,
@@ -256,10 +267,11 @@ function CreateIssueForm({
                         statuses={statuses}
                         people={people}
                         assignable={assignable}
+                        agents={agents}
                         onChange={change}
                         open={openPicker}
                         onOpenChange={onPickerOpenChange}
-                        trigger={(property, { status: current, assignee }) => {
+                        trigger={(property, { status: current, assignee, delegate }) => {
                             if (property === "status")
                                 return (
                                     <Chip
@@ -276,6 +288,13 @@ function CreateIssueForm({
                                 )
                             if (property === "type")
                                 return <Chip icon={<TypeIcon type={draft.type} />} label={TYPE_LABELS[draft.type]} />
+                            if (property === "delegate")
+                                return (
+                                    <Chip
+                                        icon={<Person person={delegate} size={AVATAR_SIZE} />}
+                                        label={delegate?.name ?? "Delegate"}
+                                    />
+                                )
                             return (
                                 <Chip
                                     icon={<Person person={assignee} size={AVATAR_SIZE} />}

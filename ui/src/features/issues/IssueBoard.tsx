@@ -2,6 +2,7 @@ import { BoardColumn } from "@denrei/kit/components/app/board-column"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { positionStyle } from "@denrei/kit/components/app/list"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
+import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { cn } from "@denrei/kit/lib/utils"
@@ -22,8 +23,18 @@ import {
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot, Plus } from "lucide-react"
-import { type ComponentProps, memo, type ReactNode, useCallback, useMemo, useState } from "react"
-import type { IssuePickerKind } from "@/commands"
+import {
+    type ComponentProps,
+    memo,
+    type ReactNode,
+    useCallback,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
+import { commandActions, commandIdsOf, type IssuePickerKind } from "@/commands"
+import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
 import type { EpicData } from "./epics-data"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
@@ -126,17 +137,19 @@ type DraggableCardProps = BoardCardProps & {
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
     onFocusCard: (issue: IssueData) => void
+    getActions: (issue: IssueData) => readonly RowMenuAction[]
 }
 
 const draggableAttributes = { role: "group", roleDescription: "draggable card" } as const
 
-const DraggableCard = memo(function DraggableCard({
+function DraggableCardView({
     issue,
     group_id,
     isDraggable,
     onOpen,
     onPeek,
     onFocusCard,
+    getActions: _getActions,
     ref,
     ...props
 }: DraggableCardProps & { ref: (node: HTMLDivElement | null) => void }) {
@@ -174,7 +187,9 @@ const DraggableCard = memo(function DraggableCard({
             className={cn(isDragging && "opacity-40")}
         />
     )
-})
+}
+
+const DraggableCard = withContextMenu(DraggableCardView, ({ issue, getActions }) => getActions(issue))
 
 type BoardLaneProps = {
     group_id: string
@@ -186,6 +201,7 @@ type BoardLaneProps = {
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
     onFocusCard: (issue: IssueData) => void
+    getActions: DraggableCardProps["getActions"]
 }
 
 const BoardLane = memo(function BoardLane({
@@ -198,6 +214,7 @@ const BoardLane = memo(function BoardLane({
     onOpen,
     onPeek,
     onFocusCard,
+    getActions,
 }: BoardLaneProps) {
     const display = groupDisplayOf(
         groupBy,
@@ -246,6 +263,7 @@ const BoardLane = memo(function BoardLane({
                                     onOpen={onOpen}
                                     onPeek={onPeek}
                                     onFocusCard={onFocusCard}
+                                    getActions={getActions}
                                 />
                             )
                         )
@@ -305,6 +323,25 @@ export function IssueBoard({
     const focusedIssue = issues.find((issue) => issue.issue_id === focusedId)
     const keyPickerIssue = keyPicker && issues.find((issue) => issue.issue_id === keyPicker.issueId)
     const focusCard = useCallback((issue: IssueData) => setFocusedId(issue.issue_id), [])
+    const onDeleteRef = useRef(onDelete)
+    useLayoutEffect(() => {
+        onDeleteRef.current = onDelete
+    })
+    const cardContext = useCallback(
+        (issue: IssueData) =>
+            issueCommandContext({
+                issue,
+                key: issueKey({ key: projectKey }, issue),
+                pickers: FOCUSED_ISSUE_PICKERS,
+                openPicker: (kind) => setKeyPicker({ issueId: issue.issue_id, kind }),
+                onDelete: onDeleteRef.current && (() => onDeleteRef.current?.(issue)),
+            }),
+        [projectKey],
+    )
+    const getActions = useCallback(
+        (issue: IssueData) => commandActions(commandIdsOf("issue"), { workspace, issue: cardContext(issue) }),
+        [workspace, cardContext],
+    )
 
     const labelIds = useMemo(
         () => labels.filter((label) => !label.archived_at).map((label) => label.label_id),
@@ -424,6 +461,7 @@ export function IssueBoard({
                         onOpen={onOpen}
                         onPeek={onPeek}
                         onFocusCard={focusCard}
+                        getActions={getActions}
                     />
                 ))}
             </div>
@@ -432,17 +470,7 @@ export function IssueBoard({
                     <BoardCard issue={dragged} board={board} className="w-76 rotate-1 cursor-grabbing shadow-medium" />
                 )}
             </DragOverlay>
-            {focusedIssue && (
-                <FocusedIssueCommands
-                    context={issueCommandContext({
-                        issue: focusedIssue,
-                        key: issueKey({ key: projectKey }, focusedIssue),
-                        pickers: FOCUSED_ISSUE_PICKERS,
-                        openPicker: (kind) => setKeyPicker({ issueId: focusedIssue.issue_id, kind }),
-                        onDelete: onDelete && (() => onDelete(focusedIssue)),
-                    })}
-                />
-            )}
+            {focusedIssue && <FocusedIssueCommands context={cardContext(focusedIssue)} />}
             {keyPicker && keyPickerIssue && (
                 <KeyboardPicker
                     workspace={workspace}

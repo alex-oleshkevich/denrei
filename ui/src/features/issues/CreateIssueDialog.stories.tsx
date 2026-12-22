@@ -21,6 +21,8 @@ const people = sampleMembers.map((member) => ({
     hue: "indigo" as const,
 }))
 
+const agents = [{ id: "agent-1", name: "Build Agent", hue: "indigo" as const, agent: true }]
+
 const meta = preview.meta({
     title: "Blocks/Issues/Create issue dialog",
     component: CreateIssueDialog,
@@ -31,8 +33,9 @@ const meta = preview.meta({
         projectId: sampleProjects[1]?.project_id ?? "",
         onProjectChange: fn(),
         statuses: sampleStatuses,
-        people,
+        people: [...people, ...agents],
         assignable: people,
+        agents,
         labels: sampleLabels,
         onCreate: fn(async () => created ?? sampleIssues[0] ?? Promise.reject(new Error("no sample issue"))),
         onOpenIssue: fn(),
@@ -66,6 +69,14 @@ export const ServerError = meta.story({
     args: {
         onCreate: fn(async () => {
             throw new ApiError(422, "Invalid", { title: "The title field is required." })
+        }),
+    },
+})
+
+export const DelegateRejected = meta.story({
+    args: {
+        onCreate: fn(async () => {
+            throw new ApiError(422, "Invalid", { delegate_id: "Choose an agent." })
         }),
     },
 })

@@ -58,6 +58,30 @@ export function ReporterPicker({ value, people, onChange, ...props }: ReporterPi
     )
 }
 
+export type DelegatePickerProps = {
+    value?: string
+    agents: readonly PersonOption[]
+    onChange: (delegate_id: string | null) => void
+    open?: boolean
+    onOpenChange?: (next: boolean) => void
+    align?: "start" | "end"
+    children: ReactElement
+}
+
+export function DelegatePicker({ value, agents, onChange, ...props }: DelegatePickerProps) {
+    return (
+        <PersonPicker
+            value={value}
+            people={agents}
+            onChange={(delegate_id) => onChange(delegate_id ?? null)}
+            placeholder="Change delegate…"
+            noneLabel="No agent"
+            hotkey="D"
+            {...props}
+        />
+    )
+}
+
 export const IssuePropertyPickers = memo(function IssuePropertyPickers({
     values,
     statuses,
@@ -110,17 +134,14 @@ export const IssuePropertyPickers = memo(function IssuePropertyPickers({
                 {trigger("assignee", state)}
             </PersonPicker>
             {agents && (
-                <PersonPicker
+                <DelegatePicker
                     value={values.delegate_id ?? undefined}
-                    people={agents}
-                    onChange={(delegate_id) => onChange({ delegate_id: delegate_id ?? null })}
-                    placeholder="Change delegate…"
-                    noneLabel="No agent"
-                    hotkey="D"
+                    agents={agents}
+                    onChange={(delegate_id) => onChange({ delegate_id })}
                     {...control("delegate")}
                 >
                     {trigger("delegate", state)}
-                </PersonPicker>
+                </DelegatePicker>
             )}
             {withReporter && (
                 <ReporterPicker

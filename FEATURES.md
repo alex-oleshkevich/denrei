@@ -38,6 +38,7 @@
 ## Issues
 
 - ✅ Issue list grouped by status, create dialog, issue page, peek, property pickers, keyboard navigation
+- 🚧 Delegate an issue to an agent from the create dialog, an issue row in the list and a board card's right-click menu
 - ✅ Issue type and reporter
 - ✅ Previous and next issue, issue menu
 - ✅ Soft delete with restore and 30-day purge
