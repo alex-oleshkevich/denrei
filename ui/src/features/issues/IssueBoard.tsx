@@ -308,6 +308,8 @@ export type IssueBoardProps = {
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
+    /** Includes sub-issues that the current filters hide. */
+    hasSubIssues: (issue_id: string) => boolean
     onChange: (issue_id: string, change: IssueChange) => Promise<boolean>
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
@@ -331,6 +333,7 @@ export function IssueBoard({
     search = NO_SEARCH,
     isLoading,
     error,
+    hasSubIssues,
     onChange,
     onOpen,
     onPeek,
@@ -442,8 +445,7 @@ export function IssueBoard({
         // The server moves open sub-issues along and freezes shipped releases, so neither move has a simple way back.
         const canUndo =
             groupBy !== "release" ||
-            (!issues.some((other) => other.parent_id === issue.issue_id) &&
-                (!previousRelease || isOpenRelease(previousRelease)))
+            (!hasSubIssues(issue.issue_id) && (!previousRelease || isOpenRelease(previousRelease)))
         onChange(issue.issue_id, change).then((saved) => {
             if (!saved) return
             toast.add({
