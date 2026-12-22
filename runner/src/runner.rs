@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::{mpsc, oneshot};
-use tokio::task::JoinSet;
+use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, Request, Response, header};
@@ -239,6 +239,7 @@ struct Agents {
     live: BTreeSet<String>,
     last_states: HashMap<String, String>,
     options: Option<protocol::AgentOptions>,
+    discovery: Option<AbortHandle>,
     tasks: JoinSet<()>,
     launch: Launch,
     inbox: mpsc::Receiver<Outbound>,
@@ -434,12 +435,16 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
                 .map(options_frame)
                 .collect();
         }
+        // In Docker, a second lookup would remove the container of the first.
+        if agents.discovery.as_ref().is_some_and(|task| !task.is_finished()) {
+            return Vec::new();
+        }
         let launch = agents.launch.clone();
-        agents.tasks.spawn(async move {
+        agents.discovery = Some(agents.tasks.spawn(async move {
             if let Ok(spec) = launch.spec(DISCOVERY_ID).await {
                 acp::discover_options(spec, &launch.outbound).await;
             }
-        });
+        }));
     } else if let Some(error) = message.error {
         warn!(code = error.code, reason = ?acp::capped(&error.message), "host refused a message");
     }
@@ -575,6 +580,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         live: BTreeSet::new(),
         last_states: HashMap::new(),
         options: None,
+        discovery: None,
         tasks: JoinSet::new(),
         launch: Launch {
             account: Arc::clone(&account),
