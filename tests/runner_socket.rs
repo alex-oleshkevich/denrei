@@ -914,12 +914,12 @@ async fn runner_choices_are_scoped_to_the_owned_session(app: Application) {
     let mut runner = world.online(&token, "laptop").await;
     let first = world.a_session(agent.id, 0).await;
     let second = world.a_session(agent.id, 0).await;
-    let global = json!({ "models": [{"id":"shared","name":"Shared"}], "efforts": [{"id":"low","name":"Low"}] });
-    for (session_id, model, effort) in [
+    let choices = [
         (None, "shared", "low"),
         (Some(first.id), "fast", "low"),
         (Some(second.id), "deep", "high"),
-    ] {
+    ];
+    for (session_id, model, effort) in choices {
         send_text(
             &mut runner,
             json!({ "jsonrpc":"2.0", "method":"runner/options", "params": {
@@ -930,57 +930,25 @@ async fn runner_choices_are_scoped_to_the_owned_session(app: Application) {
         .await;
     }
     assert!(send_entries(&mut runner, 100, first.id, json!([])).await["result"].is_object());
-    for (session_id, model, effort) in [
-        (None, "shared", "low"),
-        (Some(first.id), "fast", "low"),
-        (Some(second.id), "deep", "high"),
-    ] {
+    for (session_id, model, effort) in choices {
         let choices =
             serde_json::to_value(agent_choices(world.workspace.id, session_id).await.expect("choices")).expect("JSON");
         assert_eq!(choices[0]["runner"]["models"][0]["id"], model);
         assert_eq!(choices[0]["runner"]["efforts"][0]["id"], effort);
     }
-    set_options(
-        world.workspace.id,
-        first.id,
-        world.owner_id,
-        Some("fast".into()),
-        Some("low".into()),
-    )
-    .await
-    .expect("first choices");
-    set_options(
-        world.workspace.id,
-        second.id,
-        world.owner_id,
-        Some("deep".into()),
-        Some("high".into()),
-    )
-    .await
-    .expect("second choices");
-    assert!(
-        set_options(
-            world.workspace.id,
-            first.id,
-            world.owner_id,
-            Some("deep".into()),
-            Some("low".into())
-        )
-        .await
-        .is_err()
-    );
-    assert!(
-        set_options(
-            world.workspace.id,
-            second.id,
-            world.owner_id,
-            Some("deep".into()),
-            Some("low".into())
-        )
-        .await
-        .is_err()
-    );
+    let choose = |session_id, model: &str, effort: &str| {
+        set_options(world.workspace.id, session_id, world.owner_id, Some(model.into()), Some(effort.into()))
+    };
+    choose(first.id, "fast", "low").await.expect("first choices");
+    choose(second.id, "deep", "high").await.expect("second choices");
+    assert!(choose(first.id, "deep", "low").await.is_err());
+    assert!(choose(second.id, "deep", "low").await.is_err());
 
+    check_rejected_options(&world, runner, &agent, &first).await;
+}
+
+async fn check_rejected_options(world: &World, mut runner: Socket, agent: &User, first: &AgentSession) {
+    let global = json!({ "models": [{"id":"shared","name":"Shared"}], "efforts": [{"id":"low","name":"Low"}] });
     let other = world.an_agent("Other").await;
     let foreign = world.a_session(other.id, 0).await;
     let mut closed = world.a_session(agent.id, 0).await;
