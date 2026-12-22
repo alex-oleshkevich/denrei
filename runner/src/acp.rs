@@ -1134,19 +1134,17 @@ fn quota_window(pool: &schema::QuotaPool, meter: &schema::QuotaMeter, taken: &[Q
     }
 
     let pool_label = pool.label.as_deref().and_then(window_name);
+    // A pool with one meter is that limit, so its label says enough.
+    let lone_label = pool_label.clone().filter(|_| pool.meters.len() == 1);
     let mut name = meter
         .label
         .as_deref()
         .and_then(window_name)
-        .or_else(|| pool_label.clone())
+        .or_else(|| lone_label.clone())
         .or_else(|| window_name(&meter.meter_id.0))?;
     let is_taken = |name: &str| taken.iter().any(|window| window.name == name);
     if is_taken(&name) {
-        // A pool with one meter is that limit, so its label says enough.
-        let alone = pool_label
-            .clone()
-            .filter(|label| pool.meters.len() == 1 && !is_taken(label));
-        name = match alone {
+        name = match lone_label.filter(|label| !is_taken(label)) {
             Some(label) => label,
             None => {
                 let prefix = pool_label.or_else(|| window_name(&pool.pool_id.0))?;
@@ -1159,7 +1157,7 @@ fn quota_window(pool: &schema::QuotaPool, meter: &schema::QuotaMeter, taken: &[Q
         Some(schema::QuotaMeterStatus::Ok) => QuotaState::Ok,
         Some(schema::QuotaMeterStatus::Warning) => QuotaState::Warning,
         Some(schema::QuotaMeterStatus::Exceeded) => QuotaState::Hit,
-        _ if used_percent.is_some_and(|percent| f64::from(percent) >= PERCENT) => QuotaState::Hit,
+        _ if meter.used_percent.is_some_and(|percent| percent >= PERCENT) => QuotaState::Hit,
         _ => QuotaState::Ok,
     };
 

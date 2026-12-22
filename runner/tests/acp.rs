@@ -425,6 +425,7 @@ async fn claude_usage_is_reported_once_per_turn() {
 // WHEN the agent sends it as a quota status update
 // THEN the runner sends one window per limit with a unique name, percent, reset time and state
 // AND a model pool with one limit goes by the pool's name
+// AND an unnamed limit beside others in its pool goes by its own id
 // AND it leaves out the balance
 #[tokio::test]
 async fn a_standard_quota_update_becomes_named_windows() {
@@ -444,20 +445,23 @@ async fn a_standard_quota_update_becomes_named_windows() {
             { "poolId": "opus", "label": "Opus weekly", "meters": [
                 { "meterId": "weekly", "label": "Weekly limit", "usedPercent": 0 }
             ]},
+            { "poolId": "plan", "label": "Plan", "meters": [
+                { "meterId": "hourly", "usedPercent": 99.6 },
+                { "meterId": "daily", "usedPercent": 7 }
+            ]},
             { "poolId": "credits", "label": "Credits", "meters": [{ "meterId": "balance", "remaining": 12 }] }
         ]}}),
         end_turn("turn"),
     ]);
 
     let played = play(script, vec![prompt("p1", "one")]).await;
-    let windows: Vec<QuotaWindow> = played
+    let quotas: Vec<_> = played
         .outbound
         .iter()
         .filter_map(|event| match event {
-            Outbound::Quota(quota) => Some(quota.windows.clone()),
+            Outbound::Quota(quota) => Some(quota.windows.as_slice()),
             _ => None,
         })
-        .flatten()
         .collect();
     let window = |name: &str, used_percent, resets_at: Option<&str>, state| QuotaWindow {
         name: name.to_owned(),
@@ -466,8 +470,8 @@ async fn a_standard_quota_update_becomes_named_windows() {
         state,
     };
     assert_eq!(
-        windows,
-        [
+        quotas,
+        [[
             window(
                 "5h limit",
                 Some(82),
@@ -483,7 +487,9 @@ async fn a_standard_quota_update_becomes_named_windows() {
                 QuotaState::Ok
             ),
             window("Opus weekly", Some(0), None, QuotaState::Ok),
-        ]
+            window("hourly", Some(100), None, QuotaState::Ok),
+            window("daily", Some(7), None, QuotaState::Ok),
+        ]]
     );
 }
 
