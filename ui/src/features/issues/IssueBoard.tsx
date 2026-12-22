@@ -8,6 +8,7 @@ import { cn } from "@denrei/kit/lib/utils"
 import {
     type Announcements,
     type CollisionDetection,
+    closestCenter,
     DndContext,
     type DragEndEvent,
     DragOverlay,
@@ -50,8 +51,8 @@ const NO_SEARCH: IssueViewSearch = {}
 // dnd-kit ignores CSS transforms by default, and the virtualizer places cards with one.
 const MEASURING = { draggable: { measure: getClientRect } }
 
-// A keyboard move has no pointer, and the gap between columns holds none.
-const columnUnderPointer: CollisionDetection = (args) => {
+const targetColumn: CollisionDetection = (args) => {
+    if (!args.pointerCoordinates) return closestCenter(args)
     const columns = pointerWithin(args)
     return columns.length > 0 ? columns : rectIntersection(args)
 }
@@ -418,7 +419,7 @@ export function IssueBoard({
     return (
         <DndContext
             sensors={sensors}
-            collisionDetection={columnUnderPointer}
+            collisionDetection={targetColumn}
             measuring={MEASURING}
             accessibility={{ announcements, screenReaderInstructions: { draggable: MOVE_INSTRUCTIONS } }}
             onDragStart={onDragStart}
