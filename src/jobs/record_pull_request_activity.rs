@@ -90,6 +90,10 @@ impl RecordPullRequestActivity {
             created_at,
         })
     }
+
+    pub(crate) fn is_merge(&self) -> bool {
+        self.kind == "pull_request.merged"
+    }
 }
 
 #[job(retry_for = 2.hours(), max_errors = 5, backoff = [10.seconds(), 30.seconds(), 2.minutes()])]
@@ -135,7 +139,7 @@ impl RecordPullRequestActivity {
                 )
                 .await?;
                 // Only a first delivery closes, so a redelivery cannot undo a reopen.
-                if recorded.is_some() && self.kind == "pull_request.merged" {
+                if recorded.is_some() && self.is_merge() {
                     close_merged_issue(workspace_id, issue_id, actor_id).await?;
                 }
                 changes.extend(recorded);

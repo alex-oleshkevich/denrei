@@ -18,6 +18,7 @@ use crate::models::{CodeHost, CodeHostKind, CodeHostState};
 const FAILED_CHECKS_PER_MINUTE: i64 = 60;
 const SIGNATURE_DIGEST_BYTES: usize = 32;
 const MAX_CHECK_SYNC_TARGETS: i64 = 100;
+const MERGE_DELAY_SECONDS: i64 = 30;
 
 pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> laravel::Result<StatusCode> {
     let request = Request::from_http(raw_request);
@@ -147,7 +148,9 @@ async fn pull_request(host: &CodeHost, installation_id: u64, event: &str, payloa
     }
 
     if let Some(job) = RecordPullRequestActivity::from_delivery(host, event, payload) {
-        job.dispatch().await?;
+        // A merge waits for the debounced state sync, so a pull request opened or closed just before it counts.
+        let delay = if job.is_merge() { MERGE_DELAY_SECONDS } else { 0 };
+        job.dispatch().delay(delay.seconds()).await?;
     }
 
     Ok(())
