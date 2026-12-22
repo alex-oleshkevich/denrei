@@ -6,7 +6,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use app::actions::agent_sessions::{
-    NewSession, SendMode, release_queue, send_prompt, session_detail, start_session, steer_prompt, stop_session,
+    NewSession, SendMode, agent_choices, release_queue, send_prompt, session_detail, set_options, start_session,
+    steer_prompt, stop_session,
 };
 use app::actions::agents::create_agent;
 use app::actions::connections::{
@@ -16,13 +17,13 @@ use app::actions::connections::{
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
 use app::actions::runner_sessions::{accept_prompt, fail_prompt};
-use app::actions::runners::{delete_runner, release_dispatched, runner_view, sweep_runners};
+use app::actions::runners::{delete_runner, release_dispatched, runner_view, sweep_runners, update_options};
 use app::models::{
     AgentSession, Connection, Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState,
     User, Workspace, WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
-use denrei_client::protocol::MAX_BODY_BYTES;
+use denrei_client::protocol::{AgentOptions, MAX_BODY_BYTES, MAX_LIVE_SESSIONS};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -854,6 +855,199 @@ async fn send_state(socket: &mut Socket, params: Value) {
 
 fn a_reply(entry_id: &str, text: &str) -> Value {
     json!([{ "entry_id": entry_id, "kind": "reply", "body": { "text": text } }])
+}
+
+// GIVEN a connected runner with a model and an effort
+// WHEN it publishes those choices and then sends a malformed update
+// THEN the composer still offers the valid choices and the selected values reach the next prompt
+#[laravel::test(app = app_with_slow_pings)]
+async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let options = json!({
+        "models": [{"id":"sonnet","name":"Sonnet"}],
+        "efforts": [{"id":"low","name":"Low"}]
+    });
+    for params in [options.clone(), json!({"models":[{"id":"","name":"Bad"}],"efforts":[]})] {
+        send_text(
+            &mut runner,
+            json!({"jsonrpc":"2.0","method":"runner/options","params":params}).to_string(),
+        )
+        .await;
+    }
+    send_entries(&mut runner, 100, laravel::str::uuid7(), json!([])).await;
+    eventually(async || {
+        let choices = agent_choices(world.workspace.id, None).await.expect("agent choices");
+        let value = serde_json::to_value(choices).expect("json");
+        (value[0]["runner"]["models"] == options["models"] && value[0]["runner"]["efforts"] == options["efforts"])
+            .then_some(())
+    })
+    .await;
+    start_session(
+        world.workspace.id,
+        world.owner_id,
+        NewSession {
+            project_id: None,
+            agent_id: agent.id,
+            text: "Hello".into(),
+            file_ids: Vec::new(),
+            model: Some("sonnet".into()),
+            effort: Some("low".into()),
+        },
+    )
+    .await
+    .expect("session");
+    let frame = next_prompt(&mut runner).await;
+    assert_eq!(frame["params"]["model"], "sonnet");
+    assert_eq!(frame["params"]["effort"], "low");
+}
+
+// Session choices do not replace another session's choices or the new-session defaults.
+// GIVEN one runner with global shared/low choices and two sessions
+// WHEN it reports fast/low for the first session and deep/high for the second
+// THEN each session offers and accepts its own choices, rejecting the other session's values
+// AND reports for foreign or closed sessions are ignored.
+#[laravel::test(app = app_with_slow_pings)]
+async fn runner_choices_are_scoped_to_the_owned_session(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let first = world.a_session(agent.id, 0).await;
+    let second = world.a_session(agent.id, 0).await;
+    let choices = [
+        (None, "shared", "low"),
+        (Some(first.id), "fast", "low"),
+        (Some(second.id), "deep", "high"),
+    ];
+    for (session_id, model, effort) in choices {
+        send_text(
+            &mut runner,
+            json!({ "jsonrpc":"2.0", "method":"runner/options", "params": {
+                "session_id": session_id, "models":[{"id":model,"name":model}], "efforts":[{"id":effort,"name":effort}]
+            }})
+            .to_string(),
+        )
+        .await;
+    }
+    assert!(send_entries(&mut runner, 100, first.id, json!([])).await["result"].is_object());
+    for (session_id, model, effort) in choices {
+        let choices =
+            serde_json::to_value(agent_choices(world.workspace.id, session_id).await.expect("choices")).expect("JSON");
+        assert_eq!(choices[0]["runner"]["models"][0]["id"], model);
+        assert_eq!(choices[0]["runner"]["efforts"][0]["id"], effort);
+    }
+    let choose = |session_id, model: &str, effort: &str| {
+        set_options(
+            world.workspace.id,
+            session_id,
+            world.owner_id,
+            Some(model.into()),
+            Some(effort.into()),
+        )
+    };
+    choose(first.id, "fast", "low").await.expect("first choices");
+    choose(second.id, "deep", "high").await.expect("second choices");
+    assert!(choose(first.id, "deep", "low").await.is_err());
+    assert!(choose(second.id, "deep", "low").await.is_err());
+
+    check_rejected_options(&world, runner, &agent, &first).await;
+}
+
+async fn check_rejected_options(world: &World, mut runner: Socket, agent: &User, first: &AgentSession) {
+    let global = json!({ "models": [{"id":"shared","name":"Shared"}], "efforts": [{"id":"low","name":"Low"}] });
+    let other = world.an_agent("Other").await;
+    let foreign = world.a_session(other.id, 0).await;
+    let mut closed = world.a_session(agent.id, 0).await;
+    update!(closed {
+        status: SessionStatus::Closed,
+        closed_at: laravel::now()
+    })
+    .await
+    .expect("closed");
+    for session_id in [foreign.id, closed.id] {
+        let mut options = global.clone();
+        options["session_id"] = json!(session_id);
+        options["models"][0]["id"] = json!("refused");
+        send_text(
+            &mut runner,
+            json!({"jsonrpc":"2.0","method":"runner/options","params":options}).to_string(),
+        )
+        .await;
+    }
+    assert!(send_entries(&mut runner, 101, first.id, json!([])).await["result"].is_object());
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("registry");
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+    for session_id in [foreign.id, closed.id] {
+        assert_eq!(
+            registry
+                .options_for_session(&key, Some(session_id))
+                .expect("fallback")
+                .models[0]
+                .id,
+            "shared"
+        );
+    }
+    let owner = User::find_or_fail(world.owner_id).await.expect("owner");
+    let other_workspace = a_workspace(&owner, "other").await;
+    assert!(agent_choices(other_workspace.id, Some(first.id)).await.is_err());
+
+    let (sender, _) = tokio::sync::mpsc::channel(1);
+    let stale = registry.register(key.clone(), sender.clone());
+    let current = registry.register(key.clone(), sender);
+    let fallback: AgentOptions = serde_json::from_value(global.clone()).expect("options");
+    registry.set_options(&key, current, None, fallback.clone());
+    let mut stale_options = global;
+    stale_options["session_id"] = json!(first.id);
+    stale_options["models"][0]["id"] = json!("refused");
+    update_options(&key, stale, serde_json::from_value(stale_options).expect("options"))
+        .await
+        .expect("ignored");
+    assert_eq!(registry.options_for_session(&key, Some(first.id)), Some(fallback));
+}
+
+// Scoped option storage has a fixed limit and retains the global fallback.
+// GIVEN a runner with a global list and 500 session lists
+// WHEN one more session list arrives
+// THEN the oldest session uses the global fallback and the newest keeps its own list.
+#[test]
+fn runner_session_choice_cache_is_bounded() {
+    let registry = RunnerRegistry::default();
+    let key = RunnerKey {
+        workspace_id: laravel::str::uuid7(),
+        user_id: laravel::str::uuid7(),
+    };
+    let (sender, _) = tokio::sync::mpsc::channel(1);
+    let generation = registry.register(key.clone(), sender);
+    let fallback = AgentOptions::default();
+    registry.set_options(&key, generation, None, fallback.clone());
+    for number in 1..=MAX_LIVE_SESSIONS + 1 {
+        let session_id = Uuid::from_u128(number as u128);
+        registry.set_options(
+            &key,
+            generation,
+            Some(session_id),
+            AgentOptions {
+                session_id: Some(session_id.to_string()),
+                ..AgentOptions::default()
+            },
+        );
+    }
+    assert_eq!(
+        registry.options_for_session(&key, Some(Uuid::from_u128(1))),
+        Some(fallback)
+    );
+    let newest = Uuid::from_u128((MAX_LIVE_SESSIONS + 1) as u128);
+    assert_eq!(
+        registry
+            .options_for_session(&key, Some(newest))
+            .expect("options")
+            .session_id,
+        Some(newest.to_string())
+    );
 }
 
 // GIVEN an online runner

@@ -13,7 +13,7 @@ use crate::actions::agents::find_active_agent;
 use crate::actions::connections::revoke;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::RUNNER_CLIENT_ID;
-use crate::actions::runner_sessions::interrupt_lost_turns;
+use crate::actions::runner_sessions::{agent_session, interrupt_lost_turns};
 use crate::http::principal::is_active_member;
 use crate::models::{AgentSession, Connection, Runner, SessionStatus};
 use crate::runner::{AgentOptions, AgentState, CLOSE_UNAUTHENTICATED, Close, RunnerKey, RunnerRegistry};
@@ -73,7 +73,7 @@ impl RunnerView {
             agent_name: agent.name.clone(),
             labels: serde_json::from_value(runner.labels)?,
             agent_info: runner.agent_info.map(serde_json::from_value).transpose()?,
-            agent_options: registry.options(&key),
+            agent_options: registry.options_for_session(&key, None),
             state: registry.state(&key),
             status_reason: runner.status_reason,
             status_changed_at: runner.status_changed_at,
@@ -176,6 +176,25 @@ pub async fn sweep_runners() -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+pub async fn update_options(key: &RunnerKey, generation: u64, options: AgentOptions) -> laravel::Result<()> {
+    if !options.is_valid() {
+        return Ok(());
+    }
+    let session_id = match &options.session_id {
+        None => None,
+        Some(session_id) => match agent_session(key, session_id).await? {
+            Some(session) => Some(session.id),
+            None => return Ok(()),
+        },
+    };
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+    if !registry.set_options(key, generation, session_id, options) {
+        return Ok(());
+    }
+
+    publish_state(key).await
 }
 
 pub async fn delete_agent_runners(
@@ -421,20 +440,21 @@ pub async fn refresh_state(key: &RunnerKey, generation: u64) -> laravel::Result<
         return Ok(());
     }
 
-    match find_runner(key).await? {
-        Some(runner) => publish_state(key.workspace_id, runner.id).await,
-        None => Ok(()),
-    }
+    publish_state(key).await
 }
 
-pub async fn publish_state(workspace_id: Uuid, runner_id: Uuid) -> laravel::Result<()> {
+pub async fn publish_state(key: &RunnerKey) -> laravel::Result<()> {
+    let Some(runner) = find_runner(key).await? else {
+        return Ok(());
+    };
+
     db::transaction(async |tx| {
         let changes = [Change {
             model: "runners",
-            id: runner_id,
+            id: runner.id,
             action: Action::Update,
         }];
-        record_change(tx, workspace_id, &changes).await?;
+        record_change(tx, key.workspace_id, &changes).await?;
 
         Ok(())
     })

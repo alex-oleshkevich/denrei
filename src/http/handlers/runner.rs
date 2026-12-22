@@ -23,7 +23,7 @@ use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runner_sessions::{
     abandon_stop, accept_prompt, accept_steer, apply_state, dispatch, fail_prompt, refuse_steer, store_entries,
 };
-use crate::actions::runners::{connect, connection_is_live, disconnect, open_sessions, register};
+use crate::actions::runners::{connect, connection_is_live, disconnect, open_sessions, register, update_options};
 use crate::http::principal::{Principal, principal, unauthorized};
 use crate::models::UserKind;
 use crate::runner::{
@@ -242,6 +242,16 @@ async fn handle_text(
             };
 
             send_frame(socket, Message::Text(reply.into()), session.config.heartbeat_timeout).await
+        }
+        (Some(protocol::RUNNER_OPTIONS), None) => {
+            if let Some(link) = link
+                && let Some(options) = message.params.and_then(|params| serde_json::from_value(params).ok())
+            {
+                update_options(key, link.generation, options)
+                    .await
+                    .map_err(|error| server_error(&error))?;
+            }
+            Ok(())
         }
         (Some(SESSION_STATE), None) => match link.as_mut() {
             Some(link) => handle_state(key, link, message.params).await,

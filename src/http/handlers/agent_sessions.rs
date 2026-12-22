@@ -69,6 +69,11 @@ pub struct SessionFilters {
     project: Option<String>,
 }
 
+#[laravel::query]
+pub struct AgentChoiceFilters {
+    session_id: Option<Uuid>,
+}
+
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
@@ -260,10 +265,11 @@ pub async fn update(
 pub async fn choices(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
+    Query(filters): Query<AgentChoiceFilters>,
 ) -> laravel::Result<Json<Vec<AgentChoiceView>>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    Ok(Json(agent_choices(workspace.id).await?))
+    Ok(Json(agent_choices(workspace.id, filters.session_id).await?))
 }

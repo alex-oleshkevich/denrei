@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::{mpsc, oneshot};
-use tokio::task::JoinSet;
+use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, Request, Response, header};
@@ -54,6 +54,7 @@ const JITTER_FLOOR: f64 = 0.5;
 const FRACTION_BITS: u32 = 53;
 const RESERVED_LABELS: [&str; 3] = ["os", "arch", "sandbox"];
 const MAX_CUSTOM_LABELS: usize = 13;
+const DISCOVERY_ID: &str = "00000000-0000-0000-0000-000000000000";
 
 type Connected = (Socket, Response<Option<Vec<u8>>>);
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -201,9 +202,13 @@ impl Launch {
     }
 
     async fn spec(&self, session_id: &str) -> Result<SandboxSpec, String> {
-        let (agent_name, agent_email) = agent_identity(&self.account)
-            .await
-            .map_err(|error| acp::capped(&error.to_string()))?;
+        let (agent_name, agent_email) = if session_id == DISCOVERY_ID {
+            Default::default()
+        } else {
+            agent_identity(&self.account)
+                .await
+                .map_err(|error| acp::capped(&error.to_string()))?
+        };
         let (work_dir, owner) = sandbox::prepare_session(&self.workspace, session_id)
             .await
             .map_err(|error| error.to_string())?;
@@ -222,6 +227,7 @@ impl Launch {
 }
 
 struct SessionChannels {
+    options: Option<protocol::AgentOptions>,
     turns: mpsc::UnboundedSender<Prompt>,
     steers: mpsc::UnboundedSender<Steer>,
     stops: mpsc::UnboundedSender<()>,
@@ -232,6 +238,8 @@ struct Agents {
     seen_prompts: HashSet<String>,
     live: BTreeSet<String>,
     last_states: HashMap<String, String>,
+    options: Option<protocol::AgentOptions>,
+    discovery: Option<AbortHandle>,
     tasks: JoinSet<()>,
     launch: Launch,
     inbox: mpsc::Receiver<Outbound>,
@@ -256,8 +264,15 @@ impl Agents {
         let (stops, stop_receiver) = mpsc::unbounded_channel();
         let session_id = prompt.session_id.clone();
         let _ = turns.send(prompt);
-        self.sessions
-            .insert(session_id.clone(), SessionChannels { turns, steers, stops });
+        self.sessions.insert(
+            session_id.clone(),
+            SessionChannels {
+                options: None,
+                turns,
+                steers,
+                stops,
+            },
+        );
         while self.tasks.try_join_next().is_some() {}
         self.tasks.spawn(
             self.launch
@@ -266,6 +281,22 @@ impl Agents {
         );
 
         true
+    }
+
+    fn remember_options(&mut self, options: &protocol::AgentOptions) -> bool {
+        let remembered = match &options.session_id {
+            None => &mut self.options,
+            Some(id) => match self.sessions.get_mut(id) {
+                Some(session) => &mut session.options,
+                None => return false,
+            },
+        };
+
+        let is_changed = remembered.replace(options.clone()).as_ref() != Some(options);
+
+        // A reconnect skips a list equal to the default, so the server needs it again once they differ.
+        is_changed
+            || options.session_id.is_some() && self.options.as_ref().is_some_and(|default| differs(options, default))
     }
 
     fn observe(&mut self, message: &Outbound) {
@@ -390,11 +421,44 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool) -> Vec<String> {
 
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
         *answered = true;
+        if let Some(options) = &agents.options {
+            // The server falls back to the runner default, so equal session lists need no replay.
+            let differing = agents
+                .sessions
+                .values()
+                .filter_map(|session| session.options.as_ref())
+                .filter(|session| differs(session, options));
+
+            return std::iter::once(options)
+                .chain(differing)
+                .take(MAX_LIVE_SESSIONS + 1)
+                .map(options_frame)
+                .collect();
+        }
+        // In Docker, a second lookup would remove the container of the first.
+        if agents.discovery.as_ref().is_some_and(|task| !task.is_finished()) {
+            return Vec::new();
+        }
+        let launch = agents.launch.clone();
+        agents.discovery = Some(agents.tasks.spawn(async move {
+            match launch.spec(DISCOVERY_ID).await {
+                Ok(spec) => acp::discover_options(spec, &launch.outbound).await,
+                Err(error) => warn!(error = ?error, "cannot start the options query"),
+            }
+        }));
     } else if let Some(error) = message.error {
         warn!(code = error.code, reason = ?acp::capped(&error.message), "host refused a message");
     }
 
     Vec::new()
+}
+
+fn differs(session: &protocol::AgentOptions, default: &protocol::AgentOptions) -> bool {
+    session.models != default.models || session.efforts != default.efforts
+}
+
+fn options_frame(options: &protocol::AgentOptions) -> String {
+    json!({ "jsonrpc": "2.0", "method": protocol::RUNNER_OPTIONS, "params": options }).to_string()
 }
 
 fn state_frame(state: &SessionState) -> String {
@@ -403,6 +467,7 @@ fn state_frame(state: &SessionState) -> String {
 
 fn outbound_frame(message: &Outbound, next_id: &mut u64) -> String {
     match message {
+        Outbound::Options(options) => options_frame(options),
         Outbound::State(state) => state_frame(state),
         Outbound::Entries(entries) => {
             let id = *next_id;
@@ -519,6 +584,8 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         seen_prompts: HashSet::new(),
         live: BTreeSet::new(),
         last_states: HashMap::new(),
+        options: None,
+        discovery: None,
         tasks: JoinSet::new(),
         launch: Launch {
             account: Arc::clone(&account),
@@ -542,7 +609,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
         }
         Backend::Docker(_) => {
             agents.tasks.shutdown().await;
-            if !agents.sessions.is_empty()
+            if (!agents.sessions.is_empty() || agents.discovery.is_some())
                 && let Err(error) = sandbox::sweep(&agents.launch.runner).await
             {
                 warn!(error = ?acp::capped(&error), "cannot remove the session containers");
@@ -810,6 +877,9 @@ async fn session(
                 }
             }
             Some(message) = agents.inbox.recv(), if answered => {
+                if let Outbound::Options(options) = &message && !agents.remember_options(options) {
+                    continue;
+                }
                 agents.observe(&message);
                 let frame = outbound_frame(&message, &mut next_id);
                 if let Err(error) = window.send(&mut socket, frame).await {

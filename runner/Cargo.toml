@@ -7,7 +7,7 @@ repository = "https://github.com/alex-oleshkevich/denrei"
 publish = false
 
 [dependencies]
-agent-client-protocol = { version = "=5.7.0", default-features = false }
+agent-client-protocol = { version = "=5.7.0", default-features = false, features = ["unstable_session_options"] }
 clap = { version = "4", features = ["derive"] }
 denrei-client = { path = "../client" }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }

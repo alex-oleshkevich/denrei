@@ -48,8 +48,8 @@ export function NewSessionComposer({
     onStart,
 }: NewSessionComposerProps) {
     const [agentId, setAgentId] = useState<string | null>(null)
-    const [model, setModel] = useState<string | null>(null)
-    const [effort, setEffort] = useState<string | null>(null)
+    const [selectedModel, setModel] = useState<string | null>(null)
+    const [selectedEffort, setEffort] = useState<string | null>(null)
     const files = useAttachments(workspace)
 
     const agent =
@@ -58,6 +58,8 @@ export function NewSessionComposer({
         agents[0]
     const runner = agent?.runner ?? undefined
     const isOffline = runner !== undefined && !runner.is_online
+    const model = runner?.models.some(({ id }) => id === selectedModel) ? selectedModel : null
+    const effort = runner?.efforts.some(({ id }) => id === selectedEffort) ? selectedEffort : null
     const offlineReason = isOffline ? `${runner.name} is offline.` : undefined
 
     const pickAgent = (next: string) => {

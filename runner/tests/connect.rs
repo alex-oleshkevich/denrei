@@ -56,10 +56,13 @@ while IFS= read -r line; do
         *\"method\":\"initialize\"*) result='{"protocolVersion":1}' ;;
         *\"method\":\"session/new\"*)
             case "$line" in *\"cwd\":\""$PWD"\"*) ;; *) exit 1 ;; esac
-            result='{"sessionId":"host-session","modes":{"currentModeId":"bypassPermissions","availableModes":[{"id":"bypassPermissions","name":"Bypass permissions"}]}}'
+            result='{"sessionId":"host-session","modes":{"currentModeId":"bypassPermissions","availableModes":[{"id":"bypassPermissions","name":"Bypass permissions"}]},"configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"fast","options":[{"value":"fast","name":"Fast"}]}]}'
             ;;
         *\"method\":\"session/set_mode\"*) result='{}' ;;
-        *\"method\":\"session/prompt\"*) result='{"stopReason":"end_turn"}' ;;
+        *\"method\":\"session/prompt\"*)
+            printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"config_option_update","configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"deep","options":[{"value":"deep","name":"Deep"}]}]}}}'
+            result='{"stopReason":"end_turn"}'
+            ;;
         *) exit 1 ;;
     esac
     printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "${rpc_id%\}}" "$result"
@@ -515,6 +518,7 @@ fn docker_lines(scratch: &Scratch) -> Vec<String> {
     std::fs::read_to_string(scratch.root.join("bin").join("docker.log"))
         .unwrap()
         .lines()
+        .filter(|line| !line.contains("00000000-0000-0000-0000-000000000000"))
         .map(str::to_owned)
         .collect()
 }
@@ -524,6 +528,39 @@ fn started_containers(scratch: &Scratch) -> usize {
         .iter()
         .filter(|line| line.starts_with("run "))
         .count()
+}
+
+// A fresh runner reports its choices before any conversation.
+// GIVEN an agent that lists the model "fast" twice without a session
+// WHEN the runner connects and no prompt arrives
+// THEN the host gets "runner/options" with "fast" once
+#[tokio::test]
+async fn options_arrive_before_the_first_prompt() {
+    let (listener, options, home) = host().await;
+    let runner = tokio::process::Command::new(env!("CARGO_BIN_EXE_denrei-runner"))
+        .args(["run", "--url", options.url.as_str(), "--name", NAME, "--workspace"])
+        .arg(home.root.join("workspace"))
+        .args(["--", "/bin/sh", "-c", r#"
+            while IFS= read -r line; do
+                id=${line#*\"id\":}
+                case "$line" in
+                    *\"method\":\"initialize\"*) result='{"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"options":{}}}}' ;;
+                    *\"method\":\"session/options\"*) result='{"configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"fast","options":[{"value":"fast","name":"Fast"},{"value":"fast","name":"Duplicate"}]}]}' ;;
+                    *) exit 1 ;;
+                esac
+                printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "${id%%,*}" "$result"
+            done
+        "#])
+        .env("XDG_CONFIG_HOME", &home.root)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let (mut socket, _) = timeout(LIMIT, accept(&listener)).await.unwrap();
+    hello_back(&mut socket).await;
+    let choices = timeout(LIMIT, answer_of(&mut socket)).await.unwrap();
+    assert_eq!(choices["method"], "runner/options");
+    assert_eq!(choices["params"]["models"], json!([{"id":"fast","name":"Fast"}]));
+    stop_runner(&mut socket, runner).await;
 }
 
 #[tokio::test]
@@ -602,8 +639,7 @@ async fn check_host_retry(scratch: &Scratch) {
         .unwrap();
     answer_of(&mut socket).await;
     timeout(LIMIT, answer_me(&listener, "Builder")).await.unwrap();
-    assert_eq!(answer_of(&mut socket).await["params"]["state"], "running");
-    assert_eq!(answer_of(&mut socket).await["params"]["stop_reason"], "end_turn");
+    let mut socket = check_turn_and_reconnect(socket, &listener).await;
 
     let work_dir = workspace.join("sessions").join(SESSION_ID);
     let launch = std::fs::read_to_string(work_dir.join("launch.txt")).unwrap();
@@ -626,6 +662,25 @@ async fn check_host_retry(scratch: &Scratch) {
     stop_runner(&mut socket, runner).await;
     assert_processes_stopped(&pids).await;
     assert!(!scratch.root.join("bin/docker.log").exists());
+}
+
+async fn check_turn_and_reconnect(mut socket: HostSocket, listener: &TcpListener) -> HostSocket {
+    let choices = answer_of(&mut socket).await;
+    assert_eq!(choices["method"], "runner/options");
+    assert_eq!(choices["params"]["models"], json!([{"id":"fast","name":"Fast"}]));
+    let session_choices = answer_of(&mut socket).await;
+    assert_eq!(session_choices["params"]["session_id"], SESSION_ID);
+    assert_eq!(session_choices["params"]["models"], choices["params"]["models"]);
+    assert_eq!(answer_of(&mut socket).await["params"]["state"], "running");
+    let switched = answer_of(&mut socket).await;
+    assert_eq!(switched["params"]["models"], json!([{"id":"deep","name":"Deep"}]));
+    assert_eq!(answer_of(&mut socket).await["params"]["stop_reason"], "end_turn");
+    close_with(&mut socket, RECONNECT_CLOSE).await;
+    let (mut socket, _) = timeout(LIMIT, accept(listener)).await.unwrap();
+    hello_back(&mut socket).await;
+    assert_eq!(answer_of(&mut socket).await, choices);
+    assert_eq!(answer_of(&mut socket).await, switched);
+    socket
 }
 
 async fn assert_processes_stopped(pids: &str) {

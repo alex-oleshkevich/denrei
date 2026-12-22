@@ -203,6 +203,15 @@ function patchRows<Row extends object>(rows: Row[], changes: Change[], rowId: (r
     return next
 }
 
+function patchOnline(rows: SessionSummary[], changes: Change[]) {
+    return rows.map((row) => {
+        const state = changes.filter(({ id, data }) => id === row.runner?.runner_id && data).at(-1)?.data?.state
+        if (!row.runner || !state) return row
+        const is_online = state !== "starting" && state !== "disconnected"
+        return { ...row, runner: { ...row.runner, is_online } }
+    })
+}
+
 export function useSessions(slug: string, projectKey?: string) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
@@ -211,11 +220,17 @@ export function useSessions(slug: string, projectKey?: string) {
     const url = `${workspacePath(slug)}/sessions${projectKey ? `?project=${encodeURIComponent(projectKey)}` : ""}`
     const query = useLiveFetch(
         slug,
-        ["agent_sessions"],
+        ["agent_sessions", "runners"],
         scope,
         () => api<SessionSummary[]>("GET", url, undefined, getToken),
         {
-            patch: (_model, changes) => {
+            patch: (model, changes) => {
+                if (model === "runners") {
+                    return void queryClient.setQueryData<SessionSummary[]>(
+                        queryKey,
+                        (rows) => rows && patchOnline(rows, changes),
+                    )
+                }
                 if (projectKey) return void queryClient.invalidateQueries({ queryKey })
                 queryClient.setQueryData<SessionSummary[]>(
                     queryKey,
@@ -305,10 +320,11 @@ export function useStartSession(slug: string) {
     }
 }
 
-export function useAgentChoices(slug: string) {
+export function useAgentChoices(slug: string, sessionId = "") {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, ["agent-choices", "runners"], "", () =>
-        api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices`, undefined, getToken),
+    const search = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""
+    const query = useLiveFetch(slug, ["agent-choices", "runners", "workspace_members"], sessionId, () =>
+        api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices${search}`, undefined, getToken),
     )
 
     return {

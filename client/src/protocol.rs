@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub const HELLO: &str = "runner/hello";
+pub const RUNNER_OPTIONS: &str = "runner/options";
 pub const SESSION_PROMPT: &str = "session/prompt";
 pub const SESSION_STEER: &str = "session/steer";
 pub const SESSION_STOP: &str = "session/stop";
@@ -25,6 +26,9 @@ const MAX_NAME_CHARS: usize = 64;
 const MAX_LABELS: usize = 16;
 const MAX_LABEL_KEY_CHARS: usize = 32;
 const MAX_ID_BYTES: usize = 128;
+pub const MAX_CHOICES: usize = 50;
+const MAX_CHOICE_ID_CHARS: usize = 100;
+const MAX_CHOICE_NAME_CHARS: usize = 200;
 
 #[derive(Serialize, Deserialize)]
 pub struct Hello {
@@ -129,6 +133,41 @@ pub struct SessionState {
     pub error_reason: Option<ErrorReason>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_reason: Option<StopReason>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AgentOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    pub models: Vec<AgentChoice>,
+    pub efforts: Vec<AgentChoice>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AgentChoice {
+    pub id: String,
+    pub name: String,
+}
+
+impl AgentChoice {
+    pub fn is_valid(&self) -> bool {
+        self.id != "default"
+            && valid_choice(&self.id, MAX_CHOICE_ID_CHARS)
+            && valid_choice(&self.name, MAX_CHOICE_NAME_CHARS)
+    }
+}
+
+impl AgentOptions {
+    pub fn is_valid(&self) -> bool {
+        [&self.models, &self.efforts].into_iter().all(|choices| {
+            let mut ids = HashSet::new();
+            choices.len() <= MAX_CHOICES && choices.iter().all(|choice| choice.is_valid() && ids.insert(&choice.id))
+        })
+    }
+}
+
+fn valid_choice(text: &str, max_chars: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= max_chars && !text.contains(char::is_control)
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]

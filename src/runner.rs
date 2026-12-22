@@ -1,8 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use denrei_client::protocol::MAX_LIVE_SESSIONS;
+pub use denrei_client::protocol::{AgentChoice, AgentOptions};
 use laravel::container::singleton;
 use laravel::str::Uuid;
 use serde::Serialize;
@@ -70,19 +72,6 @@ pub enum AgentState {
     Disconnected,
 }
 
-#[derive(Clone, Serialize)]
-pub struct AgentChoice {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Clone, Default, Serialize)]
-pub struct AgentOptions {
-    pub models: Vec<AgentChoice>,
-    pub efforts: Vec<AgentChoice>,
-    pub modes: Vec<AgentChoice>,
-}
-
 type OpenSockets = HashMap<RunnerKey, Vec<(u64, mpsc::Sender<Close>)>>;
 
 struct RunnerHandle {
@@ -91,6 +80,7 @@ struct RunnerHandle {
     wake: Arc<Notify>,
     state: AgentState,
     options: Option<AgentOptions>,
+    session_options: BTreeMap<Uuid, AgentOptions>,
 }
 
 #[derive(Default)]
@@ -153,6 +143,7 @@ impl RunnerRegistry {
             wake: Arc::new(Notify::new()),
             state: AgentState::Idle,
             options: None,
+            session_options: BTreeMap::new(),
         };
         if let Some(replaced) = lock(&self.active).insert(key, handle) {
             let _ = replaced
@@ -223,18 +214,38 @@ impl RunnerRegistry {
         }
     }
 
-    pub fn options(&self, key: &RunnerKey) -> Option<AgentOptions> {
-        lock(&self.active).get(key)?.options.clone()
+    pub fn options_for_session(&self, key: &RunnerKey, session_id: Option<Uuid>) -> Option<AgentOptions> {
+        let active = lock(&self.active);
+        let handle = active.get(key)?;
+
+        session_id
+            .and_then(|session_id| handle.session_options.get(&session_id))
+            .or(handle.options.as_ref())
+            .cloned()
     }
 
-    pub fn set_options(&self, key: &RunnerKey, generation: u64, options: AgentOptions) -> bool {
-        match lock(&self.active).get_mut(key) {
-            Some(handle) if handle.generation == generation => {
-                handle.options = Some(options);
-                true
-            }
-            _ => false,
+    pub fn set_options(
+        &self,
+        key: &RunnerKey,
+        generation: u64,
+        session_id: Option<Uuid>,
+        options: AgentOptions,
+    ) -> bool {
+        let mut active = lock(&self.active);
+        let Some(handle) = active.get_mut(key).filter(|handle| handle.generation == generation) else {
+            return false;
+        };
+        let Some(session_id) = session_id else {
+            return handle.options.replace(options.clone()) != Some(options);
+        };
+
+        let is_changed = handle.session_options.get(&session_id) != Some(&options);
+        handle.session_options.insert(session_id, options);
+        if handle.session_options.len() > MAX_LIVE_SESSIONS {
+            handle.session_options.pop_first();
         }
+
+        is_changed
     }
 }
 

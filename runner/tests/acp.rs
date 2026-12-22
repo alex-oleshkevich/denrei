@@ -265,7 +265,7 @@ fn states(outbound: &[Outbound]) -> Vec<StateSummary> {
         .iter()
         .filter_map(|message| match message {
             Outbound::State(state) => Some((state.state, state.error_reason, state.stop_reason)),
-            Outbound::Entries(_) | Outbound::Steered { .. } => None,
+            _ => None,
         })
         .collect()
 }
@@ -275,7 +275,7 @@ fn sent_entries(outbound: &[Outbound]) -> Vec<Vec<&Entry>> {
         .iter()
         .filter_map(|message| match message {
             Outbound::Entries(entries) => Some(entries.entries.iter().collect()),
-            Outbound::State(_) | Outbound::Steered { .. } => None,
+            _ => None,
         })
         .collect()
 }
@@ -507,6 +507,137 @@ async fn a_model_the_agent_offers_is_set_before_the_prompt() {
     );
     assert_eq!(played.requests[3]["params"]["configId"], "model");
     assert_eq!(played.requests[3]["params"]["value"], "sonnet");
+}
+
+// GIVEN a model change that leaves only the effort "Default"
+// WHEN a prompt asks for that model and the effort "high"
+// THEN the prompt is sent without an effort change
+// AND the last options report of the session has no efforts
+#[tokio::test]
+async fn an_effort_the_model_does_not_offer_does_not_fail_the_turn() {
+    let mut script = claude_setup();
+    let mut change = fixture(CLAUDE, 141, 142);
+    change[1]["result"]["configOptions"][1]["currentValue"] = json!("default");
+    change[1]["result"]["configOptions"][1]["options"] = json!([{"value":"default", "name":"Default"}]);
+    script.extend(change);
+    script.extend([prompt_request("turn"), end_turn("turn")]);
+    let asking = Prompt {
+        model: Some("sonnet".to_owned()),
+        effort: Some("high".to_owned()),
+        ..prompt("p1", "go")
+    };
+
+    let played = play(script, vec![asking]).await;
+
+    assert_eq!(
+        methods(&played),
+        [
+            "initialize",
+            "session/new",
+            "session/set_mode",
+            "session/set_config_option",
+            "session/prompt"
+        ]
+    );
+    let latest = played.outbound.iter().rev().find_map(|message| match message {
+        Outbound::Options(options) if options.session_id.is_some() => Some(options),
+        _ => None,
+    });
+    assert!(latest.is_some_and(|options| options.efforts.is_empty()));
+}
+
+// GIVEN switching from Opus to Haiku changes the current effort from high to medium
+// WHEN one turn uses both overrides and the next uses the defaults
+// THEN the menus contain only the named choices and Claude restores Opus and high
+#[tokio::test]
+async fn claude_choices_are_reported_and_both_defaults_can_be_restored() {
+    let mut script = claude_setup();
+    script[5]["result"]["configOptions"][0]["currentValue"] = json!("opus");
+    script[5]["result"]["configOptions"][1]["currentValue"] = json!("high");
+    script[8]["params"]["update"]["configOptions"][0]["currentValue"] = json!("opus");
+    script[8]["params"]["update"]["configOptions"][1]["currentValue"] = json!("high");
+    for (id, model, effort) in [
+        ("model", "haiku", "medium"),
+        ("effort", "haiku", "low"),
+        ("switch", "sonnet", "low"),
+        ("unpin", "sonnet", "default"),
+        ("reset-model", "opus", "medium"),
+        ("reset-effort", "opus", "high"),
+    ] {
+        let mut options = script[5]["result"]["configOptions"].clone();
+        options[0]["currentValue"] = json!(model);
+        options[1]["currentValue"] = json!(effort);
+        script.push(json!({"id":id, "method":"session/set_config_option"}));
+        script.push(json!({"jsonrpc":"2.0", "id":id, "result":{"configOptions":options}}));
+        if id == "effort" {
+            script.extend([prompt_request("first"), end_turn("first")]);
+        } else if id == "unpin" {
+            script.extend([prompt_request("switch-only"), end_turn("switch-only")]);
+        }
+    }
+    script.extend([prompt_request("second"), end_turn("second")]);
+
+    let first = Prompt {
+        model: Some("haiku".into()),
+        effort: Some("low".into()),
+        ..prompt("p1", "first")
+    };
+    let switch = Prompt {
+        model: Some("sonnet".into()),
+        ..prompt("ps", "switch-only")
+    };
+    let played = play(script, vec![first, switch, prompt("p2", "second")]).await;
+    let Some(Outbound::Options(choices)) = played.outbound.first() else {
+        panic!("missing choices");
+    };
+    assert_eq!(
+        choices
+            .models
+            .iter()
+            .map(|choice| choice.id.as_str())
+            .collect::<Vec<_>>(),
+        ["sonnet", "fable", "opus", "haiku"]
+    );
+    assert_eq!(
+        choices
+            .efforts
+            .iter()
+            .map(|choice| choice.id.as_str())
+            .collect::<Vec<_>>(),
+        ["low", "medium", "high", "xhigh", "max"]
+    );
+    let selected = played
+        .requests
+        .iter()
+        .filter(|request| request["method"] == "session/set_config_option")
+        .map(|request| &request["params"]["value"])
+        .collect::<Vec<_>>();
+    assert_eq!(selected, ["haiku", "low", "sonnet", "default", "opus", "high"]);
+}
+
+// GIVEN a live agent that refuses a model change and does not offer a second model
+// WHEN the runner receives both prompts
+// THEN both turns fail without sending either prompt under the wrong model
+#[tokio::test]
+async fn unavailable_or_refused_options_fail_the_turn_before_prompting() {
+    let mut script = claude_setup();
+    script.extend([
+        json!({"id":"model", "method":"session/set_config_option"}),
+        json!({"jsonrpc":"2.0", "id":"model", "error":{"code":-32602, "message":"refused"}}),
+        wait(SETTLE_MS),
+    ]);
+    let prompts = ["sonnet", "unavailable"].map(|model| Prompt {
+        model: Some(model.into()),
+        ..prompt(model, "go")
+    });
+
+    let played = play(script, Vec::from(prompts)).await;
+
+    assert_eq!(
+        states(&played.outbound),
+        [(State::Error, Some(ErrorReason::TurnFailed), None); 2]
+    );
+    assert!(!methods(&played).contains(&"session/prompt"));
 }
 
 // GIVEN the agent answers the first prompt with a JSON-RPC error and the second with a short reply
