@@ -262,6 +262,7 @@ async fn a_switched_off_project_moves_with_open_criteria(app: Application) {
     an_issue(&app, "acme", &project, &owner, "First").await;
     let token = an_api_key(&app, &owner, "write").await;
     tool(&app, &token, "criteria_update", json!({ "key": "DEN-1", "add": ["A"] })).await;
+    assert_eq!(criteria_of(&app, &token, "DEN-1").await.len(), 1);
 
     app.patch(format!(
         "/api/workspaces/acme/projects/{}",
