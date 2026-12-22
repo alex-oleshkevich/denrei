@@ -10,8 +10,11 @@ export const STATUS_LABEL: Record<SessionStatus, string> = {
     closed: "Closed",
 }
 
+const shownStatusOf = (status: SessionStatus, isRunnerOffline?: boolean) =>
+    status === "running" && isRunnerOffline ? "idle" : status
+
 export const statusLabelOf = (status: SessionStatus, isRunnerOffline = false) =>
-    status === "idle" && isRunnerOffline ? "Offline" : STATUS_LABEL[status]
+    shownStatusOf(status, isRunnerOffline) === "idle" && isRunnerOffline ? "Offline" : STATUS_LABEL[status]
 
 const STATUS_TONE: Record<SessionStatus, string> = {
     idle: "text-fg-secondary",
@@ -38,6 +41,7 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({
     isRunnerOffline,
     className,
 }: SessionStatusIconProps) {
+    const shownStatus = shownStatusOf(status, isRunnerOffline)
     const isFilled = status === "asking" || status === "error" || status === "closed"
 
     return (
@@ -45,7 +49,7 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({
             viewBox="0 0 14 14"
             role="img"
             aria-label={statusLabelOf(status, isRunnerOffline)}
-            className={cn("size-3.5 shrink-0", STATUS_TONE[status], className)}
+            className={cn("size-3.5 shrink-0", STATUS_TONE[shownStatus], className)}
         >
             <circle
                 cx="7"
@@ -55,7 +59,7 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({
                 stroke="currentColor"
                 strokeWidth="1.5"
             />
-            {status === "running" && (
+            {shownStatus === "running" && (
                 <circle
                     cx="7"
                     cy="7"

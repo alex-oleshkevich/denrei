@@ -21,15 +21,14 @@ export const AllStatuses = meta.story({
     ),
 })
 
-export const IdleOffline = meta.story({
+export const RunnerOffline = meta.story({
     render: () => (
         <ul className="flex flex-col gap-2">
-            <li>
-                <SessionStatusLabel status="idle" isRunnerOffline />
-            </li>
-            <li>
-                <SessionStatusLabel status="asking" isRunnerOffline />
-            </li>
+            {SESSION_STATUSES.map((status) => (
+                <li key={status}>
+                    <SessionStatusLabel status={status} isRunnerOffline />
+                </li>
+            ))}
         </ul>
     ),
 })
