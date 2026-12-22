@@ -108,6 +108,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     search={search}
                     isLoading={isLoading || isLoadingGroups}
                     error={error?.message}
+                    hasSubIssues={(issue_id) => projectIssues.some((issue) => issue.parent_id === issue_id)}
                     onChange={onChange}
                     onOpen={openIssue}
                     onPeek={peekIssue}

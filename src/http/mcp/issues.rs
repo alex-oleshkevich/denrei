@@ -189,7 +189,10 @@ async fn app_filter(projects: &[Project], filter: &AppFilter) -> Result<db::Cond
     let project_ids: Vec<Uuid> = projects.iter().map(|project| project.id).collect();
     let apps = App::query().filter(App::project_id.is_in(project_ids)).get().await?;
     for name in &names {
-        pick(&apps, name, "app", |app: &App| &app.name)?;
+        // pick() folds ASCII only, while app names match in any letter case.
+        if !apps.iter().any(|app| app.name.to_lowercase() == name.to_lowercase()) {
+            pick(&apps, name, "app", |app: &App| &app.name)?;
+        }
     }
     let names = db::Json(names);
 

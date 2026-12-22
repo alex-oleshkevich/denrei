@@ -41,6 +41,7 @@ const meta = preview.meta({
         releases: sampleReleaseViews,
         apps: sampleApps,
         search: { layout: "board" },
+        hasSubIssues: () => false,
         onChange: fn(async () => true),
         onOpen: fn(),
         onPeek: fn(),
