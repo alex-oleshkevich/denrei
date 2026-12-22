@@ -15,9 +15,9 @@ use agent_client_protocol::{
 };
 use denrei_client::protocol::{
     AgentChoice, AgentOptions, ContextUsage, Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_CHOICES,
-    MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_LOCATIONS, MAX_NAME_CHARS, MAX_QUOTA_WINDOWS, MAX_TITLE_CHARS, Prompt,
-    QuotaState, QuotaWindow, RunnerQuota, SessionState, SessionUsage, State, SteerOutcome, SteerReply, StopReason,
-    TokenUsage, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
+    MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_LOCATIONS, MAX_NAME_CHARS, MAX_QUOTA_WINDOWS, MAX_TIME_CHARS, MAX_TITLE_CHARS,
+    Prompt, QuotaState, QuotaWindow, RunnerQuota, SessionState, SessionUsage, State, SteerOutcome, SteerReply,
+    StopReason, TokenUsage, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
 };
 use futures_util::{FutureExt, Sink, Stream, sink, stream};
 use serde_json::{Value, json};
@@ -288,6 +288,16 @@ where
 
     let connection = Client
         .v1()
+        // Quotas name no session, so the session's update stream does not carry them.
+        .on_receive_notification(
+            async |notification: schema::QuotaStatusUpdateNotification, _| {
+                if let Some(quota) = runner_quota(&notification.pools) {
+                    send(outbound, Outbound::Quota(quota)).await;
+                }
+                Ok(())
+            },
+            agent_client_protocol::on_receive_notification!(),
+        )
         .on_receive_request(
             async |request: schema::MessageMcpRequest, responder, cx: ConnectionTo<Agent>| {
                 let forwarder = forwarder.clone();
@@ -885,9 +895,7 @@ async fn apply_update(
     {
         release(&steer, session_id, outbound, fold).await;
     }
-    if let Some(quota) = fold.apply(update) {
-        send(outbound, Outbound::Quota(quota)).await;
-    }
+    fold.apply(update);
 }
 
 async fn finish_turn(
@@ -1061,13 +1069,12 @@ fn turn_tokens(response: &schema::PromptResponse) -> Option<TokenUsage> {
     // Claude can zero the cancelled turn's usage while retaining counts by model.
     if matches!(response.stop_reason, schema::StopReason::Cancelled)
         && response.usage.as_ref().is_none_or(|usage| usage.total_tokens == 0)
-        && let Some(tokens) = claude_model_tokens(response)
+        && let Some(tokens) = model_usage_tokens(response)
     {
         return Some(tokens);
     }
 
     response.usage.as_ref().map(|usage| TokenUsage {
-        // Claude reports tokens written to the cache separately from uncached input.
         input: usage
             .input_tokens
             .saturating_add(usage.cached_write_tokens.unwrap_or_default()),
@@ -1076,7 +1083,7 @@ fn turn_tokens(response: &schema::PromptResponse) -> Option<TokenUsage> {
     })
 }
 
-fn claude_model_tokens(response: &schema::PromptResponse) -> Option<TokenUsage> {
+fn model_usage_tokens(response: &schema::PromptResponse) -> Option<TokenUsage> {
     let models = response.meta.as_ref()?.get("quota")?["model_usage"].as_array()?;
     let mut tokens = TokenUsage {
         input: 0,
@@ -1097,22 +1104,17 @@ fn claude_model_tokens(response: &schema::PromptResponse) -> Option<TokenUsage> 
     (!models.is_empty()).then_some(tokens)
 }
 
-fn claude_quota(limit: &Value) -> Option<RunnerQuota> {
-    let named = limit["rateLimitType"].as_str();
-    let unified = &limit["unifiedWindows"];
-    let mut windows = Vec::new();
-    if let Some(name) = named
-        && let Some(window) = quota_window(name, limit, &unified[name])
+fn runner_quota(pools: &[schema::QuotaPool]) -> Option<RunnerQuota> {
+    let mut windows: Vec<QuotaWindow> = Vec::new();
+
+    for (pool, meter) in pools
+        .iter()
+        .flat_map(|pool| pool.meters.iter().map(move |meter| (pool, meter)))
     {
-        windows.push(window);
-    }
-    for (name, details) in unified.as_object().into_iter().flatten() {
         if windows.len() == MAX_QUOTA_WINDOWS {
             break;
         }
-        if Some(name.as_str()) != named
-            && let Some(window) = quota_window(name, details, &Value::Null)
-        {
+        if let Some(window) = quota_window(pool, meter, &windows) {
             windows.push(window);
         }
     }
@@ -1121,33 +1123,62 @@ fn claude_quota(limit: &Value) -> Option<RunnerQuota> {
     quota.validate().ok().map(|()| quota)
 }
 
-fn quota_window(name: &str, window: &Value, details: &Value) -> Option<QuotaWindow> {
-    let name = match name {
-        "five_hour" => "5-hour",
-        "seven_day" => "Weekly",
-        other if other.len() <= MAX_NAME_CHARS => other,
-        _ => return None,
-    };
-    let used_percent = window["utilization"]
-        .as_f64()
-        .or_else(|| details["utilization"].as_f64())
-        .filter(|value| (0.0..=1.0).contains(value))
-        .map(|value| (value * PERCENT).round() as u8);
-    let resets_at = window["resetsAt"].as_i64().or_else(|| details["resetsAt"].as_i64());
-    let state = match window["status"].as_str().or_else(|| details["status"].as_str()) {
-        Some("allowed") => QuotaState::Ok,
-        Some("allowed_warning") => QuotaState::Warning,
-        Some("rejected") => QuotaState::Hit,
-        None if used_percent.is_some() || resets_at.is_some() => QuotaState::Ok,
-        _ => return None,
+fn quota_window(pool: &schema::QuotaPool, meter: &schema::QuotaMeter, taken: &[QuotaWindow]) -> Option<QuotaWindow> {
+    let used_percent = meter
+        .used_percent
+        .filter(|percent| *percent >= 0.0)
+        .map(|percent| percent.min(PERCENT).round() as u8);
+    let resets_at = meter.resets_at.clone().filter(|time| time.len() <= MAX_TIME_CHARS);
+    if used_percent.is_none() && resets_at.is_none() {
+        return None;
+    }
+
+    let pool_label = pool.label.as_deref().and_then(window_name);
+    let mut name = meter
+        .label
+        .as_deref()
+        .and_then(window_name)
+        .or_else(|| pool_label.clone())
+        .or_else(|| window_name(&meter.meter_id.0))?;
+    let is_taken = |name: &str| taken.iter().any(|window| window.name == name);
+    if is_taken(&name) {
+        // A pool with one meter is that limit, so its label says enough.
+        let alone = pool_label
+            .clone()
+            .filter(|label| pool.meters.len() == 1 && !is_taken(label));
+        name = match alone {
+            Some(label) => label,
+            None => {
+                let prefix = pool_label.or_else(|| window_name(&pool.pool_id.0))?;
+                window_name(&format!("{prefix} · {name}")).filter(|name| !is_taken(name))?
+            }
+        };
+    }
+
+    let state = match meter.status {
+        Some(schema::QuotaMeterStatus::Ok) => QuotaState::Ok,
+        Some(schema::QuotaMeterStatus::Warning) => QuotaState::Warning,
+        Some(schema::QuotaMeterStatus::Exceeded) => QuotaState::Hit,
+        _ if used_percent.is_some_and(|percent| f64::from(percent) >= PERCENT) => QuotaState::Hit,
+        _ => QuotaState::Ok,
     };
 
     Some(QuotaWindow {
-        name: name.to_owned(),
+        name,
         used_percent,
         resets_at,
         state,
     })
+}
+
+fn window_name(text: &str) -> Option<String> {
+    let visible: String = strip_invisible(text)
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect();
+    let name: String = visible.trim().chars().take(MAX_NAME_CHARS).collect();
+
+    (!name.is_empty()).then(|| name.trim_end().to_owned())
 }
 
 impl Fold {
@@ -1173,7 +1204,7 @@ impl Fold {
         usage.validate().ok().map(|()| usage)
     }
 
-    fn apply(&mut self, update: schema::SessionUpdate) -> Option<RunnerQuota> {
+    fn apply(&mut self, update: schema::SessionUpdate) {
         match update {
             schema::SessionUpdate::AgentMessageChunk(chunk) => self.push_chunk(EntryKind::Reply, &chunk),
             schema::SessionUpdate::AgentThoughtChunk(chunk) => self.push_chunk(EntryKind::Thought, &chunk),
@@ -1192,11 +1223,9 @@ impl Fold {
                 {
                     self.total_cost = Some((cost.amount * MICRO_USD_PER_USD).round() as u64);
                 }
-                return claude_quota(update.meta.as_ref()?.get("_claude/rateLimit")?);
             }
             _ => {}
         }
-        None
     }
 
     fn is_boundary(&self, update: &schema::SessionUpdate) -> bool {

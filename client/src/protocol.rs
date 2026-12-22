@@ -33,7 +33,6 @@ const MAX_CHOICE_NAME_CHARS: usize = 200;
 
 pub const MAX_QUOTA_WINDOWS: usize = 8;
 const MAX_PERCENT: u8 = 100;
-const MAX_UNIX_SECONDS: i64 = 253_402_300_799;
 
 #[derive(Serialize, Deserialize)]
 pub struct Hello {
@@ -155,7 +154,7 @@ pub struct RunnerQuota {
 pub struct QuotaWindow {
     pub name: String,
     pub used_percent: Option<u8>,
-    pub resets_at: Option<i64>,
+    pub resets_at: Option<String>,
     pub state: QuotaState,
 }
 
@@ -179,7 +178,8 @@ impl RunnerQuota {
                 || window.used_percent.is_some_and(|percent| percent > MAX_PERCENT)
                 || window
                     .resets_at
-                    .is_some_and(|time| !(0..=MAX_UNIX_SECONDS).contains(&time))
+                    .as_ref()
+                    .is_some_and(|time| time.len() > MAX_TIME_CHARS)
             {
                 return Err("invalid quota window");
             }

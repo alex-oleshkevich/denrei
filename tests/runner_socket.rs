@@ -1173,8 +1173,8 @@ async fn invalid_usage_does_not_block_terminal_state(app: Application) {
 
 // Runner quotas survive disconnects and remain scoped to their agent.
 // GIVEN two agents with separate sessions
-// WHEN one runner reports a quota window and then an invalid percentage
-// THEN only its session shows the valid window with ISO timestamps
+// WHEN one runner reports a window, one with a reset time that is no time, then an invalid percentage
+// THEN only its session shows both windows, the time in UTC and the bad one as none
 // AND the same snapshot remains after the runner disconnects
 #[laravel::test(app = app_with_slow_pings)]
 async fn quota_notifications_persist_the_last_valid_snapshot(app: Application) {
@@ -1185,8 +1185,10 @@ async fn quota_notifications_persist_the_last_valid_snapshot(app: Application) {
     let mut runner = world.online(&token, "laptop").await;
     let session = world.a_session(agent.id, 0).await;
     let mut quota = json!({ "jsonrpc": "2.0", "method": "runner/quota",
-        "params": { "windows": [{ "name": "Weekly", "used_percent": 80,
-            "resets_at": 0, "state": "warning" }] }
+        "params": { "windows": [
+            { "name": "Weekly", "used_percent": 80, "resets_at": "1970-01-01T02:00:00+02:00", "state": "warning" },
+            { "name": "5-hour", "used_percent": null, "resets_at": "<b>soon</b>", "state": "ok" }
+        ] }
     });
     send_text(&mut runner, quota.to_string()).await;
     quota["params"]["windows"][0]["used_percent"] = json!(101);
@@ -1194,10 +1196,11 @@ async fn quota_notifications_persist_the_last_valid_snapshot(app: Application) {
     assert!(send_entries(&mut runner, 100, session.id, json!([])).await["result"].is_object());
     let detail = serde_json::to_value(session_detail(session).await.expect("detail")).expect("JSON");
     assert_eq!(
-        detail["quotas"]["windows"][0],
-        json!({
-            "name": "Weekly", "used_percent": 80, "resets_at": "1970-01-01T00:00:00Z", "state": "warning"
-        })
+        detail["quotas"]["windows"],
+        json!([
+            { "name": "Weekly", "used_percent": 80, "resets_at": "1970-01-01T00:00:00Z", "state": "warning" },
+            { "name": "5-hour", "used_percent": null, "resets_at": null, "state": "ok" }
+        ])
     );
     assert!(detail["quotas"]["reported_at"].is_string());
     let other_detail = serde_json::to_value(session_detail(other_session).await.expect("detail")).expect("JSON");

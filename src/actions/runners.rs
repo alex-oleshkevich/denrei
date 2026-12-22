@@ -466,16 +466,16 @@ pub async fn update_quota(key: &RunnerKey, generation: u64, quota: RunnerQuota) 
     if quota.validate().is_err() {
         return Ok(());
     }
-    let windows = quota
+    let windows: Vec<_> = quota
         .windows
         .into_iter()
         .map(|window| {
-            let resets_at = window.resets_at.map(Timestamp::from_second).transpose()?;
+            let resets_at = window.resets_at.and_then(|time| time.parse::<Timestamp>().ok());
 
-            Ok(json!({ "name": window.name, "used_percent": window.used_percent,
-            "resets_at": resets_at, "state": window.state }))
+            json!({ "name": window.name, "used_percent": window.used_percent,
+            "resets_at": resets_at, "state": window.state })
         })
-        .collect::<laravel::Result<Vec<_>>>()?;
+        .collect();
     let registry = laravel::resolve::<RunnerRegistry>().await?;
 
     db::transaction(async |tx| {

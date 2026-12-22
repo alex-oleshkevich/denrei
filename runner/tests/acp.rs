@@ -354,7 +354,7 @@ fn claude_replay() -> Vec<Value> {
 
 // GIVEN two completed Claude turns and one cancelled turn
 // WHEN the runner receives the final prompt results
-// THEN the first turn reports its tokens, context, elapsed time and a weekly quota at 23%
+// THEN the first turn reports its tokens, context, elapsed time and the weekly quota reset
 // AND the second turn reports only its own 13,470 microdollars and 33 output tokens
 // AND the cancelled turn recovers its model counts from the zeroed result
 #[tokio::test(start_paused = true)]
@@ -413,47 +413,78 @@ async fn claude_usage_is_reported_once_per_turn() {
     assert_eq!(
         windows,
         [QuotaWindow {
-            name: "Weekly".to_owned(),
-            used_percent: Some(23),
-            resets_at: Some(1_797_858_000),
+            name: "Weekly limit".to_owned(),
+            used_percent: None,
+            resets_at: Some("2026-12-21T13:00:00.000Z".to_owned()),
             state: QuotaState::Ok,
         }]
     );
 }
 
-// GIVEN a five-hour warning and a weekly window without a status
-// WHEN Claude reports only the weekly window in unifiedWindows
-// THEN the runner sends both windows with their available details
+// GIVEN a quota with an unnamed pool, model pools that repeat its meter labels and a credits balance
+// WHEN the agent sends it as a quota status update
+// THEN the runner sends one window per limit with a unique name, percent, reset time and state
+// AND a model pool with one limit goes by the pool's name
+// AND it leaves out the balance
 #[tokio::test]
-async fn claude_preserves_the_named_limit_and_partial_windows() {
+async fn a_standard_quota_update_becomes_named_windows() {
     let mut script = claude_setup();
     script.extend([
         prompt_request("turn"),
-        update(json!({
-            "sessionUpdate": "usage_update", "used": 12, "size": 128,
-            "_meta": { "_claude/rateLimit": {
-                "rateLimitType": "five_hour", "status": "allowed_warning", "resetsAt": 1_797_858_000,
-                "unifiedWindows": { "seven_day": { "utilization": 0.42 } }
-            }}
-        })),
+        json!({ "jsonrpc": "2.0", "method": "quota/status_update", "params": { "pools": [
+            { "poolId": "codex", "meters": [
+                { "meterId": "primary", "label": "5h limit", "usedPercent": 81.6, "status": "warning",
+                  "resetsAt": "2026-12-21T13:00:00.000Z" },
+                { "meterId": "secondary", "label": "Weekly limit", "usedPercent": 100 }
+            ]},
+            { "poolId": "spark", "label": "Spark", "meters": [
+                { "meterId": "primary", "label": "5h limit", "usedPercent": 3 },
+                { "meterId": "secondary", "label": "Weekly limit", "resetsAt": "2026-12-21T15:00:00+02:00" }
+            ]},
+            { "poolId": "opus", "label": "Opus weekly", "meters": [
+                { "meterId": "weekly", "label": "Weekly limit", "usedPercent": 0 }
+            ]},
+            { "poolId": "credits", "label": "Credits", "meters": [{ "meterId": "balance", "remaining": 12 }] }
+        ]}}),
         end_turn("turn"),
     ]);
 
     let played = play(script, vec![prompt("p1", "one")]).await;
-    let quota = played
+    let windows: Vec<QuotaWindow> = played
         .outbound
         .iter()
-        .find_map(|event| match event {
-            Outbound::Quota(quota) => Some(quota),
+        .filter_map(|event| match event {
+            Outbound::Quota(quota) => Some(quota.windows.clone()),
             _ => None,
         })
-        .unwrap();
-    assert_eq!(quota.windows.len(), 2);
-    assert_eq!(quota.windows[0].name, "5-hour");
-    assert_eq!(quota.windows[0].state, QuotaState::Warning);
-    assert_eq!(quota.windows[0].resets_at, Some(1_797_858_000));
-    assert_eq!(quota.windows[1].name, "Weekly");
-    assert_eq!(quota.windows[1].used_percent, Some(42));
+        .flatten()
+        .collect();
+    let window = |name: &str, used_percent, resets_at: Option<&str>, state| QuotaWindow {
+        name: name.to_owned(),
+        used_percent,
+        resets_at: resets_at.map(str::to_owned),
+        state,
+    };
+    assert_eq!(
+        windows,
+        [
+            window(
+                "5h limit",
+                Some(82),
+                Some("2026-12-21T13:00:00.000Z"),
+                QuotaState::Warning
+            ),
+            window("Weekly limit", Some(100), None, QuotaState::Hit),
+            window("Spark · 5h limit", Some(3), None, QuotaState::Ok),
+            window(
+                "Spark · Weekly limit",
+                None,
+                Some("2026-12-21T15:00:00+02:00"),
+                QuotaState::Ok
+            ),
+            window("Opus weekly", Some(0), None, QuotaState::Ok),
+        ]
+    );
 }
 
 // GIVEN the agent replays a recorded Claude turn for prompt "p1"

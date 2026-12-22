@@ -61,9 +61,9 @@ while IFS= read -r line; do
         *\"method\":\"session/set_mode\"*) result='{}' ;;
         *\"method\":\"session/prompt\"*)
             printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"config_option_update","configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"deep","options":[{"value":"deep","name":"Deep"}]}]}}}'
-            quota='{"rateLimitType":"five_hour","status":"allowed_warning"}'
-            update='{"sessionUpdate":"usage_update","used":32,"size":128,"_meta":{"_claude/rateLimit":'"$quota"'}}'
-            printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":%s}}\n' "$update" "$update"
+            quota='{"jsonrpc":"2.0","method":"quota/status_update","params":{"pools":[{"poolId":"plan","meters":[{"meterId":"five_hour","label":"5-hour","status":"warning","resetsAt":"2026-12-21T13:00:00Z"}]}]}}'
+            printf '%s\n' "$quota" "$quota"
+            printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"usage_update","used":32,"size":128}}}\n'
             result='{"stopReason":"end_turn"}'
             ;;
         *) exit 1 ;;
@@ -707,7 +707,7 @@ async fn check_turn_and_reconnect(mut socket: HostSocket, listener: &TcpListener
     assert_eq!(quota["method"], "runner/quota");
     assert_eq!(
         quota["params"]["windows"],
-        json!([{ "name": "5-hour", "state": "warning", "used_percent": null, "resets_at": null }])
+        json!([{ "name": "5-hour", "state": "warning", "used_percent": null, "resets_at": "2026-12-21T13:00:00Z" }])
     );
     let done = answer_of(&mut socket).await;
     assert_eq!(done["params"]["stop_reason"], "end_turn");
