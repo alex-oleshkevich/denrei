@@ -29,6 +29,12 @@ export const SemVerSuggestion = meta.story({ args: { projects: semverProjects, s
 export const MajorPicked = meta.story({
     args: { projects: semverProjects, suggestion: { ...suggestion, version: "4.0.0" }, bump: "major" },
 })
+export const CalVerSuggestion = meta.story({
+    args: {
+        projects: [{ ...mobile, version_scheme: "calver" }],
+        suggestion: { version: "20261220.1", apps: [] },
+    },
+})
 export const Suggesting = meta.story({ args: { projects: semverProjects, isSuggesting: true } })
 export const NoApps = meta.story({ args: { apps: [] } })
 export const Creating = meta.story({ args: { suggestion, isPending: true } })
