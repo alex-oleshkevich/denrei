@@ -23,6 +23,7 @@ export type WaitingMessagesProps = {
     workspace: string
     editingId: string | undefined
     isWorking: boolean
+    isClosed: boolean
     isHeld: boolean
     onRelease: () => void
     getActions: (message: PromptEntry) => readonly RowMenuAction[]
@@ -116,6 +117,7 @@ export const WaitingMessages = memo(function WaitingMessages({
     workspace,
     editingId,
     isWorking,
+    isClosed,
     isHeld,
     onRelease,
     getActions,
@@ -155,7 +157,7 @@ export const WaitingMessages = memo(function WaitingMessages({
                     </Button>
                 </div>
             )}
-            {!isRunnerOnline(runner) && (
+            {!isClosed && !isRunnerOnline(runner) && (
                 <p className="text-right text-fg-secondary text-ui">{`Waiting for ${agentName}'s runner.`}</p>
             )}
         </div>
