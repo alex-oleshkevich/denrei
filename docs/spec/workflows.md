@@ -7,11 +7,11 @@ Original spec sections: §4.22 (new; §4.19 is AI providers, §4.20 design, §4.
 A **workflow** is one trigger followed by steps with branches: "when this happens, do that". Built in `ui/src/features/workflows`, mock engine in `ui/src/mock/workflow-*.ts` and `workflows.ts`.
 
 #### Product shape
-- **Scope: project** (D4). A workflow belongs to one project and sees only its events. General workspace scope is W4.
+- **Scope: project** (D4). A workflow belongs to one project and sees only its events. Loops tagged with workspace scope also see every project's events; general workspace scope is W4.
 - Fields: name, `enabled`, `status` (`draft | published`), `version` (0 until first published), draft graph, last published snapshot, owner. **New workflows start disabled.** Runs use the published snapshot; editing the draft changes nothing until Publish.
 - Project feature **Workflows** (`project.features.workflows`, on by default). Off hides the sidebar item, routes and ⌘K commands, and `fireWorkflows` does nothing; data is kept (domain-model.md, Project features).
 - Triage rules, the Done-gate "mark Done on Production" switch and the release "Also runs" setting stay simple settings; workflows do not replace them yet.
-- [Loops](loops.md) have their own table and start agent sessions on a schedule (DEN-509).
+- **Loops are workflows** (D1, `loops.md`): a loop is a workflow tagged as one (`loop` settings: slug, description, icon, scope, connectors, access, filter text) with a Schedule or Issue trigger and one Run agent step. Loop runs are workflow runs that also carry the agent's output and the person's feedback. The Loops page is a filtered view over these workflows; they also appear in the Workflows list, marked "Loop".
 
 #### Editor
 - **Auto layout only** (D2): nodes flow top to bottom; the user edits structure, never geometry. No dragging.
@@ -33,7 +33,7 @@ Exactly one trigger, always the first node.
 | Trigger | Pull request event | opened, approved, changes requested, checks passed, merged, closed; repo and branch filters; outputs PR and the linked issue | one |
 | Trigger | Release stage advanced | a release enters a stage; from-stage and release filters | one |
 | Trigger | Manual | button on an issue or a release | one |
-| Trigger | Schedule | every N hours, days or weeks at a time of day (the demo has no scheduler) | one |
+| Trigger | Schedule | every N hours, days or weeks at a time of day (used by Loops; the demo has no scheduler, Loops' Run now starts it by hand) | one |
 | Trigger | Webhook | POST to `/webhooks/<path>`; the JSON body is the payload | one |
 | Trigger | Deployment | a deployment finishes in an environment (status filter) | one |
 | Trigger | Sentry issue | a Sentry issue is created or regresses; project filter and a minimum level (warning < error < fatal); payload mocked in the demo | one |
@@ -60,7 +60,7 @@ Exactly one trigger, always the first node.
 
 Left out: code nodes, per-app connectors, rollback, unlimited loops.
 
-**In the mock:** Delay and Wait for event pause the run (`waiting`) and resume from the persisted pending state; a pause whose time already passed (after a reload) resumes right away, and the store loads at app start when pauses were saved. A resumed run keeps its original "Matched" trigger step and takes its status from all its steps. The Workflows list shows waiting runs with when they continue or time out, Approve / Reject for approvals, and **Cancel run** (the run is recorded `skipped`). Ask for approval creates an inbox item and pauses until answered in the Workflows list; Classify runs the keyword heuristic in `mock/ai.ts`; HTTP responses and the Sentry payload are mocked, never fetched. Real durable waits and approvals are backend work. The workflow store persists to `localStorage` under a key that carries the schema version (`denrei.workflows.v3`); a stored workflow whose trigger or graph has the wrong shape, or a pause that can't be resumed, is dropped on load.
+**In the mock:** Delay and Wait for event pause the run (`waiting`) and resume from the persisted pending state; a pause whose time already passed (after a reload) resumes right away, and the store loads at app start when pauses were saved. A resumed run keeps its original "Matched" trigger step and takes its status from all its steps. The Workflows list shows waiting runs with when they continue or time out, Approve / Reject for approvals, and **Cancel run** (the run is recorded `skipped`). Ask for approval creates an inbox item and pauses until answered in the Workflows list; Classify runs the keyword heuristic in `mock/ai.ts`; HTTP responses and the Sentry payload are mocked, never fetched. Real durable waits and approvals are backend work. The workflow store persists to `localStorage` under a key that carries the schema version (`denrei.workflows.v3`); a stored workflow whose trigger or graph has the wrong shape, or a pause that can't be resumed, is dropped on load, and a loop's Run now interrupted by a reload is finished.
 
 #### Data and "Use data"
 - Every field marked as taking data has a **Use data** picker listing upstream outputs (`Trigger › Issue › Title`, `Set variable › ticket_title`) and inserts a chip; only outputs of nodes before it in the graph are offered (D3).
@@ -77,7 +77,7 @@ Always visible panel. Errors block Publish; warnings do not. Checked: required f
 - Opening a run shows the editor canvas read-only with ✓ / ✗ / skipped on the nodes and input / output in the inspector.
 
 #### Triggering and `fireWorkflows`
-Mock actions call `fireWorkflows(event)`: issue status changes (`setIssueStatus`), release stage changes (`changeReleaseStage`), the ship dialog, new issues (`createIssue`, change `created`), comments (`addComment`, change `commented`; comments a workflow posts don't fire, since they carry no cascade chain), finished deployments (`recordDeployment` with status ok or failed, kind `deployment`, with the app and every shipped issue; a running deployment doesn't fire; the trigger's environment matches any capitalisation) and Sentry issues (`fireWorkflows(sentryEvent(...))` from `mock/workflow-fire.ts`, the regression after the linked issue reopens). The demo has no pull request source, so Pull request triggers only run from Test and Run for real. A workflow with a Webhook trigger has **⋯ › Send test webhook**, which posts a test payload to its path and says whether a run started. `fireWorkflows` is a no-op when the event's project has Workflows off; otherwise the engine starts every **enabled, published** workflow of that project whose trigger matches. One event starts one run per workflow (dedupe key `eventId:workflowId`). In the backend, events come from the event log (live-sync.md §4.14).
+Mock actions call `fireWorkflows(event)`: issue status changes (`setIssueStatus`), release stage changes (`changeReleaseStage`), the ship dialog, new issues (`createIssue`, change `created`), comments (`addComment`, change `commented`; comments a workflow posts don't fire, since they carry no cascade chain), finished deployments (`recordDeployment` with status ok or failed, kind `deployment`, with the app and every shipped issue; a running deployment doesn't fire; the trigger's environment matches any capitalisation) and Sentry issues (`fireWorkflows(sentryEvent(...))` from `mock/workflow-fire.ts`, the regression after the linked issue reopens). The demo has no pull request source, so Pull request triggers only run from Test and Run for real. A workflow with a Webhook trigger has **⋯ › Send test webhook**, which posts a test payload to its path and says whether a run started. `fireWorkflows` is a no-op when the event's project has Workflows off; otherwise the engine starts every **enabled, published** workflow of that project whose trigger matches, plus workspace-scoped Loops. One event starts one run per workflow (dedupe key `eventId:workflowId`). In the backend, events come from the event log (live-sync.md §4.14).
 
 #### Guards
 - **Cascade depth 5**: an action that triggers another workflow (status change, stage advance, Run workflow) carries the chain; at depth 5 the next run is recorded as `skipped` with the reason.
@@ -93,7 +93,7 @@ Runs act as the workflow owner. Changes made by a workflow appear in issue activ
 Project members create and edit workflows; the owner and project admins publish, enable, disable and delete. Run for real needs the right to make the changes the workflow makes. Viewers see workflows and runs read-only.
 
 #### UI map
-- **Workflows** sidebar item: list (name, trigger summary, last run status, enabled toggle), templates, **New workflow** (describe it, or start blank or from a template).
+- **Workflows** sidebar item: list (name, Loop marker, trigger summary, last run status, enabled toggle), templates, **New workflow** (describe it, or start blank or from a template).
 - **Editor**: top bar (name, Draft / Published, Test, Publish, ⋯ with duplicate, run history, versions, send test webhook for Webhook triggers, delete), canvas, docked inspector (with On error), validation panel, runs tab.
 - **Publish** shows what triggers it and the last 5 events it would have matched.
 - **Templates** (day one): PR approved → move and start the reviewer agent; moved to Done → notify the reporter; release enters a stage → comment on open issues; and the others in the product plan.
@@ -102,10 +102,10 @@ Project members create and edit workflows; the owner and project admins publish,
 - **W1**: model and store, list, editor with auto layout, inspector, validation, dry-run test, run history; nodes Issue status changed, Issue created or updated, Set status, Comment, If / else, Delay, Notify, Run agent, Ask for approval. (The mock ships all 20 nodes above.)
 - **W2**: Parallel, For each, Deployment trigger, HTTP request, more templates.
 - **W3** (built in the mock): Wait for event, Webhook trigger, page actions, "Describe your workflow" assistant draft, versions list, per-node On error branch.
-- **W4**: the Sentry trigger is built in the mock; general workspace scope is still open.
+- **W4**: Sentry trigger and **Loops migrated into workflows** (D1) are built in the mock; general workspace scope is still open.
 
 #### Decisions taken
-- **D1** Loops live in their own table and run independently of workflows (DEN-509).
+- **D1** Loops are workflows with a Schedule or Issue trigger and one Run agent step; the Loops page is a filtered view (done in W4).
 - **D2** Auto layout only.
 - **D3** Data picker plus an expression box.
 - **D4** Project scope for v1.

@@ -8,8 +8,8 @@ Original spec sections: §4.9. Section numbers (§) in this file keep the origin
 
 **Delegation**
 - Issue sidebar: *Assignee* (human, accountable) + *Agent* (delegate). Delegating without an assignee sets the delegator as assignee.
-- Triggers that open an **agent session**: delegate set, @mention in a comment/page, triage rule "delegate to agent", "Generate with agent" on epic/release, a **loop run** (a session with `loop_id` set, see `loops.md` §4.18).
-- Session statuses: `idle` (no prompt in flight), `running`, `asking` (an approval is open), `error` (the last prompt failed, or its runner went away during the turn) and `closed`; while its runner is offline, an idle or running session shows "Offline" instead.
+- Triggers that open an **agent session**: delegate set, @mention in a comment/page, triage rule "delegate to agent", "Generate with agent" on epic/release, a **loop run** (`loop` trigger, see `loops.md` §4.18).
+- Session statuses: `idle` (no prompt in flight), `running`, `asking` (an approval is open), `error` (the last prompt failed) and `closed`; an offline runner shows beside the status.
 - Activities: `thought`, `action{name, param, result}`, `elicitation{body, signal?: select|auth, options?}`, `response`, `error`, human `prompt{signal?: stop}`; ephemeral thought/action supported.
 - **Plan** checklist on session; **external URLs** (agent dashboard, PR).
 - Responsiveness: no activity within 10 s of a prompt shows "No answer from <agent> yet"; a session closes after the workspace's inactivity limit (3 days by default), whatever its status, and stays read-only.
@@ -45,6 +45,6 @@ Original spec sections: §4.9. Section numbers (§) in this file keep the origin
 - Built-in **Denrei** (`denrei`) cannot be deleted. Its model, instructions, skills and permission can be edited. Default permission is Suggest only. Seed also includes Triage bot (Triage) and Release scribe (Writing, Summaries).
 - Profile adds an Internal panel: model, skills, permission, instructions and usage this month. Sessions use the existing session view (thought, Denrei tool action, response). No terminal.
 - Assignee and delegate pickers list internal agents with Work on issues. @mention lists internal agents with Chat or Writing.
-- Assigning or delegating one starts a session (trigger `delegated`). Mentions use `mention`. Loop runs set `loop_id` instead.
+- Assigning or delegating one starts a session (trigger `delegated`). Mentions use `mention`. Loop runs use `loop`.
 - When AI is not set up, Create stays enabled and the dialog links to Settings → AI. Existing internal agents show "Paused: AI not set up".
 
