@@ -110,6 +110,19 @@ export const ClosedRunnerDeleted = meta.story({
     },
 })
 
+const waitingForRunner: SessionDetail = {
+    ...sampleRunnerDeletedSession,
+    status: "idle",
+    entries: sampleRunnerDeletedSession.entries.map((entry) => ({ ...entry, is_queued: true, sent_at: null })),
+}
+
+export const WaitingForARunner = meta.story({
+    render: sessionPage("session-9"),
+    beforeEach({ msw }) {
+        msw.use(...handlersFor(waitingForRunner))
+    },
+})
+
 export const ClosedMembersDeleted = meta.story({
     render: sessionPage("session-10"),
     beforeEach({ msw }) {

@@ -79,6 +79,14 @@ async fn age(session_id: &str, days: i64) {
     .expect("an update");
 }
 
+async fn mark_sent(session: &Value) {
+    let session_id = session["session_id"].as_str().expect("an id");
+    db::query!("UPDATE session_entries SET sent_at = now() WHERE session_id = {session_id}::uuid")
+        .statement()
+        .await
+        .expect("an update");
+}
+
 fn session_target(session: &Value) -> String {
     format!(
         "{}/{}",
@@ -226,21 +234,26 @@ async fn a_prompt_to_an_offline_session_is_queued(app: Application) {
     assert!(session_row(&session).await.last_activity_at > before);
 }
 
-// GIVEN a session idle for 4 days in a workspace that closes after 3 and one idle for 2 days
+// GIVEN a started session idle for 4 days in a workspace that closes after 3, one idle for 2 days,
+// and one idle for 4 days whose prompt was never sent
 // WHEN the sweep runs
-// THEN only the older one is closed with closed_at set, a change is recorded, and prompts and
+// THEN only the older started one is closed with closed_at set, a change is recorded, and prompts and
 // option changes to it are 409
 #[laravel::test]
 async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
     let ada = a_user("ada@example.com").await;
     let acme = a_workspace(&ada, "acme").await;
     let builder = an_agent_with_runner(&acme, "Builder").await;
-    let (stale, fresh) = (
+    let (stale, fresh, waiting) = (
         start(&app, &ada, &builder, "Old").await,
         start(&app, &ada, &builder, "New").await,
+        start(&app, &ada, &builder, "Unsent").await,
     );
+    mark_sent(&stale).await;
+    mark_sent(&fresh).await;
     age(stale["session_id"].as_str().expect("an id"), 4).await;
     age(fresh["session_id"].as_str().expect("an id"), 2).await;
+    age(waiting["session_id"].as_str().expect("an id"), 4).await;
     let before = last_sync_id(&acme).await;
 
     close_idle_sessions().await.expect("a sweep");
@@ -249,6 +262,7 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
     assert_eq!(closed.status, SessionStatus::Closed);
     assert!(closed.closed_at.is_some());
     assert_eq!(session_row(&fresh).await.status, SessionStatus::Idle);
+    assert_eq!(session_row(&waiting).await.status, SessionStatus::Idle);
     assert_eq!(last_sync_id(&acme).await, before + 1);
     app.post(format!("{}/messages", session_target(&stale)))
         .json(json!({ "text": "Hi", "file_ids": [] }))
@@ -263,21 +277,26 @@ async fn the_sweep_closes_a_session_idle_past_the_limit(app: Application) {
 }
 
 // B2
-// GIVEN an agent with a disconnected runner, one open and one closed session, and a second agent's session
+// GIVEN an agent with a disconnected runner, a started session, one whose prompt was never sent,
+// and a second agent's started session
 // WHEN the runner is deleted
-// THEN the agent's open session closes in the same change as the runner and the other session is untouched
+// THEN the agent's started session closes in the same change as the runner
+// AND the waiting session and the other agent's session stay open
 #[laravel::test]
-async fn deleting_a_runner_closes_its_agents_open_sessions(app: Application) {
+async fn deleting_a_runner_closes_its_agents_started_sessions(app: Application) {
     let ada = a_user("ada@example.com").await;
     let acme = a_workspace(&ada, "acme").await;
     let (builder, other) = (
         an_agent_with_runner(&acme, "Builder").await,
         an_agent_with_runner(&acme, "Other").await,
     );
-    let (mine, theirs) = (
+    let (mine, waiting, theirs) = (
         start(&app, &ada, &builder, "Mine").await,
+        start(&app, &ada, &builder, "Unsent").await,
         start(&app, &ada, &other, "Theirs").await,
     );
+    mark_sent(&mine).await;
+    mark_sent(&theirs).await;
     let runner = app::models::Runner::first_where(app::models::Runner::user_id.eq(builder.id))
         .await
         .expect("a query")
@@ -290,8 +309,14 @@ async fn deleting_a_runner_closes_its_agents_open_sessions(app: Application) {
     assert_eq!(closed.status, SessionStatus::Closed);
     assert!(closed.closed_at.is_some());
     assert_eq!(session_row(&theirs).await.status, SessionStatus::Idle);
+    assert_eq!(session_row(&waiting).await.status, SessionStatus::Idle);
     assert_eq!(last_sync_id(&acme).await, before + 1);
-    let detail = app.get(session_target(&mine)).acting_as(&ada).await.assert_ok().json();
+    let detail = app
+        .get(session_target(&waiting))
+        .acting_as(&ada)
+        .await
+        .assert_ok()
+        .json();
     assert_eq!(detail["runner"], Value::Null);
 }
 
