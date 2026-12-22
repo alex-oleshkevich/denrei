@@ -111,8 +111,9 @@ only. A new term goes here before a schema or code uses it.
 **Acceptance criterion**
 : A condition an issue must meet, kept as its own record in the issue's ordered list. Its
   status is `open`, `passed` or `failed`. People and agents set the status; an agent sets it
-  when it checks its work on a running app. Nothing blocks on it: an issue can move to any
-  status while a criterion is open or failed.
+  when it checks its work on a running app. While one is open or failed, an agent cannot move
+  the issue to In Review or a completed status, unless the project turns that off. People, the
+  REST API and a pull request merge are not blocked.
   _Avoid_: requirement, AC item
 
 **Comment**

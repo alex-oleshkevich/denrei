@@ -20,6 +20,7 @@ export type ProjectData = {
     version_scheme: VersionScheme
     calver_format: string
     close_on_merge: boolean
+    require_passed_criteria: boolean
 }
 export type ProjectInput = Pick<ProjectData, "name" | "key" | "hue">
 export type ProjectChange = Partial<ProjectInput & Pick<ProjectData, "version_scheme" | "calver_format">>
@@ -96,6 +97,10 @@ export function useWorkspaceProjects(slug: string) {
                 save(await api<ProjectData>("PATCH", `${projectsPath(slug)}/${project_id}`, change, getToken)),
             setCloseOnMerge: (project_id: string, close_on_merge: boolean) =>
                 collection.update(project_id, (draft) => void Object.assign(draft, { close_on_merge })).when("settled"),
+            setRequirePassedCriteria: (project_id: string, require_passed_criteria: boolean) =>
+                collection
+                    .update(project_id, (draft) => void Object.assign(draft, { require_passed_criteria }))
+                    .when("settled"),
             deleteProject: (project_id: string) =>
                 api<void>("DELETE", `${projectsPath(slug)}/${project_id}`, undefined, getToken),
         }

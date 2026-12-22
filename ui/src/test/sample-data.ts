@@ -48,6 +48,7 @@ const sampleProject = (project_id: string, key: string, name: string, hue: Proje
     version_scheme: "none",
     calver_format: "YYYYMMDD.PATCH",
     close_on_merge: true,
+    require_passed_criteria: true,
 })
 
 export const sampleProjects: ProjectData[] = [

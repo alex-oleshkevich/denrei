@@ -80,7 +80,7 @@ export type CommandContext = {
     members?: { invite(): void }
     agents?: { create(): void }
     projects?: { create(): void; list: readonly PaletteProject[] }
-    projectSettings?: { toggleCloseOnMerge(): void }
+    projectSettings?: { toggleCloseOnMerge(): void; toggleRequirePassedCriteria(): void }
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
@@ -981,6 +981,14 @@ export const commands: readonly Command[] = [
         keywords: ["github", "pull request", "done"],
         scope: "projectSettings",
         run: ({ projectSettings }) => projectSettings.toggleCloseOnMerge(),
+    },
+    {
+        id: "toggle-require-passed-criteria",
+        title: "Toggle require passed criteria",
+        section: "General",
+        keywords: ["acceptance", "review", "done", "agent"],
+        scope: "projectSettings",
+        run: ({ projectSettings }) => projectSettings.toggleRequirePassedCriteria(),
     },
 ]
 

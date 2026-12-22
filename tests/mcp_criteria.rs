@@ -170,3 +170,116 @@ async fn criteria_are_capped_and_a_read_key_cannot_write(app: Application) {
     assert!(!tool_names(&listed).contains(&"criteria_update"));
     assert_eq!(failure_text(&refused), "This key is read-only.");
 }
+
+// An agent cannot hand an issue over while a criterion is not passed.
+// GIVEN issue "First" with one passed, one failed and three open criteria
+// WHEN I call issue_update {status: "In Review" or "Done", title: "Renamed"}
+// THEN the call fails, naming three criteria cut at 80 characters and the number left
+// AND the title, the status and the activity stay as they were
+// AND once all are passed the same call works
+#[laravel::test]
+async fn a_move_to_review_or_done_needs_passed_criteria(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    let issue = an_issue(&app, "acme", &project, &owner, "First").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    let long = "x".repeat(81);
+    tool(
+        &app,
+        &token,
+        "criteria_update",
+        json!({ "key": "DEN-1", "add": ["A", "B", long, "D", "E"] }),
+    )
+    .await;
+    let criteria = criteria_of(&app, &token, "DEN-1").await;
+    let mark = |status: &str| {
+        let marks: Vec<Value> = criteria
+            .iter()
+            .map(|criterion| json!({ "criterion_id": id_of(criterion), "status": status }))
+            .collect();
+        json!({ "key": "DEN-1", "mark": marks })
+    };
+    tool(
+        &app,
+        &token,
+        "criteria_update",
+        json!({ "key": "DEN-1", "mark": [
+            { "criterion_id": id_of(&criteria[0]), "status": "passed" },
+            { "criterion_id": id_of(&criteria[1]), "status": "failed" },
+        ] }),
+    )
+    .await;
+    let activity = format!("{}/activity", issue_url("acme", &project, &issue));
+    let before: Value = app.get(&activity).acting_as(&owner).await.assert_ok().json();
+
+    for status in ["In Review", "Done"] {
+        let refused = tool(
+            &app,
+            &token,
+            "issue_update",
+            json!({ "key": "DEN-1", "status": status, "title": "Renamed" }),
+        )
+        .await;
+
+        assert_eq!(
+            failure_text(&refused),
+            format!(
+                "status: Criteria not passed: \"B\", \"{}…\", \"D\" and 1 more. \
+                 Check each one, then mark it with criteria_update.",
+                "x".repeat(80)
+            )
+        );
+    }
+
+    let kept = tool(&app, &token, "issue_get", json!({ "key": "DEN-1" })).await;
+    assert_eq!(kept["structuredContent"]["issue"]["title"], "First");
+    assert_eq!(kept["structuredContent"]["issue"]["status"], "Backlog");
+    let after: Value = app.get(&activity).acting_as(&owner).await.assert_ok().json();
+    assert_eq!(after, before);
+
+    tool(&app, &token, "criteria_update", mark("passed")).await;
+    let moved = tool(
+        &app,
+        &token,
+        "issue_update",
+        json!({ "key": "DEN-1", "status": "Done" }),
+    )
+    .await;
+
+    assert_eq!(moved["structuredContent"]["issue"]["status"], "Done");
+}
+
+// A project can turn the rule off.
+// GIVEN an issue with an open criterion in a project with "require_passed_criteria" off
+// WHEN I call issue_update {status: "Done"}
+// THEN it moves
+#[laravel::test]
+async fn a_switched_off_project_moves_with_open_criteria(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    an_issue(&app, "acme", &project, &owner, "First").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    tool(&app, &token, "criteria_update", json!({ "key": "DEN-1", "add": ["A"] })).await;
+    assert_eq!(criteria_of(&app, &token, "DEN-1").await.len(), 1);
+
+    app.patch(format!(
+        "/api/workspaces/acme/projects/{}",
+        project["project_id"].as_str().expect("a project id")
+    ))
+    .json(json!({ "require_passed_criteria": false }))
+    .acting_as(&owner)
+    .await
+    .assert_ok()
+    .assert_json(json!({ "require_passed_criteria": false }));
+    let moved = tool(
+        &app,
+        &token,
+        "issue_update",
+        json!({ "key": "DEN-1", "status": "Done" }),
+    )
+    .await;
+
+    assert_eq!(moved["structuredContent"]["issue"]["status"], "Done");
+}

@@ -10,6 +10,7 @@ const project: ProjectData = {
     version_scheme: "none",
     calver_format: "YYYYMMDD.PATCH",
     close_on_merge: true,
+    require_passed_criteria: true,
 }
 
 const meta = preview.meta({

@@ -31,6 +31,7 @@ pub struct ProjectChange {
     #[validate(required, max_length(64), NoHiddenCharacters)]
     pub calver_format: Sometimes<String>,
     pub close_on_merge: Sometimes<bool>,
+    pub require_passed_criteria: Sometimes<bool>,
 }
 
 #[derive(Serialize)]
@@ -42,6 +43,7 @@ pub struct ProjectView {
     version_scheme: VersionScheme,
     calver_format: String,
     close_on_merge: bool,
+    require_passed_criteria: bool,
 }
 
 impl From<&Project> for ProjectView {
@@ -54,6 +56,7 @@ impl From<&Project> for ProjectView {
             version_scheme: project.version_scheme,
             calver_format: project.calver_format.clone(),
             close_on_merge: project.close_on_merge,
+            require_passed_criteria: project.require_passed_criteria,
         }
     }
 }
@@ -185,6 +188,11 @@ pub async fn update_project(
             .present()
             .copied()
             .unwrap_or(project.close_on_merge);
+        let require_passed_criteria = change
+            .require_passed_criteria
+            .present()
+            .copied()
+            .unwrap_or(project.require_passed_criteria);
         ensure_key_is_free(workspace_id, &key, Some(project.id)).await?;
         update!(project {
             name,
@@ -192,7 +200,8 @@ pub async fn update_project(
             hue,
             version_scheme,
             calver_format,
-            close_on_merge
+            close_on_merge,
+            require_passed_criteria
         })
         .await?;
         let change = Change {
