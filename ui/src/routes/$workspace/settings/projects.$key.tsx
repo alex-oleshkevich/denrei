@@ -1,10 +1,12 @@
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { Switch } from "@denrei/kit/components/ui/switch"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { Lightbulb, Tag } from "lucide-react"
+import { GitMerge, Lightbulb, Tag } from "lucide-react"
 import { useRef } from "react"
+import { usePageCommandContext } from "@/commands"
 import { ProjectDangerZone, ProjectGeneralSettings, useWorkspaceProjects } from "@/features/projects"
 import { SettingsPage } from "@/layouts/SettingsLayout"
 import { useWorkspaceAccess } from "@/layouts/use-live-sync"
@@ -20,12 +22,23 @@ function ProjectSettingsRoute() {
     const { user } = Route.useRouteContext()
     const navigate = useNavigate()
     const hasAccess = useWorkspaceAccess(workspace)
-    const { projects, isLoading, error, updateProject, deleteProject } = useWorkspaceProjects(workspace)
+    const { projects, isLoading, error, updateProject, setCloseOnMerge, deleteProject } =
+        useWorkspaceProjects(workspace)
     const rekeyedProjectId = useRef<string | undefined>(undefined)
     const project =
         projects.find((candidate) => candidate.key === key) ??
         projects.find((candidate) => candidate.project_id === rekeyedProjectId.current)
     const home = <Link to="/" />
+
+    const toggleCloseOnMerge = async () => {
+        if (!project) return
+        try {
+            await setCloseOnMerge(project.project_id, !project.close_on_merge)
+        } catch (error) {
+            toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
+        }
+    }
+    usePageCommandContext({ projectSettings: project && { toggleCloseOnMerge } })
 
     if (!hasAccess) {
         return (
@@ -74,6 +87,19 @@ function ProjectSettingsRoute() {
             <ProjectGeneralSettings key={project.project_id} project={project} onSave={save} />
             <SettingsGroup title="Issues">
                 <SettingsBox>
+                    <SettingsRow
+                        icon={<GitMerge />}
+                        title="Close on PR merge"
+                        description="Move an issue to Done when its last open pull request merges."
+                        columns
+                        control={
+                            <Switch
+                                aria-label="Close on PR merge"
+                                checked={project.close_on_merge}
+                                onCheckedChange={toggleCloseOnMerge}
+                            />
+                        }
+                    />
                     <SettingsRow
                         icon={<Tag />}
                         title="Labels"

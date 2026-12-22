@@ -45,6 +45,7 @@ pub struct NewIssue {
 }
 
 #[laravel::input]
+#[derive(Default)]
 #[validate(authenticated)]
 pub struct IssueChange {
     #[validate(required, max_length(255), NoHiddenCharacters)]

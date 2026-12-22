@@ -40,9 +40,21 @@ export const sampleConfigs: Record<AppConfig["auth_mode"], AppConfig> = {
 }
 
 export const sampleProjects: ProjectData[] = [
-    { project_id: "01900000-0000-7000-8000-0000000000b1", key: "API", name: "API", hue: "teal" },
-    { project_id: "01900000-0000-7000-8000-0000000000b2", key: "MOB", name: "Mobile app", hue: "purple" },
-    { project_id: "01900000-0000-7000-8000-0000000000b3", key: "PAY", name: "Payments", hue: "blue" },
+    { project_id: "01900000-0000-7000-8000-0000000000b1", key: "API", name: "API", hue: "teal", close_on_merge: true },
+    {
+        project_id: "01900000-0000-7000-8000-0000000000b2",
+        key: "MOB",
+        name: "Mobile app",
+        hue: "purple",
+        close_on_merge: true,
+    },
+    {
+        project_id: "01900000-0000-7000-8000-0000000000b3",
+        key: "PAY",
+        name: "Payments",
+        hue: "blue",
+        close_on_merge: true,
+    },
 ]
 
 const MOB = "01900000-0000-7000-8000-0000000000b2"
