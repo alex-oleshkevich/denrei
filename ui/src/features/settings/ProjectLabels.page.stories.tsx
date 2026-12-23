@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw"
 import type { WorkspaceLabel } from "@/features/issues"
-import { Route } from "@/routes/$workspace/settings/projects.$key_.labels"
+import { Route } from "@/routes/$workspace/settings/projects.$key.labels"
 import { sampleUser } from "@/test/sample-data"
 import { AppAt, screen as screenParameters } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
@@ -32,10 +32,6 @@ export const CreateLabel = meta.story({})
 
 /** A project label may merge into another of its project's labels or into a workspace label. */
 export const MergeTargets = meta.story({})
-
-export const UnknownProject = meta.story({
-    args: { projectKey: "ZZZ" },
-})
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
 

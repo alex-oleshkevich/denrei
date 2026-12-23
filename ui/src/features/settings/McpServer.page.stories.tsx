@@ -1,5 +1,5 @@
 import { HttpResponse, http } from "msw"
-import { Route } from "@/routes/$workspace/settings/mcp-servers_.$mcp_server_id"
+import { Route } from "@/routes/$workspace/settings/mcp-servers.$mcp_server_id"
 import { sampleMcpServers, sampleUser } from "@/test/sample-data"
 import { AppAt, screen } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"

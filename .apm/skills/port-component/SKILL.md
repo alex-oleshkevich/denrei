@@ -48,6 +48,8 @@ Write the plan into the issue description (`issue_update`) before any code:
   `components/app`, `containers`, `features/<name>`), with its `.stories.tsx` beside it.
 - List every action the screen offers and name the registry command for each (new or existing).
   A planned action with no command is not planned.
+- Second-level settings (opened from a settings page, such as a project's Labels) open in a
+  dialog, never on a subpage: a child route of that page that renders `SettingsDialog`.
 
 **Done when** the plan names every file the change creates or edits, and every prop has a caller.
 

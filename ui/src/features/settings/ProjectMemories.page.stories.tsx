@@ -1,5 +1,5 @@
 import { delay, HttpResponse, http } from "msw"
-import { Route } from "@/routes/$workspace/settings/projects.$key_.memories"
+import { Route } from "@/routes/$workspace/settings/projects.$key.memories"
 import { sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen as screenParameters } from "@/test/screen-story"
 import preview from "../../../.storybook/preview"
@@ -48,10 +48,6 @@ export const Empty = meta.story({
     beforeEach({ msw }) {
         msw.use(http.get(memoriesPath, () => HttpResponse.json([])))
     },
-})
-
-export const UnknownProject = meta.story({
-    args: { projectKey: "ZZZ" },
 })
 
 export const ThousandMemories = meta.story({

@@ -37,7 +37,7 @@ export type ShortcutSheetProps = {
 export function ShortcutSheet({ open, onOpenChange, shortcuts }: ShortcutSheetProps) {
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="right">
+            <SheetContent data-top-layer side="right">
                 <SheetHeader>
                     <SheetTitle>Keyboard shortcuts</SheetTitle>
                     <SheetDescription>Single keys pause while you type in a field.</SheetDescription>

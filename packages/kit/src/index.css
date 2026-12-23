@@ -318,3 +318,9 @@
 [data-slot="toast-description"] {
     color: var(--fg-secondary);
 }
+
+/* The command menu and shortcut sheet mount before later dialogs, so their portal needs its own, higher layer. */
+[data-base-ui-portal]:has(> [data-top-layer]) {
+    position: relative;
+    z-index: 60;
+}

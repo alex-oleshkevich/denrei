@@ -1,6 +1,7 @@
+import { DialogShell, type DialogShellProps } from "@denrei/kit/components/app/dialog-shell"
 import { SearchField } from "@denrei/kit/components/app/search-field"
 import { cn } from "@denrei/kit/lib/utils"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate, useRouter } from "@tanstack/react-router"
 import { ChevronLeft } from "lucide-react"
 import { memo, type ReactNode, useDeferredValue, useState } from "react"
 import { appReturnHref } from "./app-return"
@@ -21,6 +22,32 @@ export function SettingsPage({ wide, children }: { wide?: boolean; children: Rea
                 {children}
             </div>
         </div>
+    )
+}
+
+// Closes a dialog route: back in history when its parent page opened it, else (direct link) by replacing it.
+export function useCloseToParent() {
+    const router = useRouter()
+    // Read on the first render, while the router still holds the location it came from.
+    const [openedFrom] = useState(() => router.state.resolvedLocation?.pathname)
+    return () => {
+        const parent = router.state.location.pathname.replace(/\/[^/]*$/, "")
+        if (openedFrom === parent) router.history.back()
+        else void router.navigate({ href: parent, replace: true })
+    }
+}
+
+type SettingsDialogProps = Pick<DialogShellProps, "title" | "description" | "crumb" | "children">
+
+export function SettingsDialog({ children, ...props }: SettingsDialogProps) {
+    const close = useCloseToParent()
+    return (
+        <DialogShell {...props} open onOpenChange={(open) => !open && close()} secondary={false}>
+            {/* data-keys-pass keeps ⌘K and the screen's hotkeys working while this dialog is open. */}
+            <div data-keys-pass className="@container/panel flex flex-col">
+                {children}
+            </div>
+        </DialogShell>
     )
 }
 
