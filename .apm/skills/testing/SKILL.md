@@ -55,7 +55,7 @@ Each crate has one test program, `tests/it/`. A new file is a module listed in `
 not a new file directly in `tests/`; shared helpers go in `tests/it/common/`. Filter by module or
 test name: `just test issues::`.
 
-`docs/spec/` is the spec: every status and behavior a test asserts is written there. Fix the spec
+The Specs pages of the Denrei project DEN are the spec: every status and behavior a test asserts is written there. Fix the spec
 when a test shows it is wrong.
 
 If a property needs a socket or a running server to assert, move the bookkeeping (ordering, dedupe,

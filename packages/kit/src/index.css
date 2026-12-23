@@ -91,7 +91,7 @@
     --radius-card: 10px;
 
     /*
-     * Typography: ONE semantic scale, named by role (docs/ui/design/typography-space-elevation.md §4), every size
+     * Typography: ONE semantic scale, named by role, every size
      * derived from --font-base (14px, set on :root), so one variable rescales the whole UI.
      * Tailwind's default text-xs...9xl are removed; the installed components' text-xs / text-sm / text-base map onto
      * the scale. No arbitrary text-[...] sizes in our code: src/theme/typography.test.ts fails on them. New names must

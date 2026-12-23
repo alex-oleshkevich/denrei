@@ -11,8 +11,8 @@ Group related tasks into a batch: tasks that touch the same area, share a contra
 verified together. Unrelated work goes in another batch.
 
 Before starting, read the issue (`issue_get`) and the decisions already recorded (`memory_list`);
-record each new decision with `memory_record` the moment it is made. `docs/spec/` says
-how the feature behaves, `docs/stack/` says what it is built with and where it goes. A batch with
+record each new decision with `memory_record` the moment it is made. The Specs pages in
+Denrei say how the feature behaves, the Stack pages what it is built with and where it goes. A batch with
 a new mechanism starts from a plan per `planning`; a feature with a screen starts with
 `states-first`.
 
@@ -20,7 +20,7 @@ a new mechanism starts from a plan per `planning`; a feature with a screen start
 
 Do every task in the batch before verifying any of it. Make surgical edits; rewrite a whole file
 only when most of it changes. Copying from the prototype (`../tasktracker/ui`) follows the
-`docs/ui/components/`: port, never paste. Each component goes through `port-component`.
+UI components pages: port, never paste. Each component goes through `port-component`.
 
 ## 3. Verify the batch
 

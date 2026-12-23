@@ -1,7 +1,7 @@
 import { clampChroma, formatCss, interpolate, type Oklch, oklch, parse, wcagContrast } from "culori"
 
 /**
- * Theme generator (docs/ui/design/color-and-theming.md §3.1, §3.2): (base, accent, mode) -> CSS variables.
+ * Theme generator: (base, accent, mode) -> CSS variables.
  *
  *   inputs -> neutral ladder (levels / text / borders) -> semantic tokens -> shadcn variables
  *
