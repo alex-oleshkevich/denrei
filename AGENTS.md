@@ -142,10 +142,7 @@ The `codebase-memory` MCP server answers questions about code structure: definit
    works around its absence.
 3. File Denrei issues for remaining work; update the status of what was worked on.
 4. `just deploy-dev` ships the tree to https://dev.denrei.dev (Uncloud); open it and check the change live.
-5. `FEATURES.md` lists each feature as Built, Building or Planned. When you start, finish or plan a
-   feature, update its line in the same change: one list item per feature with its status emoji,
-   plain words, no tables, no history.
-6. Hand off: changed files, what was verified, issue status, git commands left for the user.
+5. Hand off: changed files, what was verified, issue status, git commands left for the user.
 
 ## Tracking
 
