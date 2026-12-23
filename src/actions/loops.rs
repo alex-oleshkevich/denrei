@@ -29,7 +29,6 @@ const MAX_TITLE_CHARS: usize = 256;
 const STARTS_YEARS_BACK: i32 = 1;
 const STARTS_YEARS_AHEAD: i32 = 2;
 const DEFAULT_RECURRENCE: &str = "FREQ=DAILY;BYHOUR=9;BYMINUTE=0";
-const INSTRUCTION_WHITESPACE: &str = "\t\n\u{b}\u{c}\r \u{85}\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}";
 const IN_FLIGHT: &str = "EXISTS (
     SELECT 1 FROM agent_sessions s
     WHERE s.workspace_id = l.workspace_id AND s.loop_id = l.id AND s.closed_at IS NULL
@@ -294,7 +293,7 @@ async fn resolve_loop_change<'a>(
     change: &'a LoopChange,
 ) -> laravel::Result<ResolvedLoopChange<'a>> {
     let instructions = match change.instructions.present() {
-        Some(instructions) => instructions.as_deref().unwrap_or_default(),
+        Some(instructions) => instructions.as_deref().unwrap_or_default().trim(),
         None => current.map_or("", |loop_| loop_.instructions.as_str()),
     };
     let current_agent_id = current.and_then(|loop_| loop_.agent_id);
@@ -534,7 +533,7 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
     };
     let sql = format!(
         "SELECT l.id AS loop_id, l.title, l.description, {instructions} AS instructions, l.recurrence, l.starts_on, l.enabled, l.next_run_at, \
-                btrim(l.instructions, $3) <> '' AS has_instructions, \
+                l.instructions <> '' AS has_instructions, \
                 l.agent_id, agent.name AS agent_name, \
                 l.project_id, p.key AS project_key, p.name AS project_name, p.hue AS project_hue, p.close_on_merge, \
                 l.owner_id, owner.name AS owner_name, \
@@ -557,7 +556,6 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
         .query(db::AssertSqlSafe(sql))
         .bind(workspace_id)
         .bind(loop_id)
-        .bind(INSTRUCTION_WHITESPACE)
         .select_as::<LoopRow>()
         .await
 }
@@ -566,7 +564,7 @@ fn ensure_can_run(agent_id: Option<Uuid>, instructions: &str) -> laravel::Result
     let Some(agent_id) = agent_id else {
         invalid!(agent_id => "Choose the agent that runs this loop.");
     };
-    if instructions.trim().is_empty() {
+    if instructions.is_empty() {
         invalid!(instructions => "Write the instructions.");
     }
 
