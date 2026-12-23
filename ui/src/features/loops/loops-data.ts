@@ -1,10 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query"
+import { type QueryClient, useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
+import { type CurrentUser, meQueryKey } from "@/auth/queries"
 import type { ProjectData } from "@/features/projects"
 import type { MemberRef, SessionStatus } from "@/features/sessions"
 import { ApiError, api } from "@/lib/api"
-import { clearWithCollections, patchRows, useLiveFetch } from "@/lib/live"
+import { patchRows, useLiveFetch } from "@/lib/live"
 import type { Change } from "@/lib/live/frames"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
@@ -50,8 +51,9 @@ export type LoopChange = Partial<{
 const loopRequests = createSaveQueue<unknown>()
 // The text the server has not confirmed yet, by loop.
 const unsavedText = new Map<string, LoopChange>()
-// The next user of this tab must never send it.
-clearWithCollections(() => unsavedText.clear())
+// Bound to its author, so the next user of this tab never sends it.
+const textKey = (queryClient: QueryClient, slug: string, loopId: string) =>
+    `${queryClient.getQueryData<CurrentUser>(meQueryKey)?.user_id}:${slug}:${loopId}`
 
 const keepText = (key: string, change: LoopChange) => {
     for (const field of TEXT_FIELDS) {
@@ -123,7 +125,7 @@ export function useLoop(slug: string, loopId: string) {
             // Between two saves the server still has the older text.
             await loopRequests.settled(`${slug}:${loopId}`)
             const loop = await api<LoopView>("GET", loopPath(slug, loopId), undefined, getToken)
-            return { ...loop, ...unsavedText.get(`${slug}:${loopId}`) }
+            return { ...loop, ...unsavedText.get(textKey(queryClient, slug, loopId)) }
         },
         {
             retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
@@ -150,6 +152,7 @@ export function useLoopActions(slug: string) {
 
     return useMemo(() => {
         const listKey = workspaceQueryKey(slug, "loops", "")
+        const keyOf = (loopId: string) => textKey(queryClient, slug, loopId)
         const inOrder = <Result>(loopId: string, send: () => Promise<Result>) =>
             loopRequests.saveInOrder(`${slug}:${loopId}`, send)
 
@@ -176,7 +179,7 @@ export function useLoopActions(slug: string) {
 
         // Built when the queue reaches it, so the newest text always wins.
         const patch = async (loopId: string, change: LoopChange) => {
-            const key = `${slug}:${loopId}`
+            const key = keyOf(loopId)
             const body = { ...change, ...unsavedText.get(key) }
             try {
                 const loop = await api<LoopView>("PATCH", loopPath(slug, loopId), body, getToken)
@@ -188,8 +191,7 @@ export function useLoopActions(slug: string) {
             }
         }
 
-        const sendUnsaved = async (loopId: string) =>
-            unsavedText.has(`${slug}:${loopId}`) ? patch(loopId, {}) : undefined
+        const sendUnsaved = async (loopId: string) => (unsavedText.has(keyOf(loopId)) ? patch(loopId, {}) : undefined)
 
         const showSaved = async (loopId: string, save: Promise<LoopView | undefined>) => {
             const loop = await save
@@ -199,7 +201,7 @@ export function useLoopActions(slug: string) {
 
         const update = async (loopId: string, change: LoopChange) => {
             const queryKey = workspaceQueryKey(slug, "loops", loopId)
-            keepText(`${slug}:${loopId}`, change)
+            keepText(keyOf(loopId), change)
             // Queued first: cancelling can start a refetch at once, which must wait for this save.
             const save = inOrder(loopId, () => patch(loopId, change))
             void queryClient.cancelQueries({ queryKey, exact: true })
@@ -210,7 +212,7 @@ export function useLoopActions(slug: string) {
                 if (change.enabled !== undefined) showEnabled(loopId, !change.enabled)
                 queryClient.setQueryData<LoopView>(
                     queryKey,
-                    (loop) => loop && { ...loop, ...unsavedText.get(`${slug}:${loopId}`) },
+                    (loop) => loop && { ...loop, ...unsavedText.get(keyOf(loopId)) },
                 )
                 void queryClient.invalidateQueries({ queryKey, exact: true })
                 void queryClient.invalidateQueries({ queryKey: listKey, exact: true })
@@ -219,7 +221,7 @@ export function useLoopActions(slug: string) {
         }
 
         const resend = async (loopId: string) => {
-            if (!unsavedText.has(`${slug}:${loopId}`)) return
+            if (!unsavedText.has(keyOf(loopId))) return
             await showSaved(
                 loopId,
                 inOrder(loopId, () => sendUnsaved(loopId)),
@@ -250,7 +252,7 @@ export function useLoopActions(slug: string) {
         const remove = async (loopId: string) => {
             await inOrder(loopId, async () => {
                 await api<void>("DELETE", loopPath(slug, loopId), undefined, getToken)
-                unsavedText.delete(`${slug}:${loopId}`)
+                unsavedText.delete(keyOf(loopId))
             })
             queryClient.removeQueries({ queryKey: workspaceQueryKey(slug, "loops", loopId), exact: true })
             queryClient.setQueryData<LoopSummary[]>(listKey, (loops) =>
