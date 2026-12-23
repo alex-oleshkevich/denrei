@@ -15,7 +15,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectView, ensure_project};
 use crate::actions::recurrence::Recurrence;
 use crate::http::principal::{active_member, is_active_member};
-use crate::models::{Hue, Loop, MemberPolicy, SessionStatus, User, UserKind, Workspace};
+use crate::models::{Hue, Loop, MemberPolicy, SessionStatus, User, UserKind, VersionScheme, Workspace};
 use crate::rules::NoHiddenCharacters;
 use crate::runner::{RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
@@ -83,6 +83,8 @@ struct LoopRow {
     project_name: Option<String>,
     project_hue: Option<Hue>,
     close_on_merge: Option<bool>,
+    version_scheme: Option<VersionScheme>,
+    calver_format: Option<String>,
     owner_id: Uuid,
     owner_name: String,
     last_session_id: Option<Uuid>,
@@ -100,13 +102,25 @@ impl LoopRow {
             self.project_name,
             self.project_hue,
             self.close_on_merge,
+            self.version_scheme,
+            self.calver_format,
         ) {
-            (Some(project_id), Some(key), Some(name), Some(hue), Some(close_on_merge)) => Some(ProjectView {
+            (
+                Some(project_id),
+                Some(key),
+                Some(name),
+                Some(hue),
+                Some(close_on_merge),
+                Some(version_scheme),
+                Some(calver_format),
+            ) => Some(ProjectView {
                 project_id,
                 key,
                 name,
                 hue,
                 close_on_merge,
+                version_scheme,
+                calver_format,
             }),
             _ => None,
         };
@@ -546,7 +560,7 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
         "SELECT l.id AS loop_id, l.title, l.description, {instructions} AS instructions, l.recurrence, l.starts_on, l.enabled, l.next_run_at, \
                 l.instructions <> '' AS has_instructions, \
                 l.agent_id, agent.name AS agent_name, \
-                l.project_id, p.key AS project_key, p.name AS project_name, p.hue AS project_hue, p.close_on_merge, \
+                l.project_id, p.key AS project_key, p.name AS project_name, p.hue AS project_hue, p.close_on_merge, p.version_scheme, p.calver_format, \
                 l.owner_id, owner.name AS owner_name, \
                 last_run.id AS last_session_id, last_run.status AS last_status, last_run.started_at AS last_started_at, \
                 runner.user_id AS last_runner_user_id, \

@@ -263,7 +263,7 @@ Nothing in MCP strips HTML in markdown; rendering relies on the TipTap schema an
   - `page_search` with `home` `wiki` requires a Wiki-visible connection (`src/http/mcp/pages.rs:151-156`).
   - `epic_get` lists at most 100 issues (`src/http/mcp/epics.rs:18`, `:114`) with no paging.
   - `label_create` with a project-limited connection requires `project` (`src/http/mcp/labels.rs:233-238`).
-- Spec tools not registered (do not promise them in the skill): `search`, `release_*`, `app_list`, `build_list`, `environment_list`, `deployment_list`, `my_inbox`, `agent_inbox`, `agent_wait_for_work`, `session_get`, `activity_emit`, `plan_update`, `session_update`, `session_usage`, `request_input`, `evidence_*`, `criteria_claim`, `todo_update`, `reference_list/get`, `mockup_get`, `sentry_*`, `workflow_*`, `git_link_add`, `comment` replies on epics (`docs/spec/mcp-server.md:13-60`).
+- Spec tools not registered (do not promise them in the skill): `search`, `build_list`, `environment_list`, `deployment_list`, `my_inbox`, `agent_inbox`, `agent_wait_for_work`, `session_get`, `activity_emit`, `plan_update`, `session_update`, `session_usage`, `request_input`, `evidence_*`, `criteria_claim`, `todo_update`, `reference_list/get`, `mockup_get`, `sentry_*`, `workflow_*`, `git_link_add`, `comment` replies on epics (`docs/spec/mcp-server.md:13-60`).
 
 ## 5. Connect an agent screen
 

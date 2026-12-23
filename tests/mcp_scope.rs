@@ -242,6 +242,8 @@ fn outside_calls(
 ) -> Vec<(&'static str, Value, &'static str)> {
     let mut calls = page_outside_calls(page_id);
     calls.extend(label_outside_calls());
+    calls.extend(app_outside_calls(epic_id));
+    calls.extend(release_outside_calls(epic_id));
     calls.extend([
         ("project_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
         (
@@ -330,6 +332,141 @@ fn outside_calls(
         ),
     ]);
     calls
+}
+
+fn app_outside_calls(app_id: &str) -> [(&'static str, Value, &'static str); 5] {
+    [
+        ("app_list", json!({ "project": "WEB" }), "Not found."),
+        ("app_create", json!({ "project": "WEB", "name": "Web" }), "Not found."),
+        (
+            "app_update",
+            json!({ "app_id": app_id, "name": "Changed" }),
+            "Not found.",
+        ),
+        ("app_versions", json!({ "app_id": app_id }), "Not found."),
+        (
+            "app_set_version",
+            json!({ "app_id": app_id, "version": "1.0" }),
+            "Not found.",
+        ),
+    ]
+}
+
+fn release_outside_calls(release_id: &str) -> [(&'static str, Value, &'static str); 7] {
+    [
+        ("release_list", json!({ "project": "WEB" }), "Not found."),
+        (
+            "release_create",
+            json!({ "project": "WEB", "version": "1.0" }),
+            "Not found.",
+        ),
+        ("release_get", json!({ "release_id": release_id }), "Not found."),
+        (
+            "release_update",
+            json!({ "release_id": release_id, "name": "Changed" }),
+            "Not found.",
+        ),
+        ("release_delete", json!({ "release_id": release_id }), "Not found."),
+        ("release_restore", json!({ "release_id": release_id }), "Not found."),
+        ("release_ship", json!({ "release_id": release_id }), "Not found."),
+    ]
+}
+
+// GIVEN a release in WEB and a key restricted to PAY
+// WHEN the key calls release tools and routes in WEB
+// THEN each reports that the resource was not found and the WEB activity stays private
+#[laravel::test]
+async fn releases_outside_the_scope_are_not_found(app: Application) {
+    let site = a_site(app).await;
+    let created = site
+        .call("release_create", json!({ "project": "WEB", "version": "1.0" }))
+        .await;
+    let release_id = text(&structured(&created)["release"], "release_id");
+    for (name, arguments, message) in release_outside_calls(&release_id) {
+        assert_eq!(
+            failure_text(&site.limited_call(name, arguments).await),
+            message,
+            "{name}"
+        );
+    }
+
+    let releases = format!("/api/workspaces/acme/projects/{}/releases", site.web_id);
+    let path = format!("{releases}/{release_id}");
+    site.app
+        .post(format!("{path}/ship"))
+        .json(json!({}))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
+    for url in [
+        &releases,
+        &path,
+        &format!("{path}/activity"),
+        &format!("{releases}/suggestion"),
+    ] {
+        site.app.get(url).token(&site.limited).await.assert_not_found();
+    }
+    site.app
+        .post(&releases)
+        .json(json!({ "version": "2.0" }))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
+    site.app
+        .patch(&path)
+        .json(json!({ "name": "Changed" }))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
+    site.app.delete(&path).token(&site.limited).await.assert_not_found();
+    site.app
+        .post(format!("{path}/restore"))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
+}
+
+// GIVEN an app in WEB and a key restricted to PAY
+// WHEN the key calls app tools and app routes in WEB
+// THEN each reports that the resource was not found
+#[laravel::test]
+async fn apps_outside_the_scope_are_not_found(app: Application) {
+    let site = a_site(app).await;
+    let created = site
+        .call("app_create", json!({ "project": "WEB", "name": "Web" }))
+        .await;
+    let app_id = text(&structured(&created)["app"], "app_id");
+    for (name, arguments, message) in app_outside_calls(&app_id) {
+        assert_eq!(
+            failure_text(&site.limited_call(name, arguments).await),
+            message,
+            "{name}"
+        );
+    }
+
+    let path = format!("/api/workspaces/acme/projects/{}/apps", site.web_id);
+    let app_path = format!("{path}/{app_id}");
+    let versions = format!("{app_path}/versions");
+    site.app.get(&path).token(&site.limited).await.assert_not_found();
+    site.app
+        .post(&path)
+        .json(json!({ "name": "Other" }))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
+    site.app
+        .patch(&app_path)
+        .json(json!({ "name": "Changed" }))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
+    site.app.get(&versions).token(&site.limited).await.assert_not_found();
+    site.app
+        .post(&versions)
+        .json(json!({ "version": "1.0" }))
+        .token(&site.limited)
+        .await
+        .assert_not_found();
 }
 
 // AC-9

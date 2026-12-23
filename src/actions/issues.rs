@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, Transaction, col};
 use laravel::model::{create, update};
@@ -20,8 +20,8 @@ use crate::actions::pull_requests::delete_orphaned_pull_requests;
 use crate::actions::relations::related_issue_changes;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{
-    Epic, Issue, IssueLabel, IssueRelation, IssueType, Label, Project, Status, StatusCategory, User, UserKind,
-    WorkspaceMember,
+    App, Epic, Issue, IssueApp, IssueLabel, IssueRelation, IssueType, Label, Project, Release, ReleaseStage, Status,
+    StatusCategory, User, UserKind, WorkspaceMember,
 };
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
@@ -42,6 +42,8 @@ pub struct NewIssue {
     pub reporter_id: Option<Uuid>,
     pub parent_id: Option<Uuid>,
     pub epic_id: Option<Uuid>,
+    pub release_id: Sometimes<Option<Uuid>>,
+    pub app_ids: Option<Vec<Uuid>>,
 }
 
 #[laravel::input]
@@ -61,6 +63,8 @@ pub struct IssueChange {
     pub reporter_id: Sometimes<Uuid>,
     pub parent_id: Sometimes<Option<Uuid>>,
     pub epic_id: Sometimes<Option<Uuid>>,
+    pub release_id: Sometimes<Option<Uuid>>,
+    pub app_ids: Sometimes<Vec<Uuid>>,
 }
 
 #[derive(Serialize)]
@@ -78,6 +82,8 @@ pub struct IssueView {
     reporter_id: Uuid,
     parent_id: Option<Uuid>,
     epic_id: Option<Uuid>,
+    release_id: Option<Uuid>,
+    app_ids: Vec<Uuid>,
     pub label_ids: Vec<Uuid>,
     created_at: Timestamp,
     updated_at: Timestamp,
@@ -85,7 +91,7 @@ pub struct IssueView {
 }
 
 impl IssueView {
-    pub fn new(issue: &Issue, label_ids: Vec<Uuid>) -> Self {
+    fn new(issue: &Issue, label_ids: Vec<Uuid>, release_id: Option<Uuid>, app_ids: Vec<Uuid>) -> Self {
         Self {
             issue_id: issue.id,
             project_id: issue.project_id,
@@ -100,12 +106,28 @@ impl IssueView {
             reporter_id: issue.reporter_id,
             parent_id: issue.parent_id,
             epic_id: issue.epic_id,
+            release_id,
+            app_ids,
             label_ids,
             created_at: issue.created_at,
             updated_at: issue.updated_at,
             deleted_at: issue.deleted_at,
         }
     }
+}
+
+async fn issue_label_ids(issue_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<Uuid>>> {
+    let live_label_ids = db::table("labels").select(["id"]).filter(col("deleted_at").is_null());
+    let rows = IssueLabel::query()
+        .filter(IssueLabel::issue_id.is_in(issue_ids) & IssueLabel::label_id.is_in(live_label_ids))
+        .order_by(IssueLabel::label_id.asc())
+        .get()
+        .await?;
+    let mut by_issue: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for row in rows {
+        by_issue.entry(row.issue_id).or_default().push(row.label_id);
+    }
+    Ok(by_issue)
 }
 
 pub async fn issue_views(issues: &[Issue]) -> laravel::Result<Vec<IssueView>> {
@@ -120,21 +142,34 @@ pub async fn issue_views(issues: &[Issue]) -> laravel::Result<Vec<IssueView>> {
         .filter(Issue::id.is_in(parent_ids) & Issue::deleted_at.is_not_null())
         .pluck(Issue::id)
         .await?;
-    let live_label_ids = db::table("labels").select(["id"]).filter(col("deleted_at").is_null());
-    let rows = IssueLabel::query()
-        .filter(IssueLabel::issue_id.is_in(issue_ids) & IssueLabel::label_id.is_in(live_label_ids))
-        .order_by(IssueLabel::label_id.asc())
+    let mut by_issue = issue_label_ids(issue_ids.clone()).await?;
+
+    let release_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.release_id).collect();
+    let trashed_releases: HashSet<Uuid> = Release::query()
+        .filter(Release::id.is_in(release_ids) & Release::deleted_at.is_not_null())
+        .pluck(Release::id)
+        .await?
+        .into_iter()
+        .collect();
+    let app_rows = IssueApp::query()
+        .filter(IssueApp::issue_id.is_in(issue_ids))
+        .order_by(IssueApp::app_id.asc())
         .get()
         .await?;
-    let mut by_issue: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-    for row in rows {
-        by_issue.entry(row.issue_id).or_default().push(row.label_id);
+    let mut apps_by_issue: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for row in app_rows {
+        apps_by_issue.entry(row.issue_id).or_default().push(row.app_id);
     }
 
     Ok(issues
         .iter()
         .map(|issue| {
-            let mut view = IssueView::new(issue, by_issue.remove(&issue.id).unwrap_or_default());
+            let mut view = IssueView::new(
+                issue,
+                by_issue.remove(&issue.id).unwrap_or_default(),
+                issue.release_id.filter(|id| !trashed_releases.contains(id)),
+                apps_by_issue.remove(&issue.id).unwrap_or_default(),
+            );
             if issue.epic_id.is_some_and(|epic_id| trashed_epic_ids.contains(&epic_id)) {
                 view.epic_id = None;
             }
@@ -170,6 +205,21 @@ pub struct EpicRef {
     pub title: String,
 }
 
+#[derive(Clone, db::FromRow, Serialize)]
+pub struct ReleaseRef {
+    pub release_id: Uuid,
+    pub version: String,
+    pub name: Option<String>,
+    #[serde(skip)]
+    project_id: Uuid,
+}
+
+#[derive(db::FromRow)]
+struct IssueApps {
+    issue_id: Uuid,
+    names: db::Json<Vec<String>>,
+}
+
 #[derive(Serialize)]
 pub struct IssueSummary {
     pub key: String,
@@ -181,6 +231,8 @@ pub struct IssueSummary {
     pub delegate: Option<Person>,
     pub labels: Vec<String>,
     pub epic: Option<EpicRef>,
+    pub release: Option<ReleaseRef>,
+    pub apps: Vec<String>,
     pub parent: Option<String>,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -193,16 +245,70 @@ fn priority_name(priority: i16) -> &'static str {
         .unwrap_or(PRIORITY_NAMES[0])
 }
 
+async fn issue_release_refs(
+    workspace_id: Uuid,
+    issues: &[Issue],
+) -> laravel::Result<HashMap<(Uuid, Uuid), ReleaseRef>> {
+    let release_ids = db::Json(issues.iter().filter_map(|issue| issue.release_id).collect::<Vec<_>>());
+    let rows = db::query!(
+        "SELECT id AS release_id, project_id, version, name FROM releases
+         WHERE workspace_id = {workspace_id} AND deleted_at IS NULL
+           AND id IN (SELECT value::uuid FROM jsonb_array_elements_text({release_ids}::jsonb))"
+    )
+    .select_as::<ReleaseRef>()
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|release| ((release.project_id, release.release_id), release))
+        .collect())
+}
+
+async fn issue_app_names(workspace_id: Uuid, issue_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<String>>> {
+    let issue_ids = db::Json(issue_ids);
+    let rows = db::query!(
+        "SELECT ia.issue_id, jsonb_agg(a.name ORDER BY a.name, a.id) AS names
+         FROM issue_apps ia
+         JOIN issues i ON i.id = ia.issue_id
+         JOIN apps a ON a.id = ia.app_id AND a.workspace_id = i.workspace_id AND a.project_id = i.project_id
+         WHERE i.workspace_id = {workspace_id}
+           AND ia.issue_id IN (SELECT value::uuid FROM jsonb_array_elements_text({issue_ids}::jsonb))
+         GROUP BY ia.issue_id"
+    )
+    .select_as::<IssueApps>()
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.issue_id, row.names.0)).collect())
+}
+
+async fn issue_label_names(issue_ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<String>>> {
+    let labels_by_issue = issue_label_ids(issue_ids).await?;
+    let label_ids: Vec<Uuid> = labels_by_issue.values().flatten().copied().collect();
+    let labels: HashMap<Uuid, String> = Label::query()
+        .filter(Label::id.is_in(label_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|label| (label.id, label.name))
+        .collect();
+    Ok(labels_by_issue
+        .into_iter()
+        .map(|(issue_id, ids)| (issue_id, ids.iter().filter_map(|id| labels.get(id).cloned()).collect()))
+        .collect())
+}
+
 pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSummary>> {
-    let views = issue_views(issues).await?;
+    let Some(first) = issues.first() else {
+        return Ok(Vec::new());
+    };
+    let issue_ids: Vec<Uuid> = issues.iter().map(|issue| issue.id).collect();
+    let mut labels_by_issue = issue_label_names(issue_ids.clone()).await?;
+    let mut apps_by_issue = issue_app_names(first.workspace_id, issue_ids).await?;
+    let releases = issue_release_refs(first.workspace_id, issues).await?;
     let project_ids: Vec<Uuid> = issues.iter().map(|issue| issue.project_id).collect();
     let status_ids: Vec<Uuid> = issues.iter().map(|issue| issue.status_id).collect();
     let user_ids: Vec<Uuid> = issues
         .iter()
-        .flat_map(|issue| [issue.assignee_id, issue.delegate_id])
-        .flatten()
+        .flat_map(|issue| [issue.assignee_id, issue.delegate_id].into_iter().flatten())
         .collect();
-    let label_ids: Vec<Uuid> = views.iter().flat_map(|view| view.label_ids.clone()).collect();
     let epic_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.epic_id).collect();
     let parent_ids: Vec<Uuid> = issues.iter().filter_map(|issue| issue.parent_id).collect();
 
@@ -245,13 +351,6 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
         .into_iter()
         .map(|user| (user.id, user.name))
         .collect();
-    let labels: HashMap<Uuid, String> = Label::query()
-        .filter(Label::id.is_in(label_ids))
-        .get()
-        .await?
-        .into_iter()
-        .map(|label| (label.id, label.name))
-        .collect();
     let person = |user_id: Option<Uuid>| {
         user_id.and_then(|user_id| {
             people.get(&user_id).map(|name| Person {
@@ -263,8 +362,7 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
 
     Ok(issues
         .iter()
-        .zip(views)
-        .map(|(issue, view)| IssueSummary {
+        .map(|issue| IssueSummary {
             key: format!(
                 "{}-{}",
                 projects.get(&issue.project_id).map_or("", String::as_str),
@@ -276,13 +374,18 @@ pub async fn issue_summaries(issues: &[Issue]) -> laravel::Result<Vec<IssueSumma
             priority: priority_name(issue.priority),
             assignee: person(issue.assignee_id),
             delegate: person(issue.delegate_id),
-            labels: view.label_ids.iter().filter_map(|id| labels.get(id).cloned()).collect(),
+            labels: labels_by_issue.remove(&issue.id).unwrap_or_default(),
             epic: issue.epic_id.and_then(|epic_id| {
                 epics.get(&epic_id).map(|title| EpicRef {
                     epic_id,
                     title: title.clone(),
                 })
             }),
+            release: issue
+                .release_id
+                .and_then(|id| releases.get(&(issue.project_id, id)))
+                .cloned(),
+            apps: apps_by_issue.remove(&issue.id).unwrap_or_default(),
             parent: issue.parent_id.and_then(|parent_id| {
                 parents.get(&parent_id).map(|(project_id, number)| {
                     format!("{}-{number}", projects.get(project_id).map_or("", String::as_str))
@@ -426,21 +529,19 @@ pub async fn ensure_parent_is_valid(
     project_id: Uuid,
     issue_id: Option<Uuid>,
     parent_id: Uuid,
-) -> laravel::Result<()> {
+) -> laravel::Result<Issue> {
     let parent = find_issue(workspace_id, parent_id)
         .await?
-        .filter(|parent| parent.project_id == project_id && parent.deleted_at.is_none());
-    if parent.is_none() {
-        return Err(InvalidInput::new()
-            .with(
+        .filter(|parent| parent.project_id == project_id && parent.deleted_at.is_none())
+        .ok_or_else(|| {
+            InvalidInput::new().with(
                 "parent_id",
                 "The parent must be an issue of this project that is not deleted.",
             )
-            .into());
-    }
+        })?;
 
     let Some(issue_id) = issue_id else {
-        return Ok(());
+        return Ok(parent);
     };
     let is_cycle = db::query!(
         tx,
@@ -456,7 +557,7 @@ pub async fn ensure_parent_is_valid(
             .into());
     }
 
-    Ok(())
+    Ok(parent)
 }
 
 pub async fn take_issue_number(tx: &mut Transaction<'_>, project_id: Uuid) -> laravel::Result<i32> {
@@ -574,6 +675,234 @@ pub async fn purge_deleted_issues() -> laravel::Result<()> {
     Ok(())
 }
 
+async fn ensure_open_release(workspace_id: Uuid, project_id: Uuid, release_id: Uuid) -> laravel::Result<()> {
+    let release = Release::first_where(
+        Release::id.eq(release_id)
+            & Release::workspace_id.eq(workspace_id)
+            & Release::project_id.eq(project_id)
+            & Release::deleted_at.is_null(),
+    )
+    .await?
+    .ok_or_else(|| InvalidInput::new().with("release_id", "Choose a live release of this project."))?;
+    let stage = match release.stage {
+        ReleaseStage::Released => "released",
+        ReleaseStage::Canceled => "canceled",
+        ReleaseStage::Planned | ReleaseStage::InProgress => return Ok(()),
+    };
+
+    Err(InvalidInput::new()
+        .with("release_id", format!("Release {} is {stage}.", release.version))
+        .into())
+}
+
+async fn ensure_can_leave_release(issue: &Issue, release_id: Uuid) -> laravel::Result<()> {
+    let release = Release::first_where(
+        Release::id.eq(release_id)
+            & Release::workspace_id.eq(issue.workspace_id)
+            & Release::project_id.eq(issue.project_id)
+            & Release::deleted_at.is_null()
+            & Release::stage.is_in([ReleaseStage::Released, ReleaseStage::Canceled]),
+    )
+    .await?;
+    if let Some(release) = release {
+        let is_finished = Status::query()
+            .filter(
+                Status::id.eq(issue.status_id)
+                    & Status::project_id.eq(issue.project_id)
+                    & Status::category.is_in([
+                        StatusCategory::Completed,
+                        StatusCategory::Canceled,
+                        StatusCategory::Duplicate,
+                    ]),
+            )
+            .first()
+            .await?
+            .is_some();
+        if is_finished {
+            let stage = if release.stage == ReleaseStage::Released {
+                "released"
+            } else {
+                "canceled"
+            };
+            return Err(InvalidInput::new()
+                .with(
+                    "release_id",
+                    format!("A finished issue cannot leave release {} ({stage}).", release.version),
+                )
+                .into());
+        }
+    }
+
+    Ok(())
+}
+
+async fn replace_issue_apps(
+    tx: &mut Transaction<'_>,
+    issue: &Issue,
+    mut app_ids: Vec<Uuid>,
+) -> laravel::Result<(Vec<Uuid>, Vec<Uuid>)> {
+    app_ids.sort_unstable();
+    app_ids.dedup();
+    let issue_id = issue.id;
+    let previous = IssueApp::query()
+        .filter(IssueApp::issue_id.eq(issue_id))
+        .order_by(IssueApp::app_id.asc())
+        .pluck(IssueApp::app_id)
+        .await?;
+    if previous != app_ids {
+        let valid = App::query()
+            .filter(
+                App::workspace_id.eq(issue.workspace_id)
+                    & App::project_id.eq(issue.project_id)
+                    & App::id.is_in(app_ids.clone()),
+            )
+            .pluck(App::id)
+            .await?;
+        if valid.len() != app_ids.len() {
+            return Err(InvalidInput::new()
+                .with("app_ids", "Choose apps of this project.")
+                .into());
+        }
+
+        IssueApp::query()
+            .filter(IssueApp::issue_id.eq(issue_id))
+            .delete()
+            .await?;
+        let ids = db::Json(&app_ids);
+        db::query!(
+            tx,
+            "INSERT INTO issue_apps (issue_id, app_id)
+             SELECT {issue_id}, value::uuid FROM jsonb_array_elements_text({ids}::jsonb)"
+        )
+        .statement()
+        .await?;
+    }
+
+    Ok((previous, app_ids))
+}
+
+#[derive(db::FromRow)]
+struct MovedSubIssue {
+    issue_id: Uuid,
+    activity_id: Uuid,
+}
+
+async fn move_sub_issues(
+    tx: &mut Transaction<'_>,
+    parent: &Issue,
+    release_id: Uuid,
+    user_id: Uuid,
+) -> laravel::Result<Vec<MovedSubIssue>> {
+    let updated_at: Timestamp = laravel::now().into();
+    db::query!(
+        tx,
+        "WITH RECURSIVE descendants AS (
+            SELECT id, release_id FROM issues
+            WHERE parent_id = {parent.id} AND workspace_id = {parent.workspace_id} AND project_id = {parent.project_id}
+            UNION ALL
+            SELECT child.id, child.release_id FROM issues child
+            JOIN descendants ON child.parent_id = descendants.id
+            WHERE child.workspace_id = {parent.workspace_id} AND child.project_id = {parent.project_id}
+         ), moved AS (
+            UPDATE issues SET release_id = {release_id}, updated_at = {updated_at}
+            FROM descendants, statuses
+            WHERE issues.id = descendants.id AND statuses.id = issues.status_id
+              AND statuses.category IN ('backlog', 'unstarted', 'started') AND issues.deleted_at IS NULL
+              AND (descendants.release_id IS NULL OR descendants.release_id = {parent.release_id}
+                   OR EXISTS (SELECT 1 FROM releases r
+                              WHERE r.id = descendants.release_id AND r.deleted_at IS NOT NULL))
+              AND descendants.release_id IS DISTINCT FROM {release_id}
+            RETURNING issues.id, descendants.release_id AS previous_release_id
+         )
+         INSERT INTO activity (id, workspace_id, issue_id, actor_id, kind, data, created_at)
+         SELECT gen_random_uuid(), {parent.workspace_id}, id, {user_id}, 'issue.changed',
+                jsonb_build_object('field', 'release_id', 'from', previous_release_id, 'to', {release_id}::uuid),
+                {updated_at}
+         FROM moved
+         RETURNING issue_id, id AS activity_id"
+    )
+    .insert_returning_all_as::<MovedSubIssue>()
+    .await
+}
+
+async fn new_issue_release(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    release_id: Sometimes<Option<Uuid>>,
+    parent: Option<Issue>,
+) -> laravel::Result<Option<Uuid>> {
+    match release_id {
+        Sometimes::Present(release_id) => {
+            if let Some(release_id) = release_id {
+                ensure_open_release(workspace_id, project_id, release_id).await?;
+            }
+            Ok(release_id)
+        }
+        Sometimes::Missing => match parent.and_then(|parent| parent.release_id) {
+            Some(release_id) => {
+                Release::query()
+                    .filter(
+                        Release::id.eq(release_id)
+                            & Release::project_id.eq(project_id)
+                            & Release::workspace_id.eq(workspace_id)
+                            & Release::deleted_at.is_null()
+                            & Release::stage.is_in([ReleaseStage::Planned, ReleaseStage::InProgress]),
+                    )
+                    .value(Release::id)
+                    .await
+            }
+            None => Ok(None),
+        },
+    }
+}
+
+async fn change_issue_release_and_apps(
+    tx: &mut Transaction<'_>,
+    issue: &Issue,
+    user_id: Uuid,
+    release_id: Option<Uuid>,
+    app_ids: Sometimes<Vec<Uuid>>,
+) -> laravel::Result<Vec<Change>> {
+    let workspace_id = issue.workspace_id;
+    let mut changes = Vec::new();
+    if release_id != issue.release_id {
+        if let Some(previous_id) = issue.release_id {
+            ensure_can_leave_release(issue, previous_id).await?;
+        }
+        if let Some(release_id) = release_id {
+            ensure_open_release(workspace_id, issue.project_id, release_id).await?;
+            for sub_issue in move_sub_issues(tx, issue, release_id, user_id).await? {
+                changes.push(Change {
+                    model: "issues",
+                    id: sub_issue.issue_id,
+                    action: Action::Update,
+                });
+                changes.push(Change {
+                    model: "activity",
+                    id: sub_issue.activity_id,
+                    action: Action::Insert,
+                });
+            }
+        }
+        let data = json!({ "field": "release_id", "from": issue.release_id, "to": release_id });
+        changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data, None).await?);
+    }
+    if let Sometimes::Present(app_ids) = app_ids {
+        let (previous, app_ids) = replace_issue_apps(tx, issue, app_ids).await?;
+        if previous != app_ids {
+            let data = json!({ "field": "app_ids", "from": previous, "to": app_ids });
+            changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data, None).await?);
+        }
+    }
+
+    Ok(changes)
+}
+
+async fn sync_issue_body(workspace_id: Uuid, user_id: Uuid, issue: &Issue) -> laravel::Result<()> {
+    claim_body_files(workspace_id, user_id, issue).await?;
+    write_links(workspace_id, LinkSource::Issue(issue.id), &issue.description).await
+}
+
 pub async fn create_issue(
     workspace_id: Uuid,
     user_id: Uuid,
@@ -614,10 +943,12 @@ pub async fn create_issue(
         let reporter_id = input.reporter_id.unwrap_or(user_id);
         ensure_active_member(workspace_id, reporter_id, "reporter_id").await?;
 
-        if let Some(parent_id) = input.parent_id {
-            ensure_parent_is_valid(tx, workspace_id, project.id, None, parent_id).await?;
-        }
+        let parent = match input.parent_id {
+            Some(parent_id) => Some(ensure_parent_is_valid(tx, workspace_id, project.id, None, parent_id).await?),
+            None => None,
+        };
         let epic_updates = epic_write_changes(project.id, None, input.epic_id, false).await?;
+        let release_id = new_issue_release(workspace_id, project.id, input.release_id, parent).await?;
 
         let number = take_issue_number(tx, project.id).await?;
         let description = link_page_titles(
@@ -641,10 +972,13 @@ pub async fn create_issue(
             reporter_id,
             parent_id: input.parent_id,
             epic_id: input.epic_id,
+            release_id,
         })
         .await?;
-        claim_body_files(workspace_id, user_id, &issue).await?;
-        write_links(workspace_id, LinkSource::Issue(issue.id), &issue.description).await?;
+        if let Some(app_ids) = input.app_ids {
+            replace_issue_apps(tx, &issue, app_ids).await?;
+        }
+        sync_issue_body(workspace_id, user_id, &issue).await?;
         let mut changes = vec![Change {
             model: "issues",
             id: issue.id,
@@ -716,6 +1050,8 @@ pub async fn update_issue(
         let epic_id = change.epic_id.present().copied().unwrap_or(issue.epic_id);
         let epic_updates =
             epic_write_changes(issue.project_id, issue.epic_id, epic_id, status_id != issue.status_id).await?;
+        let release_id = change.release_id.present().copied().unwrap_or(issue.release_id);
+        let mut changes = change_issue_release_and_apps(tx, &issue, user_id, release_id, change.app_ids).await?;
         let is_description_changed = description != issue.description;
         let is_shown_in_relations_changed = title != issue.title || status_id != issue.status_id;
         let fields = [
@@ -739,18 +1075,18 @@ pub async fn update_issue(
             delegate_id,
             reporter_id,
             parent_id,
-            epic_id
+            epic_id,
+            release_id,
         })
         .await?;
         if is_description_changed {
-            claim_body_files(workspace_id, user_id, &issue).await?;
-            write_links(workspace_id, LinkSource::Issue(issue.id), &issue.description).await?;
+            sync_issue_body(workspace_id, user_id, &issue).await?;
         }
-        let mut changes = vec![Change {
+        changes.push(Change {
             model: "issues",
             id: issue.id,
             action: Action::Update,
-        }];
+        });
         for (field, from, to) in fields.into_iter().filter(|(_, from, to)| from != to) {
             let data = json!({ "field": field, "from": from, "to": to });
             changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data, None).await?);

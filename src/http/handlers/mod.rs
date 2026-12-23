@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod agent_sessions;
 pub mod agents;
+pub mod apps;
 pub mod comment_reactions;
 pub mod comments;
 pub mod config;
@@ -34,6 +35,7 @@ pub mod password_resets;
 pub mod projects;
 pub mod references;
 pub mod registrations;
+pub mod releases;
 pub mod runner;
 pub mod runners;
 pub mod search;

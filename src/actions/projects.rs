@@ -9,7 +9,8 @@ use tracing::error;
 use crate::actions::files::{drop_orphaned_references, mark_project_files, project_reference_ids, purge_file};
 use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::delete_orphaned_pull_requests;
-use crate::models::{Hue, Project};
+use crate::actions::release_versions::CalverFormat;
+use crate::models::{Hue, Project, VersionScheme};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
@@ -27,6 +28,9 @@ pub struct ProjectChange {
     pub key: Sometimes<String>,
     pub hue: Sometimes<Hue>,
     pub close_on_merge: Sometimes<bool>,
+    pub version_scheme: Sometimes<VersionScheme>,
+    #[validate(required, max_length(64), NoHiddenCharacters)]
+    pub calver_format: Sometimes<String>,
 }
 
 #[derive(Serialize)]
@@ -36,6 +40,8 @@ pub struct ProjectView {
     pub(crate) name: String,
     pub(crate) hue: Hue,
     pub(crate) close_on_merge: bool,
+    pub(crate) version_scheme: VersionScheme,
+    pub(crate) calver_format: String,
 }
 
 impl From<&Project> for ProjectView {
@@ -46,6 +52,8 @@ impl From<&Project> for ProjectView {
             name: project.name.clone(),
             hue: project.hue,
             close_on_merge: project.close_on_merge,
+            version_scheme: project.version_scheme,
+            calver_format: project.calver_format.clone(),
         }
     }
 }
@@ -169,12 +177,30 @@ pub async fn update_project(
             .present()
             .copied()
             .unwrap_or(project.close_on_merge);
+        let version_scheme = change
+            .version_scheme
+            .present()
+            .copied()
+            .unwrap_or(project.version_scheme);
+        let calver_format = change
+            .calver_format
+            .present()
+            .unwrap_or(&project.calver_format)
+            .trim()
+            .to_owned();
+        if change.calver_format.present().is_some() && CalverFormat::parse(&calver_format).is_none() {
+            return Err(InvalidInput::new()
+                .with("calver_format", "The format must contain a date token and PATCH.")
+                .into());
+        }
         ensure_key_is_free(workspace_id, &key, Some(project.id)).await?;
         update!(project {
             name,
             key,
             hue,
-            close_on_merge
+            close_on_merge,
+            version_scheme,
+            calver_format
         })
         .await?;
         let change = Change {
