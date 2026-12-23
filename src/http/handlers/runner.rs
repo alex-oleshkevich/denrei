@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
-use denrei_client::protocol::{
-    self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, MCP_CONFIG, MCP_STATUS, METHOD_NOT_FOUND,
-    McpStatus, Prompt, RUNNER_QUOTA, RunnerQuota, SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE, SESSION_STEER,
-    SESSION_STOP, SessionState, SessionUsage, State, SteerOutcome, SteerReply, Stop, is_valid_id, parse_version,
+use denrei_protocol::{
+    self as protocol, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, MCP_CONFIG, MCP_STATUS,
+    METHOD_NOT_FOUND, McpStatus, Prompt, RUNNER_QUOTA, RunnerQuota, SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE,
+    SESSION_STEER, SESSION_STOP, SessionState, SessionUsage, State, SteerOutcome, SteerReply, Stop, is_valid_id,
+    parse_version,
 };
 use laravel::context::Context;
 use laravel::prelude::*;

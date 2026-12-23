@@ -1,6 +1,5 @@
 import type { PersonData } from "@denrei/kit/components/app/people"
 import { NotFoundState } from "@denrei/kit/components/app/route-states"
-import { SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { cn } from "@denrei/kit/lib/utils"
 import { useMutation } from "@tanstack/react-query"
@@ -29,7 +28,9 @@ export function ProjectApps({ workspace, project, app_id }: ProjectAppsProps) {
     const { apps, isLoading, error, retry, renameApp, setAppVersion } = useProjectApps(workspace, project.project_id)
     const [edit, setEdit] = useState<AppEdit>()
     const app = apps.find((candidate) => candidate.app_id === app_id)
-    const appsLink = <Link to="/$workspace/settings/projects/$key/apps" params={{ workspace, key: project.key }} />
+    const appsLink = (
+        <Link to="/$workspace/settings/projects/$key/apps" params={{ workspace, key: project.key }} replace />
+    )
     const rename = (renamed: AppData) => setEdit({ kind: "rename", app: renamed })
     const setVersion = (versioned: AppData) => setEdit({ kind: "version", app: versioned })
     const close = () => setEdit(undefined)
@@ -37,25 +38,23 @@ export function ProjectApps({ workspace, project, app_id }: ProjectAppsProps) {
     let content: ReactNode
     if (app_id === undefined) {
         content = (
-            <>
-                <SettingsTitle title="Apps" description={`What ${project.name} ships, with each live version.`} />
-                <AppsSection
-                    apps={apps}
-                    isLoading={isLoading}
-                    error={error?.message}
-                    onRetry={retry}
-                    onNew={() => openOverlay("createApp")}
-                    linkTo={(linked) => (
-                        <Link
-                            to="/$workspace/settings/projects/$key/apps"
-                            params={{ workspace, key: project.key }}
-                            search={{ app: linked.app_id }}
-                        />
-                    )}
-                    onRename={rename}
-                    onSetVersion={setVersion}
-                />
-            </>
+            <AppsSection
+                apps={apps}
+                isLoading={isLoading}
+                error={error?.message}
+                onRetry={retry}
+                onNew={() => openOverlay("createApp")}
+                linkTo={(linked) => (
+                    <Link
+                        to="/$workspace/settings/projects/$key/apps"
+                        params={{ workspace, key: project.key }}
+                        search={{ app: linked.app_id }}
+                        replace
+                    />
+                )}
+                onRename={rename}
+                onSetVersion={setVersion}
+            />
         )
     } else if (app) {
         content = (
@@ -122,6 +121,7 @@ function AppHistory({ workspace, projectKey, app, onRename, onSetVersion }: AppH
                 to="/$workspace/settings/projects/$key/apps"
                 params={{ workspace, key: projectKey }}
                 activeOptions={{ exact: true }}
+                replace
                 className={cn(navItemClass, "mb-4 ml-2 w-fit pr-2.5 text-fg-secondary")}
             >
                 <ChevronLeft /> Apps

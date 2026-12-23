@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use denrei_client::protocol::{Hello, RunnerQuota};
+use denrei_protocol::{Hello, RunnerQuota};
 use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::str::Uuid;

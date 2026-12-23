@@ -19,6 +19,7 @@ export type ProjectPickerProps = PickerBaseProps & {
     allProjects?: AllProjectsRow
     /** Offers a first row that picks no project, as the project id "". */
     noneLabel?: string
+    placeholder?: string
 } & (
         | { multiple?: false; value: string; onChange: (projectId: string) => void }
         | { multiple: true; value: readonly string[]; onChange: (projectIds: string[]) => void }
@@ -28,6 +29,7 @@ export const ProjectPicker = memo(function ProjectPicker({
     projects,
     allProjects,
     noneLabel,
+    placeholder,
     children,
     open,
     onOpenChange,
@@ -79,7 +81,7 @@ export const ProjectPicker = memo(function ProjectPicker({
                 options={options}
                 isSelected={isSelected}
                 onSelect={onSelect}
-                placeholder={selection.multiple ? "Choose projects…" : "Move to project…"}
+                placeholder={placeholder ?? (selection.multiple ? "Choose projects…" : "Move to project…")}
             />
         </PickerPopover>
     )

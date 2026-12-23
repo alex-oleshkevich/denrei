@@ -80,7 +80,7 @@ agent-image agent version:
 
 [group("verify")]
 [doc("Everything CI runs: UI build, format check, types, lint, tests, for Rust and the UI")]
-verify: ui-build fmt-check check lint test ui-lint ui-typecheck
+verify: ui-build fmt-check lint test ui-lint
 
 [group("verify")]
 [doc("Format Rust and the UI in place")]
@@ -102,10 +102,11 @@ check:
 lint:
     cargo clippy --workspace --all-targets --all-features -- -D warnings
 
+# compose.yaml gives Postgres 25,600 locks, and each test that rebuilds its database takes about 1,550.
 [group("verify")]
 [doc("Rust tests; arguments pass through, e.g. just test issues::")]
 test *args:
-    cargo test --workspace "$@"
+    RUST_TEST_THREADS="${RUST_TEST_THREADS:-$(( $(nproc) < 12 ? $(nproc) : 12 ))}" cargo test --workspace "$@"
 
 [group("verify")]
 [doc("Known vulnerabilities in Rust and npm dependencies; needs the network, so verify leaves it out")]
@@ -220,12 +221,3 @@ marketing *args:
 [doc("Show the dev.denrei.dev logs. Extra words are uc logs flags: just dev-logs --follow")]
 dev-logs *args:
     scripts/dev-logs.sh "$@"
-
-# ---------------------------------------------------------------------------- #
-#                                    BEADS                                     #
-# ---------------------------------------------------------------------------- #
-
-[group("beads")]
-[doc("Import the open beads into a Denrei project; a dry run unless --apply, e.g. just import-beads DEN --apply")]
-import-beads *args:
-    scripts/import-beads.sh "$@"

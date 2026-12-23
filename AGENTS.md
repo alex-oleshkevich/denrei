@@ -6,8 +6,10 @@ React SPA. Postgres is the only database. It runs self-hosted (no-auth or Clerk)
 denrei.dev (Clerk), with the same features in both.
 
 **Before any code change, load `karpathy-guidelines` and `code-style`, and follow `work-loop` for
-every task.** `GLOSSARY.md` defines the domain terms. `docs/spec/` (start at its README) says how a feature behaves, `docs/stack/` what it is built with and
-where it goes, `docs/ui/design/` and `docs/ui/components/` how the UI looks and which component to use. The
+every task.** `GLOSSARY.md` defines the domain terms. The docs are pages of the Denrei project
+DEN, read with `page_search {home: "DEN"}` and `page_get`: Specs (start at Product spec) says how a feature behaves,
+Concepts / Stack what it is built with and where it goes, Concepts / UI design and Concepts / UI components how the
+UI looks and which component to use. The
 Laravel Rust skills (`writing-laravel-rust-apps` and siblings) say how the framework does it;
 its full docs ship in the crate's `docs/` directory.
 
@@ -29,7 +31,7 @@ line earns its place; the best code is the code not written.
   25 ms (p95). A keystroke re-renders only its own field.
 - **Composed, not configured.** Small pieces, reused: the second copy of anything moves to a
   shared place when both copies sit in files the task already touches; otherwise file a Denrei issue.
-  UI layers depend downward only (`docs/ui/components/porting.md`).
+  UI layers depend downward only (page Porting from the prototype).
 - **A reusable component library.** `components/ui` and `components/app` are a library other
   apps reuse by path, as `packages/kit` in the root pnpm workspace beside the app in `ui/`: no
   Denrei domain words, data, API calls or routes;
@@ -42,7 +44,7 @@ line earns its place; the best code is the code not written.
 - **Excellent UI.** Light and dark themes from one token set, keyboard-first, accessible (axe
   clean), every state designed: empty, loading, error, long content. Color codes meaning where it
   speeds scanning (status, role, state, success and error) with the semantic tokens of
-  `docs/ui/design/color-and-theming.md` §3.3, and always beside an icon or text, never alone. Show
+  the page Color and theming §3.3, and always beside an icon or text, never alone. Show
   only what the user needs to act: no counters beside headings, groups, filters or tabs ("Active",
   never "Active 1"), no tally badges, summaries or decorative chrome, even when the
   prototype has them.
@@ -66,7 +68,7 @@ Search in this order and stop at the first hit:
    literals, config and non-code files. The prototype is graph project
    `home-alex-projects-tasktracker`.
 2. **The framework and what `Cargo.lock` / `pnpm-lock.yaml` already has.**
-3. **The prototype** (`../tasktracker/ui`) for UI: port it per `docs/ui/components/porting.md`.
+3. **The prototype** (`../tasktracker/ui`) for UI: port it per the page Porting from the prototype.
 4. **A popular, maintained, secure package.** Every new crate or npm package needs the user's
    approval: hard stop (the proposal format is in `code-style`).
 
@@ -95,7 +97,7 @@ them into `.apm/skills/`, then `just install-skills`.
   and the names of secrets, never a secret value.
 - No blocking call on an async task.
 - **Every in-house component's props are typed**: a named `<Component>Props` type, no `any`, no
-  untyped spread. Components installed from a registry (shadcn and the others in `docs/ui/components/`)
+  untyped spread. Components installed from a registry (shadcn and the others on the UI components pages)
   keep their upstream typing.
 - **Every component, block and page has a Storybook story with sample data**, under one of these
   roots, in this order: `Introduction`, `Primitives/<Name>` (`components/ui`), `Layout/<Name>`,
@@ -142,10 +144,7 @@ The `codebase-memory` MCP server answers questions about code structure: definit
    works around its absence.
 3. File Denrei issues for remaining work; update the status of what was worked on.
 4. `just deploy-dev` ships the tree to https://dev.denrei.dev (Uncloud); open it and check the change live.
-5. `FEATURES.md` lists each feature as Built, Building or Planned. When you start, finish or plan a
-   feature, update its line in the same change: one list item per feature with its status emoji,
-   plain words, no tables, no history.
-6. Hand off: changed files, what was verified, issue status, git commands left for the user.
+5. Hand off: changed files, what was verified, issue status, git commands left for the user.
 
 ## Tracking
 

@@ -1,5 +1,6 @@
 export { agentPerson } from "./agent-person"
 export { type AgentsState, agentSetupHint } from "./agent-setup-hint"
+export { NewSessionComposer } from "./NewSessionComposer"
 export { NewSessionPage } from "./NewSessionPage"
 export { SessionPage } from "./SessionPage"
 export { SessionRow } from "./SessionRow"
@@ -23,3 +24,4 @@ export type {
 } from "./sessions-data"
 export { useAgentChoices, useSession, useSessions, waitingMessages } from "./sessions-data"
 export { parseSessionsSearch, type SessionsSearch } from "./sessions-search"
+export { useNewSession } from "./use-new-session"

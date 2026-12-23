@@ -3,7 +3,7 @@ import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Switch } from "@denrei/kit/components/ui/switch"
 import { toast } from "@denrei/kit/components/ui/toast"
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router"
 import { Boxes, GitMerge, Lightbulb, ListChecks, Tag } from "lucide-react"
 import { useMemo, useRef } from "react"
 import { usePageCommandContext } from "@/commands"
@@ -166,6 +166,7 @@ function ProjectSettingsRoute() {
                 </SettingsBox>
             </SettingsGroup>
             {MANAGER_ROLES.includes(role) && <ProjectDangerZone projectName={project.name} onDelete={remove} />}
+            <Outlet />
         </SettingsPage>
     )
 }

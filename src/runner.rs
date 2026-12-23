@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use denrei_client::protocol::MAX_LIVE_SESSIONS;
-pub use denrei_client::protocol::{AgentChoice, AgentOptions};
+use denrei_protocol::MAX_LIVE_SESSIONS;
+pub use denrei_protocol::{AgentChoice, AgentOptions};
 use laravel::container::singleton;
 use laravel::db::{self, Transaction};
 use laravel::str::Uuid;

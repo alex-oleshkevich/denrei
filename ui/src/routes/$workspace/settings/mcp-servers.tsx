@@ -4,7 +4,7 @@ import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { SettingsBox, SettingsGroup, SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router"
 import { Plus, Server } from "lucide-react"
 import { useEffect, useState } from "react"
 import {
@@ -125,6 +125,7 @@ function McpServersRoute() {
             </SettingsGroup>
             {adding && <AddMcpServerDialog {...adding} onClose={() => setAdding(undefined)} onSubmit={add} />}
             {dialogs}
+            <Outlet />
         </SettingsPage>
     )
 }

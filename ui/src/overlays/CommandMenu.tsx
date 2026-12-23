@@ -80,20 +80,25 @@ function CommandMenuView<T extends CommandMenuItem>({
     const popup = useRef<HTMLDivElement>(null)
     const [list, setList] = useState<HTMLDivElement | null>(null)
     const [hasMoreBelow, setHasMoreBelow] = useState(false)
+    const returnFocus = useRef<HTMLElement | null>(null)
     const typed = search.trim()
     const debounced = useDebouncedValue(typed, SEARCH_DEBOUNCE_MS)
     const query = useDeferredValue(typed)
 
     useLayoutEffect(() => {
         if (!open) return
+        returnFocus.current = document.activeElement as HTMLElement | null
         setSearch("")
         setSelected("")
     }, [open])
 
-    useEffect(() => {
+    // A layout effect, so a dialog that the chosen command opens finds this focus and gives it back on close.
+    useLayoutEffect(() => {
         if (open) return
         const focused = document.activeElement
-        if (focused instanceof HTMLElement && popup.current?.contains(focused)) focused.blur()
+        if (!(focused instanceof HTMLElement && popup.current?.contains(focused))) return
+        focused.blur()
+        returnFocus.current?.focus({ preventScroll: true })
     }, [open])
 
     const sentQuery = typed.length >= MIN_SEARCH_CHARS && debounced.length >= MIN_SEARCH_CHARS ? debounced : ""
@@ -142,7 +147,13 @@ function CommandMenuView<T extends CommandMenuItem>({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent ref={popup} showCloseButton={false} keepMounted className={paletteDialogClass}>
+            <DialogContent
+                ref={popup}
+                data-top-layer
+                showCloseButton={false}
+                keepMounted
+                className={paletteDialogClass}
+            >
                 <DialogHeader className="sr-only">
                     <DialogTitle>Command menu</DialogTitle>
                     <DialogDescription>Search for a command to run</DialogDescription>

@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Testing in Denrei. Which tests to write and which to delete (Rust only; the UI has no automated tests), where a test lives (`tests/*.rs` through the public surface), the GIVEN/WHEN/THEN criterion block, behavior over implementation, keeping tests off real data, deterministic race tests, the mutation check, and what stays a manual list. Use when writing, judging, reviewing or deleting any test, when fixing a bug, when a change seems to need a test, and before claiming a change is verified.
+description: Testing in Denrei. Which tests to write and which to delete (Rust only; the UI has no automated tests), where a test lives (`tests/it/*.rs` through the public surface), the GIVEN/WHEN/THEN criterion block, behavior over implementation, keeping tests off real data, deterministic race tests, the mutation check, and what stays a manual list. Use when writing, judging, reviewing or deleting any test, when fixing a bug, when a change seems to need a test, and before claiming a change is verified.
 ---
 
 # Testing
@@ -41,17 +41,21 @@ dark, and a live run on dev (skill `live-testing`).
 
 | The code touches | Test |
 |---|---|
-| Pure logic with real branching: parsing, status transitions, permission rules | plain `#[test]` in `tests/` |
-| An endpoint, a policy, a job, a workflow | `#[laravel::test]` in `tests/<area>.rs`: real HTTP through the app, fresh Postgres per test (`refresh_database`), fakes for mail, queue and time |
+| Pure logic with real branching: parsing, status transitions, permission rules | plain `#[test]` in `tests/it/` |
+| An endpoint, a policy, a job, a workflow | `#[laravel::test]` in `tests/it/<area>.rs`: real HTTP through the app, fresh Postgres per test (`refresh_database`), fakes for mail, queue and time |
 | The live-sync wire (`/api/ws`: resume, ordering, reconnect) | `#[laravel::test]` with a real socket client against the running app |
-| The runner or the client crate | `runner/tests/*.rs`, `client/tests/*.rs` against a fake host or fake docker |
+| The runner or the client crate | `crates/runner/tests/it/*.rs`, `crates/client/tests/it/*.rs` against a fake host or fake docker |
 | Any UI: a component, a page, a flow | no test: a visual story and a live run |
 
-**Rust tests live in `tests/*.rs` and go through the public surface** (routes, console commands,
+**Rust tests live in `tests/it/*.rs` and go through the public surface** (routes, console commands,
 jobs, the crate's public API). No `tests.rs` and no `#[cfg(test)]` module in `src/`: private code
 is tested through the public behavior that uses it.
 
-`docs/spec/` is the spec: every status and behavior a test asserts is written there. Fix the spec
+Each crate has one test program, `tests/it/`. A new file is a module listed in `tests/it/main.rs`,
+not a new file directly in `tests/`; shared helpers go in `tests/it/common/`. Filter by module or
+test name: `just test issues::`.
+
+The Specs pages of the Denrei project DEN are the spec: every status and behavior a test asserts is written there. Fix the spec
 when a test shows it is wrong.
 
 If a property needs a socket or a running server to assert, move the bookkeeping (ordering, dedupe,
@@ -66,7 +70,7 @@ outcome, in the test's literal values. Write it for a newcomer: short lines, pla
 caller's point of view. Never edit an existing block except to match an approved spec change.
 
 ```rust
-// tests/issues.rs
+// tests/it/issues.rs
 // A member cannot read another workspace's issue.
 // GIVEN an issue in workspace "acme"
 // WHEN a member of workspace "globex" asks for it by id

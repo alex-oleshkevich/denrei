@@ -6,7 +6,8 @@ description: How to bring one UI component into Denrei, ported from the prototyp
 # Port a component
 
 One component at a time, in four steps. Each step ends on its criterion; the next one starts only
-then. Order, layers and what to fix when porting are in the `docs/ui/components/porting.md`;
+then. Order, layers and what to fix when porting are in the Denrei page
+Porting from the prototype (`page_search {home: "DEN"}`);
 this skill is the loop for a single component.
 
 ## 1. Find what exists
@@ -44,16 +45,18 @@ Write the plan into the issue description (`issue_update`) before any code:
 - **Interface**: the props type of each new or changed component. Data comes in through props;
   children and named slots over configuration flags; events as `onX` callbacks; no prop the
   first caller does not pass.
-- **Files**: one path per component, in the layer porting.md assigns (`components/ui`,
+- **Files**: one path per component, in the layer that page assigns (`components/ui`,
   `components/app`, `containers`, `features/<name>`), with its `.stories.tsx` beside it.
 - List every action the screen offers and name the registry command for each (new or existing).
   A planned action with no command is not planned.
+- Second-level settings (opened from a settings page, such as a project's Labels) open in a
+  dialog, never on a subpage: a child route of that page that renders `SettingsDialog`.
 
 **Done when** the plan names every file the change creates or edits, and every prop has a caller.
 
 ## 3. Write
 
-Port, never paste (porting.md, Fix on the way in), with the `docs/ui/design/` tokens and rules.
+Port, never paste (that page, Fix on the way in), with the tokens and rules of the UI design pages.
 
 **Responsive through container queries.** A component answers to the width of the space it is
 given, not to the screen: `@container` on the region that owns the width (a panel, a card, a
@@ -85,8 +88,8 @@ brr instance stop <instance-id>                                    # when done
 
 The bare iframe ignores Storybook's viewport toolbar, so the emulated viewport is the width.
 
-Judge each screenshot against the prototype's story at the same settings and the `docs/ui/design/`
-rules: contrast and tokens in both themes, nothing clipped or overflowing at mobile width, the
+Judge each screenshot against the prototype's story at the same settings and the UI design
+pages: contrast and tokens in both themes, nothing clipped or overflowing at mobile width, the
 layout switching where the container query says. The `theme` global and the `@container/panel`
 wrapper come from `.storybook/preview.tsx`; if either is missing, add it there once, never per
 story.

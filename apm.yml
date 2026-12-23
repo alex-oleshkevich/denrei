@@ -14,7 +14,6 @@ dependencies:
 
     # Workflow
     - microsoft/apm/packages/apm-guide/.apm/skills/apm-usage
-    - gastownhall/beads/internal/templates/skills/beads
     - multica-ai/andrej-karpathy-skills/skills/karpathy-guidelines
     - alex-oleshkevich/skills/planning
     - alex-oleshkevich/skills/spec-precision

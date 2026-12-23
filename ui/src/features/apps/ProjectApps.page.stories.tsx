@@ -1,6 +1,6 @@
 import { delay, HttpResponse, http } from "msw"
 import { closeOverlay, openOverlay } from "@/commands"
-import { Route } from "@/routes/$workspace/settings/projects.$key_.apps"
+import { Route } from "@/routes/$workspace/settings/projects.$key.apps"
 import { mockApps } from "@/test/release-handlers"
 import { sampleApps, sampleUser, sampleWorkspaces } from "@/test/sample-data"
 import { AppAt, screen as screenParameters } from "@/test/screen-story"
