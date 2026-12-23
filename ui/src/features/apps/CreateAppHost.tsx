@@ -56,6 +56,8 @@ function CreateAppSession({ workspace, projects, defaultProjectId }: CreateAppSe
                             to: "/$workspace/settings/projects/$key/apps",
                             params: { workspace, key: project?.key ?? "" },
                             search: { app: app.app_id },
+                            // Inside the Apps dialog, moving to an app adds no history entry.
+                            replace: location.pathname === `/${workspace}/settings/projects/${project?.key}/apps`,
                         }),
                 },
             })

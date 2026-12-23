@@ -34,6 +34,7 @@ import { Route as WorkspaceSessionsNewRouteImport } from './routes/$workspace/se
 import { Route as WorkspaceSettingsIndexRouteImport } from './routes/$workspace/settings/index'
 import { Route as WorkspaceSettingsAgentsRouteImport } from './routes/$workspace/settings/agents'
 import { Route as WorkspaceSettingsApiKeysRouteImport } from './routes/$workspace/settings/api-keys'
+import { Route as WorkspaceSettingsIntegrationsRouteImport } from './routes/$workspace/settings/integrations'
 import { Route as WorkspaceSettingsLabelsRouteImport } from './routes/$workspace/settings/labels'
 import { Route as WorkspaceSettingsMcpServersRouteImport } from './routes/$workspace/settings/mcp-servers'
 import { Route as WorkspaceSettingsMembersRouteImport } from './routes/$workspace/settings/members'
@@ -42,9 +43,8 @@ import { Route as WorkspaceSettingsRunnersRouteImport } from './routes/$workspac
 import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$workspace/settings/workspace'
 import { Route as WorkspaceWikiIndexRouteImport } from './routes/$workspace/wiki.index'
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
-import { Route as WorkspaceSettingsIntegrationsIndexRouteImport } from './routes/$workspace/settings/integrations.index'
 import { Route as WorkspaceSettingsIntegrationsGithubRouteImport } from './routes/$workspace/settings/integrations.github'
-import { Route as WorkspaceSettingsMcpServersMcp_server_idRouteImport } from './routes/$workspace/settings/mcp-servers_.$mcp_server_id'
+import { Route as WorkspaceSettingsMcpServersMcp_server_idRouteImport } from './routes/$workspace/settings/mcp-servers.$mcp_server_id'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
 import { Route as SettingsMcpServersOauthCallbackRouteImport } from './routes/settings.mcp-servers.oauth.callback'
 import { Route as WorkspaceProjectsKeyEpicsIndexRouteImport } from './routes/$workspace/projects.$key.epics.index'
@@ -53,9 +53,9 @@ import { Route as WorkspaceProjectsKeyPagesIndexRouteImport } from './routes/$wo
 import { Route as WorkspaceProjectsKeyReleasesIndexRouteImport } from './routes/$workspace/projects.$key.releases.index'
 import { Route as WorkspaceProjectsKeyReleasesRelease_idRouteImport } from './routes/$workspace/projects.$key.releases.$release_id'
 import { Route as WorkspaceProjectsKeySessionsIndexRouteImport } from './routes/$workspace/projects.$key.sessions.index'
-import { Route as WorkspaceSettingsProjectsKeyAppsRouteImport } from './routes/$workspace/settings/projects.$key_.apps'
-import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key_.labels'
-import { Route as WorkspaceSettingsProjectsKeyMemoriesRouteImport } from './routes/$workspace/settings/projects.$key_.memories'
+import { Route as WorkspaceSettingsProjectsKeyAppsRouteImport } from './routes/$workspace/settings/projects.$key.apps'
+import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key.labels'
+import { Route as WorkspaceSettingsProjectsKeyMemoriesRouteImport } from './routes/$workspace/settings/projects.$key.memories'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -184,6 +184,12 @@ const WorkspaceSettingsApiKeysRoute =
     path: '/api-keys',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsIntegrationsRoute =
+  WorkspaceSettingsIntegrationsRouteImport.update({
+    id: '/integrations',
+    path: '/integrations',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 const WorkspaceSettingsLabelsRoute = WorkspaceSettingsLabelsRouteImport.update({
   id: '/labels',
   path: '/labels',
@@ -230,23 +236,17 @@ const WorkspaceProjectsKeySectionRoute =
     path: '/projects/$key/$section',
     getParentRoute: () => WorkspaceRouteRoute,
   } as any)
-const WorkspaceSettingsIntegrationsIndexRoute =
-  WorkspaceSettingsIntegrationsIndexRouteImport.update({
-    id: '/integrations/',
-    path: '/integrations/',
-    getParentRoute: () => WorkspaceSettingsRouteRoute,
-  } as any)
 const WorkspaceSettingsIntegrationsGithubRoute =
   WorkspaceSettingsIntegrationsGithubRouteImport.update({
-    id: '/integrations/github',
-    path: '/integrations/github',
-    getParentRoute: () => WorkspaceSettingsRouteRoute,
+    id: '/github',
+    path: '/github',
+    getParentRoute: () => WorkspaceSettingsIntegrationsRoute,
   } as any)
 const WorkspaceSettingsMcpServersMcp_server_idRoute =
   WorkspaceSettingsMcpServersMcp_server_idRouteImport.update({
-    id: '/mcp-servers_/$mcp_server_id',
-    path: '/mcp-servers/$mcp_server_id',
-    getParentRoute: () => WorkspaceSettingsRouteRoute,
+    id: '/$mcp_server_id',
+    path: '/$mcp_server_id',
+    getParentRoute: () => WorkspaceSettingsMcpServersRoute,
   } as any)
 const WorkspaceSettingsProjectsKeyRoute =
   WorkspaceSettingsProjectsKeyRouteImport.update({
@@ -298,21 +298,21 @@ const WorkspaceProjectsKeySessionsIndexRoute =
   } as any)
 const WorkspaceSettingsProjectsKeyAppsRoute =
   WorkspaceSettingsProjectsKeyAppsRouteImport.update({
-    id: '/projects/$key_/apps',
-    path: '/projects/$key/apps',
-    getParentRoute: () => WorkspaceSettingsRouteRoute,
+    id: '/apps',
+    path: '/apps',
+    getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
   } as any)
 const WorkspaceSettingsProjectsKeyLabelsRoute =
   WorkspaceSettingsProjectsKeyLabelsRouteImport.update({
-    id: '/projects/$key_/labels',
-    path: '/projects/$key/labels',
-    getParentRoute: () => WorkspaceSettingsRouteRoute,
+    id: '/labels',
+    path: '/labels',
+    getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
   } as any)
 const WorkspaceSettingsProjectsKeyMemoriesRoute =
   WorkspaceSettingsProjectsKeyMemoriesRouteImport.update({
-    id: '/projects/$key_/memories',
-    path: '/projects/$key/memories',
-    getParentRoute: () => WorkspaceSettingsRouteRoute,
+    id: '/memories',
+    path: '/memories',
+    getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -338,8 +338,9 @@ export interface FileRoutesByFullPath {
   '/$workspace/sessions/new': typeof WorkspaceSessionsNewRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
+  '/$workspace/settings/integrations': typeof WorkspaceSettingsIntegrationsRouteWithChildren
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
-  '/$workspace/settings/mcp-servers': typeof WorkspaceSettingsMcpServersRoute
+  '/$workspace/settings/mcp-servers': typeof WorkspaceSettingsMcpServersRouteWithChildren
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
@@ -351,9 +352,8 @@ export interface FileRoutesByFullPath {
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
-  '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
-  '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
@@ -385,8 +385,9 @@ export interface FileRoutesByTo {
   '/$workspace/sessions/new': typeof WorkspaceSessionsNewRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
+  '/$workspace/settings/integrations': typeof WorkspaceSettingsIntegrationsRouteWithChildren
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
-  '/$workspace/settings/mcp-servers': typeof WorkspaceSettingsMcpServersRoute
+  '/$workspace/settings/mcp-servers': typeof WorkspaceSettingsMcpServersRouteWithChildren
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
@@ -398,9 +399,8 @@ export interface FileRoutesByTo {
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
-  '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
-  '/$workspace/settings/integrations': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
@@ -435,8 +435,9 @@ export interface FileRoutesById {
   '/$workspace/sessions/new': typeof WorkspaceSessionsNewRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
+  '/$workspace/settings/integrations': typeof WorkspaceSettingsIntegrationsRouteWithChildren
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
-  '/$workspace/settings/mcp-servers': typeof WorkspaceSettingsMcpServersRoute
+  '/$workspace/settings/mcp-servers': typeof WorkspaceSettingsMcpServersRouteWithChildren
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
@@ -447,15 +448,14 @@ export interface FileRoutesById {
   '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
-  '/$workspace/settings/mcp-servers_/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
-  '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
+  '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
-  '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
-  '/$workspace/settings/projects/$key_/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
-  '/$workspace/settings/projects/$key_/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
-  '/$workspace/settings/projects/$key_/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
+  '/$workspace/settings/projects/$key/labels': typeof WorkspaceSettingsProjectsKeyLabelsRoute
+  '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages/': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases/': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -486,6 +486,7 @@ export interface FileRouteTypes {
     | '/$workspace/sessions/new'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
+    | '/$workspace/settings/integrations'
     | '/$workspace/settings/labels'
     | '/$workspace/settings/mcp-servers'
     | '/$workspace/settings/members'
@@ -501,7 +502,6 @@ export interface FileRouteTypes {
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
     | '/settings/mcp-servers/oauth/callback'
-    | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/apps'
@@ -533,6 +533,7 @@ export interface FileRouteTypes {
     | '/$workspace/sessions/new'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
+    | '/$workspace/settings/integrations'
     | '/$workspace/settings/labels'
     | '/$workspace/settings/mcp-servers'
     | '/$workspace/settings/members'
@@ -548,7 +549,6 @@ export interface FileRouteTypes {
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
     | '/settings/mcp-servers/oauth/callback'
-    | '/$workspace/settings/integrations'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/apps'
@@ -582,6 +582,7 @@ export interface FileRouteTypes {
     | '/$workspace/sessions/new'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
+    | '/$workspace/settings/integrations'
     | '/$workspace/settings/labels'
     | '/$workspace/settings/mcp-servers'
     | '/$workspace/settings/members'
@@ -594,15 +595,14 @@ export interface FileRouteTypes {
     | '/$workspace/wiki/'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/integrations/github'
-    | '/$workspace/settings/mcp-servers_/$mcp_server_id'
+    | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
     | '/settings/mcp-servers/oauth/callback'
-    | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
-    | '/$workspace/settings/projects/$key_/apps'
-    | '/$workspace/settings/projects/$key_/labels'
-    | '/$workspace/settings/projects/$key_/memories'
+    | '/$workspace/settings/projects/$key/apps'
+    | '/$workspace/settings/projects/$key/labels'
+    | '/$workspace/settings/projects/$key/memories'
     | '/$workspace/projects/$key/epics/'
     | '/$workspace/projects/$key/pages/'
     | '/$workspace/projects/$key/releases/'
@@ -801,6 +801,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsApiKeysRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/settings/integrations': {
+      id: '/$workspace/settings/integrations'
+      path: '/integrations'
+      fullPath: '/$workspace/settings/integrations'
+      preLoaderRoute: typeof WorkspaceSettingsIntegrationsRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
     '/$workspace/settings/labels': {
       id: '/$workspace/settings/labels'
       path: '/labels'
@@ -857,26 +864,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceProjectsKeySectionRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
-    '/$workspace/settings/integrations/': {
-      id: '/$workspace/settings/integrations/'
-      path: '/integrations'
-      fullPath: '/$workspace/settings/integrations/'
-      preLoaderRoute: typeof WorkspaceSettingsIntegrationsIndexRouteImport
-      parentRoute: typeof WorkspaceSettingsRouteRoute
-    }
     '/$workspace/settings/integrations/github': {
       id: '/$workspace/settings/integrations/github'
-      path: '/integrations/github'
+      path: '/github'
       fullPath: '/$workspace/settings/integrations/github'
       preLoaderRoute: typeof WorkspaceSettingsIntegrationsGithubRouteImport
-      parentRoute: typeof WorkspaceSettingsRouteRoute
+      parentRoute: typeof WorkspaceSettingsIntegrationsRoute
     }
-    '/$workspace/settings/mcp-servers_/$mcp_server_id': {
-      id: '/$workspace/settings/mcp-servers_/$mcp_server_id'
-      path: '/mcp-servers/$mcp_server_id'
+    '/$workspace/settings/mcp-servers/$mcp_server_id': {
+      id: '/$workspace/settings/mcp-servers/$mcp_server_id'
+      path: '/$mcp_server_id'
       fullPath: '/$workspace/settings/mcp-servers/$mcp_server_id'
       preLoaderRoute: typeof WorkspaceSettingsMcpServersMcp_server_idRouteImport
-      parentRoute: typeof WorkspaceSettingsRouteRoute
+      parentRoute: typeof WorkspaceSettingsMcpServersRoute
     }
     '/$workspace/settings/projects/$key': {
       id: '/$workspace/settings/projects/$key'
@@ -934,73 +934,111 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceProjectsKeySessionsIndexRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
-    '/$workspace/settings/projects/$key_/apps': {
-      id: '/$workspace/settings/projects/$key_/apps'
-      path: '/projects/$key/apps'
+    '/$workspace/settings/projects/$key/apps': {
+      id: '/$workspace/settings/projects/$key/apps'
+      path: '/apps'
       fullPath: '/$workspace/settings/projects/$key/apps'
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeyAppsRouteImport
-      parentRoute: typeof WorkspaceSettingsRouteRoute
+      parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
     }
-    '/$workspace/settings/projects/$key_/labels': {
-      id: '/$workspace/settings/projects/$key_/labels'
-      path: '/projects/$key/labels'
+    '/$workspace/settings/projects/$key/labels': {
+      id: '/$workspace/settings/projects/$key/labels'
+      path: '/labels'
       fullPath: '/$workspace/settings/projects/$key/labels'
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeyLabelsRouteImport
-      parentRoute: typeof WorkspaceSettingsRouteRoute
+      parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
     }
-    '/$workspace/settings/projects/$key_/memories': {
-      id: '/$workspace/settings/projects/$key_/memories'
-      path: '/projects/$key/memories'
+    '/$workspace/settings/projects/$key/memories': {
+      id: '/$workspace/settings/projects/$key/memories'
+      path: '/memories'
       fullPath: '/$workspace/settings/projects/$key/memories'
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeyMemoriesRouteImport
-      parentRoute: typeof WorkspaceSettingsRouteRoute
+      parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
     }
   }
 }
 
-interface WorkspaceSettingsRouteRouteChildren {
-  WorkspaceSettingsAgentsRoute: typeof WorkspaceSettingsAgentsRoute
-  WorkspaceSettingsApiKeysRoute: typeof WorkspaceSettingsApiKeysRoute
-  WorkspaceSettingsLabelsRoute: typeof WorkspaceSettingsLabelsRoute
-  WorkspaceSettingsMcpServersRoute: typeof WorkspaceSettingsMcpServersRoute
-  WorkspaceSettingsMembersRoute: typeof WorkspaceSettingsMembersRoute
-  WorkspaceSettingsProfileRoute: typeof WorkspaceSettingsProfileRoute
-  WorkspaceSettingsRunnersRoute: typeof WorkspaceSettingsRunnersRoute
-  WorkspaceSettingsWorkspaceRoute: typeof WorkspaceSettingsWorkspaceRoute
-  WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute
+interface WorkspaceSettingsIntegrationsRouteChildren {
   WorkspaceSettingsIntegrationsGithubRoute: typeof WorkspaceSettingsIntegrationsGithubRoute
+}
+
+const WorkspaceSettingsIntegrationsRouteChildren: WorkspaceSettingsIntegrationsRouteChildren =
+  {
+    WorkspaceSettingsIntegrationsGithubRoute:
+      WorkspaceSettingsIntegrationsGithubRoute,
+  }
+
+const WorkspaceSettingsIntegrationsRouteWithChildren =
+  WorkspaceSettingsIntegrationsRoute._addFileChildren(
+    WorkspaceSettingsIntegrationsRouteChildren,
+  )
+
+interface WorkspaceSettingsMcpServersRouteChildren {
   WorkspaceSettingsMcpServersMcp_server_idRoute: typeof WorkspaceSettingsMcpServersMcp_server_idRoute
-  WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRoute
-  WorkspaceSettingsIntegrationsIndexRoute: typeof WorkspaceSettingsIntegrationsIndexRoute
+}
+
+const WorkspaceSettingsMcpServersRouteChildren: WorkspaceSettingsMcpServersRouteChildren =
+  {
+    WorkspaceSettingsMcpServersMcp_server_idRoute:
+      WorkspaceSettingsMcpServersMcp_server_idRoute,
+  }
+
+const WorkspaceSettingsMcpServersRouteWithChildren =
+  WorkspaceSettingsMcpServersRoute._addFileChildren(
+    WorkspaceSettingsMcpServersRouteChildren,
+  )
+
+interface WorkspaceSettingsProjectsKeyRouteChildren {
   WorkspaceSettingsProjectsKeyAppsRoute: typeof WorkspaceSettingsProjectsKeyAppsRoute
   WorkspaceSettingsProjectsKeyLabelsRoute: typeof WorkspaceSettingsProjectsKeyLabelsRoute
   WorkspaceSettingsProjectsKeyMemoriesRoute: typeof WorkspaceSettingsProjectsKeyMemoriesRoute
 }
 
-const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
+const WorkspaceSettingsProjectsKeyRouteChildren: WorkspaceSettingsProjectsKeyRouteChildren =
   {
-    WorkspaceSettingsAgentsRoute: WorkspaceSettingsAgentsRoute,
-    WorkspaceSettingsApiKeysRoute: WorkspaceSettingsApiKeysRoute,
-    WorkspaceSettingsLabelsRoute: WorkspaceSettingsLabelsRoute,
-    WorkspaceSettingsMcpServersRoute: WorkspaceSettingsMcpServersRoute,
-    WorkspaceSettingsMembersRoute: WorkspaceSettingsMembersRoute,
-    WorkspaceSettingsProfileRoute: WorkspaceSettingsProfileRoute,
-    WorkspaceSettingsRunnersRoute: WorkspaceSettingsRunnersRoute,
-    WorkspaceSettingsWorkspaceRoute: WorkspaceSettingsWorkspaceRoute,
-    WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
-    WorkspaceSettingsIntegrationsGithubRoute:
-      WorkspaceSettingsIntegrationsGithubRoute,
-    WorkspaceSettingsMcpServersMcp_server_idRoute:
-      WorkspaceSettingsMcpServersMcp_server_idRoute,
-    WorkspaceSettingsProjectsKeyRoute: WorkspaceSettingsProjectsKeyRoute,
-    WorkspaceSettingsIntegrationsIndexRoute:
-      WorkspaceSettingsIntegrationsIndexRoute,
     WorkspaceSettingsProjectsKeyAppsRoute:
       WorkspaceSettingsProjectsKeyAppsRoute,
     WorkspaceSettingsProjectsKeyLabelsRoute:
       WorkspaceSettingsProjectsKeyLabelsRoute,
     WorkspaceSettingsProjectsKeyMemoriesRoute:
       WorkspaceSettingsProjectsKeyMemoriesRoute,
+  }
+
+const WorkspaceSettingsProjectsKeyRouteWithChildren =
+  WorkspaceSettingsProjectsKeyRoute._addFileChildren(
+    WorkspaceSettingsProjectsKeyRouteChildren,
+  )
+
+interface WorkspaceSettingsRouteRouteChildren {
+  WorkspaceSettingsAgentsRoute: typeof WorkspaceSettingsAgentsRoute
+  WorkspaceSettingsApiKeysRoute: typeof WorkspaceSettingsApiKeysRoute
+  WorkspaceSettingsIntegrationsRoute: typeof WorkspaceSettingsIntegrationsRouteWithChildren
+  WorkspaceSettingsLabelsRoute: typeof WorkspaceSettingsLabelsRoute
+  WorkspaceSettingsMcpServersRoute: typeof WorkspaceSettingsMcpServersRouteWithChildren
+  WorkspaceSettingsMembersRoute: typeof WorkspaceSettingsMembersRoute
+  WorkspaceSettingsProfileRoute: typeof WorkspaceSettingsProfileRoute
+  WorkspaceSettingsRunnersRoute: typeof WorkspaceSettingsRunnersRoute
+  WorkspaceSettingsWorkspaceRoute: typeof WorkspaceSettingsWorkspaceRoute
+  WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute
+  WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRouteWithChildren
+}
+
+const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
+  {
+    WorkspaceSettingsAgentsRoute: WorkspaceSettingsAgentsRoute,
+    WorkspaceSettingsApiKeysRoute: WorkspaceSettingsApiKeysRoute,
+    WorkspaceSettingsIntegrationsRoute:
+      WorkspaceSettingsIntegrationsRouteWithChildren,
+    WorkspaceSettingsLabelsRoute: WorkspaceSettingsLabelsRoute,
+    WorkspaceSettingsMcpServersRoute:
+      WorkspaceSettingsMcpServersRouteWithChildren,
+    WorkspaceSettingsMembersRoute: WorkspaceSettingsMembersRoute,
+    WorkspaceSettingsProfileRoute: WorkspaceSettingsProfileRoute,
+    WorkspaceSettingsRunnersRoute: WorkspaceSettingsRunnersRoute,
+    WorkspaceSettingsWorkspaceRoute: WorkspaceSettingsWorkspaceRoute,
+    WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
+    WorkspaceSettingsProjectsKeyRoute:
+      WorkspaceSettingsProjectsKeyRouteWithChildren,
   }
 
 const WorkspaceSettingsRouteRouteWithChildren =

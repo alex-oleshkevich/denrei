@@ -1,8 +1,8 @@
 import { BlockState } from "@denrei/kit/components/app/block-state"
-import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
+import { NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
-import { SettingsBox, SettingsGroup, SettingsTitle } from "@denrei/kit/components/app/settings/layout"
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
+import { SettingsBox, SettingsGroup } from "@denrei/kit/components/app/settings/layout"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
 import { useWorkspaceProjects } from "@/features/projects"
 import { useWorkspaceMembers } from "@/features/settings"
@@ -10,49 +10,38 @@ import { McpServerTools } from "@/features/settings/mcp/McpServerTools"
 import { useMcpServerDialogs } from "@/features/settings/mcp/mcp-dialogs"
 import { McpServerDetail } from "@/features/settings/mcp/mcp-server"
 import { useMcpServers } from "@/features/settings/mcp/mcp-servers-data"
-import { SettingsPage } from "@/layouts/SettingsLayout"
-import { useWorkspaceAccess } from "@/layouts/use-live-sync"
+import { SettingsDialog, useCloseToParent } from "@/layouts/SettingsLayout"
 
-export const Route = createFileRoute("/$workspace/settings/mcp-servers_/$mcp_server_id")({
+export const Route = createFileRoute("/$workspace/settings/mcp-servers/$mcp_server_id")({
     staticData: { title: "MCP server · Settings" },
     component: McpServerRoute,
 })
 
 function McpServerRoute() {
     const { workspace, mcp_server_id } = Route.useParams()
-    const navigate = useNavigate()
-    const hasAccess = useWorkspaceAccess(workspace)
     const mcp = useMcpServers(workspace)
     const { projects } = useWorkspaceProjects(workspace)
     const members = useWorkspaceMembers(workspace)
-    const { commandsFor, dialogs } = useMcpServerDialogs(
-        mcp,
-        () => void navigate({ to: "/$workspace/settings/mcp-servers", params: { workspace } }),
-    )
+    const close = useCloseToParent()
+    const { commandsFor, dialogs } = useMcpServerDialogs(mcp, close)
     const server = mcp.servers.find((candidate) => candidate.mcp_server_id === mcp_server_id)
     const commands = server && commandsFor(server)
     usePageCommandContext({ mcpServer: commands })
-    const home = <Link to="/" />
-
-    if (!hasAccess) {
+    if (!mcp.isLoading && !mcp.error && !server) {
         return (
-            <ErrorState
-                line="You no longer have access to this workspace."
-                onReload={() => location.reload()}
-                home={home}
-            />
+            <SettingsDialog title="MCP server">
+                <NotFoundState line="MCP server not found" home={<Link to="/" />} />
+            </SettingsDialog>
         )
     }
-    if (!mcp.isLoading && !mcp.error && !server) return <NotFoundState line="MCP server not found" home={home} />
 
     const connectedBy = members.members.find((member) => member.user_id === server?.connected_by)?.name
 
     return (
-        <SettingsPage>
-            <SettingsTitle
-                title={server?.name ?? "MCP server"}
-                description={server && `Agents call its tools as mcp__${server.handle}__…`}
-            />
+        <SettingsDialog
+            title={server?.name ?? "MCP server"}
+            description={server && `Agents call its tools as mcp__${server.handle}__…`}
+        >
             <SettingsGroup
                 title="Server"
                 actions={
@@ -96,6 +85,6 @@ function McpServerRoute() {
                 </SettingsGroup>
             )}
             {dialogs}
-        </SettingsPage>
+        </SettingsDialog>
     )
 }
