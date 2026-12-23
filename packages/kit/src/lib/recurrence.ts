@@ -131,6 +131,8 @@ const presets: Recurrence[] = [
 
 export const recurrencePresets = presets.map((recurrence) => ({ label: describeRecurrence(recurrence), recurrence }))
 
+export const zoneName = (timeZone: string) => timeZone.replaceAll("_", " ")
+
 export const todayIn = (timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date())
 
 export function formatRunTime(run: Date, timeZone: string, withYear = false): string {

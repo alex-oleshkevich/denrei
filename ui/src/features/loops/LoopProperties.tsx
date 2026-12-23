@@ -4,7 +4,7 @@ import { type PersonOption, PersonPicker } from "@denrei/kit/components/app/pick
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { FieldError } from "@denrei/kit/components/ui/field"
 import { Switch } from "@denrei/kit/components/ui/switch"
-import { describeRecurrence, formatRunTime, fromRRule } from "@denrei/kit/lib/recurrence"
+import { describeRecurrence, formatRunTime, fromRRule, zoneName } from "@denrei/kit/lib/recurrence"
 import { Link } from "@tanstack/react-router"
 import { FolderOpen, Power, Repeat2 } from "lucide-react"
 import { memo, type ReactNode } from "react"
@@ -22,7 +22,7 @@ export type LoopFieldErrors = Partial<Record<keyof LoopChange, string>>
 export type LoopPropertiesProps = {
     loop: LoopView
     workspace: string
-    timeZone: string
+    timeZone?: string
     canEdit: boolean
     canChangeOwner: boolean
     agents: readonly AgentChoice[]
@@ -153,23 +153,24 @@ export const LoopProperties = memo(function LoopProperties({
                 onChange={onChange}
                 {...pickerProps("recurrence")}
             >
-                <PropRow disabled={!canEdit} icon={<Repeat2 />}>
+                <PropRow disabled={!canEdit || !timeZone} icon={<Repeat2 />}>
                     <span className="sr-only">Repeat: </span>
                     {describeRecurrence(fromRRule(loop.recurrence))}
                 </PropRow>
             </LoopRepeatPicker>
-            {errorNote(errors.recurrence ?? errors.starts_on) ?? (
-                <Note>
-                    {nextRun && <>Next {formatRunTime(new Date(nextRun), timeZone)} · </>}
-                    <Link
-                        to="/$workspace/settings/workspace"
-                        params={{ workspace }}
-                        className="underline-offset-2 hover:text-fg-secondary hover:underline"
-                    >
-                        Times in {timeZone}
-                    </Link>
-                </Note>
-            )}
+            {errorNote(errors.recurrence ?? errors.starts_on) ??
+                (timeZone && (
+                    <Note>
+                        {nextRun && <>Next {formatRunTime(new Date(nextRun), timeZone)} · </>}
+                        <Link
+                            to="/$workspace/settings/workspace"
+                            params={{ workspace }}
+                            className="underline-offset-2 hover:text-fg-secondary hover:underline"
+                        >
+                            Times in {zoneName(timeZone)}
+                        </Link>
+                    </Note>
+                ))}
         </PropGroup>
     )
 })

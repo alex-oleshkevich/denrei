@@ -6,7 +6,7 @@ import { FieldError } from "@denrei/kit/components/ui/field"
 import { describeRecurrence, formatRunTime, fromRRule } from "@denrei/kit/lib/recurrence"
 import { Link } from "@tanstack/react-router"
 import { TriangleAlert } from "lucide-react"
-import { memo } from "react"
+import { memo, useEffect, useRef } from "react"
 import type { LoopPickerKind } from "@/commands"
 import { type PickerStore, usePickerOpen, useSavedText } from "@/features/issues"
 import { agentPerson } from "@/features/sessions"
@@ -48,15 +48,33 @@ function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: Loop
     const lastRun = loop.last_run
     const titleField = useSavedText(loop.title)
 
+    const sentTitle = useRef(loop.title)
+    useEffect(() => {
+        sentTitle.current = loop.title
+    }, [loop.title])
+
     const saveTitle = (field: HTMLTextAreaElement) => {
         const title = field.value.trim()
-        if (!title) field.value = loop.title
-        else if (title !== loop.title) {
-            void onChange({ title }).then((isSaved) => {
-                if (!isSaved) field.value = loop.title
+        if (!title) field.value = sentTitle.current
+        else if (title !== sentTitle.current) {
+            field.value = title
+            const previous = sentTitle.current
+            sentTitle.current = title
+            void onChange({ title }).then((isKept) => {
+                if (isKept || sentTitle.current !== title) return
+                sentTitle.current = previous
+                field.value = previous
             })
         }
     }
+
+    // biome-ignore lint/correctness/useExhaustiveDependencies: flush the pending title when the loop changes or the page unmounts
+    useEffect(() => {
+        const field = titleField.current
+        return () => {
+            if (field) saveTitle(field)
+        }
+    }, [loop.loop_id])
 
     return (
         <article className="doc-column flex flex-col pt-8 pb-12">
@@ -72,7 +90,7 @@ function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: Loop
                 onKeyDown={(event) => {
                     if (event.nativeEvent.isComposing) return
                     if (event.key === "Escape") {
-                        event.currentTarget.value = loop.title
+                        event.currentTarget.value = sentTitle.current
                         event.currentTarget.blur()
                     }
                     if (event.key !== "Enter") return
@@ -91,7 +109,7 @@ function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: Loop
                     key={`${loop.loop_id}:description`}
                     value={loop.description ?? ""}
                     editable={canEdit}
-                    onCommit={(text) => text !== (loop.description ?? "") && onChange({ description: text || null })}
+                    onCommit={(text) => onChange({ description: text || null })}
                     aria-label="Description"
                     placeholder={canEdit ? "Add description…" : undefined}
                 />
@@ -105,8 +123,8 @@ function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: Loop
                 >
                     <TriangleAlert aria-hidden className="size-4 shrink-0 text-error" />
                     <span className="min-w-0 flex-1 text-fg-secondary">
-                        <span className="font-medium text-error">Last run failed</span> on{" "}
-                        {formatRunTime(new Date(lastRun.started_at), timeZone)}
+                        <span className="font-medium text-error">Last run failed</span>
+                        {timeZone && ` on ${formatRunTime(new Date(lastRun.started_at), timeZone)}`}
                     </span>
                     <Button
                         variant="ghost"
@@ -128,7 +146,7 @@ function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: Loop
                 key={`${loop.loop_id}:instructions`}
                 value={loop.instructions}
                 editable={canEdit}
-                onCommit={(instructions) => instructions !== loop.instructions && onChange({ instructions })}
+                onCommit={(instructions) => onChange({ instructions })}
                 placeholder="Tell the agent what to do on each run…"
                 minHeight="8rem"
                 aria-label="Instructions"

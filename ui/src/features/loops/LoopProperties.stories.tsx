@@ -49,3 +49,5 @@ export const FieldErrors = meta.story({
 })
 
 export const ReadOnly = meta.story({ args: { canEdit: false, canChangeOwner: false } })
+
+export const TimeZoneUnknown = meta.story({ args: { timeZone: undefined } })

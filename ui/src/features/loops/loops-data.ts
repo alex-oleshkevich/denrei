@@ -4,11 +4,13 @@ import { useAuthAdapter } from "@/auth/adapter"
 import type { ProjectData } from "@/features/projects"
 import type { MemberRef, SessionStatus } from "@/features/sessions"
 import { ApiError, api } from "@/lib/api"
-import { patchRows, useLiveFetch } from "@/lib/live"
+import { clearWithCollections, patchRows, useLiveFetch } from "@/lib/live"
 import type { Change } from "@/lib/live/frames"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
 
+const UNPROCESSABLE = 422
+const TEXT_FIELDS = ["title", "description", "instructions"] as const
 const LIVE_MODELS = ["loops", "agent_sessions", "runners", "projects", "workspaces", "workspace_members"] as const
 
 type LastRun = { session_id: string; status: SessionStatus; started_at: string; is_runner_offline: boolean }
@@ -46,6 +48,29 @@ export type LoopChange = Partial<{
 
 // One request at a time per loop, so a run never starts before the last save lands.
 const loopRequests = createSaveQueue<unknown>()
+// The text the server has not confirmed yet, by loop.
+const unsavedText = new Map<string, LoopChange>()
+// The next user of this tab must never send it.
+clearWithCollections(() => unsavedText.clear())
+
+const keepText = (key: string, change: LoopChange) => {
+    for (const field of TEXT_FIELDS) {
+        if (field in change) unsavedText.set(key, { ...unsavedText.get(key), [field]: change[field] })
+    }
+}
+
+// A field typed again since it was sent stays.
+const dropText = (key: string, sent: LoopChange, fields: readonly string[]) => {
+    const text = { ...unsavedText.get(key) }
+    for (const field of TEXT_FIELDS) {
+        if (fields.includes(field) && text[field] === sent[field]) delete text[field]
+    }
+    if (Object.keys(text).length > 0) unsavedText.set(key, text)
+    else unsavedText.delete(key)
+}
+
+export const isRefusal = (failure: unknown): failure is ApiError =>
+    failure instanceof ApiError && failure.status === UNPROCESSABLE
 
 const loopsPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}/loops`
 const loopPath = (slug: string, loopId: string) => `${loopsPath(slug)}/${encodeURIComponent(loopId)}`
@@ -94,7 +119,12 @@ export function useLoop(slug: string, loopId: string) {
         slug,
         LIVE_MODELS,
         loopId,
-        () => api<LoopView>("GET", loopPath(slug, loopId), undefined, getToken),
+        async () => {
+            // Between two saves the server still has the older text.
+            await loopRequests.settled(`${slug}:${loopId}`)
+            const loop = await api<LoopView>("GET", loopPath(slug, loopId), undefined, getToken)
+            return { ...loop, ...unsavedText.get(`${slug}:${loopId}`) }
+        },
         {
             retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
             patch: (model, changes) => {
@@ -134,14 +164,66 @@ export function useLoopActions(slug: string) {
             )
         }
 
-        const update = async (loopId: string, change: LoopChange) => {
+        const showEnabled = (loopId: string, enabled: boolean) => {
+            queryClient.setQueryData<LoopView>(
+                workspaceQueryKey(slug, "loops", loopId),
+                (loop) => loop && { ...loop, enabled },
+            )
+            queryClient.setQueryData<LoopSummary[]>(listKey, (loops) =>
+                loops?.map((loop) => (loop.loop_id === loopId ? { ...loop, enabled } : loop)),
+            )
+        }
+
+        // Built when the queue reaches it, so the newest text always wins.
+        const patch = async (loopId: string, change: LoopChange) => {
+            const key = `${slug}:${loopId}`
+            const body = { ...change, ...unsavedText.get(key) }
             try {
-                showLoop(await inOrder(loopId, () => api<LoopView>("PATCH", loopPath(slug, loopId), change, getToken)))
+                const loop = await api<LoopView>("PATCH", loopPath(slug, loopId), body, getToken)
+                dropText(key, body, TEXT_FIELDS)
+                return loop
             } catch (failure) {
-                void queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, "loops", loopId), exact: true })
+                if (isRefusal(failure)) dropText(key, body, Object.keys(failure.fields))
+                throw failure
+            }
+        }
+
+        const sendUnsaved = async (loopId: string) =>
+            unsavedText.has(`${slug}:${loopId}`) ? patch(loopId, {}) : undefined
+
+        const showSaved = async (loopId: string, save: Promise<LoopView | undefined>) => {
+            const loop = await save
+            if (loop && loopRequests.isLatestSave(`${slug}:${loopId}`, save)) showLoop(loop)
+            else void queryClient.invalidateQueries({ queryKey: workspaceQueryKey(slug, "loops", loopId), exact: true })
+        }
+
+        const update = async (loopId: string, change: LoopChange) => {
+            const queryKey = workspaceQueryKey(slug, "loops", loopId)
+            keepText(`${slug}:${loopId}`, change)
+            // Queued first: cancelling can start a refetch at once, which must wait for this save.
+            const save = inOrder(loopId, () => patch(loopId, change))
+            void queryClient.cancelQueries({ queryKey, exact: true })
+            if (change.enabled !== undefined) showEnabled(loopId, change.enabled)
+            try {
+                await showSaved(loopId, save)
+            } catch (failure) {
+                if (change.enabled !== undefined) showEnabled(loopId, !change.enabled)
+                queryClient.setQueryData<LoopView>(
+                    queryKey,
+                    (loop) => loop && { ...loop, ...unsavedText.get(`${slug}:${loopId}`) },
+                )
+                void queryClient.invalidateQueries({ queryKey, exact: true })
                 void queryClient.invalidateQueries({ queryKey: listKey, exact: true })
                 throw failure
             }
+        }
+
+        const resend = async (loopId: string) => {
+            if (!unsavedText.has(`${slug}:${loopId}`)) return
+            await showSaved(
+                loopId,
+                inOrder(loopId, () => sendUnsaved(loopId)),
+            )
         }
 
         const create = async (input: LoopChange) => {
@@ -151,26 +233,31 @@ export function useLoopActions(slug: string) {
         }
 
         const run = (loopId: string) =>
-            loopRequests.sendAfterSaves(`${slug}:${loopId}`, () =>
-                api<{ session_id: string }>("POST", `${loopPath(slug, loopId)}/runs`, {}, getToken),
-            )
+            loopRequests.sendAfterSaves(`${slug}:${loopId}`, async () => {
+                await sendUnsaved(loopId)
+                return api<{ session_id: string }>("POST", `${loopPath(slug, loopId)}/runs`, {}, getToken)
+            })
 
         const duplicate = async (loopId: string) => {
-            const copy = await loopRequests.sendAfterSaves(`${slug}:${loopId}`, () =>
-                api<LoopView>("POST", `${loopPath(slug, loopId)}/duplicate`, {}, getToken),
-            )
+            const copy = await loopRequests.sendAfterSaves(`${slug}:${loopId}`, async () => {
+                await sendUnsaved(loopId)
+                return api<LoopView>("POST", `${loopPath(slug, loopId)}/duplicate`, {}, getToken)
+            })
             showLoop(copy)
             return copy
         }
 
         const remove = async (loopId: string) => {
-            await inOrder(loopId, () => api<void>("DELETE", loopPath(slug, loopId), undefined, getToken))
+            await inOrder(loopId, async () => {
+                await api<void>("DELETE", loopPath(slug, loopId), undefined, getToken)
+                unsavedText.delete(`${slug}:${loopId}`)
+            })
             queryClient.removeQueries({ queryKey: workspaceQueryKey(slug, "loops", loopId), exact: true })
             queryClient.setQueryData<LoopSummary[]>(listKey, (loops) =>
                 loops?.filter((loop) => loop.loop_id !== loopId),
             )
         }
 
-        return { create, update, run, duplicate, remove }
+        return { create, update, resend, run, duplicate, remove }
     }, [slug, getToken, queryClient])
 }

@@ -9,7 +9,7 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Play, Repeat2 } from "lucide-react"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { type LoopPickerKind, usePageCommandContext } from "@/commands"
 import { createPickerStore, useWorkspacePeople } from "@/features/issues"
 import { useWorkspaceProjects } from "@/features/projects"
@@ -17,13 +17,12 @@ import { GroupedRows } from "@/features/releases"
 import { SessionRow, useAgentChoices, useSessions } from "@/features/sessions"
 import { useWorkspaceSettings } from "@/features/settings"
 import { ShellHeader } from "@/layouts/PanelLayout"
-import { ApiError } from "@/lib/api"
 import { DocumentTitle } from "@/lib/document-title"
 import { MANAGER_ROLES } from "@/lib/roles"
 import { LoopOverview } from "./LoopOverview"
 import type { LoopFieldErrors } from "./LoopProperties"
 import type { LoopViewer } from "./LoopsPage"
-import { type LoopChange, type LoopView, useLoop } from "./loops-data"
+import { isRefusal, type LoopChange, type LoopView, useLoop } from "./loops-data"
 import {
     type LoopCommands,
     loopMenuActions,
@@ -31,8 +30,6 @@ import {
     saveFocusedField,
     useLoopCommands,
 } from "./use-loop-commands"
-
-const UNPROCESSABLE = 422
 
 type LoopTab = "overview" | "runs"
 
@@ -113,32 +110,56 @@ function LoopScreen({ workspace, loop, viewer, search, onSearchChange }: LoopScr
     const canEdit = canManage || loop.owner.user_id === viewer.user_id
     const tab = search.tab ?? "overview"
 
+    // Resolves false only when the server refused a field of this change.
     const change = useCallback(
         (next: LoopChange) => {
-            setErrors({})
+            setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => !(field in next))))
             return actions.update(loop.loop_id, next).then(
                 () => true,
                 (failure: unknown) => {
-                    if (failure instanceof ApiError && failure.status === UNPROCESSABLE) setErrors(failure.fields)
-                    else reportFailure(failure)
-                    return false
+                    if (!isRefusal(failure)) {
+                        reportFailure(failure)
+                        return true
+                    }
+                    setErrors((current) => ({ ...current, ...failure.fields }))
+                    return !Object.keys(failure.fields).some((field) => field in next)
                 },
             )
         },
         [actions, loop.loop_id],
     )
 
+    useEffect(() => {
+        const resend = () => void actions.resend(loop.loop_id).catch(reportFailure)
+        resend()
+        window.addEventListener("online", resend)
+        return () => {
+            window.removeEventListener("online", resend)
+            resend()
+        }
+    }, [actions, loop.loop_id])
+
     const isOverview = tab === "overview"
+    // The overview opens with the saved text, so an error about refused text is over.
+    useEffect(() => {
+        if (isOverview) setErrors({})
+    }, [isOverview])
+
     const commands = useMemo(
         () =>
-            commandsFor(loop, {
-                canEdit,
-                canChangeOwner: canManage,
-                remove: () => setConfirmingDelete(true),
-                openPicker: isOverview ? pickers.setOpen : undefined,
-                opensRun: true,
-            }),
-        [commandsFor, loop, canEdit, canManage, isOverview, pickers],
+            commandsFor(
+                { ...loop, has_instructions: loop.instructions.trim() !== "" },
+                {
+                    canEdit,
+                    canChangeOwner: canManage,
+                    remove: () => setConfirmingDelete(true),
+                    openPicker: isOverview ? pickers.setOpen : undefined,
+                    opensRun: true,
+                    // The server still has the old instructions, which a run would use.
+                    runBlocker: errors.instructions,
+                },
+            ),
+        [commandsFor, loop, canEdit, canManage, isOverview, pickers, errors.instructions],
     )
     usePageCommandContext({ loop: commands })
 
@@ -242,7 +263,7 @@ function RunNowButton({ commands }: RunNowButtonProps) {
     )
 }
 
-type LoopRunsProps = { workspace: string; loopId: string; timeZone: string; commands?: LoopCommands }
+type LoopRunsProps = { workspace: string; loopId: string; timeZone?: string; commands?: LoopCommands }
 
 function LoopRuns({ workspace, loopId, timeZone, commands }: LoopRunsProps) {
     const { sessions, isLoading, error, retry } = useSessions(workspace, { loopId })

@@ -12,7 +12,7 @@ type PreviewRequest = { recurrence: string; starts_on: string }
 
 export type LoopRepeatPickerProps = PickerBaseProps & {
     workspace: string
-    timeZone: string
+    timeZone?: string
     recurrence: string
     startsOn: string
     savedRuns?: readonly string[]
@@ -50,6 +50,8 @@ export function LoopRepeatPicker({
         request !== undefined && (request !== debounced || !preview.isSuccess || preview.isPlaceholderData)
     const upcomingRuns = useMemo(() => runs?.map((run) => new Date(run)), [runs])
     const value = useMemo(() => fromRRule(recurrence), [recurrence])
+
+    if (!timeZone) return picker.children
 
     return (
         <RecurrencePicker

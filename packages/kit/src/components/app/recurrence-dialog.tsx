@@ -10,6 +10,7 @@ import {
     todayIn,
     type Weekday,
     weekdayNames,
+    zoneName,
 } from "../../lib/recurrence"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
@@ -228,7 +229,7 @@ export function RecurrenceDialog({
                                     kind === "count"
                                         ? { kind, count: DEFAULT_COUNT }
                                         : kind === "until"
-                                          ? { kind, date: localDay(addMonths(parseISO(start), DEFAULT_UNTIL_MONTHS)) }
+                                          ? { kind, date: defaultUntil(start, todayIn(timeZone)) }
                                           : { kind },
                             })
                         }
@@ -283,10 +284,14 @@ export function RecurrenceDialog({
                         <p className="text-fg-tertiary">No upcoming runs</p>
                     ))
                 )}
-                <p className="text-fg-tertiary text-meta">Times in {timeZone}</p>
+                <p className="text-fg-tertiary text-meta">Times in {zoneName(timeZone)}</p>
             </section>
         </DialogShell>
     )
+}
+
+function defaultUntil(start: string, today: string) {
+    return localDay(addMonths(parseISO(start > today ? start : today), DEFAULT_UNTIL_MONTHS))
 }
 
 type RowProps = { label: string; children: ReactNode }

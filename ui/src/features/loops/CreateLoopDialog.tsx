@@ -36,7 +36,7 @@ export type LoopDraft = {
 
 export type CreateLoopDialogProps = {
     workspace: string
-    timeZone: string
+    timeZone?: string
     defaults: LoopDraft
     agents: readonly AgentChoice[]
     agentsState: AgentsState
@@ -237,6 +237,7 @@ export function CreateLoopDialog({
                                         }}
                                     >
                                         <Chip
+                                            disabled={!timeZone}
                                             icon={<Repeat2 />}
                                             label={describeRecurrence(fromRRule(recurrenceField.state.value))}
                                         />

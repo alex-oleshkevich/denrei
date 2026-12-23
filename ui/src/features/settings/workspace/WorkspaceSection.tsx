@@ -2,6 +2,7 @@ import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/
 import { OptionSelect, type SelectOption } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { zoneName } from "@denrei/kit/lib/recurrence"
 
 export const CLOSE_DAY_CHOICES = [1, 3, 7, 14, 30] as const
 
@@ -12,11 +13,11 @@ const closeDayOptions: readonly SelectOption<string>[] = CLOSE_DAY_CHOICES.map((
 
 const timezoneOptions: readonly SelectOption<string>[] = [
     ...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")]),
-].map((zone) => ({ value: zone, label: zone }))
+].map((zone) => ({ value: zone, label: zoneName(zone) }))
 
 export type WorkspaceSectionProps = {
     sessionCloseDays: number
-    timezone: string
+    timezone?: string
     canManage: boolean
     isLoading?: boolean
     error?: string
@@ -74,13 +75,13 @@ export function WorkspaceSection({
                             ) : canManage ? (
                                 <OptionSelect
                                     label="Timezone"
-                                    value={timezone}
+                                    value={timezone ?? ""}
                                     options={timezoneOptions}
                                     onChange={onChangeTimezone}
                                     align="end"
                                 />
                             ) : (
-                                <span className="text-fg-secondary text-ui">{timezone}</span>
+                                <span className="text-fg-secondary text-ui">{timezone && zoneName(timezone)}</span>
                             )
                         }
                     />

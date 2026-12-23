@@ -56,7 +56,8 @@ export function LoopList({
         [loops, search, deferredQuery, viewerId],
     )
 
-    const [cursorId, setCursorId] = useState<string>()
+    const [cursor, setCursor] = useState<{ loop_id: string; isByKeyboard: boolean }>()
+    const cursorId = cursor?.loop_id
     const rows = useMemo(() => items.flatMap((item) => (item.type === "row" ? [item.row] : [])), [items])
     const focused = rows.find((loop) => loop.loop_id === cursorId)
     const moveCursor = (step: 1 | -1) => {
@@ -64,7 +65,7 @@ export function LoopList({
         const next =
             rows[index < 0 ? (step > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, index + step))]
         if (!next) return
-        setCursorId(next.loop_id)
+        setCursor({ loop_id: next.loop_id, isByKeyboard: true })
         // Focus moves with the cursor, so Enter and Space act on the row the cursor is on.
         if (document.activeElement?.closest("[data-loop-id]"))
             document.querySelector<HTMLElement>(`[data-loop-id="${next.loop_id}"] a`)?.focus()
@@ -75,7 +76,11 @@ export function LoopList({
     })
 
     const trackCursor = useCallback((event: SyntheticEvent<HTMLDivElement>) => {
-        setCursorId(event.currentTarget.dataset.loopId)
+        const { loopId } = event.currentTarget.dataset
+        // Focus follows a keyboard move, so the same row keeps how it was reached.
+        setCursor((current) =>
+            loopId && current?.loop_id !== loopId ? { loop_id: loopId, isByKeyboard: false } : current,
+        )
     }, [])
 
     if (error) {
@@ -148,7 +153,7 @@ export function LoopList({
             <GroupedRows
                 label="Loops"
                 items={items}
-                activeKey={cursorId}
+                activeKey={cursor?.isByKeyboard ? cursorId : undefined}
                 renderRow={(loop, props) => (
                     <LoopRow
                         {...props}

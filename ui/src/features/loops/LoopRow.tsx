@@ -70,14 +70,7 @@ const LoopRowView = memo(function LoopRowView({ loop, workspace, focused, getCom
                 <Circle role="img" aria-label="Never run" className="size-3.5 shrink-0 text-fg-quaternary" />
             )}
             <RowTitleLink
-                link={
-                    <Link
-                        to="/$workspace/loops/$loop_id"
-                        params={{ workspace, loop_id: loop.loop_id }}
-                        // Space on a focused link scrolls the page, as in the issue list, and never turns the loop on or off.
-                        onKeyDown={(event) => event.key === " " && event.stopPropagation()}
-                    />
-                }
+                link={<Link to="/$workspace/loops/$loop_id" params={{ workspace, loop_id: loop.loop_id }} />}
                 className={cn("flex-1 truncate", !enabled && "text-fg-tertiary")}
             >
                 <span title={title}>{title}</span>

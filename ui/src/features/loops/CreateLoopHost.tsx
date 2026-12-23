@@ -1,3 +1,4 @@
+import { localToday } from "@denrei/kit/lib/dates"
 import { defaultRecurrence, todayIn, toRRule } from "@denrei/kit/lib/recurrence"
 import { useEffect, useMemo } from "react"
 import { closeOverlay, useOverlayRequest } from "@/commands"
@@ -35,7 +36,7 @@ function CreateLoopSession({ workspace, viewerId, canManage }: CreateLoopHostPro
             project_id: "",
             owner_id: viewerId,
             recurrence: toRRule(defaultRecurrence),
-            starts_on: todayIn(timezone),
+            starts_on: timezone ? todayIn(timezone) : localToday(),
         }),
         [firstOnlineAgentId, viewerId, timezone],
     )

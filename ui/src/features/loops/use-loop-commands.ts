@@ -13,6 +13,7 @@ type LoopCommandOptions = {
     remove: () => void
     openPicker?: (kind: LoopPickerKind) => void
     opensRun?: boolean
+    runBlocker?: string
 }
 
 const LOOP_COMMAND_IDS = commandIdsOf("loop")
@@ -51,7 +52,7 @@ export function useLoopCommands(workspace: string) {
 
     const commandsFor = useCallback(
         (loop: LoopSummary, options: LoopCommandOptions): LoopCommands => {
-            const runBlocker = runBlockerOf(loop)
+            const runBlocker = options.runBlocker ?? runBlockerOf(loop)
             return {
                 loop_id: loop.loop_id,
                 title: loop.title,

@@ -17,6 +17,7 @@ export function createSaveQueue<T>() {
             )
             return sent
         },
+        settled: (key: string | number) => (saves.get(key) ?? Promise.resolve()).catch(() => undefined),
         isLatestSave: (key: string | number, save: Promise<T>) => saves.get(key) === save,
     }
 }

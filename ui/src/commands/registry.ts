@@ -201,6 +201,7 @@ export type Command = {
     destructive?: true
     startsGroup?: true
     movesFocus?: true
+    ignoresRepeat?: true
     checked?(ctx: CommandRunContext): boolean
     when?(ctx: CommandRunContext): boolean
     run(ctx: CommandRun): void
@@ -541,6 +542,7 @@ export const commands: readonly Command[] = [
         keywords: ["enable", "resume"],
         hotkey: "Space",
         hotkeyWhen: ({ loopsPage }) => loopsPage !== undefined,
+        ignoresRepeat: true,
         scope: "loop",
         when: (ctx) => canEditLoop(ctx) && ctx.loop?.isEnabled === false,
         run: ({ loop }) => loop.setEnabled(true),
@@ -552,6 +554,7 @@ export const commands: readonly Command[] = [
         keywords: ["disable", "pause"],
         hotkey: "Space",
         hotkeyWhen: ({ loopsPage }) => loopsPage !== undefined,
+        ignoresRepeat: true,
         scope: "loop",
         when: (ctx) => canEditLoop(ctx) && ctx.loop?.isEnabled === true,
         run: ({ loop }) => loop.setEnabled(false),

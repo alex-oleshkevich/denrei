@@ -27,7 +27,7 @@ export function useWorkspaceSettings(slug: string) {
 
     return {
         sessionCloseDays: query.data?.session_close_days ?? 0,
-        timezone: query.data?.timezone ?? "UTC",
+        timezone: query.data?.timezone,
         canManage: MANAGER_ROLES.includes(query.data?.role ?? ""),
         isLoading: query.isLoading,
         error: query.isError ? "Could not load the workspace settings. Try again." : undefined,

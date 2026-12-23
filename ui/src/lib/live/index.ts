@@ -97,6 +97,10 @@ export async function clearCollectionCaches() {
     await Promise.all([...collectionCaches].map((clear) => clear()))
 }
 
+export function clearWithCollections(clear: () => void) {
+    collectionCaches.add(async () => clear())
+}
+
 export function collectionCache<T>(evictWith: (value: T) => CleanedUp) {
     const cache = new Map<string, T>()
     collectionCaches.add(async () => {
