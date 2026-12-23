@@ -60,9 +60,9 @@ while IFS= read -r line; do
             ;;
         *\"method\":\"session/set_mode\"*) result='{}' ;;
         *\"method\":\"session/prompt\"*)
-            printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"config_option_update","configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"deep","options":[{"value":"deep","name":"Deep"}]}]}}}'
             quota='{"jsonrpc":"2.0","method":"quota/status_update","params":{"pools":[{"poolId":"plan","meters":[{"meterId":"five_hour","label":"5-hour","status":"warning","resetsAt":"2026-12-21T13:00:00Z"}]}]}}'
             printf '%s\n' "$quota" "$quota"
+            printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"config_option_update","configOptions":[{"type":"select","id":"model","category":"model","name":"Model","currentValue":"deep","options":[{"value":"deep","name":"Deep"}]}]}}}'
             printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"host-session","update":{"sessionUpdate":"usage_update","used":32,"size":128}}}\n'
             result='{"stopReason":"end_turn"}'
             ;;
@@ -701,14 +701,14 @@ async fn check_turn_and_reconnect(mut socket: HostSocket, listener: &TcpListener
     assert_eq!(session_choices["params"]["session_id"], SESSION_ID);
     assert_eq!(session_choices["params"]["models"], choices["params"]["models"]);
     assert_eq!(answer_of(&mut socket).await["params"]["state"], "running");
-    let switched = answer_of(&mut socket).await;
-    assert_eq!(switched["params"]["models"], json!([{"id":"deep","name":"Deep"}]));
     let quota = answer_of(&mut socket).await;
     assert_eq!(quota["method"], "runner/quota");
     assert_eq!(
         quota["params"]["windows"],
         json!([{ "name": "5-hour", "state": "warning", "used_percent": null, "resets_at": "2026-12-21T13:00:00Z" }])
     );
+    let switched = answer_of(&mut socket).await;
+    assert_eq!(switched["params"]["models"], json!([{"id":"deep","name":"Deep"}]));
     let done = answer_of(&mut socket).await;
     assert_eq!(done["params"]["stop_reason"], "end_turn");
     assert_eq!(done["params"]["usage"]["prompt_id"], NEXT_PROMPT_ID);
@@ -716,13 +716,16 @@ async fn check_turn_and_reconnect(mut socket: HostSocket, listener: &TcpListener
         done["params"]["usage"]["context"],
         json!({ "used_tokens": 32, "window_tokens": 128 })
     );
+    check_replay(socket, listener, [choices, switched, quota, done]).await
+}
+
+async fn check_replay(mut socket: HostSocket, listener: &TcpListener, frames: [Value; 4]) -> HostSocket {
     close_with(&mut socket, RECONNECT_CLOSE).await;
     let (mut socket, _) = timeout(LIMIT, accept(listener)).await.unwrap();
     hello_back(&mut socket).await;
-    assert_eq!(answer_of(&mut socket).await, choices);
-    assert_eq!(answer_of(&mut socket).await, switched);
-    assert_eq!(answer_of(&mut socket).await, quota);
-    assert_eq!(answer_of(&mut socket).await, done);
+    for frame in frames {
+        assert_eq!(answer_of(&mut socket).await, frame);
+    }
     acknowledge_terminal(&mut socket).await;
     socket
 }
