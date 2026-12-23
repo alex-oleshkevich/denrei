@@ -22,18 +22,19 @@ use crate::sync::{Action, Change, record_change};
 
 const MAX_LOOPS: u64 = 200;
 const DUE_BATCH: u64 = 100;
-const SCHEDULER_TICK_SECONDS: i64 = 60;
-const SCHEDULER_GRACE_SECONDS: i64 = 5;
+const DUE_GRACE_MINUTES: i64 = 11;
 const UPCOMING_RUNS: usize = 3;
 const MAX_TITLE_CHARS: usize = 256;
 const STARTS_YEARS_BACK: i32 = 1;
 const STARTS_YEARS_AHEAD: i32 = 2;
+const PREVIEW_STARTS_YEARS: i16 = 50;
 const DEFAULT_RECURRENCE: &str = "FREQ=DAILY;BYHOUR=9;BYMINUTE=0";
 const IN_FLIGHT: &str = "EXISTS (
     SELECT 1 FROM agent_sessions s
     WHERE s.workspace_id = l.workspace_id AND s.loop_id = l.id AND s.closed_at IS NULL
       AND (s.status IN ('running', 'asking')
-           OR EXISTS (SELECT 1 FROM session_entries e WHERE e.session_id = s.id AND e.kind = 'prompt' AND e.sent_at IS NULL))
+           OR (EXISTS (SELECT 1 FROM session_entries e WHERE e.session_id = s.id AND e.kind = 'prompt' AND e.sent_at IS NULL)
+               AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = s.id AND h.kind = 'stop' AND h.body ->> 'holds_queue' = 'true')))
 )";
 
 #[derive(Serialize)]
@@ -403,7 +404,9 @@ async fn authorize_change(
 }
 
 pub fn preview_recurrence(timezone: &str, rule: &str, starts_on: Date) -> laravel::Result<Vec<Timestamp>> {
-    ensure_starts_on_is_near(starts_on, timezone)?;
+    if (starts_on.year() - today_in_timezone(timezone)?.year()).abs() > PREVIEW_STARTS_YEARS {
+        invalid!(starts_on => "Choose a start date within 50 years of today.");
+    }
     let recurrence = Recurrence::parse(rule, starts_on, timezone)?;
 
     Ok(recurrence.upcoming(laravel::now().timestamp(), UPCOMING_RUNS))
@@ -429,24 +432,32 @@ pub async fn reschedule_loops(workspace_id: Uuid, timezone: &str) -> laravel::Re
 }
 
 pub async fn run_due_loops() -> laravel::Result<()> {
-    let due = Loop::query()
-        .filter(Loop::enabled.eq(true) & Loop::next_run_at.le(laravel::now().timestamp()))
-        .order_by(Loop::next_run_at.asc())
-        .limit(DUE_BATCH)
-        .get()
-        .await?;
+    let now = laravel::now().timestamp();
+    let mut last_id = Uuid::nil();
 
-    for due_loop in due {
-        let (loop_id, workspace_id) = (due_loop.id, due_loop.workspace_id);
-        if let Err(error) = run_due_loop(due_loop).await {
-            tracing::warn!(%loop_id, %workspace_id, %error, "loop run failed");
+    loop {
+        // A loop that fails stays due, so only the id cursor ends the tick.
+        let due = Loop::query()
+            .filter(Loop::enabled.eq(true) & Loop::next_run_at.le(now) & Loop::id.gt(last_id))
+            .order_by(Loop::id.asc())
+            .limit(DUE_BATCH)
+            .get()
+            .await?;
+        if due.is_empty() {
+            return Ok(());
+        }
+
+        for due_loop in due {
+            let (loop_id, workspace_id) = (due_loop.id, due_loop.workspace_id);
+            last_id = loop_id;
+            if let Err(error) = run_due_loop(due_loop, now).await {
+                tracing::warn!(%loop_id, %workspace_id, %error, "loop run failed");
+            }
         }
     }
-
-    Ok(())
 }
 
-async fn run_due_loop(due_loop: Loop) -> laravel::Result<()> {
+async fn run_due_loop(due_loop: Loop, now: Timestamp) -> laravel::Result<()> {
     let (loop_id, workspace_id) = (due_loop.id, due_loop.workspace_id);
     db::transaction(async |tx| {
         let workspace = lock_workspace(workspace_id).await?;
@@ -454,8 +465,7 @@ async fn run_due_loop(due_loop: Loop) -> laravel::Result<()> {
         if !current.enabled || current.next_run_at != due_loop.next_run_at {
             return Ok(());
         }
-        let now = laravel::now().timestamp();
-        let oldest_due = now.checked_sub((SCHEDULER_TICK_SECONDS + SCHEDULER_GRACE_SECONDS).seconds())?;
+        let oldest_due = now.checked_sub(DUE_GRACE_MINUTES.minutes())?;
         let is_fresh = current.next_run_at.is_some_and(|due_at| due_at >= oldest_due);
         let members_active = are_agent_and_owner_active(&current).await?;
         let next_run_at = if members_active {
@@ -473,8 +483,9 @@ async fn run_due_loop(due_loop: Loop) -> laravel::Result<()> {
         update!(current { next_run_at, enabled }).await?;
         record_change(tx, workspace_id, &[loop_change(loop_id, Action::Update)]).await?;
 
-        if is_fresh
-            && members_active
+        if !is_fresh {
+            tracing::warn!(%loop_id, %workspace_id, "loop run was too old to start");
+        } else if members_active
             && !is_loop_in_flight(workspace_id, loop_id).await?
             && let Err(error) = start_run(current).await
         {
