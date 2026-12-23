@@ -39,10 +39,10 @@ import {
     useState,
 } from "react"
 import { commandActions, commandIdsOf, type IssuePickerKind } from "@/commands"
-import { withContextMenu } from "@/hoc/withContextMenu"
 import type { AppView } from "@/features/apps"
 import { releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
+import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
 import { appNames } from "./AppPicker"
 import type { EpicData } from "./epics-data"
