@@ -181,60 +181,75 @@ fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
-async fn answer_refresh(listener: &TcpListener, accepted_refresh_token: &str) -> String {
-    let (mut stream, _) = listener.accept().await.unwrap();
-    let mut received = String::new();
-    let mut chunk = [0; 1024];
-    while !received.ends_with("dr_rt_stored") && !received.ends_with("dr_rt_rotated") {
-        let read = stream.read(&mut chunk).await.unwrap();
-        received.push_str(&String::from_utf8_lossy(&chunk[..read]));
-    }
-    let (status, body) = if received.ends_with(accepted_refresh_token) {
-        (
-            "200 OK",
-            r#"{"access_token":"dr_at_new","refresh_token":"dr_rt_new","expires_in":3600}"#,
-        )
-    } else {
-        ("400 Bad Request", r#"{"error":"invalid_grant"}"#)
-    };
-    let response = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    stream.write_all(response.as_bytes()).await.unwrap();
-    stream.shutdown().await.unwrap();
+async fn within_limit<T>(what: &str, work: impl Future<Output = T>) -> T {
+    timeout(LIMIT, work)
+        .await
+        .unwrap_or_else(|_| panic!("no {what} within {LIMIT:?}"))
+}
 
-    received
+async fn answer_refresh(listener: &TcpListener, accepted_refresh_token: &str) -> String {
+    within_limit("token refresh from the runner", async {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut received = String::new();
+        let mut chunk = [0; 1024];
+        while !received.ends_with("dr_rt_stored") && !received.ends_with("dr_rt_rotated") {
+            let read = stream.read(&mut chunk).await.unwrap();
+            received.push_str(&String::from_utf8_lossy(&chunk[..read]));
+        }
+        let (status, body) = if received.ends_with(accepted_refresh_token) {
+            (
+                "200 OK",
+                r#"{"access_token":"dr_at_new","refresh_token":"dr_rt_new","expires_in":3600}"#,
+            )
+        } else {
+            ("400 Bad Request", r#"{"error":"invalid_grant"}"#)
+        };
+        let response = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(response.as_bytes()).await.unwrap();
+        stream.shutdown().await.unwrap();
+
+        received
+    })
+    .await
 }
 
 async fn answer_me(listener: &TcpListener, name: &str) {
-    let (mut stream, _) = listener.accept().await.unwrap();
-    let mut received = String::new();
-    let mut chunk = [0; 1024];
-    while !received.contains("\r\n\r\n") {
-        let read = stream.read(&mut chunk).await.unwrap();
-        received.push_str(&String::from_utf8_lossy(&chunk[..read]));
-    }
-    let body = json!({ "name": name }).to_string();
-    let response = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    stream.write_all(response.as_bytes()).await.unwrap();
-    stream.shutdown().await.unwrap();
+    within_limit("identity request from the runner", async {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut received = String::new();
+        let mut chunk = [0; 1024];
+        while !received.contains("\r\n\r\n") {
+            let read = stream.read(&mut chunk).await.unwrap();
+            received.push_str(&String::from_utf8_lossy(&chunk[..read]));
+        }
+        let body = json!({ "name": name }).to_string();
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(response.as_bytes()).await.unwrap();
+        stream.shutdown().await.unwrap();
+    })
+    .await
 }
 
 async fn accept(listener: &TcpListener) -> (HostSocket, Request) {
-    let (stream, _) = listener.accept().await.unwrap();
-    let mut seen = None;
-    let socket = accept_hdr_async(stream, |request: &Request, response: Response| {
-        seen = Some(request.clone());
-        Ok(response)
+    within_limit("connection from the runner", async {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut seen = None;
+        let socket = accept_hdr_async(stream, |request: &Request, response: Response| {
+            seen = Some(request.clone());
+            Ok(response)
+        })
+        .await
+        .unwrap();
+
+        (socket, seen.unwrap())
     })
     .await
-    .unwrap();
-
-    (socket, seen.unwrap())
 }
 
 async fn refuse(listener: &TcpListener, status: StatusCode) {
@@ -242,14 +257,17 @@ async fn refuse(listener: &TcpListener, status: StatusCode) {
 }
 
 async fn refuse_after(listener: &TcpListener, status: StatusCode, before_answering: impl FnOnce()) {
-    let (stream, _) = listener.accept().await.unwrap();
-    before_answering();
-    let _ = accept_hdr_async(stream, |_: &Request, _: Response| {
-        let mut response = ErrorResponse::new(Some(status.to_string()));
-        *response.status_mut() = status;
-        Err(response)
+    within_limit("connection from the runner", async {
+        let (stream, _) = listener.accept().await.unwrap();
+        before_answering();
+        let _ = accept_hdr_async(stream, |_: &Request, _: Response| {
+            let mut response = ErrorResponse::new(Some(status.to_string()));
+            *response.status_mut() = status;
+            Err(response)
+        })
+        .await;
     })
-    .await;
+    .await
 }
 
 async fn close_with(socket: &mut HostSocket, code: u16) {
@@ -262,7 +280,10 @@ async fn close_with_reason(socket: &mut HostSocket, code: u16, reason: &str) {
         reason: reason.into(),
     };
     socket.send(Message::Close(Some(frame))).await.unwrap();
-    while let Some(Ok(_)) = socket.next().await {}
+    within_limit("close from the runner", async {
+        while let Some(Ok(_)) = socket.next().await {}
+    })
+    .await;
 }
 
 async fn first_text(socket: &mut HostSocket) -> String {
@@ -356,7 +377,10 @@ async fn a_refused_hello_exits_2() {
     first_text(&mut socket).await;
     let refusal = r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"too many labels"}}"#;
     socket.send(Message::text(refusal)).await.unwrap();
-    while let Some(Ok(_)) = socket.next().await {}
+    within_limit("close from the runner", async {
+        while let Some(Ok(_)) = socket.next().await {}
+    })
+    .await;
 
     assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 2);
     assert!(timeout(SETTLE, listener.accept()).await.is_err());
