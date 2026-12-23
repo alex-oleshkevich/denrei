@@ -40,8 +40,8 @@ pub struct ProjectView {
     pub(crate) name: String,
     pub(crate) hue: Hue,
     pub(crate) close_on_merge: bool,
-    version_scheme: VersionScheme,
-    calver_format: String,
+    pub(crate) version_scheme: VersionScheme,
+    pub(crate) calver_format: String,
 }
 
 impl From<&Project> for ProjectView {
