@@ -53,7 +53,7 @@ export const EpicMain = memo(function EpicMain({
                             ?.querySelector<HTMLElement>('[aria-label="Description"]')
                             ?.focus()
                     }}
-                    className="field-sizing-content wrap-anywhere min-w-0 flex-1 resize-none bg-transparent font-semibold text-fg-primary text-doc-title outline-none"
+                    className="field-sizing-content wrap-anywhere min-w-0 flex-1 resize-none bg-transparent text-fg-primary text-doc-title outline-none"
                 />
             </div>
             <div className="mt-3">

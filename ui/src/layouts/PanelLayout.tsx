@@ -17,9 +17,9 @@ export function PanelLayout({ children }: PanelLayoutProps) {
     return (
         <PanelSlotsContext value={slots}>
             <div className="@container/panel flex min-h-0 flex-1 flex-col">
-                <div className="flex shrink-0 items-center lg:contents">
+                <div className="flex shrink-0 items-center border-line-secondary has-[header]:border-b">
                     <SidebarToggle className="ml-2 shrink-0" />
-                    <div ref={setHeader} className="min-w-0 flex-1 lg:contents" />
+                    <div ref={setHeader} className="min-w-0 flex-1" />
                 </div>
                 <div ref={setToolbar} className="contents" />
                 <div className="flex min-h-0 flex-1">

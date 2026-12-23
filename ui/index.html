@@ -8,15 +8,15 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Denrei</title>
     <style>
-      :root { --boot-frame: #f0f0f0; --boot-panel: #fff; --boot-bar: #e6e6e6; --boot-line: #e6e6e6; color-scheme: light dark; }
-      html.dark { --boot-frame: lch(2.6% 0.8 250); --boot-panel: lch(5.52% 0.8 250); --boot-bar: lch(10.15% 0.8 250); --boot-line: lch(10% 1 250); }
+      :root { --boot-frame: #f7f8f8; --boot-panel: #fefefe; --boot-bar: #e6e6e6; --boot-line: #e8e8e8; color-scheme: light dark; }
+      html.dark { --boot-frame: #121416; --boot-panel: #191a1c; --boot-bar: #202123; --boot-line: #2b2e31; }
       html, body { margin: 0; background: var(--boot-frame); }
       .boot { display: flex; min-height: 100svh; background: var(--boot-frame); }
-      .boot-side { display: flex; flex-direction: column; gap: 12px; width: 240px; padding: 16px; flex-shrink: 0; }
+      .boot-side { display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; width: clamp(248px, 19.5vw, 276px); padding: 16px; flex-shrink: 0; }
       .boot-bar { height: 12px; border-radius: 6px; background: var(--boot-bar); }
-      .boot-panel { flex: 1; margin: 8px 8px 8px 0; border-radius: 8px; background: var(--boot-panel); }
-      .boot-head { display: flex; align-items: center; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--boot-line); }
-      @media (max-width: 767px) { .boot-side { display: none; } .boot-panel { margin-left: 8px; } }
+      .boot-panel { flex: 1; border-left: 1px solid var(--boot-line); background: var(--boot-panel); }
+      .boot-head { display: flex; align-items: center; box-sizing: border-box; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--boot-line); }
+      @media (width < 64rem) { .boot-side { display: none; } .boot-panel { border-left: 0; } }
     </style>
     <script>
       try {

@@ -1,6 +1,6 @@
 [data-slot="rich-text"],
 [data-slot="rich-editor"] .ProseMirror {
-    @apply text-body text-fg-primary;
+    @apply text-body text-fg-secondary;
     --doc-size: var(--text-body);
     outline: none;
     overflow-wrap: anywhere;

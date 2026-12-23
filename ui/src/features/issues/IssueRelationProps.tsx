@@ -1,11 +1,7 @@
-import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
-import { Link } from "@tanstack/react-router"
+import { Button } from "@denrei/kit/components/ui/button"
 import { Ban, Copy, Link2, ShieldAlert } from "lucide-react"
 import { memo, type ReactNode } from "react"
-import { statusOfRelated } from "./IssueRelations"
 import { IssueRelationsPicker } from "./IssueRelationsPicker"
-import { StatusIcon } from "./issue-icons"
-import type { StatusData } from "./issues-data"
 import { type AddableRelationKind, RELATION_GROUPS, type Relation } from "./relations-data"
 import type { PropertyPicker } from "./use-issue-properties"
 
@@ -16,10 +12,9 @@ const ADD_ICONS: Record<AddableRelationKind, ReactNode> = {
     duplicate_of: <Copy />,
 }
 
-export type IssueRelationPropsProps = {
+type IssueRelationPropsProps = {
     workspace: string
     issue_id: string
-    statuses: readonly StatusData[]
     relations: readonly Relation[]
     open?: PropertyPicker | null
     onOpenChange?: (picker: PropertyPicker) => (next: boolean) => void
@@ -29,48 +24,30 @@ export type IssueRelationPropsProps = {
 export const IssueRelationProps = memo(function IssueRelationProps({
     workspace,
     issue_id,
-    statuses,
     relations,
     open,
     onOpenChange,
     onAdd,
 }: IssueRelationPropsProps) {
     return RELATION_GROUPS.map((relationGroup) => {
-        const { kind, title } = relationGroup
+        if (relationGroup.kind === "duplicates") return null
+        const { kind, addLabel } = relationGroup
         const group = relations.filter((relation) => relation.kind === kind)
-        if (kind === "duplicates" && group.length === 0) return null
+        if (kind === "duplicate_of" && group.length > 0) return null
         return (
-            <PropGroup key={kind} title={title}>
-                {group.map(({ issue }) => (
-                    <PropRow
-                        key={issue.issue_id}
-                        icon={<StatusIcon status={statusOfRelated(issue, statuses)} />}
-                        render={<Link to="/$workspace/issue/$key" params={{ workspace, key: issue.key }} />}
-                    >
-                        <span className="mr-2 text-fg-tertiary tabular-nums">{issue.key}</span>
-                        {issue.title}
-                    </PropRow>
-                ))}
-                {relationGroup.kind !== "duplicates" &&
-                    !(relationGroup.kind === "duplicate_of" && group.length > 0) && (
-                        <IssueRelationsPicker
-                            workspace={workspace}
-                            excludedIds={[issue_id, ...group.map(({ issue }) => issue.issue_id)]}
-                            placeholder={
-                                relationGroup.kind === "duplicate_of"
-                                    ? "Mark as duplicate of…"
-                                    : `${relationGroup.addLabel}…`
-                            }
-                            open={onOpenChange ? open === relationGroup.kind : undefined}
-                            onOpenChange={onOpenChange?.(relationGroup.kind)}
-                            onSelect={(other_issue_id) => onAdd(relationGroup.kind, other_issue_id)}
-                        >
-                            <PropRow icon={ADD_ICONS[relationGroup.kind]}>
-                                <span className="text-fg-tertiary">{relationGroup.addLabel}</span>
-                            </PropRow>
-                        </IssueRelationsPicker>
-                    )}
-            </PropGroup>
+            <IssueRelationsPicker
+                key={kind}
+                workspace={workspace}
+                excludedIds={[issue_id, ...group.map(({ issue }) => issue.issue_id)]}
+                placeholder={kind === "duplicate_of" ? "Mark as duplicate of…" : `${addLabel}…`}
+                open={onOpenChange ? open === kind : undefined}
+                onOpenChange={onOpenChange?.(kind)}
+                onSelect={(other_issue_id) => onAdd(kind, other_issue_id)}
+            >
+                <Button variant="ghost" size="icon-sm" title={addLabel} aria-label={addLabel}>
+                    {ADD_ICONS[kind]}
+                </Button>
+            </IssueRelationsPicker>
         )
     })
 })

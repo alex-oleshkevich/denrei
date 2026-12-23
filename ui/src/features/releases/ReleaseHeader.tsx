@@ -13,7 +13,7 @@ export function ReleaseHeader({ release }: ReleaseHeaderProps) {
 
     return (
         <header className="flex flex-col gap-3">
-            <h1 className="wrap-anywhere font-semibold text-doc-title text-fg-primary">
+            <h1 className="wrap-anywhere text-doc-title text-fg-primary">
                 <span className="tabular tracking-normal">{release.version}</span>
                 {name && ` · ${name}`}
             </h1>

@@ -7,9 +7,9 @@ export type PropGroupProps = { title: ReactNode; action?: ReactNode; children: R
 
 export const PropGroup = memo(function PropGroup({ title, action, children }: PropGroupProps) {
     return (
-        <section className="mb-6">
+        <section className="mb-4">
             <div className="mb-1 flex items-center justify-between gap-2">
-                <h2 className="px-2 font-medium text-fg-tertiary text-ui">{title}</h2>
+                <h2 className="px-2 font-[540] text-fg-tertiary text-meta">{title}</h2>
                 {action}
             </div>
             <div className="flex flex-col">{children}</div>
@@ -29,7 +29,7 @@ export const PropRow = memo(function PropRow({ icon, className, children, render
             {
                 type: render ? undefined : "button",
                 className: cn(
-                    "flex h-prop w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left font-medium text-fg-secondary text-ui transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 disabled:hover:bg-transparent disabled:hover:text-fg-secondary aria-expanded:bg-band aria-expanded:text-fg-primary",
+                    "flex h-control w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left font-medium text-fg-secondary text-ui transition-colors duration-150 hover:bg-band hover:text-fg-primary hover:duration-0 disabled:hover:bg-transparent disabled:hover:text-fg-secondary aria-expanded:bg-band aria-expanded:text-fg-primary",
                     className,
                 ),
                 children: (

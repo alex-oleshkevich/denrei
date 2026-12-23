@@ -101,7 +101,7 @@ function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: Loop
                         ?.querySelector<HTMLElement>('[aria-label="Description"]')
                         ?.focus()
                 }}
-                className="field-sizing-content wrap-anywhere min-w-0 resize-none bg-transparent font-semibold text-doc-title text-fg-primary outline-none"
+                className="field-sizing-content wrap-anywhere min-w-0 resize-none bg-transparent text-doc-title text-fg-primary outline-none"
             />
             <FieldError>{errors.title}</FieldError>
             <div className="mt-3">

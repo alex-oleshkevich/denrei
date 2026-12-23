@@ -5,7 +5,8 @@ canvases (plan) keep their own surface but follow rules 1, 5 and 6.
 
 ## Detail page pattern
 
-1. **Breadcrumb bar.** Crumbs on the left. On the right: at most ONE primary action button, then the `…` menu,
+1. **Breadcrumb bar.** Crumbs on the left. The current crumb shows the identifier (issue key, release version),
+   not the title the page already shows; a page with no identifier keeps its title there. On the right: at most ONE primary action button, then the `…` menu,
    then notifications. Everything else (pause, history, copy link, planner, changelog, guidance) goes into the `…`
    menu, never next to the primary as extra icon buttons or a second ghost button.
 2. **Title block.** Icon + title, and an optional one-line description. No inline chips for date, owner or status.

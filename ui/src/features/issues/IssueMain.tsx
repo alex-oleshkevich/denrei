@@ -114,7 +114,7 @@ export const IssueMain = memo(function IssueMain({
                         ?.querySelector<HTMLElement>('[aria-label="Description"]')
                         ?.focus()
                 }}
-                className="field-sizing-content wrap-anywhere resize-none bg-transparent font-semibold text-fg-primary text-doc-title outline-none"
+                className="field-sizing-content wrap-anywhere resize-none bg-transparent text-fg-primary text-doc-title outline-none supports-[field-sizing:content]:overflow-y-hidden"
             />
             <div className="mt-3">
                 <DocumentEditor

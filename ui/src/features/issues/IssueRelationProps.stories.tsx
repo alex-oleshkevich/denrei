@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { HttpResponse, http } from "msw"
 import { fn } from "storybook/test"
-import { sampleIssues, sampleStatuses } from "@/test/sample-data"
+import { sampleIssues } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { IssueRelationProps } from "./IssueRelationProps"
 import { relationTo, sampleRelations } from "./relation-samples"
@@ -21,12 +21,11 @@ const searchable: RelatedIssue[] = [
 ]
 
 const meta = preview.meta({
-    title: "Blocks/Issues/Issue relation properties",
+    title: "Blocks/Issues/Issue relation actions",
     component: IssueRelationProps,
     args: {
         workspace: "acme",
         issue_id: sampleIssues[0]?.issue_id ?? "",
-        statuses: sampleStatuses,
         relations: sampleRelations,
         onAdd: fn(),
     },
@@ -52,7 +51,6 @@ const meta = preview.meta({
     ],
 })
 
-/** GIVEN no relations THEN the aside shows only the add rows. */
 export const NoRelations = meta.story({
     args: { relations: [] },
 })
@@ -63,7 +61,6 @@ export const ReverseDuplicatesHaveNoAddRow = meta.story({
     args: { relations: [relationTo(4, "duplicates")] },
 })
 
-/** GIVEN the aside "Add blocker" WHEN an issue is picked THEN it is added as a blocker. */
 export const AddsABlocker = meta.story({
     args: { relations: [] },
 })
@@ -78,7 +75,6 @@ export const MarkAsDuplicatePicks = meta.story({
     args: { relations: [], open: "duplicate_of", onOpenChange: () => fn() },
 })
 
-/** GIVEN the aside "Add related issue" WHEN the user searches for an issue of another project THEN it is listed and added. */
 export const AddsAnIssueOfAnotherProject = meta.story({
     args: { relations: [] },
 })

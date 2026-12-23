@@ -22,7 +22,6 @@ import { ReleaseEpics } from "./ReleaseEpics"
 import { ReleaseHeader } from "./ReleaseHeader"
 import { ReleaseIssues } from "./ReleaseIssues"
 import { ReleaseReadiness } from "./ReleaseReadiness"
-import { releaseLabel } from "./release-parts"
 import { toIssueRef, toReadinessReason } from "./release-refs"
 import {
     type ReleaseChange,
@@ -124,7 +123,15 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
                             <Link to="/$workspace/projects/$key/releases" params={{ workspace, key: project.key }} />
                         ),
                     },
-                    { id: release_id, label: releaseLabel(detail.release) },
+                    {
+                        id: release_id,
+                        label: (
+                            <>
+                                <span className="tabular">{detail.release.version}</span>
+                                <span className="sr-only">{detail.release.name}</span>
+                            </>
+                        ),
+                    },
                 ]}
                 actions={
                     <>
@@ -233,7 +240,7 @@ function ReleaseBody({ workspace, project, detail, onRestore }: ReleaseBodyProps
                                 }))}
                             />
                             <CollapsibleSection title="Issues" storageKey="release-section:issues">
-                                <div className="-ml-6 flex max-h-[70vh] min-h-0 flex-col">
+                                <div className="flex max-h-[70vh] min-h-0 flex-col">
                                     <ReleaseIssues
                                         apps={apps}
                                         issues={issues.map((issue) => ({

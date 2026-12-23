@@ -12,7 +12,7 @@ const meta = preview.meta({
     decorators: [
         (Story) => (
             <Toaster>
-                <div className="@container/main w-full max-w-3xl">
+                <div className="@container/panel w-full max-w-3xl">
                     <Story />
                 </div>
             </Toaster>
@@ -20,10 +20,8 @@ const meta = preview.meta({
     ],
 })
 
-/** GIVEN headings THEN no counts are shown. */
 export const Default = meta.story({})
 
-/** GIVEN no relations THEN no section is shown. */
 export const Empty = meta.story({
     args: { relations: [] },
 })

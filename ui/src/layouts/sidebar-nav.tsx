@@ -3,9 +3,12 @@ import { Link, type LinkProps, useMatchRoute } from "@tanstack/react-router"
 import { BookOpen, Inbox, MessagesSquare, Repeat2 } from "lucide-react"
 
 const navBaseClass =
-    "flex h-item w-full items-center gap-2.5 rounded-lg px-2.5 font-medium text-fg-tertiary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0"
-export const navItemClass = cn(navBaseClass, "data-[status=active]:bg-selected data-[status=active]:text-fg-primary")
-export const navActiveClass = "bg-selected text-fg-primary hover:bg-selected hover:text-fg-primary"
+    "flex h-nav w-full items-center gap-2.5 rounded-[7px] px-2.5 font-medium text-fg-tertiary text-ui outline-none transition-colors duration-150 hover:bg-band hover:text-fg-secondary hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus [&_svg]:size-3.5 [&_svg]:shrink-0"
+export const navItemClass = cn(
+    navBaseClass,
+    "data-[status=active]:bg-selected data-[status=active]:font-[560] data-[status=active]:text-primary",
+)
+export const navActiveClass = "bg-selected font-[560] text-primary hover:bg-selected hover:text-primary"
 
 export const primaryLinks = [
     { to: "/$workspace/inbox", label: "Inbox", icon: Inbox },

@@ -11,22 +11,23 @@ Original design sections: §4, §5. Section numbers (§) keep the original numbe
 |---|---|---|
 | `font-normal` | 450 | body default (set on `body`), IDs |
 | `font-medium` | 500 | row titles, active items, labels, buttons |
-| `font-semibold` | 600 | headings, titles |
+| `font-semibold` | 600 | headings, group headings |
 | `font-bold` | 680 | logo glyphs only |
 
 **One semantic scale** (`packages/kit/src/index.css` `@theme`, Tailwind's `text-xs…9xl` removed with `--text-*: initial`).
-Default UI text is 14 px (user decision 2026-11-12): one step larger than Linear's 13 px rows; meta is 12 px like Linear's.
+The default sizes are 12 px for metadata, 13 px for controls, 14 px for issue rows and 15 px for reading.
 
 | Token | Size / line height | Tracking | Default weight | Use |
 |---|---|---|---|---|
 | `text-meta` | 12 / 1.45 | 0 | — | IDs, timestamps, counts, column headers, pills, `Kbd`, helper text, terminal / log output |
-| `text-ui` | 14 / 1.5 | −0.01em | — | **default** (on `body`): rows, sidebar, buttons, menus, inputs, tabs, settings rows + descriptions, section labels ("Properties", "Todos": `font-medium text-fg-tertiary`) |
-| `text-body` | 16 / 1.625 | −0.006em | — | long-form reading: issue / epic / triage descriptions, **page documents**, comments, agent threads, release notes, rendered markdown, the ⌘K input |
+| `text-ui` | 13 / 1.5 | −0.006em | — | **default** (on `body`): sidebar, buttons, menus, inputs, tabs, settings rows + descriptions, section labels ("Properties", "Todos": `font-medium text-fg-tertiary`) |
+| `text-row` | 14 / inherited | −0.013em | — | issue, sub-issue and relation titles |
+| `text-body` | 15 / 1.6 | −0.006em | — | long-form reading: issue / epic / triage descriptions, **page documents**, comments, agent threads, release notes, rendered markdown, the ⌘K input |
 | `text-heading` | 16 / 1.4 | −0.011em | 600 | section headings inside a view ("Activity", settings groups), dialog / sheet / alert titles, empty-state titles |
 | `text-subtitle` | 18 / 1.4 | −0.012em | 600 | title inputs of create dialogs, peek titles, big stat values |
-| `text-title` | 24 / 1.25 | −0.016em | 600 | entity and page titles: issue, epic, page, release, agent, settings page (Linear: 24/600) |
+| `text-title` | 24 / 1.25 | −0.016em | 600 | peek titles and settings page titles |
 | `text-doc-h1` / `-h2` / `-h3` | 28 / 22 / 18 | −0.016 / −0.014 / −0.012em | 600 | headings inside a document (pages, markdown, descriptions, comments) |
-| `text-doc-title` | 32 / 1.2 | −0.02em | 600 | the title of an issue, epic or page in its main view (the peek and settings keep `text-title`) |
+| `text-doc-title` | 23–28 / 1.23 | −0.035em | 625 | the title of an issue, epic or page in its main view (the peek and settings keep `text-title`) |
 | `text-code` | 0.875em | — | — | inline code and code blocks inside any text |
 | `text-glyph-xs` | 9 / 1 | 0 | — | initials in avatars / badges up to 20 px, chart axes |
 | `text-glyph-sm` | 14 / 1 | 0 | — | emoji page icons in rows, crumbs, menus, mentions |
@@ -34,9 +35,9 @@ Default UI text is 14 px (user decision 2026-11-12): one step larger than Linear
 | `text-glyph-lg` | 32 / 1 | 0 | — | the page header emoji |
 
 Rules:
-- **Reading text** (everything the editor renders) lives in one rule set, `packages/denrei-editor/src/editor.css`. Body, headings, bold and code share the color `fg-primary`; a quote is `fg-secondary`. A link has the body color and a 1 px underline in `brand-text` at 70%, full on hover. `--doc-size` (`text-body`, or `text-ui` in the compact variant) drives the spacing: 0.875 between blocks, 0.25 between list items, 2.25 / 2 / 1.5 above h1 / h2 / h3, 0.5 below a heading, 1.5 around a divider.
-- The text column of a document is `max-w-doc` (`--container-doc`, 45 rem, Notion's default width, about 92 characters per line at 16 px), with the padding outside it (`box-content`).
-- Pick by **role**, never by pixel size. A page document and an issue description are both `text-body`; a page title and an issue title are both `text-title`.
+- **Reading text** (everything the editor renders) lives in one rule set, `packages/denrei-editor/src/editor.css`. Body text and quotes use `fg-secondary`. Headings, bold text and code blocks use `fg-primary`. A link has the body color and a 1 px underline in `brand-text` at 70%, full on hover. `--doc-size` (`text-body`, or `text-ui` in the compact variant) drives the spacing: 0.875 between blocks, 0.25 between list items, 2.25 / 2 / 1.5 above h1 / h2 / h3, 0.5 below a heading, 1.5 around a divider.
+- The text column of a document is `max-w-doc` (`--container-doc`, 45 rem, Notion's default width), with the padding outside it (`box-content`).
+- Pick by **role**, never by pixel size. A page document and an issue description are both `text-body`. A page title and an issue title are both `text-doc-title`.
 - No arbitrary sizes (`text-[13px]`, `text-[0.8rem]`), no Tailwind defaults (`text-sm`), no inline `fontSize`. The guard test `ui/src/theme/typography.test.ts` fails on them, and checks that `cn()` (`packages/kit/src/lib/utils.ts`, `FONT_SIZE_TOKENS`) knows every token; a new token goes into both.
 - shadcn parts added later arrive with `text-sm` / `text-xs` / `text-base`: rename them to `text-ui` / `text-meta`, and `text-base` to `text-heading` (titles) or `text-ui` (inputs).
 - Tokens carry line height and tracking; don't add `leading-*` / `tracking-*` next to them except for a real exception (IDs: `tracking-[-0.02em]`; OTP digits).
@@ -49,8 +50,8 @@ Rules:
 ## 5. Space, radius, elevation
 
 - **Grid** [ours]: 4 px base. Common steps: 2, 4, 6, 8, 12, 16, 24, 32.
-- **Heights** [ours]: list row 36 px, sidebar item 28 px, button/input 28 px (sm 24, lg 32), header 44 px.
-- **Radius** [site] scale: 4 · 6 · 8 · 12 · 16 · 24 · 32 · 9999. App use [ours]: 4 for chips/checkboxes, 6 for buttons/inputs/menu items, 8 for cards/menus/popovers, 12 for dialogs. The 2026 refresh rounded tabs and border edges more [L].
+- **Heights** [ours]: list row 40 px, sidebar item 32 px, button/input 28 px (sm 24, lg 32), header 44 px.
+- **Radius** [site] scale: 4 · 6 · 8 · 12 · 16 · 24 · 32 · 9999. App use [ours]: 4 for checkboxes, 6 for chips, buttons/inputs/menu items, 8 for cards/menus/popovers, 12 for dialogs. The 2026 refresh rounded tabs and border edges more [L].
 - **Elevation** [site]: tonal levels first. Shadows only for floating layers:
   - `shadow-low` `0 1px 4px -1px #00000017` (light) / `0 2px 4px #0000001a` (dark-ish)
   - `shadow-medium` `0 3px 12px #00000017` / `0 4px 24px #0003`
