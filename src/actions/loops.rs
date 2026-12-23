@@ -22,11 +22,12 @@ use crate::sync::{Action, Change, record_change};
 
 const MAX_LOOPS: u64 = 200;
 const DUE_BATCH: u64 = 100;
-const DUE_GRACE_MINUTES: i64 = 10;
+const DUE_GRACE_MINUTES: i64 = 11;
 const UPCOMING_RUNS: usize = 3;
 const MAX_TITLE_CHARS: usize = 256;
 const STARTS_YEARS_BACK: i32 = 1;
 const STARTS_YEARS_AHEAD: i32 = 2;
+const PREVIEW_STARTS_YEARS: i16 = 50;
 const DEFAULT_RECURRENCE: &str = "FREQ=DAILY;BYHOUR=9;BYMINUTE=0";
 const IN_FLIGHT: &str = "EXISTS (
     SELECT 1 FROM agent_sessions s
@@ -403,6 +404,9 @@ async fn authorize_change(
 }
 
 pub fn preview_recurrence(timezone: &str, rule: &str, starts_on: Date) -> laravel::Result<Vec<Timestamp>> {
+    if (starts_on.year() - today_in_timezone(timezone)?.year()).abs() > PREVIEW_STARTS_YEARS {
+        invalid!(starts_on => "Choose a start date within 50 years of today.");
+    }
     let recurrence = Recurrence::parse(rule, starts_on, timezone)?;
 
     Ok(recurrence.upcoming(laravel::now().timestamp(), UPCOMING_RUNS))

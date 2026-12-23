@@ -304,6 +304,51 @@ async fn a_due_loop_runs_then_advances_or_turns_off(app: Application) {
     }
 }
 
+// A tick that comes late still runs the loop.
+// GIVEN a daily loop due at 09:00 UTC on Jan 4
+// WHEN the scheduler first ticks at 09:09
+// THEN one session opens and the next run is Jan 5 at 09:00
+#[laravel::test]
+async fn a_loop_nine_minutes_late_still_runs(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let agent = an_agent_with_runner(&acme, "Builder", "online").await;
+    let nightly = a_loop(&acme, &ada, Some(&agent), DAILY_NINE, true).await;
+    app.travel_to(at("2027-01-04T09:09:00Z"));
+
+    run_due_loops().await.expect("a scheduler tick");
+
+    assert_eq!(runs_of(nightly.id).await.len(), 1);
+    assert_eq!(reload(nightly.id).await.next_run_at, Some(at(NEXT)));
+}
+
+// The schedule preview takes an old start date but not an absurd one.
+// GIVEN a daily schedule on Jan 4 2027
+// WHEN we preview it from Jan 4 2024 and then from Dec 31 9999
+// THEN the first reply lists the next three runs
+// AND the second is 422 on the start date
+#[laravel::test]
+async fn the_preview_accepts_an_old_start_date_and_refuses_an_absurd_one(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    a_workspace(&ada, "acme").await;
+    app.travel_to(at(TICK));
+    let preview = |starts_on: &str| {
+        app.post(format!("{}/preview", loops_url("acme")))
+            .json(json!({ "recurrence": DAILY_NINE, "starts_on": starts_on }))
+            .acting_as(&ada)
+    };
+
+    let upcoming = [NEXT, "2027-01-06T09:00:00Z", "2027-01-07T09:00:00Z"].map(at);
+    preview("2024-01-04")
+        .await
+        .assert_ok()
+        .assert_json_path("upcoming_runs", json!(upcoming));
+    preview("9999-12-31")
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["starts_on"]);
+}
+
 // A disconnected runner causes the scheduler to skip a due loop.
 // GIVEN a due loop whose runner is registered but disconnected
 // WHEN the scheduler ticks and the owner selects Run now
