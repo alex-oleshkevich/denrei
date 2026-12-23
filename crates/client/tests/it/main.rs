@@ -5,4 +5,3 @@ mod fake_http;
 
 mod guarded;
 mod login;
-mod protocol;

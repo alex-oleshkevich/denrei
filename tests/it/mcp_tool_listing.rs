@@ -6,7 +6,7 @@ use app::actions::mcp_runner::report_mcp_status;
 use app::actions::mcp_servers::{ListMcpServerTools, queue_mcp_server_listings};
 use app::models::{McpAuthKind, McpCredentials, McpServer, McpServerStatus, McpServerTool, User, Workspace};
 use app::runner::RunnerKey;
-use denrei_client::protocol::{McpStatus, McpStatusKind};
+use denrei_protocol::{McpStatus, McpStatusKind};
 use fake_mcp::fake_mcp;
 use http::{a_workspace_with_member, allow_http_urls, app_allowing_private_urls};
 use laravel::model::{create, update};

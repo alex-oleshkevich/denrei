@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use denrei_client::protocol::{McpConfig, McpServerConfig, McpStatus, McpStatusKind};
+use denrei_protocol::{McpConfig, McpServerConfig, McpStatus, McpStatusKind};
 use laravel::db;
 use laravel::str::Uuid;
 

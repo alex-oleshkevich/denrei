@@ -8,9 +8,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use denrei_client::login::{self as oauth, LoginError};
-use denrei_client::protocol::{
-    self, ErrorReason, Hello, Incoming, MAX_LIVE_SESSIONS, McpConfig, Prompt, SessionState, State, SteerOutcome,
-    is_valid_id,
+use denrei_protocol::{
+    self as protocol, ErrorReason, Hello, Incoming, MAX_LIVE_SESSIONS, McpConfig, Prompt, SessionState, State,
+    SteerOutcome, is_valid_id,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};

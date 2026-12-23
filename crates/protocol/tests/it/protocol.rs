@@ -1,4 +1,4 @@
-use denrei_client::protocol::{Entries, Hello, SteerOutcome, SteerReply, parse_version};
+use denrei_protocol::{Entries, Hello, SteerOutcome, SteerReply, parse_version};
 use serde_json::{Value, json};
 
 fn hello() -> Hello {
