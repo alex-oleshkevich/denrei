@@ -13,7 +13,7 @@ use agent_client_protocol::v1::{ActiveSession, ConnectionTo, Dispatch, SessionMe
 use agent_client_protocol::{
     Agent, Client, Error, Lines, UntypedMessage, is_connection_terminated, is_incoming_transport_closed,
 };
-use denrei_client::protocol::{
+use denrei_protocol::{
     AgentChoice, AgentOptions, ContextUsage, Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_CHOICES,
     MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_LOCATIONS, MAX_NAME_CHARS, MAX_QUOTA_WINDOWS, MAX_TIME_CHARS, MAX_TITLE_CHARS,
     McpStatus, Prompt, QuotaState, QuotaWindow, RunnerQuota, SessionState, SessionUsage, State, SteerOutcome,

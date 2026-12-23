@@ -14,11 +14,11 @@ use std::time::Duration;
 use common::Scratch;
 use denrei_client::Client;
 use denrei_client::login::{self as oauth, Credential};
-use denrei_client::protocol::{
+use denrei_protocol::{
     ContextUsage, Entry, ErrorReason, MAX_BODY_BYTES, Prompt, QuotaState, QuotaWindow, State, SteerOutcome, StopReason,
     TokenUsage,
 };
-use denrei_client::protocol::{MAX_ENTRIES, McpConfig, McpServerConfig, McpStatusKind};
+use denrei_protocol::{MAX_ENTRIES, McpConfig, McpServerConfig, McpStatusKind};
 use denrei_runner::acp::{
     CUT_NOTE, Channels, Ending, MAX_RUN_BYTES, MAX_TOOL_TEXT_BYTES, MAX_TURN_BYTES, MAX_TURN_ENTRIES, Outbound, Steer,
     drive,

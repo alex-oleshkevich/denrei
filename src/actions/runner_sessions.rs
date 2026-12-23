@@ -1,4 +1,4 @@
-use denrei_client::protocol::{
+use denrei_protocol::{
     Entries, EntryKind, ErrorReason, Prompt, PromptFile, SESSION_STATE, SessionState, SessionUsage, State, Stop,
     StopReason,
 };

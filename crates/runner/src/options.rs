@@ -5,7 +5,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use denrei_client::protocol::{MAX_RUNNING, is_runner_name};
+use denrei_protocol::{MAX_RUNNING, is_runner_name};
 use tokio::process::Command as Process;
 use url::{Host, Url};
 

@@ -25,7 +25,7 @@ use app::models::{
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
 use app::sync::{Action, mcp_change, record_change};
-use denrei_client::protocol::{AgentOptions, MAX_BODY_BYTES, MAX_LIVE_SESSIONS, RunnerQuota, SessionState};
+use denrei_protocol::{AgentOptions, MAX_BODY_BYTES, MAX_LIVE_SESSIONS, RunnerQuota, SessionState};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;

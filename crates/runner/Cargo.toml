@@ -15,6 +15,7 @@ agent-client-protocol = { version = "=5.7.0", default-features = false, features
 ] }
 clap = { version = "4", features = ["derive"] }
 denrei-client = { path = "../client" }
+denrei-protocol = { path = "../protocol" }
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 rmcp = { version = "~3.12", default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "reqwest-tls-no-provider"] }
 rustix = { version = "1.1.6", features = ["process"] }

@@ -10,8 +10,8 @@ use denrei_client::login::read_capped;
 use denrei_client::mcp::{
     ListError, is_initialize_unauthorized, is_unauthorized, is_valid_tool_name, list_tools, streamable_transport,
 };
-use denrei_client::protocol::{McpConfig, McpServerConfig, McpStatus, McpStatusKind};
 use denrei_client::{Client, Response, StatusCode, client_without_redirects};
+use denrei_protocol::{McpConfig, McpServerConfig, McpStatus, McpStatusKind};
 use rmcp::model::{
     CallToolRequestParams, DiscoverResult, Implementation, ProtocolVersion, ServerCapabilities, ServerConfig,
     ToolsCapability,
