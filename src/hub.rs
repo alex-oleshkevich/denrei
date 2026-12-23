@@ -23,6 +23,7 @@ use crate::actions::epic_comments::EpicCommentView;
 use crate::actions::epics::epic_view;
 use crate::actions::issues::{find_issue, issue_view};
 use crate::actions::labels::{LabelView, find_label};
+use crate::actions::mcp_servers::mcp_server_view;
 use crate::actions::members::{InvitationView, member_view};
 use crate::actions::projects::{ProjectScope, ProjectView, find_project};
 use crate::actions::pull_requests::pull_requests_view;
@@ -90,6 +91,11 @@ struct Listener {
 async fn listen(hub: Hub, mut listener: Listener) {
     loop {
         match std::future::poll_fn(|cx| listener.connection.poll_message(cx)).await {
+            Some(Ok(AsyncMessage::Notification(notification))) if notification.channel() == "runner_mcp" => {
+                if let Ok(workspace_id) = notification.payload().parse::<Uuid>() {
+                    wake_runners(Some(workspace_id)).await;
+                }
+            }
             Some(Ok(AsyncMessage::Notification(notification))) => {
                 handle_notification(&hub, notification.channel(), notification.payload()).await;
             }
@@ -101,8 +107,17 @@ async fn listen(hub: Hub, mut listener: Listener) {
                 listener = reconnect().await;
                 hub.resync_everyone("reconnected");
                 wake_every_runner().await;
+                wake_runners(None).await;
             }
         }
+    }
+}
+
+/// A missed NOTIFY leaves runners on a stale snapshot, so a reconnect wakes every workspace.
+async fn wake_runners(workspace_id: Option<Uuid>) {
+    match laravel::resolve::<RunnerRegistry>().await {
+        Ok(registry) => registry.wake_mcp(workspace_id),
+        Err(error) => tracing::error!(%error, "could not wake the runners"),
     }
 }
 
@@ -250,7 +265,7 @@ async fn connect() -> laravel::Result<Listener> {
 
     let (client, mut connection) = config.connect(NoTls).await?;
     {
-        let mut listening = std::pin::pin!(client.batch_execute("LISTEN sync; LISTEN runner_wake"));
+        let mut listening = std::pin::pin!(client.batch_execute("LISTEN sync; LISTEN runner_wake; LISTEN runner_mcp"));
         loop {
             tokio::select! {
                 result = &mut listening => {
@@ -309,14 +324,7 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .map(LabelView::from)
             .map(serde_json::to_value)
             .transpose()?,
-        "comments" => match Comment::first_where(
-            Comment::workspace_id.eq(workspace_id) & Comment::id.eq(id) & Comment::deleted_at.is_null(),
-        )
-        .await?
-        {
-            Some(comment) => Some(serde_json::to_value(comment_view(comment).await?)?),
-            None => None,
-        },
+        "comments" => load_comment(workspace_id, id).await?,
         "epic_comments" => EpicComment::first_where(
             EpicComment::workspace_id.eq(workspace_id) & EpicComment::id.eq(id) & EpicComment::deleted_at.is_null(),
         )
@@ -324,6 +332,10 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
         .map(EpicCommentView::from)
         .map(serde_json::to_value)
         .transpose()?,
+        "mcp_servers" => mcp_server_view(workspace_id, id)
+            .await?
+            .map(serde_json::to_value)
+            .transpose()?,
         "runners" => runner_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)
@@ -355,6 +367,18 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
 
 fn serialize_live_row(row: Option<impl Serialize>) -> laravel::Result<Option<Value>> {
     Ok(row.map(serde_json::to_value).transpose()?)
+}
+
+async fn load_comment(workspace_id: Uuid, comment_id: Uuid) -> laravel::Result<Option<Value>> {
+    let comment = Comment::first_where(
+        Comment::workspace_id.eq(workspace_id) & Comment::id.eq(comment_id) & Comment::deleted_at.is_null(),
+    )
+    .await?;
+
+    Ok(match comment {
+        Some(comment) => Some(serde_json::to_value(comment_view(comment).await?)?),
+        None => None,
+    })
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

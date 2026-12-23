@@ -8,6 +8,7 @@ use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::connections::{close_runners, revoke, revoke_granted_runners};
+use crate::actions::mcp_oauth::release_member_servers;
 use crate::actions::members::{
     InvitationView, MemberView, issue, lock_workspace, manager, member_view, member_views, take_invitation_quota,
 };
@@ -233,6 +234,7 @@ pub async fn update(
                 });
             }
             closed_runners.extend(revoke_granted_runners(workspace.id, user_id).await?);
+            changes.extend(release_member_servers(workspace.id, user_id).await?);
         }
         let sync_id = record_change(tx, workspace.id, &changes).await?;
 

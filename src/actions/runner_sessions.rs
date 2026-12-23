@@ -22,6 +22,7 @@ struct QueuedPrompt {
     body: Value,
     model: Option<String>,
     effort: Option<String>,
+    project_id: Option<Uuid>,
 }
 
 #[derive(db::FromRow)]
@@ -53,7 +54,7 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
 
     db::transaction(async |_| {
         lock_workspace(key.workspace_id).await?;
-        if registry.waker(key, generation).is_none() {
+        if registry.wakers(key, generation).is_none() {
             return Ok(Dispatch::default());
         }
 
@@ -99,7 +100,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
     let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
 
     let steers = db::query!(
-        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id"
+        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort, s.project_id FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -118,7 +119,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
 
     let limit = free as i64;
     let prompts = db::query!(
-        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
+        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort, s.project_id FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -141,7 +142,7 @@ pub async fn accept_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, p
 
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
-        if registry.waker(key, generation).is_none() {
+        if registry.wakers(key, generation).is_none() {
             return Ok(());
         }
         let Some(mut session) = agent_session(key, &session_id.to_string()).await? else {
@@ -170,7 +171,7 @@ pub async fn fail_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, pro
 
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
-        if registry.waker(key, generation).is_none() {
+        if registry.wakers(key, generation).is_none() {
             return Ok(());
         }
         let Some(mut session) = agent_session(key, &session_id.to_string()).await? else {
@@ -302,7 +303,7 @@ pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) 
     let registry = laravel::resolve::<RunnerRegistry>().await?;
     let is_applied = db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
-        if registry.waker(key, generation).is_none() {
+        if registry.wakers(key, generation).is_none() {
             return Ok(false);
         }
         let Some(mut session) = agent_session(key, &state.session_id).await? else {
@@ -576,6 +577,7 @@ fn into_prompt(queued: QueuedPrompt) -> laravel::Result<Prompt> {
         files: body.attachments,
         model: queued.model,
         effort: queued.effort,
+        project_id: queued.project_id.map(|project_id| project_id.to_string()),
     })
 }
 

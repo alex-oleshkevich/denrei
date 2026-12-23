@@ -27,6 +27,14 @@ pub struct Change {
     pub action: Action,
 }
 
+pub fn mcp_change(mcp_server_id: Uuid, action: Action) -> Change {
+    Change {
+        model: "mcp_servers",
+        id: mcp_server_id,
+        action,
+    }
+}
+
 /// Call it as the last statement of the transaction. Its UPDATE locks the workspace row until commit, as `lock_workspace` does from the start.
 pub async fn record_change(tx: &mut Transaction<'_>, workspace_id: Uuid, changes: &[Change]) -> laravel::Result<i64> {
     let sync_id = db::query!(
@@ -40,6 +48,17 @@ pub async fn record_change(tx: &mut Transaction<'_>, workspace_id: Uuid, changes
     for chunk in changes.chunks(CHANGES_PER_NOTIFICATION) {
         let payload = json!({ "workspace_id": workspace_id, "sync_id": sync_id, "changes": chunk }).to_string();
         db::query!(tx, "SELECT pg_notify('sync', {payload})")
+            .statement()
+            .await?;
+    }
+
+    // A server change covers its project, tool and token changes; a deleted project narrows the servers of that project.
+    let reaches_runners = changes.iter().any(|change| {
+        change.model == "mcp_servers" || (change.model == "projects" && matches!(change.action, Action::Delete))
+    });
+    if reaches_runners {
+        let payload = workspace_id.to_string();
+        db::query!(tx, "SELECT pg_notify('runner_mcp', {payload})")
             .statement()
             .await?;
     }

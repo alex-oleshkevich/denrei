@@ -13,6 +13,7 @@ pub(crate) use issue::IssueApp;
 mod issue_relation;
 mod label;
 mod loop_;
+mod mcp_server;
 mod oauth;
 mod page;
 mod project;
@@ -42,6 +43,10 @@ pub use issue::{Issue, IssueType};
 pub use issue_relation::{IssueRelation, RelationKind};
 pub use label::{IssueLabel, Label};
 pub use loop_::Loop;
+pub use mcp_server::{
+    McpAuthKind, McpCredentials, McpOauthClient, McpOauthTokens, McpPendingOauth, McpServer, McpServerStatus,
+    McpServerTool,
+};
 pub use oauth::{Connection, OauthClient, OauthCode};
 pub use page::Page;
 pub use project::{Hue, Project, VersionScheme};

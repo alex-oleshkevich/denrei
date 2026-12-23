@@ -8,9 +8,9 @@ use crate::http::guards::AppGuard;
 use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
-    issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, me, members, memories,
-    oauth, pages, password_resets, projects, references, registrations, runners, search, sessions, spa, uploads,
-    workspaces,
+    issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
+    memories, oauth, pages, password_resets, projects, references, registrations, runners, search, sessions, spa,
+    uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -52,6 +52,35 @@ fn epic_routes(route: &mut Router) {
     route.get(epic_pages_path, epic_pages::index);
     route.put(epic_page_path, epic_pages::update);
     route.delete(epic_page_path, epic_pages::destroy);
+}
+
+fn invitation_and_oauth_pages(route: &mut Router) {
+    route.get("/invite/{token}", invitations::page);
+    route.get("/settings/mcp-servers/oauth/callback", mcp_servers::oauth_callback_page);
+}
+
+fn connection_routes(route: &mut Router) {
+    route.get("/workspaces/{slug}/connections", connections::index);
+    route.post("/workspaces/{slug}/connections", connections::store);
+    route.patch("/workspaces/{slug}/connections/{connection_id}", connections::update);
+    route.delete("/workspaces/{slug}/connections/{connection_id}", connections::destroy);
+}
+
+fn mcp_server_routes(route: &mut Router) {
+    route.get("/workspaces/{slug}/mcp-servers", mcp_servers::index);
+    route.post("/workspaces/{slug}/mcp-servers", mcp_servers::store);
+    route.get("/workspaces/{slug}/mcp-servers/{mcp_server_id}", mcp_servers::show);
+    route.patch("/workspaces/{slug}/mcp-servers/{mcp_server_id}", mcp_servers::update);
+    route.delete("/workspaces/{slug}/mcp-servers/{mcp_server_id}", mcp_servers::destroy);
+    route.post(
+        "/workspaces/{slug}/mcp-servers/{mcp_server_id}/refresh",
+        mcp_servers::refresh,
+    );
+    route.post(
+        "/workspaces/{slug}/mcp-servers/{mcp_server_id}/oauth/start",
+        mcp_servers::oauth_start,
+    );
+    route.post("/workspaces/{slug}/mcp-oauth/callback", mcp_servers::oauth_callback);
 }
 
 fn label_routes(route: &mut Router) {
@@ -326,11 +355,9 @@ pub fn routes(route: &mut Router, auth: &Auth) {
             route.get("/workspaces/{slug}/ws", live::show);
 
             route.middleware(Authenticate::via::<AppGuard>()).group(|route| {
-                route.get("/workspaces/{slug}/connections", connections::index);
-                route.post("/workspaces/{slug}/connections", connections::store);
-                route.patch("/workspaces/{slug}/connections/{connection_id}", connections::update);
-                route.delete("/workspaces/{slug}/connections/{connection_id}", connections::destroy);
+                connection_routes(route);
                 github_routes(route);
+                mcp_server_routes(route);
                 consent_routes(route);
             });
 
@@ -397,7 +424,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
     // The link in the reset email; the framework needs the route in every mode.
     route.get("/reset-password/{token}", password_resets::show);
 
-    route.get("/invite/{token}", invitations::page);
+    invitation_and_oauth_pages(route);
 
     file_download_routes(route);
 

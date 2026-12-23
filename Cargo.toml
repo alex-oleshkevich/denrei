@@ -25,7 +25,7 @@ rustls = { version = "=0.23.48", default-features = false, features = ["ring"] }
 sha2 = "=0.11.3"
 tar = { version = "=0.4.46", default-features = false }
 flate2 = "=1.1.11"
-rmcp = { version = "~3.12", default-features = false, features = ["server", "macros", "schemars", "transport-streamable-http-server"] }
+rmcp = { version = "~3.12", default-features = false, features = ["server", "macros", "schemars", "transport-streamable-http-server", "client", "transport-streamable-http-client-reqwest", "reqwest-tls-no-provider", "auth"] }
 rrule = "=0.14.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -36,6 +36,7 @@ tracing = "0.1"
 unicode-segmentation = "1.13.3"
 
 [dev-dependencies]
+denrei-client = { path = "client", features = ["allow-http-for-tests"] }
 tokio-tungstenite = "=0.29.0"
 
 [lints]

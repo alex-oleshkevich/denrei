@@ -481,7 +481,7 @@ pub async fn update_quota(key: &RunnerKey, generation: u64, quota: RunnerQuota) 
 
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
-        if registry.waker(key, generation).is_none() {
+        if registry.wakers(key, generation).is_none() {
             return Ok(());
         }
         let Some(mut runner) = find_runner(key).await? else {

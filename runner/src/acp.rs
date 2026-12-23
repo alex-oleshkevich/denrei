@@ -3,7 +3,7 @@ use std::future::{Future, pending};
 use std::io;
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_client_protocol::schema::ProtocolVersion;
@@ -16,8 +16,8 @@ use agent_client_protocol::{
 use denrei_client::protocol::{
     AgentChoice, AgentOptions, ContextUsage, Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_CHOICES,
     MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_LOCATIONS, MAX_NAME_CHARS, MAX_QUOTA_WINDOWS, MAX_TIME_CHARS, MAX_TITLE_CHARS,
-    Prompt, QuotaState, QuotaWindow, RunnerQuota, SessionState, SessionUsage, State, SteerOutcome, SteerReply,
-    StopReason, TokenUsage, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
+    McpStatus, Prompt, QuotaState, QuotaWindow, RunnerQuota, SessionState, SessionUsage, State, SteerOutcome,
+    SteerReply, StopReason, TokenUsage, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
 };
 use futures_util::{FutureExt, Sink, Stream, sink, stream};
 use serde_json::{Value, json};
@@ -27,7 +27,7 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, error::Elapsed, sleep_until, timeout};
 use tracing::{Instrument, info, info_span, warn};
 
-use crate::mcp::{self, Forwarder};
+use crate::mcp::{Declared, Forwarder};
 use crate::sandbox::{self, Backend, Sandbox, SandboxSpec};
 use crate::text::{rfc3339, strip_invisible};
 
@@ -60,6 +60,7 @@ pub enum Outbound {
     Quota(RunnerQuota),
     Entries(Entries),
     Steered { request_id: Value, reply: SteerReply },
+    McpStatus(McpStatus),
 }
 
 pub struct Steer {
@@ -284,7 +285,7 @@ where
     let transport = Lines::new(line_sink(writer), line_stream(reader));
     let mut phase = Phase::Waiting;
     let mut fold = Fold::default();
-    let declared: OnceLock<Vec<schema::McpServer>> = OnceLock::new();
+    let declared: OnceLock<Arc<Declared>> = OnceLock::new();
 
     let connection = Client
         .v1()
@@ -301,10 +302,13 @@ where
         .on_receive_request(
             async |request: schema::MessageMcpRequest, responder, cx: ConnectionTo<Agent>| {
                 let forwarder = forwarder.clone();
-                let is_declared = declared
-                    .get()
-                    .is_some_and(|servers| mcp::declares(servers, &request.server_id.0));
-                let span = info_span!("mcp", session_id, method = %capped(&request.method));
+                let declared = declared.get().cloned();
+                let span = info_span!(
+                    "mcp",
+                    session_id,
+                    handle = %capped(&request.server_id.0),
+                    method = %capped(&request.method)
+                );
 
                 cx.spawn(async move {
                     let schema::MessageMcpRequest {
@@ -314,7 +318,7 @@ where
                         ..
                     } = request;
                     let reply = forwarder
-                        .forward(is_declared, &server_id.0, &method, params)
+                        .forward(declared.as_deref(), &server_id.0, &method, params)
                         .instrument(span)
                         .await;
 
@@ -361,7 +365,7 @@ async fn run_turns(
     cx: &ConnectionTo<Agent>,
     session_id: &str,
     cwd: &Path,
-    declared: &OnceLock<Vec<schema::McpServer>>,
+    declared: &OnceLock<Arc<Declared>>,
     channels: &mut Channels<'_>,
     phase: &mut Phase,
     fold: &mut Fold,
@@ -373,10 +377,11 @@ async fn run_turns(
     };
 
     *phase = Phase::Setup;
+    let wanted = channels.forwarder.declare(prompt.project_id.clone());
     let mut live = tokio::select! {
         biased;
         Some(()) = channels.stops.recv() => return Ok(Ending::Abandoned),
-        live = start_agent(cx, session_id, cwd, declared) => live?,
+        live = start_agent(cx, session_id, cwd, declared, wanted) => live?,
     };
     // Adapters without session/options first expose defaults in session/new.
     report_options(None, &live.options, outbound).await;
@@ -441,7 +446,8 @@ async fn start_agent(
     cx: &ConnectionTo<Agent>,
     session_id: &str,
     cwd: &Path,
-    declared: &OnceLock<Vec<schema::McpServer>>,
+    declared: &OnceLock<Arc<Declared>>,
+    mut wanted: Declared,
 ) -> Result<Live, Error> {
     let initialized = cx
         .send_request(schema::InitializeRequest::new(ProtocolVersion::V1))
@@ -453,19 +459,17 @@ async fn start_agent(
         .iter()
         .any(|method| &*method.id().0 == API_KEY_METHOD);
 
-    let servers = if initialized.agent_capabilities.mcp_capabilities.acp {
-        vec![schema::McpServer::Acp(schema::McpServerAcp::new("denrei", "denrei"))]
-    } else {
+    if !initialized.agent_capabilities.mcp_capabilities.acp {
         let agent = initialized.agent_info.as_ref().map(|agent| capped(&agent.name));
         warn!(
             session_id,
             ?agent,
             "the agent cannot take MCP over ACP; no MCP servers declared"
         );
-        Vec::new()
-    };
+        wanted.clear();
+    }
 
-    let servers = declared.get_or_init(|| servers);
+    let servers = &declared.get_or_init(|| Arc::new(wanted)).servers;
 
     let started = match new_session(cx, cwd, servers).await {
         Err(error) if accepts_api_key => {
