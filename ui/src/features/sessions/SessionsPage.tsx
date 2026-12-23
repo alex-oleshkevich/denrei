@@ -26,7 +26,7 @@ export type SessionsPageProps = {
 type StartSessionProps = { workspace: string; projectKey?: string }
 
 function StartSession({ workspace, projectKey }: StartSessionProps) {
-    const newSession = useNewSession(workspace, projectKey)
+    const newSession = useNewSession(workspace, { projectKey })
 
     return (
         <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 pb-16">

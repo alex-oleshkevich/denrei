@@ -1,3 +1,4 @@
+import type { BreadcrumbItem } from "@denrei/kit/components/app/chrome"
 import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
@@ -11,15 +12,12 @@ import { reportFailure } from "./WaitingMessagesConnected"
 
 const STOPPABLE: readonly SessionStatus[] = ["running", "asking"]
 
-export type SessionArea = "sessions" | "assistant"
-
 export type SessionHeaderProps = {
-    workspace: string
     session: SessionSummary
     onStop: () => Promise<void>
     canRelease: boolean
     onRelease: () => Promise<void>
-    area?: SessionArea
+    crumb: BreadcrumbItem
 }
 
 export const sessionsCrumb = (workspace: string) => ({
@@ -27,19 +25,7 @@ export const sessionsCrumb = (workspace: string) => ({
     render: <Link to="/$workspace/sessions" params={{ workspace }} />,
 })
 
-export const areaCrumb = (workspace: string, area: SessionArea) =>
-    area === "assistant"
-        ? { label: "Assistant", render: <Link to="/$workspace/assistant" params={{ workspace }} /> }
-        : sessionsCrumb(workspace)
-
-export function SessionHeader({
-    workspace,
-    session,
-    onStop,
-    canRelease,
-    onRelease,
-    area = "sessions",
-}: SessionHeaderProps) {
+export function SessionHeader({ session, onStop, canRelease, onRelease, crumb }: SessionHeaderProps) {
     const [stoppedFrom, setStoppedFrom] = useState<SessionStatus | null>(null)
     if (stoppedFrom !== null && stoppedFrom !== session.status) setStoppedFrom(null)
     const isStopping = stoppedFrom === session.status
@@ -62,7 +48,7 @@ export function SessionHeader({
 
     return (
         <ShellHeader
-            crumbs={[areaCrumb(workspace, area), { label: session.title }]}
+            crumbs={[crumb, { label: session.title }]}
             actions={
                 STOPPABLE.includes(session.status) && (
                     <Button variant="ghost" disabled={isStopping} onClick={stop} className="disabled:opacity-100">
