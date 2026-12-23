@@ -171,7 +171,7 @@ export const PageDocument = memo(function PageDocument({
                                     ?.querySelector<HTMLElement>('[aria-label="Page body"]')
                                     ?.focus()
                         }}
-                        className="field-sizing-content mt-2 wrap-anywhere resize-none bg-transparent font-semibold text-fg-primary text-doc-title @max-md/main:text-doc-h1 outline-none placeholder:text-fg-quaternary"
+                        className="field-sizing-content mt-2 wrap-anywhere resize-none bg-transparent text-fg-primary text-doc-title outline-none placeholder:text-fg-quaternary"
                     />
                 </div>
                 <div className="mt-3 flex flex-col">

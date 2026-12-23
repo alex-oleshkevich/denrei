@@ -8,7 +8,7 @@ export type AttachmentChipProps = { name: string; isUploading?: boolean; onRemov
 
 export function AttachmentChip({ name, isUploading, onRemove }: AttachmentChipProps) {
     return (
-        <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line-secondary bg-band py-0.5 pr-0.5 pl-2.5 text-fg-secondary text-meta">
+        <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-line-secondary bg-band py-0.5 pr-0.5 pl-2.5 text-fg-secondary text-meta">
             {isUploading ? (
                 <Loader2 className="size-3.5 shrink-0 animate-spin" />
             ) : (

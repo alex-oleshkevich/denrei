@@ -262,7 +262,14 @@
         @apply bg-frame text-fg-primary text-ui;
         font-weight: 450;
         -webkit-font-smoothing: antialiased;
-        text-rendering: optimizeLegibility;
+        /* geometricPrecision: hinted advances round the 13px word space down to 3px */
+        text-rendering: geometricPrecision;
+    }
+    button,
+    input,
+    select,
+    textarea {
+        text-rendering: inherit;
     }
     html {
         @apply font-sans;

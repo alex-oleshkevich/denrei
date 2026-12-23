@@ -178,7 +178,7 @@ type ViewHeaderProps = { title: ReactNode; actions?: ReactNode }
 
 export const ViewHeader = memo(function ViewHeader({ title, actions }: ViewHeaderProps) {
     return (
-        <header className="flex h-header shrink-0 items-center gap-2 border-line-secondary border-b px-4">
+        <header className="flex h-header shrink-0 items-center gap-2 px-4">
             <div className="flex min-w-0 @max-sm/panel:flex-1 items-center gap-1.5 font-medium text-fg-secondary text-ui">
                 {title}
             </div>

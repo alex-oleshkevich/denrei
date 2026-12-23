@@ -322,7 +322,6 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             {header}
             <SplitView
                 asideLabel="Properties"
-                asideClassName="@5xl/panel:w-[clamp(308px,23.5vw,344px)] @5xl/panel:border-l-0"
                 asideFirstWhenStacked
                 storageKey="denrei.issue.properties"
                 asideSummary={<IssueSummary issue={issue} statuses={statuses} people={people} />}

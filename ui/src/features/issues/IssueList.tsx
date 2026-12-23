@@ -435,7 +435,6 @@ function ConnectedRowView({
     return (
         <IssueRow
             {...rest}
-            variant="divided"
             issueKey={key}
             title={issue.title}
             type={issue.type}

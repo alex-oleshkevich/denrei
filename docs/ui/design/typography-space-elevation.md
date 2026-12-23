@@ -11,7 +11,7 @@ Original design sections: §4, §5. Section numbers (§) keep the original numbe
 |---|---|---|
 | `font-normal` | 450 | body default (set on `body`), IDs |
 | `font-medium` | 500 | row titles, active items, labels, buttons |
-| `font-semibold` | 600 | headings, titles |
+| `font-semibold` | 600 | headings, group headings |
 | `font-bold` | 680 | logo glyphs only |
 
 **One semantic scale** (`packages/kit/src/index.css` `@theme`, Tailwind's `text-xs…9xl` removed with `--text-*: initial`).
@@ -25,7 +25,7 @@ The default sizes are 12 px for metadata, 13 px for controls, 14 px for issue ro
 | `text-body` | 15 / 1.6 | −0.006em | — | long-form reading: issue / epic / triage descriptions, **page documents**, comments, agent threads, release notes, rendered markdown, the ⌘K input |
 | `text-heading` | 16 / 1.4 | −0.011em | 600 | section headings inside a view ("Activity", settings groups), dialog / sheet / alert titles, empty-state titles |
 | `text-subtitle` | 18 / 1.4 | −0.012em | 600 | title inputs of create dialogs, peek titles, big stat values |
-| `text-title` | 24 / 1.25 | −0.016em | 600 | entity and page titles: issue, epic, page, release, agent, settings page (Linear: 24/600) |
+| `text-title` | 24 / 1.25 | −0.016em | 600 | peek titles and settings page titles |
 | `text-doc-h1` / `-h2` / `-h3` | 28 / 22 / 18 | −0.016 / −0.014 / −0.012em | 600 | headings inside a document (pages, markdown, descriptions, comments) |
 | `text-doc-title` | 23–28 / 1.23 | −0.035em | 625 | the title of an issue, epic or page in its main view (the peek and settings keep `text-title`) |
 | `text-code` | 0.875em | — | — | inline code and code blocks inside any text |
@@ -51,7 +51,7 @@ Rules:
 
 - **Grid** [ours]: 4 px base. Common steps: 2, 4, 6, 8, 12, 16, 24, 32.
 - **Heights** [ours]: list row 40 px, sidebar item 32 px, button/input 28 px (sm 24, lg 32), header 44 px.
-- **Radius** [site] scale: 4 · 6 · 8 · 12 · 16 · 24 · 32 · 9999. App use [ours]: 4 for chips/checkboxes, 6 for buttons/inputs/menu items, 8 for cards/menus/popovers, 12 for dialogs. The 2026 refresh rounded tabs and border edges more [L].
+- **Radius** [site] scale: 4 · 6 · 8 · 12 · 16 · 24 · 32 · 9999. App use [ours]: 4 for checkboxes, 6 for chips, buttons/inputs/menu items, 8 for cards/menus/popovers, 12 for dialogs. The 2026 refresh rounded tabs and border edges more [L].
 - **Elevation** [site]: tonal levels first. Shadows only for floating layers:
   - `shadow-low` `0 1px 4px -1px #00000017` (light) / `0 2px 4px #0000001a` (dark-ish)
   - `shadow-medium` `0 3px 12px #00000017` / `0 4px 24px #0003`

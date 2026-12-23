@@ -26,7 +26,6 @@ const Row = ({ text }: { text: string }) => (
 export const PlainRow = meta.story({ render: () => <Row text="Any content a row needs" /> })
 
 export const Inset = meta.story({ args: { variant: "inset", children: "Inside a document" } })
-export const Divided = meta.story({ args: { variant: "divided", children: "Inside a list" } })
 
 export const Focused = meta.story({
     render: () => (

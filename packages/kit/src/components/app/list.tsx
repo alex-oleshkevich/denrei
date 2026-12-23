@@ -100,6 +100,7 @@ const rowVariants = cva(
                 divided: "border-line-secondary/60 border-b",
             },
         },
+        defaultVariants: { variant: "divided" },
     },
 )
 

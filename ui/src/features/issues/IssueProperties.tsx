@@ -216,7 +216,7 @@ export const IssueProperties = memo(function IssueProperties({
                 >
                     <button
                         type="button"
-                        className="flex flex-wrap items-center gap-1.5 rounded-lg px-2 py-0.5 text-left transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band"
+                        className="flex flex-wrap items-center gap-1.5 rounded-md px-2 py-0.5 text-left transition-colors duration-150 hover:bg-band hover:duration-0 aria-expanded:bg-band"
                     >
                         <span className="sr-only">{issueLabels.length ? "Labels: " : "Add label"}</span>
                         {issueLabels.map((label) => (

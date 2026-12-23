@@ -121,7 +121,7 @@ function SubIssueAdd({ onSubmit, onClose }: SubIssueAddProps) {
     const [title, setTitle] = useState("")
 
     return (
-        <div className="-ml-4 flex h-row items-center gap-3 px-4">
+        <div className="-mx-3 flex h-row items-center gap-3 px-3">
             <CornerDownRight aria-hidden className="size-3.5 shrink-0 text-fg-tertiary" />
             <input
                 // biome-ignore lint/a11y/noAutofocus: the field appears on request
