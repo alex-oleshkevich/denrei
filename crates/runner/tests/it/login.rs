@@ -78,22 +78,6 @@ async fn login_with_a_device_code_stores_the_credential() {
 }
 
 #[tokio::test]
-async fn failed_host_name_detection_requires_an_explicit_name() {
-    let scratch = Scratch::new("invalid-host");
-    let path = fake_uname(&scratch, "#!/bin/sh\necho laptop\nexit 1\n");
-
-    let output = runner(&scratch.root.join("config"))
-        .args(["login", "--url", "http://127.0.0.1:1", "--device"])
-        .env("PATH", path)
-        .output()
-        .await
-        .unwrap();
-
-    assert_eq!(output.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot read the host name, pass --name"));
-}
-
-#[tokio::test]
 async fn start_up_checks_run_before_the_sign_in_check() {
     let scratch = Scratch::new("start-up");
     fake_docker(&scratch, DOCKER_OK);

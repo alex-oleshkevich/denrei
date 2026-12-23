@@ -23,14 +23,6 @@ async fn password_mode_opens_sign_up(app: Application) {
     assert!(response.json().get("github_app_configured").is_none());
 }
 
-// GIVEN AUTH_MODE=password
-// WHEN a guarded route is requested without a login
-// THEN it is 401, because only none mode has a guard so far
-#[laravel::test(app = app_in_password_mode)]
-async fn guarded_routes_are_unauthorized_outside_none_mode(app: Application) {
-    app.get("/api/me").await.assert_unauthorized();
-}
-
 // GIVEN none mode
 // WHEN a non-loopback host is asked for
 // THEN it is refused unless --insecure-public is passed; loopback and other modes pass

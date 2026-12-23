@@ -60,10 +60,10 @@ async fn reactions_are_listed_per_emoji_and_are_idempotent(app: Application) {
         .assert_ok();
 
     let comments = list(&app, url.clone(), &first).await;
-    assert_eq!(
-        comments[0]["reactions"],
-        json!({ "👍": [first.id, second.id], "❤️": [second.id] })
-    );
+    // Both reactions share the test transaction's timestamp, so the user id decides their order.
+    let mut both = [first.id, second.id];
+    both.sort();
+    assert_eq!(comments[0]["reactions"], json!({ "👍": both, "❤️": [second.id] }));
 
     app.delete(thumbs_up).acting_as(&first).await.assert_ok();
 

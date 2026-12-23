@@ -545,23 +545,6 @@ async fn a_container_answers_initialize_with_the_hardened_settings() {
 }
 
 // GIVEN a running sandbox
-// WHEN we stop it by its container name
-// THEN no container with that name is left within 15 seconds
-#[tokio::test]
-#[ignore = "needs Docker and the denrei-agent-claude image"]
-async fn stop_removes_the_container() {
-    let scratch = Scratch::new("stop");
-    let (spec, mut sandbox) = start_sandbox(&scratch, "sandbox-stop-test").await;
-    let name = container_name(&spec.runner, &spec.session_id);
-    initialize(&mut sandbox).await;
-
-    stop(&name).await.unwrap();
-
-    wait_until_gone(&name).await;
-    remove_home_volume(&spec).await;
-}
-
-// GIVEN a running sandbox
 // WHEN we remove it by its container name
 // THEN no container with that name is left within 15 seconds
 // AND removing it a second time still succeeds

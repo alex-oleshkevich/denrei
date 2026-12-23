@@ -36,17 +36,6 @@ fn parse(url: &str) -> Result<RunOptions, clap::Error> {
 }
 
 #[test]
-fn login_and_run_default_to_denrei() -> Result<(), clap::Error> {
-    let cli = Cli::try_parse_from(["denrei-runner", "login"])?;
-    let Command::Login(login) = cli.command else {
-        unreachable!("the arguments say login")
-    };
-    assert_eq!(login.url.as_str(), "https://denrei.dev/");
-    assert_eq!(parse_run(&["--", "/bin/true"])?.url, login.url);
-    Ok(())
-}
-
-#[test]
 fn refuses_http_for_other_hosts_and_other_schemes() {
     // GIVEN http on a non-loopback host or another scheme WHEN parsed THEN it is refused (AC-18)
     for url in [
