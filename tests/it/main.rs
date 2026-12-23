@@ -1,7 +1,7 @@
 mod common;
-#[path = "../../client/tests/it/common/fake_http.rs"]
+#[path = "../../crates/client/tests/it/common/fake_http.rs"]
 mod fake_http;
-#[path = "../../client/tests/it/common/fake_mcp.rs"]
+#[path = "../../crates/client/tests/it/common/fake_mcp.rs"]
 mod fake_mcp;
 
 mod activity;
