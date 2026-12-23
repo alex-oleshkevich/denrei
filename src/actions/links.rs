@@ -131,7 +131,7 @@ pub async fn write_links(workspace_id: Uuid, source: LinkSource, text: &str) -> 
     };
     let limit = LINKS_PER_BODY as i64;
 
-    // The extraction mirrors database/backfills/links.sql; tests/links.rs compares the two.
+    // The extraction mirrors database/backfills/links.sql; tests/it/links.rs compares the two.
     db::query!(
         r#"WITH deleted AS (
                DELETE FROM links
