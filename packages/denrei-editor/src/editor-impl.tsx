@@ -144,7 +144,9 @@ export default function EditorImpl({
     useEffect(() => commit, [])
 
     useEffect(() => {
-        if (value !== lastCommitted.current && !(editor.isFocused && isDirty.current)) {
+        // The server trims what it stores, and that must not reset the text or the cursor.
+        const isNewText = value.trim() !== lastCommitted.current.trim()
+        if (isNewText && !(editor.isFocused && isDirty.current)) {
             lastCommitted.current = value
             editor.commands.setContent(load(editor, value, isFallback), { emitUpdate: false })
         }
