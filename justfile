@@ -220,12 +220,3 @@ marketing *args:
 [doc("Show the dev.denrei.dev logs. Extra words are uc logs flags: just dev-logs --follow")]
 dev-logs *args:
     scripts/dev-logs.sh "$@"
-
-# ---------------------------------------------------------------------------- #
-#                                    BEADS                                     #
-# ---------------------------------------------------------------------------- #
-
-[group("beads")]
-[doc("Import the open beads into a Denrei project; a dry run unless --apply, e.g. just import-beads DEN --apply")]
-import-beads *args:
-    scripts/import-beads.sh "$@"
