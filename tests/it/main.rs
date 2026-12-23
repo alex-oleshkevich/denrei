@@ -25,7 +25,6 @@ mod epics_api;
 mod files;
 mod github_connections;
 mod github_webhooks;
-mod health;
 mod invitations;
 mod issue_releases;
 mod issues;

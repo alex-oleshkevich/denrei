@@ -696,7 +696,11 @@ async fn a_mention_continues_the_agents_open_session_on_the_issue(app: Applicati
 
     http::a_comment(&app, "acme", &project, &issue, &ada, json!({ "body": mention })).await;
 
-    let entries = SessionEntry::query().get().await.expect("entries");
+    let entries = SessionEntry::query()
+        .order_by(SessionEntry::id.asc())
+        .get()
+        .await
+        .expect("entries");
     let continued: Vec<_> = entries.iter().filter(|entry| entry.session_id == open.id).collect();
     assert_eq!(continued.len(), 2);
     let text = continued[1].body["text"].as_str().expect("a prompt");
