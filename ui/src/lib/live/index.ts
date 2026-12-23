@@ -118,6 +118,18 @@ export function collectionCache<T>(evictWith: (value: T) => CleanedUp) {
     return Object.assign(get, { peek: (key: string) => cache.get(key) })
 }
 
+export function patchRows<Row extends object>(rows: Row[], changes: Change[], rowId: (row: Row) => string): Row[] {
+    let next = rows
+    for (const { action, id, data } of changes) {
+        if (action === "D") next = next.filter((row) => rowId(row) !== id)
+        else if (data) {
+            const isKnown = next.some((row) => rowId(row) === id)
+            next = isKnown ? next.map((row) => (rowId(row) === id ? { ...row, ...data } : row)) : [...next, data as Row]
+        }
+    }
+    return next
+}
+
 type LiveFetchOptions = {
     keepPrevious?: boolean
     retry?: (count: number, error: Error) => boolean

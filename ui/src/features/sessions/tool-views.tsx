@@ -217,21 +217,32 @@ function toolSummary(calls: ToolCall[]) {
 export type ToolRowProps = {
     tool: ToolCall | ToolCall[]
     nested?: boolean
+    isRunnerOffline?: boolean
     open: boolean
     onOpenChange: (open: boolean) => void
 }
 
-export const ToolRow = memo(function ToolRow({ tool: value, nested, open, onOpenChange }: ToolRowProps) {
+export const ToolRow = memo(function ToolRow({
+    tool: value,
+    nested,
+    isRunnerOffline,
+    open,
+    onOpenChange,
+}: ToolRowProps) {
     const calls = Array.isArray(value) ? value : [value]
     const tool = calls[0]
     if (!tool) return null
     const { label, status, failed, running, pending } = toolSummary(calls)
     const Icon = STATUS_ICON[status] ?? TOOL_ICON[tool.kind] ?? Wrench
 
+    const isStalled = status === "in_progress" && isRunnerOffline
+
     const line = (
-        <TraceLine status={TRACE_STATUS[status]} className={lineClass}>
+        <TraceLine status={isStalled ? undefined : TRACE_STATUS[status]} className={lineClass}>
             <TraceIcon>
-                <Icon className={cn("size-3.5", status === "in_progress" && "motion-safe:animate-spin")} />
+                <Icon
+                    className={cn("size-3.5", status === "in_progress" && !isStalled && "motion-safe:animate-spin")}
+                />
             </TraceIcon>
             <TraceTitle>{nested && tool.title ? tool.title : label}</TraceTitle>
             {pending > 0 && (

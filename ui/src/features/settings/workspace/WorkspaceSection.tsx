@@ -2,6 +2,7 @@ import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/
 import { OptionSelect, type SelectOption } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { zoneName } from "@denrei/kit/lib/recurrence"
 
 export const CLOSE_DAY_CHOICES = [1, 3, 7, 14, 30] as const
 
@@ -10,20 +11,32 @@ const closeDayOptions: readonly SelectOption<string>[] = CLOSE_DAY_CHOICES.map((
     label: days === 1 ? "1 day" : `${days} days`,
 }))
 
+const timezoneOptions: readonly SelectOption<string>[] = [
+    ...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")]),
+].map((zone) => ({ value: zone, label: zoneName(zone) }))
+
 export type WorkspaceSectionProps = {
     sessionCloseDays: number
+    timezone?: string
+    canManage: boolean
     isLoading?: boolean
     error?: string
+    timezoneError?: string
     onRetry?: () => void
     onChangeCloseDays: (days: number) => void
+    onChangeTimezone: (timezone: string) => void
 }
 
 export function WorkspaceSection({
     sessionCloseDays,
+    timezone,
+    canManage,
     isLoading = false,
     error,
+    timezoneError,
     onRetry,
     onChangeCloseDays,
+    onChangeTimezone,
 }: WorkspaceSectionProps) {
     if (error) {
         return (
@@ -41,27 +54,61 @@ export function WorkspaceSection({
     }
 
     return (
-        <SettingsGroup title="Sessions">
-            <SettingsBox>
-                <SettingsRow
-                    columns
-                    title="Close inactive sessions after"
-                    description="A closed session is read-only."
-                    control={
-                        isLoading ? (
-                            <Skeleton className="h-control w-24" />
-                        ) : (
-                            <OptionSelect
-                                label="Close inactive sessions after"
-                                value={String(sessionCloseDays)}
-                                options={closeDayOptions}
-                                onChange={(days) => onChangeCloseDays(Number(days))}
-                                align="end"
-                            />
-                        )
-                    }
-                />
-            </SettingsBox>
-        </SettingsGroup>
+        <>
+            <SettingsGroup title="Schedule">
+                <SettingsBox>
+                    <SettingsRow
+                        columns
+                        title="Timezone"
+                        description={
+                            timezoneError ? (
+                                <span role="alert" className="text-error">
+                                    {timezoneError}
+                                </span>
+                            ) : (
+                                "Loops run on this clock."
+                            )
+                        }
+                        control={
+                            isLoading ? (
+                                <Skeleton className="h-control w-40" />
+                            ) : canManage ? (
+                                <OptionSelect
+                                    label="Timezone"
+                                    value={timezone ?? ""}
+                                    options={timezoneOptions}
+                                    onChange={onChangeTimezone}
+                                    align="end"
+                                />
+                            ) : (
+                                <span className="text-fg-secondary text-ui">{timezone && zoneName(timezone)}</span>
+                            )
+                        }
+                    />
+                </SettingsBox>
+            </SettingsGroup>
+            <SettingsGroup title="Sessions">
+                <SettingsBox>
+                    <SettingsRow
+                        columns
+                        title="Close inactive sessions after"
+                        description="A closed session is read-only."
+                        control={
+                            isLoading ? (
+                                <Skeleton className="h-control w-24" />
+                            ) : (
+                                <OptionSelect
+                                    label="Close inactive sessions after"
+                                    value={String(sessionCloseDays)}
+                                    options={closeDayOptions}
+                                    onChange={(days) => onChangeCloseDays(Number(days))}
+                                    align="end"
+                                />
+                            )
+                        }
+                    />
+                </SettingsBox>
+            </SettingsGroup>
+        </>
     )
 }

@@ -1,8 +1,9 @@
 import { GroupBand, List, positionStyle } from "@denrei/kit/components/app/list"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { type CSSProperties, Fragment, type ReactNode, useCallback, useMemo, useRef } from "react"
+import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef } from "react"
 import { stickyStyle, useStickyBand } from "@/lib/use-sticky-band"
 
+const BAND_HEIGHT_PX = 36
 const ROW_ESTIMATE_PX = 40
 const OVERSCAN_ROWS = 12
 
@@ -14,10 +15,12 @@ export type GroupedRowsProps<Row> = {
     label: string
     items: readonly GroupedItem<Row>[]
     renderRow: (row: Row, props: VirtualRowProps) => ReactNode
+    /** The key of an item to scroll into view when it changes, such as the row the keyboard moved to. */
+    activeKey?: string
 }
 
 /** A virtualized list of rows under group bands; the band of the group in view sticks to the top. */
-export function GroupedRows<Row>({ label, items, renderRow }: GroupedRowsProps<Row>) {
+export function GroupedRows<Row>({ label, items, renderRow, activeKey }: GroupedRowsProps<Row>) {
     const bandIndexes = useMemo(() => items.flatMap((item, index) => (item.type === "band" ? [index] : [])), [items])
     const { activeBand, rangeExtractor } = useStickyBand(bandIndexes)
     const getItemKey = useCallback((index: number) => items[index]?.key ?? index, [items])
@@ -28,8 +31,14 @@ export function GroupedRows<Row>({ label, items, renderRow }: GroupedRowsProps<R
         estimateSize: () => ROW_ESTIMATE_PX,
         getItemKey,
         rangeExtractor,
+        scrollPaddingStart: BAND_HEIGHT_PX,
         overscan: OVERSCAN_ROWS,
     })
+    // biome-ignore lint/correctness/useExhaustiveDependencies: a change of the items alone must not scroll
+    useEffect(() => {
+        const activeIndex = items.findIndex((item) => item.key === activeKey)
+        if (activeIndex >= 0) virtualizer.scrollToIndex(activeIndex, { align: "auto" })
+    }, [activeKey, virtualizer])
 
     return (
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">

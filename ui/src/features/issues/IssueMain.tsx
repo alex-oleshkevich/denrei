@@ -19,7 +19,7 @@ export type IssueMainProps = {
     children?: ReactNode
 }
 
-function useSavedText(saved: string) {
+export function useSavedText(saved: string) {
     const field = useRef<HTMLTextAreaElement>(null)
     const lastSaved = useRef(saved)
 

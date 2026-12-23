@@ -1,13 +1,12 @@
 import { DocumentEditor } from "@denrei/editor"
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
-import { submitApiForm, useApiForm } from "@denrei/kit/components/app/form"
+import { FieldServerError, submitApiForm, useApiForm } from "@denrei/kit/components/app/form"
 import { HuePicker } from "@denrei/kit/components/app/hue-picker"
 import { type Hue, InitialMark } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
 import { DatePicker, type PersonOption, PersonPicker } from "@denrei/kit/components/app/pickers"
 import { Chip } from "@denrei/kit/components/app/pills"
 import { Field } from "@denrei/kit/components/app/settings/controls"
-import { FieldError } from "@denrei/kit/components/ui/field"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { formatShortDay } from "@denrei/kit/lib/dates"
 import { useStore } from "@tanstack/react-form"
@@ -28,8 +27,6 @@ type EpicDraft = {
     target_date: string
 }
 
-type EpicForm = ReturnType<typeof useApiForm<EpicDraft>>
-
 export type NewEpicDialogProps = {
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -43,16 +40,6 @@ export type NewEpicDialogProps = {
 
 export function NewEpicDialog({ open, ...props }: NewEpicDialogProps) {
     return open ? <NewEpicForm {...props} /> : null
-}
-
-type FieldServerErrorProps = { form: EpicForm; name: keyof EpicDraft }
-
-function FieldServerError({ form, name }: FieldServerErrorProps) {
-    return (
-        <form.Subscribe selector={(state) => state.fieldMeta[name]?.errors[0]}>
-            {(message) => message !== undefined && <FieldError>{String(message)}</FieldError>}
-        </form.Subscribe>
-    )
 }
 
 function NewEpicForm({

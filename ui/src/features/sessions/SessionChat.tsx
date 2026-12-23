@@ -1,7 +1,14 @@
 import { cn } from "@denrei/kit/lib/utils"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { agentNameOf, type SessionDetail, type SessionEntry, sentEntries, type ToolCall } from "./sessions-data"
+import {
+    agentNameOf,
+    isRunnerOffline,
+    type SessionDetail,
+    type SessionEntry,
+    sentEntries,
+    type ToolCall,
+} from "./sessions-data"
 import { EntryView, WorkingRow } from "./timeline-items"
 import { ToolRow } from "./tool-views"
 
@@ -16,6 +23,8 @@ type ChatRow =
     | { key: string; type: "entry"; entry: SessionEntry; nested?: boolean }
     | { key: string; type: "tools"; tools: ToolCall[]; firstId: string }
     | { key: string; type: "working"; startedAt: string; hasActivity: boolean }
+
+const isWorkingNow = (session: SessionDetail) => session.status === "running" && !isRunnerOffline(session.runner)
 
 function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow[] {
     const rows: ChatRow[] = []
@@ -44,7 +53,7 @@ function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow
         }
     }
 
-    if (session.status === "running") {
+    if (isWorkingNow(session)) {
         const lastPrompt = entries
             .map((entry) => entry.kind === "prompt" && entry.steer !== "requested")
             .lastIndexOf(true)
@@ -71,7 +80,7 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
     const rows = useMemo(() => chatRows(session, openIds), [session, openIds])
     const agentName = agentNameOf(session)
 
-    const isWorking = session.status === "running"
+    const isWorking = isWorkingNow(session)
     useEffect(() => {
         if (!isWorking) return
         const timer = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS)
@@ -167,6 +176,7 @@ export function SessionChat({ session, workspace, onAnswer }: SessionChatProps) 
                 {row.type === "tools" && (
                     <ToolRow
                         tool={row.tools}
+                        isRunnerOffline={isRunnerOffline(session.runner)}
                         open={openIds.has(row.key)}
                         onOpenChange={(open) => {
                             // Opening a group should keep its trigger in view, even at the bottom.

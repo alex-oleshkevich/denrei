@@ -39,7 +39,7 @@ function StartSession({ workspace, projectKey }: StartSessionProps) {
 export function SessionsPage({ workspace, projectKey, search, onSearchChange }: SessionsPageProps) {
     const [query, setQuery] = useState("")
     usePageCommandContext({ sessionList: { isShown: true } })
-    const { sessions, isLoading, error, retry } = useSessions(workspace, projectKey)
+    const { sessions, isLoading, error, retry } = useSessions(workspace, projectKey ? { projectKey } : undefined)
     const { projects, isLoading: isLoadingProjects } = useWorkspaceProjects(workspace)
 
     if (projectKey && !isLoadingProjects && !projects.some((project) => project.key === projectKey)) {

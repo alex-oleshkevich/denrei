@@ -10,8 +10,14 @@ export const STATUS_LABEL: Record<SessionStatus, string> = {
     closed: "Closed",
 }
 
-export const statusLabelOf = (status: SessionStatus, isRunnerOffline = false) =>
-    status === "idle" && isRunnerOffline ? "Offline" : STATUS_LABEL[status]
+const shownStatusOf = (status: SessionStatus, isRunnerOffline?: boolean) =>
+    status === "running" && isRunnerOffline ? "idle" : status
+
+const isShownOffline = (status: SessionStatus, isRunnerOffline?: boolean) =>
+    Boolean(isRunnerOffline) && shownStatusOf(status, isRunnerOffline) === "idle"
+
+export const statusLabelOf = (status: SessionStatus, isRunnerOffline?: boolean) =>
+    isShownOffline(status, isRunnerOffline) ? "Offline" : STATUS_LABEL[status]
 
 const STATUS_TONE: Record<SessionStatus, string> = {
     idle: "text-fg-secondary",
@@ -23,6 +29,8 @@ const STATUS_TONE: Record<SessionStatus, string> = {
 
 const RADIUS = 5.5
 const HALF_FILL_LENGTH = Math.PI * 3
+const OFFLINE_DASHES = 8
+const OFFLINE_DASH_SPACING = (2 * Math.PI * RADIUS) / OFFLINE_DASHES
 
 const MARK_PROPS = {
     fill: "none",
@@ -38,6 +46,7 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({
     isRunnerOffline,
     className,
 }: SessionStatusIconProps) {
+    const shownStatus = shownStatusOf(status, isRunnerOffline)
     const isFilled = status === "asking" || status === "error" || status === "closed"
 
     return (
@@ -45,7 +54,7 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({
             viewBox="0 0 14 14"
             role="img"
             aria-label={statusLabelOf(status, isRunnerOffline)}
-            className={cn("size-3.5 shrink-0", STATUS_TONE[status], className)}
+            className={cn("size-3.5 shrink-0", STATUS_TONE[shownStatus], className)}
         >
             <circle
                 cx="7"
@@ -54,8 +63,13 @@ export const SessionStatusIcon = memo(function SessionStatusIcon({
                 fill={isFilled ? "currentColor" : "none"}
                 stroke="currentColor"
                 strokeWidth="1.5"
+                strokeDasharray={
+                    isShownOffline(status, isRunnerOffline)
+                        ? `${OFFLINE_DASH_SPACING / 2} ${OFFLINE_DASH_SPACING / 2}`
+                        : undefined
+                }
             />
-            {status === "running" && (
+            {shownStatus === "running" && (
                 <circle
                     cx="7"
                     cy="7"

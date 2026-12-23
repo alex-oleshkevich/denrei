@@ -20,7 +20,8 @@ export function useCommandHotkeys(env: CommandEnv) {
                 ? [
                       {
                           hotkey: command.hotkey,
-                          callback: () => {
+                          callback: (event: KeyboardEvent) => {
+                              if (command.ignoresRepeat && event.repeat) return
                               if (
                                   (!isOverlayOpen() && !isOverlayRequestPending()) ||
                                   (command.inOverlay && (isOverlayActive("command") || isShellDrawerOpen()))

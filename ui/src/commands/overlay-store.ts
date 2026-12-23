@@ -6,6 +6,7 @@ export type OverlayName =
     | "shortcuts"
     | "createIssue"
     | "createEpic"
+    | "createLoop"
     | "createLabel"
     | "inviteMembers"
     | "createAgent"

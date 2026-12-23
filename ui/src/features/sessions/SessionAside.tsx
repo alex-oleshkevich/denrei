@@ -2,8 +2,9 @@ import { Person } from "@denrei/kit/components/app/people"
 import { ProgressBar } from "@denrei/kit/components/app/progress-bar"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@denrei/kit/components/ui/trace"
+import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
-import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle, Server } from "lucide-react"
+import { Circle, CircleCheck, CircleDot, Cpu, Gauge, LoaderCircle, Repeat2, Server } from "lucide-react"
 import { memo, type ReactNode } from "react"
 import { duration } from "@/lib/dates"
 import { agentPerson } from "./agent-person"
@@ -151,9 +152,9 @@ const STEP_LABEL: Record<SessionStep["status"], string> = {
     completed: "Done",
 }
 
-type StepsSectionProps = { steps: readonly SessionStep[] }
+type StepsSectionProps = { steps: readonly SessionStep[]; isRunnerOffline: boolean }
 
-function StepsSection({ steps }: StepsSectionProps) {
+function StepsSection({ steps, isRunnerOffline }: StepsSectionProps) {
     return (
         <Trace role="list" className="gap-1.5 px-2">
             {steps.map((step) => (
@@ -166,7 +167,9 @@ function StepsSection({ steps }: StepsSectionProps) {
                             : "items-start text-fg-secondary text-ui"
                     }
                 >
-                    <TraceIcon className="h-5">{STEP_ICON[step.status]}</TraceIcon>
+                    <TraceIcon className={cn("h-5", isRunnerOffline && "[&_svg]:animate-none")}>
+                        {STEP_ICON[step.status]}
+                    </TraceIcon>
                     <TraceTitle className="whitespace-normal wrap-anywhere">
                         <span className="sr-only">{STEP_LABEL[step.status]}: </span>
                         {step.content}
@@ -182,7 +185,7 @@ const staticRow = "hover:bg-transparent hover:text-fg-secondary"
 type PropertiesSectionProps = { session: SessionDetail; workspace: string }
 
 function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
-    const { status, runner, issue, model, effort } = session
+    const { status, runner, issue, loop_id, model, effort } = session
     const agentName = agentNameOf(session)
     return (
         <PropGroup title="Properties">
@@ -199,6 +202,14 @@ function PropertiesSection({ session, workspace }: PropertiesSectionProps) {
                     render={<Link to="/$workspace/issue/$key" params={{ workspace, key: issue.key }} />}
                 >
                     {issue.key} {issue.title}
+                </PropRow>
+            )}
+            {loop_id && (
+                <PropRow
+                    icon={<Repeat2 />}
+                    render={<Link to="/$workspace/loops/$loop_id" params={{ workspace, loop_id }} />}
+                >
+                    Run of a loop
                 </PropRow>
             )}
             <PropRow
@@ -246,7 +257,7 @@ export const SessionAside = memo(function SessionAside({ session, workspace, now
             </PropGroup>
             {steps.length > 0 && (
                 <PropGroup title="Steps">
-                    <StepsSection steps={steps} />
+                    <StepsSection steps={steps} isRunnerOffline={isRunnerOffline(session.runner)} />
                 </PropGroup>
             )}
         </div>

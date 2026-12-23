@@ -87,6 +87,7 @@
 - ✅ Denrei agent skill: `resources/agent-skill/denrei`, installable with apm (plan `docs/plans/agent-skill.md`)
 - 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, grouped tool calls that expand to show commands and output, aside and dock, mentions that start sessions, close after idle days, live updates (plan `docs/plans/session-mockups.md`)
 - 🚧 Sessions: send to the queue or steer into the running turn; steer, edit, move and remove waiting messages; stop a running turn
+- ✅ Loops: a workspace page where an agent runs written instructions on a schedule, with a Repeat picker, a workspace timezone, Run now, duplicate, and run history as sessions
 - 🚧 Sessions: choose the model and effort reported by the connected runner or restore the agent defaults
 - ✅ Serve the agent skill from each instance: MCP instructions, skills over MCP and a `/.well-known/agent-skills` index
 - ✅ Redesigned Connect an agent page with steps for each client

@@ -9,11 +9,13 @@ const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numer
 
 export const formatDate = (iso: string) => shortDate.format(new Date(iso))
 
-function elapsed(iso: string) {
-    const minutes = Math.floor(Math.max(0, Date.now() - Date.parse(iso)) / MS_PER_MINUTE)
+function span(ms: number) {
+    const minutes = Math.floor(Math.max(0, ms) / MS_PER_MINUTE)
     const hours = Math.floor(minutes / MINUTES_PER_HOUR)
     return { minutes, hours, days: Math.floor(hours / HOURS_PER_DAY) }
 }
+
+const elapsed = (iso: string) => span(Date.now() - Date.parse(iso))
 
 /** "just now", "5m ago", "3h ago", "2d ago", "1w ago", then "on Dec 5". */
 export function ago(iso: string): string {
@@ -33,6 +35,14 @@ export function compactAgo(iso: string): string {
     if (hours < HOURS_PER_DAY) return `${hours}h`
     if (days < COMPACT_DAYS_BEFORE_DATE) return `${days}d`
     return formatDate(iso)
+}
+
+/** "5m", "3h", "2d" from now until `iso`. */
+export function compactUntil(iso: string): string {
+    const { minutes, hours, days } = span(Date.parse(iso) - Date.now())
+    if (minutes < MINUTES_PER_HOUR) return `${Math.max(1, minutes)}m`
+    if (hours < HOURS_PER_DAY) return `${hours}h`
+    return `${days}d`
 }
 
 const SECONDS_PER_MINUTE = 60
