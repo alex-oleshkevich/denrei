@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useWorkspaceProjects } from "@/features/projects"
+import type { SessionArea } from "./SessionHeader"
 import { type NewSessionInput, useAgentChoices, useStartSession } from "./sessions-data"
 
-export function useNewSession(workspace: string, projectKey?: string) {
+export function useNewSession(workspace: string, projectKey?: string, area: SessionArea = "sessions") {
     const navigate = useNavigate()
     const startSession = useStartSession(workspace)
     const { agents, agentsState, retry: onRetryAgents } = useAgentChoices(workspace)
@@ -11,7 +12,8 @@ export function useNewSession(workspace: string, projectKey?: string) {
 
     const onStart = async (input: NewSessionInput) => {
         const { session_id } = await startSession(input)
-        await navigate({ to: "/$workspace/sessions/$session_id", params: { workspace, session_id } })
+        const to = area === "assistant" ? "/$workspace/assistant/$session_id" : "/$workspace/sessions/$session_id"
+        await navigate({ to, params: { workspace, session_id } })
     }
 
     return { agents, agentsState, onRetryAgents, projectId, onStart }

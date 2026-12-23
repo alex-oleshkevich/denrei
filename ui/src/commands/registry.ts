@@ -654,6 +654,15 @@ export const commands: readonly Command[] = [
             navigate({ to: "/$workspace/sessions/new", params: { workspace }, search: { project: projectKey } }),
     },
     {
+        id: "new-chat",
+        title: "New chat",
+        section: "General",
+        keywords: ["create", "assistant", "agent", "ask"],
+        scope: "global",
+        when: hasWorkspace,
+        run: ({ navigate, workspace }) => navigate({ to: "/$workspace/assistant", params: { workspace } }),
+    },
+    {
         id: "new-loop",
         title: "New loop",
         section: "General",
