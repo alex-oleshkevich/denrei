@@ -125,7 +125,7 @@ export function WaitingMessagesConnected({
     }
 
     const focused = messages.find((message) => message.entry_id === focusedId)
-    const focusedContext = focused && contextOf(focused)
+    const focusedContext = focused && !isClosed ? contextOf(focused) : undefined
 
     return (
         <>
@@ -135,11 +135,12 @@ export function WaitingMessagesConnected({
                 runner={session.runner}
                 agentName={agentNameOf(session)}
                 workspace={workspace}
-                editingId={editingId}
+                editingId={isClosed ? undefined : editingId}
                 isWorking={isWorking}
                 getActions={(message) =>
-                    commandActions(WAITING_MESSAGE_COMMAND_IDS, { waitingMessage: contextOf(message) })
+                    isClosed ? [] : commandActions(WAITING_MESSAGE_COMMAND_IDS, { waitingMessage: contextOf(message) })
                 }
+                isClosed={isClosed}
                 isHeld={!isClosed && isQueueHeld(session.entries)}
                 onRelease={() => void onRelease().catch(reportFailure)}
                 onFocusChange={setFocusedId}

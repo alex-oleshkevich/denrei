@@ -86,7 +86,9 @@ export function SessionDock({
     const [openPicker, setOpenPicker] = useState<SessionPickerKind | null>(null)
     const canSetOptions = session.status !== "closed" && isRunnerOnline(session.runner)
     const canChooseMode = session.status === "running" && isRunnerOnline(session.runner) && !editing
-    const offlineReason = isRunnerOffline(session.runner) ? `${session.runner?.name} is offline.` : undefined
+    const offlineReason = isRunnerOffline(session.runner)
+        ? `${session.runner?.name ?? "The runner"} is offline.`
+        : undefined
     const hasLostEditedMessage =
         editing !== undefined &&
         !session.entries.some(({ entry_id, sent_at }) => entry_id === editing.entry_id && sent_at === null)

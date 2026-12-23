@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use crate::actions::agent_sessions::close_agent_sessions;
+use crate::actions::agent_sessions::{awaits_first_send, close_sessions};
 use crate::actions::agents::find_active_agent;
 use crate::actions::connections::revoke;
 use crate::actions::members::lock_workspace;
@@ -209,7 +209,7 @@ pub async fn delete_agent_runners(
     )
     .delete_returning_all_as::<SweptRunner>()
     .await?;
-    let mut changes = close_agent_sessions(tx, workspace_id, agent_id).await?;
+    let mut changes = close_sessions(workspace_id, AgentSession::agent_id.eq(agent_id)).await?;
     changes.extend(deleted.into_iter().map(|runner| Change {
         model: "runners",
         id: runner.id,
@@ -232,7 +232,8 @@ pub async fn delete_runner(workspace_id: Uuid, runner_id: Uuid) -> laravel::Resu
                 & Connection::client_id.eq(RUNNER_CLIENT_ID),
         )
         .await?;
-        let mut changes = close_agent_sessions(tx, workspace_id, runner.user_id).await?;
+        let started = AgentSession::agent_id.eq(runner.user_id) & !awaits_first_send();
+        let mut changes = close_sessions(workspace_id, started).await?;
         changes.push(Change {
             model: "runners",
             id: runner_id,

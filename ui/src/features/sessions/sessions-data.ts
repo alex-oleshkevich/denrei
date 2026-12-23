@@ -61,9 +61,10 @@ export type RunnerChoice = RunnerRef & { models: Choice[]; efforts: Choice[] }
 export type AgentChoice = MemberRef & { runner: RunnerChoice | null }
 
 export const agentNameOf = ({ agent }: { agent: MemberRef | null }) => agent?.name ?? "Deleted agent"
-export const runnerNameOf = ({ runner }: { runner: RunnerRef | null }) => runner?.name ?? "Deleted runner"
-export const isRunnerOffline = (runner: RunnerRef | null) => runner !== null && !runner.is_online
+export const runnerNameOf = ({ runner, status }: { runner: RunnerRef | null; status: SessionStatus }) =>
+    runner?.name ?? (status === "closed" ? "Deleted runner" : "No runner")
 export const isRunnerOnline = (runner: RunnerRef | null) => runner?.is_online ?? false
+export const isRunnerOffline = (runner: RunnerRef | null) => !isRunnerOnline(runner)
 
 export type ContextUsage = { used_tokens: number; window_tokens: number }
 export type TokenUsage = { input: number; output: number; cached_input: number }
