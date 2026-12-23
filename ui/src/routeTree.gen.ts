@@ -24,6 +24,8 @@ import { Route as GithubCallbackRouteImport } from './routes/github.callback'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
+import { Route as WorkspaceAssistantIndexRouteImport } from './routes/$workspace/assistant.index'
+import { Route as WorkspaceAssistantSession_idRouteImport } from './routes/$workspace/assistant.$session_id'
 import { Route as WorkspaceIssueKeyRouteImport } from './routes/$workspace/issue.$key'
 import { Route as WorkspaceLoopsIndexRouteImport } from './routes/$workspace/loops.index'
 import { Route as WorkspaceLoopsLoop_idRouteImport } from './routes/$workspace/loops.$loop_id'
@@ -132,6 +134,17 @@ const ResetPasswordTokenRoute = ResetPasswordTokenRouteImport.update({
   path: '/reset-password/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WorkspaceAssistantIndexRoute = WorkspaceAssistantIndexRouteImport.update({
+  id: '/assistant/',
+  path: '/assistant/',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const WorkspaceAssistantSession_idRoute =
+  WorkspaceAssistantSession_idRouteImport.update({
+    id: '/assistant/$session_id',
+    path: '/assistant/$session_id',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
 const WorkspaceIssueKeyRoute = WorkspaceIssueKeyRouteImport.update({
   id: '/issue/$key',
   path: '/issue/$key',
@@ -331,6 +344,7 @@ export interface FileRoutesByFullPath {
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
+  '/$workspace/assistant/$session_id': typeof WorkspaceAssistantSession_idRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/loops/$loop_id': typeof WorkspaceLoopsLoop_idRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
@@ -345,6 +359,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
+  '/$workspace/assistant/': typeof WorkspaceAssistantIndexRoute
   '/$workspace/loops/': typeof WorkspaceLoopsIndexRoute
   '/$workspace/sessions/': typeof WorkspaceSessionsIndexRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
@@ -378,6 +393,7 @@ export interface FileRoutesByTo {
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace': typeof WorkspaceIndexRoute
+  '/$workspace/assistant/$session_id': typeof WorkspaceAssistantSession_idRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/loops/$loop_id': typeof WorkspaceLoopsLoop_idRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
@@ -392,6 +408,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
+  '/$workspace/assistant': typeof WorkspaceAssistantIndexRoute
   '/$workspace/loops': typeof WorkspaceLoopsIndexRoute
   '/$workspace/sessions': typeof WorkspaceSessionsIndexRoute
   '/$workspace/settings': typeof WorkspaceSettingsIndexRoute
@@ -428,6 +445,7 @@ export interface FileRoutesById {
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
+  '/$workspace/assistant/$session_id': typeof WorkspaceAssistantSession_idRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
   '/$workspace/loops/$loop_id': typeof WorkspaceLoopsLoop_idRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
@@ -442,6 +460,7 @@ export interface FileRoutesById {
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
+  '/$workspace/assistant/': typeof WorkspaceAssistantIndexRoute
   '/$workspace/loops/': typeof WorkspaceLoopsIndexRoute
   '/$workspace/sessions/': typeof WorkspaceSessionsIndexRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
@@ -479,6 +498,7 @@ export interface FileRouteTypes {
     | '/oauth/authorize'
     | '/reset-password/$token'
     | '/$workspace/'
+    | '/$workspace/assistant/$session_id'
     | '/$workspace/issue/$key'
     | '/$workspace/loops/$loop_id'
     | '/$workspace/pages/$page_ref'
@@ -493,6 +513,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
+    | '/$workspace/assistant/'
     | '/$workspace/loops/'
     | '/$workspace/sessions/'
     | '/$workspace/settings/'
@@ -526,6 +547,7 @@ export interface FileRouteTypes {
     | '/oauth/authorize'
     | '/reset-password/$token'
     | '/$workspace'
+    | '/$workspace/assistant/$session_id'
     | '/$workspace/issue/$key'
     | '/$workspace/loops/$loop_id'
     | '/$workspace/pages/$page_ref'
@@ -540,6 +562,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
+    | '/$workspace/assistant'
     | '/$workspace/loops'
     | '/$workspace/sessions'
     | '/$workspace/settings'
@@ -575,6 +598,7 @@ export interface FileRouteTypes {
     | '/oauth/authorize'
     | '/reset-password/$token'
     | '/$workspace/'
+    | '/$workspace/assistant/$session_id'
     | '/$workspace/issue/$key'
     | '/$workspace/loops/$loop_id'
     | '/$workspace/pages/$page_ref'
@@ -589,6 +613,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
+    | '/$workspace/assistant/'
     | '/$workspace/loops/'
     | '/$workspace/sessions/'
     | '/$workspace/settings/'
@@ -730,6 +755,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/reset-password/$token'
       preLoaderRoute: typeof ResetPasswordTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/$workspace/assistant/': {
+      id: '/$workspace/assistant/'
+      path: '/assistant'
+      fullPath: '/$workspace/assistant/'
+      preLoaderRoute: typeof WorkspaceAssistantIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/assistant/$session_id': {
+      id: '/$workspace/assistant/$session_id'
+      path: '/assistant/$session_id'
+      fullPath: '/$workspace/assistant/$session_id'
+      preLoaderRoute: typeof WorkspaceAssistantSession_idRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
     }
     '/$workspace/issue/$key': {
       id: '/$workspace/issue/$key'
@@ -1051,11 +1090,13 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceConnectRoute: typeof WorkspaceConnectRoute
   WorkspaceInboxRoute: typeof WorkspaceInboxRoute
   WorkspaceIndexRoute: typeof WorkspaceIndexRoute
+  WorkspaceAssistantSession_idRoute: typeof WorkspaceAssistantSession_idRoute
   WorkspaceIssueKeyRoute: typeof WorkspaceIssueKeyRoute
   WorkspaceLoopsLoop_idRoute: typeof WorkspaceLoopsLoop_idRoute
   WorkspacePagesPage_refRoute: typeof WorkspacePagesPage_refRoute
   WorkspaceSessionsSession_idRoute: typeof WorkspaceSessionsSession_idRoute
   WorkspaceSessionsNewRoute: typeof WorkspaceSessionsNewRoute
+  WorkspaceAssistantIndexRoute: typeof WorkspaceAssistantIndexRoute
   WorkspaceLoopsIndexRoute: typeof WorkspaceLoopsIndexRoute
   WorkspaceSessionsIndexRoute: typeof WorkspaceSessionsIndexRoute
   WorkspaceWikiIndexRoute: typeof WorkspaceWikiIndexRoute
@@ -1073,11 +1114,13 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceConnectRoute: WorkspaceConnectRoute,
   WorkspaceInboxRoute: WorkspaceInboxRoute,
   WorkspaceIndexRoute: WorkspaceIndexRoute,
+  WorkspaceAssistantSession_idRoute: WorkspaceAssistantSession_idRoute,
   WorkspaceIssueKeyRoute: WorkspaceIssueKeyRoute,
   WorkspaceLoopsLoop_idRoute: WorkspaceLoopsLoop_idRoute,
   WorkspacePagesPage_refRoute: WorkspacePagesPage_refRoute,
   WorkspaceSessionsSession_idRoute: WorkspaceSessionsSession_idRoute,
   WorkspaceSessionsNewRoute: WorkspaceSessionsNewRoute,
+  WorkspaceAssistantIndexRoute: WorkspaceAssistantIndexRoute,
   WorkspaceLoopsIndexRoute: WorkspaceLoopsIndexRoute,
   WorkspaceSessionsIndexRoute: WorkspaceSessionsIndexRoute,
   WorkspaceWikiIndexRoute: WorkspaceWikiIndexRoute,

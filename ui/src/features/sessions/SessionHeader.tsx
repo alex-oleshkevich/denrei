@@ -11,12 +11,15 @@ import { reportFailure } from "./WaitingMessagesConnected"
 
 const STOPPABLE: readonly SessionStatus[] = ["running", "asking"]
 
+export type SessionArea = "sessions" | "assistant"
+
 export type SessionHeaderProps = {
     workspace: string
     session: SessionSummary
     onStop: () => Promise<void>
     canRelease: boolean
     onRelease: () => Promise<void>
+    area?: SessionArea
 }
 
 export const sessionsCrumb = (workspace: string) => ({
@@ -24,7 +27,19 @@ export const sessionsCrumb = (workspace: string) => ({
     render: <Link to="/$workspace/sessions" params={{ workspace }} />,
 })
 
-export function SessionHeader({ workspace, session, onStop, canRelease, onRelease }: SessionHeaderProps) {
+export const areaCrumb = (workspace: string, area: SessionArea) =>
+    area === "assistant"
+        ? { label: "Assistant", render: <Link to="/$workspace/assistant" params={{ workspace }} /> }
+        : sessionsCrumb(workspace)
+
+export function SessionHeader({
+    workspace,
+    session,
+    onStop,
+    canRelease,
+    onRelease,
+    area = "sessions",
+}: SessionHeaderProps) {
     const [stoppedFrom, setStoppedFrom] = useState<SessionStatus | null>(null)
     if (stoppedFrom !== null && stoppedFrom !== session.status) setStoppedFrom(null)
     const isStopping = stoppedFrom === session.status
@@ -47,7 +62,7 @@ export function SessionHeader({ workspace, session, onStop, canRelease, onReleas
 
     return (
         <ShellHeader
-            crumbs={[sessionsCrumb(workspace), { label: session.title }]}
+            crumbs={[areaCrumb(workspace, area), { label: session.title }]}
             actions={
                 STOPPABLE.includes(session.status) && (
                     <Button variant="ghost" disabled={isStopping} onClick={stop} className="disabled:opacity-100">
