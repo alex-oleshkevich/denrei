@@ -3,6 +3,7 @@ use std::future::{Future, pending};
 use std::io;
 use std::path::Path;
 use std::pin::Pin;
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_client_protocol::schema::ProtocolVersion;
@@ -23,8 +24,9 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWri
 use tokio::process::Child;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, error::Elapsed, sleep_until, timeout};
-use tracing::{info, warn};
+use tracing::{Instrument, info, info_span, warn};
 
+use crate::mcp::{self, Forwarder};
 use crate::sandbox::{self, Backend, Sandbox, SandboxSpec};
 use crate::text::{rfc3339, strip_invisible};
 
@@ -91,6 +93,8 @@ pub struct Channels<'a> {
     pub turns: &'a mut mpsc::UnboundedReceiver<Prompt>,
     pub steers: &'a mut mpsc::UnboundedReceiver<Steer>,
     pub stops: &'a mut mpsc::UnboundedReceiver<()>,
+    pub outbound: &'a mpsc::Sender<Outbound>,
+    pub forwarder: &'a Forwarder,
 }
 
 impl Channels<'_> {
@@ -99,14 +103,14 @@ impl Channels<'_> {
         self.steers.close();
     }
 
-    async fn fail_leftovers(&mut self, outbound: &mpsc::Sender<Outbound>) {
+    async fn fail_leftovers(&mut self) {
         while let Some(prompt) = self.turns.recv().await {
             let state = error_state(&prompt.session_id, ErrorReason::TurnFailed);
-            send(outbound, Outbound::State(state)).await;
+            send(self.outbound, Outbound::State(state)).await;
         }
 
         while let Some(steer) = self.steers.recv().await {
-            send(outbound, steered(&steer, SteerOutcome::Refused)).await;
+            send(self.outbound, steered(&steer, SteerOutcome::Refused)).await;
         }
     }
 }
@@ -156,12 +160,15 @@ pub async fn run_session(
     mut steers: mpsc::UnboundedReceiver<Steer>,
     mut stops: mpsc::UnboundedReceiver<()>,
     outbound: mpsc::Sender<Outbound>,
+    forwarder: Forwarder,
 ) {
     let session_id = &spec.session_id;
     let mut channels = Channels {
         turns: &mut turns,
         steers: &mut steers,
         stops: &mut stops,
+        outbound: &outbound,
+        forwarder: &forwarder,
     };
     let Sandbox {
         mut child,
@@ -172,7 +179,7 @@ pub async fn run_session(
         Err(error) => {
             warn!(session_id, error = %capped(&error.to_string()), "cannot start the agent process");
             channels.close();
-            channels.fail_leftovers(&outbound).await;
+            channels.fail_leftovers().await;
             return;
         }
     };
@@ -185,7 +192,6 @@ pub async fn run_session(
             session_id,
             spec.cwd(),
             &mut channels,
-            &outbound,
             spec.backend.wait_for_exit(&child),
         ))
         .await
@@ -194,7 +200,7 @@ pub async fn run_session(
     info!(%session_id, ?ending, "agent session ended");
 
     finish_process(&spec, &mut child, &ending, failure, &outbound).await;
-    channels.fail_leftovers(&outbound).await;
+    channels.fail_leftovers().await;
     if ending == Ending::Abandoned {
         send(&outbound, Outbound::State(cancelled_state(session_id))).await;
     }
@@ -236,19 +242,13 @@ async fn report_failure(outbound: &mpsc::Sender<Outbound>, session_id: &str, fai
     }
 }
 
-pub async fn drive<R, W>(
-    reader: R,
-    writer: W,
-    session_id: &str,
-    cwd: &Path,
-    mut channels: Channels<'_>,
-    outbound: &mpsc::Sender<Outbound>,
-) -> Ending
+pub async fn drive<R, W>(reader: R, writer: W, session_id: &str, cwd: &Path, mut channels: Channels<'_>) -> Ending
 where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    let (ending, failure) = drive_until_exit(reader, writer, session_id, cwd, &mut channels, outbound, pending()).await;
+    let outbound = channels.outbound;
+    let (ending, failure) = drive_until_exit(reader, writer, session_id, cwd, &mut channels, pending()).await;
     channels.close();
     report_failure(outbound, session_id, failure).await;
     ending
@@ -260,22 +260,54 @@ async fn drive_until_exit<R, W>(
     session_id: &str,
     cwd: &Path,
     channels: &mut Channels<'_>,
-    outbound: &mpsc::Sender<Outbound>,
     exit: impl Future<Output = ()>,
 ) -> (Ending, Option<ErrorReason>)
 where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
+    let Channels {
+        outbound, forwarder, ..
+    } = *channels;
     let transport = Lines::new(line_sink(writer), line_stream(reader));
     let mut phase = Phase::Waiting;
     let mut fold = Fold::default();
+    let declared: OnceLock<Vec<schema::McpServer>> = OnceLock::new();
+
+    let connection = Client
+        .v1()
+        .on_receive_request(
+            async |request: schema::MessageMcpRequest, responder, cx: ConnectionTo<Agent>| {
+                let forwarder = forwarder.clone();
+                let is_declared = declared
+                    .get()
+                    .is_some_and(|servers| mcp::declares(servers, &request.server_id.0));
+                let span = info_span!("mcp", session_id, method = %capped(&request.method));
+
+                cx.spawn(async move {
+                    let schema::MessageMcpRequest {
+                        server_id,
+                        method,
+                        params,
+                        ..
+                    } = request;
+                    let reply = forwarder
+                        .forward(is_declared, &server_id.0, &method, params)
+                        .instrument(span)
+                        .await;
+
+                    responder.respond_with_result(reply)
+                })
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .connect_with(transport, async |cx: ConnectionTo<Agent>| {
+            run_turns(&cx, session_id, cwd, &declared, channels, &mut phase, &mut fold).await
+        });
 
     tokio::select! {
         biased;
-        result = Client.v1().connect_with(transport, async |cx: ConnectionTo<Agent>| {
-            run_turns(&cx, session_id, cwd, channels, outbound, &mut phase, &mut fold).await
-        }) => match result {
+        result = connection => match result {
             Ok(ending) => return (ending, None),
             Err(error) => warn!(session_id, error = %logged(&error), "the agent connection failed"),
         },
@@ -297,11 +329,12 @@ async fn run_turns(
     cx: &ConnectionTo<Agent>,
     session_id: &str,
     cwd: &Path,
+    declared: &OnceLock<Vec<schema::McpServer>>,
     channels: &mut Channels<'_>,
-    outbound: &mpsc::Sender<Outbound>,
     phase: &mut Phase,
     fold: &mut Fold,
 ) -> Result<Ending, Error> {
+    let outbound = channels.outbound;
     let mut prompt = match next_prompt(cx, channels, outbound, &HashSet::new(), false).await {
         Ok(prompt) => prompt,
         Err(ending) => return Ok(ending),
@@ -311,7 +344,7 @@ async fn run_turns(
     let mut live = tokio::select! {
         biased;
         Some(()) = channels.stops.recv() => return Ok(Ending::Abandoned),
-        live = start_agent(cx, cwd) => live?,
+        live = start_agent(cx, session_id, cwd, declared) => live?,
     };
     // Adapters without session/options first expose defaults in session/new.
     report_options(None, &live.options, outbound).await;
@@ -372,7 +405,12 @@ async fn next_prompt(
     }
 }
 
-async fn start_agent(cx: &ConnectionTo<Agent>, cwd: &Path) -> Result<Live, Error> {
+async fn start_agent(
+    cx: &ConnectionTo<Agent>,
+    session_id: &str,
+    cwd: &Path,
+    declared: &OnceLock<Vec<schema::McpServer>>,
+) -> Result<Live, Error> {
     let initialized = cx
         .send_request(schema::InitializeRequest::new(ProtocolVersion::V1))
         .block_task()
@@ -383,14 +421,28 @@ async fn start_agent(cx: &ConnectionTo<Agent>, cwd: &Path) -> Result<Live, Error
         .iter()
         .any(|method| &*method.id().0 == API_KEY_METHOD);
 
-    let started = match new_session(cx, cwd).await {
+    let servers = if initialized.agent_capabilities.mcp_capabilities.acp {
+        vec![schema::McpServer::Acp(schema::McpServerAcp::new("denrei", "denrei"))]
+    } else {
+        let agent = initialized.agent_info.as_ref().map(|agent| capped(&agent.name));
+        warn!(
+            session_id,
+            ?agent,
+            "the agent cannot take MCP over ACP; no MCP servers declared"
+        );
+        Vec::new()
+    };
+
+    let servers = declared.get_or_init(|| servers);
+
+    let started = match new_session(cx, cwd, servers).await {
         Err(error) if accepts_api_key => {
             warn!(error = %logged(&error), "the agent needs a sign-in; sending the API key method");
             let _ = cx
                 .send_request(schema::AuthenticateRequest::new(API_KEY_METHOD))
                 .block_task()
                 .await;
-            new_session(cx, cwd).await?
+            new_session(cx, cwd, servers).await?
         }
         started => started?,
     };
@@ -437,8 +489,11 @@ fn can_steer(initialized: &schema::InitializeResponse) -> bool {
 async fn new_session(
     cx: &ConnectionTo<Agent>,
     cwd: &Path,
+    servers: &[schema::McpServer],
 ) -> Result<SessionSetup<'static, Agent, schema::NewSessionResponse>, Error> {
-    cx.build_session(cwd).block_task().start_session().await
+    let request = schema::NewSessionRequest::new(cwd).mcp_servers(servers.to_vec());
+
+    cx.build_session_from(request).block_task().start_session().await
 }
 
 fn selection<'a>(

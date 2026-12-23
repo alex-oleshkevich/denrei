@@ -1,2 +1,8 @@
 pub mod login;
 pub mod protocol;
+
+pub use reqwest::{Client, Error as HttpError, Response, StatusCode};
+
+pub fn client_without_redirects() -> reqwest::Result<Client> {
+    Client::builder().redirect(reqwest::redirect::Policy::none()).build()
+}
