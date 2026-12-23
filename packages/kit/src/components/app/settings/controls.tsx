@@ -1,7 +1,7 @@
 // Controls that live inside settings rows and dialogs: commit-on-blur input and compact checkbox.
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox"
 import { Check } from "lucide-react"
-import { memo, type ReactNode, useState } from "react"
+import { memo, type ReactNode, type Ref, useState } from "react"
 import { cn } from "../../../lib/utils"
 
 const hover = "transition-colors duration-150 hover:duration-0"
@@ -74,12 +74,14 @@ export type CheckboxProps = {
     label: string
     disabled?: boolean
     className?: string
+    ref?: Ref<HTMLElement>
 }
 
 /** Compact checkbox (14px box, check glyph); `label` is its accessible name. */
-export const Checkbox = memo(function Checkbox({ checked, onChange, label, disabled, className }: CheckboxProps) {
+export const Checkbox = memo(function Checkbox({ checked, onChange, label, disabled, className, ref }: CheckboxProps) {
     return (
         <CheckboxPrimitive.Root
+            ref={ref}
             checked={checked}
             onCheckedChange={onChange}
             aria-label={label}

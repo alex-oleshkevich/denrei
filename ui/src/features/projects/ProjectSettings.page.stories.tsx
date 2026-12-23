@@ -43,6 +43,17 @@ export const RequirePassedCriteriaOff = meta.story({
     },
 })
 
+export const CalVer = meta.story({
+    render: projectAt("MOB", "calver"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/calver/projects", () =>
+                HttpResponse.json(sampleProjects.map((project) => ({ ...project, version_scheme: "calver" }))),
+            ),
+        )
+    },
+})
+
 export const Loading = meta.story({
     render: projectAt("MOB", "loading"),
     beforeEach({ msw }) {

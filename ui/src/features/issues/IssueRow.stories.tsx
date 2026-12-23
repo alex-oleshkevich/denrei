@@ -126,3 +126,16 @@ export const TitleLink = meta.story({
         </RowTitleLink>
     ),
 })
+
+export const WithReleaseAndApps = meta.story({
+    args: { labels, release: "3.2 · December", apps: "Web, iOS" },
+})
+
+export const WithReleaseAndAppsDark = meta.story({ ...WithReleaseAndApps.input, globals: { theme: "dark" } })
+
+export const LongReleaseAndApps = meta.story({
+    args: {
+        release: "3.2 · The December release with a very long name",
+        apps: "Web, iOS, Android, Desktop, Public API",
+    },
+})

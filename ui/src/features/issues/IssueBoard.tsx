@@ -39,18 +39,23 @@ import {
     useState,
 } from "react"
 import { commandActions, commandIdsOf, type IssuePickerKind } from "@/commands"
+import type { AppView } from "@/features/apps"
+import { releaseLabel } from "@/features/releases/release-parts"
+import type { ReleaseView } from "@/features/releases/releases-data"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
+import { appNames } from "./AppPicker"
 import type { EpicData } from "./epics-data"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
-import { groupDisplayOf } from "./group-display"
+import { type GroupLookups, groupDisplayOf } from "./group-display"
 import { IssueCard } from "./IssueCard"
 import { IssueListError, IssueListLoading } from "./IssueList"
 import { issueCommandContext } from "./issue-command-context"
 import { issueKey } from "./issue-format"
-import { groupIssues, NO_EPIC, NO_LABEL, UNASSIGNED } from "./issue-groups"
+import { groupIssues, NO_APP, NO_EPIC, NO_LABEL, NO_RELEASE, UNASSIGNED } from "./issue-groups"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
+import { isOpenRelease } from "./ReleasePicker"
 import type { GroupBy, IssueViewSearch } from "./view-search"
 
 const CARD_ESTIMATE_PX = 120
@@ -86,13 +91,17 @@ const moveToNextColumn: KeyboardCoordinateGetter = (event, { context, currentCoo
     return next === undefined ? undefined : { ...currentCoordinates, x: currentCoordinates.x + next - centerX }
 }
 
+function moveBetween(ids: readonly string[], source: string, target: string, none: string) {
+    const kept = ids.filter((id) => id !== source && id !== target)
+    return target === none ? kept : [...kept, target]
+}
+
 function groupChange(groupBy: GroupBy, issue: IssueData, source: string, target: string): IssueChange {
     if (groupBy === "status") return { status_id: target }
     if (groupBy === "priority") return { priority: Number(target) }
-    if (groupBy === "label") {
-        const kept = issue.label_ids.filter((label_id) => label_id !== source && label_id !== target)
-        return { label_ids: target === NO_LABEL ? kept : [...kept, target] }
-    }
+    if (groupBy === "label") return { label_ids: moveBetween(issue.label_ids, source, target, NO_LABEL) }
+    if (groupBy === "app") return { app_ids: moveBetween(issue.app_ids, source, target, NO_APP) }
+    if (groupBy === "release") return { release_id: target === NO_RELEASE ? null : target }
     if (groupBy === "epic") return { epic_id: target === NO_EPIC ? null : target }
     return { assignee_id: target === UNASSIGNED ? null : target }
 }
@@ -104,16 +113,17 @@ function undoChange(issue: IssueData, change: IssueChange): IssueChange {
     if ("assignee_id" in change) undo.assignee_id = issue.assignee_id
     if ("label_ids" in change) undo.label_ids = issue.label_ids
     if ("epic_id" in change) undo.epic_id = issue.epic_id
+    if ("release_id" in change) undo.release_id = issue.release_id
+    if ("app_ids" in change) undo.app_ids = issue.app_ids
     return undo
 }
 
-type BoardContext = {
+type BoardContext = GroupLookups & {
     workspace: string
     projectKey: string
-    statusById: ReadonlyMap<string, StatusData>
     peopleById: ReadonlyMap<string, PersonOption>
     labelById: ReadonlyMap<string, WorkspaceLabel>
-    epicById: ReadonlyMap<string, EpicData>
+    apps: readonly AppView[]
     hide: IssueViewSearch["hide"]
 }
 
@@ -126,6 +136,7 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
         [board.workspace, key],
     )
     const labels = useMemo(() => labelsOf(issue.label_ids, board.labelById), [issue.label_ids, board.labelById])
+    const release = issue.release_id ? board.releaseById.get(issue.release_id) : undefined
     return (
         <IssueCard
             {...props}
@@ -137,6 +148,8 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
             assignee={issue.assignee_id ? board.peopleById.get(issue.assignee_id) : undefined}
             delegate={issue.delegate_id ? board.peopleById.get(issue.delegate_id) : undefined}
             labels={labels}
+            release={release && releaseLabel(release)}
+            apps={appNames(issue.app_ids, board.apps)}
             hide={board.hide}
             updated={compactAgo(issue.updated_at)}
             link={link}
@@ -229,14 +242,7 @@ const BoardLane = memo(function BoardLane({
     onFocusCard,
     getActions,
 }: BoardLaneProps) {
-    const display = groupDisplayOf(
-        groupBy,
-        board.statusById,
-        board.peopleById,
-        group_id,
-        board.labelById,
-        board.epicById,
-    )
+    const display = groupDisplayOf(groupBy, group_id, board)
     const [body, setBody] = useState<HTMLDivElement | null>(null)
     const virtualizer = useVirtualizer({
         count: issues.length,
@@ -297,9 +303,13 @@ export type IssueBoardProps = {
     agents: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
     epics: readonly EpicData[]
+    releases: readonly ReleaseView[]
+    apps: readonly AppView[]
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
+    /** Includes sub-issues that the current filters hide. */
+    hasSubIssues: (issue_id: string) => boolean
     onChange: (issue_id: string, change: IssueChange) => Promise<boolean>
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
@@ -318,9 +328,12 @@ export function IssueBoard({
     agents,
     labels,
     epics,
+    releases,
+    apps,
     search = NO_SEARCH,
     isLoading,
     error,
+    hasSubIssues,
     onChange,
     onOpen,
     onPeek,
@@ -361,16 +374,19 @@ export function IssueBoard({
         [labels],
     )
     const epicIds = useMemo(() => epics.map((epic) => epic.epic_id), [epics])
-    const groups = useMemo(
-        () =>
-            groupIssues(
-                issues,
-                statuses,
-                assignable.map((person) => person.id),
-                { groupBy, orderBy, completed, keepEmpty: groupBy !== "none", labelIds, epicIds },
-            ),
-        [issues, statuses, assignable, groupBy, orderBy, completed, labelIds, epicIds],
-    )
+    const releaseIds = useMemo(() => releases.map((release) => release.release_id), [releases])
+    const appIds = useMemo(() => apps.map((app) => app.app_id), [apps])
+    const groups = useMemo(() => {
+        const frozenIds = new Set(releases.filter((release) => !isOpenRelease(release)).map((r) => r.release_id))
+        const grouped = groupIssues(
+            issues,
+            statuses,
+            assignable.map((person) => person.id),
+            { groupBy, orderBy, completed, keepEmpty: groupBy !== "none", labelIds, epicIds, releaseIds, appIds },
+        )
+        // A released or canceled release takes no issue, so it gets a column only while it has one.
+        return grouped.filter((group) => group.issues.length > 0 || !frozenIds.has(group.group_id))
+    }, [issues, statuses, assignable, groupBy, orderBy, completed, labelIds, epicIds, releases, releaseIds, appIds])
     const board = useMemo<BoardContext>(
         () => ({
             workspace,
@@ -379,9 +395,12 @@ export function IssueBoard({
             peopleById: new Map(people.map((person) => [person.id, person])),
             labelById: labelMap(labels),
             epicById: new Map(epics.map((epic) => [epic.epic_id, epic])),
+            releaseById: new Map(releases.map((release) => [release.release_id, release])),
+            appById: new Map(apps.map((app) => [app.app_id, app])),
+            apps,
             hide,
         }),
-        [workspace, projectKey, statuses, people, labels, epics, hide],
+        [workspace, projectKey, statuses, people, labels, epics, releases, apps, hide],
     )
     const setCollapsed = useCallback(
         (group_id: string, collapsed: boolean) =>
@@ -399,8 +418,7 @@ export function IssueBoard({
 
     const draggedIssue = (active: DragStartEvent["active"]) =>
         issues.find((issue) => issue.issue_id === active.data.current?.issue_id)
-    const columnName = (id: UniqueIdentifier) =>
-        groupDisplayOf(groupBy, board.statusById, board.peopleById, String(id), board.labelById, board.epicById).label
+    const columnName = (id: UniqueIdentifier) => groupDisplayOf(groupBy, String(id), board).label
     const cardName = (active: DragStartEvent["active"]) => {
         const issue = draggedIssue(active)
         return issue ? issueKey({ key: projectKey }, issue) : "card"
@@ -423,11 +441,16 @@ export function IssueBoard({
 
         const change = groupChange(groupBy, issue, source, target)
         const undo = undoChange(issue, change)
+        const previousRelease = issue.release_id ? board.releaseById.get(issue.release_id) : undefined
+        // The server moves open sub-issues along and freezes shipped releases, so neither move has a simple way back.
+        const canUndo =
+            groupBy !== "release" ||
+            (!hasSubIssues(issue.issue_id) && (!previousRelease || isOpenRelease(previousRelease)))
         onChange(issue.issue_id, change).then((saved) => {
             if (!saved) return
             toast.add({
-                title: `${issueKey({ key: projectKey }, issue)} moved to ${groupDisplayOf(groupBy, board.statusById, board.peopleById, target, board.labelById, board.epicById).label}`,
-                actionProps: { children: "Undo", onClick: () => onChange(issue.issue_id, undo) },
+                title: `${issueKey({ key: projectKey }, issue)} moved to ${columnName(target)}`,
+                actionProps: canUndo ? { children: "Undo", onClick: () => onChange(issue.issue_id, undo) } : undefined,
             })
         })
     }
@@ -494,6 +517,8 @@ export function IssueBoard({
                     kind={keyPicker.kind}
                     issues={issues}
                     epics={epics}
+                    releases={releases}
+                    apps={apps}
                     statuses={statuses}
                     people={people}
                     assignable={assignable}

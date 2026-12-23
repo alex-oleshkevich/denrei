@@ -1,5 +1,7 @@
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { type CommandContext, type IssuePickerKind, usePageCommandContext } from "@/commands"
+import type { AppView } from "@/features/apps"
+import type { ReleaseView } from "@/features/releases/releases-data"
 import type { EpicData } from "./epics-data"
 import { IssueProperties } from "./IssueProperties"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
@@ -15,6 +17,8 @@ export const FOCUSED_ISSUE_PICKERS: readonly IssuePickerKind[] = [
     "labels",
     "parent",
     "epic",
+    "release",
+    "apps",
 ]
 
 export function FocusedIssueCommands({ context }: { context: NonNullable<CommandContext["issue"]> }) {
@@ -29,6 +33,8 @@ export type KeyboardPickerProps = {
     kind: IssuePickerKind
     issues: readonly IssueData[]
     epics: readonly EpicData[]
+    releases: readonly ReleaseView[]
+    apps: readonly AppView[]
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]

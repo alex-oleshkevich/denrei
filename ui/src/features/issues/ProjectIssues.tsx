@@ -3,7 +3,9 @@ import { useNavigate } from "@tanstack/react-router"
 import { CircleDot } from "lucide-react"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
 import { openOverlay } from "@/commands"
+import { useProjectApps } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
+import { useProjectReleases } from "@/features/releases/releases-data"
 import { useProjectEpics } from "./epics-data"
 import { IssueBoard } from "./IssueBoard"
 import { IssueList } from "./IssueList"
@@ -43,10 +45,14 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         [scopedIssues, statuses, search],
     )
     const { epics } = useProjectEpics(workspace, project.project_id)
+    const { releases, isLoading: isLoadingReleases } = useProjectReleases(workspace, project.project_id)
+    const { apps, isLoading: isLoadingApps } = useProjectApps(workspace, project.project_id)
     const { people, assignable, agents, isLoading: isLoadingPeople } = useWorkspacePeople(workspace)
     const labels = useWorkspaceLabels(workspace)
     const offeredLabels = useMemo(() => projectLabels(labels, project.project_id), [labels, project.project_id])
     const [peekedId, setPeekedId] = useState<string>()
+    const isLoadingGroups =
+        (search?.groupBy === "release" && isLoadingReleases) || (search?.groupBy === "app" && isLoadingApps)
 
     const onChange = useCallback(
         (issueId: string, change: IssueChange) =>
@@ -97,9 +103,12 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     agents={agents}
                     labels={offeredLabels}
                     epics={epics}
+                    releases={releases}
+                    apps={apps}
                     search={search}
-                    isLoading={isLoading}
+                    isLoading={isLoading || isLoadingGroups}
                     error={error?.message}
+                    hasSubIssues={(issue_id) => projectIssues.some((issue) => issue.parent_id === issue_id)}
                     onChange={onChange}
                     onOpen={openIssue}
                     onPeek={peekIssue}
@@ -118,8 +127,10 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     agents={agents}
                     labels={labels}
                     epics={epics}
+                    releases={releases}
+                    apps={apps}
                     search={search}
-                    isLoading={isLoading || (search?.groupBy === "assignee" && isLoadingPeople)}
+                    isLoading={isLoading || isLoadingGroups || (search?.groupBy === "assignee" && isLoadingPeople)}
                     error={error?.message}
                     onChange={onChange}
                     onOpen={openIssue}
@@ -135,6 +146,8 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                 project={project}
                 issueId={peekedId}
                 epics={epics}
+                releases={releases}
+                apps={apps}
                 onClose={() => setPeekedId(undefined)}
             />
         </>

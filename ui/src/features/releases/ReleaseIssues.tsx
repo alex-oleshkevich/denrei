@@ -23,7 +23,7 @@ export type ReleaseIssuesProps = {
     issues: readonly ReleaseIssueData[]
     isLoading?: boolean
     error?: string
-    onRetry: () => void
+    onRetry?: () => void
 }
 
 export function ReleaseIssues({ apps, issues, isLoading, error, onRetry }: ReleaseIssuesProps) {

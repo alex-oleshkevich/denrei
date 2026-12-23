@@ -3,11 +3,14 @@ import { Toaster } from "@denrei/kit/components/ui/toast"
 import { ListFilter } from "lucide-react"
 import { fn } from "storybook/test"
 import {
+    sampleApps,
     sampleEpics,
     sampleIssues,
     sampleIssuesFor,
     sampleLabels,
     sampleMembers,
+    sampleReleasedIssues,
+    sampleReleaseViews,
     sampleStatuses,
 } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
@@ -35,7 +38,10 @@ const meta = preview.meta({
         agents: [],
         labels: sampleLabels,
         epics: sampleEpics,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
         search: { layout: "board" },
+        hasSubIssues: () => false,
         onChange: fn(async () => true),
         onOpen: fn(),
         onPeek: fn(),
@@ -182,3 +188,13 @@ export const SpaceOpensPeek = meta.story({})
 export const EnterOpensIssue = meta.story({})
 
 export const MMovesCard = meta.story({})
+
+export const ByRelease = meta.story({
+    args: { issues: sampleReleasedIssues, search: { layout: "board", groupBy: "release" } },
+})
+
+export const ByApp = meta.story({
+    args: { issues: sampleReleasedIssues, search: { layout: "board", groupBy: "app" } },
+})
+
+export const ByAppDark = meta.story({ ...ByApp.input, globals: { theme: "dark" } })

@@ -1,7 +1,7 @@
 import type { PersonData } from "@denrei/kit/components/app/people"
 import { localDay } from "@denrei/kit/lib/dates"
 import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries"
-import type { AppData } from "@/features/apps"
+import type { AppVersionView, AppView } from "@/features/apps"
 import {
     type ActivityData,
     type CommentData,
@@ -13,6 +13,7 @@ import {
     withStartedFill,
 } from "@/features/issues"
 import type { ProjectData } from "@/features/projects"
+import type { ReleaseActivity, ReleaseDetail, ReleaseView } from "@/features/releases"
 import type { RunnerData, WorkspaceMemberData } from "@/features/settings"
 import type { McpServer, McpTool } from "@/features/settings/mcp/mcp-servers-data"
 
@@ -40,31 +41,21 @@ export const sampleConfigs: Record<AppConfig["auth_mode"], AppConfig> = {
     },
 }
 
+const sampleProject = (project_id: string, key: string, name: string, hue: ProjectData["hue"]): ProjectData => ({
+    project_id,
+    key,
+    name,
+    hue,
+    close_on_merge: true,
+    require_passed_criteria: true,
+    version_scheme: "none",
+    calver_format: "YYYYMMDD.PATCH",
+})
+
 export const sampleProjects: ProjectData[] = [
-    {
-        project_id: "01900000-0000-7000-8000-0000000000b1",
-        key: "API",
-        name: "API",
-        hue: "teal",
-        close_on_merge: true,
-        require_passed_criteria: true,
-    },
-    {
-        project_id: "01900000-0000-7000-8000-0000000000b2",
-        key: "MOB",
-        name: "Mobile app",
-        hue: "purple",
-        close_on_merge: true,
-        require_passed_criteria: true,
-    },
-    {
-        project_id: "01900000-0000-7000-8000-0000000000b3",
-        key: "PAY",
-        name: "Payments",
-        hue: "blue",
-        close_on_merge: true,
-        require_passed_criteria: true,
-    },
+    sampleProject("01900000-0000-7000-8000-0000000000b1", "API", "API", "teal"),
+    sampleProject("01900000-0000-7000-8000-0000000000b2", "MOB", "Mobile app", "purple"),
+    sampleProject("01900000-0000-7000-8000-0000000000b3", "PAY", "Payments", "blue"),
 ]
 
 const MOB = "01900000-0000-7000-8000-0000000000b2"
@@ -216,12 +207,45 @@ const APP_SEED: [string, string | null, string | null][] = [
     ["Public API", "2026.12.1", "2026-12-10"],
 ]
 
-export const sampleApps: AppData[] = APP_SEED.map(([name, live_version, live_released_on], index) => ({
+export const sampleApps: AppView[] = APP_SEED.map(([name, live_version, live_released_on], index) => ({
     app_id: `01900000-0000-7000-8000-0000000004${index}0`,
+    project_id: MOB,
     name,
     live_version,
     live_released_on,
+    created_at: "2026-02-01T10:00:00Z",
+    updated_at: "2026-02-01T10:00:00Z",
 }))
+
+const sampleAppVersion = (
+    index: number,
+    version: string,
+    released_on: string,
+    release: string | null,
+    actor: number,
+): AppVersionView => ({
+    app_version_id: `01900000-0000-7000-8000-00000000050${index}`,
+    version,
+    released_on,
+    release,
+    actor_id: sampleMembers[actor]?.user_id ?? sampleUser.user_id,
+    on_behalf_of: null,
+    created_at: `${released_on}T10:00:00Z`,
+})
+
+const WEB_HISTORY = [
+    sampleAppVersion(1, "3.2.0", "2026-12-03", "3.2 · December", 1),
+    sampleAppVersion(2, "3.1.1", "2026-11-12", null, 2),
+    sampleAppVersion(3, "3.1.0", "2026-10-29", "3.1 · November", 0),
+]
+
+export const sampleAppVersions: Record<string, AppVersionView[]> = Object.fromEntries(
+    sampleApps.map(({ app_id, name, live_version, live_released_on }, index) => {
+        if (name === "Web") return [app_id, WEB_HISTORY]
+        if (!live_version || !live_released_on) return [app_id, []]
+        return [app_id, [sampleAppVersion(index + 3, live_version, live_released_on, null, 0)]]
+    }),
+)
 
 export const sampleLabels: WorkspaceLabel[] = LABEL_SEED.map(([name, hue, group_name, project_id], index) => ({
     label_id: `01900000-0000-7000-8000-0000000002${index}0`,
@@ -256,6 +280,8 @@ export function sampleIssuesFor(count: number, project_id = MOB): IssueData[] {
         reporter_id: sampleUser.user_id,
         parent_id: null,
         epic_id: null,
+        release_id: null,
+        app_ids: [],
         label_ids: [],
         created_at: "2026-02-01T10:00:00Z",
         updated_at: `2026-02-0${(index % 8) + 1}T10:00:00Z`,
@@ -417,3 +443,97 @@ export const sampleRunners: RunnerData[] = [
         status_changed_at: minutesAgo(5),
     },
 ]
+
+const appVersions = (version: string, ...names: string[]) =>
+    sampleApps.filter((app) => names.includes(app.name)).map((app) => ({ app_id: app.app_id, version }))
+
+const sampleRelease = (
+    release_id: string,
+    version: string,
+    name: string | null,
+    stage: ReleaseView["stage"],
+    target: number | null,
+    apps: ReleaseView["apps"] = [],
+): ReleaseView => ({
+    release_id,
+    project_id: MOB,
+    version,
+    name,
+    stage,
+    target_date: target === null ? null : daysFromToday(target),
+    released_on: stage === "released" && target !== null ? daysFromToday(target) : null,
+    apps,
+    created_at: "2026-02-01T10:00:00Z",
+    updated_at: "2026-02-01T10:00:00Z",
+    deleted_at: null,
+})
+
+export const sampleReleaseViews: ReleaseView[] = [
+    sampleRelease("r1", "3.2", "December", "in_progress", 2, appVersions("3.2", "Web", "iOS", "Android")),
+    sampleRelease("r2", "3.3", null, "planned", 30),
+    sampleRelease("r4", "3.1", "November", "released", -21, appVersions("3.1", "Web")),
+    sampleRelease("r5", "3.0.1", null, "canceled", null),
+]
+
+const sampleReleaseIssue = (index: number, title: string, status: number, names: string[]) => ({
+    issue_id: sampleIssues[index]?.issue_id ?? "",
+    issue_key: `MOB-${sampleIssues[index]?.number}`,
+    title,
+    type: "task" as const,
+    status_id: sampleStatuses[status]?.status_id ?? "",
+    priority: 2,
+    assignee_id: sampleMembers[1]?.user_id ?? null,
+    updated_at: "2026-02-03T09:00:00Z",
+    app_ids: appVersions("", ...names).map(({ app_id }) => app_id),
+})
+
+export const sampleReleaseDetail: ReleaseDetail = {
+    release: {
+        ...(sampleReleaseViews[0] as ReleaseView),
+        notes: "Ship offline sync before the holiday freeze.",
+        release_notes: "You can now work offline.",
+    },
+    readiness: {
+        reasons: [
+            {
+                kind: "open_issue",
+                issue: { issue_id: sampleIssues[1]?.issue_id ?? "", issue_key: "MOB-11", title: "Fix cold start" },
+            },
+        ],
+        is_target_date_past: false,
+    },
+    epics: [
+        {
+            epic_id: "e1",
+            title: "Offline sync",
+            hue: "teal",
+            completed_issues: 1,
+            counted_issues: 2,
+            outside_open_issues: [],
+        },
+    ],
+    issues: [
+        sampleReleaseIssue(0, "Update the release checklist", 3, []),
+        sampleReleaseIssue(1, "Fix cold start", 2, ["Android", "iOS"]),
+    ],
+}
+
+export const sampleReleaseActivity: ReleaseActivity[] = [
+    {
+        activity_id: "01900000-0000-7000-8000-000000000601",
+        release_id: "r1",
+        actor_id: sampleUser.user_id,
+        kind: "release.created",
+        data: {},
+        created_at: "2026-02-01T10:00:00Z",
+    },
+]
+
+const appIds = (...names: string[]) => appVersions("", ...names).map(({ app_id }) => app_id)
+
+/** The sample issues spread over releases and apps; some have two apps and some have neither. */
+export const sampleReleasedIssues: IssueData[] = sampleIssues.map((issue, index) => ({
+    ...issue,
+    release_id: [null, "r1", "r2", "r4"][index % 4] ?? null,
+    app_ids: [appIds("Web"), appIds("Web", "iOS"), appIds(), appIds("Android")][index % 4] ?? [],
+}))

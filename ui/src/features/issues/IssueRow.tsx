@@ -1,7 +1,7 @@
 import { useRender } from "@base-ui/react/use-render"
 import { ListRow } from "@denrei/kit/components/app/list"
 import { Person, type PersonData } from "@denrei/kit/components/app/people"
-import { type LabelData, LabelPills } from "@denrei/kit/components/app/pills"
+import { type LabelData, LabelPills, Pill } from "@denrei/kit/components/app/pills"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { cn } from "@denrei/kit/lib/utils"
 import { Bot } from "lucide-react"
@@ -62,6 +62,17 @@ export function RowTitleLink({ link, title, className, children }: RowTitleLinkP
     })
 }
 
+export type PropertyPillProps = { name: "Release" | "Apps"; value: string }
+
+export function PropertyPill({ name, value }: PropertyPillProps) {
+    return (
+        <Pill title={`${name}: ${value}`} className="min-w-0 max-w-40">
+            <span className="sr-only">{`${name}: `}</span>
+            <span className="truncate">{value}</span>
+        </Pill>
+    )
+}
+
 export type IssueRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     /** Issue identifier, e.g. "MOB-142" (`key` is reserved by React). */
     issueKey: string
@@ -73,6 +84,8 @@ export type IssueRowProps = Omit<ComponentProps<"div">, "title" | "children"> & 
     delegate?: PersonData
     canDelegate?: boolean
     labels?: readonly LabelData[]
+    release?: string
+    apps?: string
     hide?: IssueViewSearch["hide"]
     /** Relative time, e.g. "2h". */
     updated: string
@@ -97,6 +110,8 @@ export const IssueRow = memo(function IssueRow({
     delegate,
     canDelegate,
     labels,
+    release,
+    apps,
     hide,
     updated,
     link,
@@ -149,6 +164,16 @@ export const IssueRow = memo(function IssueRow({
                 {labels && labels.length > 0 && !hide?.includes("labels") && (
                     <RowColumn priority={4}>
                         <LabelPills labels={labels} max={ROW_LABELS} />
+                    </RowColumn>
+                )}
+                {release && !hide?.includes("release") && (
+                    <RowColumn priority={4}>
+                        <PropertyPill name="Release" value={release} />
+                    </RowColumn>
+                )}
+                {apps && !hide?.includes("app") && (
+                    <RowColumn priority={4}>
+                        <PropertyPill name="Apps" value={apps} />
                     </RowColumn>
                 )}
                 <RowColumn priority={3}>

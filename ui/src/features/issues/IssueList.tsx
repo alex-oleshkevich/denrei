@@ -9,9 +9,13 @@ import { useVirtualizer } from "@tanstack/react-virtual"
 import { CircleDot, Plus, TriangleAlert } from "lucide-react"
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { commandActions, commandIdsOf, type IssuePickerKind, usePageCommandContext } from "@/commands"
+import type { AppView } from "@/features/apps"
+import { releaseLabel } from "@/features/releases/release-parts"
+import type { ReleaseView } from "@/features/releases/releases-data"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
 import { stickyStyle, useStickyBand } from "@/lib/use-sticky-band"
+import { appNames } from "./AppPicker"
 import type { EpicData } from "./epics-data"
 import { FOCUSED_ISSUE_PICKERS, FocusedIssueCommands, KeyboardPicker } from "./FocusedIssue"
 import { groupDisplayOf } from "./group-display"
@@ -51,6 +55,8 @@ export type IssueListProps = {
     agents: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
     epics: readonly EpicData[]
+    releases: readonly ReleaseView[]
+    apps: readonly AppView[]
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
@@ -73,6 +79,8 @@ export function IssueList({
     agents,
     labels,
     epics,
+    releases,
+    apps,
     search = NO_SEARCH,
     isLoading,
     error,
@@ -92,15 +100,17 @@ export function IssueList({
         [labels],
     )
     const epicIds = useMemo(() => epics.map((epic) => epic.epic_id), [epics])
+    const releaseIds = useMemo(() => releases.map((release) => release.release_id), [releases])
+    const appIds = useMemo(() => apps.map((app) => app.app_id), [apps])
     const groups = useMemo(
         () =>
             groupIssues(
                 issues,
                 statuses,
                 people.map((person) => person.id),
-                { groupBy, orderBy, completed, labelIds, epicIds },
+                { groupBy, orderBy, completed, labelIds, epicIds, releaseIds, appIds },
             ),
-        [issues, statuses, people, groupBy, orderBy, completed, labelIds, epicIds],
+        [issues, statuses, people, groupBy, orderBy, completed, labelIds, epicIds, releaseIds, appIds],
     )
     const items = useMemo(
         () =>
@@ -143,8 +153,9 @@ export function IssueList({
     const cursorIndex = rowItems.findIndex((row) => rowKeyOf(row) === cursorKey)
     const focusedRow = cursorIndex < 0 ? undefined : rowItems[cursorIndex]
     const focused = focusedRow?.issue
-    const [keyPicker, setKeyPicker] = useState<{ rowKey: string; kind: IssuePickerKind }>()
-    const keyPickerIssue = keyPicker && rowItems.find((row) => rowKeyOf(row) === keyPicker.rowKey)?.issue
+    const [keyPicker, setKeyPicker] = useState<{ issueId: string; kind: IssuePickerKind }>()
+    const keyPickerIssue = keyPicker && issues.find((issue) => issue.issue_id === keyPicker.issueId)
+    if (keyPicker && !keyPickerIssue) setKeyPicker(undefined)
     const onDeleteRef = useRef(onDelete)
     useLayoutEffect(() => {
         onDeleteRef.current = onDelete
@@ -165,22 +176,21 @@ export function IssueList({
         )
     }
     const rowContext = useCallback(
-        (issue: IssueData, rowKey: string) =>
+        (issue: IssueData) =>
             issueCommandContext({
                 issue,
                 key: issueKey({ key: projectKey }, issue),
                 pickers: FOCUSED_ISSUE_PICKERS,
                 openPicker: (kind) => {
                     if (document.activeElement === document.body) listRef.current?.focus({ preventScroll: true })
-                    setKeyPicker({ rowKey, kind })
+                    setKeyPicker({ issueId: issue.issue_id, kind })
                 },
                 onDelete: onDeleteRef.current && (() => onDeleteRef.current?.(issue)),
             }),
         [projectKey],
     )
     const getActions = useCallback(
-        (issue: IssueData, rowKey: string) =>
-            commandActions(commandIdsOf("issue"), { workspace, issue: rowContext(issue, rowKey) }),
+        (issue: IssueData) => commandActions(commandIdsOf("issue"), { workspace, issue: rowContext(issue) }),
         [workspace, rowContext],
     )
     usePageCommandContext({
@@ -211,8 +221,10 @@ export function IssueList({
     const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people])
     const labelById = useMemo(() => labelMap(labels), [labels])
     const epicById = useMemo(() => new Map(epics.map((epic) => [epic.epic_id, epic])), [epics])
+    const releaseById = useMemo(() => new Map(releases.map((release) => [release.release_id, release])), [releases])
+    const appById = useMemo(() => new Map(apps.map((app) => [app.app_id, app])), [apps])
     const groupDisplay = (groupId: string) =>
-        groupDisplayOf(groupBy, statusById, peopleById, groupId, labelById, epicById)
+        groupDisplayOf(groupBy, groupId, { statusById, peopleById, labelById, epicById, releaseById, appById })
 
     if (error) return <IssueListError message={error} />
     if (isLoading) return <IssueListLoading />
@@ -278,6 +290,7 @@ export function IssueList({
                     }
                     const { issue } = item
                     const rowKey = rowKeyOf(item)
+                    const release = issue.release_id ? releaseById.get(issue.release_id) : undefined
                     return (
                         <ConnectedRow
                             key={virtualItem.key}
@@ -285,7 +298,6 @@ export function IssueList({
                             data-index={virtualItem.index}
                             data-issue-id={issue.issue_id}
                             data-row-key={rowKey}
-                            rowKey={rowKey}
                             style={positionStyle(virtualItem.start)}
                             onMouseEnter={onRowHover}
                             workspace={workspace}
@@ -298,6 +310,8 @@ export function IssueList({
                             assignee={issue.assignee_id ? peopleById.get(issue.assignee_id) : undefined}
                             delegate={issue.delegate_id ? peopleById.get(issue.delegate_id) : undefined}
                             labelById={labelById}
+                            release={release && releaseLabel(release)}
+                            apps={appNames(issue.app_ids, apps)}
                             hide={hide}
                             focused={rowKey === cursorKey}
                             onChange={onChange}
@@ -306,7 +320,7 @@ export function IssueList({
                     )
                 })}
             </List>
-            {focusedRow && <FocusedIssueCommands context={rowContext(focusedRow.issue, rowKeyOf(focusedRow))} />}
+            {focusedRow && <FocusedIssueCommands context={rowContext(focusedRow.issue)} />}
             {keyPicker && keyPickerIssue && (
                 <KeyboardPicker
                     workspace={workspace}
@@ -315,6 +329,8 @@ export function IssueList({
                     kind={keyPicker.kind}
                     issues={issues}
                     epics={epics}
+                    releases={releases}
+                    apps={apps}
                     statuses={statuses}
                     people={people}
                     assignable={assignable}
@@ -340,11 +356,12 @@ type ConnectedRowProps = {
     assignee: PersonOption | undefined
     delegate: PersonOption | undefined
     labelById: ReadonlyMap<string, WorkspaceLabel>
+    release: string | undefined
+    apps: string
     hide: IssueViewSearch["hide"]
-    rowKey: string
     focused: boolean
     onChange: IssueListProps["onChange"]
-    getActions: (issue: IssueData, rowKey: string) => readonly RowMenuAction[]
+    getActions: (issue: IssueData) => readonly RowMenuAction[]
 } & Omit<React.ComponentProps<"div">, "children" | "title" | "onChange">
 
 function ConnectedRowView({
@@ -358,8 +375,9 @@ function ConnectedRowView({
     assignee,
     delegate,
     labelById,
+    release,
+    apps,
     hide,
-    rowKey: _rowKey,
     focused,
     onChange,
     getActions,
@@ -426,6 +444,8 @@ function ConnectedRowView({
             delegate={delegate}
             canDelegate
             labels={labels}
+            release={release}
+            apps={apps}
             hide={hide}
             updated={compactAgo(issue.updated_at)}
             link={link}
@@ -435,7 +455,7 @@ function ConnectedRowView({
     )
 }
 
-const ConnectedRow = withContextMenu(ConnectedRowView, ({ issue, rowKey, getActions }) => getActions(issue, rowKey))
+const ConnectedRow = withContextMenu(ConnectedRowView, ({ issue, getActions }) => getActions(issue))
 
 export function IssueListError({ message }: { message: string }) {
     return (

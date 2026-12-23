@@ -2,8 +2,12 @@ import { Person } from "@denrei/kit/components/app/people"
 import { LabelPicker, type PersonOption } from "@denrei/kit/components/app/pickers"
 import { HueDot, LabelPill } from "@denrei/kit/components/app/pills"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
-import { CornerLeftUp, Layers, Plus } from "lucide-react"
+import { Boxes, CornerLeftUp, Layers, Plus, Rocket } from "lucide-react"
 import { memo, type ReactNode, useMemo } from "react"
+import type { AppView } from "@/features/apps"
+import { RELEASE_STAGE, releaseLabel } from "@/features/releases/release-parts"
+import type { ReleaseView } from "@/features/releases/releases-data"
+import { AppPicker, appNames } from "./AppPicker"
 import { EpicLink } from "./EpicLink"
 import { EpicPicker } from "./EpicPicker"
 import type { EpicData } from "./epics-data"
@@ -13,6 +17,8 @@ import { issueKey } from "./issue-format"
 import { PRIORITY_LABELS, PriorityIcon, StatusIcon, TYPE_LABELS, TypeIcon } from "./issue-icons"
 import { AVATAR_SIZE, type IssueData, type StatusData } from "./issues-data"
 import { labelMap, labelsOf, offeredLabels, useCreateLabel, type WorkspaceLabel } from "./labels-data"
+import { ReleaseLink } from "./ReleaseLink"
+import { ReleasePicker } from "./ReleasePicker"
 import type { IssueChangeHandler, PropertyPicker } from "./use-issue-properties"
 
 export type IssuePropertiesProps = {
@@ -21,6 +27,8 @@ export type IssuePropertiesProps = {
     projectKey: string
     issues: readonly IssueData[]
     epics: readonly EpicData[]
+    releases: readonly ReleaseView[]
+    apps: readonly AppView[]
     statuses: readonly StatusData[]
     people: readonly PersonOption[]
     assignable: readonly PersonOption[]
@@ -38,6 +46,8 @@ export const IssueProperties = memo(function IssueProperties({
     projectKey,
     issues,
     epics,
+    releases,
+    apps,
     statuses,
     people,
     assignable,
@@ -55,6 +65,8 @@ export const IssueProperties = memo(function IssueProperties({
     const onCreateLabel = useCreateLabel(workspace, offered, issue.label_ids, onChangeLabels)
     const parent = issues.find((candidate) => candidate.issue_id === issue.parent_id)
     const epic = epics.find((candidate) => candidate.epic_id === issue.epic_id)
+    const release = releases.find((candidate) => candidate.release_id === issue.release_id)
+    const issueApps = appNames(issue.app_ids, apps)
     const unavailableParents = useMemo(() => {
         const unavailable = [issue.issue_id]
         for (const id of unavailable) {
@@ -152,6 +164,44 @@ export const IssueProperties = memo(function IssueProperties({
                         {epic ? epic.title : <span className="text-fg-tertiary">No epic</span>}
                     </PropRow>
                 </EpicPicker>
+            </PropGroup>
+
+            <PropGroup title="Apps">
+                <AppPicker
+                    value={issue.app_ids}
+                    apps={apps}
+                    onChange={(app_ids) => onChange({ app_ids })}
+                    open={open === "apps"}
+                    onOpenChange={onOpenChange("apps")}
+                >
+                    <PropRow icon={<Boxes />} title={issueApps || undefined}>
+                        {issueApps || <span className="text-fg-tertiary">No apps</span>}
+                    </PropRow>
+                </AppPicker>
+            </PropGroup>
+
+            <PropGroup
+                title="Release"
+                action={
+                    release && (
+                        <ReleaseLink workspace={workspace} projectKey={projectKey} release_id={release.release_id} />
+                    )
+                }
+            >
+                <ReleasePicker
+                    value={issue.release_id}
+                    releases={releases}
+                    onChange={(release_id) => onChange({ release_id })}
+                    open={open === "release"}
+                    onOpenChange={onOpenChange("release")}
+                >
+                    <PropRow
+                        icon={release ? <StatusIcon status={RELEASE_STAGE[release.stage]} /> : <Rocket />}
+                        title={release && releaseLabel(release)}
+                    >
+                        {release ? releaseLabel(release) : <span className="text-fg-tertiary">No release</span>}
+                    </PropRow>
+                </ReleasePicker>
             </PropGroup>
 
             <PropGroup title="Labels">

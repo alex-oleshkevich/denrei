@@ -3,6 +3,7 @@ import { useState } from "react"
 import { homeRedirect, requireUser } from "@/auth/guards"
 import { useSignOut } from "@/auth/mutations"
 import { closeOverlay, openOverlay, usePageCommandContext } from "@/commands"
+import { CreateAppHost } from "@/features/apps"
 import { CreateEpicHost } from "@/features/epics"
 import { CreateIssueHost } from "@/features/issues"
 import { CreateLoopHost } from "@/features/loops"
@@ -15,6 +16,7 @@ import {
     useRouteProjectKey,
     useWorkspaceProjects,
 } from "@/features/projects"
+import { CreateReleaseHost } from "@/features/releases"
 import { AppShell } from "@/layouts/AppShell"
 import { PanelLayout } from "@/layouts/PanelLayout"
 import { SettingsNav } from "@/layouts/SettingsLayout"
@@ -151,6 +153,8 @@ function WorkspaceShell() {
                 viewerId={user.user_id}
                 canManage={MANAGER_ROLES.includes(workspace.role)}
             />
+            <CreateReleaseHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
+            <CreateAppHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />
         </AppShell>
     )

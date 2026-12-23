@@ -3,16 +3,21 @@ import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { ListFilter } from "lucide-react"
 import { memo } from "react"
-import { UNASSIGNED } from "./issue-groups"
+import type { AppView } from "@/features/apps"
+import { releaseLabel } from "@/features/releases/release-parts"
+import type { ReleaseView } from "@/features/releases/releases-data"
+import { NO_APP, NO_RELEASE, UNASSIGNED } from "./issue-groups"
 import { PRIORITY_LABELS } from "./issue-icons"
 import type { WorkspaceLabel } from "./labels-data"
-import { ISSUE_TAB_ITEMS, type IssueTab, type IssueViewSearch } from "./view-search"
+import { hasIssueFilters, ISSUE_TAB_ITEMS, type IssueTab, type IssueViewSearch } from "./view-search"
 
 export type IssueFiltersProps = {
     search: IssueViewSearch
     onSearchChange: (next: IssueViewSearch) => void
     people: readonly PersonOption[]
     labels: readonly WorkspaceLabel[]
+    releases: readonly ReleaseView[]
+    apps: readonly AppView[]
 }
 
 type FilterSelectProps = {
@@ -40,13 +45,16 @@ function FilterSelect({ label, value, onChange, options }: FilterSelectProps) {
 const ALL = { value: "all", label: "All" }
 const PRIORITY_OPTIONS = [ALL, ...PRIORITY_LABELS.map((label, priority) => ({ value: String(priority), label }))]
 
-export const IssueFilters = memo(function IssueFilters({ search, onSearchChange, people, labels }: IssueFiltersProps) {
+export const IssueFilters = memo(function IssueFilters({
+    search,
+    onSearchChange,
+    people,
+    labels,
+    releases,
+    apps,
+}: IssueFiltersProps) {
     const set = (next: Partial<IssueViewSearch>) => onSearchChange({ ...search, ...next })
-    const isFiltered =
-        search.tab !== undefined ||
-        search.assignee !== undefined ||
-        search.priority !== undefined ||
-        search.label !== undefined
+    const isFiltered = search.tab !== undefined || hasIssueFilters(search)
     return (
         <OptionsPopover label="Filters" icon={<ListFilter className={isFiltered ? "text-brand" : undefined} />}>
             <OptionRow label="Status">
@@ -82,6 +90,26 @@ export const IssueFilters = memo(function IssueFilters({ search, onSearchChange,
                     ...labels
                         .filter((label) => !label.archived_at || label.label_id === search.label)
                         .map(({ label_id, name }) => ({ value: label_id, label: name })),
+                ]}
+            />
+            <FilterSelect
+                label="Release"
+                value={search.release}
+                onChange={(release) => set({ release })}
+                options={[
+                    ALL,
+                    { value: NO_RELEASE, label: "No release" },
+                    ...releases.map((release) => ({ value: release.release_id, label: releaseLabel(release) })),
+                ]}
+            />
+            <FilterSelect
+                label="App"
+                value={search.app}
+                onChange={(app) => set({ app })}
+                options={[
+                    ALL,
+                    { value: NO_APP, label: "No app" },
+                    ...apps.map(({ app_id, name }) => ({ value: app_id, label: name })),
                 ]}
             />
         </OptionsPopover>

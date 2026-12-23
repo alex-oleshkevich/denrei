@@ -4,8 +4,9 @@ import { NotFoundState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { ListFilter, Plus } from "lucide-react"
-import { useMemo } from "react"
+import { type ComponentProps, useMemo } from "react"
 import { openOverlay } from "@/commands"
+import { useProjectApps } from "@/features/apps"
 import {
     clearIssueFilters,
     hasIssueFilters,
@@ -18,12 +19,24 @@ import {
     useWorkspacePeople,
 } from "@/features/issues"
 import { ProjectHeader, projectSections, useWorkspaceProjects } from "@/features/projects"
+import { useProjectReleases } from "@/features/releases"
 import { useDocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/$section")({
     validateSearch: parseIssueViewSearch,
     component: ProjectSectionRoute,
 })
+
+type ProjectIssueToolbarProps = Omit<ComponentProps<typeof IssueToolbar>, "releases" | "apps"> & {
+    workspace: string
+    project_id: string
+}
+
+function ProjectIssueToolbar({ workspace, project_id, ...props }: ProjectIssueToolbarProps) {
+    const { releases } = useProjectReleases(workspace, project_id)
+    const { apps } = useProjectApps(workspace, project_id)
+    return <IssueToolbar {...props} releases={releases} apps={apps} />
+}
 
 function ProjectSectionRoute() {
     const { workspace, key: routeKey, section: sectionId } = Route.useParams()
@@ -65,7 +78,9 @@ function ProjectSectionRoute() {
                         </Button>
                     }
                     toolbar={
-                        <IssueToolbar
+                        <ProjectIssueToolbar
+                            workspace={workspace}
+                            project_id={project.project_id}
                             search={search}
                             onSearchChange={onSearchChange}
                             people={assignable}

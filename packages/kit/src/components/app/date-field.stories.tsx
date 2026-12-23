@@ -11,6 +11,8 @@ const meta = preview.meta({
 
 export const Default = meta.story({})
 
+export const NoDate = meta.story({ args: { value: undefined, clearLabel: "Remove due date" } })
+
 export const WithHint = meta.story({ args: { hint: "Defaults to today." } })
 
 export const ErrorState = meta.story({

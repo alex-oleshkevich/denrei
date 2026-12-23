@@ -38,6 +38,8 @@ export const LongNames = meta.story({
                 hue: "pink",
                 close_on_merge: true,
                 require_passed_criteria: true,
+                version_scheme: "none",
+                calver_format: "YYYYMMDD.PATCH",
             },
             ...sampleProjects,
         ],

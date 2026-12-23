@@ -1,11 +1,14 @@
 import { BlockState } from "@denrei/kit/components/app/block-state"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ListRow, type ListRowProps } from "@denrei/kit/components/app/list"
+import { useStoredFlag } from "@denrei/kit/components/app/responsive"
+import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { formatDay, localToday } from "@denrei/kit/lib/dates"
-import { CalendarDays, Plus, Rocket, TriangleAlert } from "lucide-react"
-import { memo, type ReactElement, useMemo } from "react"
+import { CalendarDays, ListFilter, Plus, Rocket, TriangleAlert } from "lucide-react"
+import { memo, type ReactElement } from "react"
 import { RowTitleLink, StatusIcon } from "@/features/issues"
+import { withContextMenu } from "@/hoc/withContextMenu"
 import { type GroupedItem, GroupedRows } from "./grouped-rows"
 import { RELEASE_STAGE, type ReleaseData, type ReleaseStage, releaseDate, releaseLabel } from "./release-parts"
 
@@ -15,14 +18,31 @@ export type ListedRelease = ReleaseData & { link: ReactElement }
 
 export type ReleasesListProps = {
     releases: readonly ListedRelease[]
+    isTrash?: boolean
     isLoading?: boolean
     error?: string
     onRetry: () => void
     onNew?: () => void
+    onClearSearch?: () => void
+    getActions: (release_id: string) => readonly RowMenuAction[]
 }
 
-export function ReleasesList({ releases, isLoading, error, onRetry, onNew }: ReleasesListProps) {
-    const items = useMemo(() => listItems(releases), [releases])
+export function ReleasesList({
+    releases,
+    isTrash,
+    isLoading,
+    error,
+    onRetry,
+    onNew,
+    onClearSearch,
+    getActions,
+}: ReleasesListProps) {
+    const [isReleasedCollapsed, toggleReleased] = useStoredFlag("denrei.releases.released-collapsed", false)
+    const [isCanceledCollapsed, toggleCanceled] = useStoredFlag("denrei.releases.canceled-collapsed", false)
+    const items = listItems(releases, {
+        released: { collapsed: isReleasedCollapsed, onToggle: toggleReleased },
+        canceled: { collapsed: isCanceledCollapsed, onToggle: toggleCanceled },
+    })
     return (
         <BlockState
             error={error}
@@ -31,48 +51,89 @@ export function ReleasesList({ releases, isLoading, error, onRetry, onNew }: Rel
             isLoading={isLoading}
             loadingLabel="Loading releases"
             empty={
-                releases.length === 0 && (
-                    <EmptyState
-                        icon={<Rocket />}
-                        title="No releases yet"
-                        description="Create a release to plan what ships and when."
-                        action={
-                            onNew && (
-                                <Button onClick={onNew}>
-                                    <Plus /> New release
-                                </Button>
-                            )
-                        }
-                    />
-                )
+                releases.length === 0 && <ReleasesEmpty isTrash={isTrash} onNew={onNew} onClearSearch={onClearSearch} />
             }
         >
             <GroupedRows
                 label="Releases"
                 items={items}
-                renderRow={(release, props) => <ReleaseRow {...props} release={release} />}
+                renderRow={(release, props) => <ReleaseRow {...props} release={release} getActions={getActions} />}
             />
         </BlockState>
     )
 }
 
-function listItems(releases: readonly ListedRelease[]): GroupedItem<ListedRelease>[] {
+type ReleasesEmptyProps = Pick<ReleasesListProps, "isTrash" | "onNew" | "onClearSearch">
+
+function ReleasesEmpty({ isTrash, onNew, onClearSearch }: ReleasesEmptyProps) {
+    if (onClearSearch) {
+        return (
+            <EmptyState
+                icon={<ListFilter />}
+                title="No releases match"
+                description="No version or name contains the search text."
+                action={
+                    <Button variant="outline" onClick={onClearSearch}>
+                        Clear filters
+                    </Button>
+                }
+            />
+        )
+    }
+    if (isTrash) {
+        return (
+            <EmptyState
+                icon={<Rocket />}
+                title="No trashed releases"
+                description="Deleted releases stay in the trash for 30 days."
+            />
+        )
+    }
+    return (
+        <EmptyState
+            icon={<Rocket />}
+            title="No releases yet"
+            description="Create a release to plan what ships and when."
+            action={
+                onNew && (
+                    <Button onClick={onNew}>
+                        <Plus /> New release
+                    </Button>
+                )
+            }
+        />
+    )
+}
+
+type StageToggle = { collapsed: boolean; onToggle: () => void }
+
+function listItems(
+    releases: readonly ListedRelease[],
+    toggles: Partial<Record<ReleaseStage, StageToggle>>,
+): GroupedItem<ListedRelease>[] {
     const byStage = new Map(STAGE_ORDER.map((stage) => [stage, [] as ListedRelease[]]))
     for (const release of releases) byStage.get(release.stage)?.push(release)
 
     return STAGE_ORDER.flatMap((stage): GroupedItem<ListedRelease>[] => {
         const rows = byStage.get(stage) ?? []
         if (rows.length === 0) return []
-        return [
-            { type: "band", key: `band:${stage}`, label: RELEASE_STAGE[stage].name },
-            ...rows.map((release) => ({ type: "row" as const, key: release.release_id, row: release })),
-        ]
+        const band = {
+            type: "band" as const,
+            key: `band:${stage}`,
+            label: RELEASE_STAGE[stage].name,
+            ...toggles[stage],
+        }
+        if (band.collapsed) return [band]
+        return [band, ...rows.map((release) => ({ type: "row" as const, key: release.release_id, row: release }))]
     })
 }
 
-type ReleaseRowProps = Omit<ListRowProps, "children"> & { release: ListedRelease }
+type ReleaseRowProps = Omit<ListRowProps, "children"> & {
+    release: ListedRelease
+    getActions: ReleasesListProps["getActions"]
+}
 
-const ReleaseRow = memo(function ReleaseRow({ release, ...props }: ReleaseRowProps) {
+const ReleaseRowView = memo(function ReleaseRowView({ release, getActions, ...props }: ReleaseRowProps) {
     const label = releaseLabel(release)
     const date = releaseDate(release)
     const isOpen = release.stage === "planned" || release.stage === "in_progress"
@@ -100,3 +161,5 @@ const ReleaseRow = memo(function ReleaseRow({ release, ...props }: ReleaseRowPro
         </ListRow>
     )
 })
+
+const ReleaseRow = withContextMenu(ReleaseRowView, ({ release, getActions }) => getActions(release.release_id))

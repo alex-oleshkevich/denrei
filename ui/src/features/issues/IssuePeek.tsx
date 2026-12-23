@@ -5,7 +5,9 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { useNavigate } from "@tanstack/react-router"
 import { SearchX, X } from "lucide-react"
 import { useCallback, useState } from "react"
+import type { AppView } from "@/features/apps"
 import type { ProjectData } from "@/features/projects"
+import type { ReleaseView } from "@/features/releases/releases-data"
 import type { EpicData } from "./epics-data"
 import { IssuePeekBody } from "./IssuePeekBody"
 import { issueKey, reportIssueError } from "./issue-format"
@@ -20,10 +22,12 @@ export type IssuePeekProps = {
     project: ProjectData
     issueId: string | undefined
     epics: readonly EpicData[]
+    releases: readonly ReleaseView[]
+    apps: readonly AppView[]
     onClose: () => void
 }
 
-export function IssuePeek({ workspace, project, issueId, epics, onClose }: IssuePeekProps) {
+export function IssuePeek({ workspace, project, issueId, epics, releases, apps, onClose }: IssuePeekProps) {
     const navigate = useNavigate()
     const { issues, statuses, isLoading, updateIssue, deleteIssue, restoreIssue } = useProjectIssues(
         workspace,
@@ -59,6 +63,8 @@ export function IssuePeek({ workspace, project, issueId, epics, onClose }: Issue
                         issueKey={issueKey(project, issue)}
                         issue={issue}
                         epics={epics}
+                        releases={releases}
+                        apps={apps}
                         statuses={statuses}
                         people={people}
                         assignable={assignable}

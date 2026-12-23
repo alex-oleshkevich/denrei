@@ -24,7 +24,7 @@ const meta = preview.meta({
     render: (args) => <Stateful {...args} />,
     decorators: [
         (Story) => (
-            <div className="flex h-[360px] justify-end">
+            <div className="flex h-[420px] justify-end">
                 <Story />
             </div>
         ),
@@ -35,6 +35,10 @@ export const Default = meta.story({})
 
 export const Customized = meta.story({
     args: { search: { groupBy: "priority", orderBy: "created", completed: false, hide: ["updated"] } },
+})
+
+export const GroupedByAppWithReleaseHidden = meta.story({
+    args: { search: { groupBy: "app", hide: ["release"] } },
 })
 
 export const ChangingOptions = meta.story({})

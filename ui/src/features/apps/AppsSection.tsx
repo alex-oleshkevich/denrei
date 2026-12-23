@@ -1,8 +1,14 @@
 import { BlockState } from "@denrei/kit/components/app/block-state"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
+import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
+import { cn } from "@denrei/kit/lib/utils"
 import { Boxes, Plus } from "lucide-react"
+import type { ComponentProps, ReactElement } from "react"
+import { commandActions, commandIdsOf } from "@/commands"
+import { RowTitleLink } from "@/features/issues"
+import { withContextMenu } from "@/hoc/withContextMenu"
 
 export type AppData = {
     app_id: string
@@ -17,10 +23,21 @@ export type AppsSectionProps = {
     error?: string
     onRetry?: () => void
     onNew: () => void
-    onOpen: (app: AppData) => void
+    linkTo: (app: AppData) => ReactElement
+    onRename: (app: AppData) => void
+    onSetVersion: (app: AppData) => void
 }
 
-export function AppsSection({ apps, isLoading, error, onRetry, onNew, onOpen }: AppsSectionProps) {
+export function AppsSection({
+    apps,
+    isLoading,
+    error,
+    onRetry,
+    onNew,
+    linkTo,
+    onRename,
+    onSetVersion,
+}: AppsSectionProps) {
     return (
         <SettingsGroup
             actions={
@@ -48,11 +65,12 @@ export function AppsSection({ apps, isLoading, error, onRetry, onNew, onOpen }: 
                     }
                 >
                     {apps.map((app) => (
-                        <SettingsRow
+                        <AppRow
                             key={app.app_id}
-                            render={<button type="button" onClick={() => onOpen(app)} />}
-                            title={app.name}
-                            description={app.live_version ? `Live ${app.live_version}` : "No version"}
+                            app={app}
+                            linkTo={linkTo}
+                            onRename={onRename}
+                            onSetVersion={onSetVersion}
                         />
                     ))}
                 </BlockState>
@@ -60,3 +78,32 @@ export function AppsSection({ apps, isLoading, error, onRetry, onNew, onOpen }: 
         </SettingsGroup>
     )
 }
+
+type AppRowProps = Omit<ComponentProps<"div">, "title" | "children"> &
+    Pick<AppsSectionProps, "linkTo" | "onRename" | "onSetVersion"> & { app: AppData }
+
+const rowActions = ({ app, onRename, onSetVersion }: AppRowProps) =>
+    commandActions(commandIdsOf("app"), {
+        app: { title: app.name, rename: () => onRename(app), setVersion: () => onSetVersion(app) },
+    })
+
+function AppRowView({ app, linkTo, onRename, onSetVersion, className, ...props }: AppRowProps) {
+    return (
+        <SettingsRow
+            {...props}
+            className={cn("relative hover:bg-band", className)}
+            title={<RowTitleLink link={linkTo(app)}>{app.name}</RowTitleLink>}
+            description={app.live_version ? `Live ${app.live_version}` : "No version"}
+            control={
+                <RowMenu
+                    className="relative z-[1]"
+                    label={`Actions for ${app.name}`}
+                    getActions={() => rowActions({ app, linkTo, onRename, onSetVersion })}
+                />
+            }
+            columns
+        />
+    )
+}
+
+const AppRow = withContextMenu(AppRowView, rowActions)

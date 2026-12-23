@@ -1,10 +1,12 @@
 import { Sheet, SheetContent } from "@denrei/kit/components/ui/sheet"
+import { Toaster } from "@denrei/kit/components/ui/toast"
 import { delay, HttpResponse, http } from "msw"
 import { useState } from "react"
 import { fn } from "storybook/test"
 import type { ProjectData } from "@/features/projects"
 import { KeyboardHost } from "@/test/keyboard-host"
 import {
+    sampleApps,
     sampleCriteria,
     sampleEpics,
     sampleIssue,
@@ -12,6 +14,7 @@ import {
     sampleLabels,
     sampleMembers,
     sampleProjects,
+    sampleReleaseViews,
     sampleRichDescription,
     sampleStatuses,
 } from "@/test/sample-data"
@@ -30,6 +33,8 @@ const meta = preview.meta({
         project,
         issueId: issue.issue_id,
         epics: sampleEpics,
+        releases: sampleReleaseViews,
+        apps: sampleApps,
         onClose: fn(),
     },
     parameters: { layout: "fullscreen" },
@@ -156,6 +161,8 @@ export const Body = meta.story({
                     issueKey="MOB-12"
                     issue={issue}
                     epics={sampleEpics}
+                    releases={sampleReleaseViews}
+                    apps={sampleApps}
                     statuses={sampleStatuses}
                     people={peopleSample}
                     assignable={peopleSample}
@@ -211,6 +218,44 @@ export const PeekShowsCriteria = meta.story({
                     onCriterionPatch(await request.json())
                     return HttpResponse.json({ issue_id: params.issueId, criteria: sampleCriteria })
                 },
+            ),
+        )
+    },
+})
+
+const released = { ...issue, release_id: "r1", app_ids: sampleApps.slice(0, 3).map((app) => app.app_id) }
+
+export const ReleaseAndAppChips = meta.story({
+    args: { workspace: "peek-release" },
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/peek-release/projects/:projectId/issues", () => HttpResponse.json([released])),
+            http.patch("/api/workspaces/peek-release/projects/:projectId/issues/:issueId", async ({ request }) =>
+                HttpResponse.json({ ...released, ...((await request.json()) as object) }),
+            ),
+        )
+    },
+})
+
+export const ReleaseAndAppChipsDark = meta.story({ ...ReleaseAndAppChips.input, globals: { theme: "dark" } })
+
+// Choose any release to see the server's refusal.
+export const ReleaseRefused = meta.story({
+    args: { workspace: "peek-release-refused" },
+    decorators: [
+        (Story) => (
+            <Toaster>
+                <Story />
+            </Toaster>
+        ),
+    ],
+    beforeEach({ msw }) {
+        msw.use(
+            http.patch("/api/workspaces/peek-release-refused/projects/:projectId/issues/:issueId", () =>
+                HttpResponse.json(
+                    { message: "Release 3.2 is released.", errors: { release_id: ["Release 3.2 is released."] } },
+                    { status: 422 },
+                ),
             ),
         )
     },
