@@ -3,3 +3,4 @@ export { type LabelOption, LabelPicker, type LabelPickerProps } from "./LabelPic
 export { type PersonOption, PersonPicker, type PersonPickerProps } from "./PersonPicker"
 export type { PickerBaseProps, PickerListProps, PickerOption } from "./PickerList"
 export { PickerList, PickerPopover, paletteDialogClass, usePickerOpen } from "./PickerList"
+export { RecurrencePicker, type RecurrencePickerProps } from "./RecurrencePicker"

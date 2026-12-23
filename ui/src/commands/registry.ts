@@ -15,6 +15,8 @@ export type CommandSection =
     | "Epic"
     | "Release"
     | "Page"
+    | "MCP server"
+    | "Loop"
     | "App"
 export type CommandScope =
     | "global"
@@ -34,9 +36,14 @@ export type CommandScope =
     | "waitingMessage"
     | "epics"
     | "epic"
+    | "loop"
+    | "loops"
+    | "loopList"
     | "release"
     | "app"
     | "labels"
+    | "mcpServers"
+    | "mcpServer"
     | "shell"
     | "github"
     | "codeHost"
@@ -66,6 +73,7 @@ export type EpicPickerKind = "lead" | "start_date" | "target_date" | "hue" | "is
 
 export type PagePickerKind = "moveTo"
 
+export type LoopPickerKind = "agent" | "project" | "owner" | "recurrence"
 export type ReleaseDialogKind = "ship" | "version" | "name" | "target_date" | "apps"
 
 export type ReleaseStageTarget = "planned" | "in_progress" | "canceled"
@@ -84,6 +92,18 @@ export type CommandContext = {
     epics?: { create(): void }
     app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
+    mcpServers?: { create(): void }
+    mcpServer?: {
+        allTools: boolean
+        canReconnect: boolean
+        refresh(): void
+        reconnect(): void
+        setAllTools(all_tools: boolean): void
+        remove(): void
+    }
+    loops?: { create(): void }
+    loopsPage?: { isShown: true }
+    loopList?: { moveCursor(step: 1 | -1): void; open(): void }
     shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
     github?: { connect(): void; signIn(): void }
     codeHost?: { disconnect(): void }
@@ -134,6 +154,19 @@ export type CommandContext = {
         previousId?: string
         nextId?: string
         openPicker?(kind: EpicPickerKind): void
+        remove(): void
+    }
+    loop?: {
+        loop_id: string
+        title: string
+        isEnabled: boolean
+        canEdit: boolean
+        canChangeOwner: boolean
+        runBlocker?: string
+        run(): void
+        setEnabled(isEnabled: boolean): void
+        openPicker?(kind: LoopPickerKind): void
+        duplicate(): void
         remove(): void
     }
     release?: {
@@ -192,6 +225,7 @@ export type Command = {
     destructive?: true
     startsGroup?: true
     movesFocus?: true
+    ignoresRepeat?: true
     checked?(ctx: CommandRunContext): boolean
     when?(ctx: CommandRunContext): boolean
     run(ctx: CommandRun): void
@@ -338,6 +372,26 @@ const epicPickerCommands: readonly Command[] = epicPickerRows.map(([id, title, k
     run: ({ epic }) => epic.openPicker?.(kind),
 }))
 
+const canEditLoop = ({ loop }: CommandRunContext) => loop?.canEdit === true
+
+const loopPickerRows: readonly (readonly [id: string, title: string, kind: LoopPickerKind])[] = [
+    ["loop-agent", "Change agent…", "agent"],
+    ["loop-project", "Change project…", "project"],
+    ["loop-owner", "Change owner…", "owner"],
+    ["loop-repeat", "Change repeat…", "recurrence"],
+]
+
+const loopPickerCommands: readonly Command[] = loopPickerRows.map(([id, title, kind]) => ({
+    id,
+    title,
+    section: "Loop",
+    startsGroup: id === "loop-agent" ? true : undefined,
+    scope: "loop",
+    when: (ctx) =>
+        canEditLoop(ctx) && ctx.loop?.openPicker !== undefined && (kind !== "owner" || ctx.loop.canChangeOwner),
+    run: ({ loop }) => loop.openPicker?.(kind),
+}))
+
 const criterionMarkRows: readonly (readonly [id: string, status: CriterionStatus, hotkey: Hotkey])[] = [
     ["criterion-mark-passed", "passed", "V"],
     ["criterion-mark-failed", "failed", "X"],
@@ -448,7 +502,7 @@ export const commands: readonly Command[] = [
         section: "General",
         keywords: ["create", "task", "bug"],
         hotkey: "C",
-        hotkeyWhen: ({ sessionList }) => sessionList === undefined,
+        hotkeyWhen: ({ sessionList, loopsPage }) => sessionList === undefined && loopsPage === undefined,
         scope: "global",
         run: ({ epic }: CommandRunContext) => openOverlay("createIssue", epic && { epic: epic.issuePreset }),
     },
@@ -528,6 +582,66 @@ export const commands: readonly Command[] = [
         run: ({ labels }) => labels.create(),
     },
     {
+        id: "add-mcp-server",
+        title: "Add MCP server",
+        section: "General",
+        keywords: ["create", "new", "integration", "tools"],
+        hotkey: "M",
+        scope: "mcpServers",
+        run: ({ mcpServers }) => mcpServers.create(),
+    },
+    {
+        id: "mcp-server-refresh",
+        title: "Refresh",
+        section: "MCP server",
+        hotkey: "R",
+        keywords: ["reload", "tools", "mcp"],
+        scope: "mcpServer",
+        run: ({ mcpServer }) => mcpServer.refresh(),
+    },
+    {
+        id: "mcp-server-reconnect",
+        title: "Reconnect",
+        section: "MCP server",
+        hotkey: "Shift+R",
+        keywords: ["connect", "oauth", "headers", "sign in", "mcp"],
+        scope: "mcpServer",
+        when: ({ mcpServer }) => mcpServer?.canReconnect === true,
+        run: ({ mcpServer }) => mcpServer.reconnect(),
+    },
+    {
+        id: "mcp-server-choose-tools",
+        title: "Choose tools",
+        section: "MCP server",
+        hotkey: "T",
+        keywords: ["manual", "mcp"],
+        scope: "mcpServer",
+        when: ({ mcpServer }) => mcpServer?.allTools === true,
+        run: ({ mcpServer }) => mcpServer.setAllTools(false),
+    },
+    {
+        id: "mcp-server-expose-all-tools",
+        title: "Expose all tools",
+        section: "MCP server",
+        hotkey: "Shift+T",
+        keywords: ["automatic", "mcp"],
+        scope: "mcpServer",
+        when: ({ mcpServer }) => mcpServer?.allTools === false,
+        run: ({ mcpServer }) => mcpServer.setAllTools(true),
+    },
+    {
+        id: "mcp-server-remove",
+        title: "Remove MCP server",
+        section: "MCP server",
+        hotkey: "Mod+Backspace",
+        keywords: ["delete", "mcp"],
+        scope: "mcpServer",
+        destructive: true,
+        startsGroup: true,
+        movesFocus: true,
+        run: ({ mcpServer }) => mcpServer.remove(),
+    },
+    {
         id: "new-session",
         title: "New session",
         section: "General",
@@ -538,6 +652,106 @@ export const commands: readonly Command[] = [
         when: hasWorkspace,
         run: ({ navigate, workspace, projectKey }) =>
             navigate({ to: "/$workspace/sessions/new", params: { workspace }, search: { project: projectKey } }),
+    },
+    {
+        id: "new-loop",
+        title: "New loop",
+        section: "General",
+        keywords: ["create", "schedule", "recurring", "agent"],
+        hotkey: "C",
+        hotkeyWhen: ({ loopsPage }) => loopsPage !== undefined,
+        scope: "loops",
+        run: ({ loops }) => loops.create(),
+    },
+    {
+        id: "loop-list-next",
+        title: "Next loop",
+        section: "List",
+        hotkey: "J",
+        scope: "loopList",
+        run: ({ loopList }) => loopList.moveCursor(1),
+    },
+    {
+        id: "loop-list-previous",
+        title: "Previous loop",
+        section: "List",
+        hotkey: "K",
+        scope: "loopList",
+        run: ({ loopList }) => loopList.moveCursor(-1),
+    },
+    {
+        id: "loop-open",
+        title: "Open loop",
+        section: "List",
+        hotkey: "Enter",
+        scope: "loopList",
+        when: ({ loop }) => loop !== undefined,
+        run: ({ loopList }) => loopList.open(),
+    },
+    {
+        id: "loop-run",
+        title: "Run now",
+        section: "Loop",
+        keywords: ["start"],
+        hotkey: "R",
+        scope: "loop",
+        when: canEditLoop,
+        run: ({ loop }) => loop.run(),
+    },
+    {
+        id: "loop-duplicate",
+        title: "Duplicate",
+        section: "Loop",
+        keywords: ["copy"],
+        scope: "loop",
+        when: canEditLoop,
+        run: ({ loop }) => loop.duplicate(),
+    },
+    {
+        id: "loop-turn-on",
+        title: "Turn on",
+        section: "Loop",
+        keywords: ["enable", "resume"],
+        hotkey: "Space",
+        hotkeyWhen: ({ loopsPage }) => loopsPage !== undefined,
+        ignoresRepeat: true,
+        scope: "loop",
+        when: (ctx) => canEditLoop(ctx) && ctx.loop?.isEnabled === false,
+        run: ({ loop }) => loop.setEnabled(true),
+    },
+    {
+        id: "loop-turn-off",
+        title: "Turn off",
+        section: "Loop",
+        keywords: ["disable", "pause"],
+        hotkey: "Space",
+        hotkeyWhen: ({ loopsPage }) => loopsPage !== undefined,
+        ignoresRepeat: true,
+        scope: "loop",
+        when: (ctx) => canEditLoop(ctx) && ctx.loop?.isEnabled === true,
+        run: ({ loop }) => loop.setEnabled(false),
+    },
+    ...loopPickerCommands,
+    {
+        id: "loop-copy-link",
+        title: "Copy loop link",
+        section: "Loop",
+        keywords: ["url", "share"],
+        startsGroup: true,
+        scope: "loop",
+        run: ({ loop, workspace }) =>
+            void copyToClipboard(`${location.origin}/${workspace}/loops/${loop.loop_id}`, "loop link"),
+    },
+    {
+        id: "loop-delete",
+        title: "Delete loop",
+        section: "Loop",
+        keywords: ["remove"],
+        destructive: true,
+        startsGroup: true,
+        scope: "loop",
+        when: canEditLoop,
+        run: ({ loop }) => loop.remove(),
     },
     {
         id: "session-stop",
@@ -994,7 +1208,7 @@ export const commands: readonly Command[] = [
 
 export const subjectLabel = (ctx: CommandContext): string | undefined => {
     if (ctx.issue) return `${ctx.issue.key} ${ctx.issue.title}`
-    return ctx.epic?.issuePreset.title ?? (ctx.release ?? ctx.page ?? ctx.session ?? ctx.app)?.title
+    return ctx.epic?.issuePreset.title ?? (ctx.release ?? ctx.page ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
 }
 
 export const commandIdsOf = (scope: CommandScope): string[] =>

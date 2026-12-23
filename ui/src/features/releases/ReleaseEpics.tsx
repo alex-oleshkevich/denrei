@@ -41,7 +41,7 @@ function EpicItem({ epic }: EpicItemProps) {
     const { title, completed_issues, counted_issues, outside_open_issues } = epic
 
     return (
-        <li className="relative flex flex-col gap-1 rounded-lg px-2 py-2 text-ui transition-colors duration-150 hover:bg-hover hover:duration-0 has-focus-visible:bg-hover">
+        <li className="relative flex flex-col gap-1 rounded-md px-2 py-2 text-ui transition-colors duration-150 hover:bg-hover hover:duration-0 has-focus-visible:bg-hover">
             <div className="flex min-w-0 items-center gap-2.5">
                 <HueDot hue={epic.hue} />
                 <RowTitleLink link={epic.link} title={title} className="flex-1 truncate">

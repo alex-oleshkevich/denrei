@@ -6,27 +6,15 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
-use app::models::{User, UserKind, Workspace};
+use app::models::{User, UserKind};
 use http::app_in_password_mode;
 use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
-use roster::{a_user, a_workspace, join, last_sync_id};
+use roster::{a_user, a_workspace, an_agent, join, last_sync_id};
 
 fn agents_url(slug: &str) -> String {
     format!("/api/workspaces/{slug}/agents")
-}
-
-async fn an_agent(workspace: &Workspace, name: &str) -> String {
-    let agent = create!(User {
-        name: name,
-        email: format!("{}@agents.invalid", name.to_lowercase()),
-        kind: UserKind::Agent,
-    })
-    .await
-    .expect("an agent");
-    join(workspace, &agent, "member").await;
-    agent.id.to_string()
 }
 
 // GIVEN an agent in "acme"
@@ -42,7 +30,7 @@ async fn an_admin_removes_an_agent(app: Application) {
     let workspace = a_workspace(&owner, "acme").await;
     join(&workspace, &member, "member").await;
     a_workspace(&outsider, "beta").await;
-    let agent_id = an_agent(&workspace, "Builder").await;
+    let agent_id = an_agent(&workspace, "Builder").await.id;
     let url = format!("{}/{agent_id}", agents_url("acme"));
 
     app.delete(&url).acting_as(&member).await.assert_forbidden();
@@ -167,11 +155,7 @@ async fn only_a_human_member_adds_an_agent(app: Application) {
     let (owner, outsider) = (a_user("owner@example.com").await, a_user("out@example.com").await);
     let workspace = a_workspace(&owner, "acme").await;
     a_workspace(&outsider, "beta").await;
-    an_agent(&workspace, "Builder").await;
-    let builder = User::first_where(User::name.eq("Builder"))
-        .await
-        .expect("a query")
-        .expect("an agent");
+    let builder = an_agent(&workspace, "Builder").await;
 
     app.post(agents_url("acme"))
         .json(json!({ "name": "Other" }))

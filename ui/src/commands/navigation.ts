@@ -4,10 +4,12 @@ type WorkspaceRoute =
     | "/$workspace"
     | "/$workspace/inbox"
     | "/$workspace/sessions"
+    | "/$workspace/loops"
     | "/$workspace/wiki"
     | "/$workspace/connect"
     | "/$workspace/settings/workspace"
     | "/$workspace/settings/members"
+    | "/$workspace/settings/mcp-servers"
 
 type ProjectSection = "issues" | "epics" | "releases" | "pages" | "sessions"
 
@@ -54,6 +56,16 @@ export const navigationCommands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace/sessions"),
+    },
+    {
+        id: "go-loops",
+        title: "Go to Loops",
+        section: "Navigation",
+        hotkey: ["G", "O"],
+        keywords: ["schedule", "recurring"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/loops"),
     },
     {
         id: "go-wiki",
@@ -155,5 +167,15 @@ export const navigationCommands: readonly Command[] = [
         scope: "global",
         when: hasWorkspace,
         run: goTo("/$workspace/settings/members"),
+    },
+    {
+        id: "go-mcp-servers",
+        title: "Go to MCP servers",
+        section: "Navigation",
+        hotkey: ["G", "T"],
+        keywords: ["tools", "integrations"],
+        scope: "global",
+        when: hasWorkspace,
+        run: goTo("/$workspace/settings/mcp-servers"),
     },
 ]

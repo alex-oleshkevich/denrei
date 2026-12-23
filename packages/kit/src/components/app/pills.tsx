@@ -31,7 +31,7 @@ export const Pill = memo(function Pill({ children, tone = "neutral", dot, icon, 
     return (
         <span
             className={cn(
-                "inline-flex h-pill shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line-secondary px-2 text-meta [&_svg]:size-3",
+                "inline-flex h-pill shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-secondary px-[7px] text-meta [&_svg]:size-3",
                 toneText[tone],
                 className,
             )}
@@ -60,7 +60,11 @@ export const Chip = memo(function Chip({ icon, iconClassName, label, className, 
             )}
             {...props}
         >
-            {icon && <span className={cn("grid size-4 shrink-0 place-items-center", iconClassName)}>{icon}</span>}
+            {icon && (
+                <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center", iconClassName)}>
+                    {icon}
+                </span>
+            )}
             <span className="min-w-0 truncate">{label}</span>
         </button>
     )
@@ -76,7 +80,11 @@ export type LabelPillProps = { name: string; hue: Hue; className?: string }
 
 export const LabelPill = memo(function LabelPill({ name, hue, className }: LabelPillProps) {
     return (
-        <Pill title={name} className={cn("min-w-0 max-w-48", className)} icon={<HueDot hue={hue} />}>
+        <Pill
+            title={name}
+            className={cn("min-w-0 max-w-48", className)}
+            icon={<HueDot hue={hue} className="size-1.5 opacity-80" />}
+        >
             <span className="truncate">{name}</span>
         </Pill>
     )

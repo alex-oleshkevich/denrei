@@ -407,6 +407,7 @@ impl Denrei {
             name: present(non_empty(params.name)),
             key: present(non_empty(params.key)),
             hue: present(params.hue.as_deref().map(parse_hue).transpose()?),
+            close_on_merge: Sometimes::Missing,
             version_scheme: present(
                 params
                     .version_scheme
@@ -415,7 +416,6 @@ impl Denrei {
                     .transpose()?,
             ),
             calver_format: present(params.calver_format),
-            close_on_merge: Sometimes::Missing,
             require_passed_criteria: Sometimes::Missing,
         };
         change.validate().await?;

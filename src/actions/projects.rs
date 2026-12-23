@@ -2,7 +2,7 @@ use laravel::db::{self, Json};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::{InvalidInput, Sometimes};
+use laravel::validation::{InvalidInput, Sometimes, invalid};
 use serde::Serialize;
 use tracing::error;
 
@@ -27,23 +27,23 @@ pub struct ProjectChange {
     #[validate(required, regex(r"\A[A-Z][A-Z0-9]{1,4}\z"))]
     pub key: Sometimes<String>,
     pub hue: Sometimes<Hue>,
+    pub close_on_merge: Sometimes<bool>,
     pub version_scheme: Sometimes<VersionScheme>,
     #[validate(required, max_length(64), NoHiddenCharacters)]
     pub calver_format: Sometimes<String>,
-    pub close_on_merge: Sometimes<bool>,
     pub require_passed_criteria: Sometimes<bool>,
 }
 
 #[derive(Serialize)]
 pub struct ProjectView {
-    project_id: Uuid,
-    key: String,
-    name: String,
-    hue: Hue,
-    version_scheme: VersionScheme,
-    calver_format: String,
-    close_on_merge: bool,
-    require_passed_criteria: bool,
+    pub(crate) project_id: Uuid,
+    pub(crate) key: String,
+    pub(crate) name: String,
+    pub(crate) hue: Hue,
+    pub(crate) close_on_merge: bool,
+    pub(crate) version_scheme: VersionScheme,
+    pub(crate) calver_format: String,
+    pub(crate) require_passed_criteria: bool,
 }
 
 impl From<&Project> for ProjectView {
@@ -53,9 +53,9 @@ impl From<&Project> for ProjectView {
             key: project.key.clone(),
             name: project.name.clone(),
             hue: project.hue,
+            close_on_merge: project.close_on_merge,
             version_scheme: project.version_scheme,
             calver_format: project.calver_format.clone(),
-            close_on_merge: project.close_on_merge,
             require_passed_criteria: project.require_passed_criteria,
         }
     }
@@ -63,6 +63,14 @@ impl From<&Project> for ProjectView {
 
 pub async fn find_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<Option<Project>> {
     Project::first_where(Project::workspace_id.eq(workspace_id) & Project::id.eq(project_id)).await
+}
+
+pub(super) async fn ensure_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<()> {
+    if find_project(workspace_id, project_id).await?.is_none() {
+        invalid!(project_id => "The project does not exist in this workspace.");
+    }
+
+    Ok(())
 }
 
 pub async fn find_project_by_key(workspace_id: Uuid, key: &str) -> laravel::Result<Option<Project>> {
@@ -167,6 +175,11 @@ pub async fn update_project(
         let key = change.key.present().unwrap_or(&project.key).clone();
         let name = change.name.present().unwrap_or(&project.name).clone();
         let hue = change.hue.present().copied().unwrap_or(project.hue);
+        let close_on_merge = change
+            .close_on_merge
+            .present()
+            .copied()
+            .unwrap_or(project.close_on_merge);
         let version_scheme = change
             .version_scheme
             .present()
@@ -183,11 +196,6 @@ pub async fn update_project(
                 .with("calver_format", "The format must contain a date token and PATCH.")
                 .into());
         }
-        let close_on_merge = change
-            .close_on_merge
-            .present()
-            .copied()
-            .unwrap_or(project.close_on_merge);
         let require_passed_criteria = change
             .require_passed_criteria
             .present()
@@ -198,9 +206,9 @@ pub async fn update_project(
             name,
             key,
             hue,
+            close_on_merge,
             version_scheme,
             calver_format,
-            close_on_merge,
             require_passed_criteria
         })
         .await?;

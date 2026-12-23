@@ -30,7 +30,8 @@ export function CollapsibleSection({
 }: CollapsibleSectionProps) {
     const bodyId = useId()
     const [open, setOpen] = useState(() => readOpen(storageKey))
-    const isOpen = open || forceOpen
+    const empty = children === null
+    const isOpen = !empty && (open || forceOpen)
     const toggle = () => {
         setOpen(!open)
         try {
@@ -40,35 +41,49 @@ export function CollapsibleSection({
         }
     }
     return (
-        <section className="group/section">
-            <div className="flex h-prop items-center gap-2.5">
-                <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    aria-controls={bodyId}
-                    onClick={toggle}
-                    className="flex h-prop min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus"
-                >
-                    <ChevronRight
-                        className={cn("size-3.5 shrink-0 text-fg-tertiary transition-transform", isOpen && "rotate-90")}
-                    />
-                    <span className="truncate font-medium text-fg-secondary">{title}</span>
-                    {progress && (
-                        <ProgressRing
-                            value={progress.value}
-                            max={progress.max}
-                            label={`${progress.value} of ${progress.max}`}
+        <section className={cn("group/section", !empty && "border-line-secondary border-t pt-2.5")}>
+            <div className={cn("flex h-prop items-center", empty ? "gap-1 text-fg-tertiary" : "gap-2.5")}>
+                {empty ? (
+                    title
+                ) : (
+                    <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={bodyId}
+                        onClick={toggle}
+                        className="-ml-2 flex h-prop min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-ui outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus @2xl/main:-ml-[30px]"
+                    >
+                        <ChevronRight
+                            className={cn(
+                                "size-3.5 shrink-0 text-fg-tertiary transition-transform",
+                                isOpen && "rotate-90",
+                            )}
                         />
-                    )}
-                </button>
+                        <span className="truncate font-semibold text-fg-primary text-row">{title}</span>
+                        {progress && (
+                            <ProgressRing
+                                value={progress.value}
+                                max={progress.max}
+                                label={`${progress.value} of ${progress.max}`}
+                            />
+                        )}
+                    </button>
+                )}
                 {actions && (
-                    <div className="flex items-center gap-0.5 opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+                    <div
+                        className={cn(
+                            "flex items-center",
+                            empty
+                                ? "gap-1"
+                                : "gap-0.5 opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100",
+                        )}
+                    >
                         {actions}
                     </div>
                 )}
             </div>
             {isOpen && (
-                <div id={bodyId} className="mt-2 mb-4 min-w-0 pl-6 group-last/section:mb-0">
+                <div id={bodyId} className="mt-1 mb-4 min-w-0 group-last/section:mb-0">
                     {children}
                 </div>
             )}

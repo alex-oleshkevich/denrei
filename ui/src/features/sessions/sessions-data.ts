@@ -1,10 +1,11 @@
 import type { ComposerCommand } from "@denrei/kit/components/app/composer"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useCallback } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { SendMode } from "@/commands/registry"
 import type { ProjectData } from "@/features/projects"
 import { ApiError, api } from "@/lib/api"
-import { useLiveFetch } from "@/lib/live"
+import { patchRows, useLiveFetch } from "@/lib/live"
 import type { Change } from "@/lib/live/frames"
 import { workspaceQueryKey } from "@/lib/live/sync"
 
@@ -85,11 +86,13 @@ export type SessionSummary = {
     project: ProjectData | null
     issue: IssueRef | null
     started_by: MemberRef | null
+    loop_id: string | null
     model: string | null
     effort: string | null
     context: ContextUsage | null
     tokens: TokenUsage | null
     cost_usd: number | null
+    started_at: string
     last_activity_at: string
 }
 
@@ -192,32 +195,46 @@ export type NewSessionInput = SendInput & SessionOptions & { project_id?: string
 
 const workspacePath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}`
 
-function patchRows<Row extends object>(rows: Row[], changes: Change[], rowId: (row: Row) => string): Row[] {
-    let next = rows
-    for (const { action, id, data } of changes) {
-        if (action === "D") next = next.filter((row) => rowId(row) !== id)
-        else if (data) {
-            const isKnown = next.some((row) => rowId(row) === id)
-            next = isKnown ? next.map((row) => (rowId(row) === id ? { ...row, ...data } : row)) : [...next, data as Row]
-        }
-    }
-    return next
+type SessionsFilter = { projectKey: string } | { loopId: string }
+
+function sessionsScope(filter?: SessionsFilter) {
+    if (!filter) return { scope: "", query: "" }
+    if ("projectKey" in filter)
+        return { scope: `project:${filter.projectKey}`, query: `?project=${encodeURIComponent(filter.projectKey)}` }
+    return { scope: `loop:${filter.loopId}`, query: `?loop_id=${encodeURIComponent(filter.loopId)}` }
 }
 
-export function useSessions(slug: string, projectKey?: string) {
+function patchOnline(rows: SessionSummary[], changes: Change[]) {
+    return rows.map((row) => {
+        const state = changes.filter(({ id, data }) => id === row.runner?.runner_id && data).at(-1)?.data?.state
+        if (!row.runner || !state) return row
+        const is_online = state !== "starting" && state !== "disconnected"
+        return { ...row, runner: { ...row.runner, is_online } }
+    })
+}
+
+export function useSessions(slug: string, filter?: SessionsFilter) {
     const { getToken } = useAuthAdapter()
     const queryClient = useQueryClient()
-    const scope = projectKey ? `project:${projectKey}` : ""
+    const { scope, query: filterQuery } = sessionsScope(filter)
+    const loopId = filter && "loopId" in filter ? filter.loopId : undefined
     const queryKey = workspaceQueryKey(slug, "agent_sessions", scope)
-    const url = `${workspacePath(slug)}/sessions${projectKey ? `?project=${encodeURIComponent(projectKey)}` : ""}`
+    const url = `${workspacePath(slug)}/sessions${filterQuery}`
     const query = useLiveFetch(
         slug,
-        ["agent_sessions"],
+        ["agent_sessions", "runners"],
         scope,
         () => api<SessionSummary[]>("GET", url, undefined, getToken),
         {
-            patch: (_model, changes) => {
-                if (projectKey) return void queryClient.invalidateQueries({ queryKey })
+            patch: (model, changes) => {
+                if (model === "runners") {
+                    return void queryClient.setQueryData<SessionSummary[]>(
+                        queryKey,
+                        (rows) => rows && patchOnline(rows, changes),
+                    )
+                }
+                if (loopId && !changes.some(({ data }) => data?.loop_id === loopId)) return
+                if (scope) return void queryClient.invalidateQueries({ queryKey })
                 queryClient.setQueryData<SessionSummary[]>(
                     queryKey,
                     (rows) =>
@@ -245,7 +262,7 @@ export function useSession(slug: string, sessionId: string) {
     const queryKey = workspaceQueryKey(slug, "agent_sessions", sessionId)
     const query = useLiveFetch(
         slug,
-        ["agent_sessions", "session_entries", "runners"],
+        ["agent_sessions", "session_entries", "runners", "loops"],
         sessionId,
         () => api<SessionDetail>("GET", base, undefined, getToken),
         {
@@ -254,6 +271,10 @@ export function useSession(slug: string, sessionId: string) {
                 if (model === "runners") return void queryClient.invalidateQueries({ queryKey })
                 queryClient.setQueryData<SessionDetail>(queryKey, (detail) => {
                     if (!detail) return detail
+                    if (model === "loops") {
+                        const isLoopDeleted = changes.some(({ id, action }) => action === "D" && id === detail.loop_id)
+                        return isLoopDeleted ? { ...detail, loop_id: null } : detail
+                    }
                     if (model === "agent_sessions") {
                         const own = changes.filter(({ id, data }) => id === sessionId && data).at(-1)
                         return own?.data ? { ...detail, ...own.data } : detail
@@ -306,15 +327,18 @@ export function useStartSession(slug: string) {
     }
 }
 
-export function useAgentChoices(slug: string) {
+export function useAgentChoices(slug: string, sessionId = "") {
     const { getToken } = useAuthAdapter()
-    const query = useLiveFetch(slug, ["agent-choices", "runners"], "", () =>
-        api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices`, undefined, getToken),
+    const search = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""
+    const query = useLiveFetch(slug, ["agent-choices", "runners", "workspace_members"], sessionId, () =>
+        api<AgentChoice[]>("GET", `${workspacePath(slug)}/agent-choices${search}`, undefined, getToken),
     )
+    const { refetch } = query
+    const retry = useCallback(() => void refetch(), [refetch])
 
     return {
         agents: query.data ?? [],
         agentsState: query.isError ? ("error" as const) : query.isLoading ? ("loading" as const) : ("ready" as const),
-        retry: () => void query.refetch(),
+        retry,
     }
 }

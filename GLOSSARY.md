@@ -188,9 +188,9 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: status (a runner row's `status` is only online or disconnected)
 
 **Agent options**
-: The models and efforts the runner reports in `session/state`, kept in memory while the runner
-  is connected. They are gone when it disconnects or the server restarts. Efforts are those of the
-  agent's default model.
+: The models and efforts the runner reports in `runner/options`, kept in memory while the runner
+  is connected. The runner default has the efforts of the agent's default model. The list of an
+  open session replaces the default for that session.
   _Avoid_: capabilities (ACP's word for protocol features)
 
 **Delegate**
@@ -203,6 +203,11 @@ only. A new term goes here before a schema or code uses it.
 
 **API key**
 : A long-lived secret for one Connection, created in Settings, shown once.
+
+**MCP server**
+: An external MCP server whose tools agents use through the runner. A member adds it in Settings,
+  with a handle, a URL and none, OAuth or secret headers as auth. It is available in all projects
+  or in chosen ones. Not Denrei's own `/mcp` endpoint.
 
 **Agent memory**
 : A one-sentence decision, constraint, user need, metric, risk or open question about a project,
@@ -225,8 +230,8 @@ only. A new term goes here before a schema or code uses it.
 
 **Session status**
 : Where a session stands: `idle` (no prompt in flight), `running` (a prompt in flight), `asking`
-  (an approval is open), `error` (the last prompt failed) or `closed`. A runner that is offline
-  is shown beside the status, not as one.
+  (an approval is open), `error` (the last prompt failed) or `closed`. While its runner is
+  offline, an idle or running session shows "Offline", which is not a status.
   _Avoid_: state
 
 **Session entry**
@@ -262,3 +267,15 @@ only. A new term goes here before a schema or code uses it.
 **Quota**
 : A usage limit of the agent account a runner signs in with, over a time window such as 5 hours
   or a week. It resets at a set time. It belongs to the runner's account, not to a session.
+
+**Loop**
+: Written instructions that an agent runs on a schedule. A loop has an owner, an agent, an optional
+  project, a recurrence and an on or off state. Each due time opens a new session.
+
+**Loop run**
+: A session that a loop opened, on its schedule or with "Run now". The session's `loop_id` links it
+  to the loop; the loop's owner is the session's starter.
+
+**Recurrence**
+: When a loop runs: an RRULE (RFC 5545) with a start date, in the workspace timezone. The shortest
+  gap between runs is one hour.

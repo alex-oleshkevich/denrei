@@ -7,10 +7,10 @@ const project: ProjectData = {
     key: "MOB",
     name: "Mobile app",
     hue: "purple",
-    version_scheme: "none",
-    calver_format: "YYYYMMDD.PATCH",
     close_on_merge: true,
     require_passed_criteria: true,
+    version_scheme: "none",
+    calver_format: "YYYYMMDD.PATCH",
 }
 
 const meta = preview.meta({

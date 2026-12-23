@@ -21,6 +21,7 @@ export {
     commands,
     type EpicPickerKind,
     type IssuePickerKind,
+    type LoopPickerKind,
     type PagePickerKind,
     type PaletteProject,
     type PaletteWorkspace,

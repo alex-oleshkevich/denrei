@@ -11,15 +11,17 @@ use serde_json::{Map, Value, json};
 
 use crate::actions::agents::find_active_agent;
 use crate::actions::files::{attach_files_to_entry, attachable_files, detach_files_from_entry};
+use crate::actions::issues::ensure_active_member;
+use crate::actions::loops::is_loop_in_flight;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
-use crate::actions::projects::{ProjectView, find_project};
+use crate::actions::projects::{ProjectView, ensure_project, find_project};
 use crate::actions::runners::{AgentRow, active_agents};
 use crate::models::{
     AgentSession, File, Issue, Project, Runner, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User,
     UserKind, Workspace,
 };
-use crate::runner::{AgentChoice as Choice, AgentOptions, RunnerKey, RunnerRegistry};
+use crate::runner::{AgentChoice as Choice, AgentOptions, RunnerKey, RunnerRegistry, notify_runner};
 use crate::sync::{Action, Change, record_change};
 
 const MAX_LISTED_SESSIONS: u64 = 500;
@@ -31,7 +33,6 @@ const MAX_MENTIONED_AGENTS: usize = 10;
 const MENTION_OPEN: &str = "[[user:";
 const UUID_LENGTH: usize = 36;
 const MICRO_USD_PER_USD: f64 = 1_000_000.0;
-pub const CLOSE_DAY_CHOICES: [i16; 5] = [1, 3, 7, 14, 30];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
@@ -51,8 +52,8 @@ pub struct PromptChange {
 
 #[derive(Clone, Serialize)]
 pub struct MemberRef {
-    user_id: Uuid,
-    name: String,
+    pub user_id: Uuid,
+    pub name: String,
 }
 
 #[derive(Serialize)]
@@ -111,11 +112,14 @@ pub struct SessionSummary {
     project: Option<ProjectView>,
     issue: Option<IssueRef>,
     started_by: Option<MemberRef>,
+    loop_id: Option<Uuid>,
     model: Option<String>,
     effort: Option<String>,
     context: Option<ContextUsage>,
     tokens: Option<TokenUsage>,
     cost_usd: Option<f64>,
+    started_at: Timestamp,
+    working_ms: i64,
     last_activity_at: Timestamp,
 }
 
@@ -123,7 +127,6 @@ pub struct SessionSummary {
 pub struct SessionDetail {
     #[serde(flatten)]
     summary: SessionSummary,
-    working_ms: i64,
     quotas: Option<Value>,
     steps: [Value; 0],
     commands: [Value; 0],
@@ -154,20 +157,34 @@ pub struct NewSession {
     pub file_ids: Vec<Uuid>,
     pub model: Option<String>,
     pub effort: Option<String>,
+    pub title: Option<String>,
+    pub loop_id: Option<Uuid>,
 }
 
 pub async fn find_session(workspace_id: Uuid, session_id: Uuid) -> laravel::Result<Option<AgentSession>> {
     AgentSession::first_where(AgentSession::workspace_id.eq(workspace_id) & AgentSession::id.eq(session_id)).await
 }
 
-pub async fn session_summaries(workspace_id: Uuid, project_id: Option<Uuid>) -> laravel::Result<Vec<SessionSummary>> {
+pub async fn session_summaries(
+    workspace_id: Uuid,
+    project_id: Option<Uuid>,
+    loop_id: Option<Uuid>,
+) -> laravel::Result<Vec<SessionSummary>> {
     let mut filter = AgentSession::workspace_id.eq(workspace_id);
     if let Some(project_id) = project_id {
         filter &= AgentSession::project_id.eq(project_id);
     }
+    if let Some(loop_id) = loop_id {
+        filter &= AgentSession::loop_id.eq(loop_id);
+    }
+    let order = if loop_id.is_some() {
+        AgentSession::started_at.desc()
+    } else {
+        AgentSession::last_activity_at.desc()
+    };
     let sessions = AgentSession::query()
         .filter(filter)
-        .order_by(AgentSession::last_activity_at.desc())
+        .order_by(order)
         .order_by(AgentSession::id.desc())
         .limit(MAX_LISTED_SESSIONS)
         .get()
@@ -186,7 +203,14 @@ pub async fn session_summary(workspace_id: Uuid, session_id: Uuid) -> laravel::R
 
 pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDetail> {
     let workspace_id = session.workspace_id;
-    let working_ms = session.active_ms;
+    let quotas = Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(session.agent_id))
+        .await?
+        .and_then(|runner| {
+            let mut quotas = runner.quotas?;
+            quotas["reported_at"] = json!(runner.quotas_reported_at);
+
+            Some(quotas)
+        });
     let mut entries = SessionEntry::query()
         .filter(SessionEntry::workspace_id.eq(workspace_id) & SessionEntry::session_id.eq(session.id))
         .order_by(SessionEntry::sent_at.desc())
@@ -204,8 +228,7 @@ pub async fn session_detail(session: AgentSession) -> laravel::Result<SessionDet
 
     Ok(SessionDetail {
         summary,
-        working_ms,
-        quotas: None,
+        quotas,
         steps: [],
         commands: [],
         has_earlier,
@@ -223,7 +246,12 @@ pub async fn session_entry_view(workspace_id: Uuid, entry_id: Uuid) -> laravel::
     }
 }
 
-pub async fn agent_choices(workspace_id: Uuid) -> laravel::Result<Vec<AgentChoiceView>> {
+pub async fn agent_choices(workspace_id: Uuid, session_id: Option<Uuid>) -> laravel::Result<Vec<AgentChoiceView>> {
+    if let Some(session_id) = session_id
+        && find_session(workspace_id, session_id).await?.is_none()
+    {
+        return Err(laravel::abort(404));
+    }
     let agents = active_agents(workspace_id).await?;
     let runners: HashMap<Uuid, Runner> = Runner::query()
         .filter(Runner::workspace_id.eq(workspace_id))
@@ -242,7 +270,7 @@ pub async fn agent_choices(workspace_id: Uuid) -> laravel::Result<Vec<AgentChoic
                     workspace_id,
                     user_id: agent.id,
                 };
-                let options = registry.options(&key).unwrap_or_default();
+                let options = registry.options_for_session(&key, session_id).unwrap_or_default();
 
                 RunnerChoice {
                     runner_id: runner.id,
@@ -263,28 +291,45 @@ pub async fn agent_choices(workspace_id: Uuid) -> laravel::Result<Vec<AgentChoic
 }
 
 pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession) -> laravel::Result<Uuid> {
-    let title = first_line(&input.text)?;
-    if let Some(project_id) = input.project_id
-        && find_project(workspace_id, project_id).await?.is_none()
-    {
-        invalid!(project_id => "The project does not exist in this workspace.");
+    let first_line = first_line(&input.text)?;
+    let title = input.title.clone().unwrap_or(first_line);
+    if let Some(project_id) = input.project_id {
+        ensure_project(workspace_id, project_id).await?;
     }
     let key = RunnerKey {
         workspace_id,
         user_id: input.agent_id,
     };
-    check_options(&key, (None, None), input.model.as_deref(), input.effort.as_deref()).await?;
+    check_options(
+        &key,
+        None,
+        (None, None),
+        input.model.as_deref(),
+        input.effort.as_deref(),
+    )
+    .await?;
 
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        if find_active_agent(workspace_id, input.agent_id).await?.is_none() {
-            invalid!(agent_id => "The agent does not exist in this workspace.");
-        }
-        if Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(input.agent_id))
-            .await?
-            .is_none()
+        ensure_active_member(workspace_id, user_id, "started_by_id").await?;
+        if let Some(loop_id) = input.loop_id
+            && is_loop_in_flight(workspace_id, loop_id).await?
         {
+            return Err(laravel::abort_with(409, "This loop is still running."));
+        }
+        let Some(agent) = find_active_agent(workspace_id, input.agent_id).await? else {
+            invalid!(agent_id => "The agent does not exist in this workspace.");
+        };
+        let runner =
+            Runner::first_where(Runner::workspace_id.eq(workspace_id) & Runner::user_id.eq(input.agent_id)).await?;
+        let Some(runner) = runner else {
+            if input.loop_id.is_some() {
+                return Err(laravel::abort_with(409, format!("{} has no runner.", agent.name)));
+            }
             invalid!(agent_id => "The agent has no runner.");
+        };
+        if input.loop_id.is_some() && runner.status != "online" {
+            return Err(laravel::abort_with(409, format!("{} is offline.", agent.name)));
         }
         let files = attachable_files(workspace_id, user_id, &input.file_ids, None).await?;
         let now = laravel::now();
@@ -292,6 +337,7 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             workspace_id,
             agent_id: input.agent_id,
             project_id: input.project_id,
+            loop_id: input.loop_id,
             started_by_id: user_id,
             title,
             status: SessionStatus::Idle,
@@ -307,6 +353,9 @@ pub async fn start_session(workspace_id: Uuid, user_id: Uuid, input: NewSession)
             entry_change(entry.id, Action::Insert),
         ];
         record_change(tx, workspace_id, &changes).await?;
+        if input.loop_id.is_some() {
+            notify_runner(tx, &key).await?;
+        }
 
         Ok(session.id)
     })
@@ -516,7 +565,15 @@ pub async fn remove_prompt(workspace_id: Uuid, session_id: Uuid, entry_id: Uuid)
             .filter(SessionEntry::id.eq(entry.id))
             .delete()
             .await?;
-        record_change(tx, workspace_id, &[entry_change(entry.id, Action::Delete)]).await?;
+        record_change(
+            tx,
+            workspace_id,
+            &[
+                entry_change(entry.id, Action::Delete),
+                session_change(session_id, Action::Update),
+            ],
+        )
+        .await?;
 
         Ok(())
     })
@@ -619,7 +676,7 @@ pub async fn set_options(
         if current == (model.as_deref(), effort.as_deref()) {
             return Ok(());
         }
-        check_options(&key, current, model.as_deref(), effort.as_deref()).await?;
+        check_options(&key, Some(session_id), current, model.as_deref(), effort.as_deref()).await?;
         let body = json!({
             "before": option_label(session.model.as_deref(), session.effort.as_deref()),
             "after": option_label(model.as_deref(), effort.as_deref()),
@@ -643,30 +700,6 @@ pub async fn set_options(
             session_change(session.id, Action::Update),
             entry_change(entry.id, Action::Insert),
         ];
-
-        record_change(tx, workspace_id, &changes).await?;
-
-        Ok(())
-    })
-    .await
-}
-
-pub async fn set_close_days(workspace_id: Uuid, days: i16) -> laravel::Result<()> {
-    if !CLOSE_DAY_CHOICES.contains(&days) {
-        invalid!(session_close_days => "The session close days must be 1, 3, 7, 14 or 30.");
-    }
-
-    db::transaction(async |tx| {
-        let mut workspace = lock_workspace(workspace_id).await?;
-        update!(workspace {
-            session_close_days: days,
-        })
-        .await?;
-        let changes = [Change {
-            model: "workspaces",
-            id: workspace_id,
-            action: Action::Update,
-        }];
 
         record_change(tx, workspace_id, &changes).await?;
 
@@ -772,6 +805,7 @@ async fn open_issue_session(
         agent_id,
         project_id: issue.project_id,
         issue_id: issue.id,
+        loop_id: None,
         started_by_id: user_id,
         title: format!("{issue_key}: {}", issue.title)
             .chars()
@@ -1095,6 +1129,7 @@ fn mentioned_user_ids(text: &str) -> Vec<Uuid> {
 
 async fn check_options(
     key: &RunnerKey,
+    session_id: Option<Uuid>,
     current: (Option<&str>, Option<&str>),
     model: Option<&str>,
     effort: Option<&str>,
@@ -1110,14 +1145,14 @@ async fn check_options(
 
         return Ok(());
     }
-    let Some(AgentOptions { models, efforts, .. }) = registry.options(key) else {
+    let Some(AgentOptions { models, efforts, .. }) = registry.options_for_session(key, session_id) else {
         return Ok(());
     };
 
-    if model.is_some_and(|model| models.iter().all(|choice| choice.id != model)) {
+    if model != current.0 && model.is_some_and(|model| models.iter().all(|choice| choice.id != model)) {
         invalid!(model => "The agent's runner does not offer this model.");
     }
-    if effort.is_some_and(|effort| efforts.iter().all(|choice| choice.id != effort)) {
+    if effort != current.1 && effort.is_some_and(|effort| efforts.iter().all(|choice| choice.id != effort)) {
         invalid!(effort => "The agent's runner does not offer this effort.");
     }
 
@@ -1261,11 +1296,14 @@ async fn summaries(workspace_id: Uuid, sessions: Vec<AgentSession>) -> laravel::
                     .map(ProjectView::from),
                 issue,
                 started_by: people.get(&session.started_by_id).cloned(),
+                loop_id: session.loop_id,
                 model: session.model,
                 effort: session.effort,
                 context,
                 tokens,
                 cost_usd: session.cost_micro_usd.map(|micro| micro as f64 / MICRO_USD_PER_USD),
+                started_at: session.started_at,
+                working_ms: session.active_ms,
                 last_activity_at: session.last_activity_at,
             }
         })
@@ -1309,6 +1347,7 @@ async fn entry_views(entries: Vec<SessionEntry>) -> laravel::Result<Vec<Value>> 
             let author = json!(entry.author_id.and_then(|author_id| people.get(&author_id)));
             match entry.kind {
                 SessionEntryKind::Prompt => {
+                    view.remove("usage_recorded");
                     view.insert("author".into(), author);
                     view.insert("is_queued".into(), json!(entry.sent_at.is_none()));
                     view.insert("queue_position".into(), json!(entry.queue_position));

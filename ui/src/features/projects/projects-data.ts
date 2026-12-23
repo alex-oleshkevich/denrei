@@ -17,10 +17,10 @@ export type ProjectData = {
     key: string
     name: string
     hue: Hue
-    version_scheme: VersionScheme
-    calver_format: string
     close_on_merge: boolean
     require_passed_criteria: boolean
+    version_scheme: VersionScheme
+    calver_format: string
 }
 export type ProjectInput = Pick<ProjectData, "name" | "key" | "hue">
 export type ProjectChange = Partial<ProjectInput & Pick<ProjectData, "version_scheme" | "calver_format">>

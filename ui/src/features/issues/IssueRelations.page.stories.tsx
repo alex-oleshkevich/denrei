@@ -34,6 +34,7 @@ const withRelations = (slug: string, relations: RelationsData["relations"]) => (
         liveClient = undefined
         msw.use(
             http.get(relationsUrl(slug), () => HttpResponse.json(viewOf(relations))) as never,
+            searchResults(slug) as never,
             liveSocket.addEventListener("connection", ({ client }) => {
                 liveClient = client
             }) as never,
@@ -46,21 +47,19 @@ const pushDelta = (sync_id: number, ...changes: object[]) =>
 
 const meta = preview.meta({ title: "Pages/Issues/Issue relations", parameters: screenParameters })
 
-/** GIVEN no relations THEN no section is shown and the aside shows only the add rows. */
-export const NoRelationsHidesTheSection = meta.story({
+export const AddFirstRelation = meta.story({
     render: issueAt("rel-empty"),
     ...withRelations("rel-empty", []),
 })
 
-export const ShowsRelationsInSectionAndAside = meta.story({
+export const ShowsRelationsInSection = meta.story({
     render: issueAt("rel-shown"),
     ...withRelations("rel-shown", sampleRelations),
 })
 
 const onAdd = fn()
 
-/** GIVEN the aside "Add blocker" WHEN an issue is picked THEN the relation shows live. */
-export const AddBlockerFromTheAside = meta.story({
+export const AddBlocker = meta.story({
     render: issueAt("rel-add"),
     beforeEach({ msw }) {
         onAdd.mockClear()

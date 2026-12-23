@@ -6,6 +6,9 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
+#[path = "common/agents.rs"]
+mod agents;
+
 use app::actions::agent_sessions::close_idle_sessions;
 use app::actions::files::{MAX_ATTACHMENTS_PER_MESSAGE, SESSION_IMAGE_LIMIT_BYTES, TEXT_LIMIT_BYTES, sweep_files};
 use app::actions::runners::delete_runner;
@@ -16,7 +19,7 @@ use app::models::{
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
 use http::{a_project, an_issue, an_uploaded_file, confirm, issue_url, put_bytes, request_upload};
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::str::{Uuid, uuid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -28,25 +31,7 @@ fn sessions_url(slug: &str) -> String {
 }
 
 async fn an_agent_with_runner(workspace: &Workspace, name: &str) -> User {
-    let agent = create!(User {
-        name: name,
-        email: format!("{}@agents.invalid", name.to_lowercase()),
-        kind: UserKind::Agent,
-    })
-    .await
-    .expect("an agent");
-    join(workspace, &agent, "member").await;
-    create!(app::models::Runner {
-        workspace_id: workspace.id,
-        user_id: agent.id,
-        name: "laptop",
-        status: "disconnected",
-        status_changed_at: laravel::now(),
-    })
-    .await
-    .expect("a runner");
-
-    agent
+    agents::an_agent_with_runner(workspace, name, "disconnected").await
 }
 
 async fn go_online(workspace: &Workspace, agent: &User) -> RunnerKey {
@@ -343,10 +328,11 @@ async fn options_must_be_offered_by_the_connected_runner(app: Application) {
     registry.set_options(
         &key,
         generation,
+        None,
         AgentOptions {
+            session_id: None,
             models: vec![choice("fast")],
             efforts: vec![choice("low")],
-            modes: Vec::new(),
         },
     );
 
@@ -389,6 +375,50 @@ async fn options_must_be_offered_by_the_connected_runner(app: Application) {
     assert_eq!(choices[0]["name"], "Builder");
     assert_eq!(choices[0]["runner"]["models"][0]["id"], "fast");
     assert_eq!(choices[0]["runner"]["efforts"][0]["id"], "low");
+}
+
+// GIVEN a session with the effort "xhigh", and a runner that now offers only the model "opus"
+// WHEN a member changes the model and keeps the effort, then changes the effort to "max"
+// THEN the first is 200 and the second is 422
+#[laravel::test]
+async fn an_unchanged_effort_does_not_block_a_model_change(app: Application) {
+    let ada = a_user("ada@example.com").await;
+    let acme = a_workspace(&ada, "acme").await;
+    let builder = an_agent_with_runner(&acme, "Builder").await;
+    let session = start(&app, &ada, &builder, "Hello").await;
+    let key = RunnerKey {
+        workspace_id: acme.id,
+        user_id: builder.id,
+    };
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("a registry");
+    let (sender, _closed) = tokio::sync::mpsc::channel(1);
+    let generation = registry.register(key.clone(), sender);
+    let mut row = session_row(&session).await;
+    update!(row {
+        effort: Some("xhigh".to_owned())
+    })
+    .await
+    .expect("an effort");
+    let options = AgentOptions {
+        session_id: None,
+        models: vec![AgentChoice {
+            id: "opus".to_owned(),
+            name: "Opus".to_owned(),
+        }],
+        efforts: Vec::new(),
+    };
+    registry.set_options(&key, generation, None, options);
+
+    app.patch(session_target(&session))
+        .json(json!({ "model": "opus", "effort": "xhigh" }))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    app.patch(session_target(&session))
+        .json(json!({ "model": "opus", "effort": "max" }))
+        .acting_as(&ada)
+        .await
+        .assert_unprocessable();
 }
 
 // GIVEN a workspace with the default of 3 days

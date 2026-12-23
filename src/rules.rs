@@ -48,7 +48,7 @@ pub fn strip_hidden_characters(text: &str) -> String {
     text.chars().filter(|character| !is_hidden(*character)).collect()
 }
 
-fn is_hidden(character: char) -> bool {
+pub fn is_hidden(character: char) -> bool {
     character.is_control()
         || INVISIBLE_FORMAT_CHARACTERS
             .iter()

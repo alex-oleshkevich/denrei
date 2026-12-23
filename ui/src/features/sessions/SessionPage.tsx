@@ -41,7 +41,7 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
         onRelease,
         onSetOptions,
     } = useSession(workspace, sessionId)
-    const { agents } = useAgentChoices(workspace)
+    const { agents } = useAgentChoices(workspace, sessionId)
     const [editing, setEditing] = useState<PromptEntry>()
     const [editedSessionId, setEditedSessionId] = useState(sessionId)
     const dock = useRef<SessionDockHandle>(null)

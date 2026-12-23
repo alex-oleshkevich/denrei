@@ -58,7 +58,7 @@ export const IssueHeader = memo(function IssueHeader({
                 label: (
                     <span className="flex min-w-0 gap-1.5">
                         <span className="tabular shrink-0 whitespace-nowrap text-fg-secondary">{issueKey}</span>{" "}
-                        <span className="truncate">{title}</span>
+                        <span className="sr-only">{title}</span>
                     </span>
                 ),
             },

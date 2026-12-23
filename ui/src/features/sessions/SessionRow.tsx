@@ -1,6 +1,7 @@
 import { ListRow } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
+import { formatRunTime } from "@denrei/kit/lib/recurrence"
 import { Link } from "@tanstack/react-router"
 import { type CSSProperties, memo } from "react"
 import { RowTitleLink } from "@/features/issues"
@@ -15,6 +16,7 @@ const AGENT_AVATAR_SIZE = 16
 export type SessionRowProps = {
     session: SessionSummary
     workspace: string
+    startTimeZone?: string
     style?: CSSProperties
     "data-index"?: number
 }
@@ -22,6 +24,7 @@ export type SessionRowProps = {
 export const SessionRow = memo(function SessionRow({
     session,
     workspace,
+    startTimeZone,
     style,
     "data-index": index,
 }: SessionRowProps) {
@@ -64,6 +67,14 @@ export const SessionRow = memo(function SessionRow({
                     {rowUsageText(session)}
                 </span>
             </RowColumn>
+            {startTimeZone && (
+                <time
+                    dateTime={session.started_at}
+                    className="tabular w-[16ch] shrink-0 text-right text-fg-tertiary text-meta"
+                >
+                    {formatRunTime(new Date(session.started_at), startTimeZone)}
+                </time>
+            )}
         </ListRow>
     )
 })

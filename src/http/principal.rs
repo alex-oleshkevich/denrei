@@ -10,7 +10,7 @@ use laravel::str::Uuid;
 use crate::actions::connections::{TOKEN_PREFIX, TokenKind, parse_token, secret_matches};
 use crate::actions::oauth::{RUNNER_CLIENT_ID, app_url, project_key_of};
 use crate::actions::projects::{ProjectScope, find_project_by_key};
-use crate::models::{Connection, User, Workspace, WorkspaceMember};
+use crate::models::{Connection, User, UserKind, Workspace, WorkspaceMember};
 
 const UNAUTHORIZED_CHALLENGE: &str = r#"Bearer error="invalid_token""#;
 const MCP_PATH: &str = "/mcp";
@@ -40,15 +40,25 @@ impl Principal {
     }
 }
 
-pub async fn is_active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result<bool> {
-    let membership = WorkspaceMember::first_where(
+pub(super) fn ensure_human(user: &User) -> laravel::Result<()> {
+    if user.kind != UserKind::Human {
+        return Err(laravel::abort(403));
+    }
+
+    Ok(())
+}
+
+pub async fn active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result<Option<WorkspaceMember>> {
+    WorkspaceMember::first_where(
         WorkspaceMember::workspace_id.eq(workspace_id)
             & WorkspaceMember::user_id.eq(user_id)
             & WorkspaceMember::removed_at.is_null(),
     )
-    .await?;
+    .await
+}
 
-    Ok(membership.is_some())
+pub async fn is_active_member(workspace_id: Uuid, user_id: Uuid) -> laravel::Result<bool> {
+    Ok(active_member(workspace_id, user_id).await?.is_some())
 }
 
 pub async fn principal(token: &str) -> laravel::Result<Option<Principal>> {

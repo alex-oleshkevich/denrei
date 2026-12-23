@@ -84,10 +84,14 @@
 - ✅ MCP add-ons: epics, relations, ready filter, issue epic and parent
 - ✅ Connection project limits: a key, OAuth or device login can be limited to chosen projects, set on the consent screens and the New API key dialog and edited in Settings (plan `docs/plans/connection-projects.md`); one project picker and a "Can make changes" switch
 - ✅ Per-project MCP URL: `/mcp/<KEY>` limits every call to that project and gets its own sign-in, so agents on one machine keep separate projects
+- 🚧 MCP servers for agents: members add external MCP servers to a workspace with no auth, headers or OAuth sign-in (refreshed and revoked by Denrei, credentials encrypted), choose which projects and tools agents get, and runners hand them to agents; Denrei lists each server's tools on add, Refresh and nightly; Settings → MCP servers pages
 - ✅ Agent memories: project decisions agents record through MCP tools; people read, filter and delete them on a settings page
 - ✅ Denrei agent skill: `resources/agent-skill/denrei`, installable with apm (plan `docs/plans/agent-skill.md`)
 - 🚧 Sessions: the Sessions list, project Sessions tab, New session composer with attachments (images up to 5 MiB), session page with chat, grouped tool calls that expand to show commands and output, aside and dock, mentions that start sessions, close after idle days, live updates (plan `docs/plans/session-mockups.md`)
 - 🚧 Sessions: send to the queue or steer into the running turn; steer, edit, move and remove waiting messages; stop a running turn
+- ✅ Loops: a workspace page where an agent runs written instructions on a schedule, with a Repeat picker, a workspace timezone, Run now, duplicate, and run history as sessions
+- 🚧 Sessions: choose the model and effort reported by the connected runner or restore the agent defaults
+- 🚧 Sessions: report per-turn usage, context, cost, active time and runner quota windows
 - ✅ Serve the agent skill from each instance: MCP instructions, skills over MCP and a `/.well-known/agent-skills` index
 - ✅ Redesigned Connect an agent page with steps for each client
 

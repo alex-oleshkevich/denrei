@@ -89,6 +89,15 @@ export const RunnerOffline = meta.story({
     },
 })
 
+const offlineRunning: SessionDetail = { ...sessionNamed("session-1"), runner: offlineAsking.runner }
+
+export const RunnerOfflineWhileRunning = meta.story({
+    render: sessionPage("session-1"),
+    beforeEach({ msw }) {
+        msw.use(...handlersFor(offlineRunning))
+    },
+})
+
 export const UsageLimit = meta.story({
     render: sessionPage("session-4"),
     beforeEach({ msw }) {

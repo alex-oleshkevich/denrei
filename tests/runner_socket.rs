@@ -6,7 +6,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use app::actions::agent_sessions::{
-    NewSession, SendMode, release_queue, send_prompt, session_detail, start_session, steer_prompt, stop_session,
+    NewSession, SendMode, agent_choices, release_queue, send_prompt, session_detail, session_summary, set_options,
+    start_session, steer_prompt, stop_session,
 };
 use app::actions::agents::create_agent;
 use app::actions::connections::{
@@ -15,14 +16,18 @@ use app::actions::connections::{
 };
 use app::actions::members::lock_workspace;
 use app::actions::oauth::{CLI_CLIENT_ID, RUNNER_CLIENT_ID};
-use app::actions::runner_sessions::{accept_prompt, fail_prompt};
-use app::actions::runners::{delete_runner, release_dispatched, runner_view, sweep_runners};
+use app::actions::runner_sessions::{accept_prompt, apply_state, fail_prompt};
+use app::actions::runners::{
+    delete_runner, release_dispatched, runner_view, sweep_runners, update_options, update_quota,
+};
 use app::models::{
-    AgentSession, Connection, Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState,
-    User, Workspace, WorkspaceMember,
+    AgentSession, Connection, Hue, McpAuthKind, McpCredentials, McpServer, McpServerStatus, McpServerTool, Project,
+    Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState, User, Workspace,
+    WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
-use denrei_client::protocol::MAX_BODY_BYTES;
+use app::sync::{Action, mcp_change, record_change};
+use denrei_client::protocol::{AgentOptions, MAX_BODY_BYTES, MAX_LIVE_SESSIONS, RunnerQuota, SessionState};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -219,6 +224,15 @@ impl World {
 
 async fn next_json(socket: &mut Socket) -> Value {
     loop {
+        let frame = next_frame(socket).await;
+        if frame["method"] != "mcp/config" {
+            return frame;
+        }
+    }
+}
+
+async fn next_frame(socket: &mut Socket) -> Value {
+    loop {
         match tokio::time::timeout(WAIT, socket.next())
             .await
             .expect("a frame in time")
@@ -240,6 +254,7 @@ async fn next_close(socket: &mut Socket) -> (u16, String) {
                 return (u16::from(code), reason.to_string());
             }
             Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+            Some(Ok(Message::Text(text))) if text.contains("\"mcp/config\"") => {}
             other => panic!("expected a close, got {other:?}"),
         }
     }
@@ -273,7 +288,7 @@ async fn send_text(socket: &mut Socket, text: String) {
 }
 
 fn hello_params(name: &str) -> Value {
-    json!({ "name": name, "labels": ["os=linux"], "runner_version": "0.2.0", "max_running": 2 })
+    json!({ "name": name, "labels": ["os=linux"], "runner_version": "0.4.0", "max_running": 2 })
 }
 
 async fn send_hello(socket: &mut Socket, params: Value) {
@@ -393,7 +408,7 @@ async fn a_bad_hello_gets_32602_and_a_second_hello_too(app: Application) {
     let labels: Vec<String> = (0..17).map(|index| format!("k{index}=v")).collect();
     send_hello(
         &mut runner,
-        json!({ "name": "laptop", "labels": labels, "runner_version": "0.2.0", "max_running": 2 }),
+        json!({ "name": "laptop", "labels": labels, "runner_version": "0.4.0", "max_running": 2 }),
     )
     .await;
     let refused = next_json(&mut runner).await;
@@ -787,16 +802,27 @@ async fn error_bodies(session_id: Uuid) -> Vec<Value> {
 }
 
 async fn queued(world: &World, agent_id: Uuid, text: &str) -> (AgentSession, SessionEntry) {
+    queued_in(world, agent_id, text, None).await
+}
+
+async fn queued_in(
+    world: &World,
+    agent_id: Uuid,
+    text: &str,
+    project_id: Option<Uuid>,
+) -> (AgentSession, SessionEntry) {
     let session_id = start_session(
         world.workspace.id,
         world.owner_id,
         NewSession {
-            project_id: None,
+            project_id,
             agent_id,
             text: text.to_owned(),
             file_ids: Vec::new(),
             model: None,
             effort: None,
+            title: None,
+            loop_id: None,
         },
     )
     .await
@@ -856,6 +882,428 @@ fn a_reply(entry_id: &str, text: &str) -> Value {
     json!([{ "entry_id": entry_id, "kind": "reply", "body": { "text": text } }])
 }
 
+// GIVEN a connected runner with a model and an effort
+// WHEN it publishes those choices and then sends a malformed update
+// THEN the composer still offers the valid choices and the selected values reach the next prompt
+#[laravel::test(app = app_with_slow_pings)]
+async fn runner_choices_reach_the_composer_and_return_on_the_prompt(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let options = json!({
+        "models": [{"id":"sonnet","name":"Sonnet"}],
+        "efforts": [{"id":"low","name":"Low"}]
+    });
+    for params in [options.clone(), json!({"models":[{"id":"","name":"Bad"}],"efforts":[]})] {
+        send_text(
+            &mut runner,
+            json!({"jsonrpc":"2.0","method":"runner/options","params":params}).to_string(),
+        )
+        .await;
+    }
+    send_entries(&mut runner, 100, laravel::str::uuid7(), json!([])).await;
+    eventually(async || {
+        let choices = agent_choices(world.workspace.id, None).await.expect("agent choices");
+        let value = serde_json::to_value(choices).expect("json");
+        (value[0]["runner"]["models"] == options["models"] && value[0]["runner"]["efforts"] == options["efforts"])
+            .then_some(())
+    })
+    .await;
+    start_session(
+        world.workspace.id,
+        world.owner_id,
+        NewSession {
+            project_id: None,
+            agent_id: agent.id,
+            text: "Hello".into(),
+            file_ids: Vec::new(),
+            model: Some("sonnet".into()),
+            effort: Some("low".into()),
+            title: None,
+            loop_id: None,
+        },
+    )
+    .await
+    .expect("session");
+    let frame = next_prompt(&mut runner).await;
+    assert_eq!(frame["params"]["model"], "sonnet");
+    assert_eq!(frame["params"]["effort"], "low");
+}
+
+// Session choices do not replace another session's choices or the new-session defaults.
+// GIVEN one runner with global shared/low choices and two sessions
+// WHEN it reports fast/low for the first session and deep/high for the second
+// THEN each session offers and accepts its own choices, rejecting the other session's values
+// AND reports for foreign or closed sessions are ignored.
+#[laravel::test(app = app_with_slow_pings)]
+async fn runner_choices_are_scoped_to_the_owned_session(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let first = world.a_session(agent.id, 0).await;
+    let second = world.a_session(agent.id, 0).await;
+    let choices = [
+        (None, "shared", "low"),
+        (Some(first.id), "fast", "low"),
+        (Some(second.id), "deep", "high"),
+    ];
+    for (session_id, model, effort) in choices {
+        send_text(
+            &mut runner,
+            json!({ "jsonrpc":"2.0", "method":"runner/options", "params": {
+                "session_id": session_id, "models":[{"id":model,"name":model}], "efforts":[{"id":effort,"name":effort}]
+            }})
+            .to_string(),
+        )
+        .await;
+    }
+    assert!(send_entries(&mut runner, 100, first.id, json!([])).await["result"].is_object());
+    for (session_id, model, effort) in choices {
+        let choices =
+            serde_json::to_value(agent_choices(world.workspace.id, session_id).await.expect("choices")).expect("JSON");
+        assert_eq!(choices[0]["runner"]["models"][0]["id"], model);
+        assert_eq!(choices[0]["runner"]["efforts"][0]["id"], effort);
+    }
+    let choose = |session_id, model: &str, effort: &str| {
+        set_options(
+            world.workspace.id,
+            session_id,
+            world.owner_id,
+            Some(model.into()),
+            Some(effort.into()),
+        )
+    };
+    choose(first.id, "fast", "low").await.expect("first choices");
+    choose(second.id, "deep", "high").await.expect("second choices");
+    assert!(choose(first.id, "deep", "low").await.is_err());
+    assert!(choose(second.id, "deep", "low").await.is_err());
+
+    check_rejected_options(&world, runner, &agent, &first).await;
+}
+
+async fn check_rejected_options(world: &World, mut runner: Socket, agent: &User, first: &AgentSession) {
+    let global = json!({ "models": [{"id":"shared","name":"Shared"}], "efforts": [{"id":"low","name":"Low"}] });
+    let other = world.an_agent("Other").await;
+    let foreign = world.a_session(other.id, 0).await;
+    let mut closed = world.a_session(agent.id, 0).await;
+    update!(closed {
+        status: SessionStatus::Closed,
+        closed_at: laravel::now()
+    })
+    .await
+    .expect("closed");
+    for session_id in [foreign.id, closed.id] {
+        let mut options = global.clone();
+        options["session_id"] = json!(session_id);
+        options["models"][0]["id"] = json!("refused");
+        send_text(
+            &mut runner,
+            json!({"jsonrpc":"2.0","method":"runner/options","params":options}).to_string(),
+        )
+        .await;
+    }
+    assert!(send_entries(&mut runner, 101, first.id, json!([])).await["result"].is_object());
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("registry");
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+    for session_id in [foreign.id, closed.id] {
+        assert_eq!(
+            registry
+                .options_for_session(&key, Some(session_id))
+                .expect("fallback")
+                .models[0]
+                .id,
+            "shared"
+        );
+    }
+    let owner = User::find_or_fail(world.owner_id).await.expect("owner");
+    let other_workspace = a_workspace(&owner, "other").await;
+    assert!(agent_choices(other_workspace.id, Some(first.id)).await.is_err());
+
+    let (sender, _) = tokio::sync::mpsc::channel(1);
+    let stale = registry.register(key.clone(), sender.clone());
+    let current = registry.register(key.clone(), sender);
+    let fallback: AgentOptions = serde_json::from_value(global.clone()).expect("options");
+    registry.set_options(&key, current, None, fallback.clone());
+    let mut stale_options = global;
+    stale_options["session_id"] = json!(first.id);
+    stale_options["models"][0]["id"] = json!("refused");
+    update_options(&key, stale, serde_json::from_value(stale_options).expect("options"))
+        .await
+        .expect("ignored");
+    assert_eq!(registry.options_for_session(&key, Some(first.id)), Some(fallback));
+}
+
+// Scoped option storage has a fixed limit and retains the global fallback.
+// GIVEN a runner with a global list and 500 session lists
+// WHEN one more session list arrives
+// THEN the oldest session uses the global fallback and the newest keeps its own list.
+#[test]
+fn runner_session_choice_cache_is_bounded() {
+    let registry = RunnerRegistry::default();
+    let key = RunnerKey {
+        workspace_id: laravel::str::uuid7(),
+        user_id: laravel::str::uuid7(),
+    };
+    let (sender, _) = tokio::sync::mpsc::channel(1);
+    let generation = registry.register(key.clone(), sender);
+    let fallback = AgentOptions::default();
+    registry.set_options(&key, generation, None, fallback.clone());
+    for number in 1..=MAX_LIVE_SESSIONS + 1 {
+        let session_id = Uuid::from_u128(number as u128);
+        registry.set_options(
+            &key,
+            generation,
+            Some(session_id),
+            AgentOptions {
+                session_id: Some(session_id.to_string()),
+                ..AgentOptions::default()
+            },
+        );
+    }
+    assert_eq!(
+        registry.options_for_session(&key, Some(Uuid::from_u128(1))),
+        Some(fallback)
+    );
+    let newest = Uuid::from_u128((MAX_LIVE_SESSIONS + 1) as u128);
+    assert_eq!(
+        registry
+            .options_for_session(&key, Some(newest))
+            .expect("options")
+            .session_id,
+        Some(newest.to_string())
+    );
+}
+
+async fn session_after_state(runner: &mut Socket, session_id: Uuid, state: Value) -> AgentSession {
+    send_state(runner, state).await;
+    // The request after the notification waits for the server to apply the state.
+    assert!(send_entries(runner, 100, session_id, json!([])).await["result"].is_object());
+    AgentSession::find_or_fail(session_id).await.expect("a session")
+}
+
+// Usage adds each original prompt once.
+// GIVEN two prompts in one session, each reporting 120 input tokens and 5,000 active milliseconds
+// WHEN the first completion is replayed while the second prompt is running
+// THEN the second prompt stays running and the first usage is counted once
+// AND completing the second prompt doubles totals and replaces context usage
+#[laravel::test(app = app_with_slow_pings)]
+async fn terminal_usage_adds_once_and_replay_preserves_the_next_turn(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let (session, first) = queued(&world, agent.id, "First").await;
+    let request = next_prompt(&mut runner).await;
+    answer(&mut runner, &request, json!({})).await;
+    let mut terminal = json!({
+        "session_id": session.id, "state": "idle", "stop_reason": "end_turn",
+        "usage": { "prompt_id": first.id, "active_ms": 5000,
+            "context": { "used_tokens": 500, "window_tokens": 1000 },
+            "tokens": { "input": 120, "output": 30, "cached_input": 20 }, "cost_micro_usd": 250000 }
+    });
+    let mut running = terminal.clone();
+    running["state"] = json!("running");
+    let active = session_after_state(&mut runner, session.id, running).await;
+    assert_eq!(active.active_ms, 0);
+    session_after_state(&mut runner, session.id, terminal.clone()).await;
+
+    send_prompt(
+        world.workspace.id,
+        session.id,
+        world.owner_id,
+        "Second",
+        &[],
+        SendMode::Queue,
+    )
+    .await
+    .expect("a prompt");
+    let request = next_prompt(&mut runner).await;
+    answer(&mut runner, &request, json!({})).await;
+    let current = session_after_state(&mut runner, session.id, terminal.clone()).await;
+    assert_eq!(current.status, SessionStatus::Running);
+    assert_eq!(current.active_ms, 5000);
+    assert_eq!(current.input_tokens, Some(120));
+
+    terminal["usage"]["prompt_id"] = request["params"]["prompt_id"].clone();
+    terminal["usage"]["context"]["used_tokens"] = json!(700);
+    terminal["state"] = json!("error");
+    terminal["error_reason"] = json!("turn_failed");
+    let current = session_after_state(&mut runner, session.id, terminal).await;
+    check_usage_totals(world.workspace.id, current).await;
+}
+
+async fn check_usage_totals(workspace_id: Uuid, current: AgentSession) {
+    let session_id = current.id;
+    assert_eq!(current.status, SessionStatus::Error);
+    let detail = serde_json::to_value(session_detail(current).await.expect("detail")).expect("JSON");
+    assert_eq!(detail["working_ms"], 10000);
+    assert_eq!(
+        detail["tokens"],
+        json!({ "input": 240, "output": 60, "cached_input": 40 })
+    );
+    assert_eq!(detail["context"], json!({ "used_tokens": 700, "window_tokens": 1000 }));
+    assert_eq!(detail["cost_usd"], 0.5);
+    let summary = session_summary(workspace_id, session_id)
+        .await
+        .expect("summary")
+        .expect("session");
+    assert_eq!(serde_json::to_value(summary).expect("JSON")["working_ms"], 10000);
+}
+
+// Invalid telemetry cannot prevent a turn from ending.
+// GIVEN a running prompt
+// WHEN its completion carries malformed or overflowing usage
+// THEN the session becomes idle and no usage totals are stored
+#[laravel::test(app = app_with_slow_pings)]
+async fn invalid_usage_does_not_block_terminal_state(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut runner = world.online(&token, "laptop").await;
+    for (stored_ms, active_ms, bad_id) in [
+        (0, json!("bad"), false),
+        (0, json!(u64::MAX), false),
+        (i64::MAX, json!(1), false),
+        (0, json!(1), true),
+    ] {
+        let (mut session, prompt) = queued(&world, agent.id, "First").await;
+        let prompt_id = if bad_id {
+            "invalid".to_owned()
+        } else {
+            prompt.id.to_string()
+        };
+        update!(session { active_ms: stored_ms }).await.expect("stored usage");
+        let request = next_prompt(&mut runner).await;
+        answer(&mut runner, &request, json!({})).await;
+        let current = session_after_state(
+            &mut runner,
+            session.id,
+            json!({ "session_id": session.id, "state": "idle",
+                "usage": { "prompt_id": prompt_id, "active_ms": active_ms }
+            }),
+        )
+        .await;
+        assert_eq!(current.status, SessionStatus::Idle);
+        assert_eq!(current.active_ms, stored_ms);
+        assert_eq!(current.input_tokens, None);
+        let stored_prompt = SessionEntry::find_or_fail(prompt.id).await.expect("prompt");
+        assert_eq!(stored_prompt.body["usage_recorded"] == true, !bad_id);
+    }
+}
+
+// Runner quotas survive disconnects and remain scoped to their agent.
+// GIVEN two agents with separate sessions
+// WHEN one runner reports a window, one with a reset time that is no time, then an invalid percentage
+// THEN only its session shows both windows, the time in UTC and the bad one as none
+// AND the same snapshot remains after the runner disconnects
+#[laravel::test(app = app_with_slow_pings)]
+async fn quota_notifications_persist_the_last_valid_snapshot(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let other = world.an_agent("Other").await;
+    let other_session = world.a_session(other.id, 0).await;
+    let mut runner = world.online(&token, "laptop").await;
+    let session = world.a_session(agent.id, 0).await;
+    let mut quota = json!({ "jsonrpc": "2.0", "method": "runner/quota",
+        "params": { "windows": [
+            { "name": "Weekly", "used_percent": 80, "resets_at": "1970-01-01T02:00:00+02:00", "state": "warning" },
+            { "name": "5-hour", "used_percent": null, "resets_at": "<b>soon</b>", "state": "ok" }
+        ] }
+    });
+    send_text(&mut runner, quota.to_string()).await;
+    quota["params"]["windows"][0]["used_percent"] = json!(101);
+    send_text(&mut runner, quota.to_string()).await;
+    assert!(send_entries(&mut runner, 100, session.id, json!([])).await["result"].is_object());
+    let detail = serde_json::to_value(session_detail(session).await.expect("detail")).expect("JSON");
+    assert_eq!(
+        detail["quotas"]["windows"],
+        json!([
+            { "name": "Weekly", "used_percent": 80, "resets_at": "1970-01-01T00:00:00Z", "state": "warning" },
+            { "name": "5-hour", "used_percent": null, "resets_at": null, "state": "ok" }
+        ])
+    );
+    assert!(detail["quotas"]["reported_at"].is_string());
+    let other_detail = serde_json::to_value(session_detail(other_session).await.expect("detail")).expect("JSON");
+    assert!(other_detail["quotas"].is_null());
+    runner.close(None).await.expect("closed");
+    let row = world.when_row("laptop", "disconnected").await;
+    assert_eq!(
+        row.quotas.expect("stored quotas")["windows"],
+        detail["quotas"]["windows"]
+    );
+}
+
+// Superseded runners and other agents cannot change a session's usage or state.
+// GIVEN an original prompt and a replacement runner generation
+// WHEN the old generation or another agent reports completion
+// THEN the session stays running with no usage recorded
+// AND a stale quota report does not replace the current snapshot
+#[laravel::test(app = app_with_slow_pings)]
+async fn usage_and_quota_reject_stale_generations_and_foreign_sessions(app: Application) {
+    let world = world(app).await;
+    let agent = world.an_agent("Builder").await;
+    let other = world.an_agent("Other").await;
+    let registry = laravel::resolve::<RunnerRegistry>().await.expect("registry");
+    let key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+    };
+    let row = create!(Runner {
+        workspace_id: world.workspace.id,
+        user_id: agent.id,
+        name: "laptop",
+        status: "online",
+        status_changed_at: laravel::now(),
+    })
+    .await
+    .expect("runner row");
+    let (sender, _) = tokio::sync::mpsc::channel(1);
+    let old = registry.register(key.clone(), sender.clone());
+    let current = registry.register(key.clone(), sender.clone());
+    let (session, prompt) = queued(&world, agent.id, "First").await;
+    accept_prompt(&key, current, session.id, prompt.id)
+        .await
+        .expect("accepted");
+    let terminal = json!({ "session_id": session.id, "state": "idle",
+        "usage": { "prompt_id": prompt.id, "active_ms": 5000 }
+    });
+    let state: SessionState = serde_json::from_value(terminal.clone()).expect("state");
+    assert!(!apply_state(&key, old, state).await.expect("ignored"));
+    let other_key = RunnerKey {
+        workspace_id: world.workspace.id,
+        user_id: other.id,
+    };
+    let other_generation = registry.register(other_key.clone(), sender.clone());
+    let state = serde_json::from_value(terminal.clone()).expect("state");
+    assert!(!apply_state(&other_key, other_generation, state).await.expect("ignored"));
+    let owner = User::find_or_fail(world.owner_id).await.expect("owner");
+    let foreign_workspace = a_workspace(&owner, "other").await;
+    let foreign_key = RunnerKey {
+        workspace_id: foreign_workspace.id,
+        user_id: agent.id,
+    };
+    let foreign_generation = registry.register(foreign_key.clone(), sender);
+    let state = serde_json::from_value(terminal).expect("state");
+    assert!(
+        !apply_state(&foreign_key, foreign_generation, state)
+            .await
+            .expect("ignored")
+    );
+    let session = AgentSession::find_or_fail(session.id).await.expect("session");
+    assert_eq!(session.status, SessionStatus::Running);
+    assert_eq!(session.active_ms, 0);
+    let mut quota: RunnerQuota = serde_json::from_value(json!({ "windows": [{
+        "name": "Weekly", "used_percent": 80, "resets_at": null, "state": "warning"
+    }] }))
+    .expect("quota");
+    update_quota(&key, current, quota.clone()).await.expect("stored");
+    quota.windows[0].used_percent = Some(99);
+    update_quota(&key, old, quota).await.expect("ignored");
+    let row = Runner::find_or_fail(row.id).await.expect("runner");
+    assert_eq!(row.quotas.expect("quotas")["windows"][0]["used_percent"], 80);
+}
+
 // GIVEN an online runner
 // WHEN a member starts a session with the text "Say hello"
 // THEN the runner gets a session/prompt request with request id 1, the session, the prompt entry and the text
@@ -879,6 +1327,7 @@ async fn a_started_session_sends_its_prompt_to_the_online_runner(app: Applicatio
                 "prompt_id": entry.id,
                 "text": "Say hello",
                 "files": [],
+                "project_id": null,
             },
         })
     );
@@ -1236,6 +1685,7 @@ async fn a_steer_is_sent_to_a_running_session_even_with_no_free_slot(app: Applic
                 "prompt_id": entry_id,
                 "text": "Use staging.",
                 "files": [],
+                "project_id": null,
             },
         })
     );
@@ -1400,6 +1850,8 @@ async fn releasing_an_agents_prompts_leaves_other_agents_and_workspaces_alone(ap
             file_ids: Vec::new(),
             model: None,
             effort: None,
+            title: None,
+            loop_id: None,
         },
     )
     .await
@@ -1450,8 +1902,8 @@ async fn assert_interrupted(session_id: Uuid) {
     let session = AgentSession::find_or_fail(session_id).await.expect("a session");
     let interrupted = json!({ "reason": "turn_failed", "resets_at": null, "stop_reason": "interrupted" });
 
-    assert_eq!(session.status, SessionStatus::Idle);
-    assert!(session.error_reason.is_none());
+    assert_eq!(session.status, SessionStatus::Error);
+    assert_eq!(session.error_reason, Some(SessionErrorReason::TurnFailed));
     assert_eq!(error_bodies(session_id).await, vec![interrupted]);
 }
 
@@ -1465,7 +1917,7 @@ fn hello_listing(running: Value) -> Value {
 // GIVEN sessions A running, B asking, C running and D idle
 // AND a running session of another agent, and a running session of this agent's id in another workspace
 // WHEN the agent's runner says hello listing C and an id that is no session
-// THEN A and B read idle with no error reason and one "interrupted" error entry each
+// THEN A and B read error with reason turn_failed and one "interrupted" error entry each
 // AND C and D keep their status and the two foreign sessions stay running
 #[laravel::test(app = app_with_slow_pings)]
 async fn a_hello_interrupts_the_turns_the_runner_no_longer_has(app: Application) {
@@ -1497,6 +1949,33 @@ async fn a_hello_interrupts_the_turns_the_runner_no_longer_has(app: Application)
         assert_eq!(session_status(session.id).await, status);
         assert!(error_bodies(session.id).await.is_empty());
     }
+}
+
+// A stopped turn the runner no longer has ends idle.
+// GIVEN a running session with a stop the runner has received
+// WHEN the socket drops and the runner says hello again with no running session
+// THEN the session reads idle with no error reason
+// AND the stop is no longer pending and one "interrupted" error entry is recorded
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_leaves_a_stopped_lost_turn_idle(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let mut first = world.online(&token, "laptop").await;
+    let session = running_session(&world, agent.id).await;
+    stop_by_owner(&world, &session).await;
+    next_stop(&mut first).await;
+
+    drop(first);
+    let mut second = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut second, hello_listing(json!([]))).await;
+    let reply = next_json(&mut second).await;
+    assert!(reply["result"].is_object(), "{reply}");
+
+    let stopped = AgentSession::find_or_fail(session.id).await.expect("a session");
+    assert_eq!(stopped.status, SessionStatus::Idle);
+    assert_eq!(stopped.error_reason, None);
+    assert_eq!(stop_flags(session.id).await["is_pending"], false);
+    assert_eq!(error_bodies(session.id).await.len(), 1);
 }
 
 // GIVEN a prompt sent to a first socket, and a second hello that replaced that socket and got the prompt again
@@ -1689,4 +2168,135 @@ async fn another_agents_pending_stop_never_reaches_this_runner(app: Application)
 
     assert_eq!(next_prompt(&mut runner).await["params"]["prompt_id"], json!(entry.id));
     nothing_within_quiet(&mut runner).await;
+}
+
+async fn a_server(world: &World, handle: &str) -> McpServer {
+    create!(McpServer {
+        workspace_id: world.workspace.id,
+        name: handle,
+        handle,
+        url: "https://mcp.example.com/mcp",
+        auth_kind: McpAuthKind::Headers,
+        credentials: Some(McpCredentials::Headers {
+            headers: [("x-api-key".to_owned(), "s3cret".to_owned())].into(),
+        }),
+        status: McpServerStatus::Connected,
+        created_by: world.owner_id,
+    })
+    .await
+    .expect("a server")
+}
+
+async fn a_tool(server: &McpServer, name: &str) -> McpServerTool {
+    create!(McpServerTool {
+        mcp_server_id: server.id,
+        name,
+        description: "",
+        is_read_only: false,
+        is_destructive: false,
+        is_enabled: true,
+    })
+    .await
+    .expect("a tool")
+}
+
+// GIVEN a workspace with two servers and a prompt queued for its agent
+// WHEN the runner says hello
+// THEN the reply comes first, then mcp/config with both servers, then the session/prompt
+// AND an all-projects, all-tools server reads project_ids null and tools null
+// AND the prompt carries its session's project id
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_is_followed_by_the_servers_before_any_prompt(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let project = create!(Project {
+        workspace_id: world.workspace.id,
+        key: "PAY",
+        name: "Payments",
+        hue: Hue::Blue
+    })
+    .await
+    .expect("a project");
+    queued_in(&world, agent.id, "Say hello", Some(project.id)).await;
+    let mut github = a_server(&world, "github").await;
+    a_server(&world, "linear").await;
+    update!(github {
+        all_projects: false,
+        all_tools: false
+    })
+    .await
+    .expect("a narrowed server");
+    github.projects().attach(&project).await.expect("a project scope");
+    a_tool(&github, "search").await;
+
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut runner, hello_params("laptop")).await;
+
+    let reply = next_frame(&mut runner).await;
+    assert!(reply["result"].is_object(), "{reply}");
+    let config = next_frame(&mut runner).await;
+    assert_eq!(config["method"], "mcp/config", "{config}");
+    assert!(config.get("id").is_none());
+    let params = &config["params"];
+    assert_eq!(params["revision"], last_sync_id(&world.workspace).await);
+    assert_eq!(params["allow_private_urls"], false);
+    assert_eq!(
+        params["servers"],
+        json!([
+            {
+                "handle": "github",
+                "url": "https://mcp.example.com/mcp",
+                "headers": { "x-api-key": "s3cret" },
+                "project_ids": [project.id],
+                "tools": ["search"],
+            },
+            {
+                "handle": "linear",
+                "url": "https://mcp.example.com/mcp",
+                "headers": { "x-api-key": "s3cret" },
+                "project_ids": null,
+                "tools": null,
+            },
+        ])
+    );
+    assert_eq!(
+        next_prompt(&mut runner).await["params"]["project_id"],
+        json!(project.id)
+    );
+}
+
+// GIVEN a connected runner holding a snapshot with the tool "delete"
+// WHEN a member turns the tool off and the workspace's runners are woken
+// THEN the runner receives a snapshot with a higher revision that lacks the tool
+#[laravel::test(app = app_with_slow_pings)]
+async fn turning_a_tool_off_pushes_a_newer_snapshot(app: Application) {
+    let world = world(app).await;
+    let token = world.agent_token("Builder").await;
+    let mut server = a_server(&world, "github").await;
+    update!(server { all_tools: false }).await.expect("manual tools");
+    a_tool(&server, "search").await;
+    let mut delete = a_tool(&server, "delete").await;
+    let mut runner = world.online(&token, "laptop").await;
+    let first = next_frame(&mut runner).await;
+    assert_eq!(first["params"]["servers"][0]["tools"], json!(["delete", "search"]));
+
+    let workspace_id = world.workspace.id;
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        update!(delete { is_enabled: false }).await?;
+        record_change(tx, workspace_id, &[mcp_change(server.id, Action::Update)]).await?;
+
+        Ok(())
+    })
+    .await
+    .expect("a switched tool");
+    // A test's data stays uncommitted, so no NOTIFY arrives: wake the runners as the listener would.
+    laravel::resolve::<RunnerRegistry>()
+        .await
+        .expect("a registry")
+        .wake_mcp(Some(workspace_id));
+
+    let second = next_frame(&mut runner).await;
+    assert_eq!(second["params"]["servers"][0]["tools"], json!(["search"]));
+    assert!(second["params"]["revision"].as_i64() > first["params"]["revision"].as_i64());
 }

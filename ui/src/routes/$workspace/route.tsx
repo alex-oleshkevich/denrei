@@ -6,6 +6,7 @@ import { closeOverlay, openOverlay, usePageCommandContext } from "@/commands"
 import { CreateAppHost } from "@/features/apps"
 import { CreateEpicHost } from "@/features/epics"
 import { CreateIssueHost } from "@/features/issues"
+import { CreateLoopHost } from "@/features/loops"
 import { FavoritePages, useFavoritePages, useNewPage } from "@/features/pages"
 import {
     CreateProjectDialog,
@@ -50,11 +51,12 @@ function WorkspaceShell() {
     })
     const routeProject = projects.find((project) => project.key === routeProjectKey)
     const newPage = useNewPage(workspace.slug, routeProject?.project_id ?? null)
-    const goToSettings = (section: "agents" | "labels" | "members") =>
+    const goToSettings = (section: "agents" | "labels" | "members" | "mcp-servers") =>
         router.navigate({ to: `/$workspace/settings/${section}`, params: { workspace: workspace.slug } })
     const projectsContext = { create: () => setIsCreatingProject(true), list: projects }
     const epics = { create: () => openOverlay("createEpic") }
     const pages = { create: () => void newPage() }
+    const loops = { create: () => openOverlay("createLoop") }
     const labels = {
         create: () => {
             openOverlay("createLabel")
@@ -67,6 +69,12 @@ function WorkspaceShell() {
             void goToSettings("agents").catch(closeOverlay)
         },
     }
+    const mcpServers = {
+        create: () => {
+            openOverlay("addMcpServer")
+            void goToSettings("mcp-servers").catch(closeOverlay)
+        },
+    }
     const members = MANAGER_ROLES.includes(workspace.role)
         ? {
               invite: () => {
@@ -75,7 +83,10 @@ function WorkspaceShell() {
               },
           }
         : undefined
-    usePageCommandContext({ projects: projectsContext, epics, pages, labels, agents, members }, "shell")
+    usePageCommandContext(
+        { projects: projectsContext, epics, pages, loops, labels, agents, mcpServers, members },
+        "shell",
+    )
 
     const create = async (input: Parameters<typeof createProject>[0]) => {
         const project = await createProject(input)
@@ -137,6 +148,11 @@ function WorkspaceShell() {
                 issueTab={issueTab}
             />
             <CreateEpicHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
+            <CreateLoopHost
+                workspace={workspace.slug}
+                viewerId={user.user_id}
+                canManage={MANAGER_ROLES.includes(workspace.role)}
+            />
             <CreateReleaseHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateAppHost workspace={workspace.slug} projects={projects} routeProjectKey={routeProjectKey} />
             <CreateProjectDialog open={isCreatingProject} onOpenChange={setIsCreatingProject} onCreate={create} />

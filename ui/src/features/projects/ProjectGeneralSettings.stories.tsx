@@ -9,10 +9,10 @@ const project: ProjectData = {
     key: "API",
     name: "API",
     hue: "teal",
-    version_scheme: "none",
-    calver_format: "YYYYMMDD.PATCH",
     close_on_merge: true,
     require_passed_criteria: true,
+    version_scheme: "none",
+    calver_format: "YYYYMMDD.PATCH",
 }
 
 const meta = preview.meta({

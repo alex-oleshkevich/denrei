@@ -3,11 +3,11 @@
 mod roster;
 
 use app::actions::oauth::{DEVICE_GRANT_TYPE, RUNNER_CLIENT_ID, app_url};
-use app::models::{Connection, OauthCode, Runner, User, UserKind, Workspace, WorkspaceMember};
+use app::models::{Connection, OauthCode, Runner, User, Workspace, WorkspaceMember};
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use roster::{a_workspace, join};
+use roster::{a_workspace, an_agent};
 use serde_json::Value;
 
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -35,19 +35,6 @@ fn with(mut body: Value, extra: Value) -> Value {
 
 async fn a_person(name: &str, email: &str) -> User {
     create!(User { name, email }).await.expect("a person")
-}
-
-async fn an_agent(workspace: &Workspace, name: &str) -> User {
-    let agent = create!(User {
-        name,
-        email: format!("{}@agents.invalid", name.to_lowercase()),
-        kind: UserKind::Agent,
-    })
-    .await
-    .expect("an agent");
-    join(workspace, &agent, "member").await;
-
-    agent
 }
 
 async fn acme() -> Acme {
@@ -195,6 +182,7 @@ async fn assert_refused(response: TestResponse, message: &str) {
 // WHEN the owner approves it with agent_id Builder and the runner polls
 // THEN the connection is Builder's, granted by the owner, scope write, with no project limit
 // AND the access token acts as Builder
+// AND the agent token cannot list loops.
 #[laravel::test]
 async fn a_device_sign_in_acts_as_the_chosen_agent(app: Application) {
     let Acme { owner, builder, .. } = acme().await;
@@ -211,6 +199,10 @@ async fn a_device_sign_in_acts_as_the_chosen_agent(app: Application) {
         .await
         .assert_ok()
         .assert_json_path("name", "Builder");
+    app.get("/api/workspaces/acme/loops")
+        .token(text(&tokens, "access_token"))
+        .await
+        .assert_forbidden();
 }
 
 // AC-20

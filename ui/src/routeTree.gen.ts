@@ -25,6 +25,8 @@ import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as ResetPasswordTokenRouteImport } from './routes/reset-password.$token'
 import { Route as WorkspaceIssueKeyRouteImport } from './routes/$workspace/issue.$key'
+import { Route as WorkspaceLoopsIndexRouteImport } from './routes/$workspace/loops.index'
+import { Route as WorkspaceLoopsLoop_idRouteImport } from './routes/$workspace/loops.$loop_id'
 import { Route as WorkspacePagesPage_refRouteImport } from './routes/$workspace/pages.$page_ref'
 import { Route as WorkspaceSessionsIndexRouteImport } from './routes/$workspace/sessions.index'
 import { Route as WorkspaceSessionsSession_idRouteImport } from './routes/$workspace/sessions.$session_id'
@@ -33,6 +35,7 @@ import { Route as WorkspaceSettingsIndexRouteImport } from './routes/$workspace/
 import { Route as WorkspaceSettingsAgentsRouteImport } from './routes/$workspace/settings/agents'
 import { Route as WorkspaceSettingsApiKeysRouteImport } from './routes/$workspace/settings/api-keys'
 import { Route as WorkspaceSettingsLabelsRouteImport } from './routes/$workspace/settings/labels'
+import { Route as WorkspaceSettingsMcpServersRouteImport } from './routes/$workspace/settings/mcp-servers'
 import { Route as WorkspaceSettingsMembersRouteImport } from './routes/$workspace/settings/members'
 import { Route as WorkspaceSettingsProfileRouteImport } from './routes/$workspace/settings/profile'
 import { Route as WorkspaceSettingsRunnersRouteImport } from './routes/$workspace/settings/runners'
@@ -41,7 +44,9 @@ import { Route as WorkspaceWikiIndexRouteImport } from './routes/$workspace/wiki
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
 import { Route as WorkspaceSettingsIntegrationsIndexRouteImport } from './routes/$workspace/settings/integrations.index'
 import { Route as WorkspaceSettingsIntegrationsGithubRouteImport } from './routes/$workspace/settings/integrations.github'
+import { Route as WorkspaceSettingsMcpServersMcp_server_idRouteImport } from './routes/$workspace/settings/mcp-servers_.$mcp_server_id'
 import { Route as WorkspaceSettingsProjectsKeyRouteImport } from './routes/$workspace/settings/projects.$key'
+import { Route as SettingsMcpServersOauthCallbackRouteImport } from './routes/settings.mcp-servers.oauth.callback'
 import { Route as WorkspaceProjectsKeyEpicsIndexRouteImport } from './routes/$workspace/projects.$key.epics.index'
 import { Route as WorkspaceProjectsKeyEpicsEpic_idRouteImport } from './routes/$workspace/projects.$key.epics.$epic_id'
 import { Route as WorkspaceProjectsKeyPagesIndexRouteImport } from './routes/$workspace/projects.$key.pages.index'
@@ -132,6 +137,16 @@ const WorkspaceIssueKeyRoute = WorkspaceIssueKeyRouteImport.update({
   path: '/issue/$key',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
+const WorkspaceLoopsIndexRoute = WorkspaceLoopsIndexRouteImport.update({
+  id: '/loops/',
+  path: '/loops/',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const WorkspaceLoopsLoop_idRoute = WorkspaceLoopsLoop_idRouteImport.update({
+  id: '/loops/$loop_id',
+  path: '/loops/$loop_id',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
 const WorkspacePagesPage_refRoute = WorkspacePagesPage_refRouteImport.update({
   id: '/pages/$page_ref',
   path: '/pages/$page_ref',
@@ -174,6 +189,12 @@ const WorkspaceSettingsLabelsRoute = WorkspaceSettingsLabelsRouteImport.update({
   path: '/labels',
   getParentRoute: () => WorkspaceSettingsRouteRoute,
 } as any)
+const WorkspaceSettingsMcpServersRoute =
+  WorkspaceSettingsMcpServersRouteImport.update({
+    id: '/mcp-servers',
+    path: '/mcp-servers',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 const WorkspaceSettingsMembersRoute =
   WorkspaceSettingsMembersRouteImport.update({
     id: '/members',
@@ -221,11 +242,23 @@ const WorkspaceSettingsIntegrationsGithubRoute =
     path: '/integrations/github',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsMcpServersMcp_server_idRoute =
+  WorkspaceSettingsMcpServersMcp_server_idRouteImport.update({
+    id: '/mcp-servers_/$mcp_server_id',
+    path: '/mcp-servers/$mcp_server_id',
+    getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
 const WorkspaceSettingsProjectsKeyRoute =
   WorkspaceSettingsProjectsKeyRouteImport.update({
     id: '/projects/$key',
     path: '/projects/$key',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
+  } as any)
+const SettingsMcpServersOauthCallbackRoute =
+  SettingsMcpServersOauthCallbackRouteImport.update({
+    id: '/settings/mcp-servers/oauth/callback',
+    path: '/settings/mcp-servers/oauth/callback',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const WorkspaceProjectsKeyEpicsIndexRoute =
   WorkspaceProjectsKeyEpicsIndexRouteImport.update({
@@ -299,22 +332,27 @@ export interface FileRoutesByFullPath {
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
+  '/$workspace/loops/$loop_id': typeof WorkspaceLoopsLoop_idRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
   '/$workspace/sessions/$session_id': typeof WorkspaceSessionsSession_idRoute
   '/$workspace/sessions/new': typeof WorkspaceSessionsNewRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
+  '/$workspace/settings/mcp-servers': typeof WorkspaceSettingsMcpServersRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
+  '/$workspace/loops/': typeof WorkspaceLoopsIndexRoute
   '/$workspace/sessions/': typeof WorkspaceSessionsIndexRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
+  '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
   '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
@@ -341,22 +379,27 @@ export interface FileRoutesByTo {
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
+  '/$workspace/loops/$loop_id': typeof WorkspaceLoopsLoop_idRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
   '/$workspace/sessions/$session_id': typeof WorkspaceSessionsSession_idRoute
   '/$workspace/sessions/new': typeof WorkspaceSessionsNewRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
+  '/$workspace/settings/mcp-servers': typeof WorkspaceSettingsMcpServersRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
+  '/$workspace/loops': typeof WorkspaceLoopsIndexRoute
   '/$workspace/sessions': typeof WorkspaceSessionsIndexRoute
   '/$workspace/settings': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
+  '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
   '/$workspace/settings/integrations': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
@@ -386,22 +429,27 @@ export interface FileRoutesById {
   '/reset-password/$token': typeof ResetPasswordTokenRoute
   '/$workspace/': typeof WorkspaceIndexRoute
   '/$workspace/issue/$key': typeof WorkspaceIssueKeyRoute
+  '/$workspace/loops/$loop_id': typeof WorkspaceLoopsLoop_idRoute
   '/$workspace/pages/$page_ref': typeof WorkspacePagesPage_refRoute
   '/$workspace/sessions/$session_id': typeof WorkspaceSessionsSession_idRoute
   '/$workspace/sessions/new': typeof WorkspaceSessionsNewRoute
   '/$workspace/settings/agents': typeof WorkspaceSettingsAgentsRoute
   '/$workspace/settings/api-keys': typeof WorkspaceSettingsApiKeysRoute
   '/$workspace/settings/labels': typeof WorkspaceSettingsLabelsRoute
+  '/$workspace/settings/mcp-servers': typeof WorkspaceSettingsMcpServersRoute
   '/$workspace/settings/members': typeof WorkspaceSettingsMembersRoute
   '/$workspace/settings/profile': typeof WorkspaceSettingsProfileRoute
   '/$workspace/settings/runners': typeof WorkspaceSettingsRunnersRoute
   '/$workspace/settings/workspace': typeof WorkspaceSettingsWorkspaceRoute
+  '/$workspace/loops/': typeof WorkspaceLoopsIndexRoute
   '/$workspace/sessions/': typeof WorkspaceSessionsIndexRoute
   '/$workspace/settings/': typeof WorkspaceSettingsIndexRoute
   '/$workspace/wiki/': typeof WorkspaceWikiIndexRoute
   '/$workspace/projects/$key/$section': typeof WorkspaceProjectsKeySectionRoute
   '/$workspace/settings/integrations/github': typeof WorkspaceSettingsIntegrationsGithubRoute
+  '/$workspace/settings/mcp-servers_/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRoute
+  '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
   '/$workspace/settings/integrations/': typeof WorkspaceSettingsIntegrationsIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
@@ -432,22 +480,27 @@ export interface FileRouteTypes {
     | '/reset-password/$token'
     | '/$workspace/'
     | '/$workspace/issue/$key'
+    | '/$workspace/loops/$loop_id'
     | '/$workspace/pages/$page_ref'
     | '/$workspace/sessions/$session_id'
     | '/$workspace/sessions/new'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
+    | '/$workspace/settings/mcp-servers'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
+    | '/$workspace/loops/'
     | '/$workspace/sessions/'
     | '/$workspace/settings/'
     | '/$workspace/wiki/'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/integrations/github'
+    | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
+    | '/settings/mcp-servers/oauth/callback'
     | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
@@ -474,22 +527,27 @@ export interface FileRouteTypes {
     | '/reset-password/$token'
     | '/$workspace'
     | '/$workspace/issue/$key'
+    | '/$workspace/loops/$loop_id'
     | '/$workspace/pages/$page_ref'
     | '/$workspace/sessions/$session_id'
     | '/$workspace/sessions/new'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
+    | '/$workspace/settings/mcp-servers'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
+    | '/$workspace/loops'
     | '/$workspace/sessions'
     | '/$workspace/settings'
     | '/$workspace/wiki'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/integrations/github'
+    | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
+    | '/settings/mcp-servers/oauth/callback'
     | '/$workspace/settings/integrations'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
@@ -518,22 +576,27 @@ export interface FileRouteTypes {
     | '/reset-password/$token'
     | '/$workspace/'
     | '/$workspace/issue/$key'
+    | '/$workspace/loops/$loop_id'
     | '/$workspace/pages/$page_ref'
     | '/$workspace/sessions/$session_id'
     | '/$workspace/sessions/new'
     | '/$workspace/settings/agents'
     | '/$workspace/settings/api-keys'
     | '/$workspace/settings/labels'
+    | '/$workspace/settings/mcp-servers'
     | '/$workspace/settings/members'
     | '/$workspace/settings/profile'
     | '/$workspace/settings/runners'
     | '/$workspace/settings/workspace'
+    | '/$workspace/loops/'
     | '/$workspace/sessions/'
     | '/$workspace/settings/'
     | '/$workspace/wiki/'
     | '/$workspace/projects/$key/$section'
     | '/$workspace/settings/integrations/github'
+    | '/$workspace/settings/mcp-servers_/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
+    | '/settings/mcp-servers/oauth/callback'
     | '/$workspace/settings/integrations/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
@@ -558,6 +621,7 @@ export interface RootRouteChildren {
   InviteTokenRoute: typeof InviteTokenRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   ResetPasswordTokenRoute: typeof ResetPasswordTokenRoute
+  SettingsMcpServersOauthCallbackRoute: typeof SettingsMcpServersOauthCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -674,6 +738,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceIssueKeyRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/$workspace/loops/': {
+      id: '/$workspace/loops/'
+      path: '/loops'
+      fullPath: '/$workspace/loops/'
+      preLoaderRoute: typeof WorkspaceLoopsIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/loops/$loop_id': {
+      id: '/$workspace/loops/$loop_id'
+      path: '/loops/$loop_id'
+      fullPath: '/$workspace/loops/$loop_id'
+      preLoaderRoute: typeof WorkspaceLoopsLoop_idRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
     '/$workspace/pages/$page_ref': {
       id: '/$workspace/pages/$page_ref'
       path: '/pages/$page_ref'
@@ -728,6 +806,13 @@ declare module '@tanstack/react-router' {
       path: '/labels'
       fullPath: '/$workspace/settings/labels'
       preLoaderRoute: typeof WorkspaceSettingsLabelsRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
+    '/$workspace/settings/mcp-servers': {
+      id: '/$workspace/settings/mcp-servers'
+      path: '/mcp-servers'
+      fullPath: '/$workspace/settings/mcp-servers'
+      preLoaderRoute: typeof WorkspaceSettingsMcpServersRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
     '/$workspace/settings/members': {
@@ -786,12 +871,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsIntegrationsGithubRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/settings/mcp-servers_/$mcp_server_id': {
+      id: '/$workspace/settings/mcp-servers_/$mcp_server_id'
+      path: '/mcp-servers/$mcp_server_id'
+      fullPath: '/$workspace/settings/mcp-servers/$mcp_server_id'
+      preLoaderRoute: typeof WorkspaceSettingsMcpServersMcp_server_idRouteImport
+      parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
     '/$workspace/settings/projects/$key': {
       id: '/$workspace/settings/projects/$key'
       path: '/projects/$key'
       fullPath: '/$workspace/settings/projects/$key'
       preLoaderRoute: typeof WorkspaceSettingsProjectsKeyRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
+    }
+    '/settings/mcp-servers/oauth/callback': {
+      id: '/settings/mcp-servers/oauth/callback'
+      path: '/settings/mcp-servers/oauth/callback'
+      fullPath: '/settings/mcp-servers/oauth/callback'
+      preLoaderRoute: typeof SettingsMcpServersOauthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/$workspace/projects/$key/epics/': {
       id: '/$workspace/projects/$key/epics/'
@@ -863,12 +962,14 @@ interface WorkspaceSettingsRouteRouteChildren {
   WorkspaceSettingsAgentsRoute: typeof WorkspaceSettingsAgentsRoute
   WorkspaceSettingsApiKeysRoute: typeof WorkspaceSettingsApiKeysRoute
   WorkspaceSettingsLabelsRoute: typeof WorkspaceSettingsLabelsRoute
+  WorkspaceSettingsMcpServersRoute: typeof WorkspaceSettingsMcpServersRoute
   WorkspaceSettingsMembersRoute: typeof WorkspaceSettingsMembersRoute
   WorkspaceSettingsProfileRoute: typeof WorkspaceSettingsProfileRoute
   WorkspaceSettingsRunnersRoute: typeof WorkspaceSettingsRunnersRoute
   WorkspaceSettingsWorkspaceRoute: typeof WorkspaceSettingsWorkspaceRoute
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute
   WorkspaceSettingsIntegrationsGithubRoute: typeof WorkspaceSettingsIntegrationsGithubRoute
+  WorkspaceSettingsMcpServersMcp_server_idRoute: typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   WorkspaceSettingsProjectsKeyRoute: typeof WorkspaceSettingsProjectsKeyRoute
   WorkspaceSettingsIntegrationsIndexRoute: typeof WorkspaceSettingsIntegrationsIndexRoute
   WorkspaceSettingsProjectsKeyAppsRoute: typeof WorkspaceSettingsProjectsKeyAppsRoute
@@ -881,6 +982,7 @@ const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
     WorkspaceSettingsAgentsRoute: WorkspaceSettingsAgentsRoute,
     WorkspaceSettingsApiKeysRoute: WorkspaceSettingsApiKeysRoute,
     WorkspaceSettingsLabelsRoute: WorkspaceSettingsLabelsRoute,
+    WorkspaceSettingsMcpServersRoute: WorkspaceSettingsMcpServersRoute,
     WorkspaceSettingsMembersRoute: WorkspaceSettingsMembersRoute,
     WorkspaceSettingsProfileRoute: WorkspaceSettingsProfileRoute,
     WorkspaceSettingsRunnersRoute: WorkspaceSettingsRunnersRoute,
@@ -888,6 +990,8 @@ const WorkspaceSettingsRouteRouteChildren: WorkspaceSettingsRouteRouteChildren =
     WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
     WorkspaceSettingsIntegrationsGithubRoute:
       WorkspaceSettingsIntegrationsGithubRoute,
+    WorkspaceSettingsMcpServersMcp_server_idRoute:
+      WorkspaceSettingsMcpServersMcp_server_idRoute,
     WorkspaceSettingsProjectsKeyRoute: WorkspaceSettingsProjectsKeyRoute,
     WorkspaceSettingsIntegrationsIndexRoute:
       WorkspaceSettingsIntegrationsIndexRoute,
@@ -910,9 +1014,11 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceInboxRoute: typeof WorkspaceInboxRoute
   WorkspaceIndexRoute: typeof WorkspaceIndexRoute
   WorkspaceIssueKeyRoute: typeof WorkspaceIssueKeyRoute
+  WorkspaceLoopsLoop_idRoute: typeof WorkspaceLoopsLoop_idRoute
   WorkspacePagesPage_refRoute: typeof WorkspacePagesPage_refRoute
   WorkspaceSessionsSession_idRoute: typeof WorkspaceSessionsSession_idRoute
   WorkspaceSessionsNewRoute: typeof WorkspaceSessionsNewRoute
+  WorkspaceLoopsIndexRoute: typeof WorkspaceLoopsIndexRoute
   WorkspaceSessionsIndexRoute: typeof WorkspaceSessionsIndexRoute
   WorkspaceWikiIndexRoute: typeof WorkspaceWikiIndexRoute
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
@@ -930,9 +1036,11 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceInboxRoute: WorkspaceInboxRoute,
   WorkspaceIndexRoute: WorkspaceIndexRoute,
   WorkspaceIssueKeyRoute: WorkspaceIssueKeyRoute,
+  WorkspaceLoopsLoop_idRoute: WorkspaceLoopsLoop_idRoute,
   WorkspacePagesPage_refRoute: WorkspacePagesPage_refRoute,
   WorkspaceSessionsSession_idRoute: WorkspaceSessionsSession_idRoute,
   WorkspaceSessionsNewRoute: WorkspaceSessionsNewRoute,
+  WorkspaceLoopsIndexRoute: WorkspaceLoopsIndexRoute,
   WorkspaceSessionsIndexRoute: WorkspaceSessionsIndexRoute,
   WorkspaceWikiIndexRoute: WorkspaceWikiIndexRoute,
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,
@@ -963,6 +1071,7 @@ const rootRouteChildren: RootRouteChildren = {
   InviteTokenRoute: InviteTokenRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   ResetPasswordTokenRoute: ResetPasswordTokenRoute,
+  SettingsMcpServersOauthCallbackRoute: SettingsMcpServersOauthCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

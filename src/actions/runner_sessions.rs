@@ -1,5 +1,6 @@
 use denrei_client::protocol::{
-    Entries, EntryKind, ErrorReason, Prompt, PromptFile, SESSION_STATE, SessionState, State, Stop, StopReason,
+    Entries, EntryKind, ErrorReason, Prompt, PromptFile, SESSION_STATE, SessionState, SessionUsage, State, Stop,
+    StopReason,
 };
 use laravel::db;
 use laravel::model::{create, row, update};
@@ -21,6 +22,7 @@ struct QueuedPrompt {
     body: Value,
     model: Option<String>,
     effort: Option<String>,
+    project_id: Option<Uuid>,
 }
 
 #[derive(db::FromRow)]
@@ -52,7 +54,7 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
 
     db::transaction(async |_| {
         lock_workspace(key.workspace_id).await?;
-        if registry.waker(key, generation).is_none() {
+        if registry.wakers(key, generation).is_none() {
             return Ok(Dispatch::default());
         }
 
@@ -98,7 +100,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
     let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
 
     let steers = db::query!(
-        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id"
+        "SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, NULL::text AS model, NULL::text AS effort, s.project_id FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status = 'running' AND e.kind = 'prompt' AND e.sent_at IS NULL AND e.steer = 'requested' AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -117,7 +119,7 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
 
     let limit = free as i64;
     let prompts = db::query!(
-        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
+        "SELECT * FROM (SELECT DISTINCT ON (e.session_id) e.id, e.session_id, e.body, s.model, s.effort, s.project_id FROM session_entries e JOIN agent_sessions s ON s.id = e.session_id WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id} AND s.status IN ('idle', 'error') AND e.kind = 'prompt' AND e.sent_at IS NULL AND NOT EXISTS (SELECT 1 FROM session_entries d WHERE d.session_id = e.session_id AND d.kind = 'prompt' AND d.sent_at IS NULL AND d.dispatched_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM session_entries h WHERE h.session_id = e.session_id AND h.kind = 'stop' AND (h.body ->> 'holds_queue' = 'true' OR h.body ->> 'is_pending' = 'true')) ORDER BY e.session_id, e.queue_position, e.id) q ORDER BY q.id LIMIT {limit}"
     )
     .select_as::<QueuedPrompt>()
     .await?;
@@ -140,7 +142,7 @@ pub async fn accept_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, p
 
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
-        if registry.waker(key, generation).is_none() {
+        if registry.wakers(key, generation).is_none() {
             return Ok(());
         }
         let Some(mut session) = agent_session(key, &session_id.to_string()).await? else {
@@ -169,7 +171,7 @@ pub async fn fail_prompt(key: &RunnerKey, generation: u64, session_id: Uuid, pro
 
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
-        if registry.waker(key, generation).is_none() {
+        if registry.wakers(key, generation).is_none() {
             return Ok(());
         }
         let Some(mut session) = agent_session(key, &session_id.to_string()).await? else {
@@ -243,16 +245,18 @@ pub async fn store_entries(key: &RunnerKey, entries: Entries) -> laravel::Result
         Ok(validated) => validated,
         Err(reason) => return Ok(Err(reason)),
     };
+    if validated.is_empty() {
+        return Ok(agent_session(key, &entries.session_id)
+            .await?
+            .map(|_| ())
+            .ok_or("unknown session"));
+    }
 
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
         let Some(mut session) = agent_session(key, &entries.session_id).await? else {
             return Ok(Err("unknown session"));
         };
-        if validated.is_empty() {
-            return Ok(Ok(()));
-        }
-
         let session_id = session.id;
         let acp_ids: Vec<String> = validated.iter().map(|entry| entry.entry_id.clone()).collect();
         let rows = validated.iter().map(|entry| {
@@ -296,13 +300,23 @@ pub async fn store_entries(key: &RunnerKey, entries: Entries) -> laravel::Result
 }
 
 pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) -> laravel::Result<bool> {
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
     let is_applied = db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
+        if registry.wakers(key, generation).is_none() {
+            return Ok(false);
+        }
         let Some(mut session) = agent_session(key, &state.session_id).await? else {
             return Ok(false);
         };
 
         let mut changes = vec![session_change(session.id, Action::Update)];
+        if !matches!(state.state, State::Running)
+            && let Some(usage) = state.usage
+            && !store_usage(&mut session, usage).await?
+        {
+            return Ok(false);
+        }
         match state.state {
             State::Running => set_status(&mut session, SessionStatus::Running, None).await?,
             State::Idle => {
@@ -333,10 +347,87 @@ pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) 
     .await?;
 
     if !is_applied {
-        tracing::warn!(method = SESSION_STATE, "runner message for an unknown session");
+        tracing::debug!(method = SESSION_STATE, "runner state ignored");
         return Ok(false);
     }
     refresh_state(key, generation).await?;
+
+    Ok(true)
+}
+
+// Only a known replay may suppress a terminal state. Invalid usage must not leave the session running.
+async fn store_usage(session: &mut AgentSession, mut usage: SessionUsage) -> laravel::Result<bool> {
+    let Ok(prompt_id) = Uuid::parse_str(&usage.prompt_id) else {
+        return Ok(true);
+    };
+    let Some(mut prompt) = find_prompt(session.workspace_id, session.id, prompt_id).await? else {
+        return Ok(true);
+    };
+    if prompt.body["usage_recorded"] == true {
+        return Ok(false);
+    }
+    if prompt.sent_at.is_none() || prompt.steer == Some(SteerState::Requested) {
+        return Ok(true);
+    }
+    let mut body = prompt.body.take();
+    body["usage_recorded"] = json!(true);
+    update!(prompt { body }).await?;
+
+    usage.active_ms = usage.active_ms.saturating_add(session.active_ms as u64);
+    if let Some(tokens) = &mut usage.tokens {
+        tokens.input = tokens
+            .input
+            .saturating_add(session.input_tokens.unwrap_or_default() as u64);
+        tokens.output = tokens
+            .output
+            .saturating_add(session.output_tokens.unwrap_or_default() as u64);
+        tokens.cached_input = tokens
+            .cached_input
+            .saturating_add(session.cache_read_tokens.unwrap_or_default() as u64);
+    }
+    usage.cost_micro_usd = usage
+        .cost_micro_usd
+        .map(|cost| cost.saturating_add(session.cost_micro_usd.unwrap_or_default() as u64));
+    if usage.validate().is_err() {
+        return Ok(true);
+    }
+
+    let context_used_tokens = usage
+        .context
+        .as_ref()
+        .map(|context| context.used_tokens as i64)
+        .or(session.context_used_tokens);
+    let context_window_tokens = usage
+        .context
+        .as_ref()
+        .map(|context| context.window_tokens as i64)
+        .or(session.context_window_tokens);
+    let input_tokens = usage
+        .tokens
+        .as_ref()
+        .map(|tokens| tokens.input as i64)
+        .or(session.input_tokens);
+    let output_tokens = usage
+        .tokens
+        .as_ref()
+        .map(|tokens| tokens.output as i64)
+        .or(session.output_tokens);
+    let cache_read_tokens = usage
+        .tokens
+        .as_ref()
+        .map(|tokens| tokens.cached_input as i64)
+        .or(session.cache_read_tokens);
+    let cost_micro_usd = usage.cost_micro_usd.map(|cost| cost as i64).or(session.cost_micro_usd);
+    update!(session {
+        active_ms: usage.active_ms as i64,
+        context_used_tokens,
+        context_window_tokens,
+        input_tokens,
+        output_tokens,
+        cache_read_tokens,
+        cost_micro_usd,
+    })
+    .await?;
 
     Ok(true)
 }
@@ -373,12 +464,16 @@ pub async fn interrupt_lost_turns(key: &RunnerKey, running: &[String]) -> larave
 
     let mut changes = Vec::new();
     for mut session in lost {
-        set_status(&mut session, SessionStatus::Idle, None).await?;
+        let ended = clear_stop_flag(key.workspace_id, session.id, "is_pending").await?;
+        if ended.is_empty() {
+            set_status(&mut session, SessionStatus::Error, Some(SessionErrorReason::TurnFailed)).await?;
+        } else {
+            set_status(&mut session, SessionStatus::Idle, None).await?;
+        }
         let error = insert_error(&session, ErrorReason::TurnFailed, Some(StopReason::Interrupted)).await?;
         changes.push(session_change(session.id, Action::Update));
         changes.push(entry_change(error.id, Action::Insert));
         changes.extend(fail_open_tools(key.workspace_id, session.id).await?);
-        let ended = clear_stop_flag(key.workspace_id, session.id, "is_pending").await?;
         changes.extend(ended.into_iter().map(|id| entry_change(id, Action::Update)));
     }
 
@@ -398,7 +493,7 @@ async fn fail_open_tools(workspace_id: Uuid, session_id: Uuid) -> laravel::Resul
         .collect())
 }
 
-async fn agent_session(key: &RunnerKey, session_id: &str) -> laravel::Result<Option<AgentSession>> {
+pub(crate) async fn agent_session(key: &RunnerKey, session_id: &str) -> laravel::Result<Option<AgentSession>> {
     let Ok(session_id) = Uuid::parse_str(session_id) else {
         return Ok(None);
     };
@@ -482,6 +577,7 @@ fn into_prompt(queued: QueuedPrompt) -> laravel::Result<Prompt> {
         files: body.attachments,
         model: queued.model,
         effort: queued.effort,
+        project_id: queued.project_id.map(|project_id| project_id.to_string()),
     })
 }
 

@@ -5,11 +5,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub const HELLO: &str = "runner/hello";
+pub const RUNNER_OPTIONS: &str = "runner/options";
+pub const RUNNER_QUOTA: &str = "runner/quota";
 pub const SESSION_PROMPT: &str = "session/prompt";
 pub const SESSION_STEER: &str = "session/steer";
 pub const SESSION_STOP: &str = "session/stop";
 pub const SESSION_STATE: &str = "session/state";
 pub const SESSION_ENTRIES: &str = "session/entries";
+pub const MCP_CONFIG: &str = "mcp/config";
+pub const MCP_STATUS: &str = "mcp/status";
 pub const INVALID_PARAMS: i64 = -32602;
 pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const MAX_MESSAGE_BYTES: usize = 5 * 1024 * 1024;
@@ -21,10 +25,16 @@ pub const MAX_BODY_BYTES: usize = 1_100_000;
 pub const MAX_TITLE_CHARS: usize = 1_000;
 pub const MAX_LOCATIONS: usize = 100;
 pub const MAX_TIME_CHARS: usize = 64;
-const MAX_NAME_CHARS: usize = 64;
+pub const MAX_NAME_CHARS: usize = 64;
 const MAX_LABELS: usize = 16;
 const MAX_LABEL_KEY_CHARS: usize = 32;
 const MAX_ID_BYTES: usize = 128;
+pub const MAX_CHOICES: usize = 50;
+const MAX_CHOICE_ID_CHARS: usize = 100;
+const MAX_CHOICE_NAME_CHARS: usize = 200;
+
+pub const MAX_QUOTA_WINDOWS: usize = 8;
+const MAX_PERCENT: u8 = 100;
 
 #[derive(Serialize, Deserialize)]
 pub struct Hello {
@@ -92,6 +102,55 @@ pub struct Prompt {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+    #[serde(default)]
+    pub project_id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct McpConfig {
+    pub revision: i64,
+    pub allow_private_urls: bool,
+    pub servers: Vec<McpServerConfig>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct McpServerConfig {
+    pub handle: String,
+    pub url: String,
+    pub headers: BTreeMap<String, String>,
+    pub project_ids: Option<Vec<String>>,
+    pub tools: Option<Vec<String>>,
+}
+
+impl McpConfig {
+    /// The servers a session in `project_id` gets. A session with no project gets only the servers for all projects.
+    pub fn servers_for_project<'a>(
+        &'a self,
+        project_id: Option<&'a str>,
+    ) -> impl Iterator<Item = &'a McpServerConfig> + 'a {
+        self.servers
+            .iter()
+            .filter(move |server| match (&server.project_ids, project_id) {
+                (None, _) => true,
+                (Some(project_ids), Some(project_id)) => project_ids.iter().any(|id| id == project_id),
+                (Some(_), None) => false,
+            })
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum McpStatusKind {
+    AuthFailed,
+    Unreachable,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct McpStatus {
+    pub handle: String,
+    pub kind: McpStatusKind,
+    pub revision: i64,
+    pub error: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -129,6 +188,130 @@ pub struct SessionState {
     pub error_reason: Option<ErrorReason>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_reason: Option<StopReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<SessionUsage>,
+}
+
+fn valid_label(text: &str, max_chars: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= max_chars && !text.contains(char::is_control)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RunnerQuota {
+    pub windows: Vec<QuotaWindow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct QuotaWindow {
+    pub name: String,
+    pub used_percent: Option<u8>,
+    pub resets_at: Option<String>,
+    pub state: QuotaState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuotaState {
+    Ok,
+    Warning,
+    Hit,
+}
+
+impl RunnerQuota {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !(1..=MAX_QUOTA_WINDOWS).contains(&self.windows.len()) {
+            return Err("invalid number of quota windows");
+        }
+        let mut names = HashSet::new();
+        for window in &self.windows {
+            if !valid_label(&window.name, MAX_NAME_CHARS)
+                || !names.insert(&window.name)
+                || window.used_percent.is_some_and(|percent| percent > MAX_PERCENT)
+                || window
+                    .resets_at
+                    .as_ref()
+                    .is_some_and(|time| time.len() > MAX_TIME_CHARS)
+            {
+                return Err("invalid quota window");
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SessionUsage {
+    pub prompt_id: String,
+    pub active_ms: u64,
+    pub context: Option<ContextUsage>,
+    pub tokens: Option<TokenUsage>,
+    pub cost_micro_usd: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContextUsage {
+    pub used_tokens: u64,
+    pub window_tokens: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TokenUsage {
+    pub input: u64,
+    pub output: u64,
+    pub cached_input: u64,
+}
+
+impl SessionUsage {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !valid_label(&self.prompt_id, MAX_ID_BYTES)
+            || i64::try_from(self.active_ms).is_err()
+            || self.cost_micro_usd.is_some_and(|cost| i64::try_from(cost).is_err())
+            || self.context.as_ref().is_some_and(|context| {
+                context.window_tokens == 0
+                    || i64::try_from(context.window_tokens).is_err()
+                    || i64::try_from(context.used_tokens).is_err()
+            })
+            || self.tokens.as_ref().is_some_and(|tokens| {
+                [tokens.input, tokens.output, tokens.cached_input]
+                    .into_iter()
+                    .any(|count| i64::try_from(count).is_err())
+            })
+        {
+            return Err("invalid session usage");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AgentOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    pub models: Vec<AgentChoice>,
+    pub efforts: Vec<AgentChoice>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AgentChoice {
+    pub id: String,
+    pub name: String,
+}
+
+impl AgentChoice {
+    pub fn is_valid(&self) -> bool {
+        self.id != "default"
+            && valid_label(&self.id, MAX_CHOICE_ID_CHARS)
+            && valid_label(&self.name, MAX_CHOICE_NAME_CHARS)
+    }
+}
+
+impl AgentOptions {
+    pub fn is_valid(&self) -> bool {
+        [&self.models, &self.efforts].into_iter().all(|choices| {
+            let mut ids = HashSet::new();
+            choices.len() <= MAX_CHOICES && choices.iter().all(|choice| choice.is_valid() && ids.insert(&choice.id))
+        })
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -348,6 +531,10 @@ pub struct RpcError {
 
 pub fn request(id: u64, method: &str, params: &impl Serialize) -> String {
     json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()
+}
+
+pub fn notification(method: &str, params: &impl Serialize) -> String {
+    json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string()
 }
 
 pub fn reply(id: &Value, result: &impl Serialize) -> String {

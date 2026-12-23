@@ -1,9 +1,12 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use denrei_client::protocol::MAX_LIVE_SESSIONS;
+pub use denrei_client::protocol::{AgentChoice, AgentOptions};
 use laravel::container::singleton;
+use laravel::db::{self, Transaction};
 use laravel::str::Uuid;
 use serde::Serialize;
 use tokio::sync::{Notify, mpsc};
@@ -17,7 +20,7 @@ pub const CLOSE_AGENT_REMOVED: u16 = 4403;
 pub const CLOSE_REPLACED: u16 = 4409;
 pub const CLOSE_UPGRADE: u16 = 4426;
 pub const CLOSE_TOO_MANY: u16 = 4429;
-pub const MIN_RUNNER_VERSION: [u64; 3] = [0, 2, 0];
+pub const MIN_RUNNER_VERSION: [u64; 3] = [0, 4, 0];
 
 pub struct Close {
     pub code: u16,
@@ -70,17 +73,10 @@ pub enum AgentState {
     Disconnected,
 }
 
-#[derive(Clone, Serialize)]
-pub struct AgentChoice {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Clone, Default, Serialize)]
-pub struct AgentOptions {
-    pub models: Vec<AgentChoice>,
-    pub efforts: Vec<AgentChoice>,
-    pub modes: Vec<AgentChoice>,
+#[derive(Clone, Default)]
+pub struct Wakers {
+    pub prompts: Arc<Notify>,
+    pub mcp: Arc<Notify>,
 }
 
 type OpenSockets = HashMap<RunnerKey, Vec<(u64, mpsc::Sender<Close>)>>;
@@ -88,9 +84,10 @@ type OpenSockets = HashMap<RunnerKey, Vec<(u64, mpsc::Sender<Close>)>>;
 struct RunnerHandle {
     generation: u64,
     close: mpsc::Sender<Close>,
-    wake: Arc<Notify>,
+    wakers: Wakers,
     state: AgentState,
     options: Option<AgentOptions>,
+    session_options: BTreeMap<Uuid, AgentOptions>,
 }
 
 #[derive(Default)]
@@ -150,9 +147,10 @@ impl RunnerRegistry {
         let handle = RunnerHandle {
             generation,
             close,
-            wake: Arc::new(Notify::new()),
+            wakers: Wakers::default(),
             state: AgentState::Idle,
             options: None,
+            session_options: BTreeMap::new(),
         };
         if let Some(replaced) = lock(&self.active).insert(key, handle) {
             let _ = replaced
@@ -163,16 +161,30 @@ impl RunnerRegistry {
         generation
     }
 
-    pub fn waker(&self, key: &RunnerKey, generation: u64) -> Option<Arc<Notify>> {
+    pub fn wakers(&self, key: &RunnerKey, generation: u64) -> Option<Wakers> {
         lock(&self.active)
             .get(key)
             .filter(|handle| handle.generation == generation)
-            .map(|handle| handle.wake.clone())
+            .map(|handle| handle.wakers.clone())
+    }
+
+    pub fn wake_mcp(&self, workspace_id: Option<Uuid>) {
+        for (key, handle) in lock(&self.active).iter() {
+            if workspace_id.is_none_or(|workspace_id| key.workspace_id == workspace_id) {
+                handle.wakers.mcp.notify_one();
+            }
+        }
     }
 
     pub fn wake(&self, key: &RunnerKey) {
         if let Some(handle) = lock(&self.active).get(key) {
-            handle.wake.notify_one();
+            handle.wakers.prompts.notify_one();
+        }
+    }
+
+    pub fn wake_all(&self) {
+        for handle in lock(&self.active).values() {
+            handle.wakers.prompts.notify_one();
         }
     }
 
@@ -223,19 +235,49 @@ impl RunnerRegistry {
         }
     }
 
-    pub fn options(&self, key: &RunnerKey) -> Option<AgentOptions> {
-        lock(&self.active).get(key)?.options.clone()
+    pub fn options_for_session(&self, key: &RunnerKey, session_id: Option<Uuid>) -> Option<AgentOptions> {
+        let active = lock(&self.active);
+        let handle = active.get(key)?;
+
+        session_id
+            .and_then(|session_id| handle.session_options.get(&session_id))
+            .or(handle.options.as_ref())
+            .cloned()
     }
 
-    pub fn set_options(&self, key: &RunnerKey, generation: u64, options: AgentOptions) -> bool {
-        match lock(&self.active).get_mut(key) {
-            Some(handle) if handle.generation == generation => {
-                handle.options = Some(options);
-                true
-            }
-            _ => false,
+    pub fn set_options(
+        &self,
+        key: &RunnerKey,
+        generation: u64,
+        session_id: Option<Uuid>,
+        options: AgentOptions,
+    ) -> bool {
+        let mut active = lock(&self.active);
+        let Some(handle) = active.get_mut(key).filter(|handle| handle.generation == generation) else {
+            return false;
+        };
+        let Some(session_id) = session_id else {
+            return handle.options.replace(options.clone()) != Some(options);
+        };
+
+        let is_changed = handle.session_options.get(&session_id) != Some(&options);
+        handle.session_options.insert(session_id, options);
+        if handle.session_options.len() > MAX_LIVE_SESSIONS {
+            handle.session_options.pop_first();
         }
+
+        is_changed
     }
+}
+
+/// Postgres sends the notification when the transaction commits, so the wake never beats the row it announces.
+pub async fn notify_runner(tx: &mut Transaction<'_>, key: &RunnerKey) -> laravel::Result<()> {
+    let payload = format!("{}:{}", key.workspace_id, key.user_id);
+    db::query!(tx, "SELECT pg_notify('runner_wake', {payload})")
+        .statement()
+        .await?;
+
+    Ok(())
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

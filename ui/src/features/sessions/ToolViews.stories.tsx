@@ -189,6 +189,10 @@ export const Running = meta.story({
     },
 })
 
+export const RunnerOffline = meta.story({
+    args: { ...Running.input.args, isRunnerOffline: true },
+})
+
 export const Failed = meta.story({
     args: {
         open: true,

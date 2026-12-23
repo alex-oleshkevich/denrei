@@ -98,8 +98,8 @@ export function SplitView({
             <aside
                 aria-label={asideLabel}
                 className={cn(
-                    "@container/aside flex shrink-0 flex-col @5xl/panel:overflow-auto @5xl/panel:border-line-secondary @5xl/panel:border-l",
-                    wideOpen ? "@5xl/panel:w-70" : "@5xl/panel:w-10",
+                    "@container/aside flex shrink-0 flex-col @5xl/panel:w-[clamp(308px,23.5vw,344px)] @5xl/panel:overflow-auto",
+                    !wideOpen && "@5xl/panel:w-10",
                     asideFirstWhenStacked && "@5xl/panel:order-none order-first",
                 )}
             >
@@ -112,7 +112,7 @@ export function SplitView({
                     <ChevronDown className={cn("size-3.5 transition-transform", !stackedOpen && "-rotate-90")} />
                     {asideLabel}
                     {asideSummary && (
-                        <span className="ml-auto flex items-center gap-2 text-fg-tertiary">{asideSummary}</span>
+                        <span className="ml-auto flex min-w-0 items-center gap-2 text-fg-tertiary">{asideSummary}</span>
                     )}
                 </button>
                 <div className={cn("hidden @5xl/panel:flex px-2 pt-2", wideOpen ? "justify-end" : "justify-center")}>
@@ -204,9 +204,9 @@ export function TabPills<T extends string>({
                         tabIndex={index === current ? 0 : -1}
                         onClick={() => onChange(item.value)}
                         className={cn(
-                            "flex h-control shrink-0 items-center whitespace-nowrap rounded-full px-3 font-medium text-ui outline-none transition-colors duration-150 hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
+                            "flex h-control shrink-0 items-center whitespace-nowrap rounded-md px-2.5 font-medium text-ui outline-none transition-colors duration-150 hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus",
                             selected
-                                ? "bg-band text-fg-secondary"
+                                ? "bg-band text-fg-primary"
                                 : "text-fg-tertiary hover:bg-hover hover:text-fg-secondary",
                         )}
                     >
@@ -239,7 +239,7 @@ export function ResponsiveTabs<T extends string>({
                     render={
                         <button
                             type="button"
-                            className="flex @3xl/panel:hidden h-control min-w-0 items-center gap-1.5 rounded-full bg-band px-2.5 font-medium text-fg-secondary text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                            className="flex @3xl/panel:hidden h-control min-w-0 items-center gap-1.5 rounded-md bg-band px-2.5 font-medium text-fg-secondary text-ui outline-none focus-visible:ring-2 focus-visible:ring-focus"
                         />
                     }
                 >

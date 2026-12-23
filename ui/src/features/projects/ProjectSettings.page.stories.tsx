@@ -21,17 +21,6 @@ export const Default = meta.story({
     render: projectAt("MOB"),
 })
 
-export const CalVer = meta.story({
-    render: projectAt("MOB", "calver"),
-    beforeEach({ msw }) {
-        msw.use(
-            http.get("/api/workspaces/calver/projects", () =>
-                HttpResponse.json(sampleProjects.map((project) => ({ ...project, version_scheme: "calver" }))),
-            ),
-        )
-    },
-})
-
 export const CloseOnMergeOff = meta.story({
     render: projectAt("MOB", "keeps-open"),
     beforeEach({ msw }) {
@@ -49,6 +38,17 @@ export const RequirePassedCriteriaOff = meta.story({
         msw.use(
             http.get("/api/workspaces/unchecked/projects", () =>
                 HttpResponse.json(sampleProjects.map((project) => ({ ...project, require_passed_criteria: false }))),
+            ),
+        )
+    },
+})
+
+export const CalVer = meta.story({
+    render: projectAt("MOB", "calver"),
+    beforeEach({ msw }) {
+        msw.use(
+            http.get("/api/workspaces/calver/projects", () =>
+                HttpResponse.json(sampleProjects.map((project) => ({ ...project, version_scheme: "calver" }))),
             ),
         )
     },

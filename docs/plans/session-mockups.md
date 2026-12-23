@@ -1163,7 +1163,7 @@ watch frames under "Later" in runner-protocol are the upgrade.
 | `PATCH …/sessions/{session_id}` | active member, write | `SessionOptions` → `200`, writes an options entry; `409` closed |
 | `POST …/sessions/{session_id}/approvals/{entry_id}` | active member, write | `{option_id}` → `200`; `409` answered or runner offline; `422` unknown option |
 | `POST …/sessions/{session_id}/stop` | active member, write | `202`; `409` not running or asking |
-| `GET /api/workspaces/{slug}/agent-choices` | active member | `AgentChoice[]`: each agent with its one runner or `null` (D22); `models` and `efforts` from that runner's hello `options` while it is connected, else empty |
+| `GET /api/workspaces/{slug}/agent-choices` | active member | `AgentChoice[]`: each agent with its one runner or `null` (D22); `models` and `efforts` from that runner's `runner/options` while it is connected, else empty |
 | `PATCH /api/workspaces/{slug}` | active member, write (D16) | `session_close_days` (Settings → Workspace: "Close inactive sessions after" 1, 3, 7, 14 or 30 days; default 3) |
 
 Handlers go in `src/http/handlers/agent_sessions.rs`. `src/http/handlers/sessions.rs` is for login
@@ -1316,7 +1316,7 @@ User decisions, 2026-12-10:
   each agent gets its own runner process, which no other agent can use. A session runs on its
   agent's runner; nobody picks a runner. The new-session chips are Agent, Model, Effort and
   Project. The model and effort options come from the agent's runner (its hello `agent_info` and
-  `options`), and the two chips are disabled while that runner is offline. When the runner is
+  `runner/options`), and the two chips are disabled while that runner is offline. When the runner is
   offline, the session is inactive: the status stays, the dock reads "<runner> is offline. Your
   message waits until it is back.", and a prompt is queued until the runner comes back. There is
   no agent switching and no handoff. Deleting a runner closes its agent's open sessions at once.
