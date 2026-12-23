@@ -1,0 +1,455 @@
+use crate::common::roster;
+
+use crate::common::http;
+
+use crate::common::mcp;
+
+use app::models::User;
+use http::{a_project, an_api_key};
+use laravel::testing::prelude::*;
+use roster::{a_user, a_workspace};
+use serde_json::Value;
+
+async fn project(app: &Application) -> (User, String) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(app, "acme", &owner, "WEB").await;
+    let project_id = project["project_id"].as_str().expect("project id");
+    (owner, format!("/api/workspaces/acme/projects/{project_id}"))
+}
+
+async fn create(app: &Application, owner: &User, project: &str, input: Value) -> String {
+    let detail = app
+        .post(format!("{project}/releases"))
+        .json(input)
+        .acting_as(owner)
+        .await
+        .assert_created()
+        .json();
+    let release_id = detail["release"]["release_id"].as_str().expect("release id");
+    format!("{project}/releases/{release_id}")
+}
+
+// GIVEN release v3.2
+// WHEN V3.2 is created or the first release is restored after the version has been reused
+// THEN both conflicting operations give 409 and the list finds the current release by version
+#[laravel::test]
+async fn release_versions_conflict_on_create_and_restore(app: Application) {
+    let (owner, project) = project(&app).await;
+    let original = create(&app, &owner, &project, json!({ "version": "v3.2" })).await;
+    let releases = format!("{project}/releases");
+    let conflict = app
+        .post(&releases)
+        .json(json!({ "version": "V3.2" }))
+        .acting_as(&owner)
+        .await
+        .assert_status(409)
+        .json();
+    assert!(
+        conflict
+            .to_string()
+            .contains("Version V3.2 is already used by another release.")
+    );
+
+    app.delete(&original).acting_as(&owner).await.assert_no_content();
+    app.get(&original).acting_as(&owner).await.assert_ok();
+    create(&app, &owner, &project, json!({ "version": "v3.2", "name": "Second" })).await;
+    app.post(format!("{original}/restore"))
+        .acting_as(&owner)
+        .await
+        .assert_status(409);
+    let rows = app
+        .get(format!("{releases}?version=V3.2&trashed=include"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    let rows = rows.as_array().expect("releases");
+    assert_eq!(rows.len(), 1);
+    app.get(format!("{releases}?version=3%002"))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable();
+    assert_eq!(rows[0]["name"], "Second");
+}
+
+// GIVEN a release with a project app and the inherited release version
+// WHEN a member edits its notes, trashes it and restores it
+// THEN activity identifies the actor and records the notes field without its text
+#[laravel::test]
+async fn release_activity_records_changes_without_notes_text(app: Application) {
+    let (owner, project) = project(&app).await;
+    let row = app
+        .post(format!("{project}/apps"))
+        .json(json!({ "name": "Web" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let path = create(
+        &app,
+        &owner,
+        &project,
+        json!({ "version": "2.0", "apps": [{ "app_id": row["app_id"] }] }),
+    )
+    .await;
+    let changed = app
+        .patch(&path)
+        .json(json!({ "notes": "Draft launch" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(changed["release"]["apps"][0]["version"], "2.0");
+    assert_eq!(changed["release"]["notes"], "Draft launch");
+    app.delete(&path).acting_as(&owner).await.assert_no_content();
+    app.post(format!("{path}/restore")).acting_as(&owner).await.assert_ok();
+
+    let activity = app
+        .get(format!("{path}/activity"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    let activity = activity.as_array().expect("activity");
+    assert_eq!(
+        activity
+            .iter()
+            .map(|row| row["kind"].as_str().expect("kind"))
+            .collect::<Vec<_>>(),
+        [
+            "release.created",
+            "release.notes_updated",
+            "release.deleted",
+            "release.restored"
+        ]
+    );
+    assert_eq!(activity[1]["data"], json!({ "field": "notes" }));
+    assert_eq!(activity[1]["actor_id"], owner.id.to_string());
+    assert_eq!(activity[1]["release_id"], changed["release"]["release_id"]);
+}
+
+// GIVEN a planned release with an app version
+// WHEN the release is shipped twice and then reopened
+// THEN one app history row is added, frozen versions are refused, and the reopened release cannot be canceled or deleted
+#[laravel::test]
+async fn shipping_is_idempotent_and_reopen_retains_the_shipped_date(app: Application) {
+    let (owner, project) = project(&app).await;
+    let row = app
+        .post(format!("{project}/apps"))
+        .json(json!({ "name": "Web" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let app_id = row["app_id"].as_str().expect("app id");
+    let path = create(
+        &app,
+        &owner,
+        &project,
+        json!({ "version": "2.0", "apps": [{ "app_id": app_id, "version": "web-2" }] }),
+    )
+    .await;
+    app.patch(&path)
+        .json(json!({ "stage": "released" }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["stage"]);
+    for day in ["2025-01-02", "2025-01-03"] {
+        let detail = app
+            .post(format!("{path}/ship"))
+            .json(json!({ "released_on": day }))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .json();
+        assert_eq!(detail["release"]["stage"], "released");
+        assert_eq!(detail["release"]["released_on"], "2025-01-02");
+    }
+
+    let history = app
+        .get(format!("{project}/apps/{app_id}/versions"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(history.as_array().expect("version history").len(), 1);
+    assert_eq!(history[0]["version"], "web-2");
+    assert_eq!(history[0]["release"], "2.0");
+    app.patch(&path)
+        .json(json!({ "version": "3.0" }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["version"]);
+    app.patch(&path)
+        .json(json!({ "stage": "in_progress", "release_notes": "Shipped" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    app.patch(&path)
+        .json(json!({ "stage": "canceled" }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["stage"]);
+    app.delete(&path).acting_as(&owner).await.assert_status(409);
+}
+
+// GIVEN a canceled release whose version a different release has taken
+// WHEN a member ships it or reopens it
+// THEN both operations are refused
+#[laravel::test]
+async fn a_canceled_release_cannot_reopen_after_its_version_is_reused(app: Application) {
+    let (owner, project) = project(&app).await;
+    let path = create(&app, &owner, &project, json!({ "version": "2.0" })).await;
+    app.patch(&path)
+        .json(json!({ "stage": "canceled" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    create(&app, &owner, &project, json!({ "version": "2.0" })).await;
+    app.delete(&path).acting_as(&owner).await.assert_no_content();
+    app.post(format!("{path}/restore")).acting_as(&owner).await.assert_ok();
+    app.post(format!("{path}/ship"))
+        .json(json!({}))
+        .acting_as(&owner)
+        .await
+        .assert_status(409);
+    app.patch(&path)
+        .json(json!({ "stage": "planned" }))
+        .acting_as(&owner)
+        .await
+        .assert_status(409);
+}
+
+// GIVEN an empty release with a past target date
+// WHEN its issues are completed, canceled or duplicate, and an open issue is trashed
+// THEN it changes from no_issues to ready, with the past date reported as a warning
+// AND REST and MCP agree, including after the release leaves the planning stages
+#[laravel::test]
+async fn empty_release_becomes_ready_when_all_live_issues_are_finished(app: Application) {
+    let (owner, project) = project(&app).await;
+    let path = create(
+        &app,
+        &owner,
+        &project,
+        json!({"version": "2.0", "target_date": "2020-01-01"}),
+    )
+    .await;
+    let release_id = path.rsplit('/').next().unwrap();
+    let read = async || -> Value { app.get(&path).acting_as(&owner).await.assert_ok().json() };
+    assert_eq!(
+        read().await["readiness"],
+        json!({"reasons": [{"kind": "no_issues"}], "is_target_date_past": true})
+    );
+    let statuses = app
+        .get(format!("{project}/statuses"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    for category in ["completed", "canceled", "duplicate", "backlog"] {
+        let status = statuses
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|status| status["category"] == category)
+            .unwrap();
+        let issue: Value = app
+            .post(format!("{project}/issues"))
+            .json(json!({
+                "title": category, "type": "task", "release_id": release_id, "status_id": status["status_id"]
+            }))
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json();
+        if category == "backlog" {
+            let issue_id = issue["issue_id"].as_str().unwrap();
+            app.delete(format!("{project}/issues/{issue_id}"))
+                .acting_as(&owner)
+                .await
+                .assert_ok();
+        }
+    }
+
+    let ready = read().await;
+    assert_eq!(ready["readiness"], json!({"reasons": [], "is_target_date_past": true}));
+    let titles: Vec<_> = ready["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|issue| &issue["title"])
+        .collect();
+    assert_eq!(titles, ["duplicate", "canceled", "completed"]);
+    let token = an_api_key(&app, &owner, "write").await;
+    let via_mcp = mcp::tool(&app, &token, "release_get", json!({"release_id": release_id})).await;
+    assert_eq!(via_mcp["structuredContent"], ready);
+
+    let released: Value = app
+        .post(format!("{path}/ship"))
+        .json(json!({}))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(released["readiness"], Value::Null);
+    assert_eq!(released["issues"], ready["issues"]);
+}
+
+// GIVEN an epic split between releases and a grandchild planned outside its grandparent's release
+// WHEN I read that release
+// THEN readiness identifies the open issue inside, the grandchild, and only the epic's open outside issues
+// AND epic progress covers only the issues in this release
+#[laravel::test]
+async fn readiness_reports_open_epic_work_and_deep_sub_issues_outside_the_release(app: Application) {
+    let (owner, project) = project(&app).await;
+    let path = create(&app, &owner, &project, json!({"version": "2.0"})).await;
+    let next = create(&app, &owner, &project, json!({"version": "2.1", "name": "Next"})).await;
+    let release_id = path.rsplit('/').next().unwrap();
+    let next_id = next.rsplit('/').next().unwrap();
+    let epic: Value = app
+        .post(format!("{project}/epics"))
+        .json(json!({"title": "Launch", "hue": "blue"}))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let epic_id = &epic["epic_id"];
+    let statuses = app
+        .get(format!("{project}/statuses"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    let done = &statuses
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|status| status["category"] == "completed")
+        .unwrap()["status_id"];
+    let issue = async |input: Value| -> Value {
+        app.post(format!("{project}/issues"))
+            .json(input)
+            .acting_as(&owner)
+            .await
+            .assert_created()
+            .json()
+    };
+    let parent = issue(json!({
+        "title": "Parent", "type": "task", "release_id": release_id, "epic_id": epic_id, "status_id": done
+    }))
+    .await;
+    let child = issue(json!({
+        "title": "Child", "type": "task", "parent_id": parent["issue_id"], "release_id": release_id
+    }))
+    .await;
+    let grandchild = issue(json!({
+        "title": "Grandchild", "type": "task", "parent_id": child["issue_id"], "release_id": next_id, "epic_id": epic_id
+    }))
+    .await;
+    issue(json!({
+        "title": "Finished outside", "type": "task", "release_id": next_id, "epic_id": epic_id, "status_id": done
+    }))
+    .await;
+
+    let detail: Value = app.get(&path).acting_as(&owner).await.assert_ok().json();
+    let outside = json!([{
+        "issue_id": grandchild["issue_id"], "issue_key": "WEB-3", "title": "Grandchild", "release": "2.1 · Next"
+    }]);
+    assert_eq!(
+        detail["epics"],
+        json!([{
+            "epic_id": epic_id, "title": "Launch", "hue": "blue", "completed_issues": 1,
+            "counted_issues": 1, "outside_open_issues": outside
+        }])
+    );
+    let reasons = detail["readiness"]["reasons"].as_array().unwrap();
+    assert_eq!(reasons.len(), 4);
+    assert_eq!(
+        reasons[0],
+        json!({
+            "kind": "open_issue", "issue": {"issue_id": child["issue_id"], "issue_key": "WEB-2", "title": "Child"}
+        })
+    );
+    for (reason, root) in reasons[1..3].iter().zip([child, parent]) {
+        assert_eq!(reason["kind"], "open_sub_issue");
+        assert_eq!(reason["issue"]["issue_id"], root["issue_id"]);
+        assert_eq!(reason["sub_issue"]["issue_id"], grandchild["issue_id"]);
+    }
+    assert_eq!(
+        reasons[3],
+        json!({"kind": "open_epic", "epic_id": epic_id, "title": "Launch", "issues": outside})
+    );
+}
+
+// GIVEN a SemVer project with no releases
+// WHEN two requests create releases without a version concurrently
+// THEN both succeed with different versions
+#[laravel::test]
+async fn parallel_creates_get_distinct_suggested_versions(app: Application) {
+    let (owner, project) = project(&app).await;
+    app.patch(&project)
+        .json(json!({ "version_scheme": "semver" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+
+    let releases = format!("{project}/releases");
+    let first = app.post(&releases).json(json!({})).acting_as(&owner);
+    let second = app.post(&releases).json(json!({})).acting_as(&owner);
+    let (first, second) = tokio::join!(first, second);
+    let first = first.assert_created().json();
+    let second = second.assert_created().json();
+    let mut versions = [
+        first["release"]["version"].as_str().expect("version"),
+        second["release"]["version"].as_str().expect("version"),
+    ];
+    versions.sort_unstable();
+    assert_eq!(versions, ["0.1.0", "0.2.0"]);
+}
+
+// GIVEN a CalVer project with released date-part versions .1 and .8, with .8 canceled
+// WHEN a member requests the next version for that date
+// THEN the suggestion is .2 and an explicit version outside the scheme gets a hint
+#[laravel::test]
+async fn calver_skips_canceled_versions_and_hints_on_manual_versions(app: Application) {
+    let (owner, project) = project(&app).await;
+    app.patch(&project)
+        .json(json!({ "calver_format": "YYYY" }))
+        .acting_as(&owner)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["calver_format"]);
+    app.patch(&project)
+        .json(json!({ "version_scheme": "calver", "calver_format": "YYYYMMDD.PATCH" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    create(&app, &owner, &project, json!({ "version": "20261220.1" })).await;
+    let canceled = create(&app, &owner, &project, json!({ "version": "20261220.8" })).await;
+    app.patch(&canceled)
+        .json(json!({ "stage": "canceled" }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    let suggestion = app
+        .get(format!("{project}/releases/suggestion?target_date=2026-12-20"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(suggestion["version"], "20261220.2");
+
+    let manual = app
+        .post(format!("{project}/releases"))
+        .json(json!({ "version": "December" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    assert!(manual["version_hint"].is_string());
+    assert_eq!(manual["release"]["version"], "December");
+}
