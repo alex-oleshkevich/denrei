@@ -1,5 +1,5 @@
 [workspace]
-members = ["runner", "client"]
+members = ["crates/runner", "crates/client"]
 
 [package]
 name = "denrei"
@@ -13,7 +13,7 @@ publish = false
 name = "app"
 
 [dependencies]
-denrei-client = { path = "client" }
+denrei-client = { path = "crates/client" }
 laravel-rust = { version = "=0.3", default-features = false, features = ["database-postgres", "minijinja", "opentelemetry"] }
 axum = { version = "0.8", default-features = false, features = ["ws"] }
 hex = "0.4.3"
@@ -36,7 +36,7 @@ tracing = "0.1"
 unicode-segmentation = "1.13.3"
 
 [dev-dependencies]
-denrei-client = { path = "client", features = ["allow-http-for-tests"] }
+denrei-client = { path = "crates/client", features = ["allow-http-for-tests"] }
 tokio-tungstenite = "=0.29.0"
 
 [lints]
