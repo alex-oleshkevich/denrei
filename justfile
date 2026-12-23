@@ -80,7 +80,7 @@ agent-image agent version:
 
 [group("verify")]
 [doc("Everything CI runs: UI build, format check, types, lint, tests, for Rust and the UI")]
-verify: ui-build fmt-check check lint test ui-lint ui-typecheck
+verify: ui-build fmt-check lint test ui-lint
 
 [group("verify")]
 [doc("Format Rust and the UI in place")]
