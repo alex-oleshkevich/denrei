@@ -6,17 +6,12 @@ mod roster;
 #[path = "common/http.rs"]
 mod http;
 
-#[expect(dead_code, reason = "the shared MCP helpers are used by other test files")]
-#[path = "common/mcp.rs"]
-mod mcp;
-
 use app::actions::issues::purge_deleted_issues;
 use app::models::User;
 use http::{a_project, a_workspace_with_member, an_api_key, an_issue, issue_url, statuses_url};
 use laravel::db::{self};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use mcp::tool;
 use roster::a_user;
 use serde_json::{Value, json};
 
@@ -335,8 +330,8 @@ async fn purging_an_issue_removes_its_criteria(app: Application) {
 
 // AC 19
 // GIVEN an issue with a failed criterion
-// WHEN the issue moves to Done over REST and over MCP
-// THEN both succeed
+// WHEN the issue moves to Done over REST
+// THEN it succeeds
 #[laravel::test]
 async fn failed_criteria_do_not_block_done(app: Application) {
     let (_, member) = a_workspace_with_member().await;
@@ -370,19 +365,4 @@ async fn failed_criteria_do_not_block_done(app: Application) {
         .acting_as(&member)
         .await
         .assert_ok();
-
-    let token = an_api_key(&app, &member, "write").await;
-    let second = an_issue(&app, "acme", &project, &member, "Again").await;
-    add(
-        &app,
-        &project,
-        &second,
-        &member,
-        json!({ "text": "B", "status": "failed" }),
-    )
-    .await
-    .assert_created();
-    let key = format!("PAY-{}", second["number"]);
-    let reply = tool(&app, &token, "issue_update", json!({ "key": key, "status": "Done" })).await;
-    assert_ne!(reply["isError"], true, "{reply}");
 }

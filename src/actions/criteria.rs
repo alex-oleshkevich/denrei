@@ -8,11 +8,14 @@ use serde_json::json;
 use crate::actions::activity::record_activity;
 use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::members::lock_workspace;
-use crate::models::{AcceptanceCriterion, CriterionStatus};
+use crate::actions::projects::find_project;
+use crate::models::{AcceptanceCriterion, CriterionStatus, Status, StatusCategory};
 use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 pub const CRITERIA_PER_ISSUE: usize = 50;
+const NAMED_IN_REFUSAL: usize = 3;
+const NAMED_CHARS: usize = 80;
 
 pub fn too_many() -> laravel::Error {
     InvalidInput::new()
@@ -107,6 +110,56 @@ async fn rows_of(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<Vec<Acce
 
 pub async fn criteria_view(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<CriteriaView> {
     Ok(view_of(issue_id, &rows_of(workspace_id, issue_id).await?))
+}
+
+pub async fn ensure_criteria_passed(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    status_id: Uuid,
+) -> laravel::Result<()> {
+    // Held until the caller's transaction commits, so no criterion changes between this check and its write.
+    lock_workspace(workspace_id).await?;
+    let issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
+    let project = find_project(workspace_id, project_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    if status_id == issue.status_id || !project.require_passed_criteria {
+        return Ok(());
+    }
+    let status = Status::first_where(Status::project_id.eq(project_id) & Status::id.eq(status_id)).await?;
+    if !status.is_some_and(|status| status.category == StatusCategory::Completed || status.name == "In Review") {
+        return Ok(());
+    }
+
+    let mut unpassed = rows_of(workspace_id, issue.id).await?;
+    unpassed.retain(|row| row.status != CriterionStatus::Passed);
+    if unpassed.is_empty() {
+        return Ok(());
+    }
+
+    let named: Vec<String> = unpassed
+        .iter()
+        .take(NAMED_IN_REFUSAL)
+        .map(|row| {
+            let mut text: String = row.text.chars().take(NAMED_CHARS).collect();
+            if text.len() < row.text.len() {
+                text.push('…');
+            }
+            format!("{text:?}")
+        })
+        .collect();
+    let mut named = named.join(", ");
+    if unpassed.len() > NAMED_IN_REFUSAL {
+        named += &format!(" and {} more", unpassed.len() - NAMED_IN_REFUSAL);
+    }
+
+    Err(InvalidInput::new()
+        .with(
+            "status",
+            format!("Criteria not passed: {named}. Check each one, then mark it with criteria_update."),
+        )
+        .into())
 }
 
 pub async fn change_criteria(

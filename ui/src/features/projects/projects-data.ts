@@ -10,7 +10,14 @@ import { queryClient } from "@/lib/query-client"
 
 const PROJECTS_MODEL = "projects"
 
-export type ProjectData = { project_id: string; key: string; name: string; hue: Hue; close_on_merge: boolean }
+export type ProjectData = {
+    project_id: string
+    key: string
+    name: string
+    hue: Hue
+    close_on_merge: boolean
+    require_passed_criteria: boolean
+}
 export type ProjectInput = Pick<ProjectData, "name" | "key" | "hue">
 
 type ProjectCollection = ReturnType<typeof createProjectCollection>
@@ -85,6 +92,10 @@ export function useWorkspaceProjects(slug: string) {
                 save(await api<ProjectData>("PATCH", `${projectsPath(slug)}/${project_id}`, change, getToken)),
             setCloseOnMerge: (project_id: string, close_on_merge: boolean) =>
                 collection.update(project_id, (draft) => void Object.assign(draft, { close_on_merge })).when("settled"),
+            setRequirePassedCriteria: (project_id: string, require_passed_criteria: boolean) =>
+                collection
+                    .update(project_id, (draft) => void Object.assign(draft, { require_passed_criteria }))
+                    .when("settled"),
             deleteProject: (project_id: string) =>
                 api<void>("DELETE", `${projectsPath(slug)}/${project_id}`, undefined, getToken),
         }
