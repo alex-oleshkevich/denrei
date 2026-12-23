@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { SessionPage } from "@/features/sessions"
+import { AssistantChatPage } from "@/features/assistant"
 
 export const Route = createFileRoute("/$workspace/assistant/$session_id")({
     component: AssistantChatRoute,
@@ -7,5 +7,5 @@ export const Route = createFileRoute("/$workspace/assistant/$session_id")({
 
 function AssistantChatRoute() {
     const { workspace, session_id } = Route.useParams()
-    return <SessionPage workspace={workspace} sessionId={session_id} area="assistant" />
+    return <AssistantChatPage workspace={workspace} sessionId={session_id} />
 }

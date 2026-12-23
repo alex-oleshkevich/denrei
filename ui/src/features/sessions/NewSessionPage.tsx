@@ -8,7 +8,7 @@ import { useNewSession } from "./use-new-session"
 export type NewSessionPageProps = { workspace: string; projectKey?: string }
 
 export function NewSessionPage({ workspace, projectKey }: NewSessionPageProps) {
-    const newSession = useNewSession(workspace, projectKey)
+    const newSession = useNewSession(workspace, { projectKey })
 
     const header = projectKey ? (
         <ProjectHeader

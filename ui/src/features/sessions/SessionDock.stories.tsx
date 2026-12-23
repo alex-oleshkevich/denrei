@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { delay, http } from "msw"
 import { fn } from "storybook/test"
 import { ApiError } from "@/lib/api"
@@ -27,6 +28,10 @@ const meta = preview.meta({
     args: {
         session: sessionNamed("session-6"),
         workspace: "acme",
+        newSession: {
+            label: "New session",
+            render: <Link to="/$workspace/sessions/new" params={{ workspace: "acme" }} />,
+        },
         runnerChoice: runnerChoiceOf(sessionNamed("session-6")),
         editing: undefined,
         onSend: fn(async () => undefined),

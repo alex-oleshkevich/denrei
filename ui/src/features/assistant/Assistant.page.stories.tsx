@@ -9,16 +9,10 @@ import { sampleAgentChoices } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
 import { AssistantPage } from "./AssistantPage"
 
-const AGENT_CHOICES_URL = "/api/workspaces/:slug/agent-choices"
 const PROJECTS_URL = "/api/workspaces/:slug/projects"
 const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
 
-const [claude, , builder] = sampleAgentChoices as [AgentChoice, AgentChoice, AgentChoice]
-const offlineClaude: AgentChoice = claude.runner
-    ? { ...claude, runner: { ...claude.runner, is_online: false } }
-    : claude
-
-const agentChoices = (agents: AgentChoice[]) => http.get(AGENT_CHOICES_URL, () => HttpResponse.json(agents))
+const [, offlineCodex, builder] = sampleAgentChoices as [AgentChoice, AgentChoice, AgentChoice]
 
 const meta = preview.meta({
     title: "Pages/Assistant/Assistant",
@@ -45,19 +39,19 @@ export const InTheApp = meta.story({
 
 export const NoAgents = meta.story({
     beforeEach({ msw }) {
-        msw.use(agentChoices([]))
+        msw.use(...mockAgentChoices([]))
     },
 })
 
 export const NoRunner = meta.story({
     beforeEach({ msw }) {
-        msw.use(agentChoices([builder]))
+        msw.use(...mockAgentChoices([builder]))
     },
 })
 
 export const Offline = meta.story({
     beforeEach({ msw }) {
-        msw.use(agentChoices([offlineClaude]))
+        msw.use(...mockAgentChoices([offlineCodex]))
     },
 })
 

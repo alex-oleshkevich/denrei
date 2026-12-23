@@ -2,7 +2,7 @@ import { fn } from "storybook/test"
 import { PanelFrame } from "@/test/screen-story"
 import { sampleSessionDetails } from "@/test/session-samples"
 import preview from "../../../.storybook/preview"
-import { SessionHeader } from "./SessionHeader"
+import { SessionHeader, sessionsCrumb } from "./SessionHeader"
 import type { SessionDetail, SessionStatus } from "./sessions-data"
 
 const MOBILE = { viewport: { value: "mobile1", isRotated: false } }
@@ -15,7 +15,7 @@ const meta = preview.meta({
     component: SessionHeader,
     tags: ["autodocs"],
     args: {
-        workspace: "acme",
+        crumb: sessionsCrumb("acme"),
         session: ofStatus("running"),
         onStop: fn(async () => undefined),
         canRelease: false,

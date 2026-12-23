@@ -4,18 +4,29 @@ import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
-import { useRef, useState } from "react"
+import { type ReactElement, useRef, useState } from "react"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { apiErrorMessage } from "@/lib/api"
 import { useDocumentTitle } from "@/lib/document-title"
 import { SessionAside, SessionAsideSummary } from "./SessionAside"
 import { CHAT_SCROLLBAR_VAR, SessionChat } from "./SessionChat"
 import { SessionDock, type SessionDockHandle } from "./SessionDock"
-import { areaCrumb, type SessionArea, SessionHeader } from "./SessionHeader"
+import { SessionHeader, sessionsCrumb } from "./SessionHeader"
 import { isQueueHeld, type PromptEntry, useAgentChoices, useSession, waitingMessages } from "./sessions-data"
 import { WaitingMessagesConnected } from "./WaitingMessagesConnected"
 
+type PageLink = { label: string; render: ReactElement }
+
+export type SessionArea = { crumb: PageLink; backLabel: string; newSession: PageLink; hasAside: boolean }
+
 export type SessionPageProps = { workspace: string; sessionId: string; area?: SessionArea }
+
+const sessionsArea = (workspace: string): SessionArea => ({
+    crumb: sessionsCrumb(workspace),
+    backLabel: "Back to sessions",
+    newSession: { label: "New session", render: <Link to="/$workspace/sessions/new" params={{ workspace }} /> },
+    hasAside: true,
+})
 
 function notifyFailure() {
     toast.add({ title: "That did not go through. Try again." })
@@ -26,7 +37,7 @@ function rethrowWithToast(error: unknown): never {
     throw error
 }
 
-export function SessionPage({ workspace, sessionId, area = "sessions" }: SessionPageProps) {
+export function SessionPage({ workspace, sessionId, area = sessionsArea(workspace) }: SessionPageProps) {
     const {
         session,
         isLoading,
@@ -52,10 +63,7 @@ export function SessionPage({ workspace, sessionId, area = "sessions" }: Session
     }
     const [now] = useState(Date.now)
 
-    const isAssistant = area === "assistant"
-    useDocumentTitle([session?.title, isAssistant ? "Assistant" : "Sessions"])
-    const home = <Link to={isAssistant ? "/$workspace/assistant" : "/$workspace/sessions"} params={{ workspace }} />
-    const homeLabel = isAssistant ? "Back to Assistant" : "Back to sessions"
+    useDocumentTitle([session?.title, area.crumb.label])
 
     if (session) {
         const agentRunner = agents.find((agent) => agent.user_id === session.agent?.user_id)?.runner
@@ -90,6 +98,7 @@ export function SessionPage({ workspace, sessionId, area = "sessions" }: Session
                             key={session.session_id}
                             session={session}
                             workspace={workspace}
+                            newSession={area.newSession}
                             runnerChoice={runnerChoice}
                             editing={editing}
                             onSend={(input) => onSend(input).catch(rethrowWithToast)}
@@ -105,7 +114,6 @@ export function SessionPage({ workspace, sessionId, area = "sessions" }: Session
         return (
             <div className="flex min-h-0 flex-1 flex-col">
                 <SessionHeader
-                    workspace={workspace}
                     session={session}
                     onStop={onStop}
                     canRelease={
@@ -114,9 +122,9 @@ export function SessionPage({ workspace, sessionId, area = "sessions" }: Session
                         waitingMessages(session.entries).length > 0
                     }
                     onRelease={onRelease}
-                    area={area}
+                    crumb={area.crumb}
                 />
-                {isAssistant ? (
+                {!area.hasAside ? (
                     chat
                 ) : (
                     <SplitView
@@ -136,7 +144,7 @@ export function SessionPage({ workspace, sessionId, area = "sessions" }: Session
     if (isLoading)
         return (
             <>
-                <ShellHeader crumbs={[areaCrumb(workspace, area), { label: <Skeleton className="h-4 w-40" /> }]} />
+                <ShellHeader crumbs={[area.crumb, { label: <Skeleton className="h-4 w-40" /> }]} />
                 <div role="status" aria-label="Loading session" className="flex flex-col gap-3 px-10 pt-8">
                     <Skeleton className="h-8 w-2/3" />
                     <Skeleton className="h-4 w-full" />
@@ -148,15 +156,26 @@ export function SessionPage({ workspace, sessionId, area = "sessions" }: Session
     if (notFound)
         return (
             <>
-                <ShellHeader crumbs={[areaCrumb(workspace, area)]} />
-                <NotFoundState line="Session not found" home={home} homeLabel={homeLabel} homeIcon={<ArrowLeft />} />
+                <ShellHeader crumbs={[area.crumb]} />
+                <NotFoundState
+                    line="Session not found"
+                    home={area.crumb.render}
+                    homeLabel={area.backLabel}
+                    homeIcon={<ArrowLeft />}
+                />
             </>
         )
 
     return (
         <>
-            <ShellHeader crumbs={[areaCrumb(workspace, area)]} />
-            <ErrorState message={error} onReload={retry} home={home} homeLabel={homeLabel} homeIcon={<ArrowLeft />} />
+            <ShellHeader crumbs={[area.crumb]} />
+            <ErrorState
+                message={error}
+                onReload={retry}
+                home={area.crumb.render}
+                homeLabel={area.backLabel}
+                homeIcon={<ArrowLeft />}
+            />
         </>
     )
 }
