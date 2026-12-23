@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, HashMap};
 
-use denrei_client::protocol::Hello;
+use denrei_client::protocol::{Hello, RunnerQuota};
 use laravel::db::{self, Transaction};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -455,6 +456,51 @@ pub async fn publish_state(key: &RunnerKey) -> laravel::Result<()> {
             action: Action::Update,
         }];
         record_change(tx, key.workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn update_quota(key: &RunnerKey, generation: u64, quota: RunnerQuota) -> laravel::Result<()> {
+    if quota.validate().is_err() {
+        return Ok(());
+    }
+    let windows: Vec<_> = quota
+        .windows
+        .into_iter()
+        .map(|window| {
+            let resets_at = window.resets_at.and_then(|time| time.parse::<Timestamp>().ok());
+
+            json!({ "name": window.name, "used_percent": window.used_percent,
+            "resets_at": resets_at, "state": window.state })
+        })
+        .collect();
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
+
+    db::transaction(async |tx| {
+        lock_workspace(key.workspace_id).await?;
+        if registry.waker(key, generation).is_none() {
+            return Ok(());
+        }
+        let Some(mut runner) = find_runner(key).await? else {
+            return Ok(());
+        };
+        update!(runner {
+            quotas: json!({ "windows": windows }),
+            quotas_reported_at: laravel::now(),
+        })
+        .await?;
+        record_change(
+            tx,
+            key.workspace_id,
+            &[Change {
+                model: "runners",
+                id: runner.id,
+                action: Action::Update,
+            }],
+        )
+        .await?;
 
         Ok(())
     })

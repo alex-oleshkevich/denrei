@@ -6,9 +6,9 @@ use std::time::Duration;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
 use denrei_client::protocol::{
-    self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, METHOD_NOT_FOUND, Prompt,
-    SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE, SESSION_STEER, SESSION_STOP, SessionState, State, SteerOutcome,
-    SteerReply, Stop, is_valid_id, parse_version,
+    self, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, METHOD_NOT_FOUND, Prompt, RUNNER_QUOTA,
+    RunnerQuota, SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE, SESSION_STEER, SESSION_STOP, SessionState,
+    SessionUsage, State, SteerOutcome, SteerReply, Stop, is_valid_id, parse_version,
 };
 use laravel::context::Context;
 use laravel::prelude::*;
@@ -23,7 +23,9 @@ use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runner_sessions::{
     abandon_stop, accept_prompt, accept_steer, apply_state, dispatch, fail_prompt, refuse_steer, store_entries,
 };
-use crate::actions::runners::{connect, connection_is_live, disconnect, open_sessions, register, update_options};
+use crate::actions::runners::{
+    connect, connection_is_live, disconnect, open_sessions, register, update_options, update_quota,
+};
 use crate::http::principal::{Principal, principal, unauthorized};
 use crate::models::UserKind;
 use crate::runner::{
@@ -257,6 +259,19 @@ async fn handle_text(
             Some(link) => handle_state(key, link, message.params).await,
             None => Ok(()),
         },
+        (Some(RUNNER_QUOTA), None) => {
+            if let Some(link) = link.as_ref()
+                && let Some(quota) = message
+                    .params
+                    .and_then(|params| serde_json::from_value::<RunnerQuota>(params).ok())
+            {
+                update_quota(key, link.generation, quota)
+                    .await
+                    .map_err(|error| server_error(&error))?;
+            }
+
+            Ok(())
+        }
         (None, Some(_)) => match link.as_mut() {
             Some(link) => handle_reply(key, link, message).await,
             None => Ok(()),
@@ -332,18 +347,30 @@ async fn handle_entries(key: &RunnerKey, id: &Value, params: Option<Value>) -> R
 }
 
 async fn handle_state(key: &RunnerKey, link: &mut Link, params: Option<Value>) -> Result<(), Close> {
-    let Some(state) = params.and_then(|params| serde_json::from_value::<SessionState>(params).ok()) else {
+    let Some(mut params) = params else {
+        return Ok(());
+    };
+    let usage = params.as_object_mut().and_then(|params| params.remove("usage"));
+    let Ok(mut state) = serde_json::from_value::<SessionState>(params) else {
         tracing::warn!(method = SESSION_STATE, "runner state refused");
 
         return Ok(());
     };
+    state.usage = usage.and_then(|usage| {
+        SessionUsage::deserialize(&usage).ok().or_else(|| {
+            Some(SessionUsage {
+                prompt_id: usage.get("prompt_id")?.as_str()?.to_owned(),
+                ..SessionUsage::default()
+            })
+        })
+    });
 
     let session_id = Uuid::parse_str(&state.session_id).ok();
     let ends_turn = matches!(state.state, State::Idle | State::Error);
-    apply_state(key, link.generation, state)
+    let is_applied = apply_state(key, link.generation, state)
         .await
         .map_err(|error| server_error(&error))?;
-    if let Some(session_id) = session_id.filter(|_| ends_turn) {
+    if let Some(session_id) = session_id.filter(|_| ends_turn && is_applied) {
         refuse_steers_of(key, link, session_id)
             .await
             .map_err(|error| server_error(&error))?;

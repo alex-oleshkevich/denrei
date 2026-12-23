@@ -1,5 +1,6 @@
 use denrei_client::protocol::{
-    Entries, EntryKind, ErrorReason, Prompt, PromptFile, SESSION_STATE, SessionState, State, Stop, StopReason,
+    Entries, EntryKind, ErrorReason, Prompt, PromptFile, SESSION_STATE, SessionState, SessionUsage, State, Stop,
+    StopReason,
 };
 use laravel::db;
 use laravel::model::{create, row, update};
@@ -243,16 +244,18 @@ pub async fn store_entries(key: &RunnerKey, entries: Entries) -> laravel::Result
         Ok(validated) => validated,
         Err(reason) => return Ok(Err(reason)),
     };
+    if validated.is_empty() {
+        return Ok(agent_session(key, &entries.session_id)
+            .await?
+            .map(|_| ())
+            .ok_or("unknown session"));
+    }
 
     db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
         let Some(mut session) = agent_session(key, &entries.session_id).await? else {
             return Ok(Err("unknown session"));
         };
-        if validated.is_empty() {
-            return Ok(Ok(()));
-        }
-
         let session_id = session.id;
         let acp_ids: Vec<String> = validated.iter().map(|entry| entry.entry_id.clone()).collect();
         let rows = validated.iter().map(|entry| {
@@ -296,13 +299,23 @@ pub async fn store_entries(key: &RunnerKey, entries: Entries) -> laravel::Result
 }
 
 pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) -> laravel::Result<bool> {
+    let registry = laravel::resolve::<RunnerRegistry>().await?;
     let is_applied = db::transaction(async |tx| {
         lock_workspace(key.workspace_id).await?;
+        if registry.waker(key, generation).is_none() {
+            return Ok(false);
+        }
         let Some(mut session) = agent_session(key, &state.session_id).await? else {
             return Ok(false);
         };
 
         let mut changes = vec![session_change(session.id, Action::Update)];
+        if !matches!(state.state, State::Running)
+            && let Some(usage) = state.usage
+            && !store_usage(&mut session, usage).await?
+        {
+            return Ok(false);
+        }
         match state.state {
             State::Running => set_status(&mut session, SessionStatus::Running, None).await?,
             State::Idle => {
@@ -333,10 +346,87 @@ pub async fn apply_state(key: &RunnerKey, generation: u64, state: SessionState) 
     .await?;
 
     if !is_applied {
-        tracing::warn!(method = SESSION_STATE, "runner message for an unknown session");
+        tracing::debug!(method = SESSION_STATE, "runner state ignored");
         return Ok(false);
     }
     refresh_state(key, generation).await?;
+
+    Ok(true)
+}
+
+// Only a known replay may suppress a terminal state. Invalid usage must not leave the session running.
+async fn store_usage(session: &mut AgentSession, mut usage: SessionUsage) -> laravel::Result<bool> {
+    let Ok(prompt_id) = Uuid::parse_str(&usage.prompt_id) else {
+        return Ok(true);
+    };
+    let Some(mut prompt) = find_prompt(session.workspace_id, session.id, prompt_id).await? else {
+        return Ok(true);
+    };
+    if prompt.body["usage_recorded"] == true {
+        return Ok(false);
+    }
+    if prompt.sent_at.is_none() || prompt.steer == Some(SteerState::Requested) {
+        return Ok(true);
+    }
+    let mut body = prompt.body.take();
+    body["usage_recorded"] = json!(true);
+    update!(prompt { body }).await?;
+
+    usage.active_ms = usage.active_ms.saturating_add(session.active_ms as u64);
+    if let Some(tokens) = &mut usage.tokens {
+        tokens.input = tokens
+            .input
+            .saturating_add(session.input_tokens.unwrap_or_default() as u64);
+        tokens.output = tokens
+            .output
+            .saturating_add(session.output_tokens.unwrap_or_default() as u64);
+        tokens.cached_input = tokens
+            .cached_input
+            .saturating_add(session.cache_read_tokens.unwrap_or_default() as u64);
+    }
+    usage.cost_micro_usd = usage
+        .cost_micro_usd
+        .map(|cost| cost.saturating_add(session.cost_micro_usd.unwrap_or_default() as u64));
+    if usage.validate().is_err() {
+        return Ok(true);
+    }
+
+    let context_used_tokens = usage
+        .context
+        .as_ref()
+        .map(|context| context.used_tokens as i64)
+        .or(session.context_used_tokens);
+    let context_window_tokens = usage
+        .context
+        .as_ref()
+        .map(|context| context.window_tokens as i64)
+        .or(session.context_window_tokens);
+    let input_tokens = usage
+        .tokens
+        .as_ref()
+        .map(|tokens| tokens.input as i64)
+        .or(session.input_tokens);
+    let output_tokens = usage
+        .tokens
+        .as_ref()
+        .map(|tokens| tokens.output as i64)
+        .or(session.output_tokens);
+    let cache_read_tokens = usage
+        .tokens
+        .as_ref()
+        .map(|tokens| tokens.cached_input as i64)
+        .or(session.cache_read_tokens);
+    let cost_micro_usd = usage.cost_micro_usd.map(|cost| cost as i64).or(session.cost_micro_usd);
+    update!(session {
+        active_ms: usage.active_ms as i64,
+        context_used_tokens,
+        context_window_tokens,
+        input_tokens,
+        output_tokens,
+        cache_read_tokens,
+        cost_micro_usd,
+    })
+    .await?;
 
     Ok(true)
 }

@@ -14,9 +14,10 @@ use agent_client_protocol::{
     Agent, Client, Error, Lines, UntypedMessage, is_connection_terminated, is_incoming_transport_closed,
 };
 use denrei_client::protocol::{
-    AgentChoice, AgentOptions, Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_CHOICES, MAX_ENTRIES,
-    MAX_ENTRY_ID_CHARS, MAX_LOCATIONS, MAX_TITLE_CHARS, Prompt, SessionState, State, SteerOutcome, SteerReply,
-    StopReason, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
+    AgentChoice, AgentOptions, ContextUsage, Entries, Entry, EntryKind, ErrorReason, MAX_BODY_BYTES, MAX_CHOICES,
+    MAX_ENTRIES, MAX_ENTRY_ID_CHARS, MAX_LOCATIONS, MAX_NAME_CHARS, MAX_QUOTA_WINDOWS, MAX_TIME_CHARS, MAX_TITLE_CHARS,
+    Prompt, QuotaState, QuotaWindow, RunnerQuota, SessionState, SessionUsage, State, SteerOutcome, SteerReply,
+    StopReason, TokenUsage, ToolCall, ToolContent, ToolKind, ToolLocation, ToolStatus,
 };
 use futures_util::{FutureExt, Sink, Stream, sink, stream};
 use serde_json::{Value, json};
@@ -46,6 +47,8 @@ const API_KEY_METHOD: &str = "api-key";
 const STEER_METHOD: &str = "_session/steering";
 const STEER_WAIT: Duration = Duration::from_secs(10);
 const STOP_WAIT: Duration = Duration::from_secs(35);
+const MICRO_USD_PER_USD: f64 = 1_000_000.0;
+const PERCENT: f64 = 100.0;
 
 type LineSink = Pin<Box<dyn Sink<String, Error = io::Error> + Send>>;
 type LineStream = Pin<Box<dyn Stream<Item = io::Result<String>> + Send>>;
@@ -54,6 +57,7 @@ type SteerFuture = Pin<Box<dyn Future<Output = SteerOutcome> + Send>>;
 pub enum Outbound {
     Options(AgentOptions),
     State(SessionState),
+    Quota(RunnerQuota),
     Entries(Entries),
     Steered { request_id: Value, reply: SteerReply },
 }
@@ -129,6 +133,10 @@ struct Live {
 #[derive(Default)]
 struct Fold {
     prompt_id: String,
+    started_at: Option<Instant>,
+    context: Option<ContextUsage>,
+    previous_cost: u64,
+    total_cost: Option<u64>,
     run: Option<Run>,
     run_count: usize,
     entry_count: usize,
@@ -184,7 +192,7 @@ pub async fn run_session(
         }
     };
 
-    let (ending, failure) = spec
+    let (ending, mut failure) = spec
         .backend
         .until_shutdown(drive_until_exit(
             stdout,
@@ -199,10 +207,12 @@ pub async fn run_session(
     channels.close();
     info!(%session_id, ?ending, "agent session ended");
 
+    let cancelled =
+        (ending == Ending::Abandoned).then(|| failure.take().unwrap_or_else(|| cancelled_state(session_id)));
     finish_process(&spec, &mut child, &ending, failure, &outbound).await;
     channels.fail_leftovers().await;
-    if ending == Ending::Abandoned {
-        send(&outbound, Outbound::State(cancelled_state(session_id))).await;
+    if let Some(state) = cancelled {
+        send(&outbound, Outbound::State(state)).await;
     }
 }
 
@@ -210,7 +220,7 @@ async fn finish_process(
     spec: &SandboxSpec,
     child: &mut Child,
     ending: &Ending,
-    failure: Option<ErrorReason>,
+    failure: Option<SessionState>,
     outbound: &mpsc::Sender<Outbound>,
 ) {
     let session_id = &spec.session_id;
@@ -225,7 +235,7 @@ async fn finish_process(
             warn!(%session_id, error = %capped(&error.to_string()), "cannot clean up the agent process");
         }
     };
-    let report = report_failure(outbound, session_id, failure);
+    let report = report_failure(outbound, failure);
     if is_host {
         // A retry can start as soon as the server sees the failure.
         cleanup.await;
@@ -236,9 +246,9 @@ async fn finish_process(
     }
 }
 
-async fn report_failure(outbound: &mpsc::Sender<Outbound>, session_id: &str, failure: Option<ErrorReason>) {
-    if let Some(reason) = failure {
-        send(outbound, Outbound::State(error_state(session_id, reason))).await;
+async fn report_failure(outbound: &mpsc::Sender<Outbound>, failure: Option<SessionState>) {
+    if let Some(state) = failure {
+        send(outbound, Outbound::State(state)).await;
     }
 }
 
@@ -250,7 +260,9 @@ where
     let outbound = channels.outbound;
     let (ending, failure) = drive_until_exit(reader, writer, session_id, cwd, &mut channels, pending()).await;
     channels.close();
-    report_failure(outbound, session_id, failure).await;
+    if ending != Ending::Abandoned {
+        report_failure(outbound, failure).await;
+    }
     ending
 }
 
@@ -261,7 +273,7 @@ async fn drive_until_exit<R, W>(
     cwd: &Path,
     channels: &mut Channels<'_>,
     exit: impl Future<Output = ()>,
-) -> (Ending, Option<ErrorReason>)
+) -> (Ending, Option<SessionState>)
 where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
@@ -276,6 +288,16 @@ where
 
     let connection = Client
         .v1()
+        // Quotas name no session, so the session's update stream does not carry them.
+        .on_receive_notification(
+            async |notification: schema::QuotaStatusUpdateNotification, _| {
+                if let Some(quota) = runner_quota(&notification.pools) {
+                    send(outbound, Outbound::Quota(quota)).await;
+                }
+                Ok(())
+            },
+            agent_client_protocol::on_receive_notification!(),
+        )
         .on_receive_request(
             async |request: schema::MessageMcpRequest, responder, cx: ConnectionTo<Agent>| {
                 let forwarder = forwarder.clone();
@@ -308,6 +330,11 @@ where
     tokio::select! {
         biased;
         result = connection => match result {
+            Ok(Ending::Abandoned) => {
+                let mut state = cancelled_state(session_id);
+                state.usage = fold.usage(None);
+                return (Ending::Abandoned, Some(state));
+            }
             Ok(ending) => return (ending, None),
             Err(error) => warn!(session_id, error = %logged(&error), "the agent connection failed"),
         },
@@ -316,11 +343,16 @@ where
 
     match phase {
         Phase::Waiting => (Ending::Crashed, None),
-        Phase::Setup => (Ending::SetupFailed, Some(ErrorReason::TurnFailed)),
+        Phase::Setup => (
+            Ending::SetupFailed,
+            Some(error_state(session_id, ErrorReason::TurnFailed)),
+        ),
         Phase::Turn => {
+            let mut state = error_state(session_id, ErrorReason::AgentCrashed);
+            state.usage = fold.usage(None);
             fold.end_turn();
             send_batches(outbound, session_id, &mut fold, true).await;
-            (Ending::Crashed, Some(ErrorReason::AgentCrashed))
+            (Ending::Crashed, Some(state))
         }
     }
 }
@@ -858,7 +890,6 @@ async fn apply_update(
         report_options(Some(session_id), &live.options, outbound).await;
         return;
     }
-
     if fold.is_boundary(&update)
         && let Some(steer) = held.take()
     {
@@ -875,16 +906,20 @@ async fn finish_turn(
     held: Option<Steer>,
     is_cancelling: bool,
 ) -> Result<(), Error> {
-    let state = match response {
-        Ok(response) => idle_state(session_id, stop_reason(&response.stop_reason)),
+    let (mut state, tokens) = match response {
+        Ok(response) => (
+            idle_state(session_id, stop_reason(&response.stop_reason)),
+            turn_tokens(&response),
+        ),
         Err(error) if is_connection_terminated(&error) || is_incoming_transport_closed(&error) => return Err(error),
-        Err(_) if is_cancelling => cancelled_state(session_id),
+        Err(_) if is_cancelling => (cancelled_state(session_id), None),
         Err(error) => {
             warn!(session_id, error = %logged(&error), "the agent failed the turn");
-            error_state(session_id, ErrorReason::TurnFailed)
+            (error_state(session_id, ErrorReason::TurnFailed), None)
         }
     };
 
+    state.usage = fold.usage(tokens);
     flush_turn(session_id, outbound, fold, held).await;
     send(outbound, Outbound::State(state)).await;
 
@@ -923,6 +958,7 @@ fn session_state(session_id: &str, state: State) -> SessionState {
         state,
         error_reason: None,
         stop_reason: None,
+        usage: None,
     }
 }
 
@@ -1029,12 +1065,141 @@ where
     Ok(Some(String::from_utf8_lossy(&line).into_owned()))
 }
 
+fn turn_tokens(response: &schema::PromptResponse) -> Option<TokenUsage> {
+    // Claude can zero the cancelled turn's usage while retaining counts by model.
+    if matches!(response.stop_reason, schema::StopReason::Cancelled)
+        && response.usage.as_ref().is_none_or(|usage| usage.total_tokens == 0)
+        && let Some(tokens) = model_usage_tokens(response)
+    {
+        return Some(tokens);
+    }
+
+    response.usage.as_ref().map(|usage| TokenUsage {
+        input: usage
+            .input_tokens
+            .saturating_add(usage.cached_write_tokens.unwrap_or_default()),
+        output: usage.output_tokens,
+        cached_input: usage.cached_read_tokens.unwrap_or_default(),
+    })
+}
+
+fn model_usage_tokens(response: &schema::PromptResponse) -> Option<TokenUsage> {
+    let models = response.meta.as_ref()?.get("quota")?["model_usage"].as_array()?;
+    let mut tokens = TokenUsage {
+        input: 0,
+        output: 0,
+        cached_input: 0,
+    };
+    for model in models {
+        let count = &model["token_count"];
+        tokens.input = tokens
+            .input
+            .checked_add(count["inputTokens"].as_u64()?)?
+            .checked_add(count["cachedWriteTokens"].as_u64().unwrap_or_default())?;
+        tokens.output = tokens.output.checked_add(count["outputTokens"].as_u64()?)?;
+        tokens.cached_input = tokens
+            .cached_input
+            .checked_add(count["cachedInputTokens"].as_u64().unwrap_or_default())?;
+    }
+    (!models.is_empty()).then_some(tokens)
+}
+
+fn runner_quota(pools: &[schema::QuotaPool]) -> Option<RunnerQuota> {
+    let mut windows: Vec<QuotaWindow> = Vec::new();
+
+    for (pool, meter) in pools
+        .iter()
+        .flat_map(|pool| pool.meters.iter().map(move |meter| (pool, meter)))
+    {
+        if windows.len() == MAX_QUOTA_WINDOWS {
+            break;
+        }
+        if let Some(window) = quota_window(pool, meter, &windows) {
+            windows.push(window);
+        }
+    }
+
+    let quota = RunnerQuota { windows };
+    quota.validate().ok().map(|()| quota)
+}
+
+fn quota_window(pool: &schema::QuotaPool, meter: &schema::QuotaMeter, taken: &[QuotaWindow]) -> Option<QuotaWindow> {
+    let used_percent = meter
+        .used_percent
+        .filter(|percent| *percent >= 0.0)
+        .map(|percent| percent.min(PERCENT).round() as u8);
+    let resets_at = meter.resets_at.clone().filter(|time| time.len() <= MAX_TIME_CHARS);
+    if used_percent.is_none() && resets_at.is_none() {
+        return None;
+    }
+
+    let pool_label = pool.label.as_deref().and_then(window_name);
+    // A pool with one meter is that limit, so its label says enough.
+    let lone_label = pool_label.clone().filter(|_| pool.meters.len() == 1);
+    let mut name = meter
+        .label
+        .as_deref()
+        .and_then(window_name)
+        .or_else(|| lone_label.clone())
+        .or_else(|| window_name(&meter.meter_id.0))?;
+    let is_taken = |name: &str| taken.iter().any(|window| window.name == name);
+    if is_taken(&name) {
+        name = match lone_label.filter(|label| !is_taken(label)) {
+            Some(label) => label,
+            None => {
+                let prefix = pool_label.or_else(|| window_name(&pool.pool_id.0))?;
+                window_name(&format!("{prefix} · {name}")).filter(|name| !is_taken(name))?
+            }
+        };
+    }
+
+    let state = match meter.status {
+        Some(schema::QuotaMeterStatus::Ok) => QuotaState::Ok,
+        Some(schema::QuotaMeterStatus::Warning) => QuotaState::Warning,
+        Some(schema::QuotaMeterStatus::Exceeded) => QuotaState::Hit,
+        _ if meter.used_percent.is_some_and(|percent| percent >= PERCENT) => QuotaState::Hit,
+        _ => QuotaState::Ok,
+    };
+
+    Some(QuotaWindow {
+        name,
+        used_percent,
+        resets_at,
+        state,
+    })
+}
+
+fn window_name(text: &str) -> Option<String> {
+    let visible: String = strip_invisible(text)
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect();
+    let name: String = visible.trim().chars().take(MAX_NAME_CHARS).collect();
+
+    (!name.is_empty()).then(|| name.trim_end().to_owned())
+}
+
 impl Fold {
     fn start(&mut self, prompt_id: &str) {
         *self = Self {
             prompt_id: prompt_id.to_owned(),
+            started_at: Some(Instant::now()),
+            previous_cost: self.total_cost.unwrap_or(self.previous_cost),
             ..Self::default()
         };
+    }
+
+    fn usage(&self, tokens: Option<TokenUsage>) -> Option<SessionUsage> {
+        let usage = SessionUsage {
+            prompt_id: self.prompt_id.clone(),
+            active_ms: self.started_at?.elapsed().as_millis() as u64,
+            context: self.context.clone(),
+            tokens,
+            cost_micro_usd: self
+                .total_cost
+                .map(|total| total.checked_sub(self.previous_cost).unwrap_or(total)),
+        };
+        usage.validate().ok().map(|()| usage)
     }
 
     fn apply(&mut self, update: schema::SessionUpdate) {
@@ -1043,6 +1208,20 @@ impl Fold {
             schema::SessionUpdate::AgentThoughtChunk(chunk) => self.push_chunk(EntryKind::Thought, &chunk),
             schema::SessionUpdate::ToolCall(call) => self.start_tool(&call),
             schema::SessionUpdate::ToolCallUpdate(update) => self.update_tool(&update),
+            schema::SessionUpdate::UsageUpdate(update) => {
+                if update.size > 0 {
+                    self.context = Some(ContextUsage {
+                        used_tokens: update.used,
+                        window_tokens: update.size,
+                    });
+                }
+                if let Some(cost) = update.cost
+                    && cost.currency == "USD"
+                    && cost.amount >= 0.0
+                {
+                    self.total_cost = Some((cost.amount * MICRO_USD_PER_USD).round() as u64);
+                }
+            }
             _ => {}
         }
     }

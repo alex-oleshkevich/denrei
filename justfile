@@ -203,7 +203,7 @@ release-runners:
 [doc("Build the Claude and Codex Linux images from origin/main and push them to GHCR")]
 [arg("claude", pattern='[0-9]+\.[0-9]+\.[0-9]+')]
 [arg("codex", pattern='[0-9]+\.[0-9]+\.[0-9]+')]
-release-runners-images claude="0.117.1" codex="2.15.0":
+release-runners-images claude="0.119.0" codex="2.15.0":
     scripts/release-runners-images.sh "$@"
 
 [group("deploy")]
