@@ -22,6 +22,9 @@ pub enum Command {
     Login(LoginOptions),
     /// Connect the agent's runner to Denrei
     Run(RunOptions),
+    /// Carry one git connection to the runner; git starts this, not a person
+    #[command(hide = true)]
+    GitConnect { socket: PathBuf },
 }
 
 #[derive(Debug, Parser)]

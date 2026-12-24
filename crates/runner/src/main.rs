@@ -5,7 +5,7 @@ use clap::Parser;
 use denrei_client::login::credentials_path;
 use denrei_runner::options::{Cli, Command, RunOptions};
 use denrei_runner::runner::{self, Timing};
-use denrei_runner::sandbox;
+use denrei_runner::{git, sandbox};
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
@@ -79,6 +79,13 @@ async fn main() -> ExitCode {
 
     let code = match cli.command {
         Command::Login(options) => runner::login(&options, &credentials).await,
+        Command::GitConnect { socket } => match git::connect(&socket) {
+            Ok(()) => 0,
+            Err(error) => {
+                error!(%error, "cannot reach the runner");
+                1
+            }
+        },
         Command::Run(options) => {
             let code = start(options, &credentials).await;
             info!(exit_code = code, "runner exited");

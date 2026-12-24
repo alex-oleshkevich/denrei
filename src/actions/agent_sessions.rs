@@ -15,11 +15,11 @@ use crate::actions::issues::ensure_active_member;
 use crate::actions::loops::is_loop_in_flight;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
-use crate::actions::projects::{ProjectView, ensure_project, find_project};
+use crate::actions::projects::{ProjectView, ensure_project, find_project, projects_by_id};
 use crate::actions::runners::{AgentRow, active_agents};
 use crate::models::{
-    AgentSession, File, Issue, Project, Runner, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User,
-    UserKind, Workspace,
+    AgentSession, File, Issue, Runner, SessionEntry, SessionEntryKind, SessionStatus, SteerState, User, UserKind,
+    Workspace,
 };
 use crate::runner::{AgentChoice as Choice, AgentOptions, RunnerKey, RunnerRegistry, notify_runner};
 use crate::sync::{Action, Change, record_change};
@@ -1239,13 +1239,7 @@ async fn summaries(workspace_id: Uuid, sessions: Vec<AgentSession>) -> laravel::
         .filter_map(|session| session.project_id)
         .chain(issues.values().map(|issue| issue.project_id))
         .collect();
-    let projects: HashMap<Uuid, Project> = Project::query()
-        .filter(Project::workspace_id.eq(workspace_id) & Project::id.is_in(project_ids.into_iter().collect::<Vec<_>>()))
-        .get()
-        .await?
-        .into_iter()
-        .map(|project| (project.id, project))
-        .collect();
+    let projects = projects_by_id(workspace_id, project_ids.into_iter().collect()).await?;
     let runners: HashMap<Uuid, Runner> = Runner::query()
         .filter(
             Runner::workspace_id.eq(workspace_id)

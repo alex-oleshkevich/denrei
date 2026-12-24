@@ -90,6 +90,7 @@ fn prompt(prompt_id: &str, text: &str) -> Prompt {
         model: None,
         effort: None,
         project_id: None,
+        repositories: Vec::new(),
     }
 }
 

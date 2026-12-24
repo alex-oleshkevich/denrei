@@ -83,6 +83,11 @@ only. A new term goes here before a schema or code uses it.
 
 **Repository**
 : A Git repository on a connected code host. Its path is the current owner and repository name.
+  It belongs to at most one project, whose agents can clone it and push to it.
+
+**Runner copy**
+: The bare Git repository that a Runner keeps for one session and one repository. The agent clones from
+  it and pushes to it, and the Runner passes each push on to the code host with its owner's Git login.
 
 **Pull request**
 : A proposed change in a repository. Denrei links it to each issue whose key appears in its title.
@@ -222,7 +227,7 @@ only. A new term goes here before a schema or code uses it.
 **Session**
 : A chat between the workspace's members and one agent, run on the agent's one runner. It
   works in a private folder under `DIR/sessions/<uuid>` in the runner's working directory.
-  Repositories can be cloned inside this folder as needed. Its agent is fixed; its model and
+  The agent clones its project's repositories inside this folder as needed. Its agent is fixed; its model and
   effort can change. Every member can read it, prompt, answer and
   stop it. It closes after the workspace's inactivity limit (3 days by default), except
   while its first prompt still waits for a runner; a closed session is read-only.
