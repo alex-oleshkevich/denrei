@@ -136,10 +136,12 @@ fn release_routes(route: &mut Router) {
 
     let releases_path = "/workspaces/{slug}/projects/{project_id}/releases";
     let release_path = "/workspaces/{slug}/projects/{project_id}/releases/{release_id}";
-    route.get(
-        "/workspaces/{slug}/projects/{project_id}/release-statuses",
-        release_statuses::index,
-    );
+    let statuses_path = "/workspaces/{slug}/projects/{project_id}/release-statuses";
+    let status_path = "/workspaces/{slug}/projects/{project_id}/release-statuses/{status_id}";
+    route.get(statuses_path, release_statuses::index);
+    route.post(statuses_path, release_statuses::store);
+    route.patch(status_path, release_statuses::update);
+    route.delete(status_path, release_statuses::destroy);
     route.get(releases_path, releases::index);
     route.post(releases_path, releases::store);
     route.get(
