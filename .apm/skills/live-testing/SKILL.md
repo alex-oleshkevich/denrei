@@ -51,7 +51,8 @@ labels or Wiki pages), signed out returns 401.
 ## Vision review
 
 Take screenshots at 375 and 1280 px, in light and dark, of every state: empty, loading, error,
-long content, open menus and dialogs. Open every screenshot and judge it by eye:
+long content, open menus and dialogs. At 375 px also tap every sheet, menu and dialog open, shoot
+it, and judge the screen against the page Phone screens §7; add 320 px for horizontal scroll. Open every screenshot and judge it by eye:
 
 - Layout: breaks, clipping, overlap, cut text, misalignment, uneven spacing, horizontal scroll at
   375 px.
