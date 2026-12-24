@@ -11,13 +11,15 @@ export type CommentBoxProps = {
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
     autoFocus?: boolean
+    /** Called by Escape and Cancel, which work only while the box is empty. */
+    onCancel?: () => void
 }
 
 const PENDING = "data-focus-pending"
 
 type PickedFile = { key: string; name: string; fileId?: string }
 
-export function CommentBox({ onSubmit, upload, references, renderReference, autoFocus }: CommentBoxProps) {
+export function CommentBox({ onSubmit, upload, references, renderReference, autoFocus, onCancel }: CommentBoxProps) {
     const box = useRef<HTMLFieldSetElement>(null)
     const [text, setText] = useState("")
     const [isSending, setSending] = useState(false)
@@ -32,6 +34,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
         return () => field.removeAttribute(PENDING)
     }, [autoFocus])
     const canSend = text.trim().length > 0 && !isSending && !isUploading
+    const isEmpty = !text.trim() && picked.length === 0 && !isSending
 
     const addFiles = (files: File[]) => {
         if (!upload) return
@@ -115,6 +118,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                         value={text}
                         onChange={setText}
                         onSubmit={send}
+                        onEscape={() => isEmpty && onCancel?.()}
                         references={references}
                         renderReference={renderReference}
                         autoFocus={autoFocus}
@@ -123,6 +127,11 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                         aria-label="Comment"
                     />
                 </div>
+                {onCancel && isEmpty && (
+                    <Button variant="ghost" size="sm" onClick={onCancel}>
+                        Cancel
+                    </Button>
+                )}
                 {upload && (
                     <>
                         <input

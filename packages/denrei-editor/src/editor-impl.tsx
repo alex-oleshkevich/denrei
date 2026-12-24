@@ -17,6 +17,7 @@ export type EditorImplProps = DocumentEditorProps & {
     variant?: "doc" | "compact"
     autoFocus?: boolean
     onSubmit?: (markdown: string) => void
+    onEscape?: () => void
 }
 
 function plainText(text: string): JSONContent {
@@ -45,6 +46,7 @@ export default function EditorImpl({
     value,
     onCommit,
     onSubmit,
+    onEscape,
     references = [],
     renderReference,
     upload,
@@ -59,6 +61,7 @@ export default function EditorImpl({
 }: EditorImplProps) {
     const onCommitRef = useRef(onCommit)
     const onSubmitRef = useRef(onSubmit)
+    const onEscapeRef = useRef(onEscape)
     const referencesRef = useRef(references)
     const filesRef = useRef({ upload, resolveFile })
     const isEditable = useRef(editable)
@@ -90,6 +93,7 @@ export default function EditorImpl({
             return false
         },
         handleKeyDown: (view, event) => {
+            if (event.key === "Escape" && !isPickerOpen(view.state)) onEscapeRef.current?.()
             const isSend = event.key === "Enter" && !event.shiftKey && !event.isComposing
             // Touch keyboards have no Shift+Enter, so Enter adds a line there and the host's Send button sends.
             const isTouch = window.matchMedia("(pointer: coarse)").matches
@@ -135,6 +139,7 @@ export default function EditorImpl({
     useLayoutEffect(() => {
         onCommitRef.current = onCommit
         onSubmitRef.current = onSubmit
+        onEscapeRef.current = onEscape
         referencesRef.current = references
         filesRef.current = { upload, resolveFile }
         isEditable.current = editable

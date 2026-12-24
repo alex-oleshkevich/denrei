@@ -27,6 +27,8 @@ const PULL_REQUEST_VERBS: Record<string, string> = {
     "pull_request.approved": "approved",
 }
 
+const focusElement = (element: HTMLElement | null) => element?.focus()
+
 export type IssueActivityProps = ActivityLookups & {
     comments: readonly CommentData[]
     activity: readonly ActivityData[]
@@ -61,6 +63,7 @@ export const IssueActivity = memo(function IssueActivity({
     onDelete,
     onReact,
 }: IssueActivityProps) {
+    const [closedReplyId, setClosedReplyId] = useState<string>()
     const [deletingId, setDeletingId] = useState<string>()
     const [replyingToId, setReplyingToId] = useState<string>()
     const entries = useMemo(() => {
@@ -172,6 +175,10 @@ export const IssueActivity = memo(function IssueActivity({
                         {replyingToId === comment.comment_id ? (
                             <CommentBox
                                 autoFocus
+                                onCancel={() => {
+                                    setReplyingToId(undefined)
+                                    setClosedReplyId(comment.comment_id)
+                                }}
                                 onSubmit={(text) =>
                                     onPost(text, [], comment.comment_id).then(() => setReplyingToId(undefined))
                                 }
@@ -180,6 +187,7 @@ export const IssueActivity = memo(function IssueActivity({
                             />
                         ) : (
                             <Button
+                                ref={comment.comment_id === closedReplyId ? focusElement : undefined}
                                 variant="ghost"
                                 size="sm"
                                 className="mt-3 self-start text-fg-tertiary"
