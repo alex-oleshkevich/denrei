@@ -28,23 +28,23 @@ dependencies:
   - .claude/skills/denrei/references/style.md
   - .claude/skills/denrei/references/tools.md
   deployed_file_hashes:
-    .agents/skills/denrei/SKILL.md: sha256:f014234cbe64105d48b2d07e1fbf84286c4ef2dd2fb9867859198615882b9405
+    .agents/skills/denrei/SKILL.md: sha256:0afef46385924d7f105e2748482ac68c212a67823cbdb7930c6b328b2fb27df4
     .agents/skills/denrei/references/comments.md: sha256:d00c826d82d0224207461ee0d75e01ce19e513776aee7e1166cff4d92e53a9ce
     .agents/skills/denrei/references/issues-and-epics.md: sha256:555713f71e26e3ef62ff65975cbfe75ff9738786da2d5d811761a35d168d4ab6
     .agents/skills/denrei/references/pages.md: sha256:ee830c2de52d89ddfcdf232574cf7b245a2397968675279c1d6b838794d78883
     .agents/skills/denrei/references/releases.md: sha256:d5618af944fea4e4014098d7e9a037143ab063afc696bdc2a18d4d6706aa1e1e
     .agents/skills/denrei/references/style.md: sha256:7a8d54b4037e06cf8538352f8c62f943ef595a280a4c2c452ba866e386706316
-    .agents/skills/denrei/references/tools.md: sha256:94965c3b8510ca0becf81f7e603027454c3fb9602495378bf1e549f48346b564
-    .claude/skills/denrei/SKILL.md: sha256:f014234cbe64105d48b2d07e1fbf84286c4ef2dd2fb9867859198615882b9405
+    .agents/skills/denrei/references/tools.md: sha256:2b01293f46e0748fd1a84d8a03959be48368e20e490b2653592fc4baabfcbb27
+    .claude/skills/denrei/SKILL.md: sha256:0afef46385924d7f105e2748482ac68c212a67823cbdb7930c6b328b2fb27df4
     .claude/skills/denrei/references/comments.md: sha256:d00c826d82d0224207461ee0d75e01ce19e513776aee7e1166cff4d92e53a9ce
     .claude/skills/denrei/references/issues-and-epics.md: sha256:555713f71e26e3ef62ff65975cbfe75ff9738786da2d5d811761a35d168d4ab6
     .claude/skills/denrei/references/pages.md: sha256:ee830c2de52d89ddfcdf232574cf7b245a2397968675279c1d6b838794d78883
     .claude/skills/denrei/references/releases.md: sha256:d5618af944fea4e4014098d7e9a037143ab063afc696bdc2a18d4d6706aa1e1e
     .claude/skills/denrei/references/style.md: sha256:7a8d54b4037e06cf8538352f8c62f943ef595a280a4c2c452ba866e386706316
-    .claude/skills/denrei/references/tools.md: sha256:94965c3b8510ca0becf81f7e603027454c3fb9602495378bf1e549f48346b564
+    .claude/skills/denrei/references/tools.md: sha256:2b01293f46e0748fd1a84d8a03959be48368e20e490b2653592fc4baabfcbb27
   source: local
   local_path: ./resources/agent-skill/denrei
-  content_hash: sha256:d3c6ad01bbc9b93f3bf9882225060d5206c81ba1cd349c9411bf08eb3b94d234
+  content_hash: sha256:9de5a381bb788a12ec5972023bcbab2ec54ee37ba2b88539100378e5bf210a5a
 - repo_url: alex-oleshkevich/skills
   name: accept-work
   host: github.com
@@ -3215,7 +3215,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:f014234cbe64105d48b2d07e1fbf84286c4ef2dd2fb9867859198615882b9405
+  content_hash: sha256:0afef46385924d7f105e2748482ac68c212a67823cbdb7930c6b328b2fb27df4
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/denrei/references/comments.md
@@ -3269,7 +3269,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:94965c3b8510ca0becf81f7e603027454c3fb9602495378bf1e549f48346b564
+  content_hash: sha256:2b01293f46e0748fd1a84d8a03959be48368e20e490b2653592fc4baabfcbb27
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/diataxis-documentation
@@ -7427,7 +7427,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:f014234cbe64105d48b2d07e1fbf84286c4ef2dd2fb9867859198615882b9405
+  content_hash: sha256:0afef46385924d7f105e2748482ac68c212a67823cbdb7930c6b328b2fb27df4
 - kind: project-relative
   target: claude
   value: .claude/skills/denrei/references/comments.md
@@ -7481,7 +7481,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:94965c3b8510ca0becf81f7e603027454c3fb9602495378bf1e549f48346b564
+  content_hash: sha256:2b01293f46e0748fd1a84d8a03959be48368e20e490b2653592fc4baabfcbb27
 - kind: project-relative
   target: claude
   value: .claude/skills/diataxis-documentation

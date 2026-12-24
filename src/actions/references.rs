@@ -1,16 +1,42 @@
 use laravel::db::{self, Condition, col};
+use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::validation::{InvalidInput, Sometimes};
 use serde::Serialize;
 
-use crate::models::{Reference, ReferenceKind};
+use crate::actions::issues::find_live_issue_in_project;
+use crate::actions::members::lock_workspace;
+use crate::actions::projects::ProjectScope;
+use crate::models::{File, Issue, Reference, ReferenceKind};
+use crate::rules::NoHiddenCharacters;
+use crate::sync::{Action, Change, record_change};
 
 pub const REFERENCES_PER_ISSUE: u64 = 200;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewReference {
+    pub file_id: Option<Uuid>,
+    #[validate(max_length(2048), url)]
+    pub url: Option<String>,
+    #[validate(max_length(255), NoHiddenCharacters)]
+    pub name: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ReferenceChange {
+    #[validate(required, max_length(255), NoHiddenCharacters)]
+    pub name: Sometimes<String>,
+    #[validate(max_length(1000), NoHiddenCharacters)]
+    pub summary: Sometimes<Option<String>>,
+}
 
 #[derive(Serialize)]
 pub struct ReferenceView {
     reference_id: Uuid,
-    file_id: Option<Uuid>,
+    pub file_id: Option<Uuid>,
     url: Option<String>,
     name: String,
     kind: ReferenceKind,
@@ -39,7 +65,7 @@ impl From<&Reference> for ReferenceView {
 #[derive(Serialize)]
 pub struct ReferencesView {
     issue_id: Uuid,
-    references: Vec<ReferenceView>,
+    pub references: Vec<ReferenceView>,
 }
 
 pub fn kind_of(mime: &str) -> ReferenceKind {
@@ -83,5 +109,196 @@ pub async fn find_reference(
     Reference::first_where(
         Reference::workspace_id.eq(workspace_id) & Reference::id.eq(reference_id) & on_issue(issue_id),
     )
+    .await
+}
+
+pub async fn attach_reference(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    input: NewReference,
+    summary: Option<String>,
+    scope: &ProjectScope,
+) -> laravel::Result<Reference> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
+        ensure_reference_room(issue.id, "file_id").await?;
+
+        let summary = summary.unwrap_or_default();
+        let reference = match (input.file_id, input.url) {
+            (Some(file_id), None) => file_reference(workspace_id, user_id, file_id, input.name, summary, scope).await?,
+            (None, Some(url)) => link_reference(workspace_id, user_id, url, input.name, summary).await?,
+            _ => {
+                return Err(InvalidInput::new()
+                    .with("file_id", "Send either a file_id or a url.")
+                    .into());
+            }
+        };
+        let (reference_id, issue_id) = (reference.id, issue.id);
+        db::query!(
+            tx,
+            "INSERT INTO reference_targets (reference_id, issue_id, created_at) VALUES ({reference_id}, {issue_id}, now()) ON CONFLICT DO NOTHING"
+        )
+        .statement()
+        .await?;
+        record_change(tx, workspace_id, &[issue_change(issue.id)]).await?;
+
+        Ok(reference)
+    })
+    .await
+}
+
+pub async fn remove_reference(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    issue_id: Uuid,
+    reference_id: Uuid,
+    scope: &ProjectScope,
+) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(workspace_id).await?;
+        let issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
+        let mut reference = find_reference(workspace_id, issue.id, reference_id)
+            .await?
+            .ok_or_else(|| laravel::abort(404))?;
+        if !targets_within(scope, reference.id).await? {
+            return Err(laravel::abort(404));
+        }
+
+        let issue_id = issue.id;
+        db::query!(
+            tx,
+            "DELETE FROM reference_targets WHERE reference_id = {reference_id} AND issue_id = {issue_id}"
+        )
+        .statement()
+        .await?;
+        let remaining = db::query!(
+            tx,
+            "SELECT count(*) FROM reference_targets WHERE reference_id = {reference_id}"
+        )
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+        if remaining == 0 {
+            let updated_at: Timestamp = laravel::now().into();
+            update!(reference { updated_at }).await?;
+        }
+        record_change(tx, workspace_id, &[issue_change(issue.id)]).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn ensure_reference_room(issue_id: Uuid, field: &str) -> laravel::Result<()> {
+    let count = db::table("reference_targets")
+        .filter(col("issue_id").eq(issue_id))
+        .count()
+        .await?;
+    if count >= REFERENCES_PER_ISSUE {
+        return Err(InvalidInput::new()
+            .with(field, "This issue has too many references.")
+            .into());
+    }
+
+    Ok(())
+}
+
+pub async fn targets_within(scope: &ProjectScope, reference_id: Uuid) -> laravel::Result<bool> {
+    if *scope == ProjectScope::All {
+        return Ok(true);
+    }
+
+    let issue_ids = db::table("reference_targets")
+        .filter(col("reference_id").eq(reference_id) & col("issue_id").is_not_null())
+        .pluck::<Uuid>("issue_id")
+        .await?;
+    let mut project_ids = Issue::query()
+        .filter(Issue::id.is_in(issue_ids))
+        .pluck(Issue::project_id)
+        .await?;
+    project_ids.extend(
+        db::table("reference_targets")
+            .filter(col("reference_id").eq(reference_id) & col("project_id").is_not_null())
+            .pluck::<Uuid>("project_id")
+            .await?,
+    );
+
+    Ok(project_ids.into_iter().all(|project_id| scope.allows(project_id)))
+}
+
+pub fn issue_change(issue_id: Uuid) -> Change {
+    Change {
+        model: "references",
+        id: issue_id,
+        action: Action::Update,
+    }
+}
+
+async fn file_reference(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    file_id: Uuid,
+    name: Option<String>,
+    summary: String,
+    scope: &ProjectScope,
+) -> laravel::Result<Reference> {
+    let unusable = || InvalidInput::new().with("file_id", "Choose a file you uploaded and have not used elsewhere.");
+    if let Some(reference) =
+        Reference::first_where(Reference::workspace_id.eq(workspace_id) & Reference::file_id.eq(file_id)).await?
+    {
+        if !targets_within(scope, reference.id).await? {
+            return Err(unusable().into());
+        }
+
+        return Ok(reference);
+    }
+
+    let mut file = File::first_where(
+        File::workspace_id.eq(workspace_id)
+            & File::id.eq(file_id)
+            & File::uploader_id.eq(user_id)
+            & File::issue_id.is_null()
+            & File::comment_id.is_null()
+            & File::page_id.is_null()
+            & File::session_entry_id.is_null(),
+    )
+    .await?
+    .ok_or_else(unusable)?;
+    if file.deleted_at.is_some() {
+        let deleted_at: Option<Timestamp> = None;
+        update!(file { deleted_at }).await?;
+    }
+
+    create!(Reference {
+        workspace_id,
+        file_id: Some(file.id),
+        name: name.unwrap_or(file.name),
+        kind: kind_of(&file.mime),
+        summary,
+        added_by: user_id,
+    })
+    .await
+}
+
+async fn link_reference(
+    workspace_id: Uuid,
+    user_id: Uuid,
+    url: String,
+    name: Option<String>,
+    summary: String,
+) -> laravel::Result<Reference> {
+    let name = name.ok_or_else(|| InvalidInput::new().with("name", "Name the link."))?;
+
+    create!(Reference {
+        workspace_id,
+        url: Some(url),
+        name,
+        kind: ReferenceKind::Link,
+        summary,
+        added_by: user_id,
+    })
     .await
 }

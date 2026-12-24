@@ -6,6 +6,7 @@ mod issues;
 mod labels;
 mod memories;
 mod pages;
+mod references;
 mod relations;
 mod releases;
 mod skill;
@@ -85,6 +86,7 @@ impl From<laravel::Error> for ToolError {
             StatusCode::NOT_FOUND => Self("Not found.".to_owned()),
             StatusCode::FORBIDDEN => Self("Forbidden.".to_owned()),
             StatusCode::CONFLICT => Self(error.to_string()),
+            StatusCode::TOO_MANY_REQUESTS => Self("Too many requests. Try again later.".to_owned()),
             _ => {
                 tracing::error!(%error, "mcp tool failed");
 
@@ -335,6 +337,7 @@ impl Denrei {
                 + Self::label_router()
                 + Self::page_router()
                 + Self::relation_router()
+                + Self::reference_router()
                 + Self::memory_router()
                 + Self::criteria_router(),
             context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,
