@@ -1,0 +1,247 @@
+import type { Hue } from "@denrei/kit/components/app/initial-mark"
+import { toast } from "@denrei/kit/components/ui/toast"
+import { useQueryClient } from "@tanstack/react-query"
+import { useMemo } from "react"
+import { useAuthAdapter } from "@/auth/adapter"
+import type { StatusIconData } from "@/features/issues"
+import type { ProjectData } from "@/features/projects"
+import type { MemberRef, NewSessionInput } from "@/features/sessions"
+import { ApiError, type ApiMethod, api, apiErrorMessage } from "@/lib/api"
+import { useLiveFetch } from "@/lib/live"
+import { createSaveQueue } from "@/lib/live/save-queue"
+import { workspaceQueryKey } from "@/lib/live/sync"
+import { changeItem, removeItem } from "./plan-order"
+
+const NOT_FOUND = 404
+const MAX_RETRIES = 2
+
+export type PlanSummary = {
+    plan_id: string
+    title: string
+    project: ProjectData | null
+    owner: MemberRef
+    is_created: boolean
+    updated_at: string
+}
+
+export type PlanEpic = {
+    plan_item_id: string
+    title: string
+    description: string
+    epic: { epic_id: string; project_key: string; hue: Hue } | null
+}
+
+export type PlanIssue = {
+    plan_item_id: string
+    epic_item_id: string
+    title: string
+    description: string
+    criteria: string[]
+    is_later: boolean
+    blocked_by: string[]
+    issue: { issue_id: string; key: string; status: StatusIconData } | null
+}
+
+export type PlanView = PlanSummary & { session_id: string | null; epics: PlanEpic[]; issues: PlanIssue[] }
+
+/** `position` counts from zero in the list the item ends in. An issue that changes lists without one goes last. */
+export type PlanItemChange = Partial<
+    Pick<PlanIssue, "title" | "description" | "criteria" | "is_later" | "blocked_by" | "epic_item_id">
+> & { position?: number }
+
+export type NewPlanItem =
+    | { kind: "epic"; plan_item_id: string; title: string }
+    | { kind: "issue"; plan_item_id: string; title: string; epic_item_id: string }
+
+/** Without a text the plan starts empty and has no session. */
+export type NewPlanInput = Partial<NewSessionInput>
+
+export type CreateFromPlanInput = { project_id: string; release_id: string | null }
+
+// One request at a time per plan, so the server gets the changes in the order the person made them.
+const planRequests = createSaveQueue<unknown>()
+const queueKey = (slug: string, planId: string) => `${slug}:${planId}`
+
+const plansPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}/plans`
+const planPath = (slug: string, planId: string) => `${plansPath(slug)}/${encodeURIComponent(planId)}`
+
+const listKeyOf = (slug: string) => workspaceQueryKey(slug, "plans", "")
+const planKeyOf = (slug: string, planId: string) => workspaceQueryKey(slug, "plans", planId)
+
+const isMissing = (error: unknown) => error instanceof ApiError && error.status === NOT_FOUND
+
+export function withItem(plan: PlanView, input: NewPlanItem): PlanView {
+    const { kind, ...item } = input
+    if (kind === "epic") return { ...plan, epics: [...plan.epics, { ...item, description: "", epic: null }] }
+    const { epic_item_id } = input
+    const issue = { ...item, epic_item_id, description: "", criteria: [], is_later: false, blocked_by: [], issue: null }
+    return { ...plan, issues: [...plan.issues, issue] }
+}
+
+export function usePlans(slug: string) {
+    const { getToken } = useAuthAdapter()
+    const query = useLiveFetch(slug, ["plans", "projects", "workspace_members"], "", () =>
+        api<PlanSummary[]>("GET", plansPath(slug), undefined, getToken),
+    )
+
+    return {
+        plans: query.data ?? [],
+        isLoading: query.isLoading,
+        error: query.isError ? "Could not load plans. Try again." : undefined,
+        retry: () => void query.refetch(),
+    }
+}
+
+export function usePlan(slug: string, planId: string) {
+    const { getToken } = useAuthAdapter()
+    const queryClient = useQueryClient()
+    const queryKey = planKeyOf(slug, planId)
+    const query = useLiveFetch(
+        slug,
+        ["plans", "issues", "projects"],
+        planId,
+        async () => {
+            // Between two saves the server still has the older plan.
+            await planRequests.settled(queueKey(slug, planId))
+            return api<PlanView>("GET", planPath(slug, planId), undefined, getToken)
+        },
+        {
+            retry: (count, error) => !isMissing(error) && count < MAX_RETRIES,
+            patch: (model, changes) => {
+                const issues = queryClient.getQueryData<PlanView>(queryKey)?.issues ?? []
+                const isInPlan = (id: string) => issues.some(({ issue }) => issue?.issue_id === id)
+                if (model === "plans" && !changes.some(({ id }) => id === planId)) return
+                if (model === "issues" && !changes.some(({ id }) => isInPlan(id))) return
+                void queryClient.invalidateQueries({ queryKey, exact: true })
+            },
+        },
+    )
+
+    return {
+        plan: query.data,
+        isLoading: query.isLoading,
+        notFound: isMissing(query.error),
+        error: query.isError ? "Could not load the plan. Try again." : undefined,
+        retry: () => void query.refetch(),
+    }
+}
+
+export type PlanActions = ReturnType<typeof usePlanActions>
+
+export function usePlanActions(slug: string) {
+    const { getToken } = useAuthAdapter()
+    const queryClient = useQueryClient()
+
+    return useMemo(() => {
+        const listKey = listKeyOf(slug)
+
+        const showSummary = (planId: string, change: Partial<PlanSummary>) =>
+            queryClient.setQueryData<PlanSummary[]>(listKey, (plans) =>
+                plans?.map((plan) => (plan.plan_id === planId ? { ...plan, ...change } : plan)),
+            )
+
+        const showPlan = (plan: PlanView) => {
+            const { session_id: _, epics: __, issues: ___, ...summary } = plan
+            queryClient.setQueryData(planKeyOf(slug, plan.plan_id), plan)
+            showSummary(plan.plan_id, summary)
+        }
+
+        const reload = (planId: string) => {
+            void queryClient.invalidateQueries({ queryKey: listKey, exact: true })
+            void queryClient.invalidateQueries({ queryKey: planKeyOf(slug, planId), exact: true })
+        }
+
+        const send = <Reply = PlanView>(method: ApiMethod, path: string, body: unknown = {}) =>
+            api<Reply>(method, path, body, getToken)
+
+        // Resolves false after a toast when the change did not go through.
+        const save = async (
+            planId: string,
+            request: () => Promise<PlanView>,
+            expected: (plan: PlanView) => PlanView = (plan) => plan,
+        ) => {
+            const queryKey = planKeyOf(slug, planId)
+            const before = queryClient.getQueryData<PlanView>(queryKey)
+            const saving = planRequests.saveInOrder(queueKey(slug, planId), request)
+            void queryClient.cancelQueries({ queryKey, exact: true })
+            if (before) showPlan(expected(before))
+            const shown = queryClient.getQueryData<PlanView>(queryKey)
+
+            try {
+                const plan = await saving
+                if (planRequests.isLatestSave(queueKey(slug, planId), saving)) showPlan(plan)
+                return true
+            } catch (failure) {
+                if (before && queryClient.getQueryData(queryKey) === shown) showPlan(before)
+                reload(planId)
+                toast.add({ title: apiErrorMessage(failure), type: "error" })
+                return false
+            }
+        }
+
+        const itemPath = (planId: string, itemId: string) =>
+            `${planPath(slug, planId)}/items/${encodeURIComponent(itemId)}`
+
+        return {
+            create: async ({ text, ...session }: NewPlanInput) => {
+                const plan = await send("POST", plansPath(slug), { ...session, prompt: text })
+                queryClient.setQueryData(planKeyOf(slug, plan.plan_id), plan)
+                void queryClient.invalidateQueries({ queryKey: listKey, exact: true })
+                return plan
+            },
+            startSession: async (planId: string, input: NewSessionInput) => {
+                const { session_id } = await send("POST", `${planPath(slug, planId)}/session`, input)
+                // The rest of the reply can be older than an edit made while the session started.
+                queryClient.setQueryData<PlanView>(planKeyOf(slug, planId), (plan) => plan && { ...plan, session_id })
+            },
+            rename: (planId: string, title: string) => {
+                showSummary(planId, { title })
+                return save(
+                    planId,
+                    () => send("PATCH", planPath(slug, planId), { title }),
+                    (plan) => ({ ...plan, title }),
+                )
+            },
+            remove: async (planId: string) => {
+                queryClient.setQueryData<PlanSummary[]>(listKey, (plans) =>
+                    plans?.filter((plan) => plan.plan_id !== planId),
+                )
+                await planRequests
+                    .saveInOrder(queueKey(slug, planId), () => send<void>("DELETE", planPath(slug, planId)))
+                    .finally(() => void queryClient.invalidateQueries({ queryKey: listKey, exact: true }))
+                queryClient.removeQueries({ queryKey: planKeyOf(slug, planId), exact: true })
+            },
+            restore: async (planId: string) => {
+                await send("POST", `${planPath(slug, planId)}/restore`)
+                reload(planId)
+            },
+            addItem: (planId: string, item: NewPlanItem) =>
+                save(
+                    planId,
+                    () => send("POST", `${planPath(slug, planId)}/items`, item),
+                    (plan) => withItem(plan, item),
+                ),
+            changeItem: (planId: string, itemId: string, change: PlanItemChange) =>
+                save(
+                    planId,
+                    () => send("PATCH", itemPath(planId, itemId), change),
+                    (plan) => changeItem(plan, itemId, change),
+                ),
+            removeItem: (planId: string, itemId: string) =>
+                save(
+                    planId,
+                    () => send("DELETE", itemPath(planId, itemId)),
+                    (plan) => removeItem(plan, itemId),
+                ),
+            restoreItem: (planId: string, itemId: string) =>
+                save(planId, () => send("POST", `${itemPath(planId, itemId)}/restore`)),
+            createIssues: async (planId: string, input: CreateFromPlanInput) =>
+                showPlan(
+                    await planRequests.sendAfterSaves(queueKey(slug, planId), () =>
+                        send("POST", `${planPath(slug, planId)}/create`, input),
+                    ),
+                ),
+            undoCreate: (planId: string) => save(planId, () => send("POST", `${planPath(slug, planId)}/create/undo`)),
+        }
+    }, [slug, getToken, queryClient])
+}

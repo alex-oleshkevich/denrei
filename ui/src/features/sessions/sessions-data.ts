@@ -187,6 +187,10 @@ export type SessionDetail = SessionSummary & {
 }
 
 export type SendInput = { text: string; file_ids: string[]; mode?: SendMode }
+/** The queue is on hold and something waits in it. */
+export const canReleaseQueue = ({ status, entries }: SessionDetail) =>
+    status !== "closed" && isQueueHeld(entries) && waitingMessages(entries).length > 0
+
 export type MessageChange = { text: string; file_ids: string[] } | { position: number }
 export type SessionOptions = { model: string | null; effort: string | null }
 export type NewSessionInput = SendInput & SessionOptions & { project_id?: string; agent_id: string }

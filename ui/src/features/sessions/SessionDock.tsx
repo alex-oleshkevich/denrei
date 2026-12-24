@@ -53,7 +53,7 @@ function useSendMode() {
     return [mode, remember] as const
 }
 
-export type SessionDockHandle = { focus(): void }
+export type SessionDockHandle = { focus(): void; fill(text: string): void }
 
 export type SessionDockProps = {
     session: SessionDetail
@@ -97,7 +97,14 @@ export function SessionDock({
         editing !== undefined &&
         !session.entries.some(({ entry_id, sent_at }) => entry_id === editing.entry_id && sent_at === null)
 
-    useImperativeHandle(ref, () => ({ focus: () => composer.current?.focus() }))
+    useImperativeHandle(ref, () => ({
+        focus: () => composer.current?.focus(),
+        // Adds a ready-made prompt after what the person already typed, and never sends it.
+        fill: (text) => {
+            composer.current?.setText([composer.current.getText().trim(), text].filter(Boolean).join("\n\n"))
+            composer.current?.focus()
+        },
+    }))
 
     const finishEdit = (...kept: string[]) => {
         onEditEnd()

@@ -28,6 +28,8 @@ const SUBJECT_SCOPES: readonly CommandScope[] = [
     "page",
     "issue",
     "loop",
+    "planItem",
+    "plan",
     "session",
     "sessionOptions",
     "mcpServer",

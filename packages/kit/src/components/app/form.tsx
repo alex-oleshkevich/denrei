@@ -46,10 +46,14 @@ function TextField({ description, required = true, ...inputProps }: TextFieldPro
     )
 }
 
-type SubmittableForm = Pick<ReturnType<typeof useFormContext>, "setErrorMap" | "handleSubmit">
+type SubmittableForm = Pick<ReturnType<typeof useFormContext>, "setErrorMap" | "handleSubmit"> & {
+    state: { isSubmitting: boolean }
+}
 
 /** TanStack Form blocks a submit while a field holds an error, so a submit first clears the server's messages. */
 export function submitApiForm(form: SubmittableForm) {
+    // A second press can come before the button turns disabled.
+    if (form.state.isSubmitting) return
     form.setErrorMap({ onSubmit: { fields: {} } })
     void form.handleSubmit()
 }

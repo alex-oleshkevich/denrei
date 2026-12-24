@@ -293,3 +293,13 @@ only. A new term goes here before a schema or code uses it.
 **Recurrence**
 : When a loop runs: an RRULE (RFC 5545) with a start date, in the workspace timezone. The shortest
   gap between runs is one hour.
+
+**Plan**
+: A draft of a feature that a person and an agent write together: epics with their issues, before any
+  of them is in a project. Creating a plan makes the real epics and issues; the plan stays and links
+  to them. It has one agent session for its chat, or none.
+  _Avoid_: roadmap, milestone
+
+**Draft epic, draft issue**
+: An epic or issue that is only in a plan. It has no key and no status. A draft issue is in Now, which
+  creating the plan makes real, or in Later, which stays in the plan.

@@ -3,6 +3,7 @@ import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
 import { hasWorkspace, navigationCommands } from "./navigation"
 import { type CreateIssueEpic, openOverlay, toggleOverlay } from "./overlay-store"
+import { planCommands } from "./plan-commands"
 
 export type CommandSection =
     | "Navigation"
@@ -17,6 +18,7 @@ export type CommandSection =
     | "Page"
     | "MCP server"
     | "Loop"
+    | "Plan"
     | "App"
 export type CommandScope =
     | "global"
@@ -39,6 +41,9 @@ export type CommandScope =
     | "loop"
     | "loops"
     | "loopList"
+    | "planList"
+    | "plan"
+    | "planItem"
     | "release"
     | "app"
     | "labels"
@@ -108,6 +113,8 @@ export type CommandContext = {
     loops?: { create(): void }
     loopsPage?: { isShown: true }
     loopList?: { moveCursor(step: 1 | -1): void; open(): void }
+    plansPage?: { isShown: true }
+    planList?: { moveCursor(step: 1 | -1): void; open(): void }
     shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
     github?: { connect(): void; signIn(): void }
     codeHost?: { disconnect(): void }
@@ -171,6 +178,28 @@ export type CommandContext = {
         setEnabled(isEnabled: boolean): void
         openPicker?(kind: LoopPickerKind): void
         duplicate(): void
+        remove(): void
+    }
+    plan?: {
+        plan_id: string
+        title: string
+        create?(): void
+        addEpic?(): void
+        toggleChat?(): void
+        rename?(): void
+        remove(): void
+    }
+    planItem?: {
+        isFirst: boolean
+        isLast: boolean
+        /** Only an issue is in Now or Later. */
+        isLater?: boolean
+        /** Focus is in a field or button of the line, which takes Enter and Backspace itself. */
+        isFocusInside?: boolean
+        toggle?(): void
+        move(offset: -1 | 1): void
+        moveToEpic?(): void
+        setLater?(is_later: boolean): void
         remove(): void
     }
     release?: {
@@ -523,7 +552,7 @@ export const commands: readonly Command[] = [
         section: "General",
         keywords: ["create", "task", "bug"],
         hotkey: "C",
-        hotkeyWhen: ({ sessionList, loopsPage }) => sessionList === undefined && loopsPage === undefined,
+        hotkeyWhen: ({ sessionList, loopsPage, plansPage }) => !sessionList && !loopsPage && !plansPage,
         scope: "global",
         run: ({ epic }: CommandRunContext) => openOverlay("createIssue", epic && { epic: epic.issuePreset }),
     },
@@ -784,6 +813,7 @@ export const commands: readonly Command[] = [
         when: canEditLoop,
         run: ({ loop }) => loop.remove(),
     },
+    ...planCommands,
     {
         id: "session-stop",
         title: "Stop session",
@@ -1276,7 +1306,10 @@ export const commands: readonly Command[] = [
 
 export const subjectLabel = (ctx: CommandContext): string | undefined => {
     if (ctx.issue) return `${ctx.issue.key} ${ctx.issue.title}`
-    return ctx.epic?.issuePreset.title ?? (ctx.release ?? ctx.page ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
+    return (
+        ctx.epic?.issuePreset.title ??
+        (ctx.release ?? ctx.page ?? ctx.plan ?? ctx.session ?? ctx.loop ?? ctx.app)?.title
+    )
 }
 
 export const commandIdsOf = (scope: CommandScope): string[] =>

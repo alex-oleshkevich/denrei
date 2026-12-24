@@ -1,0 +1,196 @@
+import { HttpResponse, http } from "msw"
+import { changeItem, removeItem } from "@/features/plans/plan-order"
+import {
+    type CreateFromPlanInput,
+    type NewPlanItem,
+    type PlanEpic,
+    type PlanIssue,
+    type PlanItemChange,
+    type PlanSummary,
+    type PlanView,
+    withItem,
+} from "@/features/plans/plans-data"
+import { samplePlanSession } from "@/features/plans/plans-sample"
+import type { NewSessionInput } from "@/features/sessions"
+import { sampleProjects, sampleUser } from "./sample-data"
+import { mockAgentChoices, mockSession } from "./session-handlers"
+
+const PLANS_PATH = "/api/workspaces/:slug/plans"
+const PLAN_PATH = `${PLANS_PATH}/:plan_id`
+const ITEM_PATH = `${PLAN_PATH}/items/:plan_item_id`
+const CREATED = 201
+const NO_CONTENT = 204
+const NOT_FOUND = 404
+const UNPROCESSABLE = 422
+const SERVER_ERROR = 500
+const FIRST_ISSUE_NUMBER = 142
+const TITLE_LENGTH = 60
+
+type Item = { plan_item_id: string }
+
+/** Puts back the items that `before` had and `now` lost, each at its old index. */
+function withRestored<Row extends Item>(before: readonly Row[], now: readonly Row[], isBack: (row: Row) => boolean) {
+    const rows = [...now]
+    before.forEach((row, index) => {
+        if (isBack(row) && !now.some(({ plan_item_id }) => plan_item_id === row.plan_item_id))
+            rows.splice(index, 0, row)
+    })
+    return rows
+}
+
+function restoreItem(before: PlanView, now: PlanView, id: string): PlanView {
+    const waited = new Set(
+        before.issues.filter(({ blocked_by }) => blocked_by.includes(id)).map(({ plan_item_id }) => plan_item_id),
+    )
+    return {
+        ...now,
+        epics: withRestored<PlanEpic>(before.epics, now.epics, (epic) => epic.plan_item_id === id),
+        issues: withRestored<PlanIssue>(
+            before.issues,
+            now.issues.map((issue) =>
+                waited.has(issue.plan_item_id) ? { ...issue, blocked_by: [...issue.blocked_by, id] } : issue,
+            ),
+            (issue) => issue.plan_item_id === id || issue.epic_item_id === id,
+        ),
+    }
+}
+
+export type MockPlansOptions = {
+    /** Every change of a plan answers with a server error. */
+    failsToSave?: boolean
+    /** The message Create answers with instead of creating. */
+    createError?: string
+    record?: (name: string) => void
+}
+
+/** Plans that live in memory, so what a person changes stays while the story is open. */
+export function mockPlans(initial: readonly PlanView[], { failsToSave, createError, record }: MockPlansOptions = {}) {
+    let plans = structuredClone(initial) as PlanView[]
+    const trashedPlans = new Map<string, PlanView>()
+    const beforeRemoval = new Map<string, PlanView>()
+    const beforeCreate = new Map<string, PlanView>()
+    let issueNumber = FIRST_ISSUE_NUMBER
+
+    const find = (plan_id: unknown) => plans.find((plan) => plan.plan_id === plan_id)
+    const missing = () => HttpResponse.json({ message: "Not found" }, { status: NOT_FOUND })
+
+    const change = (plan_id: unknown, next: (plan: PlanView) => PlanView) => {
+        if (failsToSave) return HttpResponse.json({ message: "Could not save. Try again." }, { status: SERVER_ERROR })
+        const plan = find(plan_id)
+        if (!plan) return missing()
+        const changed = { ...next(plan), updated_at: new Date().toISOString() }
+        plans = [changed, ...plans.filter((other) => other !== plan)]
+        return HttpResponse.json(changed)
+    }
+
+    const createFrom = (plan: PlanView, project_id: string): PlanView => {
+        const project = sampleProjects.find((candidate) => candidate.project_id === project_id) ?? null
+        const issues = plan.issues.map((issue) =>
+            issue.issue || issue.is_later
+                ? issue
+                : {
+                      ...issue,
+                      issue: {
+                          issue_id: `created-${issue.plan_item_id}`,
+                          key: `${project?.key}-${issueNumber++}`,
+                          status: { name: "Todo", category: "unstarted" as const },
+                      },
+                  },
+        )
+        const epics = plan.epics.map((epic) =>
+            epic.epic || !issues.some((issue) => issue.issue && issue.epic_item_id === epic.plan_item_id)
+                ? epic
+                : {
+                      ...epic,
+                      epic: {
+                          epic_id: `created-${epic.plan_item_id}`,
+                          project_key: project?.key ?? "",
+                          hue: "teal" as const,
+                      },
+                  },
+        )
+        return { ...plan, project, is_created: true, epics, issues }
+    }
+
+    return [
+        http.get(PLANS_PATH, () =>
+            HttpResponse.json(
+                plans.map(({ session_id: _, epics: __, issues: ___, ...summary }): PlanSummary => summary),
+            ),
+        ),
+        http.post(PLANS_PATH, async ({ request }) => {
+            const input = (await request.json()) as Partial<NewSessionInput> & { prompt?: string }
+            const plan: PlanView = {
+                plan_id: crypto.randomUUID(),
+                title: input.prompt?.slice(0, TITLE_LENGTH) ?? "New plan",
+                project: sampleProjects.find(({ project_id }) => project_id === input.project_id) ?? null,
+                owner: { user_id: sampleUser.user_id, name: sampleUser.name },
+                is_created: false,
+                updated_at: new Date().toISOString(),
+                session_id: input.prompt ? samplePlanSession.session_id : null,
+                epics: [],
+                issues: [],
+            }
+            plans = [plan, ...plans]
+            return HttpResponse.json(plan, { status: CREATED })
+        }),
+        http.get(PLAN_PATH, ({ params }) => {
+            const plan = find(params.plan_id)
+            return plan ? HttpResponse.json(plan) : missing()
+        }),
+        http.patch(PLAN_PATH, async ({ params, request }) => {
+            const input = (await request.json()) as { title: string }
+            return change(params.plan_id, (plan) => ({ ...plan, ...input }))
+        }),
+        http.delete(PLAN_PATH, ({ params }) => {
+            const plan = find(params.plan_id)
+            if (!plan) return missing()
+            trashedPlans.set(plan.plan_id, plan)
+            plans = plans.filter((other) => other !== plan)
+            return new HttpResponse(null, { status: NO_CONTENT })
+        }),
+        http.post(`${PLAN_PATH}/restore`, ({ params }) => {
+            const plan = trashedPlans.get(String(params.plan_id))
+            if (!plan) return missing()
+            plans = [plan, ...plans]
+            return HttpResponse.json(plan)
+        }),
+        http.post(`${PLAN_PATH}/session`, ({ params }) =>
+            change(params.plan_id, (plan) => ({ ...plan, session_id: samplePlanSession.session_id })),
+        ),
+        http.post(`${PLAN_PATH}/items`, async ({ params, request }) => {
+            const item = (await request.json()) as NewPlanItem
+            return change(params.plan_id, (plan) => withItem(plan, item))
+        }),
+        http.patch(ITEM_PATH, async ({ params, request }) => {
+            const input = (await request.json()) as PlanItemChange
+            return change(params.plan_id, (plan) => changeItem(plan, String(params.plan_item_id), input))
+        }),
+        http.delete(ITEM_PATH, ({ params }) => {
+            const id = String(params.plan_item_id)
+            return change(params.plan_id, (plan) => {
+                beforeRemoval.set(id, plan)
+                return removeItem(plan, id)
+            })
+        }),
+        http.post(`${ITEM_PATH}/restore`, ({ params }) => {
+            const id = String(params.plan_item_id)
+            const before = beforeRemoval.get(id)
+            return before ? change(params.plan_id, (plan) => restoreItem(before, plan, id)) : missing()
+        }),
+        http.post(`${PLAN_PATH}/create`, async ({ params, request }) => {
+            const { project_id } = (await request.json()) as CreateFromPlanInput
+            record?.("create")
+            if (createError) return HttpResponse.json({ message: createError }, { status: UNPROCESSABLE })
+            return change(params.plan_id, (plan) => {
+                beforeCreate.set(plan.plan_id, plan)
+                return createFrom(plan, project_id)
+            })
+        }),
+        http.post(`${PLAN_PATH}/create/undo`, ({ params }) =>
+            change(params.plan_id, (plan) => beforeCreate.get(plan.plan_id) ?? plan),
+        ),
+        ...mockSession(samplePlanSession),
+        ...mockAgentChoices(),
+    ]
+}
