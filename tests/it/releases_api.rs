@@ -95,7 +95,11 @@ async fn release_status_is_set_by_name_or_category(app: Application) {
         )
         .await
     };
-    update("staging").await;
+    let updated = update("staging").await;
+    assert_eq!(
+        updated["structuredContent"]["release"]["status"],
+        json!({"name": "Staging", "category": "stabilizing"})
+    );
     let kept = app
         .patch(&path)
         .json(json!({ "stage": "in_progress" }))
