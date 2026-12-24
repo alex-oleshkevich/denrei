@@ -589,6 +589,7 @@ async fn every_token_route_is_closed_to_a_limited_key_aimed_at_another_project(a
             .replace("{page_id}", &web_page_id)
             .replace("{app_id}", &fresh())
             .replace("{release_id}", &fresh())
+            .replace("{status_id}", &fresh())
             .replace("{key}", "WEB-1")
             .replace("{kind}", "blocks")
             .replace("{emoji}", "x")

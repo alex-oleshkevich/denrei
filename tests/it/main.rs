@@ -64,6 +64,7 @@ mod projects;
 mod recurrence;
 mod references;
 mod relations;
+mod release_statuses;
 mod release_versions;
 mod releases_api;
 mod runner;
