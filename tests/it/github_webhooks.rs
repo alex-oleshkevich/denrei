@@ -3,8 +3,8 @@ use std::net::Ipv4Addr;
 use app::jobs::sync_pull_request::{SyncPullRequest, rollup_checks};
 use app::models::PullRequestChecks::{Failing, Passing, Running};
 use app::models::{
-    Activity, AgentSession, CodeHost, CodeHostKind, CodeHostState, Repository, SessionEntry, SessionEntryKind, SessionStatus,
-    Status, StatusCategory, User,
+    Activity, AgentSession, CodeHost, CodeHostKind, CodeHostState, Repository, SessionEntry, SessionEntryKind,
+    SessionStatus, Status, StatusCategory, User,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db;
