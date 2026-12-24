@@ -42,6 +42,7 @@ import { Route as WorkspaceSettingsProfileRouteImport } from './routes/$workspac
 import { Route as WorkspaceSettingsRunnersRouteImport } from './routes/$workspace/settings/runners'
 import { Route as WorkspaceSettingsWorkspaceRouteImport } from './routes/$workspace/settings/workspace'
 import { Route as WorkspaceWikiIndexRouteImport } from './routes/$workspace/wiki.index'
+import { Route as WorkspaceProjectsKeyIndexRouteImport } from './routes/$workspace/projects.$key.index'
 import { Route as WorkspaceProjectsKeySectionRouteImport } from './routes/$workspace/projects.$key.$section'
 import { Route as WorkspaceSettingsIntegrationsGithubRouteImport } from './routes/$workspace/settings/integrations.github'
 import { Route as WorkspaceSettingsMcpServersMcp_server_idRouteImport } from './routes/$workspace/settings/mcp-servers.$mcp_server_id'
@@ -230,6 +231,12 @@ const WorkspaceWikiIndexRoute = WorkspaceWikiIndexRouteImport.update({
   path: '/wiki/',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
+const WorkspaceProjectsKeyIndexRoute =
+  WorkspaceProjectsKeyIndexRouteImport.update({
+    id: '/projects/$key/',
+    path: '/projects/$key/',
+    getParentRoute: () => WorkspaceRouteRoute,
+  } as any)
 const WorkspaceProjectsKeySectionRoute =
   WorkspaceProjectsKeySectionRouteImport.update({
     id: '/projects/$key/$section',
@@ -354,6 +361,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
+  '/$workspace/projects/$key/': typeof WorkspaceProjectsKeyIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
@@ -401,6 +409,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
+  '/$workspace/projects/$key': typeof WorkspaceProjectsKeyIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
@@ -451,6 +460,7 @@ export interface FileRoutesById {
   '/$workspace/settings/mcp-servers/$mcp_server_id': typeof WorkspaceSettingsMcpServersMcp_server_idRoute
   '/$workspace/settings/projects/$key': typeof WorkspaceSettingsProjectsKeyRouteWithChildren
   '/settings/mcp-servers/oauth/callback': typeof SettingsMcpServersOauthCallbackRoute
+  '/$workspace/projects/$key/': typeof WorkspaceProjectsKeyIndexRoute
   '/$workspace/projects/$key/epics/$epic_id': typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   '/$workspace/projects/$key/releases/$release_id': typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   '/$workspace/settings/projects/$key/apps': typeof WorkspaceSettingsProjectsKeyAppsRoute
@@ -502,6 +512,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
     | '/settings/mcp-servers/oauth/callback'
+    | '/$workspace/projects/$key/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/apps'
@@ -549,6 +560,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
     | '/settings/mcp-servers/oauth/callback'
+    | '/$workspace/projects/$key'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/apps'
@@ -598,6 +610,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/mcp-servers/$mcp_server_id'
     | '/$workspace/settings/projects/$key'
     | '/settings/mcp-servers/oauth/callback'
+    | '/$workspace/projects/$key/'
     | '/$workspace/projects/$key/epics/$epic_id'
     | '/$workspace/projects/$key/releases/$release_id'
     | '/$workspace/settings/projects/$key/apps'
@@ -857,6 +870,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceWikiIndexRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
+    '/$workspace/projects/$key/': {
+      id: '/$workspace/projects/$key/'
+      path: '/projects/$key'
+      fullPath: '/$workspace/projects/$key/'
+      preLoaderRoute: typeof WorkspaceProjectsKeyIndexRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
     '/$workspace/projects/$key/$section': {
       id: '/$workspace/projects/$key/$section'
       path: '/projects/$key/$section'
@@ -1060,6 +1080,7 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceSessionsIndexRoute: typeof WorkspaceSessionsIndexRoute
   WorkspaceWikiIndexRoute: typeof WorkspaceWikiIndexRoute
   WorkspaceProjectsKeySectionRoute: typeof WorkspaceProjectsKeySectionRoute
+  WorkspaceProjectsKeyIndexRoute: typeof WorkspaceProjectsKeyIndexRoute
   WorkspaceProjectsKeyEpicsEpic_idRoute: typeof WorkspaceProjectsKeyEpicsEpic_idRoute
   WorkspaceProjectsKeyReleasesRelease_idRoute: typeof WorkspaceProjectsKeyReleasesRelease_idRoute
   WorkspaceProjectsKeyEpicsIndexRoute: typeof WorkspaceProjectsKeyEpicsIndexRoute
@@ -1082,6 +1103,7 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceSessionsIndexRoute: WorkspaceSessionsIndexRoute,
   WorkspaceWikiIndexRoute: WorkspaceWikiIndexRoute,
   WorkspaceProjectsKeySectionRoute: WorkspaceProjectsKeySectionRoute,
+  WorkspaceProjectsKeyIndexRoute: WorkspaceProjectsKeyIndexRoute,
   WorkspaceProjectsKeyEpicsEpic_idRoute: WorkspaceProjectsKeyEpicsEpic_idRoute,
   WorkspaceProjectsKeyReleasesRelease_idRoute:
     WorkspaceProjectsKeyReleasesRelease_idRoute,
