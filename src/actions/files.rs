@@ -17,6 +17,8 @@ use crate::rules::NoHiddenCharacters;
 
 const BYTES_PER_MB: i64 = 1024 * 1024;
 pub const UPLOAD_URL_LIFETIME_MINUTES: i64 = 10;
+pub const UPLOADS_PER_MINUTE: u32 = 60;
+pub const UPLOADS_PER_DAY: u32 = 500;
 const PENDING_UPLOAD_MARGIN_MINUTES: i64 = 60;
 const UNCLAIMED_FILE_HOURS: i64 = 24;
 const DELETED_FILE_RETENTION_DAYS: i64 = 1;

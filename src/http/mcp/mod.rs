@@ -86,6 +86,7 @@ impl From<laravel::Error> for ToolError {
             StatusCode::NOT_FOUND => Self("Not found.".to_owned()),
             StatusCode::FORBIDDEN => Self("Forbidden.".to_owned()),
             StatusCode::CONFLICT => Self(error.to_string()),
+            StatusCode::TOO_MANY_REQUESTS => Self("Too many requests. Try again later.".to_owned()),
             _ => {
                 tracing::error!(%error, "mcp tool failed");
 

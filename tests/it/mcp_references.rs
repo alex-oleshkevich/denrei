@@ -11,6 +11,7 @@ use roster::{a_user, a_workspace, join};
 use serde_json::{Value, json};
 
 const SIZE: usize = 16;
+const UPLOADS_PER_MINUTE: usize = 60;
 
 // GIVEN DEN-1 and a write key
 // WHEN I call reference_upload, send the bytes, call reference_add with the path, then issue_get
@@ -100,4 +101,28 @@ async fn a_path_of_another_uploader_is_refused(app: Application) {
             "path: The path is not an upload of this workspace."
         );
     }
+}
+
+// GIVEN a user who asked for 60 upload URLs within the minute with one key
+// WHEN the user asks for another with a second key
+// THEN it is refused with "Too many requests. Try again later."
+#[laravel::test]
+async fn upload_urls_are_limited_per_user_across_keys(app: Application) {
+    let _disk = fake_default_disk();
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "DEN").await;
+    an_issue(&app, "acme", &project, &owner, "First").await;
+    let first_key = an_api_key(&app, &owner, "write").await;
+    let second_key = an_api_key(&app, &owner, "write").await;
+    let upload = json!({ "key": "DEN-1", "mime": "image/png", "size": SIZE });
+    app.freeze_time();
+
+    for _ in 0..UPLOADS_PER_MINUTE {
+        let allowed = tool(&app, &first_key, "reference_upload", upload.clone()).await;
+        assert!(allowed["structuredContent"]["path"].is_string());
+    }
+
+    let refused = tool(&app, &second_key, "reference_upload", upload).await;
+    assert_eq!(failure_text(&refused), "Too many requests. Try again later.");
 }
