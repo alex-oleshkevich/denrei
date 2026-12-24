@@ -60,7 +60,7 @@ export const EpicMain = memo(function EpicMain({
                 <DocumentEditor
                     key={epic.epic_id}
                     value={epic.description}
-                    onCommit={(description) => description !== epic.description && onChange({ description })}
+                    onCommit={(description) => onChange({ description })}
                     aria-label="Description"
                     placeholder="Add description…"
                     references={references}
