@@ -25,7 +25,7 @@ use app::models::{
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
 use app::sync::{Action, mcp_change, record_change};
-use denrei_protocol::{AgentOptions, MAX_BODY_BYTES, MAX_LIVE_SESSIONS, RunnerQuota, SessionState};
+use denrei_protocol::{AgentOptions, MAX_BODY_BYTES, RunnerQuota, SessionState};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -1034,47 +1034,6 @@ async fn check_rejected_options(world: &World, mut runner: Socket, agent: &User,
     assert_eq!(registry.options_for_session(&key, Some(first.id)), Some(fallback));
 }
 
-// Scoped option storage has a fixed limit and retains the global fallback.
-// GIVEN a runner with a global list and 500 session lists
-// WHEN one more session list arrives
-// THEN the oldest session uses the global fallback and the newest keeps its own list.
-#[test]
-fn runner_session_choice_cache_is_bounded() {
-    let registry = RunnerRegistry::default();
-    let key = RunnerKey {
-        workspace_id: laravel::str::uuid7(),
-        user_id: laravel::str::uuid7(),
-    };
-    let (sender, _) = tokio::sync::mpsc::channel(1);
-    let generation = registry.register(key.clone(), sender);
-    let fallback = AgentOptions::default();
-    registry.set_options(&key, generation, None, fallback.clone());
-    for number in 1..=MAX_LIVE_SESSIONS + 1 {
-        let session_id = Uuid::from_u128(number as u128);
-        registry.set_options(
-            &key,
-            generation,
-            Some(session_id),
-            AgentOptions {
-                session_id: Some(session_id.to_string()),
-                ..AgentOptions::default()
-            },
-        );
-    }
-    assert_eq!(
-        registry.options_for_session(&key, Some(Uuid::from_u128(1))),
-        Some(fallback)
-    );
-    let newest = Uuid::from_u128((MAX_LIVE_SESSIONS + 1) as u128);
-    assert_eq!(
-        registry
-            .options_for_session(&key, Some(newest))
-            .expect("options")
-            .session_id,
-        Some(newest.to_string())
-    );
-}
-
 async fn session_after_state(runner: &mut Socket, session_id: Uuid, state: Value) -> AgentSession {
     send_state(runner, state).await;
     // The request after the notification waits for the server to apply the state.
@@ -1947,33 +1906,6 @@ async fn a_hello_interrupts_the_turns_the_runner_no_longer_has(app: Application)
         assert_eq!(session_status(session.id).await, status);
         assert!(error_bodies(session.id).await.is_empty());
     }
-}
-
-// A stopped turn the runner no longer has ends idle.
-// GIVEN a running session with a stop the runner has received
-// WHEN the socket drops and the runner says hello again with no running session
-// THEN the session reads idle with no error reason
-// AND the stop is no longer pending and one "interrupted" error entry is recorded
-#[laravel::test(app = app_with_slow_pings)]
-async fn a_hello_leaves_a_stopped_lost_turn_idle(app: Application) {
-    let world = world(app).await;
-    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
-    let mut first = world.online(&token, "laptop").await;
-    let session = running_session(&world, agent.id).await;
-    stop_by_owner(&world, &session).await;
-    next_stop(&mut first).await;
-
-    drop(first);
-    let mut second = world.runner(&token).await.expect("an upgrade");
-    send_hello(&mut second, hello_listing(json!([]))).await;
-    let reply = next_json(&mut second).await;
-    assert!(reply["result"].is_object(), "{reply}");
-
-    let stopped = AgentSession::find_or_fail(session.id).await.expect("a session");
-    assert_eq!(stopped.status, SessionStatus::Idle);
-    assert_eq!(stopped.error_reason, None);
-    assert_eq!(stop_flags(session.id).await["is_pending"], false);
-    assert_eq!(error_bodies(session.id).await.len(), 1);
 }
 
 // GIVEN a prompt sent to a first socket, and a second hello that replaced that socket and got the prompt again

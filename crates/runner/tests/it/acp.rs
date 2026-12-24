@@ -43,7 +43,6 @@ const CLAUDE_STEER: &str = include_str!("fixtures/claude-steer.jsonl");
 const STEER_AGENT_SESSION: &str = "5f66edee-5a5e-471a-ae8c-7c9b43416725";
 const SECOND_TOOL: &str = "tool:toolu_018L54Mkuq88mqbE65bnvzV1";
 const SETTLE_MS: u64 = 50;
-const STEER_WAIT_SECONDS: u64 = 10;
 const STOP_WAIT_SECONDS: u64 = 35;
 const IGNORED_CANCEL_PIPES_MS: u64 = 40_000;
 const PIPE_BYTES: usize = 8 * 1024 * 1024;
@@ -686,72 +685,6 @@ async fn an_agent_that_stays_signed_out_fails_the_turn() {
     );
 }
 
-// GIVEN a Claude agent that offers the model "sonnet", and a prompt that asks for it
-// WHEN the runner drives the turn
-// THEN the agent gets a config option change for "model" to "sonnet" before the prompt
-#[tokio::test]
-async fn a_model_the_agent_offers_is_set_before_the_prompt() {
-    let mut script = claude_setup();
-    script.extend(fixture(CLAUDE, 141, 142));
-    script.extend([prompt_request("turn"), end_turn("turn")]);
-    let asking = Prompt {
-        model: Some("sonnet".to_owned()),
-        ..prompt("p1", "go")
-    };
-
-    let played = play(script, vec![asking]).await;
-
-    assert_eq!(
-        methods(&played),
-        [
-            "initialize",
-            "session/new",
-            "session/set_mode",
-            "session/set_config_option",
-            "session/prompt"
-        ]
-    );
-    assert_eq!(played.requests[3]["params"]["configId"], "model");
-    assert_eq!(played.requests[3]["params"]["value"], "sonnet");
-}
-
-// GIVEN a model change that leaves only the effort "Default"
-// WHEN a prompt asks for that model and the effort "high"
-// THEN the prompt is sent without an effort change
-// AND the last options report of the session has no efforts
-#[tokio::test]
-async fn an_effort_the_model_does_not_offer_does_not_fail_the_turn() {
-    let mut script = claude_setup();
-    let mut change = fixture(CLAUDE, 141, 142);
-    change[1]["result"]["configOptions"][1]["currentValue"] = json!("default");
-    change[1]["result"]["configOptions"][1]["options"] = json!([{"value":"default", "name":"Default"}]);
-    script.extend(change);
-    script.extend([prompt_request("turn"), end_turn("turn")]);
-    let asking = Prompt {
-        model: Some("sonnet".to_owned()),
-        effort: Some("high".to_owned()),
-        ..prompt("p1", "go")
-    };
-
-    let played = play(script, vec![asking]).await;
-
-    assert_eq!(
-        methods(&played),
-        [
-            "initialize",
-            "session/new",
-            "session/set_mode",
-            "session/set_config_option",
-            "session/prompt"
-        ]
-    );
-    let latest = played.outbound.iter().rev().find_map(|message| match message {
-        Outbound::Options(options) if options.session_id.is_some() => Some(options),
-        _ => None,
-    });
-    assert!(latest.is_some_and(|options| options.efforts.is_empty()));
-}
-
 // GIVEN switching from Opus to Haiku changes the current effort from high to medium
 // WHEN one turn uses both overrides and the next uses the defaults
 // THEN the menus contain only the named choices and Claude restores Opus and high
@@ -1069,28 +1002,6 @@ async fn an_injected_prompt_does_not_run_again_as_a_prompt() {
             (State::Idle, None, Some(StopReason::EndTurn))
         ]
     );
-}
-
-// GIVEN the agent never answers "_session/steering" and keeps its pipes open for 20 seconds
-// WHEN the turn ends
-// THEN exactly 10 seconds after the turn started the steer is reported as refused, and the session goes idle
-#[tokio::test(start_paused = true)]
-async fn a_steer_the_agent_never_answers_is_refused_after_the_turn_ends() {
-    let mut script = fixture(CLAUDE_STEER, 0, 18);
-    script.extend([release(0), steering_request()]);
-    script.extend(fixture(CLAUDE_STEER, 46, 46));
-    script.push(wait(2 * STEER_WAIT_SECONDS * 1000));
-
-    let played = play_steered(script, vec![prompt("p1", "go")], vec![steer("s1", "Stop")]).await;
-
-    assert_eq!(steered(&played.outbound), [("s1", SteerOutcome::Refused)]);
-    let reported = steered_at(&played.outbound)[0];
-    assert_eq!(
-        played.times[reported] - played.times[0],
-        Duration::from_secs(STEER_WAIT_SECONDS)
-    );
-    assert!(matches!(played.outbound.last(), Some(Outbound::State(state)) if state.state == State::Idle));
-    assert_eq!(played.ending, Ending::TurnsClosed);
 }
 
 // GIVEN the agent answers "_session/steering" with a JSON-RPC error
@@ -1556,29 +1467,6 @@ async fn automatic_mode_skips_tools_with_invalid_names() {
     assert_eq!(names, [json!("read"), json!("write")]);
     assert_eq!(call["Ok"]["error"]["message"], "This tool was turned off in Denrei.");
     assert!(received(&mut upstream, "tools/call").is_empty());
-}
-
-// GIVEN a server whose headers change in a new snapshot, as an OAuth token refresh does
-// WHEN the agent calls a tool again
-// THEN the upstream gets a new connection with the new header, and the session keeps its grant
-#[tokio::test]
-async fn changed_headers_rebuild_the_client() {
-    let mut upstream = fake_upstream(false).await;
-    let (forwarder, _statuses) = upstream_forwarder();
-    forwarder.update_config(snapshot(1, vec![upstream_server(&upstream.url, None, None)]));
-    let session = session(&forwarder);
-    call_tool(&forwarder, &session, "read").await;
-    let mut changed = upstream_server(&upstream.url, None, None);
-    changed
-        .headers
-        .insert("Authorization".to_owned(), "Bearer rotated".to_owned());
-    forwarder.update_config(snapshot(2, vec![changed]));
-
-    call_tool(&forwarder, &session, "read").await;
-
-    let calls = received(&mut upstream, "tools/call");
-    assert!(calls[0].to_ascii_lowercase().contains("bearer upstream-secret"));
-    assert!(calls[1].to_ascii_lowercase().contains("bearer rotated"));
 }
 
 // GIVEN an upstream that answers 401

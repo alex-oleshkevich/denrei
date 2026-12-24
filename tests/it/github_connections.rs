@@ -32,24 +32,6 @@ fn configured_app() -> Application {
         .create()
 }
 
-fn unconfigured_app() -> Application {
-    app::testing::configure()
-        .with_envs([("AUTH_MODE", "password"), ("GITHUB_APP_ID", "")])
-        .create()
-}
-
-#[laravel::test(app = unconfigured_app)]
-async fn github_accounts_reports_when_the_app_is_unconfigured(app: Application) {
-    let (_, member) = a_workspace_with_member().await;
-    app.get(HOSTS).await.assert_unauthorized();
-    app.get(HOSTS)
-        .acting_as(&member)
-        .await
-        .assert_ok()
-        .assert_json_path("is_configured", false)
-        .assert_json_count_at("data", 0);
-}
-
 fn installation(id: u64, account_id: u64, login: &str, kind: &str) -> Value {
     json!({ "id": id, "account": { "id": account_id, "login": login, "type": kind } })
 }

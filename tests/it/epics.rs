@@ -257,56 +257,6 @@ async fn the_lead_is_an_active_person_of_the_workspace(app: Application) {
     app.assert_database_count("epics", 2).await;
 }
 
-// GIVEN an epic starting 2026-02-01
-// WHEN an epic is created with a target before its start, and the epic's target is changed to before its start
-// THEN both are 422 on target_date and nothing is stored or changed
-// AND equal dates are accepted
-#[laravel::test]
-async fn the_target_date_may_not_precede_the_start_date(app: Application) {
-    let board = Board::new().await;
-    let (workspace_id, project_id) = (board.workspace.id, board.project.id);
-    let dated = |start: &str, target: &str| NewEpic {
-        start_date: Some(date(start)),
-        ..new_epic("Launch", Some(target))
-    };
-    let epic = create_epic(
-        workspace_id,
-        board.member.id,
-        project_id,
-        dated("2026-02-01", "2026-02-01"),
-    )
-    .await
-    .expect("equal dates");
-    let epic_id = value(&epic)["epic_id"]
-        .as_str()
-        .expect("an id")
-        .parse()
-        .expect("a uuid");
-
-    let error = create_epic(
-        workspace_id,
-        board.member.id,
-        project_id,
-        dated("2026-02-01", "2026-01-31"),
-    )
-    .await
-    .err()
-    .expect("a target before the start");
-    assert_invalid_on(&error, "target_date");
-    let change = EpicChange {
-        target_date: Sometimes::Present(Some(date("2026-01-31"))),
-        ..no_change()
-    };
-    let error = update_epic(workspace_id, board.member.id, project_id, epic_id, change)
-        .await
-        .err()
-        .expect("a target before the start");
-    assert_invalid_on(&error, "target_date");
-
-    app.assert_database_count("epics", 1).await;
-    assert_eq!(board.epics().await[0]["target_date"], "2026-02-01");
-}
-
 async fn changed_epics(board: &Board, before: Option<Uuid>, after: Option<Uuid>, is_status_changed: bool) -> Vec<Uuid> {
     let changes = epic_write_changes(board.project.id, before, after, is_status_changed)
         .await

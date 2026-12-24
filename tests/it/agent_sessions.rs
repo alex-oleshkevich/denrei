@@ -14,7 +14,7 @@ use app::models::{
 use app::runner::{AgentChoice, AgentOptions, RunnerKey, RunnerRegistry};
 use http::{a_project, an_issue, an_uploaded_file, confirm, issue_url, put_bytes, request_upload};
 use laravel::db;
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::str::{Uuid, uuid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -185,35 +185,6 @@ async fn another_workspaces_member_gets_404_for_a_session(app: Application) {
     assert_eq!(listed, json!([]));
 }
 
-// GIVEN an open session whose runner is offline
-// WHEN a member sends a prompt
-// THEN the answer is 202, the entry is queued and the session's activity moves
-#[laravel::test]
-async fn a_prompt_to_an_offline_session_is_queued(app: Application) {
-    let ada = a_user("ada@example.com").await;
-    let acme = a_workspace(&ada, "acme").await;
-    let builder = an_agent_with_runner(&acme, "Builder").await;
-    let session = start(&app, &ada, &builder, "Hello").await;
-    age(session["session_id"].as_str().expect("an id"), 1).await;
-    let before = session_row(&session).await.last_activity_at;
-
-    app.post(format!("{}/messages", session_target(&session)))
-        .json(json!({ "text": "And another thing", "file_ids": [] }))
-        .acting_as(&ada)
-        .await
-        .assert_status(202);
-
-    let detail = app
-        .get(session_target(&session))
-        .acting_as(&ada)
-        .await
-        .assert_ok()
-        .json();
-    assert_eq!(detail["entries"][1]["text"], "And another thing");
-    assert_eq!(detail["entries"][1]["is_queued"], true);
-    assert!(session_row(&session).await.last_activity_at > before);
-}
-
 // GIVEN a started session idle for 4 days in a workspace that closes after 3, one idle for 2 days,
 // and one idle for 4 days whose prompt was never sent
 // WHEN the sweep runs
@@ -370,50 +341,6 @@ async fn options_must_be_offered_by_the_connected_runner(app: Application) {
     assert_eq!(choices[0]["name"], "Builder");
     assert_eq!(choices[0]["runner"]["models"][0]["id"], "fast");
     assert_eq!(choices[0]["runner"]["efforts"][0]["id"], "low");
-}
-
-// GIVEN a session with the effort "xhigh", and a runner that now offers only the model "opus"
-// WHEN a member changes the model and keeps the effort, then changes the effort to "max"
-// THEN the first is 200 and the second is 422
-#[laravel::test]
-async fn an_unchanged_effort_does_not_block_a_model_change(app: Application) {
-    let ada = a_user("ada@example.com").await;
-    let acme = a_workspace(&ada, "acme").await;
-    let builder = an_agent_with_runner(&acme, "Builder").await;
-    let session = start(&app, &ada, &builder, "Hello").await;
-    let key = RunnerKey {
-        workspace_id: acme.id,
-        user_id: builder.id,
-    };
-    let registry = laravel::resolve::<RunnerRegistry>().await.expect("a registry");
-    let (sender, _closed) = tokio::sync::mpsc::channel(1);
-    let generation = registry.register(key.clone(), sender);
-    let mut row = session_row(&session).await;
-    update!(row {
-        effort: Some("xhigh".to_owned())
-    })
-    .await
-    .expect("an effort");
-    let options = AgentOptions {
-        session_id: None,
-        models: vec![AgentChoice {
-            id: "opus".to_owned(),
-            name: "Opus".to_owned(),
-        }],
-        efforts: Vec::new(),
-    };
-    registry.set_options(&key, generation, None, options);
-
-    app.patch(session_target(&session))
-        .json(json!({ "model": "opus", "effort": "xhigh" }))
-        .acting_as(&ada)
-        .await
-        .assert_ok();
-    app.patch(session_target(&session))
-        .json(json!({ "model": "opus", "effort": "max" }))
-        .acting_as(&ada)
-        .await
-        .assert_unprocessable();
 }
 
 // GIVEN a workspace with the default of 3 days
@@ -1491,27 +1418,6 @@ async fn entry_id_by_text(app: &Application, user: &User, session: &Value, text:
         .and_then(|entry| entry["entry_id"].as_str())
         .expect("an entry id")
         .to_owned()
-}
-
-// GIVEN a held session, and a session that is not held
-// WHEN Ada releases each
-// THEN both answers are 204 and the held one stops holding
-// AND releasing the second time changes nothing, not even the workspace's sync id
-#[laravel::test]
-async fn releasing_a_held_queue_clears_the_hold_and_a_second_release_does_nothing(app: Application) {
-    let ada = a_user("ada@example.com").await;
-    let acme = a_workspace(&ada, "acme").await;
-    let builder = an_agent_with_runner(&acme, "Builder").await;
-    let held = held_session(&app, &ada, &acme, &builder, true).await;
-    let plain = start(&app, &ada, &builder, "A").await;
-
-    release(&app, &ada, &held).await.assert_status(204);
-    let before = last_sync_id(&acme).await;
-    release(&app, &ada, &held).await.assert_status(204);
-    release(&app, &ada, &plain).await.assert_status(204);
-
-    assert_eq!(stop_entry(&held).await.body, stop_flags(false, false));
-    assert_eq!(last_sync_id(&acme).await, before);
 }
 
 // GIVEN a held session on an issue, started by delegating the issue to an agent

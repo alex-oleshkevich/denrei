@@ -29,6 +29,10 @@ Everything else gets no test:
   contract.
 - No second test of the same branch with other values or fields: keep the clearest one, or one
   `#[test_case]` table.
+- No second test of the same rule in another layer. Prove it once, through the API where possible, and
+  not again through MCP, an action call or the schema. Access checks are the exception: each way in
+  (session, key, MCP) needs its own. A schema test stays only if no API path reaches the constraint.
+- Before you write a test, search `tests/it/` for one that already proves the rule.
 - No test for a rare edge case users never see, and no test that cannot fail.
 - When you touch a file with tests outside these areas, delete them in the same change.
 
