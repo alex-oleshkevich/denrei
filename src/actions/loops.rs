@@ -86,6 +86,7 @@ struct LoopRow {
     version_scheme: Option<VersionScheme>,
     calver_format: Option<String>,
     require_passed_criteria: Option<bool>,
+    wake_on_ci_errors: Option<bool>,
     owner_id: Uuid,
     owner_name: String,
     last_session_id: Option<Uuid>,
@@ -106,6 +107,7 @@ impl LoopRow {
             self.version_scheme,
             self.calver_format,
             self.require_passed_criteria,
+            self.wake_on_ci_errors,
         ) {
             (
                 Some(project_id),
@@ -116,6 +118,7 @@ impl LoopRow {
                 Some(version_scheme),
                 Some(calver_format),
                 Some(require_passed_criteria),
+                Some(wake_on_ci_errors),
             ) => Some(ProjectView {
                 project_id,
                 key,
@@ -125,6 +128,7 @@ impl LoopRow {
                 version_scheme,
                 calver_format,
                 require_passed_criteria,
+                wake_on_ci_errors,
             }),
             _ => None,
         };
@@ -564,7 +568,7 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
         "SELECT l.id AS loop_id, l.title, l.description, {instructions} AS instructions, l.recurrence, l.starts_on, l.enabled, l.next_run_at, \
                 l.instructions <> '' AS has_instructions, \
                 l.agent_id, agent.name AS agent_name, \
-                l.project_id, p.key AS project_key, p.name AS project_name, p.hue AS project_hue, p.close_on_merge, p.version_scheme, p.calver_format, p.require_passed_criteria, \
+                l.project_id, p.key AS project_key, p.name AS project_name, p.hue AS project_hue, p.close_on_merge, p.version_scheme, p.calver_format, p.require_passed_criteria, p.wake_on_ci_errors, \
                 l.owner_id, owner.name AS owner_name, \
                 last_run.id AS last_session_id, last_run.status AS last_status, last_run.started_at AS last_started_at, \
                 runner.user_id AS last_runner_user_id, \
