@@ -1,13 +1,17 @@
+#[path = "../../database/migrations/0001_01_01_000053_create_release_statuses.rs"]
+mod release_status_migration;
+
 use app::models::{
     Activity, AgentMemory, AgentMemoryKind, App, CodeHost, CodeHostKind, CodeHostState, Connection, Epic, File, Hue,
-    Issue, IssueType, Label, OauthClient, OauthCode, Page, Project, Release, ReleaseStage, Repository, Runner, Status,
-    StatusCategory, User, UserKind, Workspace, WorkspaceMember,
+    Issue, IssueType, Label, OauthClient, OauthCode, Page, Project, Release, ReleaseStage, ReleaseStatus, Repository,
+    Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use laravel::time::civil::Date;
+use serde_json::{Value, json};
 
 async fn a_user(email: &str) -> User {
     create!(User { name: "Ada", email }).await.expect("a valid user")
@@ -874,12 +878,30 @@ async fn an_app(project: &Project, name: &str) -> laravel::Result<App> {
     .await
 }
 
+async fn a_release_status(project: &Project, category: ReleaseStage) -> laravel::Result<ReleaseStatus> {
+    let existing =
+        ReleaseStatus::first_where(ReleaseStatus::project_id.eq(project.id) & ReleaseStatus::category.eq(category))
+            .await?;
+    if let Some(status) = existing {
+        return Ok(status);
+    }
+    create!(ReleaseStatus {
+        project_id: project.id,
+        name: format!("{category:?}"),
+        category,
+        sort_order: 1.0
+    })
+    .await
+}
+
 async fn a_release(project: &Project, version: &str) -> laravel::Result<Release> {
+    let status = a_release_status(project, ReleaseStage::Planning).await?;
     create!(Release {
         workspace_id: project.workspace_id,
         project_id: project.id,
         version,
-        stage: ReleaseStage::Planned
+        status_id: status.id,
+        stage: ReleaseStage::Planning
     })
     .await
 }
@@ -912,9 +934,13 @@ async fn a_live_release_version_is_unique_per_project(_app: Application) {
 
     assert!(a_release(&pay, "v1").await.is_err());
 
+    let canceled = a_release_status(&pay, ReleaseStage::Canceled)
+        .await
+        .expect("a status")
+        .id;
     assert!(
         runs(format!(
-            "UPDATE releases SET stage = 'canceled' WHERE id = '{first_id}'"
+            "UPDATE releases SET stage = 'canceled', status_id = '{canceled}' WHERE id = '{first_id}'"
         ))
         .await
     );
@@ -1034,4 +1060,59 @@ async fn rows_stay_in_their_project(_app: Application) {
     for (description, sql, should_work) in cases {
         assert_eq!(runs(sql).await, should_work, "{description}");
     }
+}
+
+// Old release stages become statuses and nothing else about a release changes.
+// GIVEN planned, in_progress, released and trashed canceled releases from before release statuses
+// WHEN the migration runs
+// THEN they are Planned, Planned, Released and Canceled
+// AND their version, notes, dates, trash state and updated_at are as before
+#[laravel::test]
+async fn the_release_status_migration_keeps_every_release(_app: Application) {
+    let project = a_project(&a_workspace("acme").await, "PAY").await;
+    for undo in [
+        "ALTER TABLE releases DROP COLUMN status_id",
+        "DROP TABLE release_statuses",
+        "ALTER TABLE releases DROP CONSTRAINT releases_stage_check",
+        "ALTER TABLE releases ADD CONSTRAINT releases_stage_check \
+         CHECK (stage IN ('planned', 'in_progress', 'released', 'canceled'))",
+    ] {
+        assert!(runs(undo.to_owned()).await, "{undo}");
+    }
+    let (workspace_id, project_id) = (project.workspace_id, project.id);
+    db::query!(
+        "INSERT INTO releases (id, workspace_id, project_id, version, stage, target_date, released_on, notes,
+                               created_at, updated_at, deleted_at)
+         SELECT gen_random_uuid(), {workspace_id}, {project_id}, version, stage, day::date, shipped::date, version,
+                '2025-01-01Z', '2025-01-01Z', trashed::timestamptz
+         FROM (VALUES ('1', 'planned', NULL, NULL, NULL), ('2', 'in_progress', '2025-02-01', NULL, NULL),
+                      ('3', 'released', NULL, '2025-03-01', NULL), ('4', 'canceled', NULL, NULL, '2025-04-01Z'))
+              AS old (version, stage, day, shipped, trashed)"
+    )
+    .statement()
+    .await
+    .expect("old releases");
+
+    db::transaction(async |tx| release_status_migration::migrate(tx).await)
+        .await
+        .expect("the migration");
+
+    let rows = db::query!(
+        "SELECT jsonb_agg(jsonb_build_array(r.version, r.stage, s.name, r.notes, r.target_date, r.released_on,
+                                            r.deleted_at IS NOT NULL, r.updated_at = '2025-01-01Z') ORDER BY r.version)
+         FROM releases r JOIN release_statuses s ON s.id = r.status_id"
+    )
+    .scalar::<db::Json<Value>>()
+    .await
+    .expect("a query")
+    .expect("rows");
+    assert_eq!(
+        rows.0,
+        json!([
+            ["1", "planning", "Planned", "1", null, null, false, true],
+            ["2", "planning", "Planned", "2", "2025-02-01", null, false, true],
+            ["3", "released", "Released", "3", null, "2025-03-01", false, true],
+            ["4", "canceled", "Canceled", "4", null, null, true, true],
+        ])
+    );
 }

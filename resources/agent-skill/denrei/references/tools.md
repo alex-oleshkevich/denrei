@@ -34,7 +34,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 
 - **`project_list {limit?, cursor?}`** returns `{projects: [{project_id, key, name, hue}], next_cursor}`, ordered by key.
 - **`project_update {project, name?, key?, hue?, version_scheme?, calver_format?}`** returns `{project}`. `key` is 2 to 5 capital letters or digits, starting with a letter.
-- **`project_get {project}`** returns `{statuses, labels, members, epics, apps, version_scheme, calver_format}`.
+- **`project_get {project}`** returns `{statuses, release_statuses, labels, members, epics, apps, version_scheme, calver_format}`.
   - `statuses` is `[{name, category}]`. Categories are backlog, unstarted, started, completed, canceled and duplicate.
   - `labels` is a list of names you may use in this project, and the workspace-wide labels.
   - `members` is `[{user_id, name, email, kind, role, status}]`. `kind` is `human` or `agent`. `status` is `active` or `disabled`. Pick only `active` members.
@@ -225,10 +225,10 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 | `app_create {project, name}` | `{app}` for the new app. |
 | `app_update {app_id, name}` | `{app}` for the renamed app. |
 | `app_set_version {app_id, version, released_on?}` | `{app}` after recording the version. The date defaults to today in UTC or the live version's date, whichever is later. Repeating the live version changes nothing. |
-| `release_list {project, version?, trashed?, limit?, cursor?}` | `{releases, next_cursor}`. Use `live` (default), `include` or `only` for `trashed`. A version lookup matches case-insensitively and skips canceled and trashed releases. |
-| `release_get {release_id}` | `{release, readiness, epics, issues}`, including both kinds of notes. Readiness is null outside Planned and In progress and for trashed releases. An empty `readiness.reasons` means ready. |
+| `release_list {project, version?, trashed?, limit?, cursor?}` | `{releases, next_cursor}`. Each row has `status {name, category}`. Use `live` (default), `include` or `only` for `trashed`. A version lookup matches case-insensitively and skips canceled and trashed releases. |
+| `release_get {release_id}` | `{release, readiness, epics, issues}`, including both kinds of notes. `release` has `status {name, category}`. Readiness is null outside the planning and stabilizing categories and for trashed releases. An empty `readiness.reasons` means ready. |
 | `release_create {project, version?, name?, target_date?, notes?, release_notes?, apps?}` | Release detail with `version_hint`. Omitting the version uses the project scheme when configured. |
-| `release_update {release_id, version?, name?, target_date?, notes?, release_notes?, apps?, stage?}` | Release detail with `version_hint`. Set `stage` to `planned`, `in_progress` or `canceled`. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
+| `release_update {release_id, version?, name?, target_date?, notes?, release_notes?, apps?, status?}` | Release detail with `version_hint`. Set `status` to a release status name from `project_get`, or to `planning`, `stabilizing` or `canceled` for the first status of that category. Released releases reopen to planning or stabilizing; canceled ones only to planning. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
 | `release_ship {release_id, released_on?}` | Release detail after recording that the release and its app versions are live. Date defaults to today in UTC. |
 | `release_delete {release_id}` | Trashed release detail. A previously released version cannot be deleted. |
 | `release_restore {release_id}` | Restored release detail. Restoring a release that occupies a version fails if that version is already in use. |
