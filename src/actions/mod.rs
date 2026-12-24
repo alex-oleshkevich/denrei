@@ -24,6 +24,7 @@ pub mod pull_requests;
 pub mod recurrence;
 pub mod references;
 pub mod relations;
+pub mod release_statuses;
 pub mod release_versions;
 pub mod releases;
 pub mod runner_sessions;

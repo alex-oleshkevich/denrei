@@ -8,10 +8,21 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum ReleaseStage {
-    Planned,
-    InProgress,
+    Planning,
+    Stabilizing,
     Released,
     Canceled,
+}
+
+#[model]
+pub struct ReleaseStatus {
+    pub id: Uuid,
+    pub project_id: Uuid,
+    pub name: String,
+    pub category: ReleaseStage,
+    pub sort_order: f64,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[model]
@@ -21,6 +32,7 @@ pub struct Release {
     pub project_id: Uuid,
     pub version: String,
     pub name: Option<String>,
+    pub status_id: Uuid,
     pub stage: ReleaseStage,
     pub target_date: Option<Date>,
     pub released_on: Option<Date>,

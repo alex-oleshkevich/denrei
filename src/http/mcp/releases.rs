@@ -1,18 +1,19 @@
-use laravel::validation::Validate;
+use laravel::validation::{Sometimes, Validate};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::{schemars, tool, tool_router};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::apps::{finish_page, page_offset, parse_date, scoped_project};
 use super::{
-    Caller, Denrei, ToolError, ToolResult, clearable, not_found, page_limit, parse_enum, parse_id, present, reply,
+    Caller, Denrei, ToolError, ToolResult, clearable, not_found, page_limit, parse_enum, parse_id, pick, present, reply,
 };
+use crate::actions::release_statuses::{ReleaseStatusView, release_status_rows};
 use crate::actions::releases::{
     NewRelease, ReleaseAppInput, ReleaseChange, ReleaseTrash, ShipRelease, create_release, release_detail,
     release_rows, set_release_deleted_at, ship_release, update_release,
 };
-use crate::models::Release;
+use crate::models::{Release, ReleaseStage};
 
 async fn scoped_release(caller: &Caller, release_id: &str) -> Result<Release, ToolError> {
     let release_id = parse_id("release_id", release_id)?;
@@ -21,6 +22,25 @@ async fn scoped_release(caller: &Caller, release_id: &str) -> Result<Release, To
         .ok_or_else(not_found)?;
     caller.check(Some(release.project_id))?;
     Ok(release)
+}
+
+fn add_status(release: &mut Value, statuses: &[ReleaseStatusView]) {
+    let status = statuses
+        .iter()
+        .find(|status| release["status_id"] == json!(status.status_id));
+    release["status"] = json!(status.map(ReleaseStatusView::label));
+}
+
+// A name wins over a category word, which picks the first status of that category.
+fn named_status<'a>(statuses: &'a [ReleaseStatusView], text: &str) -> Result<&'a ReleaseStatusView, ToolError> {
+    let word = text.trim();
+    let category = serde_json::from_value::<ReleaseStage>(json!(word.to_ascii_lowercase())).ok();
+
+    statuses
+        .iter()
+        .find(|status| status.name.eq_ignore_ascii_case(word))
+        .or_else(|| statuses.iter().find(|status| Some(status.category) == category))
+        .map_or_else(|| pick(statuses, word, "status", |status| &status.name), Ok)
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -54,6 +74,7 @@ struct ReleaseCreate {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct ReleaseUpdate {
     release_id: String,
     version: Option<String>,
@@ -65,8 +86,8 @@ struct ReleaseUpdate {
     release_notes: Option<String>,
     /// Replaces the entire set of apps when supplied.
     apps: Option<Vec<ReleaseAppInput>>,
-    /// planned, in_progress or canceled. Use release_ship to release.
-    stage: Option<String>,
+    /// A release status name from project_get, or planning, stabilizing or canceled. Use release_ship to release.
+    status: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -103,6 +124,11 @@ impl Denrei {
         )
         .await?;
         let next_cursor = finish_page(&mut releases, limit, offset);
+        let statuses = release_status_rows(project.id).await?;
+        let mut releases = json!(releases);
+        for release in releases.as_array_mut().into_iter().flatten() {
+            add_status(release, &statuses);
+        }
         reply(json!({ "releases": releases, "next_cursor": next_cursor }))
     }
 
@@ -112,7 +138,10 @@ impl Denrei {
     )]
     async fn release_get(&self, Parameters(params): Parameters<ReleaseId>, caller: Caller) -> ToolResult {
         let release = scoped_release(&caller, &params.release_id).await?;
-        reply(serde_json::to_value(release_detail(release).await?).map_err(laravel::Error::from)?)
+        let statuses = release_status_rows(release.project_id).await?;
+        let mut detail = serde_json::to_value(release_detail(release).await?).map_err(laravel::Error::from)?;
+        add_status(&mut detail["release"], &statuses);
+        reply(detail)
     }
 
     #[tool(description = "Create a planned release with optional apps.")]
@@ -138,6 +167,10 @@ impl Denrei {
     #[tool(description = "Update a release. Omitted fields keep their values.")]
     async fn release_update(&self, Parameters(params): Parameters<ReleaseUpdate>, caller: Caller) -> ToolResult {
         let release = scoped_release(&caller, &params.release_id).await?;
+        let status_id = match params.status {
+            Some(status) => Some(named_status(&release_status_rows(release.project_id).await?, &status)?.status_id),
+            None => None,
+        };
         let change = ReleaseChange {
             version: present(params.version),
             name: present(params.name.map(Some)),
@@ -147,13 +180,8 @@ impl Denrei {
             notes: present(params.notes.map(Some)),
             release_notes: present(params.release_notes.map(Some)),
             apps: present(params.apps),
-            stage: present(
-                params
-                    .stage
-                    .as_deref()
-                    .map(|stage| parse_enum(stage, "Invalid release stage."))
-                    .transpose()?,
-            ),
+            status_id: present(status_id),
+            stage: Sometimes::Missing,
         };
         change.validate().await?;
         let detail = update_release(
