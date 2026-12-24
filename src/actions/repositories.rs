@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::model::{row, update};
 use laravel::str::Uuid;
 use laravel::validation::InvalidInput;
@@ -147,15 +147,11 @@ pub async fn unlink_repository(workspace_id: Uuid, project_id: Uuid, repository_
     .await
 }
 
-pub async fn unlink_removed_repositories(host: &CodeHost, host_repository_ids: Vec<i64>) -> laravel::Result<()> {
+pub async fn unlink_lost_repositories(host: &CodeHost, lost: Condition) -> laravel::Result<()> {
     db::transaction(async |tx| {
         lock_workspace(host.workspace_id).await?;
         let removed = Repository::query()
-            .filter(
-                Repository::code_host_id.eq(host.id)
-                    & Repository::host_repository_id.is_in(host_repository_ids)
-                    & Repository::project_id.is_not_null(),
-            )
+            .filter(Repository::code_host_id.eq(host.id) & Repository::project_id.is_not_null() & lost)
             .get()
             .await?;
         if removed.is_empty() {
@@ -171,6 +167,27 @@ pub async fn unlink_removed_repositories(host: &CodeHost, host_repository_ids: V
         let project_ids: HashSet<Uuid> = removed.iter().filter_map(|repository| repository.project_id).collect();
         let changes: Vec<Change> = project_ids.into_iter().map(project_change).collect();
         record_change(tx, host.workspace_id, &changes).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+// A freed name can pass to a stranger, so the stored path follows GitHub's fixed repository id.
+pub async fn follow_rename(host: &CodeHost, host_repository_id: i64, path: &str) -> laravel::Result<()> {
+    let renamed = Repository::code_host_id.eq(host.id)
+        & Repository::host_repository_id.eq(host_repository_id)
+        & Repository::path.ne(path);
+    let Some(mut repository) = Repository::first_where(renamed).await? else {
+        return Ok(());
+    };
+
+    db::transaction(async |tx| {
+        lock_workspace(host.workspace_id).await?;
+        update!(repository { path }).await?;
+        if let Some(project_id) = repository.project_id {
+            record_change(tx, host.workspace_id, &[project_change(project_id)]).await?;
+        }
 
         Ok(())
     })

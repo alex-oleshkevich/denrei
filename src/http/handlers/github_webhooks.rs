@@ -9,12 +9,12 @@ use laravel::{abort, cache, db};
 use serde_json::Value;
 use sha2::Sha256;
 
-use crate::actions::repositories::unlink_removed_repositories;
+use crate::actions::repositories::{follow_rename, unlink_lost_repositories};
 use crate::config::github::Github;
 use crate::http::github::{repository_path, valid_head_sha};
 use crate::jobs::record_pull_request_activity::RecordPullRequestActivity;
 use crate::jobs::sync_pull_request::SyncPullRequest;
-use crate::models::{CodeHost, CodeHostKind, CodeHostState};
+use crate::models::{CodeHost, CodeHostKind, CodeHostState, Repository};
 
 const FAILED_CHECKS_PER_MINUTE: i64 = 60;
 const SIGNATURE_DIGEST_BYTES: usize = 32;
@@ -53,12 +53,19 @@ pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> larave
         return Ok(StatusCode::ACCEPTED);
     };
 
+    let repository = &payload["repository"];
+    if let (Some(repository_id), Some(path)) = (repository["id"].as_i64(), repository["full_name"].as_str())
+        && repository_path(path).is_some()
+    {
+        follow_rename(&host, repository_id, path).await?;
+    }
+
     match event.as_ref().and_then(|value| value.to_str().ok()) {
         Some("installation") => update_installation(&host, payload["action"].as_str()).await?,
         Some("installation_repositories") => {
             let removed = payload["repositories_removed"].as_array().into_iter().flatten();
-            let removed_ids = removed.filter_map(|repository| repository["id"].as_i64()).collect();
-            unlink_removed_repositories(&host, removed_ids).await?;
+            let removed_ids: Vec<i64> = removed.filter_map(|repository| repository["id"].as_i64()).collect();
+            unlink_lost_repositories(&host, Repository::host_repository_id.is_in(removed_ids)).await?;
         }
         Some(event) if host.state == CodeHostState::Active => match event {
             "pull_request" | "pull_request_review" => pull_request(&host, installation_id, event, &payload).await?,

@@ -13,11 +13,12 @@ use sha2::{Digest, Sha256};
 
 use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::record_code_host_change;
+use crate::actions::repositories::unlink_lost_repositories;
 use crate::config::github::Github;
 use crate::http::github::{self, Installation};
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::http::principal::{ensure_human, is_active_member};
-use crate::models::{CodeHost, CodeHostKind, CodeHostState, User, Workspace};
+use crate::models::{CodeHost, CodeHostKind, CodeHostState, Repository, User, Workspace};
 
 const STATE_MINUTES: i64 = 10;
 const CODE_HOSTS_PER_PAGE: u64 = 100;
@@ -342,6 +343,16 @@ async fn activate(workspace_id: Uuid, user_id: Uuid, installation: &Installation
         lock_workspace(workspace_id).await?;
         if !is_active_member(workspace_id, user_id).await? {
             return Err(laravel::abort(404));
+        }
+        // A new installation may reach fewer repositories than the one these links were made with.
+        let replaced = CodeHost::first_where(
+            CodeHost::workspace_id.eq(workspace_id)
+                & CodeHost::account_id.eq(account_id.as_str())
+                & CodeHost::installation_id.ne(installation_id.as_str()),
+        )
+        .await?;
+        if let Some(host) = replaced {
+            unlink_lost_repositories(&host, Repository::project_id.is_not_null()).await?;
         }
 
         let result = db::query!(

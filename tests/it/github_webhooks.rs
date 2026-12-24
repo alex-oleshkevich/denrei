@@ -508,12 +508,12 @@ async fn a_project_can_keep_issues_open_on_merge(app: Application) {
     assert_eq!(linked.status(&app).await, linked.backlog);
 }
 
-// Access that an owner takes back on GitHub ends in Denrei too.
+// Links follow GitHub: lost access ends them, and a rename changes the path.
 // GIVEN repositories 201 and 202 of one GitHub account, both linked to the project PAY
-// WHEN GitHub reports that its app lost 201
-// THEN the project lists only acme/web, which is 202
+// WHEN GitHub reports that its app lost 201 and that 202 is now acme/site
+// THEN the project lists only acme/site
 #[laravel::test(app = configured_app)]
-async fn a_repository_the_app_lost_leaves_its_project(app: Application) {
+async fn linked_repositories_follow_access_and_renames(app: Application) {
     let owner = a_user("owner@example.com").await;
     let workspace = a_workspace(&owner, "acme").await;
     let host = code_host(workspace.id).await;
@@ -538,6 +538,13 @@ async fn a_repository_the_app_lost_leaves_its_project(app: Application) {
     signed_delivery(&app, "installation_repositories", body.to_string())
         .await
         .assert_status(202);
+    let body = json!({
+        "action": "renamed", "installation": { "id": 101 },
+        "repository": { "id": 202, "full_name": "acme/site" },
+    });
+    signed_delivery(&app, "repository", body.to_string())
+        .await
+        .assert_status(202);
 
     let projects = app
         .get("/api/workspaces/acme/projects")
@@ -551,5 +558,5 @@ async fn a_repository_the_app_lost_leaves_its_project(app: Application) {
         .iter()
         .map(|repository| &repository["path"])
         .collect();
-    assert_eq!(paths, ["acme/web"]);
+    assert_eq!(paths, ["acme/site"]);
 }
