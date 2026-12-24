@@ -78,4 +78,4 @@ dependencies:
     - name: denrei
       registry: false
       transport: http
-      url: https://denrei.dev/mcp
+      url: https://denrei.dev/mcp/DEN
