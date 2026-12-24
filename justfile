@@ -143,9 +143,9 @@ ui-build:
     pnpm --dir ui build
 
 [group("ui")]
-[doc("Biome lint and format check; flags pass through, e.g. just ui-lint --write")]
+[doc("Biome lint and format check; paths replace the whole tree, e.g. just ui-lint --write ui/src/main.tsx")]
 ui-lint *args:
-    pnpm --dir ui exec biome check --config-path=.. --max-diagnostics=none ../ui ../packages "$@"
+    scripts/ui-lint.sh "$@"
 
 [group("ui")]
 [doc("Format the UI in place")]
