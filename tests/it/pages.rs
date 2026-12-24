@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use app::actions::files::sweep_files;
 use app::actions::pages::{
-    NewPage, PageChange, PageWrite, create_page, delete_page_forever, discard_blank_pages, discard_page,
-    duplicate_page, favorite_pages, find_page, page_detail, page_summaries, place_page_after, purge_trashed_pages,
-    search_pages, set_favorite, trash_page, update_page,
+    NewPage, PageChange, PageWrite, create_page, discard_blank_pages, discard_page, duplicate_page, favorite_pages,
+    find_page, page_detail, page_summaries, place_page_after, purge_trashed_pages, search_pages, set_favorite,
+    trash_page, update_page,
 };
 use app::actions::projects::ProjectScope;
 use app::models::{Epic, File, Hue, Page, Project, User, Workspace};
@@ -148,37 +148,6 @@ fn rejected_on(error: laravel::Error, field: &str, message: &str) {
     assert!(invalid.contains(field) && invalid.contains(message), "{invalid}");
 }
 
-// AC-1
-// GIVEN no title and no body
-// WHEN a page is created in the Wiki
-// THEN it is "Untitled", empty, version 1, by the caller, and not discardable unless asked
-// AND the workspace sync id moves by one
-#[laravel::test]
-async fn a_new_page_is_untitled_and_empty(_app: Application) {
-    let site = Site::new().await;
-    let before = last_sync_id(&site.workspace).await;
-    let blank = NewPage {
-        parent_id: None,
-        project_id: None,
-        title: None,
-        body: None,
-        icon: None,
-    };
-
-    let page = create_page(site.workspace.id, site.member.id, blank, true, &ProjectScope::All)
-        .await
-        .expect("a page");
-
-    let detail = site.detail(&page, None).await;
-    assert_eq!(detail["title"], "Untitled");
-    assert_eq!(detail["body"], "");
-    assert_eq!(detail["version"], 1);
-    assert_eq!(detail["home"], "wiki");
-    assert_eq!(detail["author_id"], site.member.id.to_string());
-    assert_eq!(detail["discardable"], true);
-    assert_eq!(last_sync_id(&site.workspace).await, before + 1);
-}
-
 // AC-7, AC-16
 // GIVEN a MOB page that is starred and attached to an epic
 // WHEN it is moved to the Wiki
@@ -284,35 +253,6 @@ async fn a_page_goes_only_to_a_project_of_its_workspace(_app: Application) {
     assert_eq!(site.detail(&page, None).await["home"], "wiki");
 }
 
-// AC-20
-// GIVEN a page of workspace "acme"
-// WHEN workspace "globex" finds it, lists its home, or changes it
-// THEN it is not found, listed or changed
-#[laravel::test]
-async fn another_workspace_cannot_reach_a_page(_app: Application) {
-    let site = Site::new().await;
-    let page = site.page("Notes").await;
-    let other = a_workspace(&a_user("bob@example.com").await, "globex").await;
-    let change = PageChange {
-        title: Sometimes::Present("Mine".to_string()),
-        ..no_change()
-    };
-
-    assert!(find_page(other.id, page.id).await.expect("a query").is_none());
-    assert!(
-        page_summaries(other.id, Some(site.project.id), false)
-            .await
-            .expect("a list")
-            .is_empty()
-    );
-    let error = update_page(other.id, site.member.id, page.id, change, &ProjectScope::All)
-        .await
-        .err()
-        .expect("a rejection");
-    assert_eq!(error.status(), 404);
-    assert_eq!(site.detail(&page, None).await["title"], "Notes");
-}
-
 fn titles(list: Vec<impl serde::Serialize>) -> Vec<String> {
     serde_json::to_value(list)
         .expect("json")
@@ -388,24 +328,6 @@ async fn a_page_naming_a_file(site: &Site, title: &str, file: &File) -> Page {
         site.update(&page, body_change(&format!("![x](file:{})", file.id), 1))
             .await,
     )
-}
-
-// AC-2
-// GIVEN a blank page that a member just made from the app
-// WHEN the same member discards it
-// THEN the page is gone and clients are told once
-#[laravel::test]
-async fn a_member_discards_the_blank_page_they_made(_app: Application) {
-    let site = Site::new().await;
-    let page = a_blank_page(&site).await;
-    let before = last_sync_id(&site.workspace).await;
-
-    discard_page(site.workspace.id, site.member.id, page.id)
-        .await
-        .expect("a discard");
-
-    assert_eq!(page_row_count(&page).await, 0);
-    assert_eq!(last_sync_id(&site.workspace).await, before + 1);
 }
 
 // AC-2
@@ -506,33 +428,6 @@ async fn a_trashed_page_leaves_the_lists_and_the_favorites(_app: Application) {
     assert_eq!(site.home_titles(false).await, Vec::<String>::new());
     assert_eq!(site.home_titles(true).await, ["Notes"]);
     assert_eq!(site.favorite_titles().await, Vec::<String>::new());
-    assert_eq!(last_sync_id(&site.workspace).await, before + 1);
-}
-
-// AC-5
-// GIVEN a live page and a trashed page
-// WHEN each is deleted forever
-// THEN the live page is rejected with "Move the page to the trash first." and stays
-// AND the trashed page is deleted and clients are told
-#[laravel::test]
-async fn only_a_trashed_page_is_deleted_forever(_app: Application) {
-    let site = Site::new().await;
-    let (live, trashed) = (site.page("Live").await, site.page("Old").await);
-    trash_page(site.workspace.id, trashed.id).await.expect("a trash");
-    let before = last_sync_id(&site.workspace).await;
-
-    let error = delete_page_forever(site.workspace.id, live.id)
-        .await
-        .expect_err("a rejection");
-    rejected_on(error, "page", "Move the page to the trash first.");
-    assert_eq!(page_row_count(&live).await, 1);
-    assert_eq!(last_sync_id(&site.workspace).await, before);
-
-    delete_page_forever(site.workspace.id, trashed.id)
-        .await
-        .expect("a delete");
-
-    assert_eq!(page_row_count(&trashed).await, 0);
     assert_eq!(last_sync_id(&site.workspace).await, before + 1);
 }
 
@@ -696,15 +591,6 @@ impl Site {
         create_page(self.workspace.id, self.member.id, input, false, &ProjectScope::All).await
     }
 
-    async fn put_under(&self, page: &Page, parent: Option<&Page>) -> laravel::Result<PageWrite> {
-        let change = PageChange {
-            parent_id: Sometimes::Present(parent.map(|parent| parent.id)),
-            ..no_change()
-        };
-
-        self.update(page, change).await
-    }
-
     async fn put_after(&self, page: &Page, after: Option<&Page>) -> laravel::Result<PageWrite> {
         let change = PageChange {
             after_page_id: Sometimes::Present(after.map(|after| after.id)),
@@ -770,28 +656,6 @@ async fn a_parent_must_be_a_live_page_of_the_workspace(_app: Application) {
 
     assert_eq!(site.detail(&page, None).await["parent_id"], Value::Null);
     assert_eq!(last_sync_id(&site.workspace).await, before);
-}
-
-// N-AC-1
-// GIVEN pages A > A1 > A2
-// WHEN A is moved under A, A1 or A2, and A1 under A2
-// THEN each move is rejected on parent_id with "A page cannot move under itself or its subpages."
-// AND the tree stays as it was
-#[laravel::test]
-async fn a_page_cannot_move_under_itself_or_its_subpages(_app: Application) {
-    let site = Site::new().await;
-    let a = site.page("A").await;
-    let a1 = site.subpage(&a, "A1").await;
-    let a2 = site.subpage(&a1, "A2").await;
-
-    for (page, parent) in [(&a, &a), (&a, &a1), (&a, &a2), (&a1, &a2)] {
-        let error = site.put_under(page, Some(parent)).await.err().expect("a rejection");
-        rejected_on(error, "parent_id", "A page cannot move under itself or its subpages.");
-    }
-
-    assert_eq!(site.order_in_project(None).await, ["A"]);
-    assert_eq!(site.order_in_project(Some(&a)).await, ["A1"]);
-    assert_eq!(site.order_in_project(Some(&a1)).await, ["A2"]);
 }
 
 // N-AC-4

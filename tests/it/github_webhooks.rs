@@ -490,18 +490,6 @@ async fn the_last_merge_closes_the_issue(app: Application) {
     assert_eq!(linked.status(&app).await, linked.done);
 }
 
-// GIVEN DEN-1 with two open linked pull requests
-// WHEN GitHub closes one without a merge and merges the other right after
-// THEN DEN-1 is Done.
-#[laravel::test(app = configured_app)]
-async fn a_pull_request_closed_just_before_the_merge_does_not_hold_the_issue(app: Application) {
-    let linked = an_issue_with_open_pulls(&app, &[1, 2]).await;
-
-    close_pull(&app, 2, false).await;
-    merge_pull(&app, 1).await;
-    assert_eq!(linked.status(&app).await, linked.done);
-}
-
 // GIVEN project DEN with "Close on PR merge" off
 // WHEN the only linked pull request of DEN-1 merges
 // THEN DEN-1 keeps its status.

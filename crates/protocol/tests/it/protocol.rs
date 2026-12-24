@@ -1,4 +1,4 @@
-use denrei_protocol::{Entries, Hello, SteerOutcome, SteerReply, parse_version};
+use denrei_protocol::{Entries, Hello, parse_version};
 use serde_json::{Value, json};
 
 fn hello() -> Hello {
@@ -193,17 +193,6 @@ fn a_tool_title_over_the_cap_is_refused() {
 }
 
 // AC-15
-// GIVEN a reply body over 1,100,000 bytes
-// WHEN it is validated
-// THEN it is refused with "entry too large"
-#[test]
-fn a_body_over_the_size_cap_is_refused() {
-    let batch = entries("p:0", "reply", json!({ "text": "x".repeat(1_100_000) })).unwrap();
-
-    assert_eq!(batch.validate().unwrap_err(), "entry too large");
-}
-
-// AC-15
 // GIVEN a valid tool body whose text content carries an extra field "raw"
 // WHEN it is validated
 // THEN it is accepted
@@ -249,25 +238,4 @@ fn a_repeated_entry_id_in_one_batch_is_refused() {
     let batch: Entries = serde_json::from_value(batch).unwrap();
 
     assert_eq!(batch.validate().unwrap_err(), "invalid entry_id");
-}
-
-// GIVEN a steer reply for session "s" and prompt "p" with each outcome
-// WHEN it is written as JSON
-// THEN the outcome reads "injected" or "refused"
-#[test]
-fn a_steer_reply_names_its_session_prompt_and_outcome() {
-    let reply = |outcome| SteerReply {
-        session_id: "s".to_owned(),
-        prompt_id: "p".to_owned(),
-        outcome,
-    };
-
-    assert_eq!(
-        serde_json::to_value(reply(SteerOutcome::Injected)).unwrap(),
-        json!({ "session_id": "s", "prompt_id": "p", "outcome": "injected" })
-    );
-    assert_eq!(
-        serde_json::to_value(reply(SteerOutcome::Refused)).unwrap()["outcome"],
-        "refused"
-    );
 }

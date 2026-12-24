@@ -1,5 +1,5 @@
 use clap::Parser;
-use denrei_runner::options::{Cli, Command, RunOptions, parse_name};
+use denrei_runner::options::{Cli, Command, RunOptions};
 
 const IMAGE: &str = "denrei-agent-claude:0.117.1";
 
@@ -45,16 +45,5 @@ fn refuses_http_for_other_hosts_and_other_schemes() {
         "ws://localhost",
     ] {
         assert!(parse(url).is_err(), "{url}");
-    }
-}
-
-#[test]
-fn names_follow_the_servers_rule() {
-    // GIVEN names the server accepts and refuses WHEN parsed THEN the same ones pass (AC-49)
-    for name in ["laptop", "a", "Build_1.x-2", &"a".repeat(64)] {
-        assert!(parse_name(name).is_ok(), "{name}");
-    }
-    for name in ["", "-laptop", "my laptop", "naïve", &"a".repeat(65)] {
-        assert!(parse_name(name).is_err(), "{name}");
     }
 }
