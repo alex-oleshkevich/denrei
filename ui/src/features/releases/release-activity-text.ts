@@ -2,6 +2,8 @@ import { formatDay } from "@denrei/kit/lib/dates"
 import { RELEASE_STAGE, type ReleaseStage } from "./release-parts"
 import type { ReleaseActivity } from "./releases-data"
 
+type StatusLabel = { name: string; category: string }
+
 export function describeReleaseActivity({ kind, data }: Pick<ReleaseActivity, "kind" | "data">) {
     switch (kind) {
         case "release.created":
@@ -21,8 +23,16 @@ export function describeReleaseActivity({ kind, data }: Pick<ReleaseActivity, "k
     }
 }
 
+function describeStatusChange(from: StatusLabel, to: StatusLabel) {
+    if (to.category === "canceled") return "canceled the release"
+    if (from.category === "released" || from.category === "canceled") return "reopened the release"
+    return `moved the release to ${to.name}`
+}
+
 function describeChange(field: string, from: unknown, to: unknown) {
     switch (field) {
+        case "status":
+            return describeStatusChange(from as StatusLabel, to as StatusLabel)
         case "version":
             return `changed the version from ${String(from)} to ${String(to)}`
         case "name":

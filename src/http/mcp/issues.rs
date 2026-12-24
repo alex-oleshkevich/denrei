@@ -28,6 +28,7 @@ use crate::actions::labels::{ensure_label_cap, set_issue_labels, usable_labels};
 use crate::actions::members::{MemberView, member_views};
 use crate::actions::projects::{ProjectChange, ProjectScope, ProjectView, list_projects, update_project};
 use crate::actions::relations::{contains_pattern, relations_view};
+use crate::actions::release_statuses::{ReleaseStatusView, release_status_rows};
 use crate::models::{App, Issue, Label, Project, Status, UserKind};
 
 const OPEN_CATEGORIES: &[&str] = &["backlog", "unstarted", "started"];
@@ -379,12 +380,13 @@ impl Denrei {
     }
 
     #[tool(
-        description = "A project's statuses, labels, members, epics, apps and version scheme.",
+        description = "A project's statuses, release statuses, labels, members, epics, apps and version scheme.",
         annotations(read_only_hint = true)
     )]
     async fn project_get(&self, Parameters(params): Parameters<ProjectParams>, caller: Caller) -> ToolResult {
         let project = project_named(&caller, &params.project).await?;
         let statuses = project_statuses(project.id).await?;
+        let release_statuses = release_status_rows(project.id).await?;
         let labels = usable_labels(caller.workspace_id, project.id).await?;
         let mut members = member_views(caller.workspace_id).await?;
         if caller.projects != ProjectScope::All {
@@ -393,6 +395,7 @@ impl Denrei {
 
         reply(json!({
             "statuses": statuses.iter().map(|status| json!({ "name": status.name, "category": status.category })).collect::<Vec<_>>(),
+            "release_statuses": release_statuses.iter().map(ReleaseStatusView::label).collect::<Vec<_>>(),
             "labels": labels.iter().map(|label| &label.name).collect::<Vec<_>>(),
             "members": members,
             "epics": project_epics(caller.workspace_id, project.id, EpicTrash::Live).await?,
