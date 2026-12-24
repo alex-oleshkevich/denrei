@@ -2,6 +2,8 @@ import { ApiError } from "@denrei/kit/lib/api-error"
 
 /** The server's validation messages are text from outside: show them, but cap their length. */
 const MAX_MESSAGE_LENGTH = 300
+const HTTP_TOO_MANY_REQUESTS = 429
+const SECONDS_PER_MINUTE = 60
 export const NETWORK_ERROR_MESSAGE = "Could not reach the server. Check your connection and try again."
 const XSRF_COOKIE = "XSRF-TOKEN"
 const XSRF_HEADER = "X-XSRF-TOKEN"
@@ -17,7 +19,15 @@ export function readCookie(cookies: string, name: string): string | undefined {
 
 type ErrorBody = { message?: string; errors?: Record<string, string[]> }
 
-function toApiError(status: number, body: ErrorBody | null): ApiError {
+function tooManyMessage(retryAfter: string | null): string {
+    const seconds = Number(retryAfter)
+    if (!Number.isInteger(seconds) || seconds <= 0) return "Too many attempts. Try again later."
+    const [count, unit] =
+        seconds < SECONDS_PER_MINUTE ? [seconds, "second"] : [Math.ceil(seconds / SECONDS_PER_MINUTE), "minute"]
+    return `Too many attempts. Try again in ${count} ${unit}${count === 1 ? "" : "s"}.`
+}
+
+function toApiError({ status, headers }: Response, body: ErrorBody | null): ApiError {
     const fields = Object.fromEntries(
         Object.entries(body?.errors ?? {}).flatMap(([name, messages]) =>
             messages[0] ? [[name, messages[0].slice(0, MAX_MESSAGE_LENGTH)]] : [],
@@ -25,7 +35,9 @@ function toApiError(status: number, body: ErrorBody | null): ApiError {
     )
     return new ApiError(
         status,
-        (body?.message ?? `Request failed (${status})`).slice(0, MAX_MESSAGE_LENGTH),
+        status === HTTP_TOO_MANY_REQUESTS
+            ? tooManyMessage(headers.get("Retry-After"))
+            : (body?.message ?? `Request failed (${status})`).slice(0, MAX_MESSAGE_LENGTH),
         fields,
         body,
     )
@@ -62,7 +74,7 @@ export async function api<T>(
     }).catch((cause: unknown) => {
         throw new Error(NETWORK_ERROR_MESSAGE, { cause })
     })
-    if (!response.ok) throw toApiError(response.status, await response.json().catch(() => null))
+    if (!response.ok) throw toApiError(response, await response.json().catch(() => null))
     return response.status === 204 ? (undefined as T) : response.json()
 }
 
