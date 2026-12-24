@@ -67,6 +67,7 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes)
                 .routes(routes::oauth::routes)
                 .routes(routes::hooks::routes)
+                .routes(routes::pwa::routes)
                 .health("/up");
         })
 }
