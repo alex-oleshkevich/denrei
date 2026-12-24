@@ -2,4 +2,4 @@
 hooks = true
 
 [mcp_servers.denrei]
-url = "https://denrei.dev/mcp"
+url = "https://denrei.dev/mcp/DEN"
