@@ -16,6 +16,7 @@ dependencies:
   - .agents/skills/denrei/references/comments.md
   - .agents/skills/denrei/references/issues-and-epics.md
   - .agents/skills/denrei/references/pages.md
+  - .agents/skills/denrei/references/releases.md
   - .agents/skills/denrei/references/style.md
   - .agents/skills/denrei/references/tools.md
   - .claude/skills/denrei
@@ -23,24 +24,27 @@ dependencies:
   - .claude/skills/denrei/references/comments.md
   - .claude/skills/denrei/references/issues-and-epics.md
   - .claude/skills/denrei/references/pages.md
+  - .claude/skills/denrei/references/releases.md
   - .claude/skills/denrei/references/style.md
   - .claude/skills/denrei/references/tools.md
   deployed_file_hashes:
-    .agents/skills/denrei/SKILL.md: sha256:8e27578e5be445c4b097293d7efd729d4d666c1b28ea1bd8bf1e994913d7b695
-    .agents/skills/denrei/references/comments.md: sha256:92dc85f0588968320cf3483713c7aae5f182e825b7cffe7e63a117d2eb0895dc
+    .agents/skills/denrei/SKILL.md: sha256:0afef46385924d7f105e2748482ac68c212a67823cbdb7930c6b328b2fb27df4
+    .agents/skills/denrei/references/comments.md: sha256:d00c826d82d0224207461ee0d75e01ce19e513776aee7e1166cff4d92e53a9ce
     .agents/skills/denrei/references/issues-and-epics.md: sha256:555713f71e26e3ef62ff65975cbfe75ff9738786da2d5d811761a35d168d4ab6
     .agents/skills/denrei/references/pages.md: sha256:ee830c2de52d89ddfcdf232574cf7b245a2397968675279c1d6b838794d78883
+    .agents/skills/denrei/references/releases.md: sha256:d5618af944fea4e4014098d7e9a037143ab063afc696bdc2a18d4d6706aa1e1e
     .agents/skills/denrei/references/style.md: sha256:7a8d54b4037e06cf8538352f8c62f943ef595a280a4c2c452ba866e386706316
-    .agents/skills/denrei/references/tools.md: sha256:542ae7153f8432d52afa8461143cf66761d32768fc585461718984cf28804141
-    .claude/skills/denrei/SKILL.md: sha256:8e27578e5be445c4b097293d7efd729d4d666c1b28ea1bd8bf1e994913d7b695
-    .claude/skills/denrei/references/comments.md: sha256:92dc85f0588968320cf3483713c7aae5f182e825b7cffe7e63a117d2eb0895dc
+    .agents/skills/denrei/references/tools.md: sha256:2b01293f46e0748fd1a84d8a03959be48368e20e490b2653592fc4baabfcbb27
+    .claude/skills/denrei/SKILL.md: sha256:0afef46385924d7f105e2748482ac68c212a67823cbdb7930c6b328b2fb27df4
+    .claude/skills/denrei/references/comments.md: sha256:d00c826d82d0224207461ee0d75e01ce19e513776aee7e1166cff4d92e53a9ce
     .claude/skills/denrei/references/issues-and-epics.md: sha256:555713f71e26e3ef62ff65975cbfe75ff9738786da2d5d811761a35d168d4ab6
     .claude/skills/denrei/references/pages.md: sha256:ee830c2de52d89ddfcdf232574cf7b245a2397968675279c1d6b838794d78883
+    .claude/skills/denrei/references/releases.md: sha256:d5618af944fea4e4014098d7e9a037143ab063afc696bdc2a18d4d6706aa1e1e
     .claude/skills/denrei/references/style.md: sha256:7a8d54b4037e06cf8538352f8c62f943ef595a280a4c2c452ba866e386706316
-    .claude/skills/denrei/references/tools.md: sha256:542ae7153f8432d52afa8461143cf66761d32768fc585461718984cf28804141
+    .claude/skills/denrei/references/tools.md: sha256:2b01293f46e0748fd1a84d8a03959be48368e20e490b2653592fc4baabfcbb27
   source: local
   local_path: ./resources/agent-skill/denrei
-  content_hash: sha256:6359571862021cedfc692729498acc386918b0380aeb876e3e5c39159f29e66c
+  content_hash: sha256:9de5a381bb788a12ec5972023bcbab2ec54ee37ba2b88539100378e5bf210a5a
 - repo_url: alex-oleshkevich/skills
   name: accept-work
   host: github.com
@@ -931,35 +935,6 @@ dependencies:
   - path: LICENSE
     source: LICENSE
     hash: sha256:5ca481f359dc5bf4b4f40503915723bd4100244ab02f29bd5dc5f9cb43663308
-- repo_url: gastownhall/beads
-  name: beads
-  host: github.com
-  resolved_commit: c9d5848a9f844883f269ec59442bb95a0fdc5311
-  version: unknown
-  virtual_path: internal/templates/skills/beads
-  is_virtual: true
-  package_type: claude_skill
-  deployed_files:
-  - .agents/skills/beads
-  - .agents/skills/beads/LICENSE
-  - .agents/skills/beads/SKILL.md
-  - .agents/skills/beads/agents/openai.yaml
-  - .claude/skills/beads
-  - .claude/skills/beads/LICENSE
-  - .claude/skills/beads/SKILL.md
-  - .claude/skills/beads/agents/openai.yaml
-  deployed_file_hashes:
-    .agents/skills/beads/LICENSE: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
-    .agents/skills/beads/SKILL.md: sha256:1a621606cfa9a14cbacff84bf5c496b4c2c175c2df329e8d19d4e01fc989dedd
-    .agents/skills/beads/agents/openai.yaml: sha256:c7ff618a9a6bcce71b25f722f67861b7685651d08fb72d8fff7d947aac403718
-    .claude/skills/beads/LICENSE: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
-    .claude/skills/beads/SKILL.md: sha256:1a621606cfa9a14cbacff84bf5c496b4c2c175c2df329e8d19d4e01fc989dedd
-    .claude/skills/beads/agents/openai.yaml: sha256:c7ff618a9a6bcce71b25f722f67861b7685651d08fb72d8fff7d947aac403718
-  content_hash: sha256:d67b5534653776c6d51d085c9ea87882b3d61d073c9eb8994253c84b93a64cd5
-  carried_licenses:
-  - path: LICENSE
-    source: LICENSE
-    hash: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
 - repo_url: geoffjay/claude-plugins
   name: tokio-patterns
   host: github.com
@@ -2784,42 +2759,6 @@ deployments:
   content_hash: sha256:c82c0f8f6775c6659513813027940ea5d85431845065366269fd9a7d3453a87e
 - kind: project-relative
   target: agent-skills
-  value: .agents/skills/beads
-  runtime: null
-  scope: project
-  owners:
-  - gastownhall/beads/internal/templates/skills/beads
-  active_owner: gastownhall/beads/internal/templates/skills/beads
-  content_hash: null
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/beads/LICENSE
-  runtime: null
-  scope: project
-  owners:
-  - gastownhall/beads/internal/templates/skills/beads
-  active_owner: gastownhall/beads/internal/templates/skills/beads
-  content_hash: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/beads/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - gastownhall/beads/internal/templates/skills/beads
-  active_owner: gastownhall/beads/internal/templates/skills/beads
-  content_hash: sha256:1a621606cfa9a14cbacff84bf5c496b4c2c175c2df329e8d19d4e01fc989dedd
-- kind: project-relative
-  target: agent-skills
-  value: .agents/skills/beads/agents/openai.yaml
-  runtime: null
-  scope: project
-  owners:
-  - gastownhall/beads/internal/templates/skills/beads
-  active_owner: gastownhall/beads/internal/templates/skills/beads
-  content_hash: sha256:c7ff618a9a6bcce71b25f722f67861b7685651d08fb72d8fff7d947aac403718
-- kind: project-relative
-  target: agent-skills
   value: .agents/skills/cargo-workflows
   runtime: null
   scope: project
@@ -3276,7 +3215,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:8e27578e5be445c4b097293d7efd729d4d666c1b28ea1bd8bf1e994913d7b695
+  content_hash: sha256:0afef46385924d7f105e2748482ac68c212a67823cbdb7930c6b328b2fb27df4
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/denrei/references/comments.md
@@ -3285,7 +3224,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:92dc85f0588968320cf3483713c7aae5f182e825b7cffe7e63a117d2eb0895dc
+  content_hash: sha256:d00c826d82d0224207461ee0d75e01ce19e513776aee7e1166cff4d92e53a9ce
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/denrei/references/issues-and-epics.md
@@ -3306,6 +3245,15 @@ deployments:
   content_hash: sha256:ee830c2de52d89ddfcdf232574cf7b245a2397968675279c1d6b838794d78883
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/denrei/references/releases.md
+  runtime: null
+  scope: project
+  owners:
+  - ./resources/agent-skill/denrei
+  active_owner: ./resources/agent-skill/denrei
+  content_hash: sha256:d5618af944fea4e4014098d7e9a037143ab063afc696bdc2a18d4d6706aa1e1e
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/denrei/references/style.md
   runtime: null
   scope: project
@@ -3321,7 +3269,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:542ae7153f8432d52afa8461143cf66761d32768fc585461718984cf28804141
+  content_hash: sha256:2b01293f46e0748fd1a84d8a03959be48368e20e490b2653592fc4baabfcbb27
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/diataxis-documentation
@@ -6987,42 +6935,6 @@ deployments:
   content_hash: sha256:c82c0f8f6775c6659513813027940ea5d85431845065366269fd9a7d3453a87e
 - kind: project-relative
   target: claude
-  value: .claude/skills/beads
-  runtime: null
-  scope: project
-  owners:
-  - gastownhall/beads/internal/templates/skills/beads
-  active_owner: gastownhall/beads/internal/templates/skills/beads
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/beads/LICENSE
-  runtime: null
-  scope: project
-  owners:
-  - gastownhall/beads/internal/templates/skills/beads
-  active_owner: gastownhall/beads/internal/templates/skills/beads
-  content_hash: sha256:caa2c60efbbf71e18b45ef6006a18213f8a42554b235af88883f6f1ec240b7db
-- kind: project-relative
-  target: claude
-  value: .claude/skills/beads/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - gastownhall/beads/internal/templates/skills/beads
-  active_owner: gastownhall/beads/internal/templates/skills/beads
-  content_hash: sha256:1a621606cfa9a14cbacff84bf5c496b4c2c175c2df329e8d19d4e01fc989dedd
-- kind: project-relative
-  target: claude
-  value: .claude/skills/beads/agents/openai.yaml
-  runtime: null
-  scope: project
-  owners:
-  - gastownhall/beads/internal/templates/skills/beads
-  active_owner: gastownhall/beads/internal/templates/skills/beads
-  content_hash: sha256:c7ff618a9a6bcce71b25f722f67861b7685651d08fb72d8fff7d947aac403718
-- kind: project-relative
-  target: claude
   value: .claude/skills/brr
   runtime: null
   scope: project
@@ -7515,7 +7427,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:8e27578e5be445c4b097293d7efd729d4d666c1b28ea1bd8bf1e994913d7b695
+  content_hash: sha256:0afef46385924d7f105e2748482ac68c212a67823cbdb7930c6b328b2fb27df4
 - kind: project-relative
   target: claude
   value: .claude/skills/denrei/references/comments.md
@@ -7524,7 +7436,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:92dc85f0588968320cf3483713c7aae5f182e825b7cffe7e63a117d2eb0895dc
+  content_hash: sha256:d00c826d82d0224207461ee0d75e01ce19e513776aee7e1166cff4d92e53a9ce
 - kind: project-relative
   target: claude
   value: .claude/skills/denrei/references/issues-and-epics.md
@@ -7545,6 +7457,15 @@ deployments:
   content_hash: sha256:ee830c2de52d89ddfcdf232574cf7b245a2397968675279c1d6b838794d78883
 - kind: project-relative
   target: claude
+  value: .claude/skills/denrei/references/releases.md
+  runtime: null
+  scope: project
+  owners:
+  - ./resources/agent-skill/denrei
+  active_owner: ./resources/agent-skill/denrei
+  content_hash: sha256:d5618af944fea4e4014098d7e9a037143ab063afc696bdc2a18d4d6706aa1e1e
+- kind: project-relative
+  target: claude
   value: .claude/skills/denrei/references/style.md
   runtime: null
   scope: project
@@ -7560,7 +7481,7 @@ deployments:
   owners:
   - ./resources/agent-skill/denrei
   active_owner: ./resources/agent-skill/denrei
-  content_hash: sha256:542ae7153f8432d52afa8461143cf66761d32768fc585461718984cf28804141
+  content_hash: sha256:2b01293f46e0748fd1a84d8a03959be48368e20e490b2653592fc4baabfcbb27
 - kind: project-relative
   target: claude
   value: .claude/skills/diataxis-documentation
@@ -8109,7 +8030,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:3fa5353b24b574d3042ca6edefdc835911c413bb940b407ccb3381da2d342ba9
+  content_hash: sha256:0ad6d915867e8eabfb7e496f78fa9f8ff174723afe9a9b7b3a0774ae0cd85f4d
 - kind: project-relative
   target: claude
   value: .claude/skills/property-based-testing
@@ -10710,7 +10631,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026
+  content_hash: sha256:04a883e11c0deab31d0f784be9e3d1df42b16bfd8eca6e033e4ecc4777bcb0ee
 - kind: project-relative
   target: claude
   value: .claude/skills/tokio-patterns
@@ -10971,7 +10892,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:42dbf2580cb617aa32850dce124b988e19f2c461270dda489df613e2a767123e
+  content_hash: sha256:373156ad293edca4a4c3019977d4e8324d0b489425dfc8c49cbc87026f4eb798
 - kind: project-relative
   target: claude
   value: .claude/skills/write-stories
@@ -11133,7 +11054,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:3fa5353b24b574d3042ca6edefdc835911c413bb940b407ccb3381da2d342ba9
+  content_hash: sha256:0ad6d915867e8eabfb7e496f78fa9f8ff174723afe9a9b7b3a0774ae0cd85f4d
 - kind: project-relative
   target: codex
   value: .agents/skills/testing
@@ -11151,7 +11072,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026
+  content_hash: sha256:04a883e11c0deab31d0f784be9e3d1df42b16bfd8eca6e033e4ecc4777bcb0ee
 - kind: project-relative
   target: codex
   value: .agents/skills/work-loop
@@ -11169,7 +11090,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:42dbf2580cb617aa32850dce124b988e19f2c461270dda489df613e2a767123e
+  content_hash: sha256:373156ad293edca4a4c3019977d4e8324d0b489425dfc8c49cbc87026f4eb798
 - kind: uri
   target: mcp
   value: denrei
@@ -11178,7 +11099,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:362edeb123f36b53a68c6aa4d4d38b893620fa0d584265c1c5175261a2b842b7
+  content_hash: sha256:0bb4e523281c230073852b2723ccef76cc389b230a4a489b465b02b2b46810a7
 - kind: uri
   target: mcp
   value: denrei
@@ -11187,7 +11108,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:abdd02cee91a77fe7b38f969f2f9d9329e8f71bebfbe3636d5ddb662c1924e12
+  content_hash: sha256:f48305da68377887a7e63b5da63a7504d676c7f7ade8da75f005a3b374f1dd0c
 mcp_servers:
 - denrei
 mcp_configs:
@@ -11195,7 +11116,7 @@ mcp_configs:
     name: denrei
     transport: http
     registry: false
-    url: https://denrei.dev/mcp
+    url: https://denrei.dev/mcp/DEN
 mcp_target_servers:
   antigravity:
   - denrei
@@ -11240,14 +11161,14 @@ local_deployed_file_hashes:
   .agents/skills/list-filters/SKILL.md: sha256:44f35f6a53d1c834043ba7de3272386935fe856a696460195021cd8f43499204
   .agents/skills/live-testing/SKILL.md: sha256:c0d4b7a724c7eb8824d32cf37f1c19d0b5093b37142bb46f1ba3435a8444504e
   .agents/skills/logging/SKILL.md: sha256:28ecc7ef2f9140bf1443e2d35c1cfa5fcd986b3132761616f9379e15a3be0d0f
-  .agents/skills/port-component/SKILL.md: sha256:3fa5353b24b574d3042ca6edefdc835911c413bb940b407ccb3381da2d342ba9
-  .agents/skills/testing/SKILL.md: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026
-  .agents/skills/work-loop/SKILL.md: sha256:42dbf2580cb617aa32850dce124b988e19f2c461270dda489df613e2a767123e
+  .agents/skills/port-component/SKILL.md: sha256:0ad6d915867e8eabfb7e496f78fa9f8ff174723afe9a9b7b3a0774ae0cd85f4d
+  .agents/skills/testing/SKILL.md: sha256:04a883e11c0deab31d0f784be9e3d1df42b16bfd8eca6e033e4ecc4777bcb0ee
+  .agents/skills/work-loop/SKILL.md: sha256:373156ad293edca4a4c3019977d4e8324d0b489425dfc8c49cbc87026f4eb798
   .claude/skills/brr/SKILL.md: sha256:a18da2d3d4afe7acae5146bbbb19bfbf5d3313fde12b1529207156a3e1088132
   .claude/skills/code-style/SKILL.md: sha256:3a0e2faf9a9004f243c27994883bf26e23684220f30e8fcd7a73c7c56afa52e1
   .claude/skills/list-filters/SKILL.md: sha256:44f35f6a53d1c834043ba7de3272386935fe856a696460195021cd8f43499204
   .claude/skills/live-testing/SKILL.md: sha256:c0d4b7a724c7eb8824d32cf37f1c19d0b5093b37142bb46f1ba3435a8444504e
   .claude/skills/logging/SKILL.md: sha256:28ecc7ef2f9140bf1443e2d35c1cfa5fcd986b3132761616f9379e15a3be0d0f
-  .claude/skills/port-component/SKILL.md: sha256:3fa5353b24b574d3042ca6edefdc835911c413bb940b407ccb3381da2d342ba9
-  .claude/skills/testing/SKILL.md: sha256:c7ae0352096a35bed5751cec81e1361b9243965c586821266d4ff7ecf1748026
-  .claude/skills/work-loop/SKILL.md: sha256:42dbf2580cb617aa32850dce124b988e19f2c461270dda489df613e2a767123e
+  .claude/skills/port-component/SKILL.md: sha256:0ad6d915867e8eabfb7e496f78fa9f8ff174723afe9a9b7b3a0774ae0cd85f4d
+  .claude/skills/testing/SKILL.md: sha256:04a883e11c0deab31d0f784be9e3d1df42b16bfd8eca6e033e4ecc4777bcb0ee
+  .claude/skills/work-loop/SKILL.md: sha256:373156ad293edca4a4c3019977d4e8324d0b489425dfc8c49cbc87026f4eb798

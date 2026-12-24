@@ -1,3 +1,4 @@
+use laravel::rate_limit::{self, Limit};
 use laravel::str::Uuid;
 use laravel::validation::{Sometimes, Validate};
 use rmcp::handler::server::wrapper::Parameters;
@@ -6,7 +7,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{Caller, Denrei, ToolResult, invalid, issue_keyed, non_empty, parse_id, reply};
-use crate::actions::files::{NewFile, NewUpload, canonical_mime, confirm_upload, path_extension, request_upload};
+use crate::actions::files::{
+    NewFile, NewUpload, UPLOADS_PER_DAY, UPLOADS_PER_MINUTE, canonical_mime, confirm_upload, path_extension,
+    request_upload,
+};
 use crate::actions::references::{
     NewReference, ReferenceChange, ReferenceView, attach_reference, ensure_reference_room, references_view,
     remove_reference,
@@ -65,10 +69,21 @@ pub(super) async fn linked_references(workspace_id: Uuid, issue_id: Uuid) -> lar
         .collect()
 }
 
+async fn take_upload_quota(user_id: Uuid) -> laravel::Result<()> {
+    rate_limit::attempt(
+        &format!("mcp-uploads-minute:{user_id}"),
+        Limit::per_minute(UPLOADS_PER_MINUTE),
+    )
+    .await??;
+    rate_limit::attempt(&format!("mcp-uploads-day:{user_id}"), Limit::per_day(UPLOADS_PER_DAY)).await??;
+
+    Ok(())
+}
+
 #[tool_router(router = reference_router, vis = "pub(super)")]
 impl Denrei {
     #[tool(
-        description = "Start a file upload for an issue. Send the bytes yourself with curl, using the returned upload.method, upload.headers and upload.url; the URL lives 10 minutes. Then call reference_add with the returned path."
+        description = "Start a file upload for an issue. Limits: PNG, JPEG, GIF and WebP 20 MB, MP4 and WebM 200 MB, plain text 1 MB, PDF and any other type 5 MB. Send the bytes yourself with curl, using the returned upload.method, upload.headers and upload.url; the URL lives 10 minutes. Then call reference_add with the returned path."
     )]
     async fn reference_upload(&self, Parameters(params): Parameters<UploadParams>, caller: Caller) -> ToolResult {
         issue_keyed(&caller, &params.key).await?;
@@ -77,6 +92,7 @@ impl Denrei {
             size: params.size,
         };
         input.validate().await?;
+        take_upload_quota(caller.user_id).await?;
 
         reply(json!(request_upload(caller.workspace_id, caller.user_id, input).await?))
     }
