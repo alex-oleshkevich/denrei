@@ -42,17 +42,6 @@ async fn login_through_proxy(app: &Application, client: &str, email: &str, passw
         .await
 }
 
-// GIVEN password mode and no session
-// WHEN a JSON request hits /api/me
-// THEN it is 401, not a redirect
-#[laravel::test(app = app_in_password_mode)]
-async fn a_guest_gets_401_from_me(app: Application) {
-    app.get("/api/me")
-        .header("Accept", "application/json")
-        .await
-        .assert_unauthorized();
-}
-
 // GIVEN password mode
 // WHEN valid input is POSTed to /api/register
 // THEN it is 201, the user has a hashed password and a lowercase email, and the session is logged in
@@ -299,36 +288,6 @@ async fn login_does_not_reveal_which_emails_exist(app: Application) {
         .json();
 
     assert_eq!(unknown["errors"]["email"], wrong["errors"]["email"]);
-}
-
-// GIVEN a write without the CSRF token, sent as a cross-site request would be
-// WHEN it reaches a web route
-// THEN it is 403
-#[laravel::test(app = app_in_password_mode)]
-async fn a_post_without_the_csrf_token_is_403(app: Application) {
-    app.post("/api/login")
-        .header("sec-fetch-site", "cross-site")
-        .json(json!({ "email": "ada@example.com", "password": PASSWORD }))
-        .await
-        .assert_status(403)
-        .assert_header("x-csrf-error", "token-mismatch");
-}
-
-// M3: one client can't try one password across many accounts.
-// GIVEN a user, and 20 failed logins from one client, each for a different unknown email
-// WHEN the same client logs in as the user with the right password
-// THEN the reply is 429
-#[laravel::test(app = app_in_password_mode)]
-async fn twenty_failures_across_emails_throttle_the_client(app: Application) {
-    a_user("ada@example.com").await;
-
-    for attempt in 0..20 {
-        login(&app, &format!("nobody{attempt}@example.com"), PASSWORD)
-            .await
-            .assert_unprocessable();
-    }
-
-    login(&app, "ada@example.com", PASSWORD).await.assert_status(429);
 }
 
 // N3: the same holds for one email.

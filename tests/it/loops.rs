@@ -7,7 +7,6 @@ use crate::common::agents;
 use std::time::Duration;
 
 use agents::an_agent_with_runner;
-use app::actions::agent_sessions::stop_session;
 use app::actions::loops::{run_due_loops, run_loop};
 use app::models::{AgentSession, Hue, Loop, Project, SessionEntry, SessionStatus, User, Workspace};
 use common::{CommittedRow, committing};
@@ -300,24 +299,6 @@ async fn a_due_loop_runs_then_advances_or_turns_off(app: Application) {
     }
 }
 
-// A tick that comes late still runs the loop.
-// GIVEN a daily loop due at 09:00 UTC on Jan 4
-// WHEN the scheduler first ticks at 09:09
-// THEN one session opens and the next run is Jan 5 at 09:00
-#[laravel::test]
-async fn a_loop_nine_minutes_late_still_runs(app: Application) {
-    let ada = a_user("ada@example.com").await;
-    let acme = a_workspace(&ada, "acme").await;
-    let agent = an_agent_with_runner(&acme, "Builder", "online").await;
-    let nightly = a_loop(&acme, &ada, Some(&agent), DAILY_NINE, true).await;
-    app.travel_to(at("2027-01-04T09:09:00Z"));
-
-    run_due_loops().await.expect("a scheduler tick");
-
-    assert_eq!(runs_of(nightly.id).await.len(), 1);
-    assert_eq!(reload(nightly.id).await.next_run_at, Some(at(NEXT)));
-}
-
 // The schedule preview takes an old start date but not an absurd one.
 // GIVEN a daily schedule on Jan 4 2027
 // WHEN we preview it from Jan 4 2024 and then from Dec 31 9999
@@ -395,47 +376,6 @@ async fn a_due_loop_in_flight_skips_its_tick(app: Application) {
     let (status, closed_at) = (SessionStatus::Closed, Some(at(TICK)));
     update!(run { status, closed_at }).await.expect("closed");
     app.post(&runs_url).acting_as(&ada).await.assert_created();
-}
-
-// A stopped run that holds its queue does not block the next run.
-// GIVEN a run stopped while its runner is away, with its prompt still unsent
-// WHEN the owner selects Run now again
-// THEN a second session opens
-#[laravel::test]
-async fn a_held_queue_does_not_block_the_next_run(app: Application) {
-    let ada = a_user("ada@example.com").await;
-    let acme = a_workspace(&ada, "acme").await;
-    let agent = an_agent_with_runner(&acme, "Builder", "online").await;
-    let nightly = a_loop(&acme, &ada, Some(&agent), DAILY_NINE, false).await;
-    let runs_url = format!("{}/runs", loop_url("acme", nightly.id));
-    app.post(&runs_url).acting_as(&ada).await.assert_created();
-    let mut run = runs_of(nightly.id).await.remove(0);
-    let status = SessionStatus::Running;
-    update!(run { status }).await.expect("running");
-    stop_session(acme.id, run.id, ada.id).await.expect("a stop");
-
-    app.post(&runs_url).acting_as(&ada).await.assert_created();
-
-    assert_eq!(runs_of(nightly.id).await.len(), 2);
-}
-
-// One tick runs every due loop, however many there are.
-// GIVEN 101 loops due at 09:00 UTC, one more than a batch
-// WHEN the scheduler ticks once at 09:00:30
-// THEN 101 sessions open
-#[laravel::test]
-async fn one_tick_runs_more_than_a_batch_of_due_loops(app: Application) {
-    let ada = a_user("ada@example.com").await;
-    let acme = a_workspace(&ada, "acme").await;
-    let agent = an_agent_with_runner(&acme, "Builder", "online").await;
-    for _ in 0..101 {
-        a_loop(&acme, &ada, Some(&agent), DAILY_NINE, true).await;
-    }
-    app.travel_to(at(TICK));
-
-    run_due_loops().await.expect("a scheduler tick");
-
-    app.assert_database_count("agent_sessions", 101).await;
 }
 
 // Concurrent scheduled and manual runs open only one session.

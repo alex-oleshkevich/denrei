@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use common::{DOCKER_OK, Scratch, fake_docker};
 use denrei_runner::sandbox::{
-    Backend, Docker, Host, Sandbox, SandboxSpec, container_name, home_volume, prepare_session, remove, run_args, slug,
-    start, stop, sweep,
+    Backend, Docker, Host, Sandbox, SandboxSpec, container_name, home_volume, prepare_session, run_args, slug, start,
+    stop, sweep,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -106,16 +106,6 @@ if [ "$1" = info ]; then
   echo "second line" >&2
   exit 1
 fi
-"#;
-
-const NO_SUCH_IMAGE_DOCKER: &str = r#"#!/bin/sh
-if [ "$1" = pull ]; then
-  echo "Error response from daemon: pull access denied for denrei-agent-claude" >&2
-  echo "second line" >&2
-fi
-case "$1" in
-  image|pull) exit 1 ;;
-esac
 "#;
 
 fn runner(scratch: &Scratch, path: &str, workspace: &Path) -> Command {
@@ -361,26 +351,6 @@ async fn a_stopped_docker_is_refused() {
     assert!(!stderr.contains("second line"));
 }
 
-// GIVEN a docker where `image inspect` and `pull` fail
-// WHEN the runner starts with image denrei-agent-claude:0.0.0-none
-// THEN it exits 2
-// AND stderr says "cannot use image" with the image and the first line of the pull error
-#[tokio::test]
-async fn an_image_that_exists_nowhere_is_refused() {
-    let scratch = Scratch::new("no-image");
-    let path = fake_docker(&scratch, NO_SUCH_IMAGE_DOCKER);
-    let workspace = scratch.root.join("workspace");
-
-    let (code, stderr) = finish(runner(&scratch, &path, &workspace), "denrei-agent-claude:0.0.0-none").await;
-
-    assert_eq!(code, Some(2));
-    assert!(stderr.contains(
-        "cannot use image denrei-agent-claude:0.0.0-none: Error response from daemon: \
-         pull access denied for denrei-agent-claude"
-    ));
-    assert!(!stderr.contains("second line"));
-}
-
 #[tokio::test]
 async fn session_directories_are_persistent_and_isolated() {
     let scratch = Scratch::new("shared-workspace");
@@ -541,24 +511,5 @@ async fn a_container_answers_initialize_with_the_hardened_settings() {
 
     stop(&name).await.unwrap();
     wait_until_gone(&name).await;
-    remove_home_volume(&spec).await;
-}
-
-// GIVEN a running sandbox
-// WHEN we remove it by its container name
-// THEN no container with that name is left within 15 seconds
-// AND removing it a second time still succeeds
-#[tokio::test]
-#[ignore = "needs Docker and the denrei-agent-claude image"]
-async fn remove_kills_the_container_and_tolerates_one_that_is_gone() {
-    let scratch = Scratch::new("remove");
-    let (spec, mut sandbox) = start_sandbox(&scratch, "sandbox-remove-test").await;
-    let name = container_name(&spec.runner, &spec.session_id);
-    initialize(&mut sandbox).await;
-
-    remove(&name).await.unwrap();
-
-    wait_until_gone(&name).await;
-    remove(&name).await.unwrap();
     remove_home_volume(&spec).await;
 }

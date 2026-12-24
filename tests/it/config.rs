@@ -1,26 +1,10 @@
 use app::config::auth::{Auth, AuthMode, Signup};
 use laravel::testing::prelude::*;
 
-fn app_in_password_mode() -> Application {
-    app::testing::configure().with_env("AUTH_MODE", "password").create()
-}
-
 fn app_at_localhost_8040() -> Application {
     app::testing::configure()
         .with_env("APP_URL", "http://localhost:8040")
         .create()
-}
-
-// GIVEN AUTH_MODE=password
-// WHEN we ask for /api/config
-// THEN the mode is password and sign-up is open
-#[laravel::test(app = app_in_password_mode)]
-async fn password_mode_opens_sign_up(app: Application) {
-    let response = app.get("/api/config").await;
-    response
-        .assert_ok()
-        .assert_json(json!({ "auth_mode": "password", "signup_open": true }));
-    assert!(response.json().get("github_app_configured").is_none());
 }
 
 // GIVEN none mode

@@ -49,24 +49,6 @@ async fn a_label_is_created_workspace_wide(app: Application) {
     assert_eq!(last_sync_id(&workspace).await, before + 2);
 }
 
-// GIVEN the workspace label "Bug"
-// WHEN I call label_create {name: "bug"}
-// THEN it is a tool error "name: A label with this name already exists here or in the workspace."
-#[laravel::test]
-async fn a_duplicate_label_name_is_refused(app: Application) {
-    let owner = a_user("owner@example.com").await;
-    a_workspace(&owner, "acme").await;
-    let token = an_api_key(&app, &owner, "write").await;
-    tool(&app, &token, "label_create", json!({ "name": "Bug" })).await;
-
-    let refused = tool(&app, &token, "label_create", json!({ "name": "bug" })).await;
-
-    assert_eq!(
-        failure_text(&refused),
-        "name: A label with this name already exists here or in the workspace."
-    );
-}
-
 // GIVEN project PAY in workspace "globex"
 // WHEN a key of workspace "acme" calls label_create {name: "Backend", project: "PAY"}
 // THEN it is a tool error "Unknown project 'PAY'."

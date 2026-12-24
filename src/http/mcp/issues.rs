@@ -10,6 +10,7 @@ use serde_json::json;
 
 use super::criteria::new_criteria;
 use super::epics::parse_hue;
+use super::references::linked_references;
 use super::{
     CALLER, CLEAR, Caller, Denrei, ToolError, ToolResult, clearable, invalid, issue_keyed, issue_keyed_or_trashed,
     label_ids, non_empty, not_found, page_limit, parse_enum, parse_id, parse_member, parse_priority, parse_type, pick,
@@ -536,7 +537,7 @@ impl Denrei {
     }
 
     #[tool(
-        description = "One issue with its description, comments, relations and acceptance criteria.",
+        description = "One issue with its description, comments, relations, acceptance criteria and references (attached files and links). A file reference has a download_url that lives 60 minutes.",
         annotations(read_only_hint = true)
     )]
     async fn issue_get(&self, Parameters(params): Parameters<IssueKeyParams>, caller: Caller) -> ToolResult {
@@ -549,6 +550,7 @@ impl Denrei {
             "comments": issue_comments(caller.workspace_id, issue.id).await?,
             "relations": relations_view(caller.workspace_id, issue.id, &caller.projects).await?,
             "criteria": criteria_view(caller.workspace_id, issue.id).await?,
+            "references": linked_references(caller.workspace_id, issue.id).await?,
         }))
     }
 

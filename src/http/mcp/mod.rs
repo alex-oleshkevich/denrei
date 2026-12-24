@@ -6,6 +6,7 @@ mod issues;
 mod labels;
 mod memories;
 mod pages;
+mod references;
 mod relations;
 mod releases;
 mod skill;
@@ -335,6 +336,7 @@ impl Denrei {
                 + Self::label_router()
                 + Self::page_router()
                 + Self::relation_router()
+                + Self::reference_router()
                 + Self::memory_router()
                 + Self::criteria_router(),
             context: Context::current().ok_or_else(|| std::io::Error::other("outside a request"))?,

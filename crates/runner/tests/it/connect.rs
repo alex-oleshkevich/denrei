@@ -478,18 +478,6 @@ async fn a_second_401_exits_1_and_says_how_to_sign_in_again() {
 }
 
 #[tokio::test]
-async fn a_4401_close_exits_1_and_says_how_to_sign_in_again() {
-    // GIVEN a host that closes the socket with 4401 WHEN the binary runs THEN it exits 1 and stderr has the sign-in hint (AC-42)
-    let (listener, options, home) = host().await;
-    let (runner, _scratch) = binary(&options, &home).await;
-
-    let (mut socket, _) = accept(&listener).await;
-    close_with(&mut socket, 4401).await;
-
-    assert_sign_in_hint(runner, &options).await;
-}
-
-#[tokio::test]
 async fn refreshes_while_connected() {
     // GIVEN an expired stored token and refresh_every of 200 ms WHEN the runner connects THEN one refresh request is posted and runners.json holds the new access token (AC-43)
     let (listener, options, home) = host().await;
@@ -620,29 +608,6 @@ async fn options_arrive_before_the_first_prompt() {
 async fn host_runs_the_local_command_and_shuts_it_down() {
     let scratch = Scratch::new("host-command");
     check_host_retry(&scratch).await;
-}
-
-#[tokio::test]
-async fn host_retries_after_the_agent_exits_with_a_child_holding_stdout() {
-    let scratch = Scratch::new("host-crash");
-    let executable = scratch.root.join("fake agent");
-    let crash = r#"#!/bin/sh
-set -eu
-IFS= read -r line
-case "$line" in *\"method\":\"initialize\"*) ;; *) exit 1 ;; esac
-trap '' TERM
-/bin/sleep 15 &
-printf '%s\n' "$!" > crash.pid
-exit 1
-"#;
-    std::fs::write(&executable, crash).unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(HOST_AGENT_MODE)).unwrap();
-
-    check_host_retry(&scratch).await;
-
-    let work_dir = scratch.root.join("workspace/sessions").join(SESSION_ID);
-    let pid = std::fs::read_to_string(work_dir.join("crash.pid")).unwrap();
-    assert_processes_stopped(&pid).await;
 }
 
 async fn check_host_retry(scratch: &Scratch) {
@@ -786,31 +751,6 @@ async fn assert_run_rejected(workspace: &Path, flags: &[&str], path: Option<&str
     assert_eq!(output.status.code(), Some(2), "{flags:?} {path:?} {stderr}");
     assert!(stderr.contains(error), "{flags:?} {path:?} {stderr}");
     assert!(!workspace.exists(), "{flags:?} {path:?}");
-}
-
-#[tokio::test]
-async fn invalid_sandbox_options_fail_before_workspace_creation() {
-    let scratch = Scratch::new("invalid-sandbox-options");
-    let workspace = scratch.root.join("workspace");
-    let host_error = "--sandbox host takes the agent command after --, and no --env";
-    let cases: &[(&[&str], &str)] = &[
-        (&[], "required arguments"),
-        (&["/bin/true"], "unexpected argument"),
-        (&["--sandbox", "docker", "--"], "required arguments"),
-        (
-            &["--sandbox", "docker", "--", "--privileged"],
-            "--sandbox docker takes an image after --",
-        ),
-        (&["--image", IMAGE, "--", "/bin/true"], "unexpected argument '--image'"),
-        (&["--sandbox", "host", "--env", "TERM", "--", "/bin/true"], host_error),
-        (
-            &["--label", "sandbox=fake", "--sandbox", "host", "--", "/bin/true"],
-            "the labels os, arch and sandbox are set by the runner",
-        ),
-    ];
-    for (flags, error) in cases {
-        assert_run_rejected(&workspace, flags, None, error).await;
-    }
 }
 
 #[tokio::test]

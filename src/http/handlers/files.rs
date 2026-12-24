@@ -1,35 +1,19 @@
 use laravel::db;
 use laravel::http::{Created, NoContent};
-use laravel::model::create;
 use laravel::prelude::*;
-use laravel::storage::{self, FileResponse, NotFound};
+use laravel::storage::{self, FileResponse};
 use laravel::str::Uuid;
 use laravel::url;
 use laravel::validation::InvalidInput;
 use serde::{Deserialize, Serialize};
 
-use crate::actions::files::{
-    FileView, canonical_mime, ensure_within_limit, find_live_file, has_targets, is_upload_path, new_file_path,
-    path_extension, stored_extension,
-};
+use crate::actions::files::{FileView, NewFile, confirm_upload, find_live_file, has_targets};
 use crate::actions::members::lock_workspace;
 use crate::http::handlers::workspaces::{SlugParam, active_membership};
 use crate::models::{File, MemberPolicy, Reference, User};
-use crate::rules::NoHiddenCharacters;
 use crate::sync::{Action, Change, record_change};
 
 const DOWNLOAD_URL_LIFETIME_MINUTES: i64 = 60;
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct NewFile {
-    #[validate(required, max_length(1024))]
-    path: String,
-    #[validate(required, max_length(255), NoHiddenCharacters)]
-    name: String,
-    #[validate(required, max_length(255), regex(r"\A[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*\z").message("The :attribute must be a lowercase MIME type like image/png."))]
-    mime: String,
-}
 
 #[derive(Deserialize)]
 pub struct FileParams {
@@ -44,14 +28,6 @@ pub struct FileLink {
     file: FileView,
 }
 
-fn is_missing(error: &laravel::Error) -> bool {
-    error.is::<NotFound>()
-        || error
-            .chain()
-            .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
-            .any(|cause| cause.kind() == std::io::ErrorKind::NotFound)
-}
-
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     Params(SlugParam(slug)): Params<SlugParam>,
@@ -60,46 +36,7 @@ pub async fn store(
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    if !is_upload_path(workspace.id, user.id, &input.path) {
-        return Err(InvalidInput::new()
-            .with("path", "The path is not an upload of this workspace.")
-            .into());
-    }
-
-    let extension = path_extension(&input.path);
-    if stored_extension(&input.mime) != extension {
-        storage::delete(&input.path).await?;
-
-        return Err(InvalidInput::new()
-            .with("mime", "The type does not match the upload.")
-            .into());
-    }
-
-    // Moving first means the signed upload URL, still valid for its lifetime, no longer reaches the confirmed object.
-    let path = new_file_path(workspace.id, extension);
-    match storage::move_to(&input.path, &path).await {
-        Ok(()) => {}
-        Err(error) if is_missing(&error) => {
-            return Err(InvalidInput::new().with("path", "Upload the file first.").into());
-        }
-        Err(error) => return Err(error),
-    }
-    let size = storage::size(&path).await? as i64;
-    if let Err(error) = ensure_within_limit(extension, size) {
-        storage::delete(&path).await?;
-        return Err(error);
-    }
-
-    let file = create!(File {
-        workspace_id: workspace.id,
-        uploader_id: user.id,
-        disk: laravel::config().filesystems.default.clone(),
-        path,
-        name: input.name,
-        mime: canonical_mime(extension).to_owned(),
-        size,
-    })
-    .await?;
+    let file = confirm_upload(workspace.id, user.id, input).await?;
 
     Ok(Created(FileView::from(&file)))
 }
@@ -117,12 +54,15 @@ pub async fn show(
     let file = find_live_file(workspace.id, file_id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
-    let url = url::temporary_signed_route(download, DOWNLOAD_URL_LIFETIME_MINUTES.minutes(), file.id)?;
 
     Ok(Json(FileLink {
-        url,
+        url: download_url(file.id)?,
         file: FileView::from(&file),
     }))
+}
+
+pub fn download_url(file_id: Uuid) -> laravel::Result<String> {
+    url::temporary_signed_route(download, DOWNLOAD_URL_LIFETIME_MINUTES.minutes(), file_id)
 }
 
 pub async fn download(Params(file_id): Params<Uuid>) -> laravel::Result<FileResponse> {

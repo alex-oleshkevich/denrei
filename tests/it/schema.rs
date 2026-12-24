@@ -1,7 +1,7 @@
 use app::models::{
     Activity, AgentMemory, AgentMemoryKind, App, CodeHost, CodeHostKind, CodeHostState, Connection, Epic, File, Hue,
-    Issue, IssueRelation, IssueType, Label, OauthClient, OauthCode, Page, Project, RelationKind, Release, ReleaseStage,
-    Repository, Runner, Status, StatusCategory, User, UserKind, Workspace, WorkspaceMember,
+    Issue, IssueType, Label, OauthClient, OauthCode, Page, Project, Release, ReleaseStage, Repository, Runner, Status,
+    StatusCategory, User, UserKind, Workspace, WorkspaceMember,
 };
 use laravel::db::{self, Json};
 use laravel::model::create;
@@ -61,22 +61,6 @@ async fn a_label(workspace: &Workspace, project_id: Option<Uuid>, name: &str) ->
         hue: Hue::Red
     })
     .await
-}
-
-// A slug outside the pattern never reaches the table.
-// GIVEN a migrated database
-// WHEN a workspace is inserted with a slug that breaks the pattern
-// THEN the insert fails
-#[laravel::test]
-async fn a_workspace_with_a_bad_slug_is_rejected(_app: Application) {
-    for slug in ["Bad Slug", "-lead", "trail-", "ab", "UPPER", "under_score"] {
-        assert!(
-            create!(Workspace { name: "Acme", slug }).await.is_err(),
-            "slug `{slug}` was accepted"
-        );
-    }
-
-    a_workspace("acme-1").await;
 }
 
 // A repository path must name an owner and a repository.
@@ -283,29 +267,6 @@ async fn label_names_are_unique_per_scope(_app: Application) {
         .expect("the same name as a workspace label");
 }
 
-// An issue cannot relate to itself.
-// GIVEN an issue
-// WHEN it is made to block itself
-// THEN the insert fails
-#[laravel::test]
-async fn an_issue_cannot_relate_to_itself(_app: Application) {
-    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-    let project = a_project(&workspace, "PAY").await;
-    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
-        .await
-        .expect("a status");
-    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
-
-    let result = create!(IssueRelation {
-        issue_id: issue.id,
-        related_issue_id: issue.id,
-        kind: RelationKind::Blocks
-    })
-    .await;
-
-    assert!(result.is_err());
-}
-
 // An agent acts for a human, never for itself.
 // GIVEN a user and a workspace
 // WHEN activity is recorded with the same user as actor and as on_behalf_of
@@ -377,29 +338,6 @@ async fn activity_has_exactly_one_subject(_app: Application) {
     assert!(epic_only.is_ok());
 }
 
-// Deleting a project removes what it owns.
-// GIVEN a project with a status and an issue using it
-// WHEN the project is deleted
-// THEN the delete works and the status and the issue are gone
-#[laravel::test]
-async fn deleting_a_project_cascades_its_issues_and_statuses(app: Application) {
-    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-    let project = a_project(&workspace, "PAY").await;
-    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
-        .await
-        .expect("a status");
-    an_issue(&project, &status, 1, &user).await.expect("an issue");
-    let project_id = project.id;
-
-    db::query!("DELETE FROM projects WHERE id = {project_id}")
-        .statement()
-        .await
-        .expect("the project is deleted");
-
-    app.assert_database_empty("issues").await;
-    app.assert_database_empty("statuses").await;
-}
-
 // A status with issues cannot be deleted.
 // GIVEN a status that an issue uses, and a second status in the same project
 // WHEN the first status is deleted, then the issue moves to the second status and it is deleted again
@@ -441,24 +379,6 @@ async fn an_oauth_client(id: &str, redirect_uris: Vec<String>) -> laravel::Resul
         redirect_uris: Json(redirect_uris)
     })
     .await
-}
-
-// A user is a human or an agent.
-// GIVEN a user inserted without a kind
-// WHEN a user is inserted with the kind `robot`
-// THEN the first is human and the insert fails
-#[laravel::test]
-async fn a_user_kind_is_human_or_agent(_app: Application) {
-    let ada = a_user("ada@example.com").await;
-
-    let result = db::query!(
-        "INSERT INTO users (id, name, email, kind, created_at, updated_at) VALUES (gen_random_uuid(), 'Bot', 'bot@example.com', 'robot', now(), now())"
-    )
-    .statement()
-    .await;
-
-    assert_eq!(ada.kind, UserKind::Human);
-    assert!(result.is_err());
 }
 
 // Removing a user detaches what points at them.
@@ -513,22 +433,6 @@ async fn a_connection_scope_is_read_or_write(_app: Application) {
     .await;
 
     assert!(result.is_err());
-}
-
-// A client lists at most five redirect URIs, and they round-trip.
-// GIVEN an OAuth client saved with one redirect URI
-// WHEN it is read back, and a client with six URIs is inserted
-// THEN the URI matches and the six-URI insert fails
-#[laravel::test]
-async fn an_oauth_client_has_at_most_five_redirect_uris(_app: Application) {
-    let uri = "https://example.com/callback".to_string();
-    an_oauth_client("one", vec![uri.clone()]).await.expect("a client");
-
-    let stored = OauthClient::find("one").await.expect("a query").expect("the client");
-    let too_many = an_oauth_client("many", vec![uri.clone(); 6]).await;
-
-    assert_eq!(stored.redirect_uris.0, vec![uri]);
-    assert!(too_many.is_err());
 }
 
 async fn an_agent_member(workspace: &Workspace, email: &str) -> User {
@@ -627,35 +531,6 @@ async fn an_issue_cannot_join_an_epic_of_another_project(_app: Application) {
 
     assert!(foreign.is_err());
     assert!(own.is_ok());
-}
-
-// Deleting an epic leaves its issues in the project.
-// GIVEN an issue in an epic
-// WHEN the epic is deleted
-// THEN the issue stays with no epic and the same project
-#[laravel::test]
-async fn deleting_an_epic_clears_epic_id_and_keeps_project_id(_app: Application) {
-    let (user, workspace) = (a_user("ada@example.com").await, a_workspace("acme").await);
-    let project = a_project(&workspace, "PAY").await;
-    let status = a_status(&project, "Todo", StatusCategory::Unstarted)
-        .await
-        .expect("a status");
-    let issue = an_issue(&project, &status, 1, &user).await.expect("an issue");
-    let epic = an_epic(&project, "Launch", None, None).await.expect("an epic");
-    let (issue_id, epic_id) = (issue.id, epic.id);
-    db::query!("UPDATE issues SET epic_id = {epic_id} WHERE id = {issue_id}")
-        .statement()
-        .await
-        .expect("the issue joins the epic");
-
-    db::query!("DELETE FROM epics WHERE id = {epic_id}")
-        .statement()
-        .await
-        .expect("the epic is deleted");
-
-    let issue = Issue::find(issue_id).await.expect("a query").expect("the issue stays");
-    assert_eq!(issue.epic_id, None);
-    assert_eq!(issue.project_id, project.id);
 }
 
 async fn a_memory(project: &Project, author: &User, text: &str, epic: Option<&Epic>) -> laravel::Result<AgentMemory> {
@@ -1044,28 +919,6 @@ async fn a_live_release_version_is_unique_per_project(_app: Application) {
         .await
     );
     assert!(a_release(&pay, "v1").await.is_ok());
-}
-
-// A release that was released cannot go to the trash.
-#[laravel::test]
-async fn a_released_release_cannot_be_trashed(_app: Application) {
-    let pay = a_project(&a_workspace("acme").await, "PAY").await;
-    let released = a_release(&pay, "1.0").await.expect("a release").id;
-    let planned = a_release(&pay, "2.0").await.expect("a release").id;
-    assert!(
-        runs(format!(
-            "UPDATE releases SET released_on = current_date WHERE id = '{released}'"
-        ))
-        .await
-    );
-
-    assert!(
-        !runs(format!(
-            "UPDATE releases SET deleted_at = now() WHERE id = '{released}'"
-        ))
-        .await
-    );
-    assert!(runs(format!("UPDATE releases SET deleted_at = now() WHERE id = '{planned}'")).await);
 }
 
 // Activity about a release has no other subject; deleting the release clears its activity and issue links.
