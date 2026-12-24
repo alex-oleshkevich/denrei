@@ -207,6 +207,7 @@ export type CommandEnv = {
     workspace?: string
     projectKey?: string
     toggleTheme(): void
+    installApp?(): void
     signOut?(): void
 }
 
@@ -477,6 +478,15 @@ export const commands: readonly Command[] = [
         hotkey: "?",
         scope: "global",
         run: () => openOverlay("shortcuts"),
+    },
+    {
+        id: "install-app",
+        title: "Install as app",
+        section: "General",
+        keywords: ["pwa", "desktop", "home screen", "window"],
+        scope: "global",
+        when: ({ installApp }) => installApp !== undefined,
+        run: ({ installApp }) => installApp(),
     },
     {
         id: "sign-out",

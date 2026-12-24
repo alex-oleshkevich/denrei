@@ -94,7 +94,7 @@ function ProjectSettingsRoute() {
             toast.add({ title: error instanceof Error ? error.message : "Something went wrong", type: "error" })
             throw error
         }
-        await navigate({ to: "/$workspace", params: { workspace } })
+        await navigate({ to: "/$workspace/", params: { workspace } })
         toast.add({ title: `Deleted ${project.name}` })
     }
 

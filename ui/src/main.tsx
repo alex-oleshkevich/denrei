@@ -6,6 +6,8 @@ import { AuthProvider, useAuthAdapter } from "./auth/adapter"
 import "./index.css"
 import { ThemeProvider } from "@denrei/kit/theme"
 import { queryClient, setOnSessionEnded } from "./lib/query-client"
+import { offerUpdates } from "./pwa/offer-updates"
+import { registerServiceWorker } from "./pwa/register"
 import { router } from "./router"
 
 // Guards run on navigation only: rerun them on a 401 and on tab focus to notice an ended session.
@@ -17,6 +19,11 @@ focusManager.subscribe((focused) => {
 window.addEventListener("pageshow", (event) => {
     if (event.persisted) location.reload()
 })
+
+if (import.meta.env.PROD) {
+    window.addEventListener("load", registerServiceWorker)
+    offerUpdates(new URL(import.meta.url).pathname)
+}
 
 function App() {
     return <RouterProvider router={router} context={{ auth: useAuthAdapter() }} />
