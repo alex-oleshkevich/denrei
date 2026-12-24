@@ -9,6 +9,7 @@ use laravel::{abort, cache, db};
 use serde_json::Value;
 use sha2::Sha256;
 
+use crate::actions::repositories::unlink_removed_repositories;
 use crate::config::github::Github;
 use crate::http::github::{repository_path, valid_head_sha};
 use crate::jobs::record_pull_request_activity::RecordPullRequestActivity;
@@ -54,6 +55,11 @@ pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> larave
 
     match event.as_ref().and_then(|value| value.to_str().ok()) {
         Some("installation") => update_installation(&host, payload["action"].as_str()).await?,
+        Some("installation_repositories") => {
+            let removed = payload["repositories_removed"].as_array().into_iter().flatten();
+            let removed_ids = removed.filter_map(|repository| repository["id"].as_i64()).collect();
+            unlink_removed_repositories(&host, removed_ids).await?;
+        }
         Some(event) if host.state == CodeHostState::Active => match event {
             "pull_request" | "pull_request_review" => pull_request(&host, installation_id, event, &payload).await?,
             "check_run" | "check_suite" => {

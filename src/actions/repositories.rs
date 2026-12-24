@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::model::{row, update};
@@ -141,6 +141,36 @@ pub async fn unlink_repository(workspace_id: Uuid, project_id: Uuid, repository_
         .ok_or_else(|| laravel::abort(404))?;
         update!(repository { project_id: None }).await?;
         record_change(tx, workspace_id, &[project_change(project_id)]).await?;
+
+        Ok(())
+    })
+    .await
+}
+
+pub async fn unlink_removed_repositories(host: &CodeHost, host_repository_ids: Vec<i64>) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        lock_workspace(host.workspace_id).await?;
+        let removed = Repository::query()
+            .filter(
+                Repository::code_host_id.eq(host.id)
+                    & Repository::host_repository_id.is_in(host_repository_ids)
+                    & Repository::project_id.is_not_null(),
+            )
+            .get()
+            .await?;
+        if removed.is_empty() {
+            return Ok(());
+        }
+
+        let repository_ids: Vec<Uuid> = removed.iter().map(|repository| repository.id).collect();
+        Repository::query()
+            .filter(Repository::id.is_in(repository_ids))
+            .update()
+            .project_id(None::<Uuid>)
+            .await?;
+        let project_ids: HashSet<Uuid> = removed.iter().filter_map(|repository| repository.project_id).collect();
+        let changes: Vec<Change> = project_ids.into_iter().map(project_change).collect();
+        record_change(tx, host.workspace_id, &changes).await?;
 
         Ok(())
     })
