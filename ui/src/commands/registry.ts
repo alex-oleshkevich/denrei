@@ -232,6 +232,8 @@ export type Command = {
     run(ctx: CommandRun): void
 }
 
+const issueUrl = (workspace: string, key: string) => `${location.origin}/${workspace}/issue/${key}`
+
 const isLiveIssue = ({ issue }: CommandRunContext) => issue?.isDeleted === false
 
 const isLivePage = ({ page }: CommandRunContext) => page?.isTrashed === false
@@ -918,8 +920,20 @@ export const commands: readonly Command[] = [
         section: "Issue",
         keywords: ["url", "share"],
         scope: "issue",
+        run: ({ issue, workspace }) => void copyToClipboard(issueUrl(workspace, issue.key), "issue link"),
+    },
+    {
+        id: "issue-share-link",
+        title: "Share link",
+        section: "Issue",
+        keywords: ["send"],
+        scope: "issue",
+        when: () => "share" in navigator,
         run: ({ issue, workspace }) =>
-            void copyToClipboard(`${location.origin}/${workspace}/issue/${issue.key}`, "issue link"),
+            // It rejects when the person closes the share sheet.
+            void navigator
+                .share({ title: `${issue.key} ${issue.title}`, url: issueUrl(workspace, issue.key) })
+                .catch(() => undefined),
     },
     {
         id: "issue-add-sub-issue",

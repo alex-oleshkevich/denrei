@@ -6,6 +6,7 @@ import { AuthProvider, useAuthAdapter } from "./auth/adapter"
 import "./index.css"
 import { ThemeProvider } from "@denrei/kit/theme"
 import { queryClient, setOnSessionEnded } from "./lib/query-client"
+import { followLaunches } from "./pwa/launch"
 import { offerUpdates } from "./pwa/offer-updates"
 import { registerServiceWorker } from "./pwa/register"
 import { router } from "./router"
@@ -19,6 +20,8 @@ focusManager.subscribe((focused) => {
 window.addEventListener("pageshow", (event) => {
     if (event.persisted) location.reload()
 })
+
+followLaunches((href) => router.history.push(href))
 
 if (import.meta.env.PROD) {
     window.addEventListener("load", registerServiceWorker)
