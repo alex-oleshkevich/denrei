@@ -19,6 +19,7 @@ export type ProjectData = {
     hue: Hue
     close_on_merge: boolean
     require_passed_criteria: boolean
+    wake_on_ci_errors: boolean
     version_scheme: VersionScheme
     calver_format: string
 }
@@ -100,6 +101,10 @@ export function useWorkspaceProjects(slug: string) {
             setRequirePassedCriteria: (project_id: string, require_passed_criteria: boolean) =>
                 collection
                     .update(project_id, (draft) => void Object.assign(draft, { require_passed_criteria }))
+                    .when("settled"),
+            setWakeOnCiErrors: (project_id: string, wake_on_ci_errors: boolean) =>
+                collection
+                    .update(project_id, (draft) => void Object.assign(draft, { wake_on_ci_errors }))
                     .when("settled"),
             deleteProject: (project_id: string) =>
                 api<void>("DELETE", `${projectsPath(slug)}/${project_id}`, undefined, getToken),

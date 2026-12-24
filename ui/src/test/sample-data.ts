@@ -48,6 +48,7 @@ const sampleProject = (project_id: string, key: string, name: string, hue: Proje
     hue,
     close_on_merge: true,
     require_passed_criteria: true,
+    wake_on_ci_errors: false,
     version_scheme: "none",
     calver_format: "YYYYMMDD.PATCH",
 })

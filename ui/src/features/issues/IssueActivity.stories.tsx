@@ -37,6 +37,7 @@ const pullRequestLines = [
     pullRequestLine("pull_request.opened", "octocat", "Retry webhooks", "2026-02-04T09:00:00Z"),
     pullRequestLine("pull_request.approved", "hubot", "Retry webhooks", "2026-02-04T11:00:00Z"),
     pullRequestLine("pull_request.merged", "octocat", "Retry webhooks", "2026-02-04T12:00:00Z"),
+    pullRequestLine("pull_request.ci_failed", "GitHub", "Retry webhooks", "2026-02-04T10:00:00Z"),
     {
         activity_id: "closed-on-merge",
         issue_id: sampleActivity[0]?.issue_id ?? "",
