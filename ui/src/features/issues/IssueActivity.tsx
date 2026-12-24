@@ -30,6 +30,7 @@ const PULL_REQUEST_VERBS: Record<string, string> = {
 export type IssueActivityProps = ActivityLookups & {
     comments: readonly CommentData[]
     activity: readonly ActivityData[]
+    status?: React.ReactNode
     currentUserId: string
     canManage: boolean
     references?: readonly ReferenceSource[]
@@ -46,6 +47,7 @@ const byTime = (a: { created_at: string }, b: { created_at: string }) => a.creat
 export const IssueActivity = memo(function IssueActivity({
     comments,
     activity,
+    status,
     people,
     statuses,
     labels,
@@ -101,6 +103,7 @@ export const IssueActivity = memo(function IssueActivity({
     return (
         <section aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
             <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
+            {status}
             {entries.map((entry) => {
                 if ("activity" in entry) {
                     const { activity: event } = entry
