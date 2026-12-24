@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::actions::issues::{IssueChange, update_issue};
 use crate::actions::projects::ProjectScope;
-use crate::models::{CodeHost, CodeHostState};
+use crate::models::{CodeHost, CodeHostState, User, UserKind};
 use crate::rules::strip_hidden_characters;
 use crate::sync::{Action, Change, record_change};
 
@@ -35,6 +35,14 @@ pub(crate) fn pull_request_title(title: &str) -> (String, Vec<String>) {
         })
         .collect();
     (title, keys)
+}
+
+pub(crate) async fn github_user_id() -> laravel::Result<Uuid> {
+    User::query()
+        .filter(User::email.eq("github@service.invalid") & User::kind.eq(UserKind::Service))
+        .value(User::id)
+        .await?
+        .ok_or_else(|| laravel::Error::msg("The GitHub service account is missing."))
 }
 
 pub(crate) async fn active_installation(

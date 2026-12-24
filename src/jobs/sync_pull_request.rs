@@ -6,9 +6,10 @@ use laravel::str::{Uuid, uuid};
 use laravel::time::ToSpan;
 use laravel::{cache, db};
 
+use crate::actions::agent_sessions::{ci_wake_session, wake_for_ci_failure};
 use crate::actions::members::lock_workspace;
 use crate::actions::pull_requests::{active_installation, matching_issue_ids, pull_request_title};
-use crate::http::github::{self, GithubPullRequest, GithubRateLimit};
+use crate::http::github::{self, GithubCheckRun, GithubPullRequest, GithubRateLimit};
 use crate::models::PullRequestChecks;
 use crate::sync::{Action, Change, record_change};
 
@@ -16,6 +17,7 @@ const SYNC_LOCK_MINUTES: i64 = 10;
 const LOCK_RETRY_SECONDS: i64 = 1;
 const DEBOUNCE_SECONDS: i64 = 5;
 const MAX_DEBOUNCE_SECONDS: i64 = 20;
+const BILLING_FAILURE_PREFIX: &str = "The job was not started because";
 
 #[derive(Queueable)]
 pub struct SyncPullRequest {
@@ -72,19 +74,19 @@ impl SyncPullRequest {
             .get(async || {
                 let pull = self.fetch().await?;
                 let (title, keys) = pull_request_title(&pull.title);
-                let checks = if matching_issue_ids(self.workspace_id, &keys).await?.is_empty() {
+                let first_issue_id = matching_issue_ids(self.workspace_id, &keys).await?.first().copied();
+                let commit = if first_issue_id.is_none() {
                     None
                 } else {
-                    github::commit_checks(self.installation_id, &pull.base.repo.full_name, &pull.head.sha)
-                        .await?
-                        .and_then(|(runs, status)| {
-                            rollup_checks(
-                                runs.iter().map(|run| (run.status.as_str(), run.conclusion.as_deref())),
-                                status.total_count,
-                                &status.state,
-                            )
-                        })
+                    github::commit_checks(self.installation_id, &pull.base.repo.full_name, &pull.head.sha).await?
                 };
+                let checks = commit.as_ref().and_then(|(runs, status)| {
+                    rollup_checks(
+                        runs.iter().map(|run| (run.status.as_str(), run.conclusion.as_deref())),
+                        status.total_count,
+                        &status.state,
+                    )
+                });
 
                 db::transaction(async |tx| {
                     lock_workspace(self.workspace_id).await?;
@@ -99,7 +101,16 @@ impl SyncPullRequest {
                     }
                     Ok(())
                 })
-                .await
+                .await?;
+
+                // After the commit, so a failed annotation request keeps the links and retries only the wake.
+                if let Some((issue_id, (runs, _))) = first_issue_id.zip(commit.as_ref())
+                    && self.is_ci_failed(&pull, issue_id, runs).await?
+                {
+                    self.wake(&pull, &title, &keys).await?;
+                }
+
+                Ok::<_, laravel::Error>(())
             })
             .await?;
         if synced.is_none() {
@@ -119,6 +130,66 @@ impl SyncPullRequest {
         }
 
         Ok(pull)
+    }
+
+    async fn wake(&self, pull: &GithubPullRequest, title: &str, keys: &[String]) -> laravel::Result<()> {
+        db::transaction(async |tx| {
+            lock_workspace(self.workspace_id).await?;
+            let installation_id = self.installation_id.to_string();
+            if !active_installation(self.workspace_id, self.code_host_id, &installation_id).await? {
+                return Ok(());
+            }
+
+            let Some(&issue_id) = matching_issue_ids(self.workspace_id, keys).await?.first() else {
+                return Ok(());
+            };
+            let changes = wake_for_ci_failure(tx, self.workspace_id, issue_id, pull, title).await?;
+            if !changes.is_empty() {
+                record_change(tx, self.workspace_id, &changes).await?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn is_ci_failed(
+        &self,
+        pull: &GithubPullRequest,
+        issue_id: Uuid,
+        runs: &[GithubCheckRun],
+    ) -> laravel::Result<bool> {
+        let is_from_fork = pull.head.repo.as_ref().is_none_or(|repo| repo.id != pull.base.repo.id);
+        let is_unfinished = runs
+            .iter()
+            .any(|run| matches!(run.status.as_str(), "queued" | "in_progress"));
+        if pull.state != "open" || pull.draft || pull.merged || is_from_fork || is_unfinished {
+            return Ok(false);
+        }
+
+        let failed_ids: Vec<i64> = runs
+            .iter()
+            .filter(|run| matches!(run.conclusion.as_deref(), Some("failure" | "timed_out")))
+            .map(|run| run.id)
+            .collect();
+        if failed_ids.is_empty() || ci_wake_session(self.workspace_id, issue_id, pull).await?.is_none() {
+            return Ok(false);
+        }
+
+        for run_id in failed_ids {
+            let annotations =
+                github::check_run_annotations(self.installation_id, &pull.base.repo.full_name, run_id).await?;
+            let is_billing_failure = annotations.iter().any(|annotation| {
+                annotation
+                    .message
+                    .as_deref()
+                    .is_some_and(|message| message.starts_with(BILLING_FAILURE_PREFIX))
+            });
+            if !is_billing_failure {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     async fn existing_id(&self) -> laravel::Result<Option<Uuid>> {
