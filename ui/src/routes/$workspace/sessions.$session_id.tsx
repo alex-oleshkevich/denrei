@@ -3,6 +3,7 @@ import { SessionPage, useSession } from "@/features/sessions"
 import { DocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/sessions/$session_id")({
+    staticData: { scrollsInside: true, hidesBottomNav: true },
     component: SessionRoute,
 })
 

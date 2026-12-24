@@ -75,7 +75,7 @@ function EmailsField({ error, onEmailsChange, onTextChange, textareaRef }: Email
                 value={text}
                 onChange={(event) => change(event.target.value)}
                 placeholder="jane@acme.dev, omar@acme.dev"
-                className={cn(inputClass, "h-auto resize-none py-1.5")}
+                className={cn(inputClass, "h-auto resize-none py-1.5 max-md:h-auto")}
             />
         </Field>
     )

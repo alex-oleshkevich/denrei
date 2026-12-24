@@ -1,4 +1,5 @@
 import { paletteDialogClass } from "@denrei/kit/components/app/pickers"
+import { Button } from "@denrei/kit/components/ui/button"
 import {
     Command,
     CommandGroup,
@@ -7,7 +8,15 @@ import {
     CommandList,
     CommandShortcut,
 } from "@denrei/kit/components/ui/command"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@denrei/kit/components/ui/dialog"
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from "@denrei/kit/components/ui/dialog"
+import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { cn } from "@denrei/kit/lib/utils"
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { HotkeyHint, type HotkeyHintProps } from "@/commands/HotkeyHint"
@@ -49,10 +58,10 @@ type CommandMenuRowProps<T extends CommandMenuItem> = { item: T; onSelect: (item
 
 function CommandMenuRowView<T extends CommandMenuItem>({ item, onSelect }: CommandMenuRowProps<T>) {
     return (
-        <CommandItem value={item.id} onSelect={() => onSelect(item)}>
+        <CommandItem value={item.id} onSelect={() => onSelect(item)} className="max-md:min-h-touch">
             <span className="truncate">{item.title}</span>
             {item.hotkey ? (
-                <CommandShortcut className="pointer-coarse:hidden">
+                <CommandShortcut className="max-md:hidden pointer-coarse:hidden">
                     <HotkeyHint hotkey={item.hotkey} />
                 </CommandShortcut>
             ) : (
@@ -78,6 +87,7 @@ function CommandMenuView<T extends CommandMenuItem>({
     const [search, setSearch] = useState("")
     const [selected, setSelected] = useState("")
     const popup = useRef<HTMLDivElement>(null)
+    const input = useRef<HTMLInputElement>(null)
     const [list, setList] = useState<HTMLDivElement | null>(null)
     const [hasMoreBelow, setHasMoreBelow] = useState(false)
     const returnFocus = useRef<HTMLElement | null>(null)
@@ -152,45 +162,59 @@ function CommandMenuView<T extends CommandMenuItem>({
                 data-top-layer
                 showCloseButton={false}
                 keepMounted
+                initialFocus={input}
                 className={paletteDialogClass}
             >
                 <DialogHeader className="sr-only">
                     <DialogTitle>Command menu</DialogTitle>
                     <DialogDescription>Search for a command to run</DialogDescription>
                 </DialogHeader>
-                <Command shouldFilter={false} value={activeValue} onValueChange={setSelected}>
-                    {subject && (
-                        <p
-                            title={subject}
-                            className="mx-3 mt-3 w-fit max-w-[calc(100%-1.5rem)] truncate rounded-md bg-band px-2 py-0.5 text-fg-secondary text-meta"
-                        >
-                            {subject}
-                        </p>
-                    )}
-                    <CommandInput
-                        value={search}
-                        onValueChange={(value) => {
-                            setSearch(value)
-                            setSelected("")
-                        }}
-                        maxLength={SEARCH_MAX_CHARS}
-                        placeholder="Type a command or search…"
-                    />
-                    <CommandList
-                        ref={setList}
-                        onScroll={(event) => setHasMoreBelow(fadesBottom(event.currentTarget))}
-                        className={cn(
-                            "max-h-[min(420px,56vh)] scroll-py-2 px-2 py-2 pointer-coarse:max-h-[calc(100svh-6rem)]",
-                            hasMoreBelow &&
-                                "[mask-image:linear-gradient(to_bottom,black_calc(100%_-_2.5rem),transparent)]",
-                        )}
+                <KeyboardInset>
+                    <Command
+                        shouldFilter={false}
+                        value={activeValue}
+                        onValueChange={setSelected}
+                        className="max-md:mb-[var(--keyboard-inset,0px)] max-md:h-auto"
                     >
-                        {rows}
-                    </CommandList>
-                    <p role="status" className="py-6 text-center text-fg-tertiary text-ui empty:hidden">
-                        {statusText}
-                    </p>
-                </Command>
+                        <DialogClose
+                            render={<Button variant="ghost" size="sm" className="mt-1 mr-1 self-end md:hidden" />}
+                        >
+                            Cancel
+                        </DialogClose>
+                        {subject && (
+                            <p
+                                title={subject}
+                                className="mx-3 mt-3 w-fit max-w-[calc(100%-1.5rem)] truncate rounded-md bg-band px-2 py-0.5 text-fg-secondary text-meta"
+                            >
+                                {subject}
+                            </p>
+                        )}
+                        <CommandInput
+                            ref={input}
+                            value={search}
+                            onValueChange={(value) => {
+                                setSearch(value)
+                                setSelected("")
+                            }}
+                            maxLength={SEARCH_MAX_CHARS}
+                            placeholder="Type a command or search…"
+                        />
+                        <CommandList
+                            ref={setList}
+                            onScroll={(event) => setHasMoreBelow(fadesBottom(event.currentTarget))}
+                            className={cn(
+                                "max-h-[min(420px,56vh)] scroll-py-2 px-2 py-2 pointer-coarse:max-h-[calc(100svh-6rem)] max-md:min-h-0 max-md:flex-1",
+                                hasMoreBelow &&
+                                    "[mask-image:linear-gradient(to_bottom,black_calc(100%_-_2.5rem),transparent)]",
+                            )}
+                        >
+                            {rows}
+                        </CommandList>
+                        <p role="status" className="py-6 text-center text-fg-tertiary text-ui empty:hidden">
+                            {statusText}
+                        </p>
+                    </Command>
+                </KeyboardInset>
             </DialogContent>
         </Dialog>
     )

@@ -94,17 +94,19 @@ export const LoopProperties = memo(function LoopProperties({
             <RunsAsPicker
                 agents={agents}
                 value={agentId}
+                title="Runs as"
                 {...pickerProps("agent")}
                 onChange={(agent_id) => onChange({ agent_id: agent_id || null })}
             >
                 <PropRow
+                    label="Runs as"
+                    emptyText="No agent"
                     disabled={!canEdit}
                     icon={
                         <Person person={agentName ? agentPerson(agentId, agentName) : undefined} size={AVATAR_SIZE} />
                     }
                 >
-                    <span className="sr-only">Runs as: </span>
-                    {agentName ?? <span className="text-fg-tertiary">No agent</span>}
+                    {agentName}
                 </PropRow>
             </RunsAsPicker>
             {errorNote(errors.agent_id) ?? (runsAsHelp && <Note>{runsAsHelp}</Note>)}
@@ -117,13 +119,14 @@ export const LoopProperties = memo(function LoopProperties({
                 onChange={(project_id) => onChange({ project_id: project_id || null })}
             >
                 <PropRow
+                    label="Project"
+                    emptyText="No project"
                     disabled={!canEdit}
                     icon={
                         loop.project ? <InitialMark name={loop.project.name} hue={loop.project.hue} /> : <FolderOpen />
                     }
                 >
-                    <span className="sr-only">Project: </span>
-                    {loop.project?.name ?? <span className="text-fg-tertiary">No project</span>}
+                    {loop.project?.name}
                 </PropRow>
             </ProjectPicker>
             {errorNote(errors.project_id)}
@@ -134,11 +137,11 @@ export const LoopProperties = memo(function LoopProperties({
                 noneLabel={null}
                 placeholder="Change owner…"
                 hotkey=""
+                title="Owner"
                 {...pickerProps("owner")}
                 onChange={(owner_id) => owner_id && onChange({ owner_id })}
             >
-                <PropRow disabled={!canChangeOwner} icon={<Person person={owner} size={AVATAR_SIZE} />}>
-                    <span className="sr-only">Owner: </span>
+                <PropRow label="Owner" disabled={!canChangeOwner} icon={<Person person={owner} size={AVATAR_SIZE} />}>
                     {owner.name}
                 </PropRow>
             </PersonPicker>
@@ -153,8 +156,7 @@ export const LoopProperties = memo(function LoopProperties({
                 onChange={onChange}
                 {...pickerProps("recurrence")}
             >
-                <PropRow disabled={!canEdit || !timeZone} icon={<Repeat2 />}>
-                    <span className="sr-only">Repeat: </span>
+                <PropRow label="Repeat" disabled={!canEdit || !timeZone} icon={<Repeat2 />}>
                     {describeRecurrence(fromRRule(loop.recurrence))}
                 </PropRow>
             </LoopRepeatPicker>

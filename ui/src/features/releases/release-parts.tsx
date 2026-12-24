@@ -69,7 +69,7 @@ export function IssueRefs({ issues }: IssueRefsProps) {
     return (
         <ul>
             {issues.map((issue) => (
-                <li key={issue.issue_id} className="flex">
+                <li key={issue.issue_id} className="flex max-md:min-h-touch max-md:[&_a]:py-3">
                     <IssueRef issue={issue} />
                 </li>
             ))}

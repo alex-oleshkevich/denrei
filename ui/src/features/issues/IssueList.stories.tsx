@@ -103,6 +103,8 @@ export const LongTitles = meta.story({
     args: { issues: sampleIssuesFor(5).map((issue) => ({ ...issue, title: issue.title.repeat(4) })) },
 })
 
+export const Mobile = meta.story({ ...LongTitles.input, globals: { viewport: { value: "mobile1", isRotated: false } } })
+
 export const Narrow = meta.story({
     decorators: [
         (Story) => (

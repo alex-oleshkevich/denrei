@@ -3,6 +3,7 @@ import { HomePages, parsePagesSearch } from "@/features/pages"
 import { useDocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/pages/")({
+    staticData: { scrollsInside: true, createCommand: "new-page" },
     validateSearch: parsePagesSearch,
     component: ProjectPagesIndexRoute,
 })

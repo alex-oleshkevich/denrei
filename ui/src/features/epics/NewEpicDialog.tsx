@@ -128,6 +128,7 @@ function NewEpicForm({
                                 people={assignable}
                                 noneLabel="No lead"
                                 placeholder="Set lead…"
+                                title="Lead"
                                 onChange={(personId) => field.handleChange(personId ?? "")}
                             >
                                 <Chip icon={<Person person={lead} size={16} />} label={lead?.name ?? "Lead"} />
@@ -141,6 +142,7 @@ function NewEpicForm({
                             value={field.state.value || undefined}
                             onChange={(date) => field.handleChange(date ?? "")}
                             clearLabel="Remove start date"
+                            title="Start date"
                         >
                             <Chip
                                 icon={<CalendarRange />}
@@ -155,6 +157,7 @@ function NewEpicForm({
                             value={field.state.value || undefined}
                             onChange={(date) => field.handleChange(date ?? "")}
                             clearLabel="Remove target date"
+                            title="Target date"
                         >
                             <Chip
                                 icon={<CalendarDays />}

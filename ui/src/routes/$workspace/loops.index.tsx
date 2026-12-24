@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { LoopsPage, parseLoopsSearch } from "@/features/loops"
 
 export const Route = createFileRoute("/$workspace/loops/")({
-    staticData: { title: "Loops" },
+    staticData: { title: "Loops", scrollsInside: true, createCommand: "new-loop" },
     validateSearch: parseLoopsSearch,
     component: LoopsRoute,
 })

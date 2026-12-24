@@ -1,3 +1,4 @@
+import { RowTitleLink } from "@denrei/kit/components/app/list"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { SettingsRow } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
@@ -12,9 +13,8 @@ import {
     Server,
     TriangleAlert,
 } from "lucide-react"
-import { type ComponentType, type ReactElement, useState } from "react"
+import { type ComponentType, type ReactElement, type ReactNode, useState } from "react"
 import { OVERLAY_SELECTOR } from "@/commands"
-import { RowTitleLink } from "@/features/issues"
 import { type ProjectAccess, ProjectAccessField, type ProjectData } from "@/features/projects"
 import type { McpServer, McpServerStatus } from "./mcp-servers-data"
 
@@ -75,16 +75,8 @@ export function McpServerRow({ server, link, getActions, onFocusChange }: McpSer
                     {host}
                 </span>
             }
-            control={
-                <>
-                    <McpStatusLabel status={server.status} />
-                    <RowMenu
-                        className="relative @max-md/card:ml-auto"
-                        label={`Actions for ${server.name}`}
-                        getActions={getActions}
-                    />
-                </>
-            }
+            meta={<McpStatusLabel status={server.status} />}
+            menu={<RowMenu className="relative" label={`Actions for ${server.name}`} getActions={getActions} />}
         />
     )
 }
@@ -98,6 +90,8 @@ export type McpServerDetailProps = {
     onRefresh: () => void
     /** A server without auth does not reconnect; leave it out to hide the button. */
     onReconnect?: () => void
+    /** The "···" menu on phones: it holds Refresh, so only a needed Reconnect stays a button. */
+    menu?: ReactNode
 }
 
 /** The server's rows, for a SettingsBox. */
@@ -108,6 +102,7 @@ export function McpServerDetail({
     onProjectAccessChange,
     onRefresh,
     onReconnect,
+    menu,
 }: McpServerDetailProps) {
     // An empty choice is not saved: it stays here with the field's hint until a project is picked.
     const [isChoiceEmpty, setChoiceEmpty] = useState(false)
@@ -130,21 +125,32 @@ export function McpServerDetail({
                         <McpStatusLabel status={server.status} />
                     </span>
                 }
+                menu={menu}
                 control={
-                    <>
-                        <Button variant="outline" size="sm" onClick={onRefresh}>
-                            <RefreshCw />
-                            Refresh
-                        </Button>
-                        {onReconnect && (
-                            <Button variant="outline" size="sm" onClick={onReconnect}>
-                                <RotateCw />
-                                Reconnect
+                    !menu && (
+                        <>
+                            <Button variant="outline" size="sm" onClick={onRefresh}>
+                                <RefreshCw />
+                                Refresh
                             </Button>
-                        )}
-                    </>
+                            {onReconnect && (
+                                <Button variant="outline" size="sm" onClick={onReconnect}>
+                                    <RotateCw />
+                                    Reconnect
+                                </Button>
+                            )}
+                        </>
+                    )
                 }
             />
+            {menu && onReconnect && server.status !== "connected" && (
+                <div className="px-4 pb-4">
+                    <Button variant="outline" className="w-full" onClick={onReconnect}>
+                        <RotateCw />
+                        Reconnect
+                    </Button>
+                </div>
+            )}
             {server.last_error && (
                 <SettingsRow
                     role="alert"

@@ -11,7 +11,7 @@ import { type EpicData, type IssueData, issueKey } from "@/features/issues"
 const MAX_OFFERED_ISSUES = 20
 const SEARCH_MAX_LENGTH = 100
 
-export type AddIssuesPickerProps = Pick<PickerBaseProps, "children" | "align" | "open" | "onOpenChange"> & {
+export type AddIssuesPickerProps = Pick<PickerBaseProps, "children" | "align" | "open" | "onOpenChange" | "title"> & {
     projectKey: string
     epic_id: string
     issues: readonly IssueData[]
@@ -29,6 +29,7 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
     align,
     open,
     onOpenChange,
+    title = "Add issues",
 }: AddIssuesPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const [search, setSearch] = useState("")
@@ -59,7 +60,14 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
         else setSearch("")
     }
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} className="w-[360px]">
+        <PickerPopover
+            trigger={children}
+            open={isOpen}
+            onOpenChange={setOpen}
+            align={align}
+            title={title}
+            className="w-[360px]"
+        >
             <div
                 onInput={(event) => {
                     if (event.target instanceof HTMLInputElement) setSearch(event.target.value)

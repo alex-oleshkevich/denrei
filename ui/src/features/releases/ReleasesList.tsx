@@ -1,13 +1,14 @@
 import { BlockState } from "@denrei/kit/components/app/block-state"
 import { EmptyState } from "@denrei/kit/components/app/chrome"
-import { ListRow, type ListRowProps } from "@denrei/kit/components/app/list"
+import { ListRow, type ListRowProps, RowTitleLink, TwoLineRow } from "@denrei/kit/components/app/list"
 import { useStoredFlag } from "@denrei/kit/components/app/responsive"
-import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { formatDay, localToday } from "@denrei/kit/lib/dates"
 import { CalendarDays, ListFilter, Plus, Rocket, TriangleAlert } from "lucide-react"
 import { memo, type ReactElement } from "react"
-import { RowTitleLink, StatusIcon } from "@/features/issues"
+import { StatusIcon } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { type GroupedItem, GroupedRows } from "./grouped-rows"
 import { RELEASE_STAGE, type ReleaseData, type ReleaseStage, releaseDate, releaseLabel } from "./release-parts"
@@ -138,6 +139,20 @@ const ReleaseRowView = memo(function ReleaseRowView({ release, getActions, ...pr
     const date = releaseDate(release)
     const isOpen = release.stage === "planned" || release.stage === "in_progress"
     const isOverdue = isOpen && date !== null && date.day < localToday()
+    const isMobile = useIsMobile()
+    if (isMobile) {
+        const dateText = date && `${date.label} ${formatDay(date.day)}${isOverdue ? ", passed" : ""}`
+        return (
+            <TwoLineRow
+                {...props}
+                icon={<StatusIcon status={RELEASE_STAGE[release.stage]} />}
+                title={label}
+                meta={dateText || RELEASE_STAGE[release.stage].name}
+                render={release.link}
+                trailing={<RowMenu label={label} getActions={() => getActions(release.release_id)} />}
+            />
+        )
+    }
     return (
         <ListRow {...props}>
             <StatusIcon status={RELEASE_STAGE[release.stage]} />

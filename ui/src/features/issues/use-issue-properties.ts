@@ -52,4 +52,16 @@ export function usePickerOpen<Kind extends string>(store: PickerStore<Kind>) {
     return { open, openChange }
 }
 
+/** The phone sheet around some pickers: it opens with them and stays open when they close. */
+export function usePickerSheet<Kind extends string>(store: PickerStore<Kind>) {
+    const { open } = usePickerOpen(store)
+    const [isOpen, setOpen] = useState(false)
+    if (open && !isOpen) setOpen(true)
+    const change = (next: boolean) => {
+        if (!next) store.setOpen(null)
+        setOpen(next)
+    }
+    return [isOpen, change] as const
+}
+
 export type IssueChangeHandler = (change: IssueChange) => unknown

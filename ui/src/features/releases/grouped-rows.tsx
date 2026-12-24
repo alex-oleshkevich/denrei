@@ -43,7 +43,7 @@ export function GroupedRows<Row>({ label, items, renderRow, activeKey }: Grouped
     }, [activeKey, virtualizer])
 
     return (
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto max-md:pb-create-button">
             <List aria-label={label} className="relative" style={{ height: virtualizer.getTotalSize() }}>
                 {virtualizer.getVirtualItems().map((virtualItem) => {
                     const item = items[virtualItem.index]

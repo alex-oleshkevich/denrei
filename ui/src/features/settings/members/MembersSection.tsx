@@ -127,15 +127,19 @@ export function MembersSection({
 
     return (
         <div className="@container/panel flex flex-col [&>section:first-of-type]:mt-0 [&>section]:mt-6">
-            <MembersToolbar query={query} onQueryChange={setQuery}>
-                <MembersFilters search={search} onSearchChange={onSearchChange} />
-                {canManage && (
-                    <Button className="ml-auto" onClick={() => setInviteOpen(true)}>
-                        <Plus />
-                        Invite members
-                    </Button>
-                )}
-            </MembersToolbar>
+            <MembersToolbar
+                query={query}
+                onQueryChange={setQuery}
+                tools={<MembersFilters search={search} onSearchChange={onSearchChange} />}
+                actions={
+                    canManage && (
+                        <Button onClick={() => setInviteOpen(true)}>
+                            <Plus />
+                            Invite members
+                        </Button>
+                    )
+                }
+            />
 
             {isLoading && (
                 <MembersGroup header>

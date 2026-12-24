@@ -2,11 +2,12 @@ import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { SearchField } from "@denrei/kit/components/app/search-field"
-import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { SettingsBox, SettingsGroup, SettingsRow, SettingsToolbar } from "@denrei/kit/components/app/settings/layout"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
-import { ChevronRight, FolderPlus, ListFilter, Plus, Tag } from "lucide-react"
+import { ArrowUpDown, ChevronRight, FolderPlus, ListFilter, Plus, Tag } from "lucide-react"
 import { type ComponentProps, useDeferredValue, useMemo, useState } from "react"
 import type { WorkspaceLabel } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
@@ -42,6 +43,7 @@ export function LabelsSection({
     onArchive,
     onUnarchive,
 }: LabelsSectionProps) {
+    const isMobile = useIsMobile()
     const [query, setQuery] = useState("")
     const [sort, setSort] = useState<Sort>("asc")
     const [isArchivedOpen, setArchivedOpen] = useState(false)
@@ -86,26 +88,37 @@ export function LabelsSection({
 
     return (
         <div className="flex flex-col [&>section:first-of-type]:mt-0">
-            <div className="mb-6 flex flex-wrap items-center gap-2">
-                <SearchField
-                    value={query}
-                    onValueChange={setQuery}
-                    label="Filter labels"
-                    placeholder="Filter by name"
-                    className="w-[28ch] @max-md/panel:w-full"
-                />
-                <OptionSelect label="Sort labels" value={sort} options={SORT_OPTIONS} onChange={setSort} />
-                <span className="ml-auto flex gap-2">
-                    <Button variant="ghost" onClick={onNewGroup}>
-                        <FolderPlus />
-                        New group
-                    </Button>
-                    <Button onClick={onNew}>
-                        <Plus />
-                        New label
-                    </Button>
-                </span>
-            </div>
+            <SettingsToolbar
+                search={
+                    <SearchField
+                        value={query}
+                        onValueChange={setQuery}
+                        label="Filter labels"
+                        placeholder="Filter by name"
+                    />
+                }
+                tools={
+                    <OptionSelect
+                        label="Sort labels"
+                        value={sort}
+                        options={SORT_OPTIONS}
+                        onChange={setSort}
+                        icon={isMobile ? <ArrowUpDown /> : undefined}
+                    />
+                }
+                actions={
+                    <>
+                        <Button variant="ghost" onClick={onNewGroup}>
+                            <FolderPlus />
+                            New group
+                        </Button>
+                        <Button onClick={onNew}>
+                            <Plus />
+                            New label
+                        </Button>
+                    </>
+                }
+            />
 
             {!hasActiveLabels && (
                 <EmptyState
@@ -143,7 +156,7 @@ export function LabelsSection({
                             type="button"
                             aria-expanded={showArchived}
                             onClick={handle.archivedToggle}
-                            className="flex items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                            className="flex items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:min-h-touch"
                         >
                             Archived
                             <ChevronRight
@@ -202,7 +215,7 @@ function LabelRowView({ label, actions, ...props }: LabelRowProps) {
                     disabled={Boolean(label.archived_at)}
                     onClick={handle.edit}
                     className={cn(
-                        "block max-w-full truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                        "block max-w-full truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus max-md:relative max-md:z-[1] max-md:-my-3 max-md:py-3",
                         label.archived_at && "text-fg-secondary",
                     )}
                 >
@@ -216,8 +229,7 @@ function LabelRowView({ label, actions, ...props }: LabelRowProps) {
                     </span>
                 )
             }
-            control={<RowMenu label={`Actions for ${label.name}`} getActions={() => labelActions(label, actions)} />}
-            columns
+            menu={<RowMenu label={`Actions for ${label.name}`} getActions={() => labelActions(label, actions)} />}
         />
     )
 }

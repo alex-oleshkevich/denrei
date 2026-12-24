@@ -1,15 +1,17 @@
 import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
+import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
 import { Link } from "@tanstack/react-router"
 import { LoaderCircle, Square } from "lucide-react"
 import { useState } from "react"
-import { usePageCommandContext } from "@/commands"
+import { commandActions, usePageCommandContext } from "@/commands"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import type { SessionStatus, SessionSummary } from "./sessions-data"
 import { reportFailure } from "./WaitingMessagesConnected"
 
 const STOPPABLE: readonly SessionStatus[] = ["running", "asking"]
+const SESSION_MENU_IDS = ["session-stop", "session-release-queue"]
 
 export type SessionHeaderProps = {
     workspace: string
@@ -48,7 +50,21 @@ export function SessionHeader({ workspace, session, onStop, canRelease, onReleas
     return (
         <ShellHeader
             crumbs={[sessionsCrumb(workspace), { label: session.title }]}
+            phoneTitle={session.title}
             actions={
+                (canStop || canRelease) && (
+                    <RowMenu
+                        label="Session actions"
+                        className="size-8 md:hidden"
+                        getActions={() =>
+                            commandActions(SESSION_MENU_IDS, {
+                                session: { title: session.title, canStop, stop, canRelease, release },
+                            })
+                        }
+                    />
+                )
+            }
+            wideActions={
                 STOPPABLE.includes(session.status) && (
                     <Button variant="ghost" disabled={isStopping} onClick={stop} className="disabled:opacity-100">
                         {isStopping ? <LoaderCircle className="motion-safe:animate-spin" /> : <Square />}

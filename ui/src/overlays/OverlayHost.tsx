@@ -1,3 +1,4 @@
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
     boundCommands,
@@ -53,6 +54,7 @@ function useSameIds<T extends { id: string }>(list: T[]) {
 
 export function OverlayHost() {
     const env = useCommandEnv()
+    const isMobile = useIsMobile()
     const active = useActiveOverlay()
     useCommandHotkeys(env)
 
@@ -67,10 +69,10 @@ export function OverlayHost() {
     const paletteCommands = useMemo(
         () =>
             available
-                .filter((command) => command.id !== "open-command-menu")
+                .filter((command) => command.id !== "open-command-menu" && !(isMobile && command.hiddenOnPhone))
                 .map((command) => (bound.includes(command) ? command : { ...command, hotkey: undefined }))
                 .sort((a, b) => subjectRank(a.scope) - subjectRank(b.scope)),
-        [available, bound],
+        [available, bound, isMobile],
     )
     const shortcuts = useMemo(
         () => bound.flatMap(({ id, title, section, hotkey }) => (hotkey ? [{ id, title, section, hotkey }] : [])),

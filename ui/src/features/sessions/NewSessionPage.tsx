@@ -1,3 +1,4 @@
+import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
 import { Link } from "@tanstack/react-router"
 import { ProjectHeader } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
@@ -29,10 +30,12 @@ export function NewSessionPage({ workspace, projectKey }: NewSessionPageProps) {
     return (
         <>
             {header}
-            <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 pb-16">
-                <h2 className="font-medium text-fg-primary text-heading">Start a session</h2>
-                <NewSessionComposer workspace={workspace} autoFocus {...newSession} />
-            </div>
+            <KeyboardInset>
+                <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 pb-16 max-md:mb-(--keyboard-inset) max-md:justify-end max-md:pb-safe-keyboard">
+                    <h2 className="font-medium text-fg-primary text-heading">Start a session</h2>
+                    <NewSessionComposer workspace={workspace} autoFocus {...newSession} />
+                </div>
+            </KeyboardInset>
         </>
     )
 }

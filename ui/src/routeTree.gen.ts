@@ -19,6 +19,7 @@ import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as WorkspaceIndexRouteImport } from './routes/$workspace/index'
 import { Route as WorkspaceConnectRouteImport } from './routes/$workspace/connect'
 import { Route as WorkspaceInboxRouteImport } from './routes/$workspace/inbox'
+import { Route as WorkspaceMoreRouteImport } from './routes/$workspace/more'
 import { Route as WorkspaceSettingsRouteRouteImport } from './routes/$workspace/settings/route'
 import { Route as GithubCallbackRouteImport } from './routes/github.callback'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
@@ -105,6 +106,11 @@ const WorkspaceConnectRoute = WorkspaceConnectRouteImport.update({
 const WorkspaceInboxRoute = WorkspaceInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => WorkspaceRouteRoute,
+} as any)
+const WorkspaceMoreRoute = WorkspaceMoreRouteImport.update({
+  id: '/more',
+  path: '/more',
   getParentRoute: () => WorkspaceRouteRoute,
 } as any)
 const WorkspaceSettingsRouteRoute = WorkspaceSettingsRouteRouteImport.update({
@@ -326,6 +332,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings': typeof WorkspaceSettingsRouteRouteWithChildren
   '/$workspace/connect': typeof WorkspaceConnectRoute
   '/$workspace/inbox': typeof WorkspaceInboxRoute
+  '/$workspace/more': typeof WorkspaceMoreRoute
   '/github/callback': typeof GithubCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -373,6 +380,7 @@ export interface FileRoutesByTo {
   '/sign-up': typeof SignUpRoute
   '/$workspace/connect': typeof WorkspaceConnectRoute
   '/$workspace/inbox': typeof WorkspaceInboxRoute
+  '/$workspace/more': typeof WorkspaceMoreRoute
   '/github/callback': typeof GithubCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -423,6 +431,7 @@ export interface FileRoutesById {
   '/$workspace/settings': typeof WorkspaceSettingsRouteRouteWithChildren
   '/$workspace/connect': typeof WorkspaceConnectRoute
   '/$workspace/inbox': typeof WorkspaceInboxRoute
+  '/$workspace/more': typeof WorkspaceMoreRoute
   '/github/callback': typeof GithubCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -474,6 +483,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings'
     | '/$workspace/connect'
     | '/$workspace/inbox'
+    | '/$workspace/more'
     | '/github/callback'
     | '/invite/$token'
     | '/oauth/authorize'
@@ -521,6 +531,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/$workspace/connect'
     | '/$workspace/inbox'
+    | '/$workspace/more'
     | '/github/callback'
     | '/invite/$token'
     | '/oauth/authorize'
@@ -570,6 +581,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings'
     | '/$workspace/connect'
     | '/$workspace/inbox'
+    | '/$workspace/more'
     | '/github/callback'
     | '/invite/$token'
     | '/oauth/authorize'
@@ -694,6 +706,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/$workspace/inbox'
       preLoaderRoute: typeof WorkspaceInboxRouteImport
+      parentRoute: typeof WorkspaceRouteRoute
+    }
+    '/$workspace/more': {
+      id: '/$workspace/more'
+      path: '/more'
+      fullPath: '/$workspace/more'
+      preLoaderRoute: typeof WorkspaceMoreRouteImport
       parentRoute: typeof WorkspaceRouteRoute
     }
     '/$workspace/settings': {
@@ -1050,6 +1069,7 @@ interface WorkspaceRouteRouteChildren {
   WorkspaceSettingsRouteRoute: typeof WorkspaceSettingsRouteRouteWithChildren
   WorkspaceConnectRoute: typeof WorkspaceConnectRoute
   WorkspaceInboxRoute: typeof WorkspaceInboxRoute
+  WorkspaceMoreRoute: typeof WorkspaceMoreRoute
   WorkspaceIndexRoute: typeof WorkspaceIndexRoute
   WorkspaceIssueKeyRoute: typeof WorkspaceIssueKeyRoute
   WorkspaceLoopsLoop_idRoute: typeof WorkspaceLoopsLoop_idRoute
@@ -1072,6 +1092,7 @@ const WorkspaceRouteRouteChildren: WorkspaceRouteRouteChildren = {
   WorkspaceSettingsRouteRoute: WorkspaceSettingsRouteRouteWithChildren,
   WorkspaceConnectRoute: WorkspaceConnectRoute,
   WorkspaceInboxRoute: WorkspaceInboxRoute,
+  WorkspaceMoreRoute: WorkspaceMoreRoute,
   WorkspaceIndexRoute: WorkspaceIndexRoute,
   WorkspaceIssueKeyRoute: WorkspaceIssueKeyRoute,
   WorkspaceLoopsLoop_idRoute: WorkspaceLoopsLoop_idRoute,

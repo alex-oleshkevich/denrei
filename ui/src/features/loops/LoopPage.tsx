@@ -5,7 +5,6 @@ import { CollapsibleLabel, ResponsiveTabs, type TabItem } from "@denrei/kit/comp
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
-import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@denrei/kit/components/ui/tooltip"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { Play, Repeat2 } from "lucide-react"
@@ -16,6 +15,7 @@ import { useWorkspaceProjects } from "@/features/projects"
 import { GroupedRows } from "@/features/releases"
 import { SessionRow, useAgentChoices, useSessions } from "@/features/sessions"
 import { useWorkspaceSettings } from "@/features/settings"
+import { DetailLoading } from "@/layouts/DetailLoading"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { DocumentTitle } from "@/lib/document-title"
 import { MANAGER_ROLES } from "@/lib/roles"
@@ -68,18 +68,7 @@ export function LoopPage({ workspace, loopId, viewer, search, onSearchChange }: 
             />
         )
 
-    if (isLoading) {
-        return (
-            <>
-                <ShellHeader crumbs={[loopsCrumb, { id: loopId, label: <Skeleton className="h-4 w-40" /> }]} />
-                <div role="status" aria-label="Loading loop" className="doc-column flex flex-col gap-3 pt-8">
-                    <Skeleton className="h-8 w-2/3" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-1/2" />
-                </div>
-            </>
-        )
-    }
+    if (isLoading) return <DetailLoading label="Loading loop" parents={[loopsCrumb]} phoneTitle="Loops" />
 
     const home = <Link to="/$workspace/loops" params={{ workspace }} />
     return (
@@ -176,15 +165,14 @@ function LoopScreen({ workspace, loop, viewer, search, onSearchChange }: LoopScr
                     { id: "loops", label: "Loops", render: <Link to="/$workspace/loops" params={{ workspace }} /> },
                     { id: loop.loop_id, label: loop.title },
                 ]}
+                phoneTitle="Loops"
+                wideActions={canEdit && <RunNowButton commands={commands} />}
                 actions={
-                    <>
-                        {canEdit && <RunNowButton commands={commands} />}
-                        <RowMenu
-                            label="Loop actions"
-                            className="size-8"
-                            getActions={() => loopMenuActions(workspace, commands)}
-                        />
-                    </>
+                    <RowMenu
+                        label="Loop actions"
+                        className="size-8"
+                        getActions={() => loopMenuActions(workspace, commands)}
+                    />
                 }
                 toolbar={
                     <Toolbar
@@ -300,13 +288,7 @@ function LoopRuns({ workspace, loopId, timeZone, commands }: LoopRunsProps) {
                 label="Runs"
                 items={items}
                 renderRow={(session, props) => (
-                    <SessionRow
-                        session={session}
-                        workspace={workspace}
-                        startTimeZone={timeZone}
-                        style={props.style}
-                        data-index={props["data-index"]}
-                    />
+                    <SessionRow session={session} workspace={workspace} startTimeZone={timeZone} {...props} />
                 )}
             />
         </BlockState>

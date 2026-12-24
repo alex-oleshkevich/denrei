@@ -184,7 +184,7 @@ export const OutlineHiddenWithOneHeading = meta.story({
     args: { page: samplePageDetail({ body: `## Only section\n\n${FILLER}` }) },
 })
 
-export const OutlineHiddenOnPhone = meta.story({
+export const OutlineOnPhone = meta.story({
     args: { page: samplePageDetail({ body: OUTLINE_BODY }) },
     globals: { viewport: { value: "mobile1", isRotated: false } },
 })

@@ -1,7 +1,7 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
-import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { SettingsBox, SettingsRow, SettingsToolbar } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { cn } from "@denrei/kit/lib/utils"
@@ -10,7 +10,6 @@ import { type ComponentType, useCallback, useMemo, useRef, useState } from "reac
 import { commandActions, isOverlayActive, usePageCommandContext } from "@/commands"
 
 const SKELETON_ROW_IDS = ["first", "second"]
-const MENU_COLUMN = "w-[28px] shrink-0"
 
 export type CodeHostData = {
     code_host_id: string
@@ -84,29 +83,29 @@ export function GithubSection({
                             columns
                             icon={<GitFork />}
                             title={account.account_name}
-                            control={
-                                <>
-                                    <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary text-ui">
-                                        <Icon aria-hidden className={cn("size-3.5 shrink-0", tone)} />
-                                        <span className="shrink-0">{word}</span>
-                                    </span>
-                                    <span className={MENU_COLUMN} data-code-host-id={account.code_host_id}>
-                                        {account.state !== "disconnected" && (
-                                            <RowMenu
-                                                label={`Actions for ${account.account_name}`}
-                                                onFocus={() => setFocusedAccountId(account.code_host_id)}
-                                                onBlur={() => {
-                                                    if (!isOverlayActive("command")) setFocusedAccountId(undefined)
-                                                }}
-                                                getActions={() =>
-                                                    commandActions(["disconnect-code-host"], {
-                                                        codeHost: codeHostOf(account),
-                                                    })
-                                                }
-                                            />
-                                        )}
-                                    </span>
-                                </>
+                            meta={
+                                <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary text-ui">
+                                    <Icon aria-hidden className={cn("size-3.5 shrink-0", tone)} />
+                                    <span className="shrink-0">{word}</span>
+                                </span>
+                            }
+                            menu={
+                                <span className="md:w-[28px]" data-code-host-id={account.code_host_id}>
+                                    {account.state !== "disconnected" && (
+                                        <RowMenu
+                                            label={`Actions for ${account.account_name}`}
+                                            onFocus={() => setFocusedAccountId(account.code_host_id)}
+                                            onBlur={() => {
+                                                if (!isOverlayActive("command")) setFocusedAccountId(undefined)
+                                            }}
+                                            getActions={() =>
+                                                commandActions(["disconnect-code-host"], {
+                                                    codeHost: codeHostOf(account),
+                                                })
+                                            }
+                                        />
+                                    )}
+                                </span>
                             }
                         />
                     )
@@ -133,15 +132,20 @@ export function GithubSection({
     return (
         <div className="@container/panel flex flex-col gap-4">
             {isConfigured && (
-                <div className="flex flex-wrap justify-end gap-2">
-                    <Button variant="outline" disabled={isStarting} onClick={onSignIn}>
-                        Sign in with GitHub
-                    </Button>
-                    <Button ref={connectButton} disabled={isStarting} onClick={onConnect}>
-                        <Plus />
-                        Connect GitHub
-                    </Button>
-                </div>
+                <SettingsToolbar
+                    className="mb-0 max-md:mb-0"
+                    actions={
+                        <>
+                            <Button variant="outline" disabled={isStarting} onClick={onSignIn}>
+                                Sign in with GitHub
+                            </Button>
+                            <Button ref={connectButton} disabled={isStarting} onClick={onConnect}>
+                                <Plus />
+                                Connect GitHub
+                            </Button>
+                        </>
+                    }
+                />
             )}
             {actionError && (
                 <p role="alert" className="text-error text-ui">

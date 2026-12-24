@@ -3,6 +3,7 @@ import { List, positionStyle } from "@denrei/kit/components/app/list"
 import { ErrorState } from "@denrei/kit/components/app/route-states"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link } from "@tanstack/react-router"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { Bot, ListFilter } from "lucide-react"
@@ -12,6 +13,7 @@ import type { SessionSummary } from "./sessions-data"
 import { filterSessions, type SessionsSearch, type SessionTab, tabOf } from "./sessions-search"
 
 const ROW_HEIGHT_PX = 40
+const PHONE_ROW_HEIGHT_PX = 72
 const OVERSCAN_ROWS = 12
 const SKELETON_ROWS = 6
 const LOADING_ROW_KEYS = Array.from({ length: SKELETON_ROWS }, (_, row) => `loading-${row}`)
@@ -48,11 +50,12 @@ export function SessionList({
     const deferredQuery = useDeferredValue(query.trim().toLowerCase())
     const shown = useMemo(() => filterSessions(sessions, search, deferredQuery), [sessions, search, deferredQuery])
 
+    const isMobile = useIsMobile()
     const scrollRef = useRef<HTMLDivElement>(null)
     const virtualizer = useVirtualizer({
         count: shown.length,
         getScrollElement: () => scrollRef.current,
-        estimateSize: () => ROW_HEIGHT_PX,
+        estimateSize: () => (isMobile ? PHONE_ROW_HEIGHT_PX : ROW_HEIGHT_PX),
         getItemKey: (index) => shown[index]?.session_id ?? index,
         overscan: OVERSCAN_ROWS,
     })
@@ -67,10 +70,10 @@ export function SessionList({
         return (
             <div className="flex flex-col" role="status" aria-label="Loading sessions">
                 {LOADING_ROW_KEYS.map((rowKey) => (
-                    <div key={rowKey} className="flex h-row items-center gap-3 px-4">
+                    <div key={rowKey} className="flex h-row items-center gap-3 px-4 max-md:h-18">
                         <Skeleton className="size-3.5 rounded-full" />
                         <Skeleton className="h-3 flex-1" />
-                        <Skeleton className="size-4" />
+                        <Skeleton className="size-4 max-md:hidden" />
                     </div>
                 ))}
             </div>
@@ -117,20 +120,20 @@ export function SessionList({
     }
 
     return (
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto pb-4">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto pb-4 max-md:pb-create-button">
             <List aria-label="Sessions" className="relative" style={{ height: virtualizer.getTotalSize() }}>
                 {virtualizer.getVirtualItems().map((virtualItem) => {
                     const session = shown[virtualItem.index]
+                    if (!session) return null
                     return (
-                        session && (
-                            <SessionRow
-                                key={virtualItem.key}
-                                session={session}
-                                workspace={workspace}
-                                style={positionStyle(virtualItem.start)}
-                                data-index={virtualItem.index}
-                            />
-                        )
+                        <SessionRow
+                            key={virtualItem.key}
+                            ref={virtualizer.measureElement}
+                            session={session}
+                            workspace={workspace}
+                            style={positionStyle(virtualItem.start)}
+                            data-index={virtualItem.index}
+                        />
                     )
                 })}
             </List>

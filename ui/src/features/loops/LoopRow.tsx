@@ -1,15 +1,15 @@
 import { hueFor } from "@denrei/kit/components/app/initial-mark"
-import { ListHeader, ListRow } from "@denrei/kit/components/app/list"
+import { ListHeader, ListRow, RowTitleLink, TwoLineRow } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Switch } from "@denrei/kit/components/ui/switch"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { describeRecurrence, fromRRule } from "@denrei/kit/lib/recurrence"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { Circle } from "lucide-react"
 import { type ComponentProps, memo } from "react"
-import { RowTitleLink } from "@/features/issues"
 import { agentPerson, SessionStatusIcon } from "@/features/sessions"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo, compactUntil } from "@/lib/dates"
@@ -61,23 +61,60 @@ const LoopRowView = memo(function LoopRowView({ loop, workspace, focused, getCom
     const { title, enabled, agent, owner, last_run } = loop
     const tone = enabled ? "text-fg-secondary" : "text-fg-tertiary"
     const commands = getCommands(loop)
+    const isMobile = useIsMobile()
+    const statusIcon = last_run ? (
+        <SessionStatusIcon status={last_run.status} isRunnerOffline={last_run.is_runner_offline} />
+    ) : (
+        <Circle role="img" aria-label="Never run" className="size-3.5 shrink-0 text-fg-quaternary" />
+    )
+    const link = <Link to="/$workspace/loops/$loop_id" params={{ workspace, loop_id: loop.loop_id }} />
+    const schedule = describeRecurrence(fromRRule(loop.recurrence))
+    const enabledSwitch = (
+        <Switch
+            size="sm"
+            checked={enabled}
+            disabled={!commands.canEdit}
+            onCheckedChange={commands.setEnabled}
+            // A switch takes Enter as well as Space, so the row's Open loop key must not see it.
+            onKeyDown={(event) => event.key === "Enter" && event.stopPropagation()}
+            aria-label={`${title} on`}
+        />
+    )
+    const getActions = () => loopMenuActions(workspace, commands, LOOPS_PAGE)
+
+    if (isMobile)
+        return (
+            <TwoLineRow
+                focused={focused}
+                {...props}
+                icon={statusIcon}
+                title={<span className={cn(!enabled && "text-fg-tertiary")}>{title}</span>}
+                render={link}
+                meta={[
+                    schedule,
+                    enabled && loop.next_run_at && `Next in ${compactUntil(loop.next_run_at)}`,
+                    agent?.name ?? "No agent",
+                ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                trailing={
+                    <span className="flex items-center gap-3">
+                        {enabledSwitch}
+                        <RowMenu getActions={getActions} label={title} />
+                    </span>
+                }
+            />
+        )
 
     return (
         <ListRow focused={focused} {...props}>
-            {last_run ? (
-                <SessionStatusIcon status={last_run.status} isRunnerOffline={last_run.is_runner_offline} />
-            ) : (
-                <Circle role="img" aria-label="Never run" className="size-3.5 shrink-0 text-fg-quaternary" />
-            )}
-            <RowTitleLink
-                link={<Link to="/$workspace/loops/$loop_id" params={{ workspace, loop_id: loop.loop_id }} />}
-                className={cn("flex-1 truncate", !enabled && "text-fg-tertiary")}
-            >
+            {statusIcon}
+            <RowTitleLink link={link} className={cn("flex-1 truncate", !enabled && "text-fg-tertiary")}>
                 <span title={title}>{title}</span>
             </RowTitleLink>
             <RowColumn priority={2}>
                 <span className={cn("flex shrink-0 items-center gap-1.5 text-meta", loopColumn.schedule, tone)}>
-                    <span className="truncate">{describeRecurrence(fromRRule(loop.recurrence))}</span>
+                    <span className="truncate">{schedule}</span>
                     {enabled && loop.next_run_at && (
                         <span className="shrink-0 text-fg-tertiary">Next in {compactUntil(loop.next_run_at)}</span>
                     )}
@@ -107,18 +144,10 @@ const LoopRowView = memo(function LoopRowView({ loop, workspace, focused, getCom
                 </span>
             </RowColumn>
             <span className={cn("relative z-[1] flex shrink-0 items-center justify-end gap-1.5", loopColumn.actions)}>
-                <Switch
-                    size="sm"
-                    checked={enabled}
-                    disabled={!commands.canEdit}
-                    onCheckedChange={commands.setEnabled}
-                    // A switch takes Enter as well as Space, so the row's Open loop key must not see it.
-                    onKeyDown={(event) => event.key === "Enter" && event.stopPropagation()}
-                    aria-label={`${title} on`}
-                />
+                {enabledSwitch}
                 <RowMenu
                     className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 group-data-focused:opacity-100 aria-expanded:opacity-100"
-                    getActions={() => loopMenuActions(workspace, commands, LOOPS_PAGE)}
+                    getActions={getActions}
                     label={`Actions for ${title}`}
                 />
             </span>

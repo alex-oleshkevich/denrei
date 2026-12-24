@@ -53,7 +53,14 @@ export const PagePicker = memo(function PagePicker({
     }
 
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} className="w-[360px]">
+        <PickerPopover
+            trigger={children}
+            open={isOpen}
+            onOpenChange={setOpen}
+            align={align}
+            title="Add page"
+            className="w-[360px]"
+        >
             <div
                 onInput={(event) => {
                     if (event.target instanceof HTMLInputElement) setSearch(event.target.value)

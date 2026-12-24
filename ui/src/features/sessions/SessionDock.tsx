@@ -1,6 +1,7 @@
 import { Composer, type ComposerHandle } from "@denrei/kit/components/app/composer"
 import { Button } from "@denrei/kit/components/ui/button"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react"
@@ -20,6 +21,7 @@ import {
     type SessionOptions,
 } from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
+import { reportFailure } from "./WaitingMessagesConnected"
 
 const SEND_MODE_KEY = "session-send-mode"
 const SEND_COMMAND_IDS = { queue: "session-send-queue", steer: "session-send-steer" } as const
@@ -64,6 +66,7 @@ export type SessionDockProps = {
     onUpdate: (entry_id: string, input: SendInput) => Promise<void>
     onEditEnd: () => void
     onSetOptions: (options: SessionOptions) => void
+    onStop: () => Promise<void>
     ref?: Ref<SessionDockHandle>
 }
 
@@ -76,8 +79,10 @@ export function SessionDock({
     onUpdate,
     onEditEnd,
     onSetOptions,
+    onStop,
     ref,
 }: SessionDockProps) {
+    const isMobile = useIsMobile()
     const files = useAttachments(workspace)
     const composer = useRef<ComposerHandle>(null)
     const draftText = useRef<string>(undefined)
@@ -177,7 +182,7 @@ export function SessionDock({
         <Composer
             ref={composer}
             aria-label="Message"
-            placeholder={`Reply to ${agentNameOf(session)}…`}
+            placeholder={isMobile ? "Reply…" : `Reply to ${agentNameOf(session)}…`}
             canSubmit={!files.isUploading && !files.hasProblem}
             onSubmit={submit}
             sendLabel={editing ? "Update message" : sendModeTitle}
@@ -197,6 +202,11 @@ export function SessionDock({
                     : undefined
             }
             onCancel={editing ? cancelEdit : undefined}
+            onStop={
+                isMobile && session.status === "running" && !editing
+                    ? () => void onStop().catch(reportFailure)
+                    : undefined
+            }
             attachments={
                 files.attachments.length > 0 && (
                     <PromptAttachments workspace={workspace} attachments={files.attachments} onRemove={files.remove} />

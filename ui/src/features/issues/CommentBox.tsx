@@ -109,8 +109,13 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                     ))}
                 </div>
             )}
-            <div className="flex items-end gap-2">
-                <div className="min-w-0 flex-1 text-fg-primary">
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: keeps the editor focused while a button is tapped, so the row does not move under the finger */}
+            <div
+                className="group/row flex items-end gap-2 max-md:flex-wrap"
+                data-filled={text.trim().length > 0 || undefined}
+                onMouseDown={(event) => (event.target as Element).closest("button") && event.preventDefault()}
+            >
+                <div className="min-w-0 flex-1 text-fg-primary max-md:max-h-[40dvh] max-md:overflow-y-auto max-md:group-focus-within/row:basis-full max-md:group-data-filled/row:basis-full">
                     <CommentEditor
                         value={text}
                         onChange={setText}
@@ -146,7 +151,14 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                         </Button>
                     </>
                 )}
-                <Button size="icon-sm" aria-label="Send" title="Send" disabled={!canSend} onClick={() => send(text)}>
+                <Button
+                    size="icon-sm"
+                    className="max-md:ml-auto"
+                    aria-label="Send"
+                    title="Send"
+                    disabled={!canSend}
+                    onClick={() => send(text)}
+                >
                     <ArrowUp />
                 </Button>
             </div>

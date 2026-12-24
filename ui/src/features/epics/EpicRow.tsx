@@ -1,14 +1,16 @@
-import { ListRow } from "@denrei/kit/components/app/list"
+import { ListRow, RowTitleLink, TwoLineRow } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
 import type { PersonOption } from "@denrei/kit/components/app/pickers"
 import { HueDot, Pill } from "@denrei/kit/components/app/pills"
 import { ProgressPercent } from "@denrei/kit/components/app/progress-ring"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
-import type { RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { formatShortDay } from "@denrei/kit/lib/dates"
 import { cn } from "@denrei/kit/lib/utils"
+import { CalendarDays } from "lucide-react"
 import { type ComponentProps, memo, type ReactElement } from "react"
-import { EPIC_STATE_LABEL, type EpicData, EpicStateIcon, RowTitleLink } from "@/features/issues"
+import { EPIC_STATE_LABEL, type EpicData, EpicStateIcon } from "@/features/issues"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { epicColumn } from "./EpicColumnsHeader"
 
@@ -21,6 +23,43 @@ export type EpicRowProps = Omit<ComponentProps<"div">, "children"> & {
 
 const EpicRowView = memo(function EpicRowView({ epic, lead, link, getActions, ...props }: EpicRowProps) {
     const { title, hue, state, target_date, counted_issues, completed_issues } = epic
+    const isMobile = useIsMobile()
+    if (isMobile)
+        return (
+            <TwoLineRow
+                {...props}
+                icon={<HueDot hue={hue} />}
+                title={title}
+                render={link}
+                meta={
+                    <span className="flex items-center gap-3">
+                        <span className="flex shrink-0 items-center gap-1">
+                            <EpicStateIcon state={state} className="size-3" />
+                            {EPIC_STATE_LABEL[state]}
+                        </span>
+                        {target_date && (
+                            <span className="flex shrink-0 items-center gap-1">
+                                <CalendarDays aria-hidden className="size-3" />
+                                {formatShortDay(target_date)}
+                            </span>
+                        )}
+                        {lead && (
+                            <span className="flex min-w-0 items-center gap-1">
+                                <Person person={lead} size={16} />
+                                <span className="truncate">{lead.name}</span>
+                            </span>
+                        )}
+                        <ProgressPercent
+                            value={completed_issues}
+                            max={counted_issues}
+                            label={`Progress of ${title}: ${completed_issues} of ${counted_issues} issues completed`}
+                            className="gap-1 text-meta"
+                        />
+                    </span>
+                }
+                trailing={<RowMenu label={title} getActions={() => getActions(epic)} />}
+            />
+        )
     return (
         <ListRow {...props}>
             <HueDot hue={hue} />

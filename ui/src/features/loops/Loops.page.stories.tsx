@@ -51,3 +51,5 @@ export const LoadError = meta.story({
         msw.use(http.get(LOOPS_URL, () => HttpResponse.json({ message: "Server error" }, { status: 500 })))
     },
 })
+
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

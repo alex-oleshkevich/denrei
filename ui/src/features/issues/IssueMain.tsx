@@ -16,6 +16,7 @@ export type IssueMainProps = {
     renderReference?: RenderReference
     upload?: UploadFile
     resolveFile?: ResolveFile
+    properties?: ReactNode
     children?: ReactNode
 }
 
@@ -38,6 +39,7 @@ export const IssueMain = memo(function IssueMain({
     renderReference,
     upload,
     resolveFile,
+    properties,
     children,
 }: IssueMainProps) {
     const titleField = useSavedText(issue.title)
@@ -90,7 +92,7 @@ export const IssueMain = memo(function IssueMain({
     }, [issue.issue_id])
 
     return (
-        <article className="doc-column flex flex-col pt-8 pb-12">
+        <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
             <h2 className="sr-only">{issue.title}</h2>
             <textarea
                 key={`${issue.issue_id}:title`}
@@ -114,8 +116,9 @@ export const IssueMain = memo(function IssueMain({
                         ?.querySelector<HTMLElement>('[aria-label="Description"]')
                         ?.focus()
                 }}
-                className="field-sizing-content wrap-anywhere resize-none bg-transparent text-fg-primary text-doc-title outline-none supports-[field-sizing:content]:overflow-y-hidden"
+                className="field-sizing-content wrap-anywhere resize-none bg-transparent text-fg-primary text-doc-title outline-none max-md:text-doc-h2 supports-[field-sizing:content]:overflow-y-hidden"
             />
+            {properties && <div className="mt-3">{properties}</div>}
             <div className="mt-3">
                 <DocumentEditor
                     key={issue.issue_id}

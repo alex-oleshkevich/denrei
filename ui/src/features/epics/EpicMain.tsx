@@ -32,7 +32,7 @@ export const EpicMain = memo(function EpicMain({
     }
 
     return (
-        <article className="doc-column flex flex-col pt-8 pb-12">
+        <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
             <div className="flex items-start gap-2.5">
                 <span className="flex h-[1.25em] items-center text-doc-title">
                     <HueDot hue={epic.hue} className="size-[0.6em]" />

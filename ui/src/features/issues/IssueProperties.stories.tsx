@@ -1,5 +1,7 @@
+import { PropStrip } from "@denrei/kit/components/app/properties"
 import { Toaster } from "@denrei/kit/components/ui/toast"
 import { HttpResponse, http } from "msw"
+import type { ReactNode } from "react"
 import { fn } from "storybook/test"
 import {
     sampleApps,
@@ -94,6 +96,25 @@ const labelIds = (...names: string[]) =>
 export const WithLabels = meta.story({
     args: { issue: { ...issue, label_ids: labelIds("Bug", "Frontend") } },
 })
+
+/** Phones: one wrapping row of labeled chips under the title. */
+const inStrip = (Story: () => ReactNode) => (
+    <PropStrip>
+        <Story />
+    </PropStrip>
+)
+
+export const Strip = meta.story({
+    args: { issue: { ...issue, label_ids: labelIds("Bug", "Frontend") } },
+    decorators: [inStrip],
+})
+
+export const StripEmpty = meta.story({
+    args: { issue: { ...issue, assignee_id: null, label_ids: [] } },
+    decorators: [inStrip],
+})
+
+export const StripDark = meta.story({ ...Strip.input, globals: { theme: "dark" } })
 
 export const ArchivedLabelShowsButIsNotOffered = meta.story({
     args: { issue: { ...issue, label_ids: labelIds("Legacy") } },
