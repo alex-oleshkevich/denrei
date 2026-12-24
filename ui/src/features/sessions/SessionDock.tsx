@@ -5,7 +5,7 @@ import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react"
-import { commandActions, commands, type SessionPickerKind, usePageCommandContext } from "@/commands"
+import { commandActions, commands, type SessionPickerKind, usePageCommandContext, useRunCommand } from "@/commands"
 import type { SendMode } from "@/commands/registry"
 import { ApiError } from "@/lib/api"
 import { PromptAttachments } from "./PromptAttachments"
@@ -21,7 +21,6 @@ import {
     type SessionOptions,
 } from "./sessions-data"
 import { ATTACHMENT_ACCEPT, useAttachments } from "./use-attachments"
-import { reportFailure } from "./WaitingMessagesConnected"
 
 const SEND_MODE_KEY = "session-send-mode"
 const SEND_COMMAND_IDS = { queue: "session-send-queue", steer: "session-send-steer" } as const
@@ -66,7 +65,6 @@ export type SessionDockProps = {
     onUpdate: (entry_id: string, input: SendInput) => Promise<void>
     onEditEnd: () => void
     onSetOptions: (options: SessionOptions) => void
-    onStop: () => Promise<void>
     ref?: Ref<SessionDockHandle>
 }
 
@@ -79,10 +77,10 @@ export function SessionDock({
     onUpdate,
     onEditEnd,
     onSetOptions,
-    onStop,
     ref,
 }: SessionDockProps) {
     const isMobile = useIsMobile()
+    const runCommand = useRunCommand()
     const files = useAttachments(workspace)
     const composer = useRef<ComposerHandle>(null)
     const draftText = useRef<string>(undefined)
@@ -202,11 +200,7 @@ export function SessionDock({
                     : undefined
             }
             onCancel={editing ? cancelEdit : undefined}
-            onStop={
-                isMobile && session.status === "running" && !editing
-                    ? () => void onStop().catch(reportFailure)
-                    : undefined
-            }
+            onStop={isMobile && session.status === "running" && !editing ? () => runCommand("session-stop") : undefined}
             attachments={
                 files.attachments.length > 0 && (
                     <PromptAttachments workspace={workspace} attachments={files.attachments} onRemove={files.remove} />

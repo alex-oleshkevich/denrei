@@ -410,7 +410,7 @@ export function PageList({
                     )}
                 </div>
             )}
-            {homes && onMovePageTo && (
+            {canMoveTo && (
                 <MoveToPicker
                     title="Move to"
                     homes={homes}

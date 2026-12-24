@@ -1,5 +1,5 @@
 import { List } from "lucide-react"
-import { memo, type RefObject, useCallback, useEffect, useState } from "react"
+import { memo, type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
 import { BottomSheet } from "./bottom-sheet"
@@ -16,7 +16,6 @@ export type OutlineMinimapProps = {
 
 const MIN_HEADINGS = 2
 const ACTIVE_LINE = 0.25
-const SHEET_CLOSE_MS = 150
 
 const indent = { 1: "pl-2", 2: "pl-2", 3: "pl-5" }
 const dash = { 1: "w-4", 2: "w-3", 3: "w-3" }
@@ -180,22 +179,28 @@ export const DocumentOutline = memo(function DocumentOutline({ container, classN
 export const DocumentOutlineSheet = memo(function DocumentOutlineSheet({ container, className }: DocumentOutlineProps) {
     const { headings, jump } = useDocumentOutline(container, false)
     const [open, setOpen] = useState(false)
+    const chosenId = useRef<string>(undefined)
     if (headings.length < MIN_HEADINGS) return null
+    const jumpWhenClosed = (isOpen: boolean) => {
+        if (isOpen || !chosenId.current) return
+        jump(chosenId.current)
+        chosenId.current = undefined
+    }
     return (
         <>
             <Button variant="ghost" className={className} onClick={() => setOpen(true)}>
                 <List />
                 On this page
             </Button>
-            <BottomSheet open={open} onOpenChange={setOpen} title="On this page">
+            <BottomSheet open={open} onOpenChange={setOpen} onOpenChangeComplete={jumpWhenClosed} title="On this page">
                 <nav aria-label="On this page" className="flex flex-col">
                     {headings.map((heading) => (
                         <button
                             key={heading.id}
                             type="button"
                             onClick={() => {
+                                chosenId.current = heading.id
                                 setOpen(false)
-                                setTimeout(() => jump(heading.id), SHEET_CLOSE_MS)
                             }}
                             className={cn(
                                 "flex min-h-touch min-w-0 items-center rounded-md pr-2 text-left text-fg-secondary text-ui hover:bg-band",

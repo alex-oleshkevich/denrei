@@ -68,3 +68,8 @@ export const Trashed = meta.story({
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const Mobile = meta.story({
+    args: WithRowMenu.input.args,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

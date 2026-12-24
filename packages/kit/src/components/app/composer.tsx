@@ -15,7 +15,7 @@ import {
     useRef,
     useState,
 } from "react"
-import { MOBILE_QUERY } from "../../hooks/use-is-mobile"
+import { PHONE_KEYBOARD_QUERY } from "../../hooks/use-is-mobile"
 import { useDictation } from "../../lib/use-dictation"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
@@ -54,7 +54,6 @@ const NO_COMMANDS: readonly ComposerCommand[] = []
 const MENU_CLASS =
     "absolute inset-x-0 bottom-full z-10 mb-1.5 max-h-60 overflow-y-auto rounded-card border border-line-secondary bg-popover p-1 shadow-high"
 const SLASH_QUERY = /^\/(\S*)$/
-const PHONE_KEYBOARD = `${MOBILE_QUERY} and (pointer: coarse)`
 
 type SendButtonProps = {
     label: string
@@ -237,7 +236,7 @@ export const Composer = memo(function Composer({
             return
         }
         // Phone keyboards have no Shift+Enter, so Enter adds a line there, as in the comment box.
-        if (event.key !== "Enter" || event.shiftKey || window.matchMedia(PHONE_KEYBOARD).matches) return
+        if (event.key !== "Enter" || event.shiftKey || window.matchMedia(PHONE_KEYBOARD_QUERY).matches) return
         event.preventDefault()
         send()
     }

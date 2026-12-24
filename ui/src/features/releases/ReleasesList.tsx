@@ -149,7 +149,7 @@ const ReleaseRowView = memo(function ReleaseRowView({ release, getActions, ...pr
                 title={label}
                 meta={dateText || RELEASE_STAGE[release.stage].name}
                 render={release.link}
-                trailing={<RowMenu label={label} getActions={() => getActions(release.release_id)} />}
+                trailing={<RowMenu label={`Actions for ${label}`} getActions={() => getActions(release.release_id)} />}
             />
         )
     }

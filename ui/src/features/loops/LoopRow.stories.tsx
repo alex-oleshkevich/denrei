@@ -50,3 +50,5 @@ export const LongTitle = meta.story({ args: { loop: sampleLoops[4] } })
 export const Focused = meta.story({ args: { focused: true } })
 
 export const ReadOnly = meta.story({ args: { getCommands: readOnlyLoopCommands } })
+
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

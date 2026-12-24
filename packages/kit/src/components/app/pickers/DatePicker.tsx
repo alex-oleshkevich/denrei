@@ -57,7 +57,7 @@ export const DatePicker = memo(function DatePicker({
             align={align}
             side={side}
             title={title}
-            className="w-auto min-w-[260px] max-md:overflow-y-auto"
+            className="w-auto min-w-[260px]"
         >
             <DateOptions value={value} clearLabel={clearLabel} today={today} hotkey={hotkey} onPick={pick} />
         </PickerPopover>
@@ -84,7 +84,7 @@ function DateOptions({ value, clearLabel, today: todayIso, hotkey, onPick }: Dat
     const isSelected = (date: Date) => selected !== undefined && isSameDay(date, selected)
     return (
         <>
-            <Command loop shouldFilter={false} className="rounded-none! bg-transparent p-0">
+            <Command loop shouldFilter={false} className="rounded-none! bg-transparent p-0 max-md:shrink-0">
                 <PickerInput
                     value={text}
                     onValueChange={setText}

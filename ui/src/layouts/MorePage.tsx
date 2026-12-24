@@ -76,11 +76,11 @@ export function MorePage({
                   })),
                   {
                       id: "workspace:new",
-                      label: "New workspace",
+                      label: "Create workspace",
                       icon: <Plus />,
                       chevron: "none" as const,
                       isIndented: true,
-                      render: <Link to="/new" />,
+                      render: <button type="button" onClick={() => runCommand("create-workspace")} />,
                   },
               ]
             : []),

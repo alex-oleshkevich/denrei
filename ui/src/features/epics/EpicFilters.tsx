@@ -22,7 +22,10 @@ export const EpicFilters = memo(function EpicFilters({ search, people, onSearchC
     // Phones have no column header to sort from.
     const isMobile = useIsMobile()
     return (
-        <OptionsPopover label="Filters" icon={<ListFilter className={search.lead ? "text-brand" : undefined} />}>
+        <OptionsPopover
+            label="Filters"
+            icon={<ListFilter className={search.state || search.lead ? "text-brand" : undefined} />}
+        >
             <OptionRow label="Status">
                 <OptionSelect
                     label="Status"

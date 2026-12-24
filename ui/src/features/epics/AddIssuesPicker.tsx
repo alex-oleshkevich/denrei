@@ -69,6 +69,7 @@ export const AddIssuesPicker = memo(function AddIssuesPicker({
             className="w-[360px]"
         >
             <div
+                className="flex min-h-0 flex-col"
                 onInput={(event) => {
                     if (event.target instanceof HTMLInputElement) setSearch(event.target.value)
                 }}

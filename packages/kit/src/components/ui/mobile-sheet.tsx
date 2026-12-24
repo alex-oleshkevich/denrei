@@ -6,7 +6,7 @@ export const mobileSheetPositioner =
     "max-md:fixed! max-md:top-auto! max-md:right-0! max-md:bottom-[var(--keyboard-inset,0px)]! max-md:left-0! max-md:transform-none!"
 
 export const mobileSheetPopup =
-    "max-md:w-full max-md:overscroll-contain max-md:max-w-none max-md:min-w-0 max-md:max-h-(--available-height) max-md:origin-bottom max-md:rounded-t-xl max-md:rounded-b-none max-md:pb-safe-keyboard max-md:[--available-height:min(85dvh,calc(100dvh_-_var(--keyboard-inset,0px)_-_2rem))]"
+    "max-md:w-full max-md:overflow-y-auto max-md:overscroll-contain max-md:max-w-none max-md:min-w-0 max-md:max-h-(--available-height) max-md:origin-bottom max-md:rounded-t-xl max-md:rounded-b-none max-md:pb-safe-keyboard max-md:[--available-height:min(85dvh,calc(100dvh_-_var(--keyboard-inset,0px)_-_2rem))]"
 
 // Title, field text and rows start 16 px from the sheet's edge; --sheet-title-inset is what the popup's padding leaves.
 export const mobileSheetMenu = "max-md:px-2 max-md:[--sheet-title-inset:--spacing(2)]"

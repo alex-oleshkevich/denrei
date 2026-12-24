@@ -158,7 +158,10 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
             link={link}
             menu={
                 board.getActions && (
-                    <RowMenu label={`${key} · ${issue.title}`} getActions={() => board.getActions?.(issue) ?? []} />
+                    <RowMenu
+                        label={`Actions for ${key} · ${issue.title}`}
+                        getActions={() => board.getActions?.(issue) ?? []}
+                    />
                 )
             }
         />

@@ -214,7 +214,7 @@ export const IssueActivity = memo(function IssueActivity({
             <KeyboardInset>
                 <div
                     ref={dock}
-                    className="max-md:fixed max-md:inset-x-0 max-md:bottom-[max(var(--keyboard-inset,0px),var(--mobile-nav-height,env(safe-area-inset-bottom)))] max-md:z-10 max-md:bg-panel max-md:px-4"
+                    className="max-md:fixed max-md:inset-x-0 max-md:bottom-[var(--mobile-nav-height,env(safe-area-inset-bottom))] max-md:focus-within:bottom-[max(var(--keyboard-inset,0px),var(--mobile-nav-height,env(safe-area-inset-bottom)))] max-md:z-10 max-md:bg-panel max-md:px-4"
                 >
                     <CommentBox
                         onSubmit={onPost}

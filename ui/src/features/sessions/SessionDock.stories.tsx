@@ -33,7 +33,6 @@ const meta = preview.meta({
         onUpdate: fn(async () => undefined),
         onEditEnd: fn(),
         onSetOptions: fn(),
-        onStop: fn(async () => undefined),
     },
     beforeEach({ msw }) {
         posted.mockClear()

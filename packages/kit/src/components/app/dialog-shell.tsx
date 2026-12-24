@@ -95,7 +95,12 @@ export const DialogShell = memo(function DialogShell({
     const hasFooter = Boolean(footer || primary || footerStart || createMore || secondary !== false)
     const inner = (
         <>
-            <header className="flex h-header shrink-0 items-center gap-1.5 px-5 text-ui max-md:box-content max-md:px-4 max-md:pt-[env(safe-area-inset-top)]">
+            <header
+                className={cn(
+                    "flex h-header shrink-0 items-center gap-1.5 px-5 text-ui max-md:px-4",
+                    !compact && "max-md:box-content max-md:pt-[env(safe-area-inset-top)]",
+                )}
+            >
                 {crumb != null && (
                     <>
                         <span className="min-w-0 truncate font-medium text-fg-secondary">{crumb}</span>
@@ -136,7 +141,13 @@ export const DialogShell = memo(function DialogShell({
                 <FocusOnMount target={initialFocus} />
             </div>
             {hasFooter && (
-                <footer className="flex shrink-0 flex-wrap items-center gap-2 border-line-secondary border-t px-5 py-4 max-md:px-4 max-md:pb-[max(--spacing(4),calc(env(safe-area-inset-bottom)_-_var(--keyboard-inset,0px)))]">
+                <footer
+                    className={cn(
+                        "flex shrink-0 flex-wrap items-center gap-2 border-line-secondary border-t px-5 py-4 max-md:px-4",
+                        !compact &&
+                            "max-md:pb-[max(--spacing(4),calc(env(safe-area-inset-bottom)_-_var(--keyboard-inset,0px)))]",
+                    )}
+                >
                     {footerStart}
                     {createMore && (
                         // biome-ignore lint/a11y/noLabelWithoutControl: Base UI Switch renders the control inside the label

@@ -100,7 +100,7 @@ const LoopRowView = memo(function LoopRowView({ loop, workspace, focused, getCom
                 trailing={
                     <span className="flex items-center gap-3">
                         {enabledSwitch}
-                        <RowMenu getActions={getActions} label={title} />
+                        <RowMenu getActions={getActions} label={`Actions for ${title}`} />
                     </span>
                 }
             />

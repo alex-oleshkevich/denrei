@@ -117,7 +117,7 @@ const SubIssueRow = memo(function SubIssueRow({
             wrapProperty={wrapProperty}
             actions={
                 <RowMenu
-                    label={`${key} · ${issue.title}`}
+                    label={`Actions for ${key} · ${issue.title}`}
                     getActions={() => [
                         ...(isMobile
                             ? commandActions(ROW_COMMAND_IDS, {

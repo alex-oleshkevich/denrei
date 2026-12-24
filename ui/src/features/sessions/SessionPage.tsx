@@ -116,7 +116,6 @@ export function SessionPage({ workspace, sessionId }: SessionPageProps) {
                                             }
                                             onEditEnd={() => setEditing(undefined)}
                                             onSetOptions={(options) => void onSetOptions(options).catch(notifyFailure)}
-                                            onStop={onStop}
                                         />
                                     </div>
                                 </div>

@@ -54,7 +54,7 @@ export const IssueFilters = memo(function IssueFilters({
     apps,
 }: IssueFiltersProps) {
     const set = (next: Partial<IssueViewSearch>) => onSearchChange({ ...search, ...next })
-    const isFiltered = hasIssueFilters(search)
+    const isFiltered = search.tab !== undefined || hasIssueFilters(search)
     return (
         <OptionsPopover label="Filters" icon={<ListFilter className={isFiltered ? "text-brand" : undefined} />}>
             <OptionRow label="Status">

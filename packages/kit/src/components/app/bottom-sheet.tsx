@@ -6,14 +6,16 @@ import { SheetHandle } from "../ui/mobile-sheet"
 export type BottomSheetProps = {
     open: boolean
     onOpenChange: (open: boolean) => void
+    /** Called when the open or close animation has ended. */
+    onOpenChangeComplete?: (open: boolean) => void
     title: string
     children: ReactNode
 }
 
 /** A controlled bottom sheet for phones: grab handle, one-line title, dimmed page; a tap on the backdrop closes it. */
-export function BottomSheet({ open, onOpenChange, title, children }: BottomSheetProps) {
+export function BottomSheet({ open, onOpenChange, onOpenChangeComplete, title, children }: BottomSheetProps) {
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete}>
             <DialogPortal>
                 <DialogOverlay />
                 <DialogPrimitive.Popup
@@ -26,9 +28,10 @@ export function BottomSheet({ open, onOpenChange, title, children }: BottomSheet
                             {title}
                         </DialogPrimitive.Title>
                     </div>
-                    <div className="@container/panel min-h-0 flex-1 overflow-y-auto px-2 pb-[max(--spacing(2),env(safe-area-inset-bottom))]">
+                    <div className="@container/panel min-h-0 flex-1 overflow-y-auto px-2 pb-safe-keyboard">
                         {children}
                     </div>
+                    <DialogPrimitive.Close className="sr-only">Close</DialogPrimitive.Close>
                 </DialogPrimitive.Popup>
             </DialogPortal>
         </Dialog>

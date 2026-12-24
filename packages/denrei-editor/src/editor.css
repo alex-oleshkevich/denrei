@@ -13,8 +13,8 @@
 /* 16 px on phones, or iOS zooms the page when a compact editor takes focus. */
 @media (max-width: 767px) and (pointer: coarse) {
     [data-slot="rich-editor"][data-variant="compact"] .ProseMirror {
-        @apply text-body;
-        --doc-size: var(--text-body);
+        font-size: 16px;
+        --doc-size: 16px;
     }
 }
 /* A keystroke in a 1,000-block document fits one 120 Hz frame only when blocks off screen skip layout and paint.

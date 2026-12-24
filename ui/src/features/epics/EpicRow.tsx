@@ -57,7 +57,7 @@ const EpicRowView = memo(function EpicRowView({ epic, lead, link, getActions, ..
                         />
                     </span>
                 }
-                trailing={<RowMenu label={title} getActions={() => getActions(epic)} />}
+                trailing={<RowMenu label={`Actions for ${title}`} getActions={() => getActions(epic)} />}
             />
         )
     return (

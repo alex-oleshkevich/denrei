@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react"
 
 export const MOBILE_QUERY = "(max-width: 767px)"
+export const PHONE_KEYBOARD_QUERY = `${MOBILE_QUERY} and (pointer: coarse)`
 
 const queryLists = new Map<string, MediaQueryList>()
 
@@ -29,3 +30,6 @@ export function useMediaQuery(query: string): boolean {
 }
 
 export const useIsMobile = () => useMediaQuery(MOBILE_QUERY)
+
+/** True where focus on a field raises an on-screen keyboard. A narrow desktop window has none. */
+export const useHasPhoneKeyboard = () => useMediaQuery(PHONE_KEYBOARD_QUERY)

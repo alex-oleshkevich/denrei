@@ -14,7 +14,7 @@ import {
     useRef,
     useState,
 } from "react"
-import { useIsMobile } from "../../../hooks/use-is-mobile"
+import { useHasPhoneKeyboard, useIsMobile } from "../../../hooks/use-is-mobile"
 import { commandScore } from "../../../lib/command-score"
 import { useAfterPaint } from "../../../lib/use-after-paint"
 import { cn } from "../../../lib/utils"
@@ -101,6 +101,7 @@ export function PickerPopover({
     if (!open && byTrigger) setByTrigger(false)
     // Phones always use the popover: it opens as a bottom sheet wherever its trigger is.
     const isMobile = useIsMobile()
+    const hasPhoneKeyboard = useHasPhoneKeyboard()
     const centered = open && !byTrigger && !isMobile
     const opener = useRef<HTMLElement | null>(null)
     useLayoutEffect(() => {
@@ -129,7 +130,7 @@ export function PickerPopover({
                 <PopoverTrigger id={triggerId} render={namedTrigger} />
                 <PopoverContent
                     ref={popup}
-                    initialFocus={isMobile ? popup : undefined}
+                    initialFocus={hasPhoneKeyboard ? popup : undefined}
                     finalFocus={isMobile ? returnFocus : undefined}
                     // A picker opened from a menu has an empty trigger, so the sheet title names the dialog.
                     {...(isMobile && title ? { "aria-label": title } : { "aria-labelledby": triggerId })}
@@ -170,11 +171,11 @@ type PickerInputProps = {
 
 export function PickerInput({ value, onValueChange, placeholder, hotkey, maxLength }: PickerInputProps) {
     // On phones focus would raise the on-screen keyboard over the list, so the field waits for a tap.
-    const isMobile = useIsMobile()
+    const hasPhoneKeyboard = useHasPhoneKeyboard()
     return (
         <div className="flex h-control shrink-0 items-center gap-2 border-line-primary border-b px-3 max-md:px-4">
             <CommandPrimitive.Input
-                autoFocus={!isMobile}
+                autoFocus={!hasPhoneKeyboard}
                 value={value}
                 onValueChange={onValueChange}
                 placeholder={placeholder}

@@ -443,7 +443,11 @@ function ConnectedRowView({
     const menu = useMemo(
         () =>
             showMenu && (
-                <RowMenu label={`${key} · ${issue.title}`} getActions={() => getActions(issue)} className="-mr-2" />
+                <RowMenu
+                    label={`Actions for ${key} · ${issue.title}`}
+                    getActions={() => getActions(issue)}
+                    className="-mr-2"
+                />
             ),
         [showMenu, key, issue, getActions],
     )

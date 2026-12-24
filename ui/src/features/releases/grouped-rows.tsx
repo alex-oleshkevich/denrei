@@ -1,10 +1,13 @@
 import { GroupBand, List, positionStyle } from "@denrei/kit/components/app/list"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef } from "react"
 import { stickyStyle, useStickyBand } from "@/lib/use-sticky-band"
 
 const BAND_HEIGHT_PX = 36
 const ROW_ESTIMATE_PX = 40
+const PHONE_BAND_HEIGHT_PX = 44
+const PHONE_ROW_ESTIMATE_PX = 56
 const OVERSCAN_ROWS = 12
 
 export type GroupedItem<Row> =
@@ -23,6 +26,9 @@ export type GroupedRowsProps<Row> = {
 
 /** A virtualized list of rows under group bands; the band of the group in view sticks to the top. */
 export function GroupedRows<Row>({ label, items, renderRow, activeKey }: GroupedRowsProps<Row>) {
+    const isMobile = useIsMobile()
+    const bandHeight = isMobile ? PHONE_BAND_HEIGHT_PX : BAND_HEIGHT_PX
+    const rowHeight = isMobile ? PHONE_ROW_ESTIMATE_PX : ROW_ESTIMATE_PX
     const bandIndexes = useMemo(() => items.flatMap((item, index) => (item.type === "band" ? [index] : [])), [items])
     const { activeBand, rangeExtractor } = useStickyBand(bandIndexes)
     const getItemKey = useCallback((index: number) => items[index]?.key ?? index, [items])
@@ -30,10 +36,10 @@ export function GroupedRows<Row>({ label, items, renderRow, activeKey }: Grouped
     const virtualizer = useVirtualizer({
         count: items.length,
         getScrollElement: () => scrollRef.current,
-        estimateSize: () => ROW_ESTIMATE_PX,
+        estimateSize: (index) => (items[index]?.type === "band" ? bandHeight : rowHeight),
         getItemKey,
         rangeExtractor,
-        scrollPaddingStart: BAND_HEIGHT_PX,
+        scrollPaddingStart: bandHeight,
         overscan: OVERSCAN_ROWS,
     })
     // biome-ignore lint/correctness/useExhaustiveDependencies: a change of the items alone must not scroll

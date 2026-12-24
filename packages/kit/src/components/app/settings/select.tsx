@@ -86,6 +86,7 @@ export function OptionSelect<T extends string>({
             }
         >
             <div
+                className="flex min-h-0 flex-col"
                 onInput={(event) => {
                     if (event.target instanceof HTMLInputElement) setSearch(event.target.value)
                 }}
