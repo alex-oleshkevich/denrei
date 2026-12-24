@@ -229,6 +229,26 @@ fn label_outside_calls() -> Vec<(&'static str, Value, &'static str)> {
     ]
 }
 
+fn reference_outside_calls() -> [(&'static str, Value, &'static str); 3] {
+    [
+        (
+            "reference_upload",
+            json!({ "key": "WEB-1", "mime": "image/png", "size": 1 }),
+            "Not found.",
+        ),
+        (
+            "reference_add",
+            json!({ "key": "WEB-1", "url": "https://example.com", "name": "Log" }),
+            "Not found.",
+        ),
+        (
+            "reference_remove",
+            json!({ "key": "WEB-1", "reference_id": "00000000-0000-0000-0000-000000000001" }),
+            "Not found.",
+        ),
+    ]
+}
+
 fn outside_calls(
     epic_id: &str,
     page_id: &str,
@@ -237,6 +257,7 @@ fn outside_calls(
 ) -> Vec<(&'static str, Value, &'static str)> {
     let mut calls = page_outside_calls(page_id);
     calls.extend(label_outside_calls());
+    calls.extend(reference_outside_calls());
     calls.extend(app_outside_calls(epic_id));
     calls.extend(release_outside_calls(epic_id));
     calls.extend([

@@ -8,6 +8,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - Projects
 - Issues
 - Comments and relations
+- References
 - Epics
 - Apps and releases
 - Labels
@@ -87,7 +88,7 @@ issue_list {delegate: "me", query: "ABC-12"}
 
 ### issue_get
 
-`issue_get {key}` returns `{issue, description, comments, relations, criteria}`. The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
+`issue_get {key}` returns `{issue, description, comments, relations, criteria, references}`. `references` holds at most 200, oldest first; see [References](#references). The description is raw Markdown. `criteria` is `{issue_id, criteria: [{criterion_id, text, status}]}`, in order. An issue holds at most 50 criteria. Status is `open`, `passed` or `failed`. `comments` holds the 1,000 newest, newest first. `relations` holds at most 500, oldest first. Comments carry `comment_id`, `parent_id`, `author_id`, `body` and `created_at`.
 
 ### issue_create
 
@@ -173,6 +174,26 @@ criteria_update {key: "ABC-12", mark: [{criterion_id: "<id>", status: "passed"}]
 - A relation that contradicts an existing one fails with "This relation conflicts with one that already exists."
 - `duplicate_of` also moves `key` to the project's Duplicate status. The call fails if the project has none.
 - A blocker stops blocking when it reaches a completed, canceled or duplicate status.
+
+## References
+
+A reference is a file or a link attached to an issue. It has `reference_id`, `file_id`, `url`, `name`, `kind` (`image`, `video`, `pdf`, `html`, `file` or `link`), `summary`, `added_by`, `created_at` and `updated_at`. In `issue_get` it also has `download_url`: for a file, a signed URL that lives 60 minutes; for a link, null.
+
+To attach a file:
+
+1. `reference_upload {key, mime, size}` returns `{path, upload: {url, method, headers}}`. `mime` is a lowercase MIME type. `size` is the file size in bytes. Limits: images 20 MB, videos 200 MB, text 1 MB, other files 5 MB.
+2. Send the bytes yourself within 10 minutes, with that method and every returned header:
+
+```
+curl -X PUT -H "<name>: <value>" --data-binary @shot.png "<upload.url>"
+```
+
+3. `reference_add {key, path, name, summary?}` returns `{reference}`.
+
+- **`reference_add {key, url, name, summary?}`** attaches a link. Give a `path` or a `url`, never both.
+- **`name`**: up to 255 characters. **`summary`**: up to 1,000. **`url`**: up to 2,048.
+- A `path` works once, and only for the API key's user who asked for it. "path: Upload the file first." means the bytes did not arrive.
+- **`reference_remove {key, reference_id}`** returns `{references}`, the ones that remain.
 
 ## Epics
 

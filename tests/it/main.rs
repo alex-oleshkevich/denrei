@@ -45,6 +45,7 @@ mod mcp_oauth;
 mod mcp_pages;
 mod mcp_project_url;
 mod mcp_projects;
+mod mcp_references;
 mod mcp_relations;
 mod mcp_scope;
 mod mcp_servers;
