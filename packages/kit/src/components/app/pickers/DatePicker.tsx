@@ -42,6 +42,7 @@ export const DatePicker = memo(function DatePicker({
     hotkey,
     align,
     side,
+    title,
 }: DatePickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const pick = (date: string | undefined) => {
@@ -55,7 +56,8 @@ export const DatePicker = memo(function DatePicker({
             onOpenChange={setOpen}
             align={align}
             side={side}
-            className="w-auto min-w-[260px]"
+            title={title}
+            className="w-auto min-w-[260px] max-md:overflow-y-auto"
         >
             <DateOptions value={value} clearLabel={clearLabel} today={today} hotkey={hotkey} onPick={pick} />
         </PickerPopover>
@@ -93,7 +95,7 @@ function DateOptions({ value, clearLabel, today: todayIso, hotkey, onPick }: Dat
                     <>
                         {/* Stays mounted so the input's aria-controls points at a real element. */}
                         <CommandList hidden />
-                        <div role="status" className="px-3 py-3 text-fg-tertiary text-ui">
+                        <div role="status" className="px-3 py-3 text-fg-tertiary text-ui max-md:px-4">
                             Can’t read “{text}” as a date
                         </div>
                     </>

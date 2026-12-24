@@ -34,7 +34,7 @@ export function ShowMore({ children, className, lines = DEFAULT_LINES }: ShowMor
             {(isClamped || isOpen) && (
                 <CollapsibleTrigger
                     aria-controls={undefined}
-                    className="mt-1 rounded-md text-fg-tertiary text-meta hover:text-fg-secondary"
+                    className="mt-1 rounded-md text-fg-tertiary text-meta hover:text-fg-secondary max-md:flex max-md:min-h-touch max-md:items-center"
                 >
                     {isOpen ? "Show less" : "Show more"}
                 </CollapsibleTrigger>

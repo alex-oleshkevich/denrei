@@ -11,7 +11,17 @@ const { fieldContext, formContext, useFieldContext, useFormContext } = createFor
 
 type TextFieldProps = Pick<
     AuthTextFieldProps,
-    "label" | "type" | "autoComplete" | "autoFocus" | "placeholder" | "spellCheck" | "prefix" | "maxLength" | "ref"
+    | "label"
+    | "type"
+    | "autoComplete"
+    | "autoFocus"
+    | "placeholder"
+    | "spellCheck"
+    | "prefix"
+    | "maxLength"
+    | "ref"
+    | "autoCapitalize"
+    | "autoCorrect"
 > & {
     description?: string
     required?: boolean
@@ -23,6 +33,7 @@ function TextField({ description, required = true, ...inputProps }: TextFieldPro
 
     return (
         <AuthTextField
+            spellCheck={inputProps.type === "email" ? false : undefined}
             {...inputProps}
             name={field.name}
             required={required}

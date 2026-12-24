@@ -116,3 +116,10 @@ export const CreateMore = meta.story({
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
 })
+
+/** Below 768 px the dialog fills the screen and its footer stays above the on-screen keyboard. */
+export const OpenMobile = meta.story({
+    ...CreateMore.input,
+    parameters: { layout: "fullscreen" },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

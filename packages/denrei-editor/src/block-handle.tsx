@@ -12,7 +12,7 @@ import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import type { ChainedCommands, Editor } from "@tiptap/core"
 import { Fragment, type Node as ProseNode } from "@tiptap/pm/model"
 import { NodeSelection, TextSelection } from "@tiptap/pm/state"
-import { GripVertical, Plus } from "lucide-react"
+import { Ellipsis, GripVertical, Plus } from "lucide-react"
 import { type DragEvent, type RefObject, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { headingAnchor } from "./heading-anchors"
@@ -191,15 +191,16 @@ export default function BlockHandle({ editor, container, commit }: BlockHandlePr
                             onDragEnd={() => {
                                 editor.view.dragging = null
                             }}
-                            className="absolute -left-6 grid size-5 cursor-grab place-items-center rounded-md text-fg-tertiary opacity-0 outline-none hover:bg-band hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 aria-expanded:opacity-100 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 pointer-coarse:left-0 pointer-coarse:opacity-100"
+                            className="absolute -left-6 grid size-5 cursor-grab place-items-center rounded-md text-fg-tertiary opacity-0 outline-none hover:bg-band hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 aria-expanded:opacity-100 group-focus-within/editor:opacity-100 group-hover/editor:opacity-100 md:pointer-coarse:left-0 md:pointer-coarse:opacity-100 max-md:pointer-events-none max-md:-right-4 max-md:left-auto max-md:-mt-2.5 max-md:size-touch max-md:justify-end max-md:group-focus-within/editor:pointer-events-auto max-md:aria-expanded:pointer-events-auto"
                             style={{ top: placement.top }}
                         />
                     }
                 >
-                    <GripVertical />
+                    <GripVertical className="max-md:hidden" />
+                    <Ellipsis className="md:hidden" />
                 </DropdownMenuTrigger>
                 {isOpen && (
-                    <DropdownMenuContent align="start" className="w-auto min-w-44">
+                    <DropdownMenuContent align="start" sheetTitle={name} className="w-auto min-w-44">
                         <DropdownMenuSub>
                             <DropdownMenuSubTrigger>Turn into…</DropdownMenuSubTrigger>
                             <DropdownMenuSubContent>

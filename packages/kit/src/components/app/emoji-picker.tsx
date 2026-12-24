@@ -19,7 +19,7 @@ const listComponents: ComponentProps<typeof Frimousse.List>["components"] = {
         <div {...props} {...(rowIndex ? { "aria-rowindex": rowIndex } : {})} />
     ),
     CategoryHeader: ({ category, ...props }) => (
-        <div {...props} className="bg-popover px-1 py-1 font-medium text-fg-tertiary text-meta">
+        <div {...props} className="bg-popover px-1 py-1 font-medium text-fg-tertiary text-meta max-md:px-2">
             {category.label}
         </div>
     ),
@@ -118,7 +118,7 @@ export const EmojiPicker = memo(function EmojiPicker({
                         onPointerEnter={preloadEmojiData}
                         onFocus={preloadEmojiData}
                         className={cn(
-                            "grid size-12 place-items-center rounded-lg text-glyph-lg text-fg-tertiary outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-band",
+                            "grid size-12 max-md:w-auto max-md:min-w-touch max-md:[place-items:center_start] place-items-center rounded-lg text-glyph-lg text-fg-tertiary outline-none transition-colors duration-150 hover:bg-band hover:duration-0 focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-band",
                             revealOnHover &&
                                 !value &&
                                 "opacity-0 focus-visible:opacity-100 group-hover/reveal:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100",
@@ -128,7 +128,11 @@ export const EmojiPicker = memo(function EmojiPicker({
                     </button>
                 }
             />
-            <PopoverContent align="start" aria-label={label} className="w-[280px] gap-1 rounded-lg p-2 shadow-medium">
+            <PopoverContent
+                align="start"
+                aria-label={label}
+                className="w-[280px] gap-1 rounded-lg p-2 shadow-medium max-md:px-2 max-md:[--sheet-title-inset:--spacing(2)]"
+            >
                 <EmojiGrid
                     onEmojiSelect={choose}
                     searchLabel={searchLabel}
@@ -136,7 +140,11 @@ export const EmojiPicker = memo(function EmojiPicker({
                     loadingLabel={loadingLabel}
                 />
                 {value && (
-                    <Button variant="ghost" onClick={() => choose(null)} className="mt-1 w-full justify-start">
+                    <Button
+                        variant="ghost"
+                        onClick={() => choose(null)}
+                        className="mt-1 w-full justify-start max-md:px-2"
+                    >
                         {removeLabel}
                     </Button>
                 )}

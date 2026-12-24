@@ -34,3 +34,9 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({})
+
+/** Below 768 px a long press opens the menu as a bottom sheet with 44 px rows. */
+export const OpenMobile = meta.story({
+    args: { defaultOpen: true },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

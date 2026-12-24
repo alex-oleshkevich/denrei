@@ -33,6 +33,7 @@ export const cn = createCn({
                 "header",
                 "card",
                 "card-gap",
+                "touch",
             ],
         },
         classGroups: {

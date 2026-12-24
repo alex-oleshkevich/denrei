@@ -160,9 +160,9 @@
      * Density: component heights by ROLE, derived from --font-base so text always has air. Utilities: h-item,
      * size-control, ... Never hardcode h-7 / h-[34px] for these roles.
      */
-    --spacing-control: calc(var(--font-base) * 2 + 2px); /* 30: icon buttons, inputs, search field */
+    --spacing-control: var(--control-height); /* 30, on phones 44: icon buttons, inputs, search field */
     --spacing-pill: calc(var(--font-base) + 8px); /* 22: pills, chips, kbd, inline status tags */
-    --spacing-item: calc(var(--font-base) * 2 + 2px); /* 30: menu items */
+    --spacing-item: var(--control-height); /* 30, on phones 44: menu items */
     --spacing-nav: calc(var(--font-base) * 2 + 4px); /* 32: sidebar items */
     --spacing-sidebar: clamp(248px, 19.5vw, 276px);
     --spacing-prop: calc(var(--font-base) * 2 + 4px); /* 32: property rows */
@@ -170,6 +170,7 @@
     --spacing-row: calc(var(--font-base) * 2 + 12px); /* 40: list rows */
     --spacing-toolbar: calc(var(--font-base) * 2 + 16px); /* 44: the sidebar's top row */
     --spacing-header: calc(var(--font-base) * 2 + 20px); /* 48: view header */
+    --spacing-touch: 2.75rem; /* 44: minimum tap target on phones */
 
     /* Cards: one padding for every card (p-card), one gap between the elements inside (gap-card-gap). */
     --spacing-card: calc(var(--font-base) + 2px); /* 16 */
@@ -190,6 +191,10 @@
 :root {
     /* The one font-size knob: every text token and component height derives from it. */
     --font-base: 14px;
+    --control-height: calc(var(--font-base) * 2 + 2px);
+    @media (max-width: 767px) {
+        --control-height: var(--spacing-touch);
+    }
 }
 
 /* Surface roles per mode: light frame is darker than the panel, dark frame is darker too but via lower lightness. */
@@ -235,6 +240,7 @@
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-content"],
 [data-slot="sheet-content"],
+[data-slot="bottom-sheet"],
 [data-slot="command"] {
     --band: color-mix(in oklch, var(--fg-primary) 8%, transparent);
 }
@@ -259,7 +265,7 @@
         @apply border-border outline-focus;
     }
     body {
-        @apply bg-frame text-fg-primary text-ui;
+        @apply bg-frame text-fg-primary text-ui max-md:bg-panel;
         font-weight: 450;
         -webkit-font-smoothing: antialiased;
         /* geometricPrecision: hinted advances round the 13px word space down to 3px */
@@ -283,8 +289,10 @@
         scrollbar-width: thin;
         scrollbar-color: var(--scrollbar-thumb) transparent;
     }
-    *:hover {
-        scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+    @media (hover: hover) {
+        *:hover {
+            scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+        }
     }
     ::-webkit-scrollbar {
         width: 6px;
@@ -300,6 +308,28 @@
     ::-webkit-scrollbar-thumb:hover {
         background: var(--scrollbar-thumb-hover);
     }
+}
+
+/* Unlayered, so it beats size utilities: iOS zooms into a text field under 16 px. Title fields are larger already. */
+@media (max-width: 767px) and (pointer: coarse) {
+    :is(
+        input:not([type="checkbox"], [type="radio"], [type="range"]),
+        textarea,
+        select,
+        [contenteditable]:not([contenteditable="false"])
+    ):not([class*="text-doc"], [class*="text-subtitle"], [class*="text-title"]) {
+        font-size: 16px;
+    }
+}
+
+/* Space under a phone list, so its last row scrolls clear of the floating create button. */
+@utility pb-create-button {
+    padding-bottom: 5rem;
+}
+
+/* The bottom edge of a phone screen or sheet: clears the home indicator, except while the keyboard covers it. */
+@utility pb-safe-keyboard {
+    padding-bottom: max(--spacing(2), calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px)));
 }
 
 /* Unlayered on purpose: unlayered rules beat every @layer (including Tailwind's duration/animate utilities)

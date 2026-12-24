@@ -19,3 +19,6 @@ export const Default = meta.story({
         </Command>
     ),
 })
+
+/** On touch screens the search text is 16 px, so iOS does not zoom in on focus. */
+export const Mobile = meta.story({ ...Default.input, globals: { viewport: { value: "mobile1", isRotated: false } } })

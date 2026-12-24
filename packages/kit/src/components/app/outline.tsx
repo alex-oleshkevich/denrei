@@ -1,5 +1,8 @@
+import { List } from "lucide-react"
 import { memo, type RefObject, useCallback, useEffect, useState } from "react"
 import { cn } from "../../lib/utils"
+import { Button } from "../ui/button"
+import { BottomSheet } from "./bottom-sheet"
 
 export type TocHeading = { id: string; level: 1 | 2 | 3; text: string }
 
@@ -13,6 +16,7 @@ export type OutlineMinimapProps = {
 
 const MIN_HEADINGS = 2
 const ACTIVE_LINE = 0.25
+const SHEET_CLOSE_MS = 150
 
 const indent = { 1: "pl-2", 2: "pl-2", 3: "pl-5" }
 const dash = { 1: "w-4", 2: "w-3", 3: "w-3" }
@@ -102,7 +106,7 @@ function scrollParent(element: HTMLElement) {
     return document.documentElement
 }
 
-function useDocumentOutline(container: RefObject<HTMLElement | null>) {
+function useDocumentOutline(container: RefObject<HTMLElement | null>, tracksActive: boolean) {
     const [headings, setHeadings] = useState<readonly TocHeading[]>([])
     const [active, setActive] = useState<string>()
 
@@ -128,7 +132,7 @@ function useDocumentOutline(container: RefObject<HTMLElement | null>) {
 
     useEffect(() => {
         const root = container.current
-        if (!root || headings.length < MIN_HEADINGS) return
+        if (!tracksActive || !root || headings.length < MIN_HEADINGS) return
         const elements = Array.from(root.querySelectorAll<HTMLElement>("h1[id], h2[id], h3[id]"))
         const scroller = scrollParent(root)
         const target = scroller === document.documentElement ? window : scroller
@@ -152,7 +156,7 @@ function useDocumentOutline(container: RefObject<HTMLElement | null>) {
             target.removeEventListener("scroll", onScroll)
             cancelAnimationFrame(frame)
         }
-    }, [container, headings])
+    }, [container, headings, tracksActive])
 
     const jump = useCallback(
         (id: string) => container.current?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ block: "start" }),
@@ -168,7 +172,41 @@ export type DocumentOutlineProps = {
 }
 
 export const DocumentOutline = memo(function DocumentOutline({ container, className }: DocumentOutlineProps) {
-    const { headings, active, jump } = useDocumentOutline(container)
+    const { headings, active, jump } = useDocumentOutline(container, true)
     if (headings.length < MIN_HEADINGS) return null
     return <OutlineMinimap headings={headings} active={active} onJump={jump} align="end" className={className} />
+})
+
+export const DocumentOutlineSheet = memo(function DocumentOutlineSheet({ container, className }: DocumentOutlineProps) {
+    const { headings, jump } = useDocumentOutline(container, false)
+    const [open, setOpen] = useState(false)
+    if (headings.length < MIN_HEADINGS) return null
+    return (
+        <>
+            <Button variant="ghost" className={className} onClick={() => setOpen(true)}>
+                <List />
+                On this page
+            </Button>
+            <BottomSheet open={open} onOpenChange={setOpen} title="On this page">
+                <nav aria-label="On this page" className="flex flex-col">
+                    {headings.map((heading) => (
+                        <button
+                            key={heading.id}
+                            type="button"
+                            onClick={() => {
+                                setOpen(false)
+                                setTimeout(() => jump(heading.id), SHEET_CLOSE_MS)
+                            }}
+                            className={cn(
+                                "flex min-h-touch min-w-0 items-center rounded-md pr-2 text-left text-fg-secondary text-ui hover:bg-band",
+                                heading.level === 3 ? "pl-8" : "pl-2",
+                            )}
+                        >
+                            <span className="line-clamp-2">{heading.text || "Untitled heading"}</span>
+                        </button>
+                    ))}
+                </nav>
+            </BottomSheet>
+        </>
+    )
 })

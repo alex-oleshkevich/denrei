@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react"
-import { useMemo, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 import { cn } from "../../../lib/utils"
+import { Button } from "../../ui/button"
 import { PickerList, type PickerOption, PickerPopover } from "../pickers/PickerList"
 
 const SEARCH_THRESHOLD = 7
@@ -17,6 +18,8 @@ export type OptionSelectProps<T extends string> = {
     options: readonly SelectOption<T>[]
     onChange: (value: T) => void
     label: string
+    /** An icon button as the trigger in place of the value. */
+    icon?: ReactNode
     align?: "start" | "center" | "end"
     disabled?: boolean
     className?: string
@@ -27,6 +30,7 @@ export function OptionSelect<T extends string>({
     options,
     onChange,
     label,
+    icon,
     align,
     disabled,
     className,
@@ -57,15 +61,28 @@ export function OptionSelect<T extends string>({
             open={open}
             onOpenChange={changeOpen}
             align={align}
+            title={label}
             className={cn(options.some((option) => option.description) && "w-80")}
             trigger={
-                <button type="button" disabled={disabled} className={cn(selectTriggerClass, className)}>
-                    <span className="truncate">
-                        <span className="sr-only">{label}: </span>
-                        {current?.label}
-                    </span>
-                    <ChevronDown aria-hidden className="ml-auto size-3 shrink-0 text-fg-tertiary" />
-                </button>
+                icon ? (
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={disabled}
+                        aria-label={`${label}: ${current?.label}`}
+                        className={className}
+                    >
+                        {icon}
+                    </Button>
+                ) : (
+                    <button type="button" disabled={disabled} className={cn(selectTriggerClass, className)}>
+                        <span className="truncate">
+                            <span className="sr-only">{label}: </span>
+                            {current?.label}
+                        </span>
+                        <ChevronDown aria-hidden className="ml-auto size-3 shrink-0 text-fg-tertiary" />
+                    </button>
+                )
             }
         >
             <div

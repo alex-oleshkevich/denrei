@@ -1,6 +1,6 @@
 import type { Menu } from "@base-ui/react/menu"
 import type { BaseUIEvent } from "@base-ui/react/types"
-import { ArrowUp, Mic, Paperclip } from "lucide-react"
+import { ArrowUp, Mic, Paperclip, Square } from "lucide-react"
 import {
     type ClipboardEvent,
     type KeyboardEvent,
@@ -15,6 +15,7 @@ import {
     useRef,
     useState,
 } from "react"
+import { MOBILE_QUERY } from "../../hooks/use-is-mobile"
 import { useDictation } from "../../lib/use-dictation"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
@@ -42,6 +43,7 @@ export type ComposerProps = {
     showsSendLabel?: boolean
     sendMenu?: () => readonly RowMenuAction[]
     onCancel?: () => void
+    onStop?: () => void
     ref?: Ref<ComposerHandle>
 }
 
@@ -52,6 +54,7 @@ const NO_COMMANDS: readonly ComposerCommand[] = []
 const MENU_CLASS =
     "absolute inset-x-0 bottom-full z-10 mb-1.5 max-h-60 overflow-y-auto rounded-card border border-line-secondary bg-popover p-1 shadow-high"
 const SLASH_QUERY = /^\/(\S*)$/
+const PHONE_KEYBOARD = `${MOBILE_QUERY} and (pointer: coarse)`
 
 type SendButtonProps = {
     label: string
@@ -59,9 +62,10 @@ type SendButtonProps = {
     isDisabled: boolean
     onSend: () => void
     getMenu?: () => readonly RowMenuAction[]
+    onStop?: () => void
 }
 
-function SendButton({ label, showsLabel, isDisabled, onSend, getMenu }: SendButtonProps) {
+function SendButton({ label, showsLabel, isDisabled, onSend, getMenu, onStop }: SendButtonProps) {
     const [isOpen, setOpen] = useState(false)
 
     const handle = {
@@ -87,6 +91,20 @@ function SendButton({ label, showsLabel, isDisabled, onSend, getMenu }: SendButt
         onKeyDown: handle.keyDown,
     }
 
+    if (onStop) {
+        return (
+            <Button
+                size="icon-sm"
+                variant="secondary"
+                aria-label="Stop"
+                onClick={onStop}
+                className="rounded-full max-md:col-start-3 max-md:row-start-2"
+            >
+                <Square className="fill-current" />
+            </Button>
+        )
+    }
+
     const button = (
         <Button
             size={showsLabel ? "sm" : "icon-sm"}
@@ -94,7 +112,7 @@ function SendButton({ label, showsLabel, isDisabled, onSend, getMenu }: SendButt
             disabled={isDisabled}
             onClick={onSend}
             className={cn(
-                "rounded-full",
+                "rounded-full max-md:col-start-3 max-md:row-start-2",
                 showsLabel &&
                     "disabled:border-line-secondary disabled:bg-transparent disabled:text-fg-secondary disabled:opacity-100",
                 getMenu && "select-none [-webkit-touch-callout:none]",
@@ -137,6 +155,7 @@ export const Composer = memo(function Composer({
     showsSendLabel = false,
     sendMenu,
     onCancel,
+    onStop,
     ref,
 }: ComposerProps) {
     const [text, setText] = useState("")
@@ -217,7 +236,8 @@ export const Composer = memo(function Composer({
             onCancel()
             return
         }
-        if (event.key !== "Enter" || event.shiftKey) return
+        // Phone keyboards have no Shift+Enter, so Enter adds a line there, as in the comment box.
+        if (event.key !== "Enter" || event.shiftKey || window.matchMedia(PHONE_KEYBOARD).matches) return
         event.preventDefault()
         send()
     }
@@ -261,13 +281,13 @@ export const Composer = memo(function Composer({
                         ))}
                     </div>
                 ))}
-            <InputGroup className="rounded-card border-line-secondary bg-panel shadow-card has-disabled:bg-panel has-disabled:opacity-100 dark:bg-panel dark:has-disabled:bg-panel">
+            <InputGroup className="rounded-card border-line-secondary bg-panel shadow-card has-disabled:bg-panel has-disabled:opacity-100 max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-end max-md:gap-x-1 max-md:gap-y-1 max-md:p-1.5 dark:bg-panel dark:has-disabled:bg-panel">
                 {attachments && (
-                    <InputGroupAddon align="block-start" className="font-normal text-meta">
+                    <InputGroupAddon align="block-start" className="font-normal text-meta max-md:col-span-3">
                         {attachments}
                     </InputGroupAddon>
                 )}
-                <div className="relative w-full">
+                <div className="relative w-full max-md:col-start-2 max-md:row-start-2">
                     <InputGroupTextarea
                         ref={textarea}
                         value={text}
@@ -279,7 +299,7 @@ export const Composer = memo(function Composer({
                         aria-label={ariaLabel}
                         aria-controls={isMenuOpen && active ? menuId : undefined}
                         aria-activedescendant={isMenuOpen && active ? `${menuId}-${active.name}` : undefined}
-                        className="max-h-40 min-h-20 px-3 pt-2.5 pr-11 text-body text-fg-primary placeholder:text-fg-tertiary"
+                        className="max-h-40 min-h-20 px-3 pt-2.5 pr-11 text-body text-fg-primary placeholder:text-fg-tertiary max-md:max-h-[40dvh] max-md:min-h-touch max-md:py-2.5 max-md:pr-12 max-md:pl-1"
                     />
                     {dictation.isSupported && (
                         <Button
@@ -289,15 +309,28 @@ export const Composer = memo(function Composer({
                             title="Dictate. Your browser may send the audio to its speech service."
                             disabled={disabled}
                             onClick={dictation.isListening ? dictation.stop : dictation.start}
-                            className={cn("absolute top-1 right-1", dictation.isListening && "text-error")}
+                            className={cn(
+                                "absolute top-1 right-1 max-md:top-0 max-md:right-0",
+                                dictation.isListening && "text-error",
+                            )}
                         >
                             <Mic />
                         </Button>
                     )}
                 </div>
-                <InputGroupAddon align="block-end" className="flex-wrap gap-2 font-normal text-fg-tertiary text-meta">
-                    <span className="flex min-w-0 items-center gap-2">{chips}</span>
-                    <span className="ml-auto flex shrink-0 items-center gap-2">
+                <InputGroupAddon
+                    align="block-end"
+                    className="flex-wrap gap-2 font-normal text-fg-tertiary text-meta max-md:contents"
+                >
+                    <span
+                        className={cn(
+                            "flex min-w-0 items-center gap-2 max-md:order-3 max-md:col-span-3 max-md:row-start-3 max-md:px-1.5",
+                            onCancel && "max-md:col-span-2",
+                        )}
+                    >
+                        {chips}
+                    </span>
+                    <span className="ml-auto flex shrink-0 items-center gap-2 max-md:contents">
                         {onAddFiles && (
                             <>
                                 <input
@@ -317,13 +350,20 @@ export const Composer = memo(function Composer({
                                     aria-label="Attach files"
                                     disabled={disabled}
                                     onClick={() => fileInput.current?.click()}
+                                    className="max-md:col-start-1 max-md:row-start-2"
                                 >
                                     <Paperclip />
                                 </Button>
                             </>
                         )}
                         {onCancel && (
-                            <Button variant="ghost" size="sm" disabled={disabled} onClick={onCancel}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={disabled}
+                                onClick={onCancel}
+                                className="max-md:col-start-3 max-md:row-start-3"
+                            >
                                 Cancel
                             </Button>
                         )}
@@ -333,6 +373,7 @@ export const Composer = memo(function Composer({
                             isDisabled={Boolean(disabled) || isSending || !canSubmit || !text.trim()}
                             onSend={send}
                             getMenu={sendMenu}
+                            onStop={text.trim() ? undefined : onStop}
                         />
                     </span>
                 </InputGroupAddon>
