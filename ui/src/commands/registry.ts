@@ -190,13 +190,14 @@ export type CommandContext = {
         isFavorite?: boolean
         toggleFavorite?(): void
         restore?(): void
+        deleteForever?(): void
         rename?(): void
-        newSubpage(): void
-        duplicate(): void
+        newSubpage?(): void
+        duplicate?(): void
         openPicker?(kind: PagePickerKind): void
-        copyLink(): void
+        copyLink?(): void
         toggleFullWidth?(): void
-        trash(): void
+        trash?(): void
         moveUp?(): void
         moveDown?(): void
     }
@@ -213,6 +214,8 @@ export type CommandEnv = {
 export type CommandRunContext = CommandEnv & CommandContext
 export type CommandRun = Required<CommandRunContext>
 
+export type CreateCommandId = "new-issue" | "new-epic" | "new-page" | "new-session" | "new-loop" | "new-release"
+
 export type Command = {
     id: string
     title: string
@@ -224,6 +227,7 @@ export type Command = {
     inOverlay?: true
     destructive?: true
     startsGroup?: true
+    hiddenOnPhone?: true
     movesFocus?: true
     ignoresRepeat?: true
     checked?(ctx: CommandRunContext): boolean
@@ -471,6 +475,7 @@ export const commands: readonly Command[] = [
     },
     {
         id: "show-shortcuts",
+        hiddenOnPhone: true,
         title: "Show keyboard shortcuts",
         section: "General",
         keywords: ["help", "keys", "hotkeys", "keyboard"],
@@ -559,6 +564,7 @@ export const commands: readonly Command[] = [
     },
     {
         id: "toggle-sidebar",
+        hiddenOnPhone: true,
         title: "Toggle sidebar",
         section: "General",
         keywords: ["collapse", "expand", "navigation"],
@@ -862,6 +868,7 @@ export const commands: readonly Command[] = [
     },
     {
         id: "list-next",
+        hiddenOnPhone: true,
         title: "Next row",
         section: "List",
         hotkey: "J",
@@ -870,6 +877,7 @@ export const commands: readonly Command[] = [
     },
     {
         id: "list-previous",
+        hiddenOnPhone: true,
         title: "Previous row",
         section: "List",
         hotkey: "K",
@@ -878,6 +886,7 @@ export const commands: readonly Command[] = [
     },
     {
         id: "list-open",
+        hiddenOnPhone: true,
         title: "Open issue",
         section: "List",
         hotkey: "Enter",
@@ -886,6 +895,7 @@ export const commands: readonly Command[] = [
     },
     {
         id: "list-peek",
+        hiddenOnPhone: true,
         title: "Peek issue",
         section: "List",
         hotkey: "Space",
@@ -924,6 +934,7 @@ export const commands: readonly Command[] = [
         id: "issue-add-criterion",
         title: "Add criterion",
         section: "Issue",
+        movesFocus: true,
         keywords: ["acceptance", "criteria"],
         scope: "issue",
         when: (ctx) => isLiveIssue(ctx) && ctx.issue?.addCriterion !== undefined,
@@ -1071,7 +1082,7 @@ export const commands: readonly Command[] = [
         keywords: ["child"],
         scope: "page",
         when: isLivePage,
-        run: ({ page }) => page.newSubpage(),
+        run: ({ page }) => page.newSubpage?.(),
     },
     {
         id: "duplicate-page",
@@ -1080,7 +1091,7 @@ export const commands: readonly Command[] = [
         keywords: ["copy"],
         scope: "page",
         when: isLivePage,
-        run: ({ page }) => page.duplicate(),
+        run: ({ page }) => page.duplicate?.(),
     },
     {
         id: "page-move-to",
@@ -1097,10 +1108,13 @@ export const commands: readonly Command[] = [
         section: "Page",
         keywords: ["url", "share"],
         scope: "page",
-        run: ({ page }) => page.copyLink(),
+        when: ({ page }) => page?.copyLink !== undefined,
+        run: ({ page }) => page.copyLink?.(),
     },
     {
         id: "page-full-width",
+        // A phone page is always full width.
+        hiddenOnPhone: true,
         title: "Full width",
         section: "Page",
         keywords: ["wide", "layout"],
@@ -1129,6 +1143,15 @@ export const commands: readonly Command[] = [
         run: ({ page }) => page.restore?.(),
     },
     {
+        id: "page-delete-forever",
+        title: "Delete forever…",
+        section: "Page",
+        destructive: true,
+        scope: "page",
+        when: ({ page }) => page?.isTrashed === true && page.deleteForever !== undefined,
+        run: ({ page }) => page.deleteForever?.(),
+    },
+    {
         id: "page-move-up",
         title: "Move up",
         section: "Page",
@@ -1153,7 +1176,7 @@ export const commands: readonly Command[] = [
         scope: "page",
         startsGroup: true,
         when: isLivePage,
-        run: ({ page }) => page.trash(),
+        run: ({ page }) => page.trash?.(),
     },
     {
         id: "connect-github",

@@ -1,39 +1,55 @@
+import { BottomNav } from "@denrei/kit/components/app/bottom-nav"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
-import { useLocation } from "@tanstack/react-router"
-import { PanelLeftOpen } from "lucide-react"
+import { Link, useLocation, useMatches } from "@tanstack/react-router"
+import { BookOpen, CircleDot, Inbox, Menu, MessagesSquare, PanelLeftOpen, Plus } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
-import { usePageCommandContext } from "@/commands"
+import { CommandButton, usePageCommandContext, useRunCommand } from "@/commands"
 import { rememberAppHref } from "./app-return"
+import { tabOf } from "./mobile-tabs"
+import { useScrollsInside } from "./PanelLayout"
 import { Sidebar, type SidebarProps } from "./Sidebar"
-import { ShellDrawerProvider } from "./shell-drawer"
+import { ShellDrawerProvider, useShellDrawer } from "./shell-drawer"
 
 type AppFrameProps = {
     sidebar: ReactNode
     drawerSidebar: ReactNode
+    bottomNav?: ReactNode
     panelClassName?: string
     children: ReactNode
 }
 
-export function AppFrame({ sidebar, drawerSidebar, panelClassName, children }: AppFrameProps) {
+export function AppFrame({ sidebar, drawerSidebar, bottomNav, panelClassName, children }: AppFrameProps) {
+    const scrollsInside = useScrollsInside()
     return (
         <ShellDrawerProvider drawer={drawerSidebar}>
-            <div className="@container/shell flex h-svh bg-frame">
+            <div
+                className={cn(
+                    "@container/shell flex h-svh bg-frame max-md:flex-col max-md:bg-panel",
+                    !scrollsInside && "max-md:h-auto max-md:min-h-svh",
+                    bottomNav && "[--mobile-nav-height:calc(var(--spacing-header)+env(safe-area-inset-bottom))]",
+                )}
+            >
                 <div className="hidden shrink-0 lg:flex">{sidebar}</div>
                 <main
                     className={cn(
                         "relative flex min-w-0 flex-1 flex-col overflow-hidden border-line-secondary bg-panel lg:border-l",
+                        !scrollsInside && "max-md:overflow-visible",
                         panelClassName,
                     )}
                 >
                     {children}
                 </main>
+                {bottomNav}
             </div>
         </ShellDrawerProvider>
     )
 }
 
 type AppShellProps = Pick<SidebarProps, "workspace" | "workspaces" | "user" | "onSignOut" | "showWorkspaceMenu"> & {
+    /** The phone bottom bar; a route with `hidesBottomNav` drops it. */
+    bottomNav?: ReactNode
     sidebarNav?: ReactNode
     panelClassName?: string
     children: ReactNode
@@ -45,18 +61,21 @@ export function AppShell({
     user,
     onSignOut,
     showWorkspaceMenu,
+    bottomNav,
     sidebarNav,
     panelClassName,
     children,
 }: AppShellProps) {
     const [collapsed, setCollapsed] = useState(false)
-    const toggleSidebar = useCallback(() => setCollapsed((c) => !c), [])
-    usePageCommandContext({ shell: { workspaces, toggleSidebar } }, "shell")
+    const toggleCollapsed = useCallback(() => setCollapsed((c) => !c), [])
+    const isMobile = useIsMobile()
+    const hidesBottomNav = useMatches({ select: (matches) => matches.some((match) => match.staticData.hidesBottomNav) })
     const sidebarProps = { workspace, workspaces, user, onSignOut, showWorkspaceMenu, children: sidebarNav }
     return (
         <AppFrame
             panelClassName={panelClassName}
             drawerSidebar={<Sidebar {...sidebarProps} drawer />}
+            bottomNav={isMobile && !hidesBottomNav && bottomNav}
             sidebar={
                 collapsed ? (
                     <div className="flex w-10 shrink-0 flex-col items-center pt-3">
@@ -65,20 +84,89 @@ export function AppShell({
                             size="icon-sm"
                             aria-label="Expand sidebar"
                             title="Expand sidebar"
-                            onClick={toggleSidebar}
+                            onClick={toggleCollapsed}
                             className="text-fg-tertiary hover:text-fg-primary"
                         >
                             <PanelLeftOpen />
                         </Button>
                     </div>
                 ) : (
-                    <Sidebar {...sidebarProps} onCollapse={toggleSidebar} />
+                    <Sidebar {...sidebarProps} onCollapse={toggleCollapsed} />
                 )
             }
         >
             {children}
+            <ShellCommands workspaces={workspaces} toggleCollapsed={toggleCollapsed} />
             <AppLocationRecorder />
         </AppFrame>
+    )
+}
+
+type ShellCommandsProps = { workspaces: SidebarProps["workspaces"]; toggleCollapsed: () => void }
+
+function ShellCommands({ workspaces, toggleCollapsed }: ShellCommandsProps) {
+    const { toggle, isDocked } = useShellDrawer()
+    usePageCommandContext({ shell: { workspaces, toggleSidebar: isDocked ? toggleCollapsed : toggle } }, "shell")
+    return null
+}
+
+export type MobileNavProps = {
+    workspace: string
+    projectKeys: readonly string[]
+    isLoadingProjects: boolean
+    routeProjectKey?: string
+}
+
+export function MobileNav({ workspace, projectKeys, isLoadingProjects, routeProjectKey }: MobileNavProps) {
+    const runCommandById = useRunCommand()
+    const tab = useLocation({ select: (l) => tabOf(l.pathname) })
+    const createCommand = useMatches({ select: (matches) => matches.at(-1)?.staticData.createCommand })
+    const [lastProjectKey, setLastProjectKey] = useState(routeProjectKey)
+    if (routeProjectKey && routeProjectKey !== lastProjectKey) setLastProjectKey(routeProjectKey)
+
+    const issuesProjectKey = lastProjectKey && projectKeys.includes(lastProjectKey) ? lastProjectKey : projectKeys[0]
+    // Creating on an unresolved or missing project would fall back to the wiki.
+    const isProjectMissing = routeProjectKey !== undefined && !projectKeys.includes(routeProjectKey)
+    const tabs = [
+        { id: "inbox", label: "Inbox", icon: <Inbox />, run: () => runCommandById("go-inbox") },
+        {
+            id: "issues",
+            label: "Issues",
+            icon: <CircleDot />,
+            run: () =>
+                issuesProjectKey
+                    ? runCommandById("go-project-issues", { projectKey: issuesProjectKey })
+                    : runCommandById("go-home"),
+        },
+        { id: "pages", label: "Pages", icon: <BookOpen />, run: () => runCommandById("go-wiki") },
+        { id: "sessions", label: "Sessions", icon: <MessagesSquare />, run: () => runCommandById("go-sessions") },
+        { id: "more", label: "More", icon: <Menu /> },
+    ]
+    const items = tabs.map(({ run, ...item }) => ({
+        ...item,
+        render: run ? (
+            <button type="button" disabled={item.id === "issues" && isLoadingProjects} onClick={run} />
+        ) : (
+            <Link to="/$workspace/more" params={{ workspace }} />
+        ),
+        isCurrent: item.id === tab,
+    }))
+
+    return (
+        <BottomNav
+            items={items}
+            action={
+                createCommand &&
+                !isProjectMissing && (
+                    <CommandButton
+                        commandId={createCommand}
+                        className="size-header rounded-full shadow-medium [&_svg]:size-5"
+                    >
+                        <Plus />
+                    </CommandButton>
+                )
+            }
+        />
     )
 }
 
