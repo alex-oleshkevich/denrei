@@ -8,6 +8,7 @@ mod fake_mcp;
 
 mod acp;
 mod connect;
+mod git;
 mod login;
 mod options;
 mod sandbox;

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,9 +7,9 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
 use denrei_protocol::{
     self as protocol, Entries, HELLO, Hello, INVALID_PARAMS, Incoming, MAX_MESSAGE_BYTES, MCP_CONFIG, MCP_STATUS,
-    METHOD_NOT_FOUND, McpStatus, Prompt, RUNNER_QUOTA, RunnerQuota, SESSION_ENTRIES, SESSION_PROMPT, SESSION_STATE,
-    SESSION_STEER, SESSION_STOP, SessionState, SessionUsage, State, SteerOutcome, SteerReply, Stop, is_valid_id,
-    parse_version,
+    METHOD_NOT_FOUND, McpStatus, Prompt, RUNNER_QUOTA, Release, RunnerQuota, SESSION_ENTRIES, SESSION_PROMPT,
+    SESSION_RELEASE, SESSION_STATE, SESSION_STEER, SESSION_STOP, SessionState, SessionUsage, State, SteerOutcome,
+    SteerReply, Stop, is_valid_id, parse_version,
 };
 use laravel::context::Context;
 use laravel::prelude::*;
@@ -23,7 +23,8 @@ use crate::actions::agents::find_active_agent;
 use crate::actions::mcp_runner::{mcp_snapshot, report_mcp_status};
 use crate::actions::oauth::RUNNER_CLIENT_ID;
 use crate::actions::runner_sessions::{
-    abandon_stop, accept_prompt, accept_steer, apply_state, dispatch, fail_prompt, refuse_steer, store_entries,
+    abandon_stop, accept_prompt, accept_steer, apply_state, dispatch, fail_prompt, refuse_steer, released_sessions,
+    store_entries,
 };
 use crate::actions::runners::{
     connect, connection_is_live, disconnect, open_sessions, register, update_options, update_quota,
@@ -63,6 +64,7 @@ struct Link {
     max_running: u8,
     in_flight: HashMap<u64, InFlight>,
     stops: HashMap<u64, Uuid>,
+    checkouts: HashSet<Uuid>,
     next_request_id: u64,
 }
 
@@ -180,6 +182,7 @@ async fn drive(
     let mut ping = interval_at(Instant::now() + config.ping_every, config.ping_every);
     let heartbeat = sleep(config.heartbeat_timeout);
     let hello_deadline = sleep(config.hello_timeout);
+    let mut release = interval_at(Instant::now() + config.release_every, config.release_every);
     tokio::pin!(heartbeat, hello_deadline);
     let mut recent = VecDeque::new();
 
@@ -215,6 +218,11 @@ async fn drive(
             _ = ping.tick() => {
                 check_credentials(session, key).await?;
                 send_frame(socket, Message::Ping(Vec::new().into()), config.heartbeat_timeout).await?;
+            }
+            _ = release.tick(), if link.is_some() => {
+                if let Some(link) = link.as_mut() {
+                    send_releases(socket, session, key, link).await?;
+                }
             }
             () = &mut heartbeat => return Err(Close::new(CLOSE_SERVER_ERROR, "heartbeat timed out")),
             () = &mut hello_deadline, if link.is_none() => {
@@ -325,6 +333,14 @@ async fn say_hello(
     // The drive loop polls this branch before `wake`, so the config goes out after the hello reply and before any prompt.
     mcp_changed.notify_one();
     wake.notify_one();
+    let mut checkouts: HashSet<Uuid> = hello
+        .checkouts
+        .iter()
+        .filter_map(|id| Uuid::parse_str(id).ok())
+        .collect();
+    let released = take_released(key, &mut checkouts)
+        .await
+        .map_err(|error| server_error(&error))?;
     *link = Some(Link {
         generation,
         wake,
@@ -332,12 +348,46 @@ async fn say_hello(
         max_running: hello.max_running,
         in_flight: HashMap::new(),
         stops: HashMap::new(),
+        checkouts,
         next_request_id: 1,
     });
 
     let sessions = open_sessions(key).await.map_err(|error| server_error(&error))?;
 
-    Ok(protocol::reply(id, &json!({ "sessions": sessions })))
+    Ok(protocol::reply(
+        id,
+        &json!({ "sessions": sessions, "released": released }),
+    ))
+}
+
+async fn take_released(key: &RunnerKey, checkouts: &mut HashSet<Uuid>) -> laravel::Result<Vec<Uuid>> {
+    let session_ids: Vec<Uuid> = checkouts.iter().copied().collect();
+    let released = released_sessions(key, &session_ids).await?;
+    for session_id in &released {
+        checkouts.remove(session_id);
+    }
+
+    Ok(released)
+}
+
+async fn send_releases(
+    socket: &mut WebSocket,
+    session: &Session,
+    key: &RunnerKey,
+    link: &mut Link,
+) -> Result<(), Close> {
+    let released = take_released(key, &mut link.checkouts)
+        .await
+        .map_err(|error| server_error(&error))?;
+    for session_id in released {
+        let release = Release {
+            session_id: session_id.to_string(),
+        };
+        let frame = protocol::notification(SESSION_RELEASE, &release);
+        send_frame(socket, Message::Text(frame.into()), session.config.heartbeat_timeout).await?;
+    }
+
+    Ok(())
 }
 
 async fn handle_entries(key: &RunnerKey, id: &Value, params: Option<Value>) -> Result<String, Close> {
@@ -547,6 +597,7 @@ fn request_frames(link: &mut Link, prompts: Vec<Prompt>, is_steer: bool) -> Resu
                 .map_err(|error| server_error(&error.into()))?;
             let request_id = link.next_request_id;
             link.next_request_id += 1;
+            link.checkouts.insert(session_id);
             link.in_flight.insert(
                 request_id,
                 InFlight {

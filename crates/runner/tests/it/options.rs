@@ -8,7 +8,7 @@ fn parse_run(arguments: &[&str]) -> Result<RunOptions, clap::Error> {
 
     match cli.command {
         Command::Run(options) => Ok(options),
-        Command::Login(_) => unreachable!("the arguments say run"),
+        _ => unreachable!("the arguments say run"),
     }
 }
 

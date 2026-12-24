@@ -13,6 +13,7 @@ use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 
 use super::{STOP_SECONDS, SandboxSpec};
+use crate::git;
 
 const GROUP_POLL: Duration = Duration::from_millis(100);
 
@@ -47,6 +48,9 @@ impl Host {
             .current_dir(spec.cwd())
             .envs(spec.git_identity())
             .process_group(0);
+        if let Some(run_dir) = &spec.git_run_dir {
+            command.env("GIT_CONFIG_PARAMETERS", git::config_parameters(run_dir));
+        }
         command
     }
 

@@ -2,7 +2,7 @@ use std::net::Ipv4Addr;
 
 use app::jobs::sync_pull_request::{SyncPullRequest, rollup_checks};
 use app::models::PullRequestChecks::{Failing, Passing, Running};
-use app::models::{Activity, CodeHost, CodeHostKind, CodeHostState, Status, StatusCategory, User};
+use app::models::{Activity, CodeHost, CodeHostKind, CodeHostState, Repository, Status, StatusCategory, User};
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::http::client;
 use laravel::model::create;
@@ -506,4 +506,50 @@ async fn a_project_can_keep_issues_open_on_merge(app: Application) {
 
     merge_pull(&app, 1).await;
     assert_eq!(linked.status(&app).await, linked.backlog);
+}
+
+// Access that an owner takes back on GitHub ends in Denrei too.
+// GIVEN repositories 201 and 202 of one GitHub account, both linked to the project PAY
+// WHEN GitHub reports that its app lost 201
+// THEN the project lists only acme/web, which is 202
+#[laravel::test(app = configured_app)]
+async fn a_repository_the_app_lost_leaves_its_project(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let host = code_host(workspace.id).await;
+    let project = a_project(&app, "acme", &owner, "PAY").await;
+    let project_id: Uuid = project["project_id"].as_str().unwrap().parse().unwrap();
+    for (host_repository_id, path) in [(201, "acme/api"), (202, "acme/web")] {
+        create!(Repository {
+            workspace_id: workspace.id,
+            code_host_id: host.id,
+            host_repository_id,
+            path,
+            project_id,
+        })
+        .await
+        .unwrap();
+    }
+
+    let body = json!({
+        "action": "removed", "installation": { "id": 101 },
+        "repositories_removed": [{ "id": 201, "full_name": "acme/api" }],
+    });
+    signed_delivery(&app, "installation_repositories", body.to_string())
+        .await
+        .assert_status(202);
+
+    let projects = app
+        .get("/api/workspaces/acme/projects")
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    let paths: Vec<&Value> = projects[0]["repositories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|repository| &repository["path"])
+        .collect();
+    assert_eq!(paths, ["acme/web"]);
 }

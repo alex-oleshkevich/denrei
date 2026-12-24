@@ -26,6 +26,7 @@ pub mod references;
 pub mod relations;
 pub mod release_versions;
 pub mod releases;
+pub mod repositories;
 pub mod runner_sessions;
 pub mod runners;
 pub mod search;
