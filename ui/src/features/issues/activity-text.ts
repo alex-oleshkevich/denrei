@@ -3,6 +3,7 @@ import type { AppView } from "@/features/apps"
 import { releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { appNames } from "./AppPicker"
+import type { EpicData } from "./epics-data"
 import type { ActivityData } from "./issue-feed-data"
 import { PRIORITY_LABELS, TYPE_LABELS } from "./issue-icons"
 import type { IssueType, StatusData } from "./issues-data"
@@ -15,6 +16,7 @@ export type ActivityLookups = {
     labels: readonly WorkspaceLabel[]
     releases: readonly ReleaseView[]
     apps: readonly AppView[]
+    epics: readonly EpicData[]
 }
 
 const FIELD_NAMES: Record<string, string> = {
@@ -26,7 +28,7 @@ const FIELD_NAMES: Record<string, string> = {
 }
 
 export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "data">, lookups: ActivityLookups) {
-    const { people, statuses, labels, releases, apps } = lookups
+    const { people, statuses, labels, releases, apps, epics } = lookups
     const relationName =
         RELATION_GROUPS.find((group) => group.kind === data.kind)?.title.toLowerCase() ?? "related issue"
     const labelName = labels.find((label) => label.label_id === data.label_id)?.name ?? "a label"
@@ -79,6 +81,10 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
                 const app_ids = data.to as string[]
                 if (app_ids.length === 0) return "removed the apps"
                 return `set the apps to ${appNames(app_ids, apps)}`
+            }
+            if (field === "epic_id") {
+                const epic = epics.find((candidate) => candidate.epic_id === data.to)
+                if (epic) return `added to ${epic.title}`
             }
             return `changed ${FIELD_NAMES[field] ?? field}`
         }

@@ -5,6 +5,7 @@ import {
     sampleActivity,
     sampleApps,
     sampleComments,
+    sampleEpics,
     sampleLabels,
     sampleMembers,
     sampleReleaseViews,
@@ -67,6 +68,7 @@ const meta = preview.meta({
         labels: sampleLabels,
         releases: sampleReleaseViews,
         apps: sampleApps,
+        epics: sampleEpics,
         currentUserId: sampleUser.user_id,
         renderReference: ({ id }) => (
             <ReferenceChip label={people.find((person) => person.id === id)?.name ?? "Unknown"} person />

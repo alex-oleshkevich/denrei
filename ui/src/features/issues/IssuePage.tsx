@@ -213,6 +213,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     labels={labels}
                     releases={releases}
                     apps={apps}
+                    epics={epics}
                     references={references}
                     renderReference={renderLinkedReference}
                 />
@@ -227,6 +228,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             labels,
             releases,
             apps,
+            epics,
             references,
             renderLinkedReference,
         ],
