@@ -79,7 +79,7 @@ export const ProjectPicker = memo(function ProjectPicker({
                 options={options}
                 isSelected={isSelected}
                 onSelect={onSelect}
-                placeholder={selection.multiple ? "Choose projects…" : "Move to project…"}
+                placeholder={selection.multiple ? "Choose projects…" : "Choose project…"}
             />
         </PickerPopover>
     )
