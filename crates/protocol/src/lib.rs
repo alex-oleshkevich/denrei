@@ -12,6 +12,7 @@ pub const SESSION_STEER: &str = "session/steer";
 pub const SESSION_STOP: &str = "session/stop";
 pub const SESSION_STATE: &str = "session/state";
 pub const SESSION_ENTRIES: &str = "session/entries";
+pub const SESSION_RELEASE: &str = "session/release";
 pub const MCP_CONFIG: &str = "mcp/config";
 pub const MCP_STATUS: &str = "mcp/status";
 pub const INVALID_PARAMS: i64 = -32602;
@@ -19,6 +20,8 @@ pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const MAX_MESSAGE_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_RUNNING: u8 = 16;
 pub const MAX_LIVE_SESSIONS: usize = 500;
+pub const MAX_CHECKOUTS: usize = 1_000;
+pub const MAX_REPOSITORIES: usize = 20;
 pub const MAX_ENTRIES: usize = 100;
 pub const MAX_ENTRY_ID_CHARS: usize = 200;
 pub const MAX_BODY_BYTES: usize = 1_100_000;
@@ -44,6 +47,8 @@ pub struct Hello {
     pub max_running: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checkouts: Vec<String>,
 }
 
 impl Hello {
@@ -79,6 +84,9 @@ impl Hello {
         {
             return Err("too many running sessions");
         }
+        if self.checkouts.len() > MAX_CHECKOUTS {
+            return Err("too many checkouts");
+        }
 
         Ok(())
     }
@@ -104,6 +112,13 @@ pub struct Prompt {
     pub effort: Option<String>,
     #[serde(default)]
     pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repositories: Vec<PromptRepository>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PromptRepository {
+    pub url: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -169,6 +184,11 @@ pub struct SteerReply {
 
 #[derive(Serialize, Deserialize)]
 pub struct Stop {
+    pub session_id: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Release {
     pub session_id: String,
 }
 

@@ -14,6 +14,7 @@ use tokio::sync::{Notify, mpsc};
 const PING_EVERY: Duration = Duration::from_secs(15);
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(30);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+const RELEASE_EVERY: Duration = Duration::from_secs(10 * 60);
 const MAX_SOCKETS_PER_CONNECTION: usize = 20;
 pub const CLOSE_UNAUTHENTICATED: u16 = 4401;
 pub const CLOSE_AGENT_REMOVED: u16 = 4403;
@@ -40,6 +41,7 @@ pub struct RunnerConfig {
     pub ping_every: Duration,
     pub heartbeat_timeout: Duration,
     pub hello_timeout: Duration,
+    pub release_every: Duration,
 }
 
 impl Default for RunnerConfig {
@@ -48,6 +50,7 @@ impl Default for RunnerConfig {
             ping_every: PING_EVERY,
             heartbeat_timeout: HEARTBEAT_TIMEOUT,
             hello_timeout: HELLO_TIMEOUT,
+            release_every: RELEASE_EVERY,
         }
     }
 }

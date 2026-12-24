@@ -59,6 +59,7 @@ mod oauth;
 mod pages;
 mod pages_api;
 mod password;
+mod project_repositories;
 mod projects;
 mod recurrence;
 mod references;

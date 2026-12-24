@@ -361,6 +361,7 @@ impl Denrei {
     #[tool(description = "List the projects by key.", annotations(read_only_hint = true))]
     async fn project_list(&self, Parameters(params): Parameters<ProjectListParams>, caller: Caller) -> ToolResult {
         let page = Project::query()
+            .with(Project::repositories)
             .filter(Project::workspace_id.eq(caller.workspace_id))
             .filter(caller.projects.project_ids().map(|ids| Project::id.is_in(ids)))
             .order_by(Project::key.asc())

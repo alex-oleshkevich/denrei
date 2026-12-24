@@ -1,10 +1,14 @@
+use std::collections::HashMap;
+
 use denrei_protocol::{
-    Entries, EntryKind, ErrorReason, Prompt, PromptFile, SESSION_STATE, SessionState, SessionUsage, State, Stop,
-    StopReason,
+    Entries, EntryKind, ErrorReason, MAX_REPOSITORIES, Prompt, PromptFile, PromptRepository, SESSION_STATE,
+    SessionState, SessionUsage, State, Stop, StopReason,
 };
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::model::{create, row, update};
+use laravel::prelude::Dates;
 use laravel::str::Uuid;
+use laravel::time::ToSpan;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,6 +18,8 @@ use crate::actions::runners::{refresh_state, running_count};
 use crate::models::{AgentSession, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState};
 use crate::runner::{RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
+
+const RELEASE_AFTER_IDLE_HOURS: i64 = 1;
 
 #[derive(db::FromRow)]
 struct QueuedPrompt {
@@ -66,6 +72,7 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
             .map(|row| row.id)
             .chain(stop_rows.iter().map(|row| row.id))
             .collect();
+        let repositories = prompt_repositories(key.workspace_id, &prompt_rows).await?;
         let dispatched = Dispatch {
             stops: stop_rows
                 .into_iter()
@@ -75,11 +82,18 @@ pub async fn dispatch(key: &RunnerKey, generation: u64, max_running: u8) -> lara
                 .collect(),
             steers: steer_rows
                 .into_iter()
-                .map(into_prompt)
+                .map(|row| into_prompt(row, Vec::new()))
                 .collect::<laravel::Result<_>>()?,
             prompts: prompt_rows
                 .into_iter()
-                .map(into_prompt)
+                .map(|row| {
+                    let repositories = row
+                        .project_id
+                        .and_then(|project_id| repositories.get(&project_id))
+                        .cloned()
+                        .unwrap_or_default();
+                    into_prompt(row, repositories)
+                })
                 .collect::<laravel::Result<_>>()?,
         };
 
@@ -125,6 +139,69 @@ async fn waiting_rows(key: &RunnerKey, max_running: u8) -> laravel::Result<(Vec<
     .await?;
 
     Ok((steers, prompts))
+}
+
+async fn prompt_repositories(
+    workspace_id: Uuid,
+    prompts: &[QueuedPrompt],
+) -> laravel::Result<HashMap<Uuid, Vec<PromptRepository>>> {
+    let project_ids: Vec<Uuid> = prompts.iter().filter_map(|prompt| prompt.project_id).collect();
+    let mut repositories: HashMap<Uuid, Vec<PromptRepository>> = HashMap::new();
+    if project_ids.is_empty() {
+        return Ok(repositories);
+    }
+
+    let project_ids = Json(project_ids);
+    let rows = db::query!(
+        "SELECT r.project_id, r.path FROM repositories r JOIN code_hosts c ON c.id = r.code_host_id WHERE r.workspace_id = {workspace_id} AND c.state = 'active' AND r.project_id IN (SELECT value::uuid FROM jsonb_array_elements_text({project_ids})) ORDER BY r.path"
+    )
+    .select_as::<(Uuid, String)>()
+    .await?;
+    for (project_id, path) in rows {
+        let project = repositories.entry(project_id).or_default();
+        if project.len() < MAX_REPOSITORIES {
+            project.push(PromptRepository {
+                url: format!("https://github.com/{path}"),
+            });
+        }
+    }
+
+    Ok(repositories)
+}
+
+// Runners can share one folder on disk, so naming another agent's session would delete its work.
+pub async fn released_sessions(key: &RunnerKey, session_ids: &[Uuid]) -> laravel::Result<Vec<Uuid>> {
+    if session_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let (workspace_id, agent_id) = (key.workspace_id, key.user_id);
+    let session_ids = Json(session_ids);
+    let idle_before = laravel::now().minus(RELEASE_AFTER_IDLE_HOURS.hours()).timestamp();
+
+    db::query!(
+        "SELECT s.id FROM agent_sessions s
+         WHERE s.workspace_id = {workspace_id} AND s.agent_id = {agent_id}
+           AND s.id IN (SELECT value::uuid FROM jsonb_array_elements_text({session_ids}))
+           AND (s.closed_at IS NOT NULL OR (
+               s.status IN ('idle', 'error') AND s.last_activity_at < {idle_before}
+               AND NOT EXISTS (SELECT 1 FROM session_entries e
+                   WHERE e.session_id = s.id AND e.kind = 'prompt' AND e.sent_at IS NULL)
+               AND (
+                   EXISTS (SELECT 1 FROM issues i JOIN statuses st ON st.id = i.status_id
+                       WHERE i.id = s.issue_id AND st.category IN ('completed', 'canceled', 'duplicate'))
+                   OR (
+                       EXISTS (SELECT 1 FROM pull_request_issues l JOIN pull_requests p ON p.id = l.pull_request_id
+                           WHERE l.issue_id = s.issue_id AND p.state = 'merged')
+                       AND NOT EXISTS (SELECT 1 FROM pull_request_issues l
+                           JOIN pull_requests p ON p.id = l.pull_request_id
+                           WHERE l.issue_id = s.issue_id AND p.state IN ('open', 'draft'))
+                   )
+               )
+           ))"
+    )
+    .select_as::<Uuid>()
+    .await
 }
 
 async fn pending_stops(key: &RunnerKey) -> laravel::Result<Vec<PendingStop>> {
@@ -567,7 +644,7 @@ async fn insert_error(
     .await
 }
 
-fn into_prompt(queued: QueuedPrompt) -> laravel::Result<Prompt> {
+fn into_prompt(queued: QueuedPrompt, repositories: Vec<PromptRepository>) -> laravel::Result<Prompt> {
     let body: PromptBody = serde_json::from_value(queued.body)?;
 
     Ok(Prompt {
@@ -578,6 +655,7 @@ fn into_prompt(queued: QueuedPrompt) -> laravel::Result<Prompt> {
         model: queued.model,
         effort: queued.effort,
         project_id: queued.project_id.map(|project_id| project_id.to_string()),
+        repositories,
     })
 }
 

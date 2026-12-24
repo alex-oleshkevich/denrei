@@ -17,8 +17,10 @@ const GITHUB_TIMEOUT_SECONDS: u64 = 10;
 const MAX_GITHUB_BODY_BYTES: usize = 1024 * 1024;
 const INSTALLATIONS_PER_PAGE: usize = 100;
 const CHECK_RUNS_PER_PAGE: usize = 100;
+const REPOSITORIES_PER_PAGE: usize = 100;
 const MAX_INSTALLATION_PAGES: usize = 10;
 const MAX_CHECK_RUN_PAGES: usize = 10;
+const MAX_REPOSITORY_PAGES: usize = 10;
 const MAX_LOGIN_LENGTH: usize = 39;
 const MAX_TOKEN_LENGTH: usize = 1024;
 const MAX_INSTALLATION_TOKEN_LENGTH: usize = 4096;
@@ -221,10 +223,7 @@ async fn send(request: PendingRequest) -> laravel::Result<StreamedResponse> {
         || (status == 403
             && (response.header("retry-after").is_some() || response.header("x-ratelimit-remaining") == Some("0")))
     {
-        return Err(laravel::abort_with(
-            503,
-            "GitHub is rate limiting requests. Try again later.",
-        ));
+        return Err(rate_limited());
     }
 
     Ok(response)
@@ -314,6 +313,34 @@ pub(crate) async fn commit_checks(
         runs.extend(page.check_runs);
     }
     Ok(Some((runs, status)))
+}
+
+pub(crate) async fn installation_repositories(installation_id: u64) -> laravel::Result<Vec<GithubRepository>> {
+    #[derive(Deserialize)]
+    struct Page {
+        total_count: usize,
+        repositories: Vec<GithubRepository>,
+    }
+
+    let request = APP_CLIENT
+        .get("https://api.github.com/installation/repositories")
+        .query([("per_page", REPOSITORIES_PER_PAGE)]);
+    let mut repositories = Vec::new();
+    for page_number in 1..=MAX_REPOSITORY_PAGES {
+        let page: Page = read_with_installation_token(installation_id, request.clone().query([("page", page_number)]))
+            .await
+            .map_err(|error| match error.downcast_ref::<GithubRateLimit>() {
+                Some(_) => rate_limited(),
+                None => error,
+            })?;
+        repositories.extend(page.repositories);
+        if page_number * REPOSITORIES_PER_PAGE >= page.total_count {
+            break;
+        }
+    }
+    repositories.retain(|repository| repository_path(&repository.full_name).is_some());
+
+    Ok(repositories)
 }
 
 async fn read_with_installation_token<T: DeserializeOwned>(
@@ -418,6 +445,10 @@ async fn read<T: DeserializeOwned>(response: StreamedResponse) -> laravel::Resul
         body.extend_from_slice(&chunk);
     }
     serde_json::from_slice(&body).map_err(|_| github_error())
+}
+
+fn rate_limited() -> laravel::Error {
+    laravel::abort_with(503, "GitHub is rate limiting requests. Try again later.")
 }
 
 fn github_error() -> laravel::Error {

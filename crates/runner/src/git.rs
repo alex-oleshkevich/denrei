@@ -1,0 +1,554 @@
+use std::ffi::OsStr;
+use std::fs::{File, Permissions, TryLockError};
+use std::io::{self, ErrorKind, Read, Write};
+use std::net::Shutdown;
+use std::os::fd::AsFd;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream as BlockingStream;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::Arc;
+use std::time::Duration;
+
+use denrei_protocol::{MAX_REPOSITORIES, PromptRepository};
+use tokio::fs;
+use tokio::io::{AsyncReadExt, AsyncWriteExt, copy};
+use tokio::net::{UnixListener, UnixStream};
+use tokio::process::Command;
+use tokio::sync::{Mutex, Semaphore, watch};
+use tokio::task::JoinSet;
+use tokio::time::{sleep, timeout};
+use tracing::{Instrument, info_span, warn};
+
+use crate::acp::capped;
+use crate::sandbox::{Backend, create_private_dir};
+
+pub const DOCKER_RUN_DIR: &str = "/run/denrei";
+
+const MAX_CONNECTIONS: usize = 8;
+const MAX_REQUEST_BYTES: usize = 4096;
+const LENGTH_DIGITS: usize = 4;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+const GIT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const LOCK_POLL: Duration = Duration::from_millis(200);
+const EXECUTABLE_MODE: u32 = 0o700;
+const CONNECT_BUFFER_BYTES: usize = 64 * 1024;
+// The owner's global core.hooksPath would skip our hook, so each copy names its own.
+const COPY_CONFIG: [&str; 4] = [
+    "core.hooksPath=hooks",
+    "receive.fsckObjects=true",
+    "gc.auto=0",
+    "receive.autogc=false",
+];
+
+// Debian images always have Perl, but no nc or socat. Git hangs if a child keeps its pipes open.
+const DOCKER_CONNECT: &str = r#"#!/usr/bin/perl
+use Socket;
+socket(my $socket, PF_UNIX, SOCK_STREAM, 0) or die "denrei: $!\n";
+connect($socket, sockaddr_un($0 =~ s/connect$/sock/r)) or die "denrei: cannot reach the runner: $!\n";
+sub pump {
+    my ($from, $to) = @_;
+    while (sysread($from, my $buffer, 65536)) {
+        my $sent = 0;
+        while ($sent < length $buffer) {
+            $sent += syswrite($to, $buffer, length($buffer) - $sent, $sent) // return;
+        }
+    }
+}
+my $child = fork() // die "denrei: $!\n";
+if (!$child) {
+    pump(\*STDIN, $socket);
+    shutdown($socket, 1);
+    exit;
+}
+pump($socket, \*STDOUT);
+kill 'TERM', $child;
+waitpid $child, 0;
+"#;
+
+// Git checks ref names only after this hook, and it takes a push that changes nothing as a success. So the hook
+// refuses odd names, and a branch becomes the session's own only when the push created it upstream.
+const PRE_RECEIVE: &str = r#"#!/bin/sh
+export LC_ALL=C
+zero=0000000000000000000000000000000000000000
+own=denrei-branches
+updates=$(cat)
+refuse() {
+  echo "denrei: $1" >&2
+  exit 1
+}
+printf '%s\n' "$updates" | grep -Evq '^[0-9a-f]{40} [0-9a-f]{40} refs/heads/[^[:space:]:]+$' &&
+  refuse "only branches can be pushed"
+printf '%s\n' "$updates" | while read -r old new ref; do
+  [ "$new" = $zero ] && refuse "branches cannot be deleted"
+  [ "$old" = $zero ] || grep -qxF -- "$ref" "$own" ||
+    refuse "$ref was not created by this session. Push a new branch."
+done || exit 1
+printf '%s\n' "$updates" | while read -r old new ref; do
+  lease=$old
+  [ "$old" = $zero ] && lease=
+  result=$(git push --porcelain --no-follow-tags --force-with-lease="$ref:$lease" -- "$DENREI_UPSTREAM" "$new:$ref" 2>&1 </dev/null)
+  status=$?
+  printf '%s\n' "$result" | sed 's#//[^/]*@#//#g' >&2
+  [ $status = 0 ] || exit 1
+  grep -qxF -- "$ref" "$own" && continue
+  printf '%s\n' "$result" | grep -q '^\*' || refuse "$ref already exists upstream. Fetch, then push a new branch."
+  printf '%s\n' "$ref" >> "$own"
+done
+"#;
+
+pub struct Service {
+    pub run_dir: PathBuf,
+    // Dropping the set stops the accept loop and its connections.
+    _tasks: JoinSet<()>,
+}
+
+struct Session {
+    run_dir: PathBuf,
+    agent_run_dir: PathBuf,
+    copies: PathBuf,
+    caches: PathBuf,
+    repositories: watch::Receiver<Vec<String>>,
+    preparing: Mutex<()>,
+    pushing: Mutex<()>,
+}
+
+struct Request {
+    name: String,
+    is_push: bool,
+    is_version_2: bool,
+}
+
+pub fn repository_name(url: &str) -> Option<String> {
+    let name = url.strip_prefix("https://")?;
+    let name = name.strip_suffix('/').unwrap_or(name);
+    let name = name.strip_suffix(".git").unwrap_or(name);
+    let (host, path) = name.split_once('/')?;
+
+    let is_host = !host.is_empty()
+        && !host.starts_with(['-', '.'])
+        && host
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b".-".contains(&byte));
+    let is_path = path.contains('/')
+        && path.split('/').all(|segment| {
+            !matches!(segment, "" | "." | "..")
+                && !segment.starts_with('-')
+                && segment
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+        });
+
+    (is_host && is_path).then(|| name.to_owned())
+}
+
+pub fn repository_names(repositories: &[PromptRepository]) -> Vec<String> {
+    repositories
+        .iter()
+        .filter_map(|repository| {
+            let name = repository_name(&repository.url);
+            if name.is_none() {
+                // The URL may carry a credential, so it is not logged.
+                warn!("skipped a repository URL that is not a plain https URL");
+            }
+            name
+        })
+        .take(MAX_REPOSITORIES)
+        .collect()
+}
+
+pub fn config_parameters(run_dir: &Path) -> String {
+    single_quoted(&format!("include.path={}", run_dir.join("config").display()))
+}
+
+pub async fn serve(
+    workspace: &Path,
+    session_id: &str,
+    backend: &Backend,
+    runner: &Path,
+    repositories: watch::Receiver<Vec<String>>,
+) -> Option<Service> {
+    match try_serve(workspace, session_id, backend, runner, repositories).await {
+        Ok(service) => Some(service),
+        Err(error) if error.kind() == ErrorKind::InvalidInput => {
+            warn!(session_id, %error, "--workspace is too long for git");
+            None
+        }
+        Err(error) => {
+            warn!(session_id, %error, "cannot start git for the session");
+            None
+        }
+    }
+}
+
+async fn try_serve(
+    workspace: &Path,
+    session_id: &str,
+    backend: &Backend,
+    runner: &Path,
+    mut repositories: watch::Receiver<Vec<String>>,
+) -> io::Result<Service> {
+    let folder = workspace.join("git").join(session_id);
+    let run_dir = folder.join("run");
+    create_private_dir(&run_dir, true).await?;
+
+    let socket = run_dir.join("sock");
+    let (agent_run_dir, connect) = match backend {
+        Backend::Docker(_) => (PathBuf::from(DOCKER_RUN_DIR), DOCKER_CONNECT.to_owned()),
+        Backend::Host(_) => {
+            let script = format!(
+                "#!/bin/sh\nexec {} git-connect {}\n",
+                single_quoted(&runner.display().to_string()),
+                single_quoted(&socket.display().to_string()),
+            );
+            (run_dir.clone(), script)
+        }
+    };
+    write_executable(&run_dir.join("connect"), &connect).await?;
+
+    match fs::remove_file(&socket).await {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let listener = UnixListener::bind(&socket)?;
+
+    let names = repositories.borrow_and_update().clone();
+    let session = Arc::new(Session {
+        run_dir: run_dir.clone(),
+        agent_run_dir,
+        copies: folder.join("copies"),
+        caches: workspace.join("repositories"),
+        repositories,
+        preparing: Mutex::new(()),
+        pushing: Mutex::new(()),
+    });
+    session.write_config(&names).await?;
+
+    let mut tasks = JoinSet::new();
+    tasks.spawn(accept(session, listener).instrument(info_span!("git", session_id)));
+
+    Ok(Service { run_dir, _tasks: tasks })
+}
+
+async fn accept(session: Arc<Session>, listener: UnixListener) {
+    let permits = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let mut connections = JoinSet::new();
+    let mut repositories = session.repositories.clone();
+
+    loop {
+        tokio::select! {
+            (accepted, permit) = async {
+                let permit = Arc::clone(&permits).acquire_owned().await;
+                (listener.accept().await, permit)
+            } => {
+                let stream = match accepted {
+                    Ok((stream, _)) => stream,
+                    Err(error) => {
+                        warn!(%error, "cannot accept git connections");
+                        return;
+                    }
+                };
+                let session = Arc::clone(&session);
+                connections.spawn(
+                    async move {
+                        let _permit = permit;
+                        if let Err(error) = session.answer(stream).await {
+                            warn!(%error, "a git connection failed");
+                        }
+                    }
+                    .in_current_span(),
+                );
+            }
+            Ok(()) = repositories.changed() => {
+                let names = repositories.borrow_and_update().clone();
+                if let Err(error) = session.write_config(&names).await {
+                    warn!(%error, "cannot write the git config");
+                }
+            }
+            Some(_) = connections.join_next() => {}
+        }
+    }
+}
+
+impl Session {
+    async fn write_config(&self, names: &[String]) -> io::Result<()> {
+        let connect = self.agent_run_dir.join("connect").display().to_string();
+        let mut config = format!(
+            "[core]\n\tgitProxy = \"{}\"\n",
+            connect.replace('\\', r"\\").replace('"', "\\\"")
+        );
+        for name in names {
+            let Some((host, path)) = name.split_once('/') else {
+                continue;
+            };
+            config.push_str(&format!("[url \"git://{name}\"]\n"));
+            for url in [
+                format!("https://{name}"),
+                format!("git@{host}:{path}"),
+                format!("ssh://git@{name}"),
+            ] {
+                // An owner's own pushInsteadOf would win over insteadOf and send pushes past the runner.
+                config.push_str(&format!("\tinsteadOf = \"{url}\"\n\tpushInsteadOf = \"{url}\"\n"));
+            }
+        }
+
+        let partial = self.run_dir.join("config.partial");
+        fs::write(&partial, config).await?;
+        fs::rename(partial, self.run_dir.join("config")).await
+    }
+
+    async fn answer(&self, mut stream: UnixStream) -> io::Result<()> {
+        let request = timeout(REQUEST_TIMEOUT, read_request(&mut stream)).await??;
+        let name = &request.name;
+        if !self.repositories.borrow().contains(name) {
+            return refuse(
+                &mut stream,
+                &format!("denrei: {name} is not a repository of this project"),
+            )
+            .await;
+        }
+        // One push at a time: a crafted push can make git use much memory outside the container's limit.
+        let _pushing = match request.is_push {
+            true => Some(self.pushing.lock().await),
+            false => None,
+        };
+
+        let url = format!("https://{name}");
+        match self.prepare(name, &url, request.is_push).await {
+            Ok(copy) => transfer(stream, &copy, &url, &request).await,
+            Err(error) => {
+                warn!(repository = %name, ?error, "cannot get the repository");
+                refuse(&mut stream, &format!("denrei: cannot get {name}: {error}")).await
+            }
+        }
+    }
+
+    // A push must not fetch first: that would move the branch under the agent and break the lease.
+    async fn prepare(&self, name: &str, url: &str, is_push: bool) -> Result<PathBuf, String> {
+        let _guard = self.preparing.lock().await;
+        let copy = self.copies.join(format!("{name}.git"));
+
+        if !fs::try_exists(&copy).await.map_err(text)? {
+            self.create_copy(name, url, &copy).await?;
+        } else if !is_push {
+            fetch(&copy, url).await?;
+        }
+
+        Ok(copy)
+    }
+
+    async fn create_copy(&self, name: &str, url: &str, copy: &Path) -> Result<(), String> {
+        let cache = self.caches.join(format!("{name}.git"));
+        for repository in [&cache, copy] {
+            if let Some(parent) = repository.parent() {
+                create_private_dir(parent, true).await.map_err(text)?;
+            }
+        }
+
+        // Several runner processes can share one cache.
+        let _lock = lock_file(cache.with_extension("git.lock")).await.map_err(text)?;
+        if fs::try_exists(&cache).await.map_err(text)? {
+            fetch(&cache, url).await?;
+        } else {
+            let partial = clone_bare(url.as_ref(), &cache, &[]).await?;
+            fs::rename(partial, &cache).await.map_err(text)?;
+        }
+
+        let partial = clone_bare(cache.as_os_str(), copy, &COPY_CONFIG).await?;
+        let hooks = partial.join("hooks");
+        create_private_dir(&hooks, false).await.map_err(text)?;
+        write_executable(&hooks.join("pre-receive"), PRE_RECEIVE)
+            .await
+            .map_err(text)?;
+        fs::write(partial.join("denrei-branches"), "").await.map_err(text)?;
+        fs::rename(partial, copy).await.map_err(text)
+    }
+}
+
+async fn read_request(stream: &mut UnixStream) -> io::Result<Request> {
+    let invalid = || io::Error::new(ErrorKind::InvalidData, "not a git request");
+
+    let mut digits = [0; LENGTH_DIGITS];
+    stream.read_exact(&mut digits).await?;
+    let length = std::str::from_utf8(&digits)
+        .ok()
+        .and_then(|digits| usize::from_str_radix(digits, 16).ok())
+        .filter(|length| (LENGTH_DIGITS..=MAX_REQUEST_BYTES).contains(length))
+        .ok_or_else(invalid)?;
+    let mut line = vec![0; length - LENGTH_DIGITS];
+    stream.read_exact(&mut line).await?;
+
+    parse_request(&line).ok_or_else(invalid)
+}
+
+fn parse_request(line: &[u8]) -> Option<Request> {
+    let mut fields = std::str::from_utf8(line).ok()?.split('\0');
+    let (service, path) = fields.next()?.split_once(' ')?;
+    let is_push = match service {
+        "git-upload-pack" => false,
+        "git-receive-pack" => true,
+        _ => return None,
+    };
+    let host = fields.next()?.strip_prefix("host=")?;
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+
+    Some(Request {
+        name: format!("{host}/{path}"),
+        is_push,
+        is_version_2: fields.any(|field| field == "version=2"),
+    })
+}
+
+async fn refuse(stream: &mut UnixStream, message: &str) -> io::Result<()> {
+    let line = format!("ERR {message}\n");
+    let packet = format!("{:04x}{line}", line.len() + LENGTH_DIGITS);
+
+    stream.write_all(packet.as_bytes()).await
+}
+
+async fn transfer(stream: UnixStream, repository: &Path, url: &str, request: &Request) -> io::Result<()> {
+    let mut command = git();
+    if request.is_push {
+        command.arg("receive-pack").env("DENREI_UPSTREAM", url);
+    } else {
+        command.args(["upload-pack", "--strict"]);
+    }
+    if request.is_version_2 {
+        command.env("GIT_PROTOCOL", "version=2");
+    }
+    let mut child = command
+        .arg("--")
+        .arg(repository)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        return Err(io::Error::other("git did not open its pipes"));
+    };
+    let (mut read, mut write) = stream.into_split();
+
+    let feed = async move {
+        let _ = copy(&mut read, &mut stdin).await;
+        drop(stdin);
+        std::future::pending::<()>().await;
+    };
+    tokio::select! {
+        sent = copy(&mut stdout, &mut write) => { sent?; }
+        () = feed => {}
+    }
+    write.shutdown().await?;
+    child.wait().await.map(drop)
+}
+
+// It runs with the owner's environment, so the owner's git login applies.
+fn git() -> Command {
+    let mut command = Command::new("git");
+    command
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    command
+}
+
+async fn run_git(command: &mut Command) -> Result<(), String> {
+    let output = timeout(GIT_TIMEOUT, command.output())
+        .await
+        .map_err(|_| "git took too long".to_owned())?
+        .map_err(|error| format!("cannot run git: {error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    Err(capped(&without_login(stderr.lines().next().unwrap_or("git failed"))))
+}
+
+fn without_login(line: &str) -> String {
+    let mut parts = line.split("//");
+    let first = parts.next().unwrap_or_default().to_owned();
+
+    parts.fold(first, |text, part| {
+        let host_end = part.find('/').unwrap_or(part.len());
+        let start = part[..host_end].rfind('@').map_or(0, |at| at + 1);
+        text + "//" + &part[start..]
+    })
+}
+
+async fn fetch(repository: &Path, url: &str) -> Result<(), String> {
+    run_git(
+        git()
+            .arg("--git-dir")
+            .arg(repository)
+            .args(["fetch", "--quiet", "--prune", "--", url])
+            .args(["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]),
+    )
+    .await
+}
+
+async fn clone_bare(source: &OsStr, target: &Path, config: &[&str]) -> Result<PathBuf, String> {
+    let partial = target.with_extension("partial");
+    match fs::remove_dir_all(&partial).await {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(text(error)),
+        _ => {}
+    }
+
+    let mut command = git();
+    command.args(["clone", "--quiet", "--bare"]);
+    for setting in config {
+        command.args(["-c", setting]);
+    }
+    run_git(command.arg("--").arg(source).arg(&partial)).await?;
+
+    Ok(partial)
+}
+
+async fn lock_file(path: PathBuf) -> io::Result<File> {
+    let file = File::options().create(true).append(true).open(path)?;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(TryLockError::WouldBlock) => sleep(LOCK_POLL).await,
+            Err(TryLockError::Error(error)) => return Err(error),
+        }
+    }
+}
+
+async fn write_executable(path: &Path, content: &str) -> io::Result<()> {
+    fs::write(path, content).await?;
+    fs::set_permissions(path, Permissions::from_mode(EXECUTABLE_MODE)).await
+}
+
+fn single_quoted(value: &str) -> String {
+    format!("'{}'", value.replace('\'', r"'\''"))
+}
+
+fn text(error: io::Error) -> String {
+    error.to_string()
+}
+
+// Blocking on purpose: this is a process of its own, and a tokio stdin read would delay its exit.
+pub fn connect(socket: &Path) -> io::Result<()> {
+    let stream = BlockingStream::connect(socket)?;
+    let sender = stream.try_clone()?;
+    std::thread::spawn(move || {
+        let _ = pump(io::stdin(), &sender);
+        let _ = sender.shutdown(Shutdown::Write);
+    });
+    // `Stdout` waits for a newline before it writes, and the git protocol does not send one.
+    let stdout = File::from(io::stdout().as_fd().try_clone_to_owned()?);
+
+    pump(stream, stdout)
+}
+
+// Not `io::copy`: it splices the socket into the pipe, and Linux then blocks the pipe's reader.
+fn pump(mut from: impl Read, mut to: impl Write) -> io::Result<()> {
+    let mut buffer = [0; CONNECT_BUFFER_BYTES];
+    loop {
+        match from.read(&mut buffer)? {
+            0 => return Ok(()),
+            length => to.write_all(&buffer[..length])?,
+        }
+    }
+}

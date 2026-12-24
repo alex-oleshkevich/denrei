@@ -45,6 +45,7 @@ async fn host_cleanup_is_scoped_to_one_group() {
         gid,
         agent_name: "Builder".to_owned(),
         agent_email: "builder@agents.denrei.dev".to_owned(),
+        git_run_dir: None,
     };
     let (work_dir, owner) = prepare_session(&scratch.root, SESSION).await.unwrap();
     let first = spec(SESSION, work_dir, owner.uid(), owner.gid());
@@ -160,6 +161,7 @@ async fn start_sandbox(scratch: &Scratch, runner: &str) -> (SandboxSpec, Sandbox
         gid: owner.gid(),
         agent_name: "Builder".to_owned(),
         agent_email: "builder@agents.denrei.dev".to_owned(),
+        git_run_dir: None,
     };
     let sandbox = start(&spec).unwrap();
 
@@ -211,7 +213,8 @@ async fn remove_home_volume(spec: &SandboxSpec) {
 // GIVEN runner "Alex Laptop", a session, uid:gid 1000:1000, 2 cpus, 4g, agent "Builder" and env name CLAUDE_CODE_OAUTH_TOKEN
 // WHEN we build the docker arguments
 // THEN they are exactly the hardened command: init, no tty, dropped capabilities, no-new-privileges, pids limit
-// AND the only mounts are the session work directory and the session's home volume
+// AND the only mounts are the session work directory, the session's home volume and the read-only git folder
+// AND git gets its config through GIT_CONFIG_PARAMETERS
 // AND the env variable follows `-e` as a bare name
 #[test]
 fn run_args_build_the_hardened_command() {
@@ -234,8 +237,10 @@ fn run_args_build_the_hardened_command() {
         gid: 1000,
         agent_name: "Builder".to_owned(),
         agent_email: "builder@agents.denrei.dev".to_owned(),
+        git_run_dir: Some(PathBuf::from(format!("/workspace/git/{SESSION}/run"))),
     };
 
+    let git_mount = format!("/workspace/git/{SESSION}/run:/run/denrei:ro");
     let work_mount = format!("/workspace/sessions/{SESSION}:/work");
     let expected = [
         "run",
@@ -268,6 +273,10 @@ fn run_args_build_the_hardened_command() {
         "HOME=/home/agent",
         "-w",
         "/work",
+        "-v",
+        &git_mount,
+        "-e",
+        "GIT_CONFIG_PARAMETERS='include.path=/run/denrei/config'",
         "-e",
         "GIT_AUTHOR_NAME=Builder",
         "-e",

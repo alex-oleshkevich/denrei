@@ -4,19 +4,20 @@ use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::Duration;
 
 use denrei_client::login::{self as oauth, LoginError};
 use denrei_protocol::{
-    self as protocol, ErrorReason, Hello, Incoming, MAX_LIVE_SESSIONS, McpConfig, Prompt, SessionState, State,
-    SteerOutcome, is_valid_id,
+    self as protocol, ErrorReason, Hello, Incoming, MAX_CHECKOUTS, MAX_LIVE_SESSIONS, McpConfig, Prompt, Release,
+    SessionState, State, SteerOutcome, is_valid_id,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+use tokio::fs;
 use tokio::net::TcpStream;
 use tokio::signal::unix::{Signal, SignalKind, signal};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Mutex, OwnedMutexGuard, mpsc, oneshot, watch};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -28,6 +29,7 @@ use tracing::{error, info, warn};
 use url::Url;
 
 use crate::acp::{self, Outbound, Steer};
+use crate::git;
 use crate::mcp::{self, Forwarder};
 use crate::options::{LoginOptions, RunOptions, base_url, credential_key, host_name};
 use crate::sandbox::{self, Backend, SandboxSpec};
@@ -181,6 +183,8 @@ struct Launch {
     runner: String,
     outbound: mpsc::Sender<Outbound>,
     forwarder: Forwarder,
+    executable: PathBuf,
+    folders: Arc<StdMutex<HashMap<String, Arc<Mutex<()>>>>>,
 }
 
 impl Launch {
@@ -190,18 +194,47 @@ impl Launch {
         turns: mpsc::UnboundedReceiver<Prompt>,
         steers: mpsc::UnboundedReceiver<Steer>,
         stops: mpsc::UnboundedReceiver<()>,
+        repositories: watch::Receiver<Vec<String>>,
+        mut released: oneshot::Receiver<()>,
     ) {
+        let _folder = self.lock_folder(&session_id).await;
         let Some(spec) = self.backend.until_shutdown(self.spec(&session_id)).await else {
             return;
         };
         match spec {
-            Ok(spec) => acp::run_session(spec, turns, steers, stops, self.outbound, self.forwarder).await,
+            Ok(mut spec) => {
+                let git = git::serve(
+                    &self.workspace,
+                    &session_id,
+                    &self.backend,
+                    &self.executable,
+                    repositories,
+                )
+                .await;
+                spec.git_run_dir = git.as_ref().map(|git| git.run_dir.clone());
+                acp::run_session(spec, turns, steers, stops, self.outbound, self.forwarder).await;
+            }
             Err(error) => {
                 warn!(%session_id, error = ?error, "cannot start the session");
                 let state = acp::error_state(&session_id, ErrorReason::TurnFailed);
                 let _ = self.outbound.send(Outbound::State(state)).await;
             }
         }
+
+        released.close();
+        if released.try_recv().is_ok() {
+            delete_checkouts(&self.workspace, &session_id).await;
+        }
+    }
+
+    // A prompt that follows a release waits here until the old agent and its folders are gone.
+    async fn lock_folder(&self, session_id: &str) -> OwnedMutexGuard<()> {
+        let folder = {
+            let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(folders.entry(session_id.to_owned()).or_default())
+        };
+
+        folder.lock_owned().await
     }
 
     async fn spec(&self, session_id: &str) -> Result<SandboxSpec, String> {
@@ -225,6 +258,7 @@ impl Launch {
             gid: owner.gid(),
             agent_name,
             agent_email,
+            git_run_dir: None,
         })
     }
 }
@@ -235,6 +269,8 @@ struct SessionChannels {
     turns: mpsc::UnboundedSender<Prompt>,
     steers: mpsc::UnboundedSender<Steer>,
     stops: mpsc::UnboundedSender<()>,
+    repositories: watch::Sender<Vec<String>>,
+    release: oneshot::Sender<()>,
 }
 
 struct TerminalState {
@@ -263,8 +299,14 @@ impl Agents {
 
         self.live.insert(prompt.session_id.clone());
         self.last_states.remove(&prompt.session_id);
+        let repositories = git::repository_names(&prompt.repositories);
         if let Some(channels) = self.sessions.get_mut(&prompt.session_id) {
             channels.prompt_id.clone_from(&prompt.prompt_id);
+            channels.repositories.send_if_modified(|current| {
+                let is_changed = *current != repositories;
+                current.clone_from(&repositories);
+                is_changed
+            });
             match channels.turns.send(prompt) {
                 Ok(()) => return true,
                 Err(returned) => prompt = returned.0,
@@ -274,6 +316,8 @@ impl Agents {
         let (turns, turn_receiver) = mpsc::unbounded_channel();
         let (steers, steer_receiver) = mpsc::unbounded_channel();
         let (stops, stop_receiver) = mpsc::unbounded_channel();
+        let (repositories, repository_receiver) = watch::channel(repositories);
+        let (release, release_receiver) = oneshot::channel();
         let session_id = prompt.session_id.clone();
         let prompt_id = prompt.prompt_id.clone();
         let _ = turns.send(prompt);
@@ -285,14 +329,19 @@ impl Agents {
                 turns,
                 steers,
                 stops,
+                repositories,
+                release,
             },
         );
         while self.tasks.try_join_next().is_some() {}
-        self.tasks.spawn(
-            self.launch
-                .clone()
-                .run(session_id, turn_receiver, steer_receiver, stop_receiver),
-        );
+        self.tasks.spawn(self.launch.clone().run(
+            session_id,
+            turn_receiver,
+            steer_receiver,
+            stop_receiver,
+            repository_receiver,
+            release_receiver,
+        ));
 
         true
     }
@@ -367,6 +416,85 @@ impl Agents {
 
         frames
     }
+
+    fn release_notified(&mut self, params: Option<Value>) {
+        match params.and_then(|params| serde_json::from_value::<Release>(params).ok()) {
+            Some(release) => self.release(&release.session_id),
+            None => warn!(method = protocol::SESSION_RELEASE, "host sent an invalid release"),
+        }
+    }
+
+    fn release_listed(&mut self, hello_result: Option<&Value>) {
+        let released = hello_result.and_then(|result| result["released"].as_array());
+        for session_id in released
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .take(MAX_CHECKOUTS)
+        {
+            self.release(session_id);
+        }
+    }
+
+    // Dropping the channels ends the session, and its task deletes the folders after the agent process.
+    fn release(&mut self, session_id: &str) {
+        if sandbox::check_session_id(session_id).is_err() {
+            return;
+        }
+        info!(session_id, "session released");
+        self.live.remove(session_id);
+        self.last_states.remove(session_id);
+        let is_deferred = self
+            .sessions
+            .remove(session_id)
+            .is_some_and(|channels| channels.release.send(()).is_ok());
+        if !is_deferred {
+            let launch = self.launch.clone();
+            let session_id = session_id.to_owned();
+            self.tasks.spawn(async move {
+                let _folder = launch.lock_folder(&session_id).await;
+                delete_checkouts(&launch.workspace, &session_id).await;
+            });
+        }
+    }
+}
+
+async fn delete_checkouts(workspace: &Path, session_id: &str) {
+    let git = workspace.join("git").join(session_id);
+    // Without a copy the runner served no repository, so the folder may hold the only work there is.
+    if !fs::try_exists(git.join("copies")).await.unwrap_or(false) {
+        return;
+    }
+
+    // `git` goes last: hello lists it, so an interrupted delete is asked for again.
+    for folder in [workspace.join("sessions").join(session_id), git] {
+        match fs::remove_dir_all(folder).await {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                warn!(session_id, %error, "cannot delete the checkouts");
+                return;
+            }
+            _ => {}
+        }
+    }
+}
+
+async fn checkouts(workspace: &Path) -> Vec<String> {
+    let mut session_ids = Vec::new();
+    let Ok(mut entries) = fs::read_dir(workspace.join("git")).await else {
+        return session_ids;
+    };
+    while session_ids.len() < MAX_CHECKOUTS
+        && let Ok(Some(entry)) = entries.next_entry().await
+    {
+        if let Ok(name) = entry.file_name().into_string()
+            && sandbox::check_session_id(&name).is_ok()
+            && fs::try_exists(entry.path().join("copies")).await.unwrap_or(false)
+        {
+            session_ids.push(name);
+        }
+    }
+
+    session_ids
 }
 
 fn handle_request(agents: &mut Agents, message: Incoming) -> Vec<String> {
@@ -525,6 +653,10 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool, window: &mut Send
 
         return Vec::new();
     }
+    if message.method.as_deref() == Some(protocol::SESSION_RELEASE) {
+        agents.release_notified(message.params);
+        return Vec::new();
+    }
     if message.method.is_some() {
         return handle_request(agents, message);
     }
@@ -541,6 +673,7 @@ fn route(agents: &mut Agents, text: &str, answered: &mut bool, window: &mut Send
 
     if message.id == Some(json!(HELLO_ID)) && message.result.is_some() {
         *answered = true;
+        agents.release_listed(message.result.as_ref());
         let mut frames = Vec::new();
         if let Some(options) = &agents.options {
             // The server falls back to the runner default, so equal session lists need no replay.
@@ -671,7 +804,7 @@ pub fn check_labels(options: &RunOptions) -> Result<(), String> {
     Ok(())
 }
 
-async fn prepare(options: &RunOptions) -> Result<(String, Stop), i32> {
+async fn prepare(options: &RunOptions) -> Result<(String, Stop, PathBuf), i32> {
     check_labels(options).map_err(|error| {
         error!("{error}");
         2
@@ -685,8 +818,13 @@ async fn prepare(options: &RunOptions) -> Result<(String, Stop), i32> {
         error!(%error, "cannot listen for signals");
         2
     })?;
+    // After an upgrade in place, asking later would name a deleted file.
+    let executable = std::env::current_exe().map_err(|error| {
+        error!(%error, "cannot find the runner's own program");
+        2
+    })?;
 
-    Ok((name, stop))
+    Ok((name, stop, executable))
 }
 
 pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i32 {
@@ -697,7 +835,7 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
             return 2;
         }
     };
-    let (name, mut stop) = match prepare(options).await {
+    let (name, mut stop, executable) = match prepare(options).await {
         Ok(prepared) => prepared,
         Err(code) => return code,
     };
@@ -725,6 +863,8 @@ pub async fn run(options: &RunOptions, credentials: &Path, timing: &Timing) -> i
             backend,
             runner,
             outbound,
+            executable,
+            folders: Arc::default(),
         },
         inbox,
     };
@@ -935,7 +1075,7 @@ fn build_request(options: &RunOptions, access_token: &str) -> Result<Request<()>
     Ok(request)
 }
 
-fn hello(options: &RunOptions, name: &str, running: Vec<String>) -> Hello {
+fn hello(options: &RunOptions, name: &str, running: Vec<String>, checkouts: Vec<String>) -> Hello {
     let mut labels = vec![
         format!("os={}", std::env::consts::OS),
         format!("arch={}", std::env::consts::ARCH),
@@ -954,6 +1094,7 @@ fn hello(options: &RunOptions, name: &str, running: Vec<String>) -> Hello {
         runner_version: env!("CARGO_PKG_VERSION").to_owned(),
         max_running: options.max_running,
         running: Some(running),
+        checkouts,
     }
 }
 
@@ -976,7 +1117,9 @@ async fn session(
     hint: &str,
     agents: &mut Agents,
 ) -> End {
-    let message = protocol::request(HELLO_ID, protocol::HELLO, &hello(options, name, agents.running()));
+    let checkouts = checkouts(&options.workspace).await;
+    let hello = hello(options, name, agents.running(), checkouts);
+    let message = protocol::request(HELLO_ID, protocol::HELLO, &hello);
     let mut window = SendWindow::new();
     if let Err(error) = window.send(&mut socket, message).await {
         return connection_failed(&error);

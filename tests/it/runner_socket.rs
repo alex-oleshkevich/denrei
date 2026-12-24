@@ -19,9 +19,9 @@ use app::actions::runners::{
     delete_runner, release_dispatched, runner_view, sweep_runners, update_options, update_quota,
 };
 use app::models::{
-    AgentSession, Connection, Hue, McpAuthKind, McpCredentials, McpServer, McpServerStatus, McpServerTool, Project,
-    Runner, SessionEntry, SessionEntryKind, SessionErrorReason, SessionStatus, SteerState, User, Workspace,
-    WorkspaceMember,
+    AgentSession, CodeHost, CodeHostKind, CodeHostState, Connection, Hue, McpAuthKind, McpCredentials, McpServer,
+    McpServerStatus, McpServerTool, Project, Repository, Runner, SessionEntry, SessionEntryKind, SessionErrorReason,
+    SessionStatus, SteerState, User, Workspace, WorkspaceMember,
 };
 use app::runner::{AgentState, RunnerConfig, RunnerKey, RunnerRegistry};
 use app::sync::{Action, mcp_change, record_change};
@@ -63,6 +63,7 @@ fn app_with_fast_timings() -> Application {
                 ping_every: Duration::from_millis(200),
                 heartbeat_timeout: Duration::from_secs(2),
                 hello_timeout: Duration::from_secs(1),
+                release_every: SLOW_PING,
             });
         })
         .create()
@@ -75,6 +76,20 @@ fn app_with_slow_pings() -> Application {
                 ping_every: SLOW_PING,
                 heartbeat_timeout: SLOW_PING * 2,
                 hello_timeout: SLOW_PING,
+                release_every: SLOW_PING,
+            });
+        })
+        .create()
+}
+
+fn app_with_fast_releases() -> Application {
+    app::testing::configure()
+        .with_services(|app| {
+            app.instance(RunnerConfig {
+                ping_every: SLOW_PING,
+                heartbeat_timeout: SLOW_PING * 2,
+                hello_timeout: SLOW_PING,
+                release_every: Duration::from_millis(200),
             });
         })
         .create()
@@ -344,7 +359,7 @@ async fn a_hello_registers_the_runner_idle_and_lists_open_sessions(app: Applicat
         json!({ "sessions": [
             { "session_id": second.id },
             { "session_id": first.id },
-        ] })
+        ], "released": [] })
     );
     let row = world.when_row("laptop", "online").await;
     assert_eq!(world.state(&row).await, AgentState::Idle);
@@ -2229,4 +2244,107 @@ async fn turning_a_tool_off_pushes_a_newer_snapshot(app: Application) {
     let second = next_frame(&mut runner).await;
     assert_eq!(second["params"]["servers"][0]["tools"], json!(["search"]));
     assert!(second["params"]["revision"].as_i64() > first["params"]["revision"].as_i64());
+}
+
+async fn a_repository(workspace_id: Uuid, project_id: Uuid, state: CodeHostState, number: i64, path: &str) {
+    let host = create!(CodeHost {
+        workspace_id,
+        kind: CodeHostKind::Github,
+        state,
+        account_id: number.to_string(),
+        account_name: "acme",
+        installation_id: number.to_string(),
+    })
+    .await
+    .expect("a code host");
+    create!(Repository {
+        workspace_id,
+        code_host_id: host.id,
+        host_repository_id: number,
+        path,
+        project_id,
+    })
+    .await
+    .expect("a repository");
+}
+
+// GIVEN a project with acme/api on an active code host and acme/old on a suspended one
+// WHEN a member starts a session in that project
+// THEN the prompt lists https://github.com/acme/api only
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_prompt_carries_the_repositories_of_its_project(app: Application) {
+    let world = world(app).await;
+    let (agent, _, token) = world.agent_connection("Builder", world.owner_id).await;
+    let project = create!(Project {
+        workspace_id: world.workspace.id,
+        key: "PAY",
+        name: "Payments",
+        hue: Hue::Blue,
+    })
+    .await
+    .expect("a project");
+    a_repository(world.workspace.id, project.id, CodeHostState::Active, 1, "acme/api").await;
+    a_repository(world.workspace.id, project.id, CodeHostState::Suspended, 2, "acme/old").await;
+    let mut runner = world.online(&token, "laptop").await;
+
+    queued_in(&world, agent.id, "Say hello", Some(project.id)).await;
+
+    let prompt = next_prompt(&mut runner).await;
+    assert_eq!(
+        prompt["params"]["repositories"],
+        json!([{ "url": "https://github.com/acme/api" }])
+    );
+}
+
+async fn close_session(session_id: Uuid) {
+    db::query!("UPDATE agent_sessions SET status = 'closed', closed_at = now() WHERE id = {session_id}")
+        .statement()
+        .await
+        .expect("a closed session");
+}
+
+// GIVEN checkouts of this agent's closed and open sessions, another agent's closed one and an unknown id
+// WHEN the runner says hello with those four
+// THEN only this agent's closed session is released
+#[laravel::test(app = app_with_slow_pings)]
+async fn a_hello_releases_only_this_agents_finished_sessions(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let (other, _) = offline_agent(&world, "Reviewer").await;
+    let closed = world.a_session(agent.id, 2).await.id;
+    let open = world.a_session(agent.id, 1).await.id;
+    let foreign = world.a_session(other.id, 1).await.id;
+    close_session(closed).await;
+    close_session(foreign).await;
+    let mut params = hello_params("laptop");
+    params["checkouts"] = json!([closed, open, foreign, laravel::str::uuid7()]);
+
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut runner, params).await;
+    let reply = next_json(&mut runner).await;
+
+    assert_eq!(reply["result"]["released"], json!([closed]));
+}
+
+// GIVEN a connected runner that holds the checkout of an open session
+// WHEN the session closes
+// THEN the runner gets session/release for it
+#[laravel::test(app = app_with_fast_releases)]
+async fn a_session_that_closes_is_released_to_the_connected_runner(app: Application) {
+    let world = world(app).await;
+    let (agent, token) = offline_agent(&world, "Builder").await;
+    let session_id = world.a_session(agent.id, 1).await.id;
+    let mut params = hello_params("laptop");
+    params["checkouts"] = json!([session_id]);
+    let mut runner = world.runner(&token).await.expect("an upgrade");
+    send_hello(&mut runner, params).await;
+    let reply = next_json(&mut runner).await;
+    assert_eq!(reply["result"]["released"], json!([]), "{reply}");
+
+    close_session(session_id).await;
+
+    assert_eq!(
+        next_json(&mut runner).await,
+        json!({ "jsonrpc": "2.0", "method": "session/release", "params": { "session_id": session_id } })
+    );
 }

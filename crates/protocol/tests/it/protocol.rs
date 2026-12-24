@@ -8,6 +8,7 @@ fn hello() -> Hello {
         runner_version: "0.2.0".to_owned(),
         max_running: 2,
         running: None,
+        checkouts: Vec::new(),
     }
 }
 
