@@ -12,8 +12,8 @@ export function followLaunches(open: (href: string) => void) {
         if (!targetURL || targetURL === location.href) return
         const { pathname, search, hash } = new URL(targetURL)
 
-        // The app icon asks for the workspace home; the person wants the window as they left it.
+        // The app icon asks for the workspace home; a window that is already in the workspace stays as the person left it.
         const isAppIcon = pathname.split("/").length === 3 && pathname.endsWith("/")
-        if (!isAppIcon) open(pathname + search + hash)
+        if (!isAppIcon || !location.pathname.startsWith(pathname)) open(pathname + search + hash)
     })
 }

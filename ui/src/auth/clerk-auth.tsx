@@ -2,6 +2,7 @@ import { ClerkProvider, useAuth } from "@clerk/react"
 import { AppShellSkeleton } from "@denrei/kit/components/app/app-shell-skeleton"
 import { useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { isOnlineStart, NETWORK_ERROR_MESSAGE } from "@/lib/api"
 import { type AuthAdapter, AuthAdapterContext } from "./adapter"
 import { clearCachedData } from "./clear-cached-data"
 import { userSwitched } from "./user-switch"
@@ -16,7 +17,12 @@ export default function ClerkAuth({ publishableKey, children }: ClerkAuthProps) 
     )
 }
 
-const offlineAdapter: AuthAdapter = { getToken: async () => null, signOut: async () => undefined }
+const RETRY_INTERVAL_MS = 15_000
+
+const offlineAdapter: AuthAdapter = {
+    getToken: async () => null,
+    signOut: () => Promise.reject(new Error(NETWORK_ERROR_MESSAGE)),
+}
 
 type ClerkBridgeProps = { children: ReactNode }
 
@@ -34,13 +40,22 @@ function ClerkBridge({ children }: ClerkBridgeProps) {
     }, [isLoaded, userId, queryClient])
 
     // Clerk loads from the network. Without it the service worker still has the last copy of the data to read.
-    const [isOfflineStart] = useState(() => !navigator.onLine)
+    const [isOfflineStart] = useState(() => !isOnlineStart())
     const waitsForConnection = isOfflineStart && !isLoaded
     useEffect(() => {
         if (!waitsForConnection) return
-        const reload = () => window.location.reload()
-        window.addEventListener("online", reload)
-        return () => window.removeEventListener("online", reload)
+        const reloadWhenReachable = () =>
+            void fetch("/up").then(
+                ({ ok }) => ok && window.location.reload(),
+                () => undefined,
+            )
+        // Wi-Fi without internet counts as online, so the event alone is not enough.
+        const timer = setInterval(reloadWhenReachable, RETRY_INTERVAL_MS)
+        window.addEventListener("online", reloadWhenReachable)
+        return () => {
+            clearInterval(timer)
+            window.removeEventListener("online", reloadWhenReachable)
+        }
     }, [waitsForConnection])
     if (waitsForConnection) return <AuthAdapterContext value={offlineAdapter}>{children}</AuthAdapterContext>
 

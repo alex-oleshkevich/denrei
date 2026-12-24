@@ -33,6 +33,9 @@ function toApiError(status: number, body: ErrorBody | null): ApiError {
 
 let hasReachedServer = false
 
+/** False while every answer so far was a copy of the service worker. */
+export const isOnlineStart = () => hasReachedServer
+
 export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 export type ApiOptions = { keepalive?: boolean }

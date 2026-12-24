@@ -49,9 +49,11 @@ async function buildFile(request: Request) {
 }
 
 async function page(event: FetchEvent) {
-    event.waitUntil(trimData())
     try {
-        return (await event.preloadResponse) ?? (await fetch(event.request))
+        const response: Response = (await event.preloadResponse) ?? (await fetch(event.request))
+        // Only with a connection: an offline start still needs the oldest copies.
+        event.waitUntil(trimData())
+        return response
     } catch {
         const cache = await caches.open(BUILD_CACHE)
         return (await cache.match("/", { ignoreVary: true })) ?? Response.error()

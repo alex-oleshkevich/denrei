@@ -12,7 +12,7 @@ const TILE_LIGHTNESS: u32 = 38;
 const LAST_SHADE: u32 = 15;
 
 #[laravel::query]
-pub struct ManifestQuery {
+pub struct NameQuery {
     #[default]
     name: String,
 }
@@ -25,12 +25,6 @@ pub struct IconQuery {
     maskable: bool,
 }
 
-#[laravel::query]
-pub struct TouchIconQuery {
-    #[default]
-    name: String,
-}
-
 /// At the root, so that it may control every page.
 pub async fn service_worker() -> laravel::Result<Response> {
     let script = spa::files().get("sw.js").ok_or_else(|| laravel::abort(404))?;
@@ -41,7 +35,7 @@ pub async fn service_worker() -> laravel::Result<Response> {
 }
 
 /// The browser asks for it without a session, so the page passes the name: looking it up here would tell anyone the names of all workspaces.
-pub async fn manifest(Params(SlugParam(slug)): Params<SlugParam>, Query(query): Query<ManifestQuery>) -> Response {
+pub async fn manifest(Params(SlugParam(slug)): Params<SlugParam>, Query(query): Query<NameQuery>) -> Response {
     // Browsers match the scope as a text prefix: without the last slash, `/acme` would also cover `/acme-studio`.
     let home = format!("/{slug}/");
     let name: String = query.name.chars().take(NAME_MAX_CHARS).collect();
@@ -87,13 +81,7 @@ pub async fn manifest(Params(SlugParam(slug)): Params<SlugParam>, Query(query): 
 
 pub async fn icon(Params(SlugParam(slug)): Params<SlugParam>, Query(query): Query<IconQuery>) -> Response {
     // Only a letter or a digit goes into the image, so the address cannot carry markup.
-    let letter = query
-        .letter
-        .chars()
-        .next()
-        .filter(|character| character.is_alphanumeric())
-        .unwrap_or('D')
-        .to_uppercase();
+    let letter = tile_letter(&query.letter).to_uppercase();
     let hue = tile_hue(&slug);
     // The system cuts a maskable icon to its own shape, so it has square corners and a smaller letter.
     let (radius, font_size) = if query.maskable { (0, 240) } else { (112, 304) };
@@ -108,7 +96,7 @@ pub async fn icon(Params(SlugParam(slug)): Params<SlugParam>, Query(query): Quer
 /// The same tile as a PNG, for iOS. A letter without a file gets the Denrei icon.
 pub async fn touch_icon(
     Params(SlugParam(slug)): Params<SlugParam>,
-    Query(query): Query<TouchIconQuery>,
+    Query(query): Query<NameQuery>,
 ) -> laravel::Result<Response> {
     let file = format!("{}.png", tile_letter(&query.name).to_ascii_uppercase());
     let png = match laravel::embed!("resources/touch-icons").get(&file) {
