@@ -14,6 +14,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - Labels
 - Pages
 - Memory
+- Overview
 - Errors
 
 ## Conventions
@@ -290,6 +291,18 @@ Links in `body` and `description` fields: `[[page:Page title]]` and `[[page:<pag
   - A project holds a limited number of memories. When the call says there are too many, tell the user.
 - **`memory_list {project, kind?, pinned_only?, query?, include_superseded?, limit?, cursor?}`** returns `{memories, next_cursor}`, pinned first, then newest first. Replaced memories stay hidden unless `include_superseded` is true. A memory has `memory_id`, `kind`, `text`, `is_pinned`, `author`, `source` and `superseded_by`.
 - **`memory_forget {memory_id}`** deletes a memory for good. Forget only a memory you recorded in this session. A memory it replaced becomes current again.
+
+## Overview
+
+A page an agent writes for a busy owner: one for the workspace and one for each project. Leave out `project` for the workspace one, which needs an API key for all projects. Call `overview_get` first, then `overview_write` once.
+
+- **`overview_get {project?}`** returns `{title, blocks, written_at, since, finished_issues, epics, pull_requests, releases, waiting}`. `since` is `written_at`, at most 7 days back. `waiting` is what waits for the person who set up the Overview.
+- **`overview_write {project?, title, blocks}`** replaces the page and returns `{written: true}`. Only the agent chosen on the Overview page may write.
+  - `title`: one sentence, up to 256 characters.
+  - `blocks`: up to 30. `{type: "text", text}` (4,000 characters), `{type: "news", heading?, items: [{text, at?}]}` (20 items of 300 characters), `{type: "goals", heading?, epic_ids}`, `{type: "pull_requests", heading?, pull_request_ids}` and `{type: "releases", heading?, release_ids}`. A heading has up to 80 characters and a list up to 50 ids. `aside: true` puts a block in the side column.
+  - Links in `text`: `[label](issue:ABC-12)`, `(epic:<id>)`, `(release:<id>)` or `(pull_request:<id>)`. No web addresses.
+  - Every id and link must name a live thing, in that project for a project Overview.
+- **Write** plain words, only what changed or matters now. Start with one to three short text blocks, and write little on a quiet day. Do not list what waits for the reader: Denrei shows it.
 
 ## Errors
 

@@ -18,6 +18,7 @@ pub mod mcp_runner;
 pub mod mcp_servers;
 pub mod members;
 pub mod oauth;
+pub mod overviews;
 pub mod pages;
 pub mod projects;
 pub mod pull_requests;

@@ -31,6 +31,7 @@ pub mod me;
 pub mod members;
 pub mod memories;
 pub mod oauth;
+pub mod overviews;
 pub mod pages;
 pub mod password_resets;
 pub mod projects;
