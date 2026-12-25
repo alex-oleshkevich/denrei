@@ -62,6 +62,7 @@ export type IssueListProps = {
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
+    onRetry?: () => void
     onChange: (issueId: string, change: IssueChange) => void
     onOpen: (issue: IssueData) => void
     onPeek: (issue: IssueData) => void
@@ -86,6 +87,7 @@ export function IssueList({
     search = NO_SEARCH,
     isLoading,
     error,
+    onRetry,
     onChange,
     onOpen,
     onPeek,
@@ -230,7 +232,7 @@ export function IssueList({
     const groupDisplay = (groupId: string) =>
         groupDisplayOf(groupBy, groupId, { statusById, peopleById, labelById, epicById, releaseById, appById })
 
-    if (error) return <IssueListError message={error} />
+    if (error) return <IssueListError message={error} onRetry={onRetry} />
     if (isLoading) return <IssueListLoading />
     if (items.length === 0) {
         return (
@@ -477,10 +479,17 @@ function ConnectedRowView({
 
 const ConnectedRow = withContextMenu(ConnectedRowView, ({ issue, getActions }) => getActions(issue))
 
-export function IssueListError({ message }: { message: string }) {
+type IssueListErrorProps = { message: string; onRetry?: () => void }
+
+export function IssueListError({ message, onRetry }: IssueListErrorProps) {
     return (
         <div role="alert" className="flex flex-1">
-            <EmptyState icon={<TriangleAlert />} title="Could not load issues" description={message} />
+            <EmptyState
+                icon={<TriangleAlert />}
+                title="Could not load issues"
+                description={message}
+                action={onRetry && <Button onClick={onRetry}>Retry</Button>}
+            />
         </div>
     )
 }

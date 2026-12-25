@@ -320,6 +320,7 @@ export type IssueBoardProps = {
     search?: IssueViewSearch
     isLoading?: boolean
     error?: string
+    onRetry?: () => void
     /** Includes sub-issues that the current filters hide. */
     hasSubIssues: (issue_id: string) => boolean
     onChange: (issue_id: string, change: IssueChange) => Promise<boolean>
@@ -345,6 +346,7 @@ export function IssueBoard({
     search = NO_SEARCH,
     isLoading,
     error,
+    onRetry,
     hasSubIssues,
     onChange,
     onOpen,
@@ -473,7 +475,7 @@ export function IssueBoard({
 
     const activeGroup = groups.find((group) => group.group_id === activeGroupId) ?? groups[0]
 
-    if (error) return <IssueListError message={error} />
+    if (error) return <IssueListError message={error} onRetry={onRetry} />
     if (isLoading) return <IssueListLoading />
     if (issues.length === 0) {
         return (

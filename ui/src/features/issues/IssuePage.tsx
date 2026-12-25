@@ -241,6 +241,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
                     labels={labels}
                     releases={releases}
                     apps={apps}
+                    epics={epics}
                     references={references}
                     renderReference={renderLinkedReference}
                 />
@@ -255,6 +256,7 @@ function ProjectIssuePage({ workspace, project, number, viewer }: ProjectIssuePa
             labels,
             releases,
             apps,
+            epics,
             references,
             renderLinkedReference,
         ],
@@ -510,23 +512,21 @@ function IssueFeed({ viewer, workspace, projectId, issueId, ...props }: IssueFee
     )
 
     return (
-        <>
-            <SectionStatus label="activity" isLoading={isLoading} hasError={hasError} onRetry={retry} />
-            <IssueActivity
-                {...props}
-                resolveFile={resolveFile}
-                upload={upload}
-                comments={comments}
-                activity={activity}
-                currentUserId={viewer.user_id}
-                canManage={MANAGER_ROLES.includes(viewer.role)}
-                onPost={post}
-                onDelete={(commentId) => remove(commentId).catch((failure) => reportIssueError(failure))}
-                onReact={(commentId, emoji, isReacting) =>
-                    react(commentId, emoji, isReacting).catch((failure) => reportIssueError(failure))
-                }
-            />
-        </>
+        <IssueActivity
+            {...props}
+            status={<SectionStatus label="activity" isLoading={isLoading} hasError={hasError} onRetry={retry} />}
+            resolveFile={resolveFile}
+            upload={upload}
+            comments={comments}
+            activity={activity}
+            currentUserId={viewer.user_id}
+            canManage={MANAGER_ROLES.includes(viewer.role)}
+            onPost={post}
+            onDelete={(commentId) => remove(commentId).catch((failure) => reportIssueError(failure))}
+            onReact={(commentId, emoji, isReacting) =>
+                react(commentId, emoji, isReacting).catch((failure) => reportIssueError(failure))
+            }
+        />
     )
 }
 

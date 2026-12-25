@@ -23,6 +23,8 @@ const meta = preview.meta({
 
 export const Empty = meta.story({})
 
+export const Reply = meta.story({ args: { onCancel: fn(), upload: undefined } })
+
 export const SendsWithTheButton = meta.story({})
 
 export const DoubleSendPostsOnce = meta.story({

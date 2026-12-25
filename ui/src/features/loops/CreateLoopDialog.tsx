@@ -14,10 +14,10 @@ import { Repeat2 } from "lucide-react"
 import { memo, useEffect, useRef } from "react"
 import { type ProjectData, ProjectPicker } from "@/features/projects"
 import { type AgentChoice, type AgentsState, agentPerson } from "@/features/sessions"
+import { saveFocusedField } from "@/lib/save-focused-field"
 import { LoopRepeatPicker } from "./LoopRepeatPicker"
 import type { LoopChange, LoopView } from "./loops-data"
 import { RunsAsPicker, runsAsHint, runsAsName } from "./RunsAsPicker"
-import { saveFocusedField } from "./use-loop-commands"
 
 const DIALOG_WIDTH_PX = 640
 const MAX_TITLE_LENGTH = 256

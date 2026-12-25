@@ -11,13 +11,14 @@ export type CommentBoxProps = {
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
     autoFocus?: boolean
+    onCancel?: () => void
 }
 
 const PENDING = "data-focus-pending"
 
 type PickedFile = { key: string; name: string; fileId?: string }
 
-export function CommentBox({ onSubmit, upload, references, renderReference, autoFocus }: CommentBoxProps) {
+export function CommentBox({ onSubmit, upload, references, renderReference, autoFocus, onCancel }: CommentBoxProps) {
     const box = useRef<HTMLFieldSetElement>(null)
     const [text, setText] = useState("")
     const [isSending, setSending] = useState(false)
@@ -32,6 +33,7 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
         return () => field.removeAttribute(PENDING)
     }, [autoFocus])
     const canSend = text.trim().length > 0 && !isSending && !isUploading
+    const isEmpty = !text.trim() && picked.length === 0 && !isSending
 
     const addFiles = (files: File[]) => {
         if (!upload) return
@@ -95,6 +97,9 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
             onPasteCapture={onPaste}
             onDragOver={(event) => upload && event.preventDefault()}
             onDrop={onDrop}
+            onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.nativeEvent.isComposing && isEmpty) onCancel?.()
+            }}
         >
             <legend className="sr-only">Comment</legend>
             {picked.length > 0 && (
@@ -128,6 +133,11 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                         aria-label="Comment"
                     />
                 </div>
+                {onCancel && isEmpty && (
+                    <Button variant="ghost" size="sm" onClick={onCancel}>
+                        Cancel
+                    </Button>
+                )}
                 {upload && (
                     <>
                         <input
