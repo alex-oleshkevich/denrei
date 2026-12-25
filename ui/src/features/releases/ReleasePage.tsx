@@ -14,6 +14,7 @@ import { useProjectApps } from "@/features/apps"
 import {
     ProjectIssues,
     StatusIcon,
+    useComments,
     useProjectIssues,
     useReferenceChips,
     useReferenceSources,
@@ -22,26 +23,50 @@ import {
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
-import { ReleaseActivityFeed } from "./ReleaseActivityFeed"
+import { MANAGER_ROLES } from "@/lib/roles"
+import { useFileTransfer } from "@/lib/uploads"
 import { ReleaseEpics } from "./ReleaseEpics"
+import { ReleaseFeed, type ReleaseFeedProps } from "./ReleaseFeed"
 import { ReleaseMain } from "./ReleaseMain"
 import { ReleaseProperties } from "./ReleaseProperties"
 import { isOpenRelease, releaseDate } from "./release-parts"
 import { toIssueRef } from "./release-refs"
-import { type ReleaseChange, useProjectReleases, useRelease, useReleaseActivity } from "./releases-data"
+import {
+    type ReleaseActivity,
+    type ReleaseChange,
+    useProjectReleases,
+    useRelease,
+    useReleaseActivity,
+} from "./releases-data"
 import { useReleaseCommands } from "./use-release-commands"
 
 const RELEASE_COMMAND_IDS = commandIdsOf("release")
 const NOT_FOUND = 404
+const NO_ACTIVITY: ReleaseActivity[] = []
 
-export type ReleasePageProps = { workspace: string; projectKey: string; release_id: string }
+type ReleasePageViewer = { user_id: string; role: string }
 
-export function ReleasePage({ workspace, projectKey, release_id }: ReleasePageProps) {
+export type ReleasePageProps = {
+    workspace: string
+    projectKey: string
+    release_id: string
+    viewer: ReleasePageViewer
+}
+
+export function ReleasePage({ workspace, projectKey, release_id, viewer }: ReleasePageProps) {
     const { projects, isLoading } = useWorkspaceProjects(workspace)
     const project = projects.find((candidate) => candidate.key === projectKey)
 
     if (project)
-        return <ProjectReleasePage key={release_id} workspace={workspace} project={project} release_id={release_id} />
+        return (
+            <ProjectReleasePage
+                key={release_id}
+                workspace={workspace}
+                project={project}
+                release_id={release_id}
+                viewer={viewer}
+            />
+        )
     if (isLoading) return <ReleaseLoading />
     return <ReleaseNotFound workspace={workspace} />
 }
@@ -68,9 +93,14 @@ function ReleaseNotFound({ workspace }: { workspace: string }) {
     )
 }
 
-type ProjectReleasePageProps = { workspace: string; project: ProjectData; release_id: string }
+type ProjectReleasePageProps = {
+    workspace: string
+    project: ProjectData
+    release_id: string
+    viewer: ReleasePageViewer
+}
 
-function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePageProps) {
+function ProjectReleasePage({ workspace, project, release_id, viewer }: ProjectReleasePageProps) {
     const navigate = useNavigate()
     const { detail, error, retry } = useRelease(workspace, project.project_id, release_id)
     const { isLoading: areAppsLoading } = useProjectApps(workspace, project.project_id)
@@ -152,6 +182,7 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
                 workspace={workspace}
                 project={project}
                 detail={detail}
+                viewer={viewer}
                 wrapStatus={commands.isTrashed ? undefined : (trigger) => statusPicker(detail.release, trigger)}
                 onRestore={commands.restore}
                 onChangeApps={() => commands.openDialog("apps")}
@@ -165,12 +196,13 @@ type ReleaseBodyProps = {
     workspace: string
     project: ProjectData
     detail: NonNullable<ReturnType<typeof useRelease>["detail"]>
+    viewer: ReleasePageViewer
     wrapStatus: ((trigger: ReactElement) => ReactNode) | undefined
     onRestore: () => void
     onChangeApps: () => void
 }
 
-function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore, onChangeApps }: ReleaseBodyProps) {
+function ReleaseBody({ workspace, project, detail, viewer, wrapStatus, onRestore, onChangeApps }: ReleaseBodyProps) {
     const { release, epics, issues } = detail
     const { release_id } = release
     const { project_id } = project
@@ -181,7 +213,6 @@ function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore, onChan
     const { statuses } = projectIssues
     const references = useReferenceSources(workspace, project, undefined, projectIssues.issues, statuses, assignable)
     const { renderLinkedReference } = useReferenceChips(workspace, project, projectIssues.issues, statuses, people)
-    const activity = useReleaseActivity(workspace, project_id, release_id)
     const isTrashed = release.deleted_at !== null
     const categories = issues.map((issue) => statuses.find(({ status_id }) => status_id === issue.status_id)?.category)
     const date = releaseDate(release)
@@ -253,14 +284,17 @@ function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore, onChan
                             </div>
                         </>
                     )}
-                    <ReleaseActivityFeed
-                        activity={activity.data ?? []}
+                    <ReleaseDiscussion
+                        workspace={workspace}
+                        projectId={project_id}
+                        releaseId={release_id}
+                        viewer={viewer}
+                        isReadOnly={isTrashed}
                         people={people}
                         releases={releases}
-                        linkTo={(key) => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />}
-                        isLoading={activity.isLoading}
-                        error={activity.error?.message}
-                        onRetry={() => void activity.refetch()}
+                        apps={apps}
+                        references={references}
+                        renderReference={renderLinkedReference}
                     />
                 </ReleaseMain>
             }
@@ -276,6 +310,52 @@ function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore, onChan
                     onChangeApps={onChangeApps}
                 />
             }
+        />
+    )
+}
+
+type ReleaseDiscussionProps = Pick<
+    ReleaseFeedProps,
+    "isReadOnly" | "people" | "releases" | "apps" | "references" | "renderReference"
+> & {
+    workspace: string
+    projectId: string
+    releaseId: string
+    viewer: ReleasePageViewer
+}
+
+function ReleaseDiscussion({ workspace, projectId, releaseId, viewer, ...props }: ReleaseDiscussionProps) {
+    const { resolveFile, upload } = useFileTransfer(workspace)
+    const path = `/api/workspaces/${encodeURIComponent(workspace)}/projects/${projectId}/releases/${releaseId}`
+    const { comments, isLoading, hasError, retry, post, remove, react } = useComments(
+        workspace,
+        path,
+        "release_id",
+        releaseId,
+    )
+    const activity = useReleaseActivity(workspace, projectId, releaseId)
+    const report = (failure: unknown) =>
+        toast.add({ title: failure instanceof Error ? failure.message : "Could not save the change", type: "error" })
+
+    return (
+        <ReleaseFeed
+            {...props}
+            comments={comments}
+            activity={activity.data ?? NO_ACTIVITY}
+            linkTo={(key) => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />}
+            isLoading={isLoading || activity.isLoading}
+            hasError={hasError || activity.isError}
+            onRetry={() => {
+                retry()
+                void activity.refetch()
+            }}
+            currentUserId={viewer.user_id}
+            canManage={MANAGER_ROLES.includes(viewer.role)}
+            resolveFile={resolveFile}
+            upload={upload}
+            onPost={post}
+            onDelete={(commentId) => remove(commentId).catch(report)}
+            onReact={(commentId, emoji, isReacting) => react(commentId, emoji, isReacting).catch(report)}
         />
     )
 }

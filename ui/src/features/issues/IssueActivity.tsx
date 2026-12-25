@@ -1,24 +1,12 @@
-import {
-    type ReferenceSource,
-    type RenderReference,
-    type ResolveFile,
-    RichTextView,
-    type UploadFile,
-} from "@denrei/editor"
-import { CommentCard, CommentReply, FeedEvent, type Reaction } from "@denrei/kit/components/app/activity"
-import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
+import { FeedEvent } from "@denrei/kit/components/app/activity"
 import { Person } from "@denrei/kit/components/app/people"
-import { Button } from "@denrei/kit/components/ui/button"
 import { GitFork } from "lucide-react"
-import { memo, useMemo, useState } from "react"
+import { memo } from "react"
 import { compactAgo } from "@/lib/dates"
+import { ActivityFeed, type ActivityFeedProps } from "./ActivityFeed"
 import { type ActivityLookups, describeActivity } from "./activity-text"
-import { CommentBox } from "./CommentBox"
-import { CommentFiles } from "./CommentFiles"
-import type { ActivityData, CommentData } from "./issue-feed-data"
+import type { ActivityData } from "./issue-feed-data"
 import { AVATAR_SIZE } from "./issues-data"
-
-const REACTION_CHOICES = ["👍", "❤️", "🎉", "👀"]
 
 const PULL_REQUEST_VERBS: Record<string, string> = {
     "pull_request.opened": "opened",
@@ -27,183 +15,50 @@ const PULL_REQUEST_VERBS: Record<string, string> = {
     "pull_request.approved": "approved",
 }
 
-export type IssueActivityProps = ActivityLookups & {
-    comments: readonly CommentData[]
-    activity: readonly ActivityData[]
-    currentUserId: string
-    canManage: boolean
-    references?: readonly ReferenceSource[]
-    renderReference?: RenderReference
-    resolveFile?: ResolveFile
-    upload?: UploadFile
-    onPost: (body: string, fileIds: string[], parentId?: string) => Promise<unknown>
-    onDelete: (commentId: string) => void
-    onReact: (commentId: string, emoji: string, isReacting: boolean) => void
-}
-
-const byTime = (a: { created_at: string }, b: { created_at: string }) => a.created_at.localeCompare(b.created_at)
+export type IssueActivityProps = ActivityLookups &
+    Omit<ActivityFeedProps<ActivityData>, "describe" | "people" | "isReadOnly">
 
 export const IssueActivity = memo(function IssueActivity({
-    comments,
-    activity,
     people,
     statuses,
     labels,
     releases,
     apps,
-    currentUserId,
-    canManage,
-    references,
-    renderReference,
-    resolveFile,
-    upload,
-    onPost,
-    onDelete,
-    onReact,
+    ...feed
 }: IssueActivityProps) {
-    const [deletingId, setDeletingId] = useState<string>()
-    const [replyingToId, setReplyingToId] = useState<string>()
-    const entries = useMemo(() => {
-        const topLevel = comments.filter((comment) => !comment.parent_id)
-        return [
-            ...activity.map((entry) => ({ at: entry.created_at, id: entry.activity_id, activity: entry })),
-            ...topLevel.map((comment) => ({
-                at: comment.created_at,
-                id: comment.comment_id,
-                comment,
-                replies: comments.filter((reply) => reply.parent_id === comment.comment_id).sort(byTime),
-            })),
-        ].sort((a, b) => a.at.localeCompare(b.at))
-    }, [comments, activity])
-
     const personOf = (user_id: string) => people.find((person) => person.id === user_id)
     const nameOf = (user_id: string) => personOf(user_id)?.name ?? "Former member"
-    const body = ({ body: markdown, files }: CommentData) => (
-        <>
-            <RichTextView
-                markdown={markdown}
-                renderReference={renderReference}
-                resolveFile={resolveFile}
-                variant="compact"
-            />
-            <CommentFiles files={files} resolveFile={resolveFile} />
-        </>
-    )
-    const isDeletingReply = comments.some((comment) => comment.comment_id === deletingId && comment.parent_id)
-    const canDelete = (comment: CommentData) => canManage || comment.author_id === currentUserId
-    const reactionsOf = (comment: CommentData): Reaction[] =>
-        Object.entries(comment.reactions).map(([emoji, user_ids]) => ({
-            emoji,
-            names: user_ids.map(nameOf).join(", "),
-            mine: user_ids.includes(currentUserId),
-        }))
-
-    return (
-        <section aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
-            <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
-            {entries.map((entry) => {
-                if ("activity" in entry) {
-                    const { activity: event } = entry
-                    const pullRequestVerb = PULL_REQUEST_VERBS[event.kind]
-                    if (pullRequestVerb) {
-                        const { login, path, number, title } = event.data
-                        return (
-                            <FeedEvent key={entry.id} icon={<GitFork />} time={compactAgo(event.created_at)} singleLine>
-                                <span className="max-w-32 shrink-0 truncate">{String(login)}</span>
-                                <span>{pullRequestVerb}</span>
-                                <a
-                                    href={`https://github.com/${String(path)}/pull/${String(number)}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="truncate rounded-sm text-fg-secondary outline-none hover:text-fg-primary hover:underline focus-visible:ring-2 focus-visible:ring-focus"
-                                >
-                                    #{String(number)} {String(title)}
-                                </a>
-                            </FeedEvent>
-                        )
-                    }
-
-                    return (
-                        <FeedEvent
-                            key={entry.id}
-                            icon={
-                                event.actor_name ? (
-                                    <GitFork />
-                                ) : (
-                                    <Person person={personOf(event.actor_id)} size={AVATAR_SIZE} />
-                                )
-                            }
-                            time={compactAgo(event.created_at)}
-                        >
-                            {event.actor_name ?? nameOf(event.actor_id)}
-                            {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
-                            {describeActivity(event, { people, statuses, labels, releases, apps })}
-                        </FeedEvent>
-                    )
-                }
-
-                const { comment } = entry
-                return (
-                    <CommentCard
-                        key={entry.id}
-                        person={personOf(comment.author_id)}
-                        name={nameOf(comment.author_id)}
-                        time={compactAgo(comment.created_at)}
-                        timeTitle={new Date(comment.created_at).toLocaleString()}
-                        body={body(comment)}
-                        reactions={reactionsOf(comment)}
-                        choices={REACTION_CHOICES}
-                        onReact={(emoji) =>
-                            onReact(comment.comment_id, emoji, !comment.reactions[emoji]?.includes(currentUserId))
-                        }
-                        onDelete={canDelete(comment) ? () => setDeletingId(comment.comment_id) : undefined}
+    const describe = (event: ActivityData) => {
+        const pullRequestVerb = PULL_REQUEST_VERBS[event.kind]
+        if (pullRequestVerb) {
+            const { login, path, number, title } = event.data
+            return (
+                <FeedEvent icon={<GitFork />} time={compactAgo(event.created_at)} singleLine>
+                    <span className="max-w-32 shrink-0 truncate">{String(login)}</span>
+                    <span>{pullRequestVerb}</span>
+                    <a
+                        href={`https://github.com/${String(path)}/pull/${String(number)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="truncate rounded-sm text-fg-secondary outline-none hover:text-fg-primary hover:underline focus-visible:ring-2 focus-visible:ring-focus"
                     >
-                        {entry.replies.map((reply) => (
-                            <CommentReply
-                                key={reply.comment_id}
-                                person={personOf(reply.author_id)}
-                                name={nameOf(reply.author_id)}
-                                time={compactAgo(reply.created_at)}
-                                timeTitle={new Date(reply.created_at).toLocaleString()}
-                                body={body(reply)}
-                                onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
-                            />
-                        ))}
-                        {replyingToId === comment.comment_id ? (
-                            <CommentBox
-                                autoFocus
-                                onSubmit={(text) =>
-                                    onPost(text, [], comment.comment_id).then(() => setReplyingToId(undefined))
-                                }
-                                references={references}
-                                renderReference={renderReference}
-                            />
-                        ) : (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="mt-3 self-start text-fg-tertiary"
-                                onClick={() => setReplyingToId(comment.comment_id)}
-                            >
-                                Reply
-                            </Button>
-                        )}
-                    </CommentCard>
-                )
-            })}
-            <CommentBox onSubmit={onPost} upload={upload} references={references} renderReference={renderReference} />
-            <ConfirmDialog
-                open={deletingId !== undefined}
-                onOpenChange={(open) => !open && setDeletingId(undefined)}
-                title={isDeletingReply ? "Delete reply?" : "Delete comment?"}
-                description={
-                    isDeletingReply
-                        ? "The reply is removed for everyone."
-                        : "The comment and its replies are removed for everyone."
-                }
-                confirmLabel="Delete"
-                onConfirm={() => deletingId && onDelete(deletingId)}
-            />
-        </section>
-    )
+                        #{String(number)} {String(title)}
+                    </a>
+                </FeedEvent>
+            )
+        }
+
+        return (
+            <FeedEvent
+                icon={event.actor_name ? <GitFork /> : <Person person={personOf(event.actor_id)} size={AVATAR_SIZE} />}
+                time={compactAgo(event.created_at)}
+            >
+                {event.actor_name ?? nameOf(event.actor_id)}
+                {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
+                {describeActivity(event, { people, statuses, labels, releases, apps })}
+            </FeedEvent>
+        )
+    }
+
+    return <ActivityFeed {...feed} people={people} describe={describe} />
 })

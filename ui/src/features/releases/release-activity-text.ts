@@ -30,7 +30,8 @@ export function describeReleaseActivity({ kind, data }: Pick<ReleaseActivity, "k
 function describeStatusChange(from: StatusLabel, to: StatusLabel) {
     if (to.category === "canceled") return "canceled the release"
     if (from.category === "released" || from.category === "canceled") return "reopened the release"
-    return `moved the release to ${to.name}`
+    const isLocking = to.category === "stabilizing" && from.category !== "stabilizing"
+    return `moved the release from ${from.name} to ${to.name}${isLocking ? " and locked its scope" : ""}`
 }
 
 function describeChange(field: string, from: unknown, to: unknown) {
