@@ -252,7 +252,7 @@ export const Composer = memo(function Composer({
         <div className="@container relative flex flex-col gap-1.5">
             {isMenuOpen &&
                 (matches.length === 0 ? (
-                    <p className={`${MENU_CLASS} text-fg-tertiary text-ui`}>No matching command</p>
+                    <p className={`${MENU_CLASS} px-4 py-2 text-fg-tertiary text-ui`}>No matching command</p>
                 ) : (
                     <div
                         id={menuId}
@@ -272,7 +272,7 @@ export const Composer = memo(function Composer({
                                 aria-selected={command === active}
                                 onClick={() => insert(command)}
                                 onPointerMove={() => setHighlighted(command.name)}
-                                className="flex h-item cursor-default items-center gap-3 rounded-md px-2.5 text-fg-secondary text-ui aria-selected:bg-band aria-selected:text-fg-primary"
+                                className="flex h-item cursor-default items-center gap-3 rounded-md px-3 text-fg-secondary text-ui aria-selected:bg-band aria-selected:text-fg-primary"
                             >
                                 <span className="shrink-0 font-medium text-fg-primary">/{command.name}</span>
                                 <span className="min-w-0 truncate text-fg-tertiary">{command.description}</span>
@@ -280,9 +280,12 @@ export const Composer = memo(function Composer({
                         ))}
                     </div>
                 ))}
-            <InputGroup className="rounded-card border-line-secondary bg-panel shadow-card has-disabled:bg-panel has-disabled:opacity-100 max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-end max-md:gap-x-1 max-md:gap-y-1 max-md:p-1.5 dark:bg-panel dark:has-disabled:bg-panel">
+            <InputGroup className="rounded-card border-line-secondary bg-panel shadow-card has-disabled:bg-panel has-disabled:opacity-100 max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-end max-md:gap-x-1 max-md:gap-y-2 max-md:p-2 dark:bg-panel dark:has-disabled:bg-panel">
                 {attachments && (
-                    <InputGroupAddon align="block-start" className="font-normal text-meta max-md:col-span-3">
+                    <InputGroupAddon
+                        align="block-start"
+                        className="px-3 pb-0 font-normal text-meta max-md:col-span-3 max-md:px-1.5 max-md:pt-0"
+                    >
                         {attachments}
                     </InputGroupAddon>
                 )}
@@ -298,7 +301,7 @@ export const Composer = memo(function Composer({
                         aria-label={ariaLabel}
                         aria-controls={isMenuOpen && active ? menuId : undefined}
                         aria-activedescendant={isMenuOpen && active ? `${menuId}-${active.name}` : undefined}
-                        className="max-h-40 min-h-20 px-3 pt-2.5 pr-11 text-body text-fg-primary placeholder:text-fg-tertiary max-md:max-h-[40dvh] max-md:min-h-touch max-md:py-2.5 max-md:pr-12 max-md:pl-1"
+                        className="max-h-40 min-h-16 px-4 pt-3.5 pr-12 text-body text-fg-primary placeholder:text-fg-tertiary max-md:max-h-[40dvh] max-md:min-h-touch max-md:py-2.5 max-md:pl-1"
                     />
                     {dictation.isSupported && (
                         <Button
@@ -309,7 +312,7 @@ export const Composer = memo(function Composer({
                             disabled={disabled}
                             onClick={dictation.isListening ? dictation.stop : dictation.start}
                             className={cn(
-                                "absolute top-1 right-1 max-md:top-0 max-md:right-0",
+                                "absolute top-3 right-3 max-md:top-0 max-md:right-0",
                                 dictation.isListening && "text-error",
                             )}
                         >
@@ -319,7 +322,7 @@ export const Composer = memo(function Composer({
                 </div>
                 <InputGroupAddon
                     align="block-end"
-                    className="flex-wrap gap-2 font-normal text-fg-tertiary text-meta max-md:contents"
+                    className="flex-wrap gap-2 px-3 pb-3 font-normal text-fg-tertiary text-meta max-md:contents"
                 >
                     <span
                         className={cn(

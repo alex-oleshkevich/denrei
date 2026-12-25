@@ -168,9 +168,11 @@ export function SplitView({
                         </Button>
                     </div>
                     <div
+                        tabIndex={fillHeight ? 0 : undefined}
                         className={cn(
                             "px-4 pt-2 pb-4 @5xl/panel:pt-1",
-                            fillHeight && "max-h-[50dvh] overflow-auto @5xl/panel:max-h-none",
+                            fillHeight &&
+                                "max-h-[50dvh] overflow-auto border-line-secondary border-b outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset @5xl/panel:max-h-none @5xl/panel:border-b-0",
                             !stackedOpen && "hidden",
                             wideOpen ? !stackedOpen && "@5xl/panel:block" : "@5xl/panel:hidden",
                         )}
