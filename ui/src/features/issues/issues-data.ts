@@ -187,7 +187,7 @@ export function useProjectStatuses(slug: string, project_id: string) {
 
     return {
         statuses,
-        isLoading: query.isLoading,
+        isLoading: query.isLoading || query.health?.reloading === true,
         error: queryErrorOf(slug, project_id, STATUSES_MODEL, query.isSyncError || query.isLoadingError),
         // A failed first load keeps the collection in error until reload(), so refetch() is not enough.
         retry: () =>
@@ -261,7 +261,7 @@ export function useProjectIssues(slug: string, project_id: string) {
         issues,
         allIssues: issueQuery.data,
         statuses,
-        isLoading: issueQuery.isLoading || isLoadingStatuses,
+        isLoading: issueQuery.isLoading || issueQuery.health?.reloading === true || isLoadingStatuses,
         error:
             queryErrorOf(slug, project_id, ISSUES_MODEL, issueQuery.isSyncError || issueQuery.isLoadingError) ??
             statusError,
