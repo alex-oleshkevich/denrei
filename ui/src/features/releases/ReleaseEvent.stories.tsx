@@ -1,0 +1,58 @@
+import { sampleMembers, sampleUser } from "@/test/sample-data"
+import preview from "../../../.storybook/preview"
+import { ReleaseEvent } from "./ReleaseEvent"
+import { LONG_TEXT, sampleLink, sampleScopeEvent, sampleScopeIssue, sampleScopeReleases } from "./releases-sample"
+
+const people = sampleMembers.map(({ user_id, name }) => ({ id: user_id, name, hue: "indigo" as const }))
+
+const five = [
+    sampleScopeIssue(12, "Update the release checklist"),
+    sampleScopeIssue(14, "Fix crash on cold start"),
+    sampleScopeIssue(18, "Send the version handshake header"),
+    sampleScopeIssue(21, "Show the release banner on the landing page"),
+    sampleScopeIssue(23, "Clean up old feature flags", true),
+]
+
+const added = (issues: typeof five, data = {}) => sampleScopeEvent("a1", sampleUser.user_id, "added", issues, data)
+
+const meta = preview.meta({
+    title: "Blocks/Releases/Release event",
+    component: ReleaseEvent,
+    args: {
+        event: added([sampleScopeIssue(31, "Cache the last seven days")], { from: "r2" }),
+        people,
+        releases: sampleScopeReleases,
+        linkTo: sampleLink,
+    },
+    decorators: [
+        (Story) => (
+            <div className="mx-auto max-w-3xl">
+                <Story />
+            </div>
+        ),
+    ],
+})
+
+export const Single = meta.story({})
+export const GroupClosed = meta.story({ args: { event: added(five) } })
+export const GroupOpen = meta.story({ args: { event: added(five), defaultOpen: true } })
+export const Removed = meta.story({
+    args: { event: sampleScopeEvent("a2", sampleUser.user_id, "removed", five, { to: "r2" }), defaultOpen: true },
+})
+export const TrashedIssue = meta.story({ args: { event: added(five.slice(4)) } })
+export const DeletedIssue = meta.story({
+    args: { event: { ...added(five.slice(0, 2)), issues: five.slice(0, 1) }, defaultOpen: true },
+})
+export const MoreThanAHundredIssues = meta.story({
+    args: {
+        event: added(
+            Array.from({ length: 100 }, (_, index) => sampleScopeIssue(index + 1, "Move the cache")),
+            { count: 130 },
+        ),
+        defaultOpen: true,
+    },
+})
+export const LongTitles = meta.story({
+    args: { event: added([sampleScopeIssue(1, LONG_TEXT), sampleScopeIssue(2, LONG_TEXT)]), defaultOpen: true },
+})
+export const Dark = meta.story({ globals: { theme: "dark" }, args: { event: added(five), defaultOpen: true } })
