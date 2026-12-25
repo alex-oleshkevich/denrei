@@ -3,7 +3,11 @@ import type { Hotkey } from "@tanstack/react-hotkeys"
 import type { UseNavigateResult } from "@tanstack/react-router"
 import { hasWorkspace, navigationCommands } from "./navigation"
 import { type CreateIssueEpic, openOverlay, toggleOverlay } from "./overlay-store"
+import { type PlanBoardContext, planBoardCommands } from "./plan-board-commands"
 import { planCommands } from "./plan-commands"
+import { type PlanDesignContext, planDesignCommands } from "./plan-design-commands"
+import { type PlanFactContext, type PlanReferencesContext, planFactsCommands } from "./plan-facts-commands"
+import { type MockupContext, type MockupsPageContext, planMockupCommands } from "./plan-mockup-commands"
 
 export type CommandSection =
     | "Navigation"
@@ -19,6 +23,7 @@ export type CommandSection =
     | "MCP server"
     | "Loop"
     | "Plan"
+    | "Mockup"
     | "App"
 export type CommandScope =
     | "global"
@@ -44,6 +49,12 @@ export type CommandScope =
     | "planList"
     | "plan"
     | "planItem"
+    | "planBoard"
+    | "planDesign"
+    | "mockup"
+    | "mockupsPage"
+    | "planFact"
+    | "planReferences"
     | "release"
     | "app"
     | "labels"
@@ -56,6 +67,8 @@ export type CommandScope =
 export type SessionPickerKind = "model" | "effort"
 
 export type SendMode = "queue" | "steer"
+
+export type PlanTab = "board" | "design" | "outline" | "facts" | "scratchpad"
 
 export type IssuePickerKind =
     | "status"
@@ -115,7 +128,7 @@ export type CommandContext = {
     loopList?: { moveCursor(step: 1 | -1): void; open(): void }
     plansPage?: { isShown: true }
     planList?: { moveCursor(step: 1 | -1): void; open(): void }
-    shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar(): void }
+    shell?: { workspaces: readonly PaletteWorkspace[]; toggleSidebar?(): void }
     github?: { connect(): void; signIn(): void }
     codeHost?: { disconnect(): void }
     sessionList?: { isShown: true }
@@ -186,9 +199,18 @@ export type CommandContext = {
         create?(): void
         addEpic?(): void
         toggleChat?(): void
+        toggleZen?(): void
+        tab?: PlanTab
+        openTab?(tab: PlanTab): void
         rename?(): void
         remove(): void
     }
+    planBoard?: PlanBoardContext
+    planDesign?: PlanDesignContext
+    mockup?: MockupContext
+    mockupsPage?: MockupsPageContext
+    planFact?: PlanFactContext
+    planReferences?: PlanReferencesContext
     planItem?: {
         isFirst: boolean
         isLast: boolean
@@ -614,7 +636,8 @@ export const commands: readonly Command[] = [
         section: "General",
         keywords: ["collapse", "expand", "navigation"],
         scope: "shell",
-        run: ({ shell }) => shell.toggleSidebar(),
+        when: ({ shell }) => shell?.toggleSidebar !== undefined,
+        run: ({ shell }) => shell.toggleSidebar?.(),
     },
     {
         id: "create-workspace",
@@ -814,6 +837,10 @@ export const commands: readonly Command[] = [
         run: ({ loop }) => loop.remove(),
     },
     ...planCommands,
+    ...planBoardCommands,
+    ...planDesignCommands,
+    ...planMockupCommands,
+    ...planFactsCommands,
     {
         id: "session-stop",
         title: "Stop session",

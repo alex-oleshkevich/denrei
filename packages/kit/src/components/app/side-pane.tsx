@@ -93,7 +93,7 @@ function ResizeHandle({ label, width, onResize }: ResizeHandleProps) {
     )
 }
 
-export type SidePaneHandle = { toggle(): void }
+export type SidePaneHandle = { toggle(): void; open(): void }
 
 export type SidePaneProps = {
     label: string
@@ -104,6 +104,8 @@ export type SidePaneProps = {
     /** In a narrow panel the pane is a sheet over the main content. */
     isSheetOpen: boolean
     onSheetOpenChange: (isOpen: boolean) => void
+    /** Without its heading and rail. The caller shows a button for `toggle`. */
+    isBare?: boolean
     ref?: Ref<SidePaneHandle>
 }
 
@@ -119,6 +121,7 @@ export function SidePane({
     children,
     isSheetOpen,
     onSheetOpenChange,
+    isBare,
     ref,
 }: SidePaneProps) {
     const [placement, setPlacement] = useState<Placement>()
@@ -143,11 +146,15 @@ export function SidePane({
 
     useImperativeHandle(ref, () => ({
         toggle: () => (isBeside ? toggleCollapsed() : onSheetOpenChange(!isSheetOpen)),
+        open: () => {
+            if (!isBeside) onSheetOpenChange(true)
+            else if (isCollapsed) toggleCollapsed()
+        },
     }))
 
     return (
         <div ref={root} className="flex min-h-0 min-w-0 flex-1">
-            {isBeside && isCollapsed && (
+            {isBeside && isCollapsed && !isBare && (
                 <div className="flex w-10 shrink-0 flex-col items-center border-line-secondary border-r pt-2">
                     <Button
                         variant="ghost"
@@ -168,19 +175,21 @@ export function SidePane({
                     className={cn("relative flex shrink-0 border-line-secondary border-r", isCollapsed && "hidden")}
                 >
                     <div className="@container/panel flex min-w-0 flex-1 flex-col">
-                        <div className="flex h-band shrink-0 items-center justify-between pr-2 pl-4">
-                            <span className="font-medium text-fg-secondary text-ui">{label}</span>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`Hide ${label}`}
-                                title={`Hide ${label}`}
-                                onClick={toggleCollapsed}
-                                className="text-fg-tertiary hover:text-fg-primary"
-                            >
-                                <PanelLeftClose />
-                            </Button>
-                        </div>
+                        {!isBare && (
+                            <div className="flex h-band shrink-0 items-center justify-between pr-2 pl-4">
+                                <span className="font-medium text-fg-secondary text-ui">{label}</span>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`Hide ${label}`}
+                                    title={`Hide ${label}`}
+                                    onClick={toggleCollapsed}
+                                    className="text-fg-tertiary hover:text-fg-primary"
+                                >
+                                    <PanelLeftClose />
+                                </Button>
+                            </div>
+                        )}
                         {pane}
                     </div>
                     <ResizeHandle label={`Resize ${label}`} width={width} onResize={resize} />

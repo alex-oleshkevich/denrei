@@ -303,3 +303,18 @@ only. A new term goes here before a schema or code uses it.
 **Draft epic, draft issue**
 : An epic or issue that is only in a plan. It has no key and no status. A draft issue is in Now, which
   creating the plan makes real, or in Later, which stays in the plan.
+
+**Plan fact**
+: One sentence a plan rests on: a decision, a constraint, a user need, a metric, a risk or an open
+  question. It can name the chat message or web page it came from. It stays in the plan, unlike a
+  memory, which agents read in every session of the project.
+  _Avoid_: note, memory
+
+**Mockup**
+: A drawing of one screen for a phone, tablet or desktop, with a key such as MCK-12. It is made of
+  design components or is an HTML page. It has versions, and agents build from the approved one.
+  _Avoid_: wireframe, prototype
+
+**Design component**
+: A part that can be put on a mockup: one from the component library, or one that a person or agent
+  made for the project from a selection.

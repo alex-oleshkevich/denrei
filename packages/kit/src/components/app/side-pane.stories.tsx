@@ -9,9 +9,9 @@ const WIDE_PX = 1000
 const MEDIUM_PX = 760
 const PHONE_PX = 375
 
-type SampleProps = { width: number; storageKey: string }
+type SampleProps = { width: number; storageKey: string; isBare?: boolean }
 
-function Sample({ width, storageKey }: SampleProps) {
+function Sample({ width, storageKey, isBare }: SampleProps) {
     const pane = useRef<SidePaneHandle>(null)
     const [isSheetOpen, setSheetOpen] = useState(false)
     return (
@@ -21,6 +21,7 @@ function Sample({ width, storageKey }: SampleProps) {
                 label="Notes"
                 icon={<MessageSquare />}
                 storageKey={storageKey}
+                isBare={isBare}
                 isSheetOpen={isSheetOpen}
                 onSheetOpenChange={setSheetOpen}
                 pane={<p className="p-4 text-fg-secondary text-ui">The pane keeps its width and its place.</p>}
@@ -58,6 +59,8 @@ const meta = preview.meta({
 export const Beside = meta.story({ render: () => <Sample width={WIDE_PX} storageKey="story.side-pane" /> })
 
 export const Rail = meta.story({ render: () => <Sample width={WIDE_PX} storageKey="story.side-pane-rail" /> })
+
+export const Bare = meta.story({ render: () => <Sample width={WIDE_PX} storageKey="story.side-pane" isBare /> })
 
 export const MediumWidth = meta.story({ render: () => <Sample width={MEDIUM_PX} storageKey="story.side-pane" /> })
 

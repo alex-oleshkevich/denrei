@@ -1,12 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { PlanPage } from "@/features/plans"
+import { PlanPage, type PlanSearch, parsePlanSearch } from "@/features/plans"
 
 export const Route = createFileRoute("/$workspace/plans/$plan_id")({
     staticData: { title: "Plan" },
+    validateSearch: parsePlanSearch,
     component: PlanRoute,
 })
 
 function PlanRoute() {
     const { workspace, plan_id } = Route.useParams()
-    return <PlanPage workspace={workspace} planId={plan_id} />
+    const { tab, zen } = Route.useSearch()
+    const navigate = Route.useNavigate()
+    const changeSearch = (change: PlanSearch) =>
+        navigate({ to: ".", search: (search) => parsePlanSearch({ ...search, ...change }), replace: true })
+
+    return (
+        <PlanPage
+            workspace={workspace}
+            planId={plan_id}
+            tab={tab ?? "board"}
+            onTabChange={(next) => changeSearch({ tab: next })}
+            isZen={zen === true}
+            onZenChange={(isZen) => changeSearch({ zen: isZen || undefined })}
+        />
+    )
 }

@@ -1,26 +1,34 @@
 import { BlockState } from "@denrei/kit/components/app/block-state"
 import { Button } from "@denrei/kit/components/ui/button"
-import { Plus } from "lucide-react"
-import { useRef, useState } from "react"
+import { Plus, X } from "lucide-react"
+import { type Ref, useImperativeHandle, useRef, useState } from "react"
+import type { PlanTab } from "@/commands"
 import {
     canReleaseQueue,
     NewSessionComposer,
     type NewSessionInput,
     SessionConversation,
-    type SessionDockHandle,
+    type SessionConversationHandle,
     SessionStop,
     useAgentChoices,
     useSession,
 } from "@/features/sessions"
+import type { PlanSelection } from "./plan-pane"
 
-const PROMPTS = ["Draft the epics and issues", "What is missing?", "Split this into smaller issues"]
+const PROMPTS: Record<PlanTab, readonly string[]> = {
+    board: ["Draw the flow", "Group the stickies", "What is missing?"],
+    design: ["Draw the main screen", "Show the error state", "Make a phone version"],
+    outline: ["Draft the epics and issues", "What is missing?", "Split this into smaller issues"],
+    facts: ["Find the open questions", "What could go wrong?", "List the decisions"],
+    scratchpad: ["Turn my notes into issues", "Sum up my notes"],
+}
 
-type PromptChipsProps = { onPick: (prompt: string) => void }
+type PromptChipsProps = { tab: PlanTab; onPick: (prompt: string) => void }
 
-function PromptChips({ onPick }: PromptChipsProps) {
+function PromptChips({ tab, onPick }: PromptChipsProps) {
     return (
         <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-            {PROMPTS.map((prompt) => (
+            {PROMPTS[tab].map((prompt) => (
                 <Button key={prompt} variant="outline" size="sm" onClick={() => onPick(prompt)}>
                     {prompt}
                 </Button>
@@ -29,15 +37,45 @@ function PromptChips({ onPick }: PromptChipsProps) {
     )
 }
 
+type SelectionChipsProps = Pick<PlanChatProps, "selection" | "onSelect">
+
+function SelectionChips({ selection, onSelect }: SelectionChipsProps) {
+    if (selection.length === 0) return null
+    return (
+        <ul aria-label="The message is about" className="flex flex-wrap gap-1.5 pb-2">
+            {selection.map(({ item_id, label }) => (
+                <li
+                    key={item_id}
+                    className="flex h-6 max-w-full items-center gap-1 rounded-md bg-band pr-1 pl-2 text-fg-secondary text-meta"
+                >
+                    <span className="truncate">{label}</span>
+                    <button
+                        type="button"
+                        aria-label={`Leave out ${label}`}
+                        onClick={() => onSelect(selection.filter((item) => item.item_id !== item_id))}
+                        className="rounded-sm text-fg-tertiary hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
+                    >
+                        <X className="size-3" />
+                    </button>
+                </li>
+            ))}
+        </ul>
+    )
+}
+
 export type PlanChatProps = {
     workspace: string
+    tab: PlanTab
+    selection: readonly PlanSelection[]
+    onSelect: (selection: readonly PlanSelection[]) => void
+    ref?: Ref<SessionConversationHandle>
     sessionId: string | null
     projectId?: string
     onStart: (input: NewSessionInput) => Promise<void>
 }
 
 /** The agent session a plan is discussed in, or a composer that starts one. */
-export function PlanChat({ workspace, sessionId, projectId, onStart }: PlanChatProps) {
+export function PlanChat({ workspace, sessionId, projectId, onStart, ...running }: PlanChatProps) {
     const [replacedId, setReplacedId] = useState<string>()
 
     return (
@@ -48,6 +86,7 @@ export function PlanChat({ workspace, sessionId, projectId, onStart }: PlanChatP
                     workspace={workspace}
                     sessionId={sessionId}
                     onNewChat={() => setReplacedId(sessionId)}
+                    {...running}
                 />
             ) : (
                 <NewChat workspace={workspace} projectId={projectId} onStart={onStart} />
@@ -56,7 +95,7 @@ export function PlanChat({ workspace, sessionId, projectId, onStart }: PlanChatP
     )
 }
 
-type NewChatProps = Omit<PlanChatProps, "sessionId">
+type NewChatProps = Pick<PlanChatProps, "workspace" | "projectId" | "onStart">
 
 function NewChat({ workspace, projectId, onStart }: NewChatProps) {
     const { agents, agentsState, retry } = useAgentChoices(workspace)
@@ -76,10 +115,14 @@ function NewChat({ workspace, projectId, onStart }: NewChatProps) {
     )
 }
 
-type RunningChatProps = { workspace: string; sessionId: string; onNewChat: () => void }
+type RunningChatProps = Pick<PlanChatProps, "workspace" | "tab" | "selection" | "onSelect" | "ref"> & {
+    sessionId: string
+    onNewChat: () => void
+}
 
-function RunningChat({ workspace, sessionId, onNewChat }: RunningChatProps) {
-    const dock = useRef<SessionDockHandle>(null)
+function RunningChat({ workspace, tab, selection, onSelect, sessionId, onNewChat, ref }: RunningChatProps) {
+    const conversation = useRef<SessionConversationHandle>(null)
+    useImperativeHandle(ref, () => conversation.current as SessionConversationHandle)
     const sessionState = useSession(workspace, sessionId)
     const { session, isLoading, notFound, error, retry, onStop, onRelease } = sessionState
     const { agents } = useAgentChoices(workspace, sessionId)
@@ -87,22 +130,31 @@ function RunningChat({ workspace, sessionId, onNewChat }: RunningChatProps) {
     if (session)
         return (
             <SessionConversation
-                ref={dock}
+                ref={conversation}
                 workspace={workspace}
                 session={session}
                 agents={agents}
-                actions={sessionState}
+                actions={{
+                    ...sessionState,
+                    onSend: (input) =>
+                        sessionState.onSend({ ...input, plan_item_ids: selection.map(({ item_id }) => item_id) }),
+                }}
                 newSession={{ label: "New chat", render: <button type="button" onClick={onNewChat} /> }}
                 beforeDock={
-                    <div className="flex pb-2 empty:hidden">
-                        {session.status === "idle" && <PromptChips onPick={(prompt) => dock.current?.fill(prompt)} />}
-                        <SessionStop
-                            session={session}
-                            onStop={onStop}
-                            canRelease={canReleaseQueue(session)}
-                            onRelease={onRelease}
-                        />
-                    </div>
+                    <>
+                        <SelectionChips selection={selection} onSelect={onSelect} />
+                        <div className="flex pb-2 empty:hidden">
+                            {session.status === "idle" && (
+                                <PromptChips tab={tab} onPick={(prompt) => conversation.current?.fill(prompt)} />
+                            )}
+                            <SessionStop
+                                session={session}
+                                onStop={onStop}
+                                canRelease={canReleaseQueue(session)}
+                                onRelease={onRelease}
+                            />
+                        </div>
+                    </>
                 }
             />
         )

@@ -1,6 +1,14 @@
 import { copyToClipboard } from "@denrei/kit/lib/clipboard"
 import { hasWorkspace } from "./navigation"
-import type { Command } from "./registry"
+import type { Command, PlanTab } from "./registry"
+
+const tabRows: readonly (readonly [tab: PlanTab, name: string, keywords: readonly string[]])[] = [
+    ["board", "Board", ["whiteboard", "canvas", "flow"]],
+    ["design", "Design", ["mockup", "screen"]],
+    ["outline", "Outline", ["epics", "issues"]],
+    ["facts", "Facts", ["decisions", "questions", "risks"]],
+    ["scratchpad", "Scratchpad", ["notes"]],
+]
 
 export const planCommands: readonly Command[] = [
     {
@@ -69,6 +77,27 @@ export const planCommands: readonly Command[] = [
         when: ({ plan }) => plan?.toggleChat !== undefined,
         run: ({ plan }) => plan.toggleChat?.(),
     },
+    {
+        id: "plan-toggle-zen",
+        title: "Toggle zen mode",
+        section: "Plan",
+        keywords: ["full screen", "focus", "hide", "sidebar", "header", "distraction"],
+        hotkey: "Mod+.",
+        scope: "plan",
+        when: ({ plan }) => plan?.toggleZen !== undefined,
+        run: ({ plan }) => plan.toggleZen?.(),
+    },
+    ...tabRows.map(
+        ([tab, name, keywords]): Command => ({
+            id: `plan-open-${tab}`,
+            title: `Go to ${name}`,
+            section: "Plan",
+            keywords,
+            scope: "plan",
+            when: ({ plan }) => plan?.openTab !== undefined && plan.tab !== tab,
+            run: ({ plan }) => plan.openTab?.(tab),
+        }),
+    ),
     {
         id: "plan-rename",
         title: "Rename",

@@ -12,6 +12,9 @@ import {
 } from "@/features/plans/plans-data"
 import { samplePlanSession } from "@/features/plans/plans-sample"
 import type { NewSessionInput } from "@/features/sessions"
+import { mockPlanBoard } from "./plan-board-handlers"
+import { mockPlanDesign } from "./plan-design-handlers"
+import { mockPlanFacts } from "./plan-facts-handlers"
 import { sampleProjects, sampleUser } from "./sample-data"
 import { mockAgentChoices, mockSession } from "./session-handlers"
 
@@ -190,6 +193,9 @@ export function mockPlans(initial: readonly PlanView[], { failsToSave, createErr
         http.post(`${PLAN_PATH}/create/undo`, ({ params }) =>
             change(params.plan_id, (plan) => beforeCreate.get(plan.plan_id) ?? plan),
         ),
+        ...mockPlanBoard(),
+        ...mockPlanDesign(),
+        ...mockPlanFacts(),
         ...mockSession(samplePlanSession),
         ...mockAgentChoices(),
     ]

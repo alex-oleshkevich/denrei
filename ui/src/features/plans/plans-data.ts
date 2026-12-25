@@ -63,7 +63,7 @@ const planRequests = createSaveQueue<unknown>()
 const queueKey = (slug: string, planId: string) => `${slug}:${planId}`
 
 const plansPath = (slug: string) => `/api/workspaces/${encodeURIComponent(slug)}/plans`
-const planPath = (slug: string, planId: string) => `${plansPath(slug)}/${encodeURIComponent(planId)}`
+export const planPath = (slug: string, planId: string) => `${plansPath(slug)}/${encodeURIComponent(planId)}`
 
 const listKeyOf = (slug: string) => workspaceQueryKey(slug, "plans", "")
 const planKeyOf = (slug: string, planId: string) => workspaceQueryKey(slug, "plans", planId)

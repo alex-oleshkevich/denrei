@@ -13,7 +13,14 @@ const working = sampleSessionDetails.filter(({ session_id }) => session_id === "
 const meta = preview.meta({
     title: "Blocks/Plans/Plan chat",
     component: PlanChat,
-    args: { workspace: "acme", sessionId: samplePlanSession.session_id, onStart: fn(async () => undefined) },
+    args: {
+        workspace: "acme",
+        sessionId: samplePlanSession.session_id,
+        onStart: fn(async () => undefined),
+        tab: "outline",
+        selection: [],
+        onSelect: fn(),
+    },
     parameters: { layout: "fullscreen" },
     decorators: [
         (Story) => (
@@ -35,6 +42,16 @@ export const AgentWorking = meta.story({
     args: { sessionId: "session-1" },
     beforeEach({ msw }) {
         msw.use(...working.flatMap((session) => mockSession(session)))
+    },
+})
+
+export const WithSelection = meta.story({
+    args: {
+        tab: "board",
+        selection: [
+            { item_id: "sticky-1", label: "How long do we keep saved deliveries?" },
+            { item_id: "issue-map", label: "Show the map without a connection" },
+        ],
     },
 })
 

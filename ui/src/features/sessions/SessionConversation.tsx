@@ -16,6 +16,8 @@ function rethrowWithToast(error: unknown): never {
     throw error
 }
 
+export type SessionConversationHandle = SessionDockHandle & SessionChatHandle
+
 export type SessionConversationProps = {
     workspace: string
     session: SessionDetail
@@ -27,7 +29,7 @@ export type SessionConversationProps = {
     newSession: { label: string; render: ReactElement }
     /** Sits between the waiting messages and the message box. */
     beforeDock?: ReactNode
-    ref?: Ref<SessionDockHandle>
+    ref?: Ref<SessionConversationHandle>
 }
 
 /** The chat, the waiting messages and the message box of one session. */
@@ -47,6 +49,8 @@ export function SessionConversation({
     useImperativeHandle(ref, () => ({
         focus: () => dock.current?.focus(),
         fill: (text) => dock.current?.fill(text),
+        scrollToEnd: () => chat.current?.scrollToEnd(),
+        showEntry: (entry_id) => chat.current?.showEntry(entry_id),
     }))
     if (editedSessionId !== session.session_id) {
         setEditedSessionId(session.session_id)

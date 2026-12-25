@@ -27,6 +27,7 @@ const OVERSCAN_ROWS = 8
 const AT_BOTTOM_PX = 2
 const CHAT_PADDING_PX = 16
 const CLOCK_TICK_MS = 1000
+const SHOWN_ENTRY_MS = 1800
 export const CHAT_SCROLLBAR_VAR = "--chat-scrollbar"
 
 type ChatRow =
@@ -81,7 +82,7 @@ function chatRows(session: SessionDetail, openIds: ReadonlySet<string>): ChatRow
     return rows
 }
 
-export type SessionChatHandle = { scrollToEnd(): void }
+export type SessionChatHandle = { scrollToEnd(): void; showEntry(entry_id: string): void }
 
 export type SessionChatProps = {
     session: SessionDetail
@@ -136,13 +137,6 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
     // biome-ignore lint/correctness/useExhaustiveDependencies: a new height needs a new pin
     useLayoutEffect(settle, [totalSize, settle])
 
-    useImperativeHandle(ref, () => ({
-        scrollToEnd() {
-            atBottom.current = true
-            settle()
-        },
-    }))
-
     useEffect(() => {
         const element = scrollRef.current
         if (!element) return
@@ -157,6 +151,28 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
         observer.observe(element)
         return () => observer.disconnect()
     }, [settle])
+
+    const [shownKey, setShownKey] = useState<string>()
+    useEffect(() => {
+        if (!shownKey) return
+        const timer = window.setTimeout(() => setShownKey(undefined), SHOWN_ENTRY_MS)
+        return () => window.clearTimeout(timer)
+    }, [shownKey])
+
+    useImperativeHandle(ref, () => ({
+        scrollToEnd() {
+            atBottom.current = true
+            settle()
+        },
+        showEntry(entry_id) {
+            const index = rows.findIndex(({ key }) => key === `entry:${entry_id}`)
+            if (index < 0) return
+            atBottom.current = false
+            restsAtEnd.current = false
+            virtualizer.scrollToIndex(index, { align: "center" })
+            setShownKey(rows[index]?.key)
+        },
+    }))
 
     const onScroll = () => {
         const element = scrollRef.current
@@ -201,7 +217,11 @@ export function SessionChat({ session, workspace, onAnswer, ref }: SessionChatPr
                 key={virtualRow.key}
                 data-index={virtualRow.index}
                 ref={virtualizer.measureElement}
-                className={cn("absolute top-0 right-0 left-0 py-1", row.type === "entry" && row.nested && "pl-6")}
+                className={cn(
+                    "absolute top-0 right-0 left-0 rounded-md py-1 transition-colors duration-150",
+                    row.type === "entry" && row.nested && "pl-6",
+                    row.key === shownKey && "bg-brand/10",
+                )}
                 style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
                 {row.type === "earlier" && (

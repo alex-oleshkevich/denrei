@@ -27,6 +27,7 @@ export {
     type PagePickerKind,
     type PaletteProject,
     type PaletteWorkspace,
+    type PlanTab,
     type ReleaseDialogKind,
     type ReleaseStageTarget,
     type SessionPickerKind,
