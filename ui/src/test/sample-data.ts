@@ -1,7 +1,7 @@
 import type { PersonData } from "@denrei/kit/components/app/people"
 import { localDay } from "@denrei/kit/lib/dates"
 import type { AppConfig, CurrentUser, WorkspaceMembership } from "@/auth/queries"
-import type { AppVersionView, AppView } from "@/features/apps"
+import type { AppVersionView, AppView, DeliveryStatusView } from "@/features/apps"
 import {
     type ActivityData,
     type CommentData,
@@ -217,6 +217,33 @@ export const sampleApps: AppView[] = APP_SEED.map(([name, live_version, live_rel
     created_at: "2026-02-01T10:00:00Z",
     updated_at: "2026-02-01T10:00:00Z",
 }))
+
+const DELIVERY_PRESETS = {
+    web: [
+        ["Pending", "pending"],
+        ["Deploying", "active"],
+        ["Deployed", "live"],
+        ["Failed", "failed"],
+    ],
+    store: [
+        ["Pending", "pending"],
+        ["Submitted", "active"],
+        ["In review", "active"],
+        ["Approved", "active"],
+        ["Released", "live"],
+        ["Rejected", "failed"],
+    ],
+} as const
+
+export const sampleDeliveryStatuses = (app_id: string, preset: keyof typeof DELIVERY_PRESETS): DeliveryStatusView[] =>
+    DELIVERY_PRESETS[preset].map(([name, category], index) => ({
+        delivery_status_id: `${app_id}-${index}`,
+        project_id: MOB,
+        app_id,
+        name,
+        category,
+        sort_order: index + 1,
+    }))
 
 const sampleAppVersion = (
     index: number,

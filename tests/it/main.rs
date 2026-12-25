@@ -17,6 +17,7 @@ mod connection_projects;
 mod connections;
 mod criteria;
 mod deliveries;
+mod delivery_statuses;
 mod device;
 mod epic_activity;
 mod epic_comments;

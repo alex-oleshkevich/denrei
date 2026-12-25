@@ -19,6 +19,7 @@ use crate::actions::agent_sessions::{session_entry_view, session_summary};
 use crate::actions::apps::app_view;
 use crate::actions::comments::comment_view;
 use crate::actions::criteria::criteria_view;
+use crate::actions::delivery_statuses::delivery_status_view;
 use crate::actions::epic_comments::EpicCommentView;
 use crate::actions::epics::epic_view;
 use crate::actions::issues::{find_issue, issue_view};
@@ -351,6 +352,11 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
             .await?
             .map(serde_json::to_value)
             .transpose()?,
+        "delivery_statuses" => {
+            return delivery_status_view(workspace_id, id)
+                .await
+                .and_then(serialize_live_row);
+        }
         "release_statuses" => release_status_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)

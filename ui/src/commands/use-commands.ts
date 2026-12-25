@@ -39,6 +39,7 @@ const SCOPE_RANK: Record<CommandScope, number> = {
     app: 0,
     labels: 1,
     releaseStatuses: 1,
+    deliveryStatuses: 1,
     github: 1,
     codeHost: 0,
     mcpServers: 1,

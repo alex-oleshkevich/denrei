@@ -7,6 +7,7 @@ pub mod comments;
 pub mod connections;
 pub mod criteria;
 pub mod deliveries;
+pub mod delivery_statuses;
 pub mod epic_comments;
 pub mod epics;
 pub mod files;
