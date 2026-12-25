@@ -39,7 +39,6 @@ export type CommentEditorProps = {
     value: string
     onChange: (markdown: string) => void
     onSubmit: (markdown: string) => void
-    onEscape?: () => void
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
     placeholder?: string

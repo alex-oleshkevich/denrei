@@ -11,7 +11,6 @@ export type CommentBoxProps = {
     references?: readonly ReferenceSource[]
     renderReference?: RenderReference
     autoFocus?: boolean
-    /** Called by Escape and Cancel, which work only while the box is empty. */
     onCancel?: () => void
 }
 
@@ -98,6 +97,9 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
             onPasteCapture={onPaste}
             onDragOver={(event) => upload && event.preventDefault()}
             onDrop={onDrop}
+            onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.nativeEvent.isComposing && isEmpty) onCancel?.()
+            }}
         >
             <legend className="sr-only">Comment</legend>
             {picked.length > 0 && (
@@ -118,7 +120,6 @@ export function CommentBox({ onSubmit, upload, references, renderReference, auto
                         value={text}
                         onChange={setText}
                         onSubmit={send}
-                        onEscape={() => isEmpty && onCancel?.()}
                         references={references}
                         renderReference={renderReference}
                         autoFocus={autoFocus}
