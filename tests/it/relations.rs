@@ -182,7 +182,7 @@ async fn a_duplicate_takes_the_duplicate_status_and_allows_one_target(app: Appli
         .expect("added");
     assert_eq!(
         added["data"],
-        json!({ "kind": "duplicate_of", "issue_id": b["issue_id"] })
+        json!({ "kind": "duplicate_of", "issue_id": b["issue_id"], "key": "PAY-2" })
     );
     let b_activity = activity_of(&app, &pay, &b, &member).await;
     let added = b_activity
@@ -191,7 +191,7 @@ async fn a_duplicate_takes_the_duplicate_status_and_allows_one_target(app: Appli
         .expect("added");
     assert_eq!(
         added["data"],
-        json!({ "kind": "duplicates", "issue_id": a["issue_id"] })
+        json!({ "kind": "duplicates", "issue_id": a["issue_id"], "key": "PAY-1" })
     );
 
     relate(&app, &relations_url(&pay, &a), &member, "duplicate_of", &c)

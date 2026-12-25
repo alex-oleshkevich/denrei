@@ -29,6 +29,7 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
     const { people, statuses, labels, releases, apps } = lookups
     const relationName =
         RELATION_GROUPS.find((group) => group.kind === data.kind)?.title.toLowerCase() ?? "related issue"
+    const linkedKey = typeof data.key === "string" ? data.key : undefined
     const labelName = labels.find((label) => label.label_id === data.label_id)?.name ?? "a label"
 
     switch (kind) {
@@ -43,9 +44,9 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
         case "label.removed":
             return `removed ${labelName}`
         case "relation.added":
-            return `added a ${relationName} link`
+            return `added a ${relationName} link${linkedKey ? ` to ${linkedKey}` : ""}`
         case "relation.removed":
-            return `removed a ${relationName} link`
+            return `removed a ${relationName} link${linkedKey ? ` from ${linkedKey}` : ""}`
         case "criterion.added":
             return `added the criterion “${String(data.text)}”`
         case "criterion.edited":
