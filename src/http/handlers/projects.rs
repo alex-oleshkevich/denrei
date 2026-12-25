@@ -3,6 +3,7 @@ use laravel::http::{Created, NoContent};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::ValidRequest;
 use serde::Deserialize;
 
 use crate::actions::members::lock_workspace;
@@ -104,11 +105,16 @@ pub async fn update(
         slug: SlugParam(slug),
         project_id,
     }): Params<ProjectParams>,
-    Valid(change): Valid<ProjectChange>,
+    input: ValidRequest<ProjectChange>,
 ) -> laravel::Result<Json<ProjectView>> {
     let (workspace, _) = active_membership(&slug, user.id)
         .await?
         .ok_or_else(|| laravel::abort(404))?;
+    let (change, request) = input.into_parts();
+    // An agent holding a key must not switch on its own unattended runs.
+    if change.wake_on_ci_errors.present().is_some() && request.extension::<Principal>().is_some() {
+        return Err(laravel::abort(403));
+    }
 
     Ok(Json(update_project(workspace.id, project_id, &change).await?))
 }

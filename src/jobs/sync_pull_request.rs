@@ -17,6 +17,7 @@ const SYNC_LOCK_MINUTES: i64 = 10;
 const LOCK_RETRY_SECONDS: i64 = 1;
 const DEBOUNCE_SECONDS: i64 = 5;
 const MAX_DEBOUNCE_SECONDS: i64 = 20;
+const MAX_INSPECTED_FAILED_RUNS: usize = 20;
 const BILLING_FAILURE_PREFIX: &str = "The job was not started because";
 
 #[derive(Queueable)]
@@ -162,7 +163,7 @@ impl SyncPullRequest {
         let is_unfinished = runs
             .iter()
             .any(|run| matches!(run.status.as_str(), "queued" | "in_progress"));
-        if pull.state != "open" || pull.draft || pull.merged || is_from_fork || is_unfinished {
+        if pull.state != "open" || pull.draft || is_from_fork || is_unfinished {
             return Ok(false);
         }
 
@@ -170,6 +171,7 @@ impl SyncPullRequest {
             .iter()
             .filter(|run| matches!(run.conclusion.as_deref(), Some("failure" | "timed_out")))
             .map(|run| run.id)
+            .take(MAX_INSPECTED_FAILED_RUNS)
             .collect();
         if failed_ids.is_empty() || ci_wake_session(self.workspace_id, issue_id, pull).await?.is_none() {
             return Ok(false);

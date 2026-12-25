@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use crate::actions::activity::record_activity;
 use crate::actions::agents::find_active_agent;
 use crate::actions::files::{attach_files_to_entry, attachable_files, detach_files_from_entry};
-use crate::actions::issues::ensure_active_member;
+use crate::actions::issues::{ensure_active_member, find_issue};
 use crate::actions::loops::is_loop_in_flight;
 use crate::actions::members::lock_workspace;
 use crate::actions::oauth::app_url;
@@ -699,7 +699,7 @@ pub(crate) async fn ci_wake_session(
     }
 
     let github_id = github_user_id().await?;
-    // A prompt left unsent at a close never goes out, so only an open session's counts.
+    // A closed session sends nothing until it reopens, so its old prompt must not block the wake.
     let is_prompt_waiting = session.status != SessionStatus::Closed
         && SessionEntry::query()
             .filter(is_waiting(workspace_id, session.id) & SessionEntry::author_id.eq(github_id))
@@ -759,7 +759,9 @@ pub(crate) async fn wake_for_ci_failure(
         .await?;
     }
 
-    let issue = Issue::find_or_fail(issue_id).await?;
+    let issue = find_issue(workspace_id, issue_id)
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
     let link = issue_link(workspace_id, &issue).await?;
     let prompt = format!(
         "CI failed on pull request {path}#{number}.\n\n\

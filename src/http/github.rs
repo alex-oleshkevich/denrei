@@ -17,7 +17,7 @@ const GITHUB_TIMEOUT_SECONDS: u64 = 10;
 const MAX_GITHUB_BODY_BYTES: usize = 1024 * 1024;
 const INSTALLATIONS_PER_PAGE: usize = 100;
 const CHECK_RUNS_PER_PAGE: usize = 100;
-// A job that never started has only the billing annotation, and a small page stays under the body limit.
+// A job that never started has very few annotations, and a small page stays under the body limit.
 const ANNOTATIONS_PER_PAGE: usize = 10;
 const MAX_INSTALLATION_PAGES: usize = 10;
 const MAX_CHECK_RUN_PAGES: usize = 10;
