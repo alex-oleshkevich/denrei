@@ -102,11 +102,10 @@ check:
 lint:
     cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-# compose.yaml gives Postgres 25,600 locks, and each test that rebuilds its database takes about 1,550.
 [group("verify")]
 [doc("Rust tests; arguments pass through, e.g. just test issues::")]
 test *args:
-    RUST_TEST_THREADS="${RUST_TEST_THREADS:-$(( $(nproc) < 12 ? $(nproc) : 12 ))}" cargo test --workspace "$@"
+    scripts/test.sh "$@"
 
 [group("verify")]
 [doc("Known vulnerabilities in Rust and npm dependencies; needs the network, so verify leaves it out")]
