@@ -83,6 +83,7 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
                 return `set the apps to ${appNames(app_ids, apps)}`
             }
             if (field === "epic_id") {
+                if (data.to == null) return "removed the epic"
                 const epic = epics.find((candidate) => candidate.epic_id === data.to)
                 if (epic) return `added to ${epic.title}`
             }
