@@ -5,8 +5,8 @@ import { cn } from "@denrei/kit/lib/utils"
 import { Check } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
 import { compactAgo } from "@/lib/dates"
+import type { TextBlock } from "./arrange-blocks"
 import {
-    type Briefing as BriefingData,
     type OverviewAction,
     type OverviewGoal,
     type OverviewNotification,
@@ -17,30 +17,51 @@ import {
 const FIRST_ACTIONS = 5
 const PERCENT = 100
 
-const headingClass = "mb-2 font-medium text-fg-tertiary text-meta"
+const LINK_PATTERN = /\[([^\]]+)\]\(goal:[^)]+\)/
 export const linkClass =
     "rounded-sm underline decoration-fg-quaternary underline-offset-3 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-focus"
 
-export type BriefingProps = {
-    briefing?: BriefingData
-    headline: string
-    isWriting: boolean
-    onWrite: () => void
-    renderLink: (project_key: string, text: string) => ReactNode
+export type BlockSectionProps = { heading: string; children: ReactNode }
+
+export function BlockSection({ heading, children }: BlockSectionProps) {
+    return (
+        <section>
+            <h2 className="mb-2 font-medium text-fg-tertiary text-meta">{heading}</h2>
+            {children}
+        </section>
+    )
 }
 
-export function Briefing({ briefing, headline, isWriting, onWrite, renderLink }: BriefingProps) {
+export type RenderLink = (project_key: string, text: string) => ReactNode
+
+export type BlockTextProps = { block: TextBlock; renderLink: RenderLink }
+
+export function BlockText({ block, renderLink }: BlockTextProps) {
+    return (
+        <p className="max-w-[62ch] text-body text-fg-secondary">
+            {block.text
+                .split(LINK_PATTERN)
+                .map((part, index) => (index % 2 === 1 ? renderLink(block.project_key, part) : part))}
+        </p>
+    )
+}
+
+export type BriefingProps = {
+    headline: string
+    texts: TextBlock[]
+    isWriting: boolean
+    onWrite: () => void
+    renderLink: RenderLink
+}
+
+export function Briefing({ headline, texts, isWriting, onWrite, renderLink }: BriefingProps) {
     return (
         <section className="flex max-w-[62ch] flex-col gap-2">
-            {briefing ? (
+            {headline ? (
                 <>
                     <h2 className="text-balance font-semibold text-fg-primary text-title">{headline}</h2>
-                    {briefing.paragraphs.map(({ project_key, parts }) => (
-                        <p key={parts.join()} className="text-body text-fg-secondary">
-                            {parts.map((part) =>
-                                typeof part === "string" ? part : renderLink(project_key, part.link),
-                            )}
-                        </p>
+                    {texts.map((block) => (
+                        <BlockText key={block.text} block={block} renderLink={renderLink} />
                     ))}
                 </>
             ) : (
@@ -56,6 +77,7 @@ export function Briefing({ briefing, headline, isWriting, onWrite, renderLink }:
 }
 
 export type ActionListProps = {
+    heading?: string
     actions: OverviewAction[]
     results: Record<string, string>
     writingFor?: string
@@ -67,20 +89,23 @@ export type ActionListProps = {
     onOpenPullRequest: () => void
 }
 
-export function ActionList({ actions, results, isExpanded, onToggleExpanded, ...row }: ActionListProps) {
+export function ActionList({
+    heading = "Actions",
+    actions,
+    results,
+    isExpanded,
+    onToggleExpanded,
+    ...row
+}: ActionListProps) {
     const shown = isExpanded ? actions : actions.slice(0, FIRST_ACTIONS)
-    const isAllDone = actions.every(({ action_id }) => results[action_id])
 
     return (
-        <section>
-            <h2 className={headingClass}>Actions</h2>
-            {shown.length > 0 && (
-                <ul className="divide-y divide-line-secondary rounded-lg border border-line-primary bg-card">
-                    {shown.map((action) => (
-                        <ActionRow key={action.action_id} action={action} result={results[action.action_id]} {...row} />
-                    ))}
-                </ul>
-            )}
+        <BlockSection heading={heading}>
+            <ul className="divide-y divide-line-secondary rounded-lg border border-line-primary bg-card">
+                {shown.map((action) => (
+                    <ActionRow key={action.action_id} action={action} result={results[action.action_id]} {...row} />
+                ))}
+            </ul>
             {actions.length > FIRST_ACTIONS && (
                 <button
                     type="button"
@@ -90,12 +115,11 @@ export function ActionList({ actions, results, isExpanded, onToggleExpanded, ...
                     {isExpanded ? "Show less" : "Show more"}
                 </button>
             )}
-            {isAllDone && <p className="mt-2 text-fg-tertiary text-meta">Nothing waits for you.</p>}
-        </section>
+        </BlockSection>
     )
 }
 
-type ActionRowProps = Omit<ActionListProps, "actions" | "results" | "isExpanded" | "onToggleExpanded"> & {
+type ActionRowProps = Omit<ActionListProps, "heading" | "actions" | "results" | "isExpanded" | "onToggleExpanded"> & {
     action: OverviewAction
     result?: string
 }
@@ -207,18 +231,16 @@ function ActionRow({
 }
 
 export type NotificationListProps = {
+    heading?: string
     notifications: OverviewNotification[]
     projectNames?: Record<string, string>
 }
 
-export function NotificationList({ notifications, projectNames }: NotificationListProps) {
-    const newestFirst = [...notifications].sort((a, b) => b.at.localeCompare(a.at))
-
+export function NotificationList({ heading = "Notifications", notifications, projectNames }: NotificationListProps) {
     return (
-        <section>
-            <h2 className={headingClass}>Notifications</h2>
+        <BlockSection heading={heading}>
             <ul className="divide-y divide-line-secondary">
-                {newestFirst.map(({ notification_id, project_key, text, at, is_new }) => (
+                {notifications.map(({ notification_id, project_key, text, at, is_new }) => (
                     <li key={notification_id} className="flex items-baseline gap-2.5 py-1.5">
                         <span
                             aria-hidden
@@ -240,51 +262,62 @@ export function NotificationList({ notifications, projectNames }: NotificationLi
                     </li>
                 ))}
             </ul>
-        </section>
+        </BlockSection>
     )
 }
 
 export type GoalListProps = {
+    heading?: string
     goals: OverviewGoal[]
     groupBy?: OverviewProject[]
 }
 
-export function GoalList({ goals, groupBy }: GoalListProps) {
+export function GoalList({ heading = "Goals", goals, groupBy }: GoalListProps) {
     const groups = groupBy
         ? groupBy.map((project) => ({ name: project.name, goals: goals.filter((g) => g.project_key === project.key) }))
         : [{ name: "", goals }]
 
     return (
-        <section>
-            <h2 className={headingClass}>Goals</h2>
+        <BlockSection heading={heading}>
             <div className="flex flex-col gap-4">
                 {groups.map((group) => (
                     <div key={group.name}>
                         {group.name && <h3 className="mb-1 font-semibold text-fg-primary text-meta">{group.name}</h3>}
                         <ul className="divide-y divide-line-secondary">
-                            {group.goals.map(({ goal_id, name, progress, state }) => (
-                                <li key={goal_id} className="flex flex-col gap-1.5 py-2">
-                                    <span className="font-medium text-fg-primary text-ui">{name}</span>
-                                    <ProgressBar
-                                        value={Math.round(progress * PERCENT)}
-                                        max={PERCENT}
-                                        label={name}
-                                        valueText={`${Math.round(progress * PERCENT)}% done`}
-                                    />
-                                    <span
-                                        className={cn(
-                                            "text-meta",
-                                            state === WAITING ? "font-medium text-primary" : "text-fg-tertiary",
-                                        )}
-                                    >
-                                        {state}
-                                    </span>
-                                </li>
+                            {group.goals.map((goal) => (
+                                <GoalRow key={goal.goal_id} goal={goal} />
                             ))}
                         </ul>
                     </div>
                 ))}
             </div>
-        </section>
+        </BlockSection>
+    )
+}
+
+export type GoalRowProps = { goal: OverviewGoal }
+
+export function GoalRow({ goal: { name, progress, state } }: GoalRowProps) {
+    return (
+        <li className="flex flex-col gap-1.5 py-2">
+            <span className="font-medium text-fg-primary text-ui">{name}</span>
+            <ProgressBar
+                value={Math.round(progress * PERCENT)}
+                max={PERCENT}
+                label={name}
+                valueText={`${Math.round(progress * PERCENT)}% done`}
+            />
+            <StateText state={state} />
+        </li>
+    )
+}
+
+export type StateTextProps = { state: string }
+
+export function StateText({ state }: StateTextProps) {
+    return (
+        <span className={cn("text-meta", state === WAITING ? "font-medium text-primary" : "text-fg-tertiary")}>
+            {state}
+        </span>
     )
 }

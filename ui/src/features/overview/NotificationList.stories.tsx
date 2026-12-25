@@ -2,7 +2,7 @@ import preview from "../../../.storybook/preview"
 import { NotificationList } from "./overview-blocks"
 import { sampleOverview } from "./overview-sample"
 
-const { notifications, projects } = sampleOverview()
+const { notifications, projects } = sampleOverview().facts
 
 const meta = preview.meta({
     title: "Blocks/Overview/Notifications",
