@@ -233,7 +233,7 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 | `release_get {release_id}` | `{release, readiness, epics, issues}`, including `release_notes`, the release's body. `release` has `status {name, category}`. Readiness is null outside the planning and stabilizing categories and for trashed releases. An empty `readiness.reasons` means ready. |
 | `release_create {project, version?, name?, target_date?, release_notes?, apps?}` | Release detail with `version_hint`. Omitting the version uses the project scheme when configured. |
 | `release_update {release_id, version?, name?, target_date?, release_notes?, apps?, status?}` | Release detail with `version_hint`. Set `status` to a release status name from `project_get`, or to `planning`, `stabilizing` or `canceled` for the first status of that category. Released releases reopen to stabilizing; only a person moves a release back to planning, or changes the version or apps of a stabilizing one. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
-| `release_ship {release_id, released_on?}` | Release detail after recording that the release and its app versions are live. Date defaults to today in UTC. |
+| `release_ship {release_id, released_on?, move_unfinished_to?}` | Release detail after recording that the release and its app versions are live. Date defaults to today in UTC. `move_unfinished_to` takes the `release_id` of a planned release of the same project; the unfinished issues move there. Without it they stay. |
 | `release_delete {release_id}` | Trashed release detail. A previously released version cannot be deleted. |
 | `release_restore {release_id}` | Restored release detail. Restoring a release that occupies a version fails if that version is already in use. |
 
