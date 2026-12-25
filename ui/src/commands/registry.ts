@@ -46,6 +46,7 @@ export type CommandScope =
     | "environment"
     | "app"
     | "labels"
+    | "releaseStatuses"
     | "mcpServers"
     | "mcpServer"
     | "webhook"
@@ -102,6 +103,7 @@ export type CommandContext = {
     app?: { title: string; rename(): void; setVersion(): void }
     labels?: { create(): void }
     overview?: { canEdit: boolean; canWrite: boolean; write(): void; chooseWriter(): void }
+    releaseStatuses?: { create(category: "planning" | "stabilizing"): void }
     mcpServers?: { create(): void }
     mcpServer?: {
         allTools: boolean
@@ -734,6 +736,22 @@ export const commands: readonly Command[] = [
         scope: "overview",
         when: ({ overview }) => overview?.canEdit === true,
         run: ({ overview }) => overview.chooseWriter(),
+    },
+    {
+        id: "new-planning-status",
+        title: "New planning status",
+        section: "General",
+        keywords: ["create", "release"],
+        scope: "releaseStatuses",
+        run: ({ releaseStatuses }) => releaseStatuses.create("planning"),
+    },
+    {
+        id: "new-stabilizing-status",
+        title: "New stabilizing status",
+        section: "General",
+        keywords: ["create", "release", "freeze"],
+        scope: "releaseStatuses",
+        run: ({ releaseStatuses }) => releaseStatuses.create("stabilizing"),
     },
     {
         id: "add-mcp-server",

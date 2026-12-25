@@ -66,6 +66,7 @@ import { Route as WorkspaceSettingsProjectsKeyAppsRouteImport } from './routes/$
 import { Route as WorkspaceSettingsProjectsKeyLabelsRouteImport } from './routes/$workspace/settings/projects.$key.labels'
 import { Route as WorkspaceSettingsProjectsKeyMemoriesRouteImport } from './routes/$workspace/settings/projects.$key.memories'
 import { Route as WorkspaceSettingsWebhooksWebhook_idEditRouteImport } from './routes/$workspace/settings/webhooks_.$webhook_id.edit'
+import { Route as WorkspaceSettingsProjectsKeyStatusesRouteImport } from './routes/$workspace/settings/projects.$key.statuses'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -382,6 +383,12 @@ const WorkspaceSettingsWebhooksWebhook_idEditRoute =
     path: '/webhooks/$webhook_id/edit',
     getParentRoute: () => WorkspaceSettingsRouteRoute,
   } as any)
+const WorkspaceSettingsProjectsKeyStatusesRoute =
+  WorkspaceSettingsProjectsKeyStatusesRouteImport.update({
+    id: '/statuses',
+    path: '/statuses',
+    getParentRoute: () => WorkspaceSettingsProjectsKeyRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -437,6 +444,7 @@ export interface FileRoutesByFullPath {
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/settings/webhooks/$webhook_id/edit': typeof WorkspaceSettingsWebhooksWebhook_idEditRoute
   '/$workspace/projects/$key/environments/': typeof WorkspaceProjectsKeyEnvironmentsIndexRoute
+  '/$workspace/settings/projects/$key/statuses': typeof WorkspaceSettingsProjectsKeyStatusesRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages/': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases/': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -494,6 +502,7 @@ export interface FileRoutesByTo {
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/settings/webhooks/$webhook_id/edit': typeof WorkspaceSettingsWebhooksWebhook_idEditRoute
   '/$workspace/projects/$key/environments': typeof WorkspaceProjectsKeyEnvironmentsIndexRoute
+  '/$workspace/settings/projects/$key/statuses': typeof WorkspaceSettingsProjectsKeyStatusesRoute
   '/$workspace/projects/$key/epics': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -554,6 +563,7 @@ export interface FileRoutesById {
   '/$workspace/settings/projects/$key/memories': typeof WorkspaceSettingsProjectsKeyMemoriesRoute
   '/$workspace/settings/webhooks_/$webhook_id/edit': typeof WorkspaceSettingsWebhooksWebhook_idEditRoute
   '/$workspace/projects/$key/environments/': typeof WorkspaceProjectsKeyEnvironmentsIndexRoute
+  '/$workspace/settings/projects/$key/statuses': typeof WorkspaceSettingsProjectsKeyStatusesRoute
   '/$workspace/projects/$key/epics/': typeof WorkspaceProjectsKeyEpicsIndexRoute
   '/$workspace/projects/$key/pages/': typeof WorkspaceProjectsKeyPagesIndexRoute
   '/$workspace/projects/$key/releases/': typeof WorkspaceProjectsKeyReleasesIndexRoute
@@ -615,6 +625,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key/memories'
     | '/$workspace/settings/webhooks/$webhook_id/edit'
     | '/$workspace/projects/$key/environments/'
+    | '/$workspace/settings/projects/$key/statuses'
     | '/$workspace/projects/$key/epics/'
     | '/$workspace/projects/$key/pages/'
     | '/$workspace/projects/$key/releases/'
@@ -672,6 +683,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key/memories'
     | '/$workspace/settings/webhooks/$webhook_id/edit'
     | '/$workspace/projects/$key/environments'
+    | '/$workspace/settings/projects/$key/statuses'
     | '/$workspace/projects/$key/epics'
     | '/$workspace/projects/$key/pages'
     | '/$workspace/projects/$key/releases'
@@ -731,6 +743,7 @@ export interface FileRouteTypes {
     | '/$workspace/settings/projects/$key/memories'
     | '/$workspace/settings/webhooks_/$webhook_id/edit'
     | '/$workspace/projects/$key/environments/'
+    | '/$workspace/settings/projects/$key/statuses'
     | '/$workspace/projects/$key/epics/'
     | '/$workspace/projects/$key/pages/'
     | '/$workspace/projects/$key/releases/'
@@ -1153,6 +1166,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceSettingsWebhooksWebhook_idEditRouteImport
       parentRoute: typeof WorkspaceSettingsRouteRoute
     }
+    '/$workspace/settings/projects/$key/statuses': {
+      id: '/$workspace/settings/projects/$key/statuses'
+      path: '/statuses'
+      fullPath: '/$workspace/settings/projects/$key/statuses'
+      preLoaderRoute: typeof WorkspaceSettingsProjectsKeyStatusesRouteImport
+      parentRoute: typeof WorkspaceSettingsProjectsKeyRoute
+    }
   }
 }
 
@@ -1205,6 +1225,7 @@ interface WorkspaceSettingsProjectsKeyRouteChildren {
   WorkspaceSettingsProjectsKeyAppsRoute: typeof WorkspaceSettingsProjectsKeyAppsRoute
   WorkspaceSettingsProjectsKeyLabelsRoute: typeof WorkspaceSettingsProjectsKeyLabelsRoute
   WorkspaceSettingsProjectsKeyMemoriesRoute: typeof WorkspaceSettingsProjectsKeyMemoriesRoute
+  WorkspaceSettingsProjectsKeyStatusesRoute: typeof WorkspaceSettingsProjectsKeyStatusesRoute
 }
 
 const WorkspaceSettingsProjectsKeyRouteChildren: WorkspaceSettingsProjectsKeyRouteChildren =
@@ -1215,6 +1236,8 @@ const WorkspaceSettingsProjectsKeyRouteChildren: WorkspaceSettingsProjectsKeyRou
       WorkspaceSettingsProjectsKeyLabelsRoute,
     WorkspaceSettingsProjectsKeyMemoriesRoute:
       WorkspaceSettingsProjectsKeyMemoriesRoute,
+    WorkspaceSettingsProjectsKeyStatusesRoute:
+      WorkspaceSettingsProjectsKeyStatusesRoute,
   }
 
 const WorkspaceSettingsProjectsKeyRouteWithChildren =
