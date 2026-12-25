@@ -8,7 +8,8 @@ export type CommentFile = { file_id: string; name: string; mime: string; size: n
 
 export type CommentData = {
     comment_id: string
-    issue_id: string
+    issue_id: string | null
+    release_id?: string | null
     parent_id: string | null
     author_id: string
     body: string
@@ -31,15 +32,20 @@ export type ActivityData = {
 const issuePath = (slug: string, project_id: string, issue_id: string) =>
     `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}/issues/${issue_id}`
 
-function createCommentCollection(slug: string, project_id: string, issue_id: string, getToken: TokenGetter) {
-    const path = issuePath(slug, project_id, issue_id)
+function createCommentCollection(
+    slug: string,
+    path: string,
+    subject: "issue_id" | "release_id",
+    subject_id: string,
+    getToken: TokenGetter,
+) {
     return createWorkspaceCollection<CommentData>({
         slug,
         model: "comments",
-        scope: issue_id,
+        scope: subject_id,
         queryFn: () => api<CommentData[]>("GET", `${path}/comments`, undefined, getToken),
         getKey: (comment) => comment.comment_id,
-        accepts: (comment) => comment.issue_id === issue_id,
+        accepts: (comment) => comment[subject] === subject_id,
     })
 }
 
@@ -58,17 +64,15 @@ function createActivityCollection(slug: string, project_id: string, issue_id: st
 const commentCollections = collectionCache((collection: ReturnType<typeof createCommentCollection>) => collection)
 const activityCollections = collectionCache((collection: ReturnType<typeof createActivityCollection>) => collection)
 
-export function useIssueFeed(slug: string, project_id: string, issue_id: string) {
+export function useComments(slug: string, path: string, subject: "issue_id" | "release_id", subject_id: string) {
     const { getToken } = useAuthAdapter()
-    const key = `${slug}:${issue_id}`
-    const comments = commentCollections(key, () => createCommentCollection(slug, project_id, issue_id, getToken))
-    const activity = activityCollections(key, () => createActivityCollection(slug, project_id, issue_id, getToken))
-    const commentQuery = useLiveQuery(comments)
-    const activityQuery = useLiveQuery(activity)
+    const comments = commentCollections(`${slug}:${subject_id}`, () =>
+        createCommentCollection(slug, path, subject, subject_id, getToken),
+    )
+    const query = useLiveQuery(comments)
 
-    const actions = useMemo(() => {
-        const path = issuePath(slug, project_id, issue_id)
-        return {
+    const actions = useMemo(
+        () => ({
             post: async (body: string, file_ids: string[], parent_id?: string) =>
                 comments.utils.writeUpsert(
                     await api<CommentData>("POST", `${path}/comments`, { body, file_ids, parent_id }, getToken),
@@ -87,22 +91,35 @@ export function useIssueFeed(slug: string, project_id: string, issue_id: string)
                         getToken,
                     ),
                 ),
-        }
-    }, [comments, slug, project_id, issue_id, getToken])
+        }),
+        [comments, path, getToken],
+    )
 
     return {
-        comments: commentQuery.data,
+        comments: query.data,
+        isLoading: query.isLoading,
+        hasError: query.isLoadingError || query.isSyncError,
+        retry: () => void comments.utils.refetch(),
+        ...actions,
+    }
+}
+
+export function useIssueFeed(slug: string, project_id: string, issue_id: string) {
+    const { getToken } = useAuthAdapter()
+    const comments = useComments(slug, issuePath(slug, project_id, issue_id), "issue_id", issue_id)
+    const activity = activityCollections(`${slug}:${issue_id}`, () =>
+        createActivityCollection(slug, project_id, issue_id, getToken),
+    )
+    const activityQuery = useLiveQuery(activity)
+
+    return {
+        ...comments,
         activity: activityQuery.data,
-        isLoading: commentQuery.isLoading || activityQuery.isLoading,
-        hasError:
-            commentQuery.isLoadingError ||
-            commentQuery.isSyncError ||
-            activityQuery.isLoadingError ||
-            activityQuery.isSyncError,
+        isLoading: comments.isLoading || activityQuery.isLoading,
+        hasError: comments.hasError || activityQuery.isLoadingError || activityQuery.isSyncError,
         retry: () => {
-            void comments.utils.refetch()
+            comments.retry()
             void activity.utils.refetch()
         },
-        ...actions,
     }
 }

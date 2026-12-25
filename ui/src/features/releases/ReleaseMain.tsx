@@ -32,7 +32,8 @@ export function ReleaseMain({
 }: ReleaseMainProps) {
     const { release_id, version, name, release_notes } = release
     const isTrashed = release.deleted_at !== null
-    const [failedSaves, setFailedSaves] = useState(0)
+    const [unsavedNotes, setUnsavedNotes] = useState<string>()
+    const notes = unsavedNotes ?? release_notes
 
     const saveName = (field: HTMLTextAreaElement) => {
         const next = field.value.trim() || null
@@ -79,14 +80,15 @@ export function ReleaseMain({
             </div>
             <div className="mt-3">
                 <DocumentEditor
-                    key={`${release_id}:${failedSaves}`}
-                    value={release_notes}
+                    key={release_id}
+                    value={notes}
                     onCommit={(next) => {
-                        if (next === release_notes) return
-                        onChange({ release_notes: next }).catch((error) => {
+                        if (next === notes) return
+                        setUnsavedNotes(next)
+                        const settle = () => setUnsavedNotes((current) => (current === next ? undefined : current))
+                        onChange({ release_notes: next }).then(settle, (error) => {
                             // Text over the limit stays, so the person can shorten it.
-                            if (error instanceof ApiError && error.status === REFUSED) return
-                            setFailedSaves((count) => count + 1)
+                            if (!(error instanceof ApiError && error.status === REFUSED)) settle()
                         })
                     }}
                     editable={!isTrashed}

@@ -6,7 +6,7 @@ import { Pill } from "@denrei/kit/components/app/pills"
 import { SettingsBox, SettingsRow, SettingsTitle } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { formatDay } from "@denrei/kit/lib/dates"
-import { History, Pencil, Plus } from "lucide-react"
+import { History, ListChecks, Pencil, Plus } from "lucide-react"
 import { useCallback } from "react"
 import { usePageVirtualizer } from "@/lib/use-page-virtualizer"
 
@@ -30,6 +30,7 @@ export type AppVersionHistoryProps = {
     onRetry?: () => void
     onRename: () => void
     onSetVersion: () => void
+    onOpenDeliveryStatuses: () => void
 }
 
 export function AppVersionHistory({
@@ -40,6 +41,7 @@ export function AppVersionHistory({
     onRetry,
     onRename,
     onSetVersion,
+    onOpenDeliveryStatuses,
 }: AppVersionHistoryProps) {
     return (
         <>
@@ -48,6 +50,10 @@ export function AppVersionHistory({
                 description="Version history"
                 actions={
                     <>
+                        <Button variant="ghost" onClick={onOpenDeliveryStatuses}>
+                            <ListChecks />
+                            Delivery statuses
+                        </Button>
                         <Button variant="ghost" onClick={onRename}>
                             <Pencil />
                             Rename

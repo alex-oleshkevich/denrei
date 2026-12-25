@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -13,16 +13,56 @@ use crate::actions::issues::find_live_issue_in_project;
 use crate::actions::links::{LinkSource, link_page_titles, write_links};
 use crate::actions::members::lock_workspace;
 use crate::actions::projects::ProjectScope;
-use crate::models::{Comment, CommentReaction, File};
+use crate::actions::releases::find_release;
+use crate::models::{Comment, CommentReaction, File, Issue};
 use crate::sync::{Action, Change, record_change};
 
 const MAX_BODY_CHARS: usize = 100_000;
-const COMMENTS_PER_ISSUE: u64 = 1000;
+const COMMENTS_PER_SUBJECT: u64 = 1000;
+
+#[derive(Clone, Copy)]
+pub enum CommentSubject {
+    Issue(Uuid),
+    Release(Uuid),
+}
+
+impl CommentSubject {
+    pub fn filter(self) -> Condition {
+        match self {
+            Self::Issue(issue_id) => Comment::issue_id.eq(issue_id),
+            Self::Release(release_id) => Comment::release_id.eq(release_id),
+        }
+    }
+}
+
+pub async fn find_live_subject(
+    workspace_id: Uuid,
+    project_id: Uuid,
+    subject: CommentSubject,
+) -> laravel::Result<Option<Issue>> {
+    match subject {
+        CommentSubject::Issue(issue_id) => Ok(Some(
+            find_live_issue_in_project(workspace_id, project_id, issue_id).await?,
+        )),
+        CommentSubject::Release(release_id) => {
+            if find_release(workspace_id, project_id, release_id)
+                .await?
+                .deleted_at
+                .is_some()
+            {
+                return Err(laravel::abort(404));
+            }
+
+            Ok(None)
+        }
+    }
+}
 
 #[derive(Serialize)]
 pub struct CommentView {
     comment_id: Uuid,
-    issue_id: Uuid,
+    issue_id: Option<Uuid>,
+    release_id: Option<Uuid>,
     parent_id: Option<Uuid>,
     author_id: Uuid,
     body: String,
@@ -34,19 +74,20 @@ pub struct CommentView {
 
 pub async fn find_comment_any(
     workspace_id: Uuid,
-    issue_id: Uuid,
+    subject: CommentSubject,
+    comment_id: Uuid,
+) -> laravel::Result<Option<Comment>> {
+    Comment::first_where(Comment::workspace_id.eq(workspace_id) & subject.filter() & Comment::id.eq(comment_id)).await
+}
+
+pub async fn find_comment(
+    workspace_id: Uuid,
+    subject: CommentSubject,
     comment_id: Uuid,
 ) -> laravel::Result<Option<Comment>> {
     Comment::first_where(
-        Comment::workspace_id.eq(workspace_id) & Comment::issue_id.eq(issue_id) & Comment::id.eq(comment_id),
-    )
-    .await
-}
-
-pub async fn find_comment(workspace_id: Uuid, issue_id: Uuid, comment_id: Uuid) -> laravel::Result<Option<Comment>> {
-    Comment::first_where(
         Comment::workspace_id.eq(workspace_id)
-            & Comment::issue_id.eq(issue_id)
+            & subject.filter()
             & Comment::id.eq(comment_id)
             & Comment::deleted_at.is_null(),
     )
@@ -92,6 +133,7 @@ pub async fn comment_views(comments: &[Comment]) -> laravel::Result<Vec<CommentV
         .map(|comment| CommentView {
             comment_id: comment.id,
             issue_id: comment.issue_id,
+            release_id: comment.release_id,
             parent_id: comment.parent_id,
             author_id: comment.author_id,
             body: comment.body.clone(),
@@ -103,12 +145,12 @@ pub async fn comment_views(comments: &[Comment]) -> laravel::Result<Vec<CommentV
         .collect())
 }
 
-pub async fn issue_comments(workspace_id: Uuid, issue_id: Uuid) -> laravel::Result<Vec<CommentView>> {
+pub async fn subject_comments(workspace_id: Uuid, subject: CommentSubject) -> laravel::Result<Vec<CommentView>> {
     let mut comments = Comment::query()
-        .filter(Comment::workspace_id.eq(workspace_id) & Comment::issue_id.eq(issue_id) & Comment::deleted_at.is_null())
+        .filter(Comment::workspace_id.eq(workspace_id) & subject.filter() & Comment::deleted_at.is_null())
         .order_by(Comment::created_at.desc())
         .order_by(Comment::id.desc())
-        .limit(COMMENTS_PER_ISSUE)
+        .limit(COMMENTS_PER_SUBJECT)
         .get()
         .await?;
     comments.reverse();
@@ -146,7 +188,7 @@ pub async fn create_comment(
     workspace_id: Uuid,
     user_id: Uuid,
     project_id: Uuid,
-    issue_id: Uuid,
+    subject: CommentSubject,
     input: NewComment,
     scope: &ProjectScope,
 ) -> laravel::Result<CommentView> {
@@ -157,33 +199,43 @@ pub async fn create_comment(
 
     let comment = db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
-        let issue = find_live_issue_in_project(workspace_id, project_id, issue_id).await?;
+        let issue = find_live_subject(workspace_id, project_id, subject).await?;
         if let Some(parent_id) = input.parent_id {
-            let parent = find_comment(workspace_id, issue.id, parent_id).await?;
+            let parent = find_comment(workspace_id, subject, parent_id).await?;
             if parent.is_none_or(|parent| parent.parent_id.is_some()) {
-                return Err(InvalidInput::new()
-                    .with("parent_id", "Reply to a top-level comment of this issue.")
-                    .into());
+                let message = match subject {
+                    CommentSubject::Issue(_) => "Reply to a top-level comment of this issue.",
+                    CommentSubject::Release(_) => "Reply to a top-level comment of this release.",
+                };
+
+                return Err(InvalidInput::new().with("parent_id", message).into());
             }
         }
 
         let body = link_page_titles(workspace_id, body, scope, "body").await?;
+        let (issue_id, release_id) = match subject {
+            CommentSubject::Issue(issue_id) => (Some(issue_id), None),
+            CommentSubject::Release(release_id) => (None, Some(release_id)),
+        };
         let comment = create!(Comment {
             workspace_id: workspace_id,
-            issue_id: issue.id,
+            issue_id,
+            release_id,
             parent_id: input.parent_id,
             author_id: user_id,
             body: body.as_str(),
         })
         .await?;
         claim_comment_files(workspace_id, user_id, &comment, &file_ids).await?;
-        write_links(workspace_id, LinkSource::Comment(comment.id), &comment.body).await?;
         let mut changes = vec![Change {
             model: "comments",
             id: comment.id,
             action: Action::Insert,
         }];
-        changes.extend(continue_mentioned_sessions(workspace_id, user_id, &issue, &comment.body).await?);
+        if let Some(issue) = &issue {
+            write_links(workspace_id, LinkSource::Comment(comment.id), &comment.body).await?;
+            changes.extend(continue_mentioned_sessions(workspace_id, user_id, issue, &comment.body).await?);
+        }
         record_change(tx, workspace_id, &changes).await?;
 
         Ok(comment)
@@ -217,7 +269,9 @@ pub async fn edit_comment(
         .ok_or_else(|| laravel::abort(404))?;
         let body = link_page_titles(workspace_id, body, scope, "body").await?;
         update!(comment { body }).await?;
-        write_links(workspace_id, LinkSource::Comment(comment.id), &comment.body).await?;
+        if comment.release_id.is_none() {
+            write_links(workspace_id, LinkSource::Comment(comment.id), &comment.body).await?;
+        }
         let changes = [Change {
             model: "comments",
             id: comment.id,

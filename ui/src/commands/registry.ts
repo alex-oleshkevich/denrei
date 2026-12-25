@@ -43,6 +43,7 @@ export type CommandScope =
     | "app"
     | "labels"
     | "releaseStatuses"
+    | "deliveryStatuses"
     | "mcpServers"
     | "mcpServer"
     | "shell"
@@ -76,7 +77,7 @@ export type EpicPickerKind = "lead" | "start_date" | "target_date" | "hue" | "is
 export type PagePickerKind = "moveTo"
 
 export type LoopPickerKind = "agent" | "project" | "owner" | "recurrence"
-export type ReleaseDialogKind = "status" | "ship" | "version" | "name" | "target_date" | "apps"
+export type ReleaseDialogKind = "status" | "ship" | "version" | "name" | "target_date" | "apps" | "delivery"
 
 export type CriterionStatus = "open" | "passed" | "failed"
 
@@ -94,10 +95,11 @@ export type CommandContext = {
         toggleWakeOnCiErrors(): void
     }
     epics?: { create(): void }
-    app?: { title: string; rename(): void; setVersion(): void }
+    app?: { title: string; rename(): void; setVersion(): void; openDeliveryStatuses(): void }
     labels?: { create(): void }
     overview?: { writeBriefing(): void }
     releaseStatuses?: { create(category: "planning" | "stabilizing"): void }
+    deliveryStatuses?: { create(category: "pending" | "active" | "live" | "failed"): void }
     mcpServers?: { create(): void }
     mcpServer?: {
         allTools: boolean
@@ -183,6 +185,7 @@ export type CommandContext = {
         /** A release that shipped once is never canceled or deleted. */
         wasReleased: boolean
         isTrashed: boolean
+        hasApps: boolean
         /** The release is the screen's subject, so its hotkeys work. */
         isSubject?: true
         openDialog(kind: ReleaseDialogKind): void
@@ -259,6 +262,13 @@ const releaseDialogRows: readonly (readonly [
     ["release-change-version", "Change version…", "version", isOpenRelease],
     ["release-target-date", "Set target date…", "target_date", isLiveRelease],
     ["release-change-apps", "Change apps…", "apps", isOpenRelease],
+    [
+        "release-delivery",
+        "Change delivery status…",
+        "delivery",
+        (ctx) => isLiveRelease(ctx) && ctx.release?.stage !== "canceled" && ctx.release?.hasApps === true,
+        ["deploy", "app", "live"],
+    ],
 ]
 
 const releaseDialogCommands: readonly Command[] = releaseDialogRows.map(([id, title, kind, when, keywords]) => ({
@@ -551,6 +561,14 @@ export const commands: readonly Command[] = [
         run: ({ app }) => app.setVersion(),
     },
     {
+        id: "app-delivery-statuses",
+        title: "Delivery statuses",
+        section: "App",
+        keywords: ["rollout", "pipeline", "ci"],
+        scope: "app",
+        run: ({ app }) => app.openDeliveryStatuses(),
+    },
+    {
         id: "new-agent",
         title: "New agent",
         section: "General",
@@ -606,6 +624,16 @@ export const commands: readonly Command[] = [
         scope: "releaseStatuses",
         run: ({ releaseStatuses }) => releaseStatuses.create("stabilizing"),
     },
+    ...(["pending", "active", "live", "failed"] as const).map(
+        (category): Command => ({
+            id: `new-${category}-status`,
+            title: `New ${category} status`,
+            section: "General",
+            keywords: ["create", "delivery"],
+            scope: "deliveryStatuses",
+            run: ({ deliveryStatuses }) => deliveryStatuses.create(category),
+        }),
+    ),
     {
         id: "add-mcp-server",
         title: "Add MCP server",

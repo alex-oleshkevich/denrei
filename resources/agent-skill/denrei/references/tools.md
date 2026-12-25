@@ -149,14 +149,14 @@ criteria_update {key: "ABC-12", mark: [{criterion_id: "<id>", status: "passed"}]
 
 ### comment_create
 
-`comment_create {key?, epic_id?, body, parent_comment_id?}` returns `{comment}`. Give a key or an epic_id, never both; otherwise it fails with "Give a key or an epic_id."
+`comment_create {key?, epic_id?, release_id?, body, parent_comment_id?}` returns `{comment}`. Give exactly one of key, epic_id and release_id; otherwise it fails with "Give a key, an epic_id or a release_id." A release comment starts no agent session and writes no backlinks.
 
 - **`body`**: Markdown, 1 to 100,000 characters.
-- **`parent_comment_id`**: the id of a top-level comment on the same issue. A reply to a reply fails with "Reply to a top-level comment of this issue." Epic comments have no replies.
+- **`parent_comment_id`**: the id of a top-level comment on the same issue or release. A reply to a reply fails with "Reply to a top-level comment of this issue." (or "release."). Epic comments have no replies.
 
 ### comment_list
 
-`comment_list {key?, epic_id?, trashed?, limit?, cursor?}` returns `{comments, next_cursor}`, oldest first. `trashed` is `include` or `only`.
+`comment_list {key?, epic_id?, release_id?, trashed?, limit?, cursor?}` returns `{comments, next_cursor}`, oldest first. `trashed` is `include` or `only`. On a trashed release, every comment tool fails as not found.
 
 ### comment_update, comment_delete and comment_restore
 
@@ -230,6 +230,7 @@ To put an issue in an epic, use `issue_update {key, epic}`.
 | `release_create {project, version?, name?, target_date?, release_notes?, apps?}` | Release detail with `version_hint`. Omitting the version uses the project scheme when configured. |
 | `release_update {release_id, version?, name?, target_date?, release_notes?, apps?, status?}` | Release detail with `version_hint`. Set `status` to a release status name from `project_get`, or to `planning`, `stabilizing` or `canceled` for the first status of that category. Released releases reopen to stabilizing; only a person moves a release back to planning, or changes the version or apps of a stabilizing one. Pass `""` to clear `name` or `"none"` to clear `target_date`. |
 | `release_ship {release_id, released_on?, move_unfinished_to?}` | Release detail after recording that the release and its app versions are live. Date defaults to today in UTC. `move_unfinished_to` takes the `release_id` of a planned release of the same project; the unfinished issues move there. Without it they stay. |
+| `delivery_report {project, app, version, status, url?, release?}` | `{release, app, status, changed, released}` after recording one app's delivery. `status` is a delivery status name or `pending`, `active`, `live` or `failed`. The release is released when its last app goes live. See [Report deliveries](releases.md#report-deliveries). |
 | `release_delete {release_id}` | Trashed release detail. A previously released version cannot be deleted. |
 | `release_restore {release_id}` | Restored release detail. Restoring a release that occupies a version fails if that version is already in use. |
 

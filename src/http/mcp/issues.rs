@@ -17,7 +17,7 @@ use super::{
     present, project_named, reply, resolve_titles, split_page, status_id,
 };
 use crate::actions::apps::app_rows;
-use crate::actions::comments::issue_comments;
+use crate::actions::comments::{CommentSubject, subject_comments};
 use crate::actions::criteria::{CriteriaChanges, change_criteria, criteria_view, ensure_criteria_passed};
 use crate::actions::epics::{EpicTrash, project_epics};
 use crate::actions::issues::{
@@ -552,7 +552,7 @@ impl Denrei {
         reply(json!({
             "issue": summary,
             "description": issue.description,
-            "comments": issue_comments(caller.workspace_id, issue.id).await?,
+            "comments": subject_comments(caller.workspace_id, CommentSubject::Issue(issue.id)).await?,
             "relations": relations_view(caller.workspace_id, issue.id, &caller.projects).await?,
             "criteria": criteria_view(caller.workspace_id, issue.id).await?,
             "references": linked_references(caller.workspace_id, issue.id).await?,

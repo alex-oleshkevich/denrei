@@ -4,11 +4,13 @@ import { SettingsBox, SettingsGroup, SettingsRow } from "@denrei/kit/components/
 import { Button } from "@denrei/kit/components/ui/button"
 import { cn } from "@denrei/kit/lib/utils"
 import {
+    type Announcements,
     closestCenter,
     DndContext,
     type DragEndEvent,
     KeyboardSensor,
     PointerSensor,
+    type UniqueIdentifier,
     useSensor,
     useSensors,
 } from "@dnd-kit/core"
@@ -51,7 +53,7 @@ export type StatusCategoryData = {
 }
 
 export type StatusListEditorProps = {
-    title: string
+    title?: string
     /** What holds a status, such as "releases". */
     itemsName: string
     categories: readonly StatusCategoryData[]
@@ -101,6 +103,15 @@ export function StatusListEditor({
                             category.statuses.findIndex(({ id }) => id === over.id),
                         )
                     }
+                    const nameOf = (id: UniqueIdentifier) => category.statuses.find((status) => status.id === id)?.name
+                    const announcements: Announcements = {
+                        onDragStart: ({ active }) => `Picked up ${nameOf(active.id)}.`,
+                        onDragOver: ({ active, over }) =>
+                            over ? `${nameOf(active.id)} is over ${nameOf(over.id)}.` : undefined,
+                        onDragEnd: ({ active, over }) =>
+                            over ? `Dropped ${nameOf(active.id)} at ${nameOf(over.id)}.` : undefined,
+                        onDragCancel: ({ active }) => `Moving ${nameOf(active.id)} was canceled.`,
+                    }
                     return (
                         <section
                             key={category.category}
@@ -134,7 +145,12 @@ export function StatusListEditor({
                                     )
                                 }
                             />
-                            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
+                            <DndContext
+                                sensors={sensors}
+                                collisionDetection={closestCenter}
+                                onDragEnd={drop}
+                                accessibility={{ announcements }}
+                            >
                                 <SortableContext
                                     items={movable.map(({ id }) => id)}
                                     strategy={verticalListSortingStrategy}
