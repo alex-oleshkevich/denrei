@@ -77,7 +77,7 @@ pub async fn store(
     let project = db::transaction(async |tx| {
         lock_workspace(workspace.id).await?;
         ensure_key_is_free(workspace.id, &input.key, None).await?;
-        let project = create!(Project {
+        let mut project = create!(Project {
             workspace_id: workspace.id,
             key: input.key.as_str(),
             name: input.name.as_str(),
@@ -108,6 +108,7 @@ pub async fn store(
             action: Action::Insert,
         };
         record_change(tx, workspace.id, &[change]).await?;
+        project.load(Project::repositories).await?;
 
         Ok(ProjectView::from(&project))
     })

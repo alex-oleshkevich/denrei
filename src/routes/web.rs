@@ -10,8 +10,8 @@ use crate::http::handlers::{
     activity, agent_sessions, agents, comment_reactions, comments, config, connections, criteria, epic_activity,
     epic_comments, epic_pages, epics, favorites, files, github, invitations, issue_labels, issue_mentions,
     issue_relations, issue_restores, issues, label_merges, labels, link_targets, live, loops, mcp_servers, me, members,
-    memories, oauth, pages, password_resets, projects, references, registrations, runners, search, sessions, spa,
-    uploads, workspaces,
+    memories, oauth, pages, password_resets, projects, references, registrations, repositories, runners, search,
+    sessions, spa, uploads, workspaces,
 };
 use crate::http::middleware::reject_nul_bytes;
 use crate::http::principal::authenticate_token;
@@ -90,6 +90,19 @@ fn label_routes(route: &mut Router) {
     route.delete("/workspaces/{slug}/labels/{label_id}", labels::destroy);
     route.post("/workspaces/{slug}/labels/{label_id}/restore", labels::restore);
     route.post("/workspaces/{slug}/labels/{label_id}/merge", label_merges::store);
+}
+
+fn repository_routes(route: &mut Router) {
+    let repositories_path = "/workspaces/{slug}/projects/{project_id}/repositories";
+    route.get(
+        "/workspaces/{slug}/projects/{project_id}/repositories/available",
+        repositories::available,
+    );
+    route.post(repositories_path, repositories::store);
+    route.delete(
+        "/workspaces/{slug}/projects/{project_id}/repositories/{repository_id}",
+        repositories::destroy,
+    );
 }
 
 fn memory_routes(route: &mut Router) {
@@ -383,6 +396,7 @@ pub fn routes(route: &mut Router, auth: &Auth) {
                     route.post("/workspaces/{slug}/projects", projects::store);
                     route.patch("/workspaces/{slug}/projects/{project_id}", projects::update);
                     route.delete("/workspaces/{slug}/projects/{project_id}", projects::destroy);
+                    repository_routes(route);
                     route.get("/workspaces/{slug}/projects/{project_id}/issues", issues::index);
                     route.post("/workspaces/{slug}/projects/{project_id}/issues", issues::store);
                     route.get("/workspaces/{slug}/projects/{project_id}/statuses", issues::statuses);

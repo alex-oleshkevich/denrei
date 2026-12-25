@@ -25,25 +25,25 @@ use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::{WebSocketStream, accept_hdr_async};
 
 const ACCESS_TOKEN: &str = "dr_at_stored";
-const NAME: &str = "laptop";
+pub(crate) const NAME: &str = "laptop";
 const FAR_FUTURE: i64 = i64::MAX;
-const LIMIT: Duration = Duration::from_secs(10);
+pub(crate) const LIMIT: Duration = Duration::from_secs(10);
 const HOST_FAILURE_LIMIT: Duration = Duration::from_secs(3);
 const SETTLE: Duration = Duration::from_millis(600);
 const SENDS_PER_SECOND: usize = 40;
 const WINDOW_TOLERANCE: Duration = Duration::from_millis(900);
 const BURST_SESSIONS: usize = 45;
 const RECONNECT_CLOSE: u16 = 1012;
-const POLL: Duration = Duration::from_millis(20);
+pub(crate) const POLL: Duration = Duration::from_millis(20);
 const UNAUTHORIZED: StatusCode = StatusCode::UNAUTHORIZED;
 const IMAGE: &str = "denrei-agent-claude:0.117.1";
-const HELLO_ANSWER: &str = r#"{"jsonrpc":"2.0","id":1,"result":{"sessions":[]}}"#;
+pub(crate) const HELLO_ANSWER: &str = r#"{"jsonrpc":"2.0","id":1,"result":{"sessions":[]}}"#;
 const OVER_THE_LIMIT: usize = 6 * 1024 * 1024;
-const SESSION_ID: &str = "0192f0a0-1111-7000-8000-000000000001";
-const PROMPT_ID: &str = "0192f0a0-2222-7000-8000-000000000002";
-const NEXT_PROMPT_ID: &str = "0192f0a0-3333-7000-8000-000000000003";
-const HOST_AGENT_MODE: u32 = 0o700;
-const HOST_AGENT: &str = r#"#!/bin/sh
+pub(crate) const SESSION_ID: &str = "0192f0a0-1111-7000-8000-000000000001";
+pub(crate) const PROMPT_ID: &str = "0192f0a0-2222-7000-8000-000000000002";
+pub(crate) const NEXT_PROMPT_ID: &str = "0192f0a0-3333-7000-8000-000000000003";
+pub(crate) const HOST_AGENT_MODE: u32 = 0o700;
+pub(crate) const HOST_AGENT: &str = r#"#!/bin/sh
 set -eu
 printf '%s\n' "$@" "$HOME" "$DENREI_TEST_SENTINEL" "$PATH" \
     "$GIT_AUTHOR_NAME" "$GIT_AUTHOR_EMAIL" "$GIT_COMMITTER_NAME" "$GIT_COMMITTER_EMAIL" > launch.txt
@@ -72,10 +72,10 @@ while IFS= read -r line; do
 done
 "#;
 
-type HostSocket = WebSocketStream<TcpStream>;
+pub(crate) type HostSocket = WebSocketStream<TcpStream>;
 
-struct Home {
-    root: PathBuf,
+pub(crate) struct Home {
+    pub(crate) root: PathBuf,
     key: String,
 }
 
@@ -120,7 +120,7 @@ impl Drop for Home {
     }
 }
 
-async fn host() -> (TcpListener, RunOptions, Home) {
+pub(crate) async fn host() -> (TcpListener, RunOptions, Home) {
     install_crypto_provider();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -150,7 +150,7 @@ fn options(url: &str) -> RunOptions {
 
     match Cli::parse_from(arguments).command {
         Command::Run(options) => options,
-        Command::Login(_) => unreachable!("the arguments say run"),
+        _ => unreachable!("the arguments say run"),
     }
 }
 
@@ -216,7 +216,7 @@ async fn answer_refresh(listener: &TcpListener, accepted_refresh_token: &str) ->
     .await
 }
 
-async fn answer_me(listener: &TcpListener, name: &str) {
+pub(crate) async fn answer_me(listener: &TcpListener, name: &str) {
     within_limit("identity request from the runner", async {
         let (mut stream, _) = listener.accept().await.unwrap();
         let mut received = String::new();
@@ -236,7 +236,7 @@ async fn answer_me(listener: &TcpListener, name: &str) {
     .await
 }
 
-async fn accept(listener: &TcpListener) -> (HostSocket, Request) {
+pub(crate) async fn accept(listener: &TcpListener) -> (HostSocket, Request) {
     within_limit("connection from the runner", async {
         let (stream, _) = listener.accept().await.unwrap();
         let mut seen = None;
@@ -286,7 +286,7 @@ async fn close_with_reason(socket: &mut HostSocket, code: u16, reason: &str) {
     .await;
 }
 
-async fn first_text(socket: &mut HostSocket) -> String {
+pub(crate) async fn first_text(socket: &mut HostSocket) -> String {
     timeout(LIMIT, async {
         loop {
             if let Message::Text(text) = socket.next().await.unwrap().unwrap() {
@@ -499,7 +499,7 @@ async fn refreshes_while_connected() {
     assert_eq!(timeout(LIMIT, runner).await.unwrap().unwrap(), 1);
 }
 
-fn request(id: u64, method: &str, params: &Value) -> String {
+pub(crate) fn request(id: u64, method: &str, params: &Value) -> String {
     json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()
 }
 
@@ -519,7 +519,7 @@ fn stop_request(id: u64, session_id: &str) -> String {
     request(id, "session/stop", &json!({ "session_id": session_id }))
 }
 
-async fn answer_of(socket: &mut HostSocket) -> Value {
+pub(crate) async fn answer_of(socket: &mut HostSocket) -> Value {
     loop {
         let frame: Value = serde_json::from_str(&first_text(socket).await).unwrap();
         if frame["method"] != "session/entries" || frame["params"]["entries"] != json!([]) {
@@ -546,7 +546,7 @@ async fn acknowledge_terminal(socket: &mut HostSocket) {
         .unwrap();
 }
 
-async fn stop_runner(socket: &mut HostSocket, mut runner: Child) {
+pub(crate) async fn stop_runner(socket: &mut HostSocket, mut runner: Child) {
     close_with(socket, 4403).await;
 
     assert_eq!(timeout(LIMIT, runner.wait()).await.unwrap().unwrap().code(), Some(1));
@@ -719,7 +719,7 @@ async fn check_replay(mut socket: HostSocket, listener: &TcpListener, frames: [V
     socket
 }
 
-async fn assert_processes_stopped(pids: &str) {
+pub(crate) async fn assert_processes_stopped(pids: &str) {
     for pid in pids.lines() {
         let status = tokio::process::Command::new("ps")
             .args(["-p", pid, "-o", "state="])

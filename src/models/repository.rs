@@ -9,6 +9,7 @@ pub struct Repository {
     pub code_host_id: Uuid,
     pub host_repository_id: i64,
     pub path: String,
+    pub project_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

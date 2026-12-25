@@ -9,11 +9,13 @@ use laravel::{abort, cache, db};
 use serde_json::Value;
 use sha2::Sha256;
 
+use crate::actions::repositories::{has_other_path, unlink_lost_repositories};
 use crate::config::github::Github;
 use crate::http::github::{repository_path, valid_head_sha};
 use crate::jobs::record_pull_request_activity::RecordPullRequestActivity;
+use crate::jobs::refresh_repository_paths::RefreshRepositoryPaths;
 use crate::jobs::sync_pull_request::SyncPullRequest;
-use crate::models::{CodeHost, CodeHostKind, CodeHostState};
+use crate::models::{CodeHost, CodeHostKind, CodeHostState, Repository};
 
 const FAILED_CHECKS_PER_MINUTE: i64 = 60;
 const SIGNATURE_DIGEST_BYTES: usize = 32;
@@ -52,8 +54,30 @@ pub async fn receive(config: Section<Github>, raw_request: RawRequest) -> larave
         return Ok(StatusCode::ACCEPTED);
     };
 
-    match event.as_ref().and_then(|value| value.to_str().ok()) {
+    let event = event.as_ref().and_then(|value| value.to_str().ok());
+    let repository = &payload["repository"];
+    // Deliveries can arrive late or out of order, so a new name here only starts a look at GitHub.
+    let is_renamed = match (repository["id"].as_i64(), repository["full_name"].as_str()) {
+        (Some(repository_id), Some(path)) => has_other_path(&host, repository_id, path).await?,
+        _ => event == Some("installation_target"),
+    };
+    if is_renamed {
+        RefreshRepositoryPaths {
+            workspace_id: host.workspace_id,
+            code_host_id: host.id,
+            installation_id,
+        }
+        .dispatch()
+        .await?;
+    }
+
+    match event {
         Some("installation") => update_installation(&host, payload["action"].as_str()).await?,
+        Some("installation_repositories") => {
+            let removed = payload["repositories_removed"].as_array().into_iter().flatten();
+            let removed_ids: Vec<i64> = removed.filter_map(|repository| repository["id"].as_i64()).collect();
+            unlink_lost_repositories(&host, Repository::host_repository_id.is_in(removed_ids)).await?;
+        }
         Some(event) if host.state == CodeHostState::Active => match event {
             "pull_request" | "pull_request_review" => pull_request(&host, installation_id, event, &payload).await?,
             "check_run" | "check_suite" => {

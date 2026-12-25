@@ -1,8 +1,10 @@
-use laravel::model::model;
+use laravel::model::{HasMany, model};
 use laravel::prelude::Enum;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+
+use crate::models::Repository;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
@@ -47,4 +49,7 @@ pub struct Project {
     pub wake_on_ci_errors: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    #[has_many]
+    pub repositories: HasMany<Repository>,
 }

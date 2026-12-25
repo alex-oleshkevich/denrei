@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db::{self, Json};
 use laravel::model::update;
 use laravel::prelude::*;
@@ -46,10 +48,27 @@ pub struct ProjectView {
     pub(crate) calver_format: String,
     pub(crate) require_passed_criteria: bool,
     pub(crate) wake_on_ci_errors: bool,
+    pub(crate) repositories: Vec<ProjectRepositoryView>,
+}
+
+#[derive(Serialize)]
+pub struct ProjectRepositoryView {
+    repository_id: Uuid,
+    path: String,
 }
 
 impl From<&Project> for ProjectView {
     fn from(project: &Project) -> Self {
+        let mut repositories: Vec<ProjectRepositoryView> = project
+            .repositories
+            .iter()
+            .map(|repository| ProjectRepositoryView {
+                repository_id: repository.id,
+                path: repository.path.clone(),
+            })
+            .collect();
+        repositories.sort_by(|first, second| first.path.cmp(&second.path));
+
         Self {
             project_id: project.id,
             key: project.key.clone(),
@@ -60,12 +79,27 @@ impl From<&Project> for ProjectView {
             calver_format: project.calver_format.clone(),
             require_passed_criteria: project.require_passed_criteria,
             wake_on_ci_errors: project.wake_on_ci_errors,
+            repositories,
         }
     }
 }
 
 pub async fn find_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<Option<Project>> {
     Project::first_where(Project::workspace_id.eq(workspace_id) & Project::id.eq(project_id)).await
+}
+
+pub(super) async fn projects_by_id(
+    workspace_id: Uuid,
+    project_ids: Vec<Uuid>,
+) -> laravel::Result<HashMap<Uuid, Project>> {
+    Ok(Project::query()
+        .with(Project::repositories)
+        .filter(Project::workspace_id.eq(workspace_id) & Project::id.is_in(project_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|project| (project.id, project))
+        .collect())
 }
 
 pub(super) async fn ensure_project(workspace_id: Uuid, project_id: Uuid) -> laravel::Result<()> {
@@ -123,6 +157,7 @@ impl ProjectScope {
 
 pub async fn list_projects(workspace_id: Uuid, scope: &ProjectScope) -> laravel::Result<Vec<Project>> {
     Project::query()
+        .with(Project::repositories)
         .filter(Project::workspace_id.eq(workspace_id))
         .filter(scope.project_ids().map(|ids| Project::id.is_in(ids)))
         .order_by(Project::name.asc())
@@ -227,6 +262,7 @@ pub async fn update_project(
             action: Action::Update,
         };
         record_change(tx, workspace_id, &[change]).await?;
+        project.load(Project::repositories).await?;
 
         Ok(ProjectView::from(&project))
     })

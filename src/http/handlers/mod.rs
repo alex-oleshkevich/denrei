@@ -39,6 +39,7 @@ pub mod references;
 pub mod registrations;
 pub mod release_statuses;
 pub mod releases;
+pub mod repositories;
 pub mod runner;
 pub mod runners;
 pub mod search;

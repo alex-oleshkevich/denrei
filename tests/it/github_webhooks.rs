@@ -3,8 +3,8 @@ use std::net::Ipv4Addr;
 use app::jobs::sync_pull_request::{SyncPullRequest, rollup_checks};
 use app::models::PullRequestChecks::{Failing, Passing, Running};
 use app::models::{
-    Activity, AgentSession, CodeHost, CodeHostKind, CodeHostState, SessionEntry, SessionEntryKind, SessionStatus,
-    Status, StatusCategory, User,
+    Activity, AgentSession, CodeHost, CodeHostKind, CodeHostState, Repository, SessionEntry, SessionEntryKind,
+    SessionStatus, Status, StatusCategory, User,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db;
@@ -511,6 +511,80 @@ async fn a_project_can_keep_issues_open_on_merge(app: Application) {
 
     merge_pull(&app, 1).await;
     assert_eq!(linked.status(&app).await, linked.backlog);
+}
+
+// Links follow GitHub: lost access ends them, and a rename changes the path.
+// GIVEN repositories 201 and 202 of one GitHub account, both linked to the project PAY
+// WHEN GitHub reports that its app lost 201, then sends an outdated name for 202, then renames the account
+// THEN the project lists only 202, under the name GitHub gives at that moment
+#[laravel::test(app = configured_app)]
+async fn linked_repositories_follow_access_and_renames(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let host = code_host(workspace.id).await;
+    let project = a_project(&app, "acme", &owner, "PAY").await;
+    let project_id: Uuid = project["project_id"].as_str().unwrap().parse().unwrap();
+    for (host_repository_id, path) in [(201, "acme/api"), (202, "acme/web")] {
+        create!(Repository {
+            workspace_id: workspace.id,
+            code_host_id: host.id,
+            host_repository_id,
+            path,
+            project_id,
+        })
+        .await
+        .unwrap();
+    }
+
+    let expires_at = laravel::now().plus(1.hour()).timestamp();
+    let listed = |path: &str| json!({ "total_count": 1, "repositories": [{ "id": 202, "full_name": path }] });
+    let _github = client::fake()
+        .prevent_stray_requests()
+        .with(
+            INSTALLATION_TOKEN_URL,
+            json!({ "token": "fixture-token", "expires_at": expires_at }),
+        )
+        .with(
+            "api.github.com/installation/repositories?*",
+            client::sequence()
+                .push(listed("acme/site"))
+                .push(listed("acme-labs/site")),
+        );
+
+    let body = json!({
+        "action": "removed", "installation": { "id": 101 },
+        "repositories_removed": [{ "id": 201, "full_name": "acme/api" }],
+    });
+    signed_delivery(&app, "installation_repositories", body.to_string())
+        .await
+        .assert_status(202);
+    let outdated = json!({
+        "action": "edited", "installation": { "id": 101 },
+        "repository": { "id": 202, "full_name": "acme/old" },
+    });
+    let renamed_account = json!({ "action": "renamed", "installation": { "id": 101 } });
+    for (event, body, path) in [
+        ("repository", outdated, "acme/site"),
+        ("installation_target", renamed_account, "acme-labs/site"),
+    ] {
+        signed_delivery(&app, event, body.to_string()).await.assert_status(202);
+        app.travel(2.seconds());
+        work_queue(&app).await;
+
+        let projects = app
+            .get("/api/workspaces/acme/projects")
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .json();
+        let paths: Vec<&Value> = projects[0]["repositories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|repository| &repository["path"])
+            .collect();
+        assert_eq!(paths, [path], "{event}");
+    }
 }
 
 struct FailedCi {

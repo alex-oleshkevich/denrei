@@ -5,6 +5,7 @@ use std::fs::Metadata;
 use std::future::{Future, pending};
 use std::io;
 use std::os::unix::fs::MetadataExt;
+use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ use tracing::{info, warn};
 
 pub use host::Host;
 
+use crate::git;
 use crate::options::{RunOptions, SandboxMode};
 
 const PIDS_LIMIT: u32 = 1024;
@@ -28,13 +30,14 @@ const MAX_STDERR_BYTES: u64 = 64 * 1024;
 const DATA_DIR_MODE: u32 = 0o700;
 const OTHER_ACCESS: u32 = 0o077;
 const OTHER_WRITE: u32 = 0o022;
-const SANDBOX_ENV_NAMES: [&str; 6] = [
+const SANDBOX_ENV_NAMES: [&str; 7] = [
     "HOME",
     "PATH",
     "GIT_AUTHOR_NAME",
     "GIT_AUTHOR_EMAIL",
     "GIT_COMMITTER_NAME",
     "GIT_COMMITTER_EMAIL",
+    "GIT_CONFIG_PARAMETERS",
 ];
 
 const UUID_LENGTH: usize = 36;
@@ -103,6 +106,7 @@ pub struct SandboxSpec {
     pub gid: u32,
     pub agent_name: String,
     pub agent_email: String,
+    pub git_run_dir: Option<PathBuf>,
 }
 
 impl SandboxSpec {
@@ -191,11 +195,26 @@ pub fn run_args(spec: &SandboxSpec, docker: &Docker) -> Vec<OsString> {
         .into_iter()
         .map(|(key, value)| format!("{key}={value}"))
         .chain(docker.env.iter().cloned());
+    let git = spec.git_run_dir.iter().flat_map(|run_dir| {
+        let mounted = git::DOCKER_RUN_DIR;
+        [
+            ("-v", format!("{}:{mounted}:ro", run_dir.display())),
+            (
+                "-e",
+                format!("GIT_CONFIG_PARAMETERS={}", git::config_parameters(Path::new(mounted))),
+            ),
+        ]
+    });
 
     ["run", "-i", "--init", "--rm"]
         .into_iter()
         .map(String::from)
-        .chain(flags.into_iter().flat_map(|(flag, value)| [flag.to_owned(), value]))
+        .chain(
+            flags
+                .into_iter()
+                .chain(git)
+                .flat_map(|(flag, value)| [flag.to_owned(), value]),
+        )
         .chain(environment.flat_map(|value| ["-e".to_owned(), value]))
         .chain([docker.image.clone()])
         .map(OsString::from)
@@ -388,6 +407,9 @@ async fn prepare_workspace(workspace: &Path) -> io::Result<PathBuf> {
 
     let workspace = fs::canonicalize(workspace).await?;
     check_mount_path(&workspace)?;
+    SocketAddr::from_pathname(git::socket_path(&workspace, &"0".repeat(UUID_LENGTH))).map_err(|_| {
+        io::Error::other("this path is too long. Use a shorter one for --workspace, such as ~/denrei-work")
+    })?;
     if let Err(error) = check_outside_checkout(&workspace).await {
         if error.kind() == io::ErrorKind::PermissionDenied {
             check_managed_dir(&workspace, OTHER_WRITE, None).await?;
@@ -420,7 +442,7 @@ fn check_mount_path(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-async fn create_private_dir(path: &Path, recursive: bool) -> io::Result<()> {
+pub(crate) async fn create_private_dir(path: &Path, recursive: bool) -> io::Result<()> {
     match DirBuilder::new()
         .mode(DATA_DIR_MODE)
         .recursive(recursive)

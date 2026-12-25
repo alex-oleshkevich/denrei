@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -12,10 +14,10 @@ use crate::actions::agent_sessions::{MemberRef, NewSession, start_session};
 use crate::actions::agents::find_active_agent;
 use crate::actions::issues::{ensure_active_member, ensure_user_kind};
 use crate::actions::members::lock_workspace;
-use crate::actions::projects::{ProjectView, ensure_project};
+use crate::actions::projects::{ProjectView, ensure_project, projects_by_id};
 use crate::actions::recurrence::Recurrence;
 use crate::http::principal::{active_member, is_active_member};
-use crate::models::{Hue, Loop, MemberPolicy, SessionStatus, User, UserKind, VersionScheme, Workspace};
+use crate::models::{Loop, MemberPolicy, Project, SessionStatus, User, UserKind, Workspace};
 use crate::rules::NoHiddenCharacters;
 use crate::runner::{RunnerKey, RunnerRegistry};
 use crate::sync::{Action, Change, record_change};
@@ -79,14 +81,6 @@ struct LoopRow {
     agent_id: Option<Uuid>,
     agent_name: Option<String>,
     project_id: Option<Uuid>,
-    project_key: Option<String>,
-    project_name: Option<String>,
-    project_hue: Option<Hue>,
-    close_on_merge: Option<bool>,
-    version_scheme: Option<VersionScheme>,
-    calver_format: Option<String>,
-    require_passed_criteria: Option<bool>,
-    wake_on_ci_errors: Option<bool>,
     owner_id: Uuid,
     owner_name: String,
     last_session_id: Option<Uuid>,
@@ -97,41 +91,7 @@ struct LoopRow {
 }
 
 impl LoopRow {
-    fn into_view(self, workspace_id: Uuid, registry: &RunnerRegistry) -> LoopView {
-        let project = match (
-            self.project_id,
-            self.project_key,
-            self.project_name,
-            self.project_hue,
-            self.close_on_merge,
-            self.version_scheme,
-            self.calver_format,
-            self.require_passed_criteria,
-            self.wake_on_ci_errors,
-        ) {
-            (
-                Some(project_id),
-                Some(key),
-                Some(name),
-                Some(hue),
-                Some(close_on_merge),
-                Some(version_scheme),
-                Some(calver_format),
-                Some(require_passed_criteria),
-                Some(wake_on_ci_errors),
-            ) => Some(ProjectView {
-                project_id,
-                key,
-                name,
-                hue,
-                close_on_merge,
-                version_scheme,
-                calver_format,
-                require_passed_criteria,
-                wake_on_ci_errors,
-            }),
-            _ => None,
-        };
+    fn into_view(self, workspace_id: Uuid, registry: &RunnerRegistry, projects: &HashMap<Uuid, Project>) -> LoopView {
         let last_run = match (self.last_session_id, self.last_status, self.last_started_at) {
             (Some(session_id), Some(status), Some(started_at)) => Some(LastRun {
                 session_id,
@@ -159,7 +119,10 @@ impl LoopRow {
                 .agent_id
                 .zip(self.agent_name)
                 .map(|(user_id, name)| MemberRef { user_id, name }),
-            project,
+            project: self
+                .project_id
+                .and_then(|project_id| projects.get(&project_id))
+                .map(ProjectView::from),
             owner: MemberRef {
                 user_id: self.owner_id,
                 name: self.owner_name,
@@ -200,10 +163,11 @@ pub async fn loop_views(workspace_id: Uuid) -> laravel::Result<Vec<LoopView>> {
     let rows = loop_rows(workspace_id, None).await?;
 
     let registry = laravel::resolve::<RunnerRegistry>().await?;
+    let projects = projects_by_id(workspace_id, rows.iter().filter_map(|row| row.project_id).collect()).await?;
 
     Ok(rows
         .into_iter()
-        .map(|row| row.into_view(workspace_id, &registry))
+        .map(|row| row.into_view(workspace_id, &registry, &projects))
         .collect())
 }
 
@@ -215,7 +179,8 @@ pub async fn loop_view(workspace: &Workspace, loop_id: Uuid) -> laravel::Result<
     let recurrence = Recurrence::with_anchor(&row.recurrence, row.starts_on, row.next_run_at, &workspace.timezone)?;
     let upcoming_runs = recurrence.upcoming(laravel::now().timestamp(), UPCOMING_RUNS);
     let registry = laravel::resolve::<RunnerRegistry>().await?;
-    let mut view = row.into_view(workspace.id, &registry);
+    let projects = projects_by_id(workspace.id, row.project_id.into_iter().collect()).await?;
+    let mut view = row.into_view(workspace.id, &registry, &projects);
     view.upcoming_runs = upcoming_runs;
 
     Ok(view)
@@ -568,7 +533,7 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
         "SELECT l.id AS loop_id, l.title, l.description, {instructions} AS instructions, l.recurrence, l.starts_on, l.enabled, l.next_run_at, \
                 l.instructions <> '' AS has_instructions, \
                 l.agent_id, agent.name AS agent_name, \
-                l.project_id, p.key AS project_key, p.name AS project_name, p.hue AS project_hue, p.close_on_merge, p.version_scheme, p.calver_format, p.require_passed_criteria, p.wake_on_ci_errors, \
+                l.project_id, \
                 l.owner_id, owner.name AS owner_name, \
                 last_run.id AS last_session_id, last_run.status AS last_status, last_run.started_at AS last_started_at, \
                 runner.user_id AS last_runner_user_id, \
@@ -576,7 +541,6 @@ async fn loop_rows(workspace_id: Uuid, loop_id: Option<Uuid>) -> laravel::Result
          FROM loops l \
          JOIN users owner ON owner.id = l.owner_id \
          LEFT JOIN users agent ON agent.id = l.agent_id \
-         LEFT JOIN projects p ON p.id = l.project_id \
          LEFT JOIN LATERAL ( \
              SELECT s.id, s.status, s.started_at, s.agent_id FROM agent_sessions s \
              WHERE s.loop_id = l.id ORDER BY s.started_at DESC, s.id DESC LIMIT 1 \

@@ -5,7 +5,7 @@ use clap::Parser;
 use denrei_client::login::credentials_path;
 use denrei_runner::options::{Cli, Command, RunOptions};
 use denrei_runner::runner::{self, Timing};
-use denrei_runner::sandbox;
+use denrei_runner::{git, sandbox};
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
@@ -69,17 +69,21 @@ async fn main() -> ExitCode {
     install_crypto_provider();
     let cli = Cli::parse();
 
-    let credentials = match credentials_path("runners.json") {
-        Ok(path) => path,
-        Err(error) => {
+    // Git can start git-connect without HOME, so a missing credentials path stops only the other commands.
+    let code = match (cli.command, credentials_path("runners.json")) {
+        (Command::GitConnect { socket }, _) => match git::connect(&socket) {
+            Ok(()) => 0,
+            Err(error) => {
+                error!(%error, "cannot reach the runner");
+                1
+            }
+        },
+        (_, Err(error)) => {
             error!(%error, "cannot find the credentials file");
-            return ExitCode::from(2);
+            2
         }
-    };
-
-    let code = match cli.command {
-        Command::Login(options) => runner::login(&options, &credentials).await,
-        Command::Run(options) => {
+        (Command::Login(options), Ok(credentials)) => runner::login(&options, &credentials).await,
+        (Command::Run(options), Ok(credentials)) => {
             let code = start(options, &credentials).await;
             info!(exit_code = code, "runner exited");
             code
