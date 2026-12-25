@@ -2,7 +2,7 @@ import { fn } from "storybook/test"
 import { sampleMembers, sampleUser } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
 import { ReleaseActivityFeed } from "./ReleaseActivityFeed"
-import { LONG_TEXT } from "./releases-sample"
+import { LONG_TEXT, sampleLink, sampleScopeEvent, sampleScopeIssue, sampleScopeReleases } from "./releases-sample"
 
 const people = sampleMembers.map(({ user_id, name }) => ({ id: user_id, name, hue: "indigo" as const }))
 
@@ -32,13 +32,31 @@ const activity = [
     }),
 ]
 
+const addedAlone = (index: number) =>
+    sampleScopeEvent(
+        `s${index}`,
+        sampleUser.user_id,
+        "added",
+        [sampleScopeIssue(index, "Fix crash on cold start")],
+        {},
+        `2026-02-01T10:0${index}:00Z`,
+    )
+
+const scopeActivity = [
+    event("a1", "release.created"),
+    ...[1, 2, 3, 4, 5].map(addedAlone),
+    sampleScopeEvent("s6", sampleUser.user_id, "removed", [sampleScopeIssue(2, "Fix cold start")], { to: "r2" }),
+    addedAlone(7),
+]
+
 const meta = preview.meta({
     title: "Blocks/Releases/Release activity",
     component: ReleaseActivityFeed,
-    args: { activity, people, onRetry: fn() },
+    args: { activity, people, releases: sampleScopeReleases, linkTo: sampleLink, onRetry: fn() },
 })
 
 export const Default = meta.story({})
+export const ScopeChanges = meta.story({ args: { activity: scopeActivity } })
 export const Empty = meta.story({ args: { activity: [] } })
 export const Loading = meta.story({ args: { activity: [], isLoading: true } })
 export const ErrorState = meta.story({ name: "Error", args: { activity: [], error: "Request failed (500)" } })

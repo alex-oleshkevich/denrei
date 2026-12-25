@@ -4,7 +4,7 @@ use crate::common::http;
 
 use crate::common::mcp;
 
-use app::models::{App, Release, ReleaseStage, ReleaseStatus};
+use app::models::{App, Release, ReleaseStage, ReleaseStatus, User};
 use http::{a_project, a_workspace_with_member, an_api_key, an_issue, issue_url, issues_url};
 use laravel::model::{create, update};
 use laravel::str::Uuid;
@@ -280,4 +280,95 @@ async fn moving_a_parent_carries_open_sub_issues_at_every_depth(app: Application
     let trashed_id: Uuid = serde_json::from_value(trashed["issue_id"].clone()).unwrap();
     let trashed = app::models::Issue::find(trashed_id).await.unwrap().unwrap();
     assert_eq!(trashed.release_id, Some(old.id));
+}
+
+async fn release_rows_of(app: &Application, user: &User, project: &Value, release: &Release) -> Vec<Value> {
+    let url = format!(
+        "/api/workspaces/acme/projects/{}/releases/{}/activity",
+        project_id(project),
+        release.id
+    );
+    let rows: Value = app.get(url).acting_as(user).await.assert_ok().json();
+    rows.as_array().expect("activity rows").clone()
+}
+
+// Sub-issues that move with their parent share one row on each release.
+// GIVEN a parent with four open sub-issues and no release
+// AND a parent in 3.2 with one sub-issue in 3.2 and one in no release
+// WHEN each parent moves to 3.3
+// THEN 3.3 shows one row of five issues and one row of three
+// AND 3.2 shows two issues removed
+#[laravel::test]
+async fn a_parent_move_writes_one_grouped_row_on_each_release(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "DEN").await;
+    let old = release(workspace.id, project_id(&project), "3.2", ReleaseStage::Planning).await;
+    let new = release(workspace.id, project_id(&project), "3.3", ReleaseStage::Planning).await;
+    let create = async |body: Value| -> Value {
+        app.post(issues_url("acme", &project))
+            .json(body)
+            .acting_as(&member)
+            .await
+            .assert_created()
+            .json()
+    };
+    let wide = create(json!({ "title": "Wide", "type": "task" })).await;
+    for title in ["One", "Two", "Three", "Four"] {
+        create(json!({ "title": title, "type": "task", "parent_id": wide["issue_id"] })).await;
+    }
+    let mixed = create(json!({ "title": "Mixed", "type": "task", "release_id": old.id })).await;
+    create(json!({ "title": "Inside", "type": "task", "parent_id": mixed["issue_id"] })).await;
+    create(json!({ "title": "Loose", "type": "task", "parent_id": mixed["issue_id"], "release_id": null })).await;
+    let before = release_rows_of(&app, &member, &project, &old).await.len();
+
+    for parent in [&wide, &mixed] {
+        app.patch(issue_url("acme", &project, parent))
+            .json(json!({ "release_id": new.id }))
+            .acting_as(&member)
+            .await
+            .assert_ok();
+    }
+
+    let joined = release_rows_of(&app, &member, &project, &new).await;
+    let counts: Vec<_> = joined.iter().map(|row| row["data"]["count"].clone()).collect();
+    assert_eq!(counts, [json!(5), json!(3)]);
+    assert_eq!(joined[1]["data"]["from"], json!(old.id));
+    assert_eq!(joined[1]["issues"].as_array().unwrap().len(), 3);
+    assert_eq!(joined[1]["issues"][0]["title"], "Mixed");
+
+    let left = release_rows_of(&app, &member, &project, &old).await;
+    assert_eq!(left.len(), before + 1);
+    let removed = &left[before];
+    assert_eq!(removed["kind"], "release.issues_removed");
+    assert_eq!(removed["data"]["count"], 2);
+    assert_eq!(removed["data"]["to"], json!(new.id));
+}
+
+// A refused change leaves no release row.
+// GIVEN an issue in 3.2
+// WHEN one request moves it to 3.3 and names an unknown app
+// THEN the reply is 422
+// AND neither release gains a row
+#[laravel::test]
+async fn a_refused_change_leaves_no_release_row(app: Application) {
+    let (workspace, member) = a_workspace_with_member().await;
+    let project = a_project(&app, "acme", &member, "DEN").await;
+    let old = release(workspace.id, project_id(&project), "3.2", ReleaseStage::Planning).await;
+    let new = release(workspace.id, project_id(&project), "3.3", ReleaseStage::Planning).await;
+    let issue: Value = app
+        .post(issues_url("acme", &project))
+        .json(json!({ "title": "Open issue", "type": "task", "release_id": old.id }))
+        .acting_as(&member)
+        .await
+        .assert_created()
+        .json();
+
+    app.patch(issue_url("acme", &project, &issue))
+        .json(json!({ "release_id": new.id, "app_ids": [Uuid::nil()] }))
+        .acting_as(&member)
+        .await
+        .assert_unprocessable();
+
+    assert_eq!(release_rows_of(&app, &member, &project, &old).await.len(), 1);
+    assert!(release_rows_of(&app, &member, &project, &new).await.is_empty());
 }

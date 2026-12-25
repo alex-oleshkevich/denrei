@@ -57,7 +57,7 @@ export type IssueRefData = {
 
 type IssueRefProps = { issue: IssueRefData }
 
-function IssueRef({ issue }: IssueRefProps) {
+export function IssueRef({ issue }: IssueRefProps) {
     const link = useRender({
         render: issue.link,
         props: {
