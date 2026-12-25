@@ -38,7 +38,7 @@ export function ReleaseEvent({ event, people, releases, linkTo, defaultOpen = fa
 
     if (!isScopeChange(event)) return line(describeReleaseActivity(event))
 
-    const { issue_ids, count, late, reason, from, to } = event.data as ScopeData
+    const { issue_ids, count, late, reason, from, to, cause } = event.data as ScopeData
     const issues = issue_ids.map((issue_id) => ({
         issue_id,
         issue: event.issues?.find((issue) => issue.issue_id === issue_id),
@@ -75,6 +75,7 @@ export function ReleaseEvent({ event, people, releases, linkTo, defaultOpen = fa
                     )}
                     {from && ` from ${versionOf(from)}`}
                     {to && ` to ${versionOf(to)}`}
+                    {cause === "release" && (from ? " when it was released" : " when this release was released")}
                 </>,
                 late ? <Wrench aria-hidden className="text-hue-amber-solid" /> : avatar,
             )}
