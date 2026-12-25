@@ -150,7 +150,8 @@ function ActionRow({
                             <Check aria-hidden className="size-3.5 text-hue-green-solid" />
                             {result}
                         </span>
-                        <Button variant="ghost" size="sm" onClick={() => onResult(action_id)}>
+                        {/* Undo appears where Approve was, so the second click of a double click must not count. */}
+                        <Button variant="ghost" size="sm" onClick={(event) => event.detail > 1 || onResult(action_id)}>
                             Undo
                         </Button>
                     </div>
