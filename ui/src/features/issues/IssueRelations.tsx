@@ -1,7 +1,8 @@
-import { CollapsibleSection } from "@denrei/kit/components/app/collapsible-section"
+import { CollapsibleSection, labeledOnPhone } from "@denrei/kit/components/app/collapsible-section"
 import { List, ListRow } from "@denrei/kit/components/app/list"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { Link2, X } from "lucide-react"
@@ -77,10 +78,14 @@ const RelationRow = memo(function RelationRow({ workspace, statuses, onRemove, k
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Remove ${issue.key} from ${title}`}
-                    className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                    className={cn(
+                        "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 max-md:opacity-100",
+                        labeledOnPhone,
+                    )}
                     onClick={() => onRemove(kind, issue)}
                 >
                     <X />
+                    <span className="md:hidden">Remove</span>
                 </Button>
             )}
         </ListRow>
@@ -94,8 +99,9 @@ export const IssueRelations = memo(function IssueRelations({
     statuses,
     onRemove,
 }: IssueRelationsProps) {
+    const isMobile = useIsMobile()
     const empty = relations.length === 0
-    if (empty && !actions) return null
+    if (empty && (isMobile || !actions)) return actions ?? null
 
     return (
         <div className={empty ? "mt-2" : "mt-5"}>

@@ -56,3 +56,10 @@ export const Dark = meta.story({ ...OpenWithDate.input, globals: { theme: "dark"
 export const PerfOpen = meta.story({
     tags: ["perf", "!dev"],
 })
+
+/** Below 768 px the picker opens as a bottom sheet and the field waits for a tap. */
+export const OpenMobile = meta.story({
+    args: { open: true, value: iso(addDays(today, 1)) },
+    parameters: { layout: "fullscreen" },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

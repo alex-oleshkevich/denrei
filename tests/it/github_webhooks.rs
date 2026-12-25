@@ -2,8 +2,12 @@ use std::net::Ipv4Addr;
 
 use app::jobs::sync_pull_request::{SyncPullRequest, rollup_checks};
 use app::models::PullRequestChecks::{Failing, Passing, Running};
-use app::models::{Activity, CodeHost, CodeHostKind, CodeHostState, Repository, Status, StatusCategory, User};
+use app::models::{
+    Activity, AgentSession, CodeHost, CodeHostKind, CodeHostState, Repository, SessionEntry, SessionEntryKind,
+    SessionStatus, Status, StatusCategory, User,
+};
 use hmac::{Hmac, KeyInit, Mac};
+use laravel::db;
 use laravel::http::client;
 use laravel::model::create;
 use laravel::str::Uuid;
@@ -12,6 +16,7 @@ use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use sha2::Sha256;
 
+use crate::common::agents::an_agent_with_runner;
 use crate::common::roster;
 
 use crate::common::http;
@@ -580,4 +585,172 @@ async fn linked_repositories_follow_access_and_renames(app: Application) {
             .collect();
         assert_eq!(paths, [path], "{event}");
     }
+}
+
+struct FailedCi {
+    workspace_id: Uuid,
+    code_host_id: Uuid,
+    newest_session_id: Uuid,
+    _github: client::HttpFake,
+}
+
+impl FailedCi {
+    async fn sync(&self, app: &Application) {
+        app.job(SyncPullRequest {
+            workspace_id: self.workspace_id,
+            code_host_id: self.code_host_id,
+            installation_id: 101,
+            repository_id: 201,
+            path: "acme/api".into(),
+            number: 1,
+        })
+        .await
+        .assert_succeeded();
+    }
+}
+
+async fn wake_on_ci_errors(is_on: bool) {
+    db::query!("UPDATE projects SET wake_on_ci_errors = {is_on}")
+        .statement()
+        .await
+        .unwrap();
+}
+
+// The first fetch puts the head in `head_repository_id`, later ones in the base repository.
+async fn a_pull_with_failed_ci(app: &Application, head_repository_id: i64, annotation: &str) -> FailedCi {
+    let owner = a_user("owner@example.test").await;
+    let workspace = a_workspace(&owner, "acme").await;
+    let host = code_host(workspace.id).await;
+    let project = a_project(app, "acme", &owner, "DEN").await;
+    let issue = an_issue(app, "acme", &project, &owner, "Retry webhooks").await;
+    let agent = an_agent_with_runner(&workspace, "Builder", "online").await;
+    wake_on_ci_errors(true).await;
+
+    let mut newest_session_id = Uuid::nil();
+    for closed_at in [None, Some(laravel::now().timestamp())] {
+        newest_session_id = create!(AgentSession {
+            workspace_id: workspace.id,
+            agent_id: agent.id,
+            issue_id: issue["issue_id"].as_str().unwrap().parse::<Uuid>().unwrap(),
+            started_by_id: owner.id,
+            title: "DEN-1",
+            status: closed_at.map_or(SessionStatus::Idle, |_| SessionStatus::Closed),
+            closed_at,
+            last_activity_at: laravel::now(),
+            started_at: laravel::now(),
+        })
+        .await
+        .unwrap()
+        .id;
+    }
+
+    let mut same_repository = github_pull(1, "DEN-1 Retry webhooks");
+    same_repository["head"]["repo"] = json!({"id": 201, "full_name": "acme/api"});
+    let mut first = same_repository.clone();
+    first["head"]["repo"]["id"] = json!(head_repository_id);
+    let expires_at = laravel::now().plus(1.hour()).timestamp();
+    let commit = format!("api.github.com/repos/acme/api/commits/{HEAD_SHA}");
+    let github = client::fake()
+        .prevent_stray_requests()
+        .with(
+            INSTALLATION_TOKEN_URL,
+            json!({"token": "fixture-token", "expires_at": expires_at}),
+        )
+        .with(PR_URL, client::sequence().push(first).when_empty(same_repository))
+        .with(
+            &format!("{commit}/{CHECK_RUNS_QUERY}"),
+            json!({"total_count": 1, "check_runs": [{"id": 7, "status": "completed", "conclusion": "failure"}]}),
+        )
+        .with(
+            &format!("{commit}/status"),
+            json!({"total_count": 0, "state": "pending"}),
+        )
+        .with(
+            "api.github.com/repos/acme/api/check-runs/7/annotations?per_page=10",
+            json!([{"message": annotation}]),
+        );
+
+    FailedCi {
+        workspace_id: workspace.id,
+        code_host_id: host.id,
+        newest_session_id,
+        _github: github,
+    }
+}
+
+async fn ci_activity() -> u64 {
+    Activity::query()
+        .filter(Activity::kind.eq("pull_request.ci_failed"))
+        .count()
+        .await
+        .unwrap()
+}
+
+// GIVEN a closed newest session on DEN-1 and a pull request with a failed check run
+// AND that session holds a GitHub prompt that was never sent
+// WHEN the pull request syncs twice
+// THEN that session reopens and gets one new prompt
+// AND the older session gets none.
+#[laravel::test(app = configured_app)]
+async fn a_ci_failure_prompts_the_newest_session_once(app: Application) {
+    let ci = a_pull_with_failed_ci(&app, 201, "Process completed with exit code 1.").await;
+
+    let github = User::first_where(User::email.eq("github@service.invalid"))
+        .await
+        .unwrap()
+        .unwrap();
+    create!(SessionEntry {
+        workspace_id: ci.workspace_id,
+        session_id: ci.newest_session_id,
+        kind: SessionEntryKind::Prompt,
+        author_id: github.id,
+        body: json!({ "text": "Left unsent at the close" }),
+        queue_position: 0,
+    })
+    .await
+    .unwrap();
+
+    ci.sync(&app).await;
+    // A sent prompt no longer holds back a second one, so only the commit key can.
+    db::query!("UPDATE session_entries SET sent_at = now()")
+        .statement()
+        .await
+        .unwrap();
+    ci.sync(&app).await;
+
+    let prompts = SessionEntry::query().get().await.unwrap();
+    assert_eq!(prompts.len(), 2);
+    assert!(prompts.iter().all(|prompt| prompt.session_id == ci.newest_session_id));
+    let session = AgentSession::find_or_fail(ci.newest_session_id).await.unwrap();
+    assert_eq!(session.status, SessionStatus::Idle);
+    assert_eq!(ci_activity().await, 1);
+}
+
+// GIVEN a failed check run that GitHub did not start because of billing
+// WHEN the pull request syncs
+// THEN no session gets a prompt
+// AND the issue records nothing.
+#[laravel::test(app = configured_app)]
+async fn a_billing_failure_wakes_nobody(app: Application) {
+    let annotation = "The job was not started because recent account payments have failed.";
+    let ci = a_pull_with_failed_ci(&app, 201, annotation).await;
+
+    ci.sync(&app).await;
+
+    assert!(SessionEntry::query().get().await.unwrap().is_empty());
+    assert_eq!(ci_activity().await, 0);
+}
+
+// GIVEN a pull request from a fork with a failed check run
+// WHEN it syncs, and again from the same repository with "wake_on_ci_errors" off
+// THEN no session gets a prompt.
+#[laravel::test(app = configured_app)]
+async fn a_fork_or_a_switched_off_project_wakes_nobody(app: Application) {
+    let ci = a_pull_with_failed_ci(&app, 999, "Process completed with exit code 1.").await;
+
+    ci.sync(&app).await;
+    wake_on_ci_errors(false).await;
+    ci.sync(&app).await;
+
+    assert!(SessionEntry::query().get().await.unwrap().is_empty());
 }

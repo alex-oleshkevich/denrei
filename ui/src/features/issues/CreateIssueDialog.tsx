@@ -259,7 +259,7 @@ function CreateIssueForm({
                         readOnly={isSubmitting}
                         placeholder="Add description…"
                         aria-label="Description"
-                        className="min-h-28 border-0 bg-transparent px-0 text-ui focus-visible:ring-0 dark:bg-transparent"
+                        className="min-h-28 border-0 bg-transparent px-0 text-ui focus-visible:ring-0 max-md:resize-none dark:bg-transparent"
                     />
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -393,7 +393,7 @@ function PresetPill({ icon, removeLabel, onRemove, children }: PresetPillProps) 
                 type="button"
                 aria-label={removeLabel}
                 onClick={onRemove}
-                className="grid size-4 place-items-center rounded text-fg-tertiary hover:text-fg-primary"
+                className="grid size-4 max-md:-mr-2 max-md:size-touch place-items-center rounded text-fg-tertiary hover:text-fg-primary"
             >
                 <X />
             </button>

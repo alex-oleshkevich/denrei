@@ -86,3 +86,5 @@ export const Narrow = meta.story({
 })
 
 export const Dark = meta.story({ globals: { theme: "dark" } })
+
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

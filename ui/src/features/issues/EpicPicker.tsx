@@ -12,7 +12,7 @@ import type { EpicData } from "./epics-data"
 
 const NO_EPIC = "__none"
 
-export type EpicPickerProps = PickerBaseProps & {
+export type EpicPickerProps = Omit<PickerBaseProps, "title"> & {
     value: string | null
     epics: readonly EpicData[]
     onChange: (epic_id: string | null) => void
@@ -45,7 +45,7 @@ export const EpicPicker = memo(function EpicPicker({
         [epics],
     )
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
+        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side} title="Epic">
             <PickerList
                 options={options}
                 isSelected={(id) => (id === NO_EPIC ? value === null : id === value)}

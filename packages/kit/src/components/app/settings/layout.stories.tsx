@@ -1,7 +1,8 @@
-import { Tag } from "lucide-react"
+import { ListFilter, Plus, Tag } from "lucide-react"
 import preview from "../../../../.storybook/preview"
 import { Button } from "../../ui/button"
-import { SettingsBox, SettingsGroup, SettingsRow, SettingsTableHeader, SettingsTitle } from "./layout"
+import { SearchField } from "../search-field"
+import { SettingsBox, SettingsGroup, SettingsRow, SettingsTableHeader, SettingsTitle, SettingsToolbar } from "./layout"
 
 const longTitle = "Bartholomew Featherstonehaugh-Wolcott the Third's personal notification preferences"
 
@@ -92,3 +93,43 @@ export const LinkRow = meta.story({
         </div>
     ),
 })
+
+/** Search with a tool beside it; on phones the actions stack full width below, the primary first. */
+export const Toolbar = meta.story({
+    render: () => (
+        <div className="@container/panel max-w-3xl p-6">
+            <SettingsToolbar
+                search={<SearchField value="" onValueChange={() => {}} label="Search" placeholder="Search by name" />}
+                tools={
+                    <Button variant="ghost" size="icon" aria-label="Filters">
+                        <ListFilter />
+                    </Button>
+                }
+                actions={
+                    <>
+                        <Button variant="ghost">New group</Button>
+                        <Button>
+                            <Plus />
+                            New label
+                        </Button>
+                    </>
+                }
+            />
+        </div>
+    ),
+})
+
+export const ToolbarMobile = meta.story({
+    render: Toolbar.input.render,
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
+export const MetaRow = meta.story({
+    render: () => (
+        <SettingsBox>
+            <SettingsRow title="Laptop" description="Runs on your machine" meta="Connected" />
+        </SettingsBox>
+    ),
+})
+
+export const MetaRowMobile = meta.story({ ...MetaRow.input, globals: { viewport: { value: "mobile1" } } })

@@ -45,6 +45,8 @@ pub struct Project {
     pub close_on_merge: bool,
     #[default]
     pub require_passed_criteria: bool,
+    #[default]
+    pub wake_on_ci_errors: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

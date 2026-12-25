@@ -1,11 +1,12 @@
-import { GroupBand, List } from "@denrei/kit/components/app/list"
+import { GroupBand, List, RowTitleLink } from "@denrei/kit/components/app/list"
+import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Plus } from "lucide-react"
 import type { ReactElement } from "react"
 import { fn } from "storybook/test"
 import { sampleLabels } from "@/test/sample-data"
 import preview from "../../../.storybook/preview"
-import { IssueRow, RowTitleLink } from "./IssueRow"
+import { IssueRow } from "./IssueRow"
 
 const ada = { name: "Ada Lovelace", hue: "indigo" } as const
 
@@ -46,6 +47,23 @@ export const LongTitle = meta.story({
 export const Focused = meta.story({ args: { focused: true } })
 
 export const Selected = meta.story({ args: { selected: true } })
+
+export const Mobile = meta.story({
+    args: {
+        ...LongTitle.input.args,
+        actions: (
+            <RowMenu
+                label="Actions for PAY-12"
+                getActions={() => [
+                    { id: "status", label: "Change status…", onSelect: fn() },
+                    { id: "priority", label: "Change priority…", onSelect: fn() },
+                    { id: "copy-id", label: "Copy ID", onSelect: fn() },
+                ]}
+            />
+        ),
+    },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
 
 export const Narrow = meta.story({
     decorators: [

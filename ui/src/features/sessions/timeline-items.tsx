@@ -38,7 +38,7 @@ import {
     type SessionEntry,
     type StopReason,
 } from "./sessions-data"
-import { detailClass, lineClass, ToolRow } from "./tool-views"
+import { detailClass, lineClass, ToolRow, tapLineClass } from "./tool-views"
 import { resetTime } from "./usage-format"
 import { attachmentKind } from "./use-attachments"
 
@@ -55,7 +55,7 @@ function ThoughtRow({ entry, open, onOpenChange }: ThoughtRowProps) {
     return (
         <TraceCollapsible open={open} onOpenChange={onOpenChange}>
             <TraceCollapsibleTrigger>
-                <TraceLine status={entry.ended_at ? undefined : "running"} className={lineClass}>
+                <TraceLine status={entry.ended_at ? undefined : "running"} className={tapLineClass}>
                     <TraceTitle>{title}</TraceTitle>
                 </TraceLine>
             </TraceCollapsibleTrigger>
@@ -198,7 +198,7 @@ export type EntryViewProps = {
     workspace: string
     open: boolean
     onOpenChange: (entryId: string, open: boolean) => void
-    onAnswer: (entryId: string, optionId: string) => void
+    onAnswer: (entryId: string, optionId: string) => Promise<unknown> | undefined
 }
 
 export const EntryView = memo(function EntryView({

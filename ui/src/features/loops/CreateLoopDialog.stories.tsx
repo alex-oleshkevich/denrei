@@ -54,3 +54,8 @@ export const Empty = meta.story({})
 export const Filled = meta.story({ args: { defaults: filled } })
 
 export const MemberOwner = meta.story({ args: { defaults: filled, canChangeOwner: false } })
+
+export const Mobile = meta.story({
+    args: { defaults: filled },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})

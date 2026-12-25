@@ -19,6 +19,8 @@ new need:
   `component-docs` skill).
 - The code graph and `rg` over `packages/kit/src/components`, `ui/src/containers`, `ui/src/features`, for
   the same markup, the same props, the same name under another word.
+- For anything a person sees on a phone, the phone pieces of the Denrei page Phone screens §3 (`TwoLineRow`,
+  `BottomSheet`, `PropStrip`, `SplitView`, `DialogShell`, `ShellHeader`) are the candidates first.
 
 Each candidate ends in one verdict:
 
@@ -61,8 +63,9 @@ Port, never paste (that page, Fix on the way in), with the tokens and rules of t
 **Responsive through container queries.** A component answers to the width of the space it is
 given, not to the screen: `@container` on the region that owns the width (a panel, a card, a
 dialog body), `@md:`/`@max-md:` variants inside it, named containers (`@container/panel`) when
-nesting makes the nearest one ambiguous. Viewport variants (`sm:`, `md:`) and media queries stay
-in the app shell. The same component in a narrow sidebar and a wide page then needs no prop.
+nesting makes the nearest one ambiguous. The same component in a narrow sidebar and a wide page then
+needs no prop. Phone structure (page shell, header, bottom bar, sheets instead of popovers, 44 px
+targets) follows the viewport instead: `max-md:` or `useIsMobile`, as the page Phone screens rule 1 says.
 
 **Done when** `just ui-typecheck` and `just ui-lint` pass, and a diff against the prototype file
 shows no variant, prop, export, token, helper or branch that nothing in Denrei calls yet.
@@ -75,7 +78,8 @@ long content, every variant), with no `play` function (stories are visual only).
 Then check **in-house** components **live**; a component installed from a registry is never
 live-checked on its own, only through the in-house component or screen that uses it. Run
 `just storybook`, then with the `brr` CLI open each story's iframe in both themes at both widths,
-take a screenshot of each of the four, and look at it:
+take a screenshot of each of the four, and look at it. The mobile width is 375 px; check 320 px too, and
+tap through every sheet, menu and dialog the component opens, with a screenshot of each:
 
 ```bash
 brr profile create denrei-check --template chromium-headless        # once
@@ -88,9 +92,10 @@ brr instance stop <instance-id>                                    # when done
 
 The bare iframe ignores Storybook's viewport toolbar, so the emulated viewport is the width.
 
-Judge each screenshot against the prototype's story at the same settings and the UI design
-pages: contrast and tokens in both themes, nothing clipped or overflowing at mobile width, the
-layout switching where the container query says. The `theme` global and the `@container/panel`
+Judge each screenshot against the prototype's story at the same settings, the UI design pages and
+the checklist of the page Phone screens: contrast and tokens in both themes, nothing clipped or
+overflowing at 375 and 320 px, 44 px tap targets, the layout switching where the container query
+says. The `theme` global and the `@container/panel`
 wrapper come from `.storybook/preview.tsx`; if either is missing, add it there once, never per
 story.
 

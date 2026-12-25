@@ -29,6 +29,8 @@ export function DeviceCodeScreen({ onSubmit }: DeviceCodeScreenProps) {
                                 label="Code"
                                 placeholder="XXXX-XXXX"
                                 autoComplete="off"
+                                autoCapitalize="characters"
+                                autoCorrect="off"
                                 spellCheck={false}
                                 autoFocus
                             />

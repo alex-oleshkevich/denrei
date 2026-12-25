@@ -1,5 +1,6 @@
 export { FavoritePages } from "./FavoritePages"
 export { HomePages } from "./HomePages"
+export { PageIcon } from "./PageIcon"
 export { PagePicker } from "./PagePicker"
 export { PageReferenceChip } from "./PageReferenceChip"
 export { PageScreen } from "./PageScreen"

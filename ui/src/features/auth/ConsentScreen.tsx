@@ -108,7 +108,7 @@ export function ConsentScreen({
                     params={{ workspace }}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="underline underline-offset-2 hover:text-fg-primary"
+                    className="underline underline-offset-2 hover:text-fg-primary max-md:inline-flex max-md:min-h-touch max-md:items-center"
                 >
                     Manage API keys and connections
                 </Link>

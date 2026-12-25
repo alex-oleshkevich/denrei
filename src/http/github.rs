@@ -18,6 +18,8 @@ const MAX_GITHUB_BODY_BYTES: usize = 1024 * 1024;
 const INSTALLATIONS_PER_PAGE: usize = 100;
 const CHECK_RUNS_PER_PAGE: usize = 100;
 const REPOSITORIES_PER_PAGE: usize = 100;
+// A job that never started has very few annotations, and a small page stays under the body limit.
+const ANNOTATIONS_PER_PAGE: usize = 10;
 const MAX_INSTALLATION_PAGES: usize = 10;
 const MAX_CHECK_RUN_PAGES: usize = 10;
 const MAX_REPOSITORY_PAGES: usize = 10;
@@ -56,6 +58,7 @@ pub(crate) struct GithubPullRequest {
 #[derive(Deserialize)]
 pub(crate) struct GithubHead {
     pub sha: String,
+    pub repo: Option<GithubRepository>,
 }
 
 #[derive(Deserialize)]
@@ -71,8 +74,14 @@ pub(crate) struct GithubRepository {
 
 #[derive(Deserialize)]
 pub(crate) struct GithubCheckRun {
+    pub id: i64,
     pub status: String,
     pub conclusion: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GithubAnnotation {
+    pub message: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -341,6 +350,24 @@ pub(crate) async fn installation_repositories(installation_id: u64) -> laravel::
     repositories.retain(|repository| repository_path(&repository.full_name).is_some());
 
     Ok(repositories)
+}
+
+pub(crate) async fn check_run_annotations(
+    installation_id: u64,
+    path: &str,
+    check_run_id: i64,
+) -> laravel::Result<Vec<GithubAnnotation>> {
+    let (owner, repo) = repository_path(path).ok_or_else(github_error)?;
+    let request = APP_CLIENT
+        .get("https://api.github.com/repos/{owner}/{repo}/check-runs/{check_run_id}/annotations")
+        .url_parameters([
+            ("owner", owner),
+            ("repo", repo),
+            ("check_run_id", &check_run_id.to_string()),
+        ])
+        .query([("per_page", ANNOTATIONS_PER_PAGE)]);
+
+    read_with_installation_token(installation_id, request).await
 }
 
 async fn read_with_installation_token<T: DeserializeOwned>(

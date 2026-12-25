@@ -47,7 +47,7 @@ line earns its place; the best code is the code not written.
   the page Color and theming §3.3, and always beside an icon or text, never alone. Show
   only what the user needs to act: no counters beside headings, groups, filters or tabs ("Active",
   never "Active 1"), no tally badges, summaries or decorative chrome, even when the
-  prototype has them.
+  prototype has them. Every screen has a phone version that follows the page Phone screens.
 - **Every action is a command.** A user action on a screen's subject (the open issue, epic, page
   or session, or the focused row), and every create and go-to action, is defined once in
   `ui/src/commands/registry.ts`. The screen publishes its handlers with `usePageCommandContext`.

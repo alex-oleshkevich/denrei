@@ -9,8 +9,10 @@ import { CommentCard, CommentReply, FeedEvent, type Reaction } from "@denrei/kit
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { Person } from "@denrei/kit/components/app/people"
 import { Button } from "@denrei/kit/components/ui/button"
+import { KeyboardInset } from "@denrei/kit/components/ui/mobile-sheet"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { GitFork } from "lucide-react"
-import { memo, useMemo, useState } from "react"
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { compactAgo } from "@/lib/dates"
 import { type ActivityLookups, describeActivity } from "./activity-text"
 import { CommentBox } from "./CommentBox"
@@ -25,11 +27,15 @@ const PULL_REQUEST_VERBS: Record<string, string> = {
     "pull_request.closed": "closed",
     "pull_request.merged": "merged",
     "pull_request.approved": "approved",
+    "pull_request.ci_failed": "woke the agent: CI failed on",
 }
+
+const focusElement = (element: HTMLElement | null) => element?.focus()
 
 export type IssueActivityProps = ActivityLookups & {
     comments: readonly CommentData[]
     activity: readonly ActivityData[]
+    status?: React.ReactNode
     currentUserId: string
     canManage: boolean
     references?: readonly ReferenceSource[]
@@ -46,11 +52,13 @@ const byTime = (a: { created_at: string }, b: { created_at: string }) => a.creat
 export const IssueActivity = memo(function IssueActivity({
     comments,
     activity,
+    status,
     people,
     statuses,
     labels,
     releases,
     apps,
+    epics,
     currentUserId,
     canManage,
     references,
@@ -61,8 +69,27 @@ export const IssueActivity = memo(function IssueActivity({
     onDelete,
     onReact,
 }: IssueActivityProps) {
+    const [closedReplyId, setClosedReplyId] = useState<string>()
     const [deletingId, setDeletingId] = useState<string>()
-    const [replyingToId, setReplyingToId] = useState<string>()
+    const [openReplyIds, setOpenReplyIds] = useState<readonly string[]>([])
+    const section = useRef<HTMLElement>(null)
+    const dock = useRef<HTMLDivElement>(null)
+    const isMobile = useIsMobile()
+
+    // On phones the comment box is fixed to the screen, so the section ends with room for it.
+    useLayoutEffect(() => {
+        const list = section.current
+        if (!isMobile || !list || !dock.current) return
+        const observer = new ResizeObserver(([entry]) => {
+            list.style.paddingBottom = `${entry?.borderBoxSize[0]?.blockSize ?? 0}px`
+        })
+        observer.observe(dock.current)
+        return () => {
+            observer.disconnect()
+            list.style.paddingBottom = ""
+        }
+    }, [isMobile])
+
     const entries = useMemo(() => {
         const topLevel = comments.filter((comment) => !comment.parent_id)
         return [
@@ -76,6 +103,7 @@ export const IssueActivity = memo(function IssueActivity({
         ].sort((a, b) => a.at.localeCompare(b.at))
     }, [comments, activity])
 
+    const closeReply = (comment_id: string) => setOpenReplyIds((ids) => ids.filter((id) => id !== comment_id))
     const personOf = (user_id: string) => people.find((person) => person.id === user_id)
     const nameOf = (user_id: string) => personOf(user_id)?.name ?? "Former member"
     const body = ({ body: markdown, files }: CommentData) => (
@@ -99,8 +127,9 @@ export const IssueActivity = memo(function IssueActivity({
         }))
 
     return (
-        <section aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
+        <section ref={section} aria-label="Activity" className="mt-6 flex flex-col border-line-secondary border-t pt-5">
             <h2 className="mb-2 font-medium text-body text-fg-primary">Activity</h2>
+            {status}
             {entries.map((entry) => {
                 if ("activity" in entry) {
                     const { activity: event } = entry
@@ -137,7 +166,7 @@ export const IssueActivity = memo(function IssueActivity({
                         >
                             {event.actor_name ?? nameOf(event.actor_id)}
                             {event.on_behalf_of ? ` (for ${nameOf(event.on_behalf_of)})` : ""}{" "}
-                            {describeActivity(event, { people, statuses, labels, releases, apps })}
+                            {describeActivity(event, { people, statuses, labels, releases, apps, epics })}
                         </FeedEvent>
                     )
                 }
@@ -169,21 +198,29 @@ export const IssueActivity = memo(function IssueActivity({
                                 onDelete={canDelete(reply) ? () => setDeletingId(reply.comment_id) : undefined}
                             />
                         ))}
-                        {replyingToId === comment.comment_id ? (
+                        {openReplyIds.includes(comment.comment_id) ? (
                             <CommentBox
                                 autoFocus
+                                onCancel={() => {
+                                    closeReply(comment.comment_id)
+                                    setClosedReplyId(comment.comment_id)
+                                }}
                                 onSubmit={(text) =>
-                                    onPost(text, [], comment.comment_id).then(() => setReplyingToId(undefined))
+                                    onPost(text, [], comment.comment_id).then(() => closeReply(comment.comment_id))
                                 }
                                 references={references}
                                 renderReference={renderReference}
                             />
                         ) : (
                             <Button
+                                ref={comment.comment_id === closedReplyId ? focusElement : undefined}
                                 variant="ghost"
                                 size="sm"
                                 className="mt-3 self-start text-fg-tertiary"
-                                onClick={() => setReplyingToId(comment.comment_id)}
+                                onClick={() => {
+                                    setOpenReplyIds((ids) => [...ids, comment.comment_id])
+                                    setClosedReplyId(undefined)
+                                }}
                             >
                                 Reply
                             </Button>
@@ -191,7 +228,19 @@ export const IssueActivity = memo(function IssueActivity({
                     </CommentCard>
                 )
             })}
-            <CommentBox onSubmit={onPost} upload={upload} references={references} renderReference={renderReference} />
+            <KeyboardInset>
+                <div
+                    ref={dock}
+                    className="max-md:fixed max-md:inset-x-0 max-md:bottom-[var(--mobile-nav-height,env(safe-area-inset-bottom))] max-md:focus-within:bottom-[max(var(--keyboard-inset,0px),var(--mobile-nav-height,env(safe-area-inset-bottom)))] max-md:z-10 max-md:bg-panel max-md:px-4"
+                >
+                    <CommentBox
+                        onSubmit={onPost}
+                        upload={upload}
+                        references={references}
+                        renderReference={renderReference}
+                    />
+                </div>
+            </KeyboardInset>
             <ConfirmDialog
                 open={deletingId !== undefined}
                 onOpenChange={(open) => !open && setDeletingId(undefined)}

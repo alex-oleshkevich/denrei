@@ -34,6 +34,11 @@ export const Default = meta.story({
     render: allAt(),
 })
 
+export const Mobile = meta.story({
+    render: allAt(),
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
 export const CreatedByMe = meta.story({
     render: allAt(),
     beforeEach: ({ msw }) =>

@@ -4,7 +4,7 @@ import { CopyButton } from "@denrei/kit/components/app/copy-button"
 import { DialogShell } from "@denrei/kit/components/app/dialog-shell"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Field, inputClass } from "@denrei/kit/components/app/settings/controls"
-import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { SettingsBox, SettingsRow, SettingsToolbar } from "@denrei/kit/components/app/settings/layout"
 import { OptionSelect } from "@denrei/kit/components/app/settings/select"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
@@ -116,7 +116,13 @@ function NewKeyForm({ projects, onClose, onCreate }: NewKeyFormProps) {
             >
                 <p className="text-fg-secondary text-ui">It can't be shown again. Store it in a secret manager.</p>
                 <div className="flex items-center gap-1.5">
-                    <input readOnly aria-label="API key" value={token} className={`${inputClass} font-mono`} />
+                    <input
+                        readOnly
+                        aria-label="API key"
+                        value={token}
+                        className={`${inputClass} font-mono max-md:hidden`}
+                    />
+                    <code className="min-w-0 flex-1 break-all font-mono text-fg-primary md:hidden">{token}</code>
                     <CopyButton text={token} what="key" />
                 </div>
             </DialogShell>
@@ -201,10 +207,15 @@ export function ConnectionsSection({
 
     return (
         <div className="@container/panel flex flex-col gap-4">
-            <Button className="self-end" onClick={() => setCreateOpen(true)}>
-                <Plus />
-                New API key
-            </Button>
+            <SettingsToolbar
+                className="mb-0 max-md:mb-0"
+                actions={
+                    <Button onClick={() => setCreateOpen(true)}>
+                        <Plus />
+                        New API key
+                    </Button>
+                }
+            />
             {error && (
                 <p role="alert" className="py-10 text-center text-error text-ui">
                     {error}
@@ -242,7 +253,6 @@ export function ConnectionsSection({
 
                         return (
                             <SettingsRow
-                                columns
                                 key={connection.connection_id}
                                 icon={connection.client_name ? <Plug /> : <KeyRound />}
                                 title={<span className="block truncate">{name}</span>}
@@ -252,14 +262,20 @@ export function ConnectionsSection({
                                     ) : (
                                         <span className="flex flex-wrap gap-x-1">
                                             <span className="shrink-0">{scope} ·</span>
-                                            <span title={projectNames} className="max-w-full truncate">
-                                                {projectNames}
+                                            <span className="flex max-w-full gap-x-1">
+                                                <span
+                                                    title={projectNames}
+                                                    className="truncate max-md:whitespace-normal"
+                                                >
+                                                    {projectNames}
+                                                </span>
+                                                ·
                                             </span>
-                                            <span className="shrink-0">· {expiry}</span>
+                                            <span className="shrink-0">{expiry}</span>
                                         </span>
                                     )
                                 }
-                                control={
+                                menu={
                                     <RowMenu
                                         label={`Actions for ${connection.agent_name ? `${name} (${connection.agent_name})` : name}`}
                                         getActions={() => [

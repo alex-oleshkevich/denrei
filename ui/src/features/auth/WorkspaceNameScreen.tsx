@@ -1,14 +1,15 @@
 import { useApiForm } from "@denrei/kit/components/app/form"
-import { useRef } from "react"
+import { type ReactNode, useRef } from "react"
 import { AuthLayout } from "@/layouts/AuthLayout"
 import { sanitizeSlug, slugify } from "@/lib/slug"
 
 type WorkspaceNameScreenProps = {
     defaultName: string
     onSubmit: (values: { name: string; slug: string }) => Promise<unknown>
+    footer?: ReactNode
 }
 
-export function WorkspaceNameScreen({ defaultName, onSubmit }: WorkspaceNameScreenProps) {
+export function WorkspaceNameScreen({ defaultName, onSubmit, footer }: WorkspaceNameScreenProps) {
     const form = useApiForm({ defaultValues: { name: defaultName, slug: slugify(defaultName) }, submit: onSubmit })
     const slugEdited = useRef(false)
 
@@ -16,6 +17,7 @@ export function WorkspaceNameScreen({ defaultName, onSubmit }: WorkspaceNameScre
         <AuthLayout
             title="Create a new workspace"
             description="Workspaces hold your projects, issues, releases and agents."
+            footer={footer}
         >
             <form.AppForm>
                 <form.Form>
@@ -32,6 +34,7 @@ export function WorkspaceNameScreen({ defaultName, onSubmit }: WorkspaceNameScre
                             <field.TextField
                                 label="Workspace name"
                                 autoComplete="organization"
+                                autoCapitalize="words"
                                 placeholder="Acme Inc."
                                 autoFocus
                             />
@@ -51,6 +54,8 @@ export function WorkspaceNameScreen({ defaultName, onSubmit }: WorkspaceNameScre
                                 label="Workspace URL"
                                 prefix={`${location.host}/`}
                                 placeholder="acme"
+                                autoCapitalize="none"
+                                autoCorrect="off"
                                 spellCheck={false}
                                 description="Generated from the name; you can change it."
                             />

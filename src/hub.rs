@@ -29,6 +29,7 @@ use crate::actions::projects::{ProjectScope, ProjectView};
 use crate::actions::pull_requests::pull_requests_view;
 use crate::actions::references::references_view;
 use crate::actions::relations::relations_view;
+use crate::actions::release_statuses::release_status_view;
 use crate::actions::releases::release_view;
 use crate::actions::runners::runner_view;
 use crate::models::{Comment, EpicComment, Project, Workspace, WorkspaceInvitation};
@@ -350,6 +351,10 @@ async fn load(model: &str, id: Uuid, workspace_id: Uuid) -> laravel::Result<Opti
         "session_entries" => session_entry_view(workspace_id, id).await?,
         "apps" => return app_view(workspace_id, id).await.and_then(serialize_live_row),
         "epics" => epic_view(workspace_id, id)
+            .await?
+            .map(serde_json::to_value)
+            .transpose()?,
+        "release_statuses" => release_status_view(workspace_id, id)
             .await?
             .map(serde_json::to_value)
             .transpose()?,

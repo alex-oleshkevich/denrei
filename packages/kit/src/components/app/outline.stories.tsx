@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { fn } from "storybook/test"
 import preview from "../../../.storybook/preview"
-import { DocumentOutline, OutlineMinimap, type TocHeading } from "./outline"
+import { DocumentOutline, DocumentOutlineSheet, OutlineMinimap, type TocHeading } from "./outline"
 
 const onJump = fn()
 
@@ -133,4 +133,38 @@ export const DocumentOutlineMarksTheLastShortSection = meta.story({
 
 export const DocumentOutlineKeyboardJumpKeepsFocus = meta.story({
     render: () => <DocumentFixture titles={SECTION_TITLES} />,
+})
+
+type SheetFixtureProps = { titles: readonly string[] }
+
+function SheetFixture({ titles }: SheetFixtureProps) {
+    const container = useRef<HTMLDivElement>(null)
+    return (
+        <div className="flex flex-col items-start gap-4">
+            <DocumentOutlineSheet container={container} />
+            <div ref={container} className="flex flex-col gap-6">
+                {titles.map((title, index) => (
+                    <section key={title}>
+                        <h2 id={`section-${index}`} className="font-semibold text-doc-h2">
+                            {title}
+                        </h2>
+                        <p className="text-fg-secondary">{FILLER}</p>
+                    </section>
+                ))}
+            </div>
+        </div>
+    )
+}
+
+const mobile = { viewport: { value: "mobile1", isRotated: false } }
+
+export const Sheet = meta.story({ globals: mobile, render: () => <SheetFixture titles={SECTION_TITLES} /> })
+
+export const SheetLongHeadings = meta.story({
+    globals: mobile,
+    render: () => (
+        <SheetFixture
+            titles={SECTION_TITLES.map((title) => `${title}, with every detail that the team needs to know`)}
+        />
+    ),
 })

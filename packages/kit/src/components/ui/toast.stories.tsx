@@ -49,3 +49,6 @@ export const WithAction = meta.story({
 export const LongTitleWithAction = meta.story({
     args: { title: "p".repeat(255), description: undefined, actionProps: { children: "Undo", onClick: onUndo } },
 })
+
+/** Below 768 px toasts stack under the header, clear of the tab bar; an open dialog or sheet stays above them. */
+export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })

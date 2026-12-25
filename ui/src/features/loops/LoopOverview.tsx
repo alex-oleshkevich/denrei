@@ -8,7 +8,7 @@ import { Link } from "@tanstack/react-router"
 import { TriangleAlert } from "lucide-react"
 import { memo, useEffect, useRef } from "react"
 import type { LoopPickerKind } from "@/commands"
-import { type PickerStore, usePickerOpen, useSavedText } from "@/features/issues"
+import { type PickerStore, usePickerOpen, usePickerSheet, useSavedText } from "@/features/issues"
 import { agentPerson } from "@/features/sessions"
 import { LoopProperties, type LoopPropertiesProps } from "./LoopProperties"
 
@@ -21,10 +21,13 @@ export type LoopOverviewProps = Omit<LoopPropertiesProps, "open" | "onOpenChange
 
 export const LoopOverview = memo(function LoopOverview(props: LoopOverviewProps) {
     const { enabled, agent, recurrence } = props.loop
+    const [isAsideOpen, setAsideOpen] = usePickerSheet(props.pickers)
     return (
         <SplitView
             asideLabel="Properties"
             asideFirstWhenStacked
+            asideOpen={isAsideOpen}
+            onAsideOpenChange={setAsideOpen}
             storageKey="denrei.loop.properties"
             asideSummary={
                 <>
@@ -44,7 +47,7 @@ const LoopAside = memo(function LoopAside({ pickers, ...props }: LoopOverviewPro
     return <LoopProperties {...props} open={open} onOpenChange={openChange} />
 })
 
-function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: LoopOverviewProps) {
+const LoopMain = memo(function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: LoopOverviewProps) {
     const lastRun = loop.last_run
     const titleField = useSavedText(loop.title)
 
@@ -77,7 +80,7 @@ function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: Loop
     }, [loop.loop_id])
 
     return (
-        <article className="doc-column flex flex-col pt-8 pb-12">
+        <article className="doc-column flex flex-col pt-8 pb-12 max-md:pt-4">
             <textarea
                 key={`${loop.loop_id}:title`}
                 ref={titleField}
@@ -154,4 +157,4 @@ function LoopMain({ loop, workspace, timeZone, canEdit, errors, onChange }: Loop
             <FieldError>{errors.instructions}</FieldError>
         </article>
     )
-}
+})

@@ -3,6 +3,7 @@ import type { AppView } from "@/features/apps"
 import { releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { appNames } from "./AppPicker"
+import type { EpicData } from "./epics-data"
 import type { ActivityData } from "./issue-feed-data"
 import { PRIORITY_LABELS, TYPE_LABELS } from "./issue-icons"
 import type { IssueType, StatusData } from "./issues-data"
@@ -15,6 +16,7 @@ export type ActivityLookups = {
     labels: readonly WorkspaceLabel[]
     releases: readonly ReleaseView[]
     apps: readonly AppView[]
+    epics: readonly EpicData[]
 }
 
 const FIELD_NAMES: Record<string, string> = {
@@ -26,9 +28,10 @@ const FIELD_NAMES: Record<string, string> = {
 }
 
 export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "data">, lookups: ActivityLookups) {
-    const { people, statuses, labels, releases, apps } = lookups
+    const { people, statuses, labels, releases, apps, epics } = lookups
     const relationName =
         RELATION_GROUPS.find((group) => group.kind === data.kind)?.title.toLowerCase() ?? "related issue"
+    const linkedKey = typeof data.key === "string" ? data.key : undefined
     const labelName = labels.find((label) => label.label_id === data.label_id)?.name ?? "a label"
 
     switch (kind) {
@@ -43,9 +46,9 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
         case "label.removed":
             return `removed ${labelName}`
         case "relation.added":
-            return `added a ${relationName} link`
+            return `added a ${relationName} link${linkedKey ? ` to ${linkedKey}` : ""}`
         case "relation.removed":
-            return `removed a ${relationName} link`
+            return `removed a ${relationName} link${linkedKey ? ` from ${linkedKey}` : ""}`
         case "criterion.added":
             return `added the criterion “${String(data.text)}”`
         case "criterion.edited":
@@ -79,6 +82,11 @@ export function describeActivity({ kind, data }: Pick<ActivityData, "kind" | "da
                 const app_ids = data.to as string[]
                 if (app_ids.length === 0) return "removed the apps"
                 return `set the apps to ${appNames(app_ids, apps)}`
+            }
+            if (field === "epic_id") {
+                if (data.to == null) return "removed the epic"
+                const epic = epics.find((candidate) => candidate.epic_id === data.to)
+                if (epic) return `added to ${epic.title}`
             }
             return `changed ${FIELD_NAMES[field] ?? field}`
         }

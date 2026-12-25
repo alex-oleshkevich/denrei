@@ -1,6 +1,7 @@
 import { Composer } from "@denrei/kit/components/app/composer"
 import { toast } from "@denrei/kit/components/ui/toast"
-import { useState } from "react"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
+import { type ReactNode, useState } from "react"
 import { apiErrorMessage } from "@/lib/api"
 import { type AgentsState, agentSetupHint } from "./agent-setup-hint"
 import { PromptAttachments } from "./PromptAttachments"
@@ -16,6 +17,7 @@ export type NewSessionComposerProps = {
     projectId?: string
     autoFocus?: boolean
     onStart: (input: NewSessionInput) => Promise<void>
+    projectChip?: ReactNode
 }
 
 export function NewSessionComposer({
@@ -26,11 +28,13 @@ export function NewSessionComposer({
     projectId,
     autoFocus,
     onStart,
+    projectChip,
 }: NewSessionComposerProps) {
     const [agentId, setAgentId] = useState<string | null>(null)
     const [selectedModel, setModel] = useState<string | null>(null)
     const [selectedEffort, setEffort] = useState<string | null>(null)
     const files = useAttachments(workspace)
+    const isMobile = useIsMobile()
 
     const agent =
         agents.find((candidate) => candidate.user_id === agentId) ??
@@ -69,7 +73,7 @@ export function NewSessionComposer({
     return (
         <Composer
             aria-label="Describe a task"
-            placeholder={`Describe a task for ${agent?.name ?? "an agent"}…`}
+            placeholder={isMobile ? "Describe a task…" : `Describe a task for ${agent?.name ?? "an agent"}…`}
             disabled={!agent}
             canSubmit={runner !== undefined && !files.isUploading && !files.hasProblem}
             onSubmit={start}
@@ -86,6 +90,7 @@ export function NewSessionComposer({
                 agent && (
                     <>
                         <AgentChip agents={agents} value={agent.user_id} onChange={pickAgent} />
+                        {projectChip}
                         <ChoiceChip
                             title="Model"
                             defaultLabel="Default model"

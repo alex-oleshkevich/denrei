@@ -52,7 +52,7 @@ pub use page::Page;
 pub use project::{Hue, Project, VersionScheme};
 pub use pull_request::{PullRequest, PullRequestChecks, PullRequestIssue, PullRequestState};
 pub use reference::{Reference, ReferenceKind};
-pub use release::{Release, ReleaseStage};
+pub use release::{Release, ReleaseStage, ReleaseStatus};
 pub use repository::Repository;
 pub use runner::Runner;
 pub use session_entry::{SessionEntry, SessionEntryKind, SteerState};

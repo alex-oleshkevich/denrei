@@ -2,10 +2,10 @@ import { EmptyState } from "@denrei/kit/components/app/chrome"
 import { ConfirmDialog } from "@denrei/kit/components/app/confirm-dialog"
 import { hueFor } from "@denrei/kit/components/app/initial-mark"
 import { Person } from "@denrei/kit/components/app/people"
-import { Pill } from "@denrei/kit/components/app/pills"
+import { PillList } from "@denrei/kit/components/app/pills"
 import { type AgentState, PresenceLabel } from "@denrei/kit/components/app/presence"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
-import { SettingsBox, SettingsRow } from "@denrei/kit/components/app/settings/layout"
+import { SettingsBox, SettingsRow, SettingsToolbar } from "@denrei/kit/components/app/settings/layout"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { Bot, Plus } from "lucide-react"
@@ -40,12 +40,15 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
 
     return (
         <div className="@container/panel flex flex-col gap-4">
-            <div className="flex">
-                <Button className="ml-auto" onClick={() => setCreating(true)}>
-                    <Plus />
-                    New agent
-                </Button>
-            </div>
+            <SettingsToolbar
+                className="mb-0 max-md:mb-0"
+                actions={
+                    <Button onClick={() => setCreating(true)}>
+                        <Plus />
+                        New agent
+                    </Button>
+                }
+            />
             {error && (
                 <p role="alert" className="py-10 text-center text-error text-ui">
                     {error}
@@ -92,32 +95,27 @@ export function AgentsSection({ agents, canManage, isLoading = false, error, onR
                             }
                             description={
                                 agent.labels.length > 0 && (
-                                    <span className="mt-1 flex flex-wrap gap-1.5">
-                                        {agent.labels.map((label) => (
-                                            <Pill key={label} title={label} className="min-w-0 max-w-full">
-                                                <span className="truncate">{label}</span>
-                                            </Pill>
-                                        ))}
-                                    </span>
+                                    <PillList
+                                        items={agent.labels.map((text) => ({ key: text, text, title: text }))}
+                                        className="mt-1"
+                                    />
                                 )
                             }
-                            control={
-                                <>
-                                    {agent.state && <PresenceLabel state={agent.state} />}
-                                    {canManage && (
-                                        <RowMenu
-                                            label={`Actions for ${agent.name}`}
-                                            getActions={() => [
-                                                {
-                                                    id: "remove",
-                                                    label: "Remove",
-                                                    destructive: true,
-                                                    onSelect: () => setRemoving(agent),
-                                                },
-                                            ]}
-                                        />
-                                    )}
-                                </>
+                            meta={agent.state && <PresenceLabel state={agent.state} />}
+                            menu={
+                                canManage && (
+                                    <RowMenu
+                                        label={`Actions for ${agent.name}`}
+                                        getActions={() => [
+                                            {
+                                                id: "remove",
+                                                label: "Remove",
+                                                destructive: true,
+                                                onSelect: () => setRemoving(agent),
+                                            },
+                                        ]}
+                                    />
+                                )
                             }
                         />
                     ))}

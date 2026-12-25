@@ -3,6 +3,7 @@ import { parseSessionsSearch, SessionsPage } from "@/features/sessions"
 import { useDocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/$workspace/projects/$key/sessions/")({
+    staticData: { scrollsInside: true, createCommand: "new-session" },
     validateSearch: parseSessionsSearch,
     component: ProjectSessionsRoute,
 })

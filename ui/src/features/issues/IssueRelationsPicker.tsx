@@ -27,6 +27,7 @@ export const IssueRelationsPicker = memo(function IssueRelationsPicker({
     onOpenChange,
     align,
     side,
+    title,
 }: IssueRelationsPickerProps) {
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const [search, setSearch] = useState("")
@@ -56,10 +57,12 @@ export const IssueRelationsPicker = memo(function IssueRelationsPicker({
             onOpenChange={setOpen}
             align={align}
             side={side}
+            title={title}
             className="w-[360px]"
         >
             <div
                 ref={list}
+                className="flex min-h-0 flex-col"
                 onInput={(event) => {
                     if (event.target instanceof HTMLInputElement) setSearch(event.target.value)
                 }}

@@ -7,6 +7,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useMemo, useState } from "react"
 import { usePageCommandContext } from "@/commands"
+import { useWorkspacePeople } from "@/features/issues"
 import { ProjectHeader } from "@/features/projects"
 import { pageLink } from "@/lib/page-path"
 import { PageFilters } from "./PageFilters"
@@ -14,7 +15,7 @@ import { PageList } from "./PageList"
 import { PagesLoading, PagesNotFound } from "./PageStates"
 import { type PageSummaryData, useHomePages, useMovePage, usePageActions } from "./pages-data"
 import { PAGE_TAB_ITEMS, type PagesSearch } from "./pages-search"
-import { useHome } from "./use-home"
+import { useHome, useHomes } from "./use-home"
 import { useNewPage } from "./use-new-page"
 
 export type HomePagesProps = {
@@ -50,10 +51,13 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
         () => (search.author === "me" ? allPages.filter((page) => page.author_id === viewerId) : allPages),
         [allPages, search.author, viewerId],
     )
-    const { restorePage, deleteForever, duplicatePage, trashPage } = usePageActions(workspace)
+    const { restorePage, deleteForever, duplicatePage, trashPage, updatePage } = usePageActions(workspace)
     const navigate = useNavigate()
     const movePage = useMovePage(workspace, project_id)
     const newPage = useNewPage(workspace, project_id)
+    const homes = useHomes(workspace)
+    const { people } = useWorkspacePeople(workspace)
+    const authors = useMemo(() => new Map(people.map((person) => [person.id, person.name])), [people])
     usePageCommandContext({ pages: { create: newPage } })
     const report = (failure: unknown) =>
         toast.add({ title: failure instanceof Error ? failure.message : "Could not change the page", type: "error" })
@@ -77,7 +81,7 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 workspace={workspace}
                 projectKey={projectKey}
                 crumbs={[{ label: "Pages" }]}
-                actions={
+                create={
                     <Button variant="ghost" onClick={() => newPage()}>
                         <Plus />
                         <CollapsibleLabel>New page</CollapsibleLabel>
@@ -95,23 +99,22 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                                 aria-label="Page views"
                             />
                         }
-                        right={
-                            <>
-                                <SearchField
-                                    label="Search pages"
-                                    placeholder="Search pages"
-                                    value={query}
-                                    onValueChange={setQuery}
-                                    className="w-48"
-                                />
-                                <PageFilters search={search} onSearchChange={onSearchChange} />
-                            </>
+                        search={
+                            <SearchField
+                                label="Search pages"
+                                placeholder="Search pages"
+                                value={query}
+                                onValueChange={setQuery}
+                                className="md:w-48"
+                            />
                         }
+                        right={<PageFilters search={search} onSearchChange={onSearchChange} />}
                     />
                 }
             />
             <PageList
                 pages={pages}
+                homePages={allPages}
                 isLoading={isLoading}
                 error={error}
                 onRetry={retry}
@@ -130,6 +133,9 @@ function HomePagesList({ workspace, projectKey, project_id, viewerId, search, on
                 onMovePage={(page_id, move) => movePage(page_id, move).catch(report)}
                 onDuplicatePage={duplicate}
                 onTrashPage={trash}
+                homes={homes}
+                authors={authors}
+                onMovePageTo={(page_id, change) => updatePage(page_id, change).catch(report)}
             />
         </>
     )

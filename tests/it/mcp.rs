@@ -220,6 +220,31 @@ async fn the_write_tools_act_as_the_person(app: Application) {
     assert!(failure_text(&unknown).contains("Unknown status 'Nowhere'. Valid: Backlog, Todo"));
 }
 
+// GIVEN an issue
+// WHEN issue_update names an argument the tool does not declare, beside a valid one
+// THEN it is a tool error that names the argument and lists the valid ones, and the issue is unchanged
+#[laravel::test]
+async fn an_unknown_argument_is_refused(app: Application) {
+    let owner = a_user("owner@example.com").await;
+    a_workspace(&owner, "acme").await;
+    let project = a_project(&app, "acme", &owner, "PAY").await;
+    an_issue(&app, "acme", &project, &owner, "Original").await;
+    let token = an_api_key(&app, &owner, "write").await;
+
+    let refused = tool(
+        &app,
+        &token,
+        "issue_update",
+        json!({ "key": "PAY-1", "title": "Changed", "state": "Done" }),
+    )
+    .await;
+    let read = tool(&app, &token, "issue_get", json!({ "key": "PAY-1" })).await;
+
+    assert!(failure_text(&refused).starts_with("Unknown argument 'state'. Valid: "));
+    assert!(failure_text(&refused).contains("status"));
+    assert_eq!(read["structuredContent"]["issue"]["title"], "Original");
+}
+
 // AC-6
 // GIVEN an issue in "acme" and a key of another workspace
 // WHEN the other key reads, updates and comments on that issue's key, and sends an overlong title

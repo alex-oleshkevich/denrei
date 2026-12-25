@@ -1,7 +1,25 @@
-import { Breadcrumb, type BreadcrumbItem, ViewHeader } from "@denrei/kit/components/app/chrome"
+import { Breadcrumb, type BreadcrumbItem, TitleHeader, ViewHeader } from "@denrei/kit/components/app/chrome"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
+import { cn } from "@denrei/kit/lib/utils"
+import { Link, useLocation, useMatches, useRouter } from "@tanstack/react-router"
+import { Search } from "lucide-react"
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
+import { CommandButton, type CreateCommandId } from "@/commands"
+import { tabOf } from "./mobile-tabs"
 import { SidebarToggle } from "./shell-drawer"
+
+declare module "@tanstack/react-router" {
+    interface StaticDataRouteOption {
+        scrollsInside?: boolean
+        createCommand?: CreateCommandId
+        hidesBottomNav?: boolean
+    }
+}
+
+export function useScrollsInside(): boolean {
+    return useMatches({ select: (matches) => matches.some((match) => match.staticData.scrollsInside) })
+}
 
 type PanelSlots = { header: HTMLElement | null; toolbar: HTMLElement | null }
 
@@ -13,17 +31,25 @@ export function PanelLayout({ children }: PanelLayoutProps) {
     const [header, setHeader] = useState<HTMLElement | null>(null)
     const [toolbar, setToolbar] = useState<HTMLElement | null>(null)
     const slots = useMemo(() => ({ header, toolbar }), [header, toolbar])
+    const scrollsInside = useScrollsInside()
 
     return (
         <PanelSlotsContext value={slots}>
             <div className="@container/panel flex min-h-0 flex-1 flex-col">
-                <div className="flex shrink-0 items-center border-line-secondary has-[header]:border-b">
+                <div className="flex shrink-0 items-center border-line-secondary has-[header]:border-b max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b-0! max-md:bg-panel max-md:pt-[env(safe-area-inset-top)]">
                     <SidebarToggle className="ml-2 shrink-0" />
                     <div ref={setHeader} className="min-w-0 flex-1" />
                 </div>
                 <div ref={setToolbar} className="contents" />
                 <div className="flex min-h-0 flex-1">
-                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{children}</div>
+                    <div
+                        className={cn(
+                            "flex min-h-0 min-w-0 flex-1 flex-col overflow-auto",
+                            !scrollsInside && "max-md:overflow-visible max-md:pb-create-button",
+                        )}
+                    >
+                        {children}
+                    </div>
                 </div>
             </div>
         </PanelSlotsContext>
@@ -32,26 +58,90 @@ export function PanelLayout({ children }: PanelLayoutProps) {
 
 export type ShellHeaderProps = {
     crumbs: readonly BreadcrumbItem[]
+    phoneTitle?: ReactNode
     menu?: ReactNode
     actions?: ReactNode
+    wideActions?: ReactNode
+    create?: ReactNode
     toolbar?: ReactNode
 }
 
-export function ShellHeader({ crumbs, menu, actions, toolbar }: ShellHeaderProps) {
+export function ShellHeader({ crumbs, phoneTitle, menu, actions, wideActions, create, toolbar }: ShellHeaderProps) {
     const slots = useContext(PanelSlotsContext)
     if (!slots) throw new Error("ShellHeader must be used within a PanelLayout")
+    const isMobile = useIsMobile()
 
-    const title = (
-        <>
-            <Breadcrumb items={crumbs} />
-            {menu}
-        </>
+    const header = isMobile ? (
+        <MobileHeader crumbs={crumbs} phoneTitle={phoneTitle} menu={menu} actions={actions} wideActions={wideActions} />
+    ) : (
+        <ViewHeader
+            title={
+                <>
+                    <Breadcrumb items={crumbs} />
+                    {menu}
+                </>
+            }
+            actions={
+                (wideActions || create || actions) && (
+                    <>
+                        {wideActions}
+                        {create}
+                        {actions}
+                    </>
+                )
+            }
+        />
     )
 
     return (
         <>
-            {slots.header && createPortal(<ViewHeader title={title} actions={actions} />, slots.header)}
+            {slots.header && createPortal(header, slots.header)}
             {toolbar && slots.toolbar && createPortal(toolbar, slots.toolbar)}
         </>
+    )
+}
+
+type MobileHeaderProps = Pick<ShellHeaderProps, "crumbs" | "phoneTitle" | "menu" | "actions" | "wideActions">
+
+type BuildLocationOptions = Parameters<ReturnType<typeof useRouter>["buildLocation"]>[0]
+
+function MobileHeader({ crumbs, phoneTitle, menu, actions, wideActions }: MobileHeaderProps) {
+    const router = useRouter()
+    const pathname = useLocation({ select: (l) => l.pathname })
+    const current = crumbs.at(-1)
+    const parent = crumbs
+        .slice(0, -1)
+        .reverse()
+        .find((crumb) => {
+            const options = (crumb.menu?.render ?? crumb.render)?.props as BuildLocationOptions | undefined
+            return options?.to !== undefined && router.buildLocation(options).pathname !== pathname
+        })
+    const parentLabel = parent?.menu?.label ?? parent?.label
+    const [, workspace = "", first] = pathname.split("/")
+    const isUnderMore = tabOf(pathname) === "more" && first !== "more"
+    return (
+        <TitleHeader
+            title={phoneTitle ?? current?.label}
+            back={
+                parent?.menu?.render ??
+                parent?.render ??
+                (isUnderMore ? <Link to="/$workspace/more" params={{ workspace }} /> : undefined)
+            }
+            backLabel={typeof parentLabel === "string" ? parentLabel : isUnderMore ? "More" : undefined}
+            menu={menu}
+            actions={
+                <>
+                    {wideActions && (
+                        <div inert className="sr-only">
+                            {wideActions}
+                        </div>
+                    )}
+                    {actions}
+                    <CommandButton commandId="open-command-menu" variant="ghost" size="icon">
+                        <Search />
+                    </CommandButton>
+                </>
+            }
+        />
     )
 }

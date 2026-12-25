@@ -38,6 +38,7 @@ const SCROLLER_CLASS = "max-h-80 overflow-auto"
 const TRUNCATED_NOTE = "Output cut at 1 MiB."
 
 export const lineClass = "h-prop text-fg-secondary text-ui data-[status=pending]:opacity-100"
+export const tapLineClass = `${lineClass} max-md:min-h-touch`
 export const detailClass = "border-line-secondary text-fg-primary text-ui"
 
 type IconComponent = ComponentType<{ className?: string }>
@@ -238,7 +239,7 @@ export const ToolRow = memo(function ToolRow({
     const isStalled = status === "in_progress" && isRunnerOffline
 
     const line = (
-        <TraceLine status={isStalled ? undefined : TRACE_STATUS[status]} className={lineClass}>
+        <TraceLine status={isStalled ? undefined : TRACE_STATUS[status]} className={tapLineClass}>
             <TraceIcon>
                 <Icon
                     className={cn("size-3.5", status === "in_progress" && !isStalled && "motion-safe:animate-spin")}

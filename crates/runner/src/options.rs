@@ -10,7 +10,7 @@ use tokio::process::Command as Process;
 use url::{Host, Url};
 
 #[derive(Debug, Parser)]
-#[command(name = "denrei-runner", about = "Run a Denrei agent on this machine")]
+#[command(name = "denrei-runner", version, about = "Run a Denrei agent on this machine")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,

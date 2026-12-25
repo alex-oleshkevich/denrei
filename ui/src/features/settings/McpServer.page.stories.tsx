@@ -24,6 +24,11 @@ export const Dark = meta.story({ globals: { theme: "dark" } })
 
 export const Mobile = meta.story({ globals: { viewport: { value: "mobile1", isRotated: false } } })
 
+export const MobileUnreachable = meta.story({
+    args: { mcpServerId: sampleMcpServers[2].mcp_server_id },
+    globals: { viewport: { value: "mobile1", isRotated: false } },
+})
+
 export const Loading = meta.story({
     beforeEach({ msw }) {
         msw.use(http.get(SERVERS_PATH, () => new Promise(() => {})))

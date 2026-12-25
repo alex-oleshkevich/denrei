@@ -1,10 +1,10 @@
 import { CollapsibleSection } from "@denrei/kit/components/app/collapsible-section"
 import type { Hue } from "@denrei/kit/components/app/initial-mark"
+import { RowTitleLink } from "@denrei/kit/components/app/list"
 import { HueDot } from "@denrei/kit/components/app/pills"
 import { ProgressPercent } from "@denrei/kit/components/app/progress-ring"
 import { TriangleAlert } from "lucide-react"
 import type { ReactElement } from "react"
-import { RowTitleLink } from "@/features/issues"
 import { type IssueRefData, IssueRefs } from "./release-parts"
 
 export type ReleaseEpicData = {
@@ -42,7 +42,7 @@ function EpicItem({ epic }: EpicItemProps) {
 
     return (
         <li className="relative flex flex-col gap-1 rounded-md px-2 py-2 text-ui transition-colors duration-150 hover:bg-hover hover:duration-0 has-focus-visible:bg-hover">
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5 max-md:min-h-touch">
                 <HueDot hue={epic.hue} />
                 <RowTitleLink link={epic.link} title={title} className="flex-1 truncate">
                     {title}

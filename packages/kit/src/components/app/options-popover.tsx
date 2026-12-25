@@ -25,7 +25,7 @@ export type OptionRowProps = { label: string; children: ReactNode }
 
 export function OptionRow({ label, children }: OptionRowProps) {
     return (
-        <div className="flex h-prop items-center gap-2.5 text-fg-secondary text-ui">
+        <div className="flex h-prop items-center gap-2.5 text-fg-secondary text-ui max-md:h-touch">
             {label}
             <span className="ml-auto flex items-center">{children}</span>
         </div>

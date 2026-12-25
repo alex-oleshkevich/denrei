@@ -1,4 +1,5 @@
 import { EmptyState } from "@denrei/kit/components/app/chrome"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { useNavigate } from "@tanstack/react-router"
 import { CircleDot } from "lucide-react"
 import { type ReactNode, useCallback, useMemo, useState } from "react"
@@ -32,6 +33,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
         statuses,
         isLoading,
         error,
+        retry,
         updateIssue,
         deleteIssue,
         restoreIssue,
@@ -53,6 +55,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
     const [peekedId, setPeekedId] = useState<string>()
     const isLoadingGroups =
         (search?.groupBy === "release" && isLoadingReleases) || (search?.groupBy === "app" && isLoadingApps)
+    const isMobile = useIsMobile()
 
     const onChange = useCallback(
         (issueId: string, change: IssueChange) =>
@@ -70,7 +73,9 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
     const openIssue = (issue: IssueData) =>
         navigate({ to: "/$workspace/issue/$key", params: { workspace, key: issueKey(project, issue) } })
     const peekIssue = (issue: IssueData) =>
-        setPeekedId((current) => (current === issue.issue_id ? undefined : issue.issue_id))
+        isMobile
+            ? openIssue(issue)
+            : setPeekedId((current) => (current === issue.issue_id ? undefined : issue.issue_id))
     const deleteFromView = (issue: IssueData) => {
         setPeekedId((current) => (current === issue.issue_id ? undefined : current))
         remove(issue.issue_id, issueKey(project, issue))
@@ -108,6 +113,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     search={search}
                     isLoading={isLoading || isLoadingGroups}
                     error={error?.message}
+                    onRetry={retry}
                     hasSubIssues={(issue_id) => projectIssues.some((issue) => issue.parent_id === issue_id)}
                     onChange={onChange}
                     onOpen={openIssue}
@@ -132,6 +138,7 @@ export function ProjectIssues({ workspace, project, search, epicId, empty }: Pro
                     search={search}
                     isLoading={isLoading || isLoadingGroups || (search?.groupBy === "assignee" && isLoadingPeople)}
                     error={error?.message}
+                    onRetry={retry}
                     onChange={onChange}
                     onOpen={openIssue}
                     onPeek={peekIssue}

@@ -62,6 +62,7 @@ mod pages_api;
 mod password;
 mod project_repositories;
 mod projects;
+mod pwa;
 mod recurrence;
 mod references;
 mod relations;

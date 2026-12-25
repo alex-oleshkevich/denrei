@@ -18,7 +18,7 @@ export function safeRedirect(value: unknown): string | undefined {
 
 export function homeRedirect(user: CurrentUser) {
     const first = user.workspaces[0]
-    return first ? redirect({ to: "/$workspace", params: { workspace: first.slug } }) : redirect({ to: "/new" })
+    return first ? redirect({ to: "/$workspace/", params: { workspace: first.slug } }) : redirect({ to: "/new" })
 }
 
 const HTTP_FORBIDDEN = 403
@@ -50,6 +50,9 @@ async function currentUser(context: GuardContext): Promise<CurrentUser | null> {
         return user
     } catch (error) {
         if (error instanceof ApiError && error.status === HTTP_FORBIDDEN) return await refuse(context, "closed")
+        // Offline, the window keeps its user: this guard runs again on every tab focus.
+        const knownUser = queryClient.getQueryData<CurrentUser>(meQueryKey)
+        if (knownUser && !(error instanceof ApiError)) return knownUser
         throw error
     }
 }

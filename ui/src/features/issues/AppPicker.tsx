@@ -34,7 +34,7 @@ export const AppPicker = memo(function AppPicker({
     const [isOpen, setOpen] = usePickerOpen(open, onOpenChange)
     const options = useMemo<PickerOption[]>(() => apps.map((app) => ({ value: app.app_id, label: app.name })), [apps])
     return (
-        <PickerPopover trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
+        <PickerPopover title="Apps" trigger={children} open={isOpen} onOpenChange={setOpen} align={align} side={side}>
             <PickerList
                 options={options}
                 isSelected={(app_id) => value.includes(app_id)}

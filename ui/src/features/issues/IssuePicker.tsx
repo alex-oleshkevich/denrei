@@ -11,7 +11,7 @@ import type { IssueData } from "./issues-data"
 
 const NONE = "__none"
 
-export type IssuePickerProps = PickerBaseProps & {
+export type IssuePickerProps = Omit<PickerBaseProps, "title"> & {
     projectKey: string
     issues: readonly IssueData[]
     excludedIds: readonly string[]
@@ -55,6 +55,7 @@ export const IssuePicker = memo(function IssuePicker({
             onOpenChange={setOpen}
             align={align}
             side={side}
+            title="Parent"
             className="w-[360px]"
         >
             <PickerList

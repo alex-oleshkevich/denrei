@@ -99,7 +99,7 @@ export function ConnectAgent({ appUrl }: ConnectAgentProps) {
     const [clientId, setClientId] = useState<ClientId>("claude-code")
     const client = clients[clientId]
     return (
-        <div className="mx-auto flex w-full max-w-xl flex-col gap-6 p-6 text-ui">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 text-ui md:p-6">
             <p className="text-fg-secondary">
                 Give an AI agent access to this workspace. It works only on the issues you assign or delegate to it.
             </p>
@@ -132,7 +132,7 @@ export function ConnectAgent({ appUrl }: ConnectAgentProps) {
                 href={`${appUrl}/.well-known/agent-skills/denrei/SKILL.md`}
                 target="_blank"
                 rel="noreferrer"
-                className="w-fit rounded-sm text-fg-secondary underline underline-offset-2 outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
+                className="flex min-h-touch w-fit items-center rounded-sm text-fg-secondary md:min-h-0 underline underline-offset-2 outline-none hover:text-fg-primary focus-visible:ring-2 focus-visible:ring-focus"
             >
                 Read the full guide
             </a>

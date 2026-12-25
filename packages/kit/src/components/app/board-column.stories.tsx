@@ -94,6 +94,9 @@ export const Collapsible = meta.story({
     args: { children: cards(titles), onCollapsedChange: fn() },
 })
 
+/** Under tabs that name the column. */
+export const HiddenHeader = meta.story({ args: { children: cards(titles), hidesHeader: true } })
+
 export const DragWithKeyboard = meta.story({
     args: { id: "todo", children: undefined },
     render: function Render() {
@@ -114,3 +117,5 @@ export const DragWithKeyboard = meta.story({
         )
     },
 })
+
+export const Mobile = meta.story({ ...WithCards.input, globals: { viewport: { value: "mobile1", isRotated: false } } })

@@ -1,20 +1,24 @@
-import { ListRow } from "@denrei/kit/components/app/list"
+import { ListRow, RowTitleLink, TwoLineRow } from "@denrei/kit/components/app/list"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { RowMenu, type RowMenuAction } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
+import { useIsMobile } from "@denrei/kit/hooks/use-is-mobile"
 import { cn } from "@denrei/kit/lib/utils"
 import { Link } from "@tanstack/react-router"
 import { ChevronRight, Plus } from "lucide-react"
 import { type ComponentProps, memo } from "react"
-import { RowTitleLink } from "@/features/issues"
+import { commandActions } from "@/commands"
 import { withContextMenu } from "@/hoc/withContextMenu"
-import { compactAgo, formatDate } from "@/lib/dates"
+import { ago, compactAgo, formatDate } from "@/lib/dates"
 import { pageLink } from "@/lib/page-path"
 import { PageIcon } from "./PageIcon"
 import type { DropZone } from "./page-tree"
 import type { PageSummaryData } from "./pages-data"
 
 const INDENT_PX = 20
+const PHONE_INDENT_PX = 16
+const PHONE_ROW_PADDING_PX = 16
+const PHONE_MAX_DEPTH = 3
 const PAGE_ACTIONS_COLUMN = "w-16 shrink-0"
 
 export type PageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
@@ -24,6 +28,8 @@ export type PageRowProps = Omit<ComponentProps<"div">, "title" | "children"> & {
     hasChildren?: boolean
     expanded?: boolean
     parentPath?: string
+    authorName?: string
+    reservesExpander?: boolean
     dragging?: boolean
     dropZone?: DropZone
     dragHandle?: ComponentProps<"button">
@@ -39,6 +45,8 @@ function PageRowView({
     hasChildren = false,
     expanded = false,
     parentPath,
+    authorName,
+    reservesExpander = false,
     dragging,
     dropZone,
     dragHandle,
@@ -49,6 +57,38 @@ function PageRowView({
     ...props
 }: PageRowProps) {
     const title = page.title || "Untitled"
+    const isMobile = useIsMobile()
+    if (isMobile) {
+        const updated = `Updated ${ago(page.updated_at)}${authorName ? ` by ${authorName}` : ""}`
+        return (
+            <TwoLineRow
+                title={title}
+                meta={parentPath ? `${updated} · in ${parentPath}` : updated}
+                style={{ paddingLeft: PHONE_ROW_PADDING_PX + Math.min(depth, PHONE_MAX_DEPTH) * PHONE_INDENT_PX }}
+                icon={
+                    <span className="flex items-center gap-1">
+                        {hasChildren ? (
+                            <button
+                                type="button"
+                                aria-label={`${expanded ? "Collapse" : "Expand"} ${title}`}
+                                aria-expanded={expanded}
+                                onClick={() => onToggleExpand?.(page.page_id)}
+                                className="relative z-[1] -ml-2 grid h-touch w-8 shrink-0 place-items-center rounded-md text-fg-tertiary"
+                            >
+                                <ChevronRight className={cn("size-4", expanded && "rotate-90")} />
+                            </button>
+                        ) : (
+                            reservesExpander && <span aria-hidden className="-ml-2 w-8 shrink-0" />
+                        )}
+                        <PageIcon icon={page.icon} />
+                    </span>
+                }
+                render={<Link {...pageLink(workspace, page)} />}
+                trailing={getActions && <RowMenu getActions={() => getActions(page)} label={`Actions for ${title}`} />}
+                {...props}
+            />
+        )
+    }
     return (
         <ListRow
             className={cn(
@@ -133,6 +173,8 @@ function PageRowView({
 
 export const PageRow = withContextMenu(PageRowView, ({ page, getActions }) => getActions?.(page) ?? [])
 
+const TRASH_COMMAND_IDS = ["page-restore", "page-delete-forever"]
+
 export type TrashedPageRowProps = {
     page: PageSummaryData
     onRestore: (page_id: string) => void
@@ -141,6 +183,31 @@ export type TrashedPageRowProps = {
 
 export const TrashedPageRow = memo(function TrashedPageRow({ page, onRestore, onDeleteForever }: TrashedPageRowProps) {
     const title = page.title || "Untitled"
+    const isMobile = useIsMobile()
+    if (isMobile) {
+        return (
+            <TwoLineRow
+                title={title}
+                meta={page.deleted_at && `Deleted ${formatDate(page.deleted_at)}`}
+                icon={<PageIcon icon={page.icon} />}
+                trailing={
+                    <RowMenu
+                        label={`Actions for ${title}`}
+                        getActions={() =>
+                            commandActions(TRASH_COMMAND_IDS, {
+                                page: {
+                                    title,
+                                    isTrashed: true,
+                                    restore: () => onRestore(page.page_id),
+                                    deleteForever: () => onDeleteForever(page),
+                                },
+                            })
+                        }
+                    />
+                }
+            />
+        )
+    }
     return (
         <ListRow>
             <PageIcon icon={page.icon} />

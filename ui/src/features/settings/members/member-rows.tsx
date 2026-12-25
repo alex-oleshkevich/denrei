@@ -10,6 +10,7 @@ import {
     SettingsGroup,
     SettingsRow,
     SettingsTableHeader,
+    SettingsToolbar,
 } from "@denrei/kit/components/app/settings/layout"
 import { cn } from "@denrei/kit/lib/utils"
 import { ShieldCheck } from "lucide-react"
@@ -27,23 +28,24 @@ const COL = {
 export type MembersToolbarProps = {
     query: string
     onQueryChange: (query: string) => void
-    /** Actions after the search field (add members). */
-    children: ReactNode
+    tools?: ReactNode
+    actions?: ReactNode
 }
 
-/** Search field left, workspace actions after it. */
-export function MembersToolbar({ query, onQueryChange, children }: MembersToolbarProps) {
+export function MembersToolbar({ query, onQueryChange, tools, actions }: MembersToolbarProps) {
     return (
-        <div className="mb-6 flex flex-wrap items-center gap-2">
-            <SearchField
-                value={query}
-                onValueChange={onQueryChange}
-                label="Search members"
-                placeholder="Search by name or email"
-                className="w-[28ch] @max-md/panel:w-full"
-            />
-            {children}
-        </div>
+        <SettingsToolbar
+            search={
+                <SearchField
+                    value={query}
+                    onValueChange={onQueryChange}
+                    label="Search members"
+                    placeholder="Search by name or email"
+                />
+            }
+            tools={tools}
+            actions={actions}
+        />
     )
 }
 
