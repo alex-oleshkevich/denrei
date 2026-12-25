@@ -332,7 +332,8 @@ async fn crafted_pushes_do_not_reach_main() {
 
 // A person's commit on the agent's branch is not overwritten.
 // GIVEN a person pushed a commit to the agent's branch "good"
-// WHEN the agent force-pushes, before and after it fetches only main, and crafts a push from the person's commit
+// WHEN the agent force-pushes, before and after it fetches only main, and after it crafts pushes from the person's
+// commit, one of them without a change
 // THEN all pushes fail
 // AND after pull --rebase a push keeps both commits
 #[tokio::test]
@@ -353,12 +354,14 @@ async fn a_force_push_over_an_unseen_commit_is_refused() {
     let person = run(&seed, &["rev-parse", "good"]).await;
     let agent = run(&work, &["rev-parse", "good~1"]).await;
     fixture.raw_push(&person, &agent, "refs/heads/good").await;
+    fixture.raw_push(&person, &person, "refs/heads/good").await;
+    let (is_forced_after_a_claim, _) = fixture.try_agent("work", &force).await;
     fixture
         .agent("work", &["pull", "--quiet", "--rebase", "origin", "good"])
         .await;
     fixture.agent("work", &["push", "--quiet", "origin", "good"]).await;
 
-    assert!(!is_forced && !is_forced_after_a_fetch);
+    assert!(!is_forced && !is_forced_after_a_fetch && !is_forced_after_a_claim);
     assert_eq!(
         fixture.upstream(&["log", "--format=%s", "good"]).await,
         "next\nperson\nagent\nfirst"

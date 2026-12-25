@@ -15,7 +15,7 @@ use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, Semaphore, watch};
 use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
@@ -70,7 +70,7 @@ waitpid $child, 0;
 "#;
 
 // Git checks ref names only after this hook, and it takes a push that changes nothing as a success. So the hook
-// refuses odd names, and a branch becomes the session's own only when the push created it upstream.
+// refuses odd names, and a commit becomes the session's own only when the push changed the branch upstream.
 // `denrei-branches` keeps "<commit> <ref>" for each push. A fetch moves the copy's branches, so only this file tells
 // the session's own commits from a person's.
 const PRE_RECEIVE: &str = r#"#!/bin/sh
@@ -92,7 +92,8 @@ printf '%s\n' "$updates" | grep -Evq '^[0-9a-f]{40} [0-9a-f]{40} refs/heads/[^[:
   refuse "only branches can be pushed"
 printf '%s\n' "$updates" | while read -r old new ref; do
   [ "$new" = $zero ] && refuse "branches cannot be deleted"
-  [ "$ref" = refs/heads/main ] && refuse "main cannot be pushed. Push a new branch."
+  { [ "$ref" = refs/heads/main ] || [ "$ref" = "$(git symbolic-ref HEAD)" ]; } &&
+    refuse "${ref#refs/heads/} cannot be pushed. Push a new branch."
   [ "$old" = $zero ] && continue
   find_pushed "$ref"
   [ -n "$pushed" ] || refuse "$ref was not created by this session. Push a new branch."
@@ -106,10 +107,8 @@ printf '%s\n' "$updates" | while read -r old new ref; do
   status=$?
   printf '%s\n' "$result" | sed 's#//[^/]*@#//#g' >&2
   [ $status = 0 ] || exit 1
-  find_pushed "$ref"
-  [ -n "$pushed" ] ||
-    printf '%s\n' "$result" | grep -qxF -- "$(printf '*\t%s\t[new branch]' "$new:$ref")" ||
-    refuse "$ref already exists upstream. Fetch, then push a new branch."
+  printf '%s\n' "$result" | grep -q "^[*+ ]$(printf '\t')$new:" ||
+    refuse "$ref already has this commit upstream. Fetch, then push a new branch."
   printf '%s\n' "$new $ref" >> "$own"
 done
 "#;
@@ -130,6 +129,12 @@ struct Session {
 }
 
 struct Group(Option<Pid>);
+
+impl Group {
+    fn of(child: &Child) -> Self {
+        Self(child.id().and_then(|id| Pid::from_raw(id.cast_signed())))
+    }
+}
 
 impl Drop for Group {
     fn drop(&mut self) {
@@ -446,7 +451,7 @@ async fn transfer(stream: UnixStream, repository: &Path, url: &str, request: &Re
         .stderr(Stdio::null())
         .process_group(0)
         .spawn()?;
-    let mut group = Group(child.id().and_then(|id| Pid::from_raw(id.cast_signed())));
+    let mut group = Group::of(&child);
     let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(io::Error::other("git did not open its pipes"));
     };
@@ -479,10 +484,18 @@ fn git() -> Command {
 }
 
 async fn run_git(command: &mut Command) -> Result<(), String> {
-    let output = timeout(GIT_TIMEOUT, command.output())
+    let child = command
+        .process_group(0)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("cannot run git: {error}"))?;
+    let mut group = Group::of(&child);
+    let output = timeout(GIT_TIMEOUT, child.wait_with_output())
         .await
         .map_err(|_| "git took too long".to_owned())?
         .map_err(|error| format!("cannot run git: {error}"))?;
+    group.0 = None;
     if output.status.success() {
         return Ok(());
     }
