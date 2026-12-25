@@ -135,7 +135,7 @@ only. A new term goes here before a schema or code uses it.
   _Avoid_: requirement, AC item
 
 **Comment**
-: A message on an issue, with one level of replies.
+: A message on an issue or a release, with one level of replies.
 
 **Reaction**
 : An emoji a user puts on a comment. A user gives each emoji once per comment.

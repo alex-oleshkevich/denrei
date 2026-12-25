@@ -101,8 +101,8 @@ async fn a_comment_goes_on_an_epic_or_an_issue(app: Application) {
 
     assert_eq!(structured(&on_epic)["comment"]["body"], "On the epic");
     assert_eq!(structured(&on_issue)["comment"]["body"], "On the issue");
-    assert_eq!(failure_text(&both), "Give a key or an epic_id.");
-    assert_eq!(failure_text(&neither), "Give a key or an epic_id.");
+    assert_eq!(failure_text(&both), "Give a key, an epic_id or a release_id.");
+    assert_eq!(failure_text(&neither), "Give a key, an epic_id or a release_id.");
 }
 
 // GIVEN an issue comment by the owner and a 100000 character limit
