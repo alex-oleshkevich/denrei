@@ -42,7 +42,7 @@ import {
 } from "react"
 import { commandActions, commandIdsOf, type IssuePickerKind } from "@/commands"
 import type { AppView } from "@/features/apps"
-import { releaseLabel } from "@/features/releases/release-parts"
+import { isOpenRelease, releaseLabel } from "@/features/releases/release-parts"
 import type { ReleaseView } from "@/features/releases/releases-data"
 import { withContextMenu } from "@/hoc/withContextMenu"
 import { compactAgo } from "@/lib/dates"
@@ -57,7 +57,6 @@ import { issueKey } from "./issue-format"
 import { groupIssues, NO_EPIC, NO_LABEL } from "./issue-groups"
 import type { IssueChange, IssueData, StatusData } from "./issues-data"
 import { labelMap, labelsOf, type WorkspaceLabel } from "./labels-data"
-import { isOpenRelease } from "./ReleasePicker"
 import { type GroupBy, type IssueViewSearch, NO_APP, NO_RELEASE, UNASSIGNED } from "./view-search"
 
 const CARD_ESTIMATE_PX = 120
@@ -152,6 +151,7 @@ const BoardCard = memo(function BoardCard({ issue, board, ...props }: BoardCardP
             delegate={issue.delegate_id ? board.peopleById.get(issue.delegate_id) : undefined}
             labels={labels}
             release={release && releaseLabel(release)}
+            releaseStatus={release?.status}
             apps={appNames(issue.app_ids, board.apps)}
             hide={board.hide}
             updated={compactAgo(issue.updated_at)}

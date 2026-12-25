@@ -1,27 +1,31 @@
 import type { Hue } from "@denrei/kit/components/app/initial-mark"
-import { useLiveQuery } from "@tanstack/react-db"
+import { createTransaction, useLiveQuery } from "@tanstack/react-db"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { ActivityData, IssueType } from "@/features/issues"
+import { queryErrorOf } from "@/features/issues/issues-data"
 import { ApiError, api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection, deleteSynced, useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
-import { queryClient } from "@/lib/query-client"
-import type { ReleaseData, ReleaseStage } from "./release-parts"
+import type { ReleaseData } from "./release-parts"
+import { useReleaseStatuses, withStatus } from "./release-statuses-data"
 
 const RELEASES_MODEL = "releases"
 
 export type ReleaseAppVersion = { app_id: string; version: string }
 
-export type ReleaseView = ReleaseData & {
+export type ReleaseRecord = Omit<ReleaseData, "status"> & {
     project_id: string
+    status_id: string
     apps: ReleaseAppVersion[]
     created_at: string
     updated_at: string
     deleted_at: string | null
 }
+
+export type ReleaseView = ReleaseRecord & Pick<ReleaseData, "status">
 
 export type IssueRef = { issue_id: string; issue_key: string; title: string }
 
@@ -54,7 +58,7 @@ export type ReleaseEpic = {
 }
 
 export type ReleaseDetail = {
-    release: ReleaseView & { notes: string; release_notes: string }
+    release: ReleaseRecord & { notes: string; release_notes: string }
     readiness: Readiness | null
     epics: ReleaseEpic[]
     issues: ReleaseIssue[]
@@ -71,7 +75,7 @@ export type ReleaseInput = {
     apps?: { app_id: string; version?: string }[]
 }
 
-export type ReleaseChange = ReleaseInput & { stage?: Exclude<ReleaseStage, "released"> }
+export type ReleaseChange = ReleaseInput & { status_id?: string }
 
 export type ReleaseActivity = Omit<ActivityData, "issue_id"> & { release_id: string }
 
@@ -85,25 +89,26 @@ const releasesPath = (slug: string, project_id: string) =>
     `/api/workspaces/${encodeURIComponent(slug)}/projects/${project_id}/releases`
 
 function createReleaseCollection(slug: string, project_id: string, getToken: TokenGetter) {
-    const releases: ReturnType<typeof createWorkspaceCollection<ReleaseView>> = createWorkspaceCollection<ReleaseView>({
-        slug,
-        model: RELEASES_MODEL,
-        scope: project_id,
-        queryFn: () => api<ReleaseView[]>("GET", releasesPath(slug, project_id), undefined, getToken),
-        getKey: (release) => release.release_id,
-        accepts: (release) => release.project_id === project_id,
-        onDelete: async ({ transaction }) => {
-            await Promise.all(
-                transaction.mutations.map(({ key }) =>
-                    api("DELETE", `${releasesPath(slug, project_id)}/${key}`, undefined, getToken),
-                ),
-            )
-            deleteSynced(
-                releases,
-                transaction.mutations.map(({ key }) => key),
-            )
-        },
-    })
+    const releases: ReturnType<typeof createWorkspaceCollection<ReleaseRecord>> =
+        createWorkspaceCollection<ReleaseRecord>({
+            slug,
+            model: RELEASES_MODEL,
+            scope: project_id,
+            queryFn: () => api<ReleaseRecord[]>("GET", releasesPath(slug, project_id), undefined, getToken),
+            getKey: (release) => release.release_id,
+            accepts: (release) => release.project_id === project_id,
+            onDelete: async ({ transaction }) => {
+                await Promise.all(
+                    transaction.mutations.map(({ key }) =>
+                        api("DELETE", `${releasesPath(slug, project_id)}/${key}`, undefined, getToken),
+                    ),
+                )
+                deleteSynced(
+                    releases,
+                    transaction.mutations.map(({ key }) => key),
+                )
+            },
+        })
     const { saveInOrder, isLatestSave } = createSaveQueue<ReleaseReply>()
     return { releases, saveInOrder, isLatestSave }
 }
@@ -113,7 +118,7 @@ const releaseCollections = collectionCache(
 )
 
 /** The server's order: open and canceled ones by target date, released ones by release date, newest first. */
-function releaseOrder(a: ReleaseView, b: ReleaseView) {
+function releaseOrder(a: ReleaseRecord, b: ReleaseRecord) {
     if (a.stage === "released" && b.stage === "released")
         return (b.released_on ?? "").localeCompare(a.released_on ?? "")
     return (
@@ -131,7 +136,17 @@ export function useProjectReleases(slug: string, project_id: string) {
     )
     const query = useLiveQuery(collection.releases)
 
-    const releases = useMemo(() => [...query.data].sort(releaseOrder), [query.data])
+    const {
+        statuses,
+        isLoading: areStatusesLoading,
+        error: statusError,
+        retry: retryStatuses,
+    } = useReleaseStatuses(slug, project_id)
+
+    const releases = useMemo(
+        () => [...query.data].sort(releaseOrder).flatMap((release) => withStatus(release, statuses) ?? []),
+        [query.data, statuses],
+    )
     const actions = useMemo(() => {
         const { releases: releaseCollection, saveInOrder, isLatestSave } = collection
         const path = releasesPath(slug, project_id)
@@ -145,11 +160,29 @@ export function useProjectReleases(slug: string, project_id: string) {
         return {
             createRelease: async (input: ReleaseInput) => save(await api<ReleaseReply>("POST", path, input, getToken)),
             updateRelease: async (release_id: string, change: ReleaseChange) => {
-                const saving = saveInOrder(release_id, () =>
-                    api<ReleaseReply>("PATCH", `${path}/${release_id}`, change, getToken),
+                const send = async () => {
+                    const saving = saveInOrder(release_id, () =>
+                        api<ReleaseReply>("PATCH", `${path}/${release_id}`, change, getToken),
+                    )
+                    const reply = await saving
+                    return isLatestSave(release_id, saving) ? save(reply) : reply
+                }
+                const status = statuses.find((candidate) => candidate.id === change.status_id)
+                if (!status || !releaseCollection.has(release_id)) return send()
+                let reply: ReleaseReply | undefined
+                const transaction = createTransaction({
+                    mutationFn: async () => {
+                        reply = await send()
+                    },
+                })
+                transaction.mutate(() =>
+                    releaseCollection.update(release_id, (draft) => {
+                        draft.status_id = status.id
+                        draft.stage = status.stage
+                    }),
                 )
-                const reply = await saving
-                return isLatestSave(release_id, saving) ? save(reply) : reply
+                await transaction.when("settled")
+                return reply as ReleaseReply
             },
             shipRelease: async (release_id: string, released_on?: string) =>
                 save(await api<ReleaseReply>("POST", `${path}/${release_id}/ship`, { released_on }, getToken)),
@@ -157,29 +190,47 @@ export function useProjectReleases(slug: string, project_id: string) {
             restoreRelease: async (release_id: string) =>
                 save(await api<ReleaseReply>("POST", `${path}/${release_id}/restore`, undefined, getToken)),
         }
-    }, [collection, client, slug, project_id, getToken])
+    }, [collection, client, slug, project_id, getToken, statuses])
 
     return {
         releases,
-        isLoading: query.isLoading,
-        error:
-            query.isSyncError || query.isLoadingError
-                ? queryClient.getQueryState(workspaceQueryKey(slug, RELEASES_MODEL, project_id))?.error
-                : undefined,
-        retry: () => void collection.releases.utils.refetch(),
+        statuses,
+        isLoading: query.isLoading || areStatusesLoading,
+        error: queryErrorOf(slug, project_id, RELEASES_MODEL, query.isSyncError || query.isLoadingError) ?? statusError,
+        retry: () => {
+            retryStatuses()
+            void collection.releases.utils.refetch()
+        },
         ...actions,
     }
 }
 
 export function useTrashedReleases(slug: string, project_id: string, isShown: boolean) {
     const { getToken } = useAuthAdapter()
-    return useLiveFetch(slug, RELEASES_MODEL, isShown ? `trashed:${project_id}` : undefined, () =>
-        api<ReleaseView[]>("GET", `${releasesPath(slug, project_id)}?trashed=only`, undefined, getToken),
+    const { statuses, isLoading: areStatusesLoading, error: statusError, retry } = useReleaseStatuses(slug, project_id)
+    const query = useLiveFetch(slug, RELEASES_MODEL, isShown ? `trashed:${project_id}` : undefined, () =>
+        api<ReleaseRecord[]>("GET", `${releasesPath(slug, project_id)}?trashed=only`, undefined, getToken),
     )
+    const data = useMemo(
+        () => query.data?.flatMap((release) => withStatus(release, statuses) ?? []),
+        [query.data, statuses],
+    )
+
+    return {
+        data,
+        isLoading: query.isLoading || areStatusesLoading,
+        error: query.error ?? statusError,
+        refetch: () => {
+            retry()
+            void query.refetch()
+        },
+    }
 }
 
 export function useRelease(slug: string, project_id: string, release_id: string) {
     const { getToken } = useAuthAdapter()
+    const { releases } = useProjectReleases(slug, project_id)
+    const { statuses, error: statusError, retry } = useReleaseStatuses(slug, project_id)
     const query = useLiveFetch(
         slug,
         [RELEASES_MODEL, "issues", "epics", "apps"],
@@ -187,7 +238,24 @@ export function useRelease(slug: string, project_id: string, release_id: string)
         () => api<ReleaseDetail>("GET", `${releasesPath(slug, project_id)}/${release_id}`, undefined, getToken),
         { retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2 },
     )
-    return { detail: query.data, isLoading: query.isLoading, error: query.error, retry: () => void query.refetch() }
+    // The list row is the live one: it holds a status change before the detail loads again.
+    const row = releases.find((candidate) => candidate.release_id === release_id)
+    const detail = useMemo(() => {
+        if (!query.data) return undefined
+        const { status_id, stage } = row ?? query.data.release
+        const release = withStatus({ ...query.data.release, status_id, stage }, statuses)
+        return release && { ...query.data, release }
+    }, [query.data, row, statuses])
+
+    return {
+        detail,
+        isLoading: query.isLoading,
+        error: query.error ?? statusError,
+        retry: () => {
+            retry()
+            void query.refetch()
+        },
+    }
 }
 
 export function useReleaseActivity(slug: string, project_id: string, release_id: string) {
