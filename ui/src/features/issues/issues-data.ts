@@ -189,7 +189,9 @@ export function useProjectStatuses(slug: string, project_id: string) {
         statuses,
         isLoading: query.isLoading,
         error: queryErrorOf(slug, project_id, STATUSES_MODEL, query.isSyncError || query.isLoadingError),
-        retry: () => void collection.utils.refetch(),
+        // A failed first load keeps the collection in error until reload(), so refetch() is not enough.
+        retry: () =>
+            void (query.isLoadingError ? collection.reload() : collection.utils.refetch()).catch(() => undefined),
     }
 }
 
@@ -216,7 +218,12 @@ export function useProjectIssues(slug: string, project_id: string) {
     const { getToken } = useAuthAdapter()
     const collections = issueCollectionsFor(slug, project_id, getToken)
     const issueQuery = useLiveQuery(collections.issues)
-    const { statuses, isLoading: isLoadingStatuses, error: statusError } = useProjectStatuses(slug, project_id)
+    const {
+        statuses,
+        isLoading: isLoadingStatuses,
+        error: statusError,
+        retry: retryStatuses,
+    } = useProjectStatuses(slug, project_id)
 
     const actions = useMemo(() => {
         const { issues, writeInOrder } = collections
@@ -258,6 +265,11 @@ export function useProjectIssues(slug: string, project_id: string) {
         error:
             queryErrorOf(slug, project_id, ISSUES_MODEL, issueQuery.isSyncError || issueQuery.isLoadingError) ??
             statusError,
+        retry: () => {
+            retryStatuses()
+            const { issues } = collections
+            void (issueQuery.isLoadingError ? issues.reload() : issues.utils.refetch()).catch(() => undefined)
+        },
         ...actions,
     }
 }
