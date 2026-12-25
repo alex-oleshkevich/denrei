@@ -58,7 +58,7 @@ export type ReleaseEpic = {
 }
 
 export type ReleaseDetail = {
-    release: ReleaseRecord & { notes: string; release_notes: string }
+    release: ReleaseRecord & { release_notes: string }
     readiness: Readiness | null
     epics: ReleaseEpic[]
     issues: ReleaseIssue[]
@@ -70,7 +70,6 @@ export type ReleaseInput = {
     version?: string
     name?: string | null
     target_date?: string | null
-    notes?: string
     release_notes?: string
     apps?: { app_id: string; version?: string }[]
 }
@@ -146,7 +145,7 @@ export function useProjectReleases(slug: string, project_id: string) {
         const { releases: releaseCollection, saveInOrder, isLatestSave } = collection
         const path = releasesPath(slug, project_id)
         const save = (reply: ReleaseReply) => {
-            const { notes, release_notes, ...row } = reply.release
+            const { release_notes, ...row } = reply.release
             releaseCollection.utils.writeUpsert(row)
             const { version_hint, ...detail } = reply
             client.setQueryData(workspaceQueryKey(slug, RELEASES_MODEL, row.release_id), detail)

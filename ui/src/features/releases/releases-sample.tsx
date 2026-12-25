@@ -1,7 +1,4 @@
-import type { PersonData } from "@denrei/kit/components/app/people"
-import type { IssueType, StatusIconData } from "@/features/issues"
-import { daysFromToday, sampleApps, samplePeople, sampleReleaseStatuses } from "@/test/sample-data"
-import type { ReleaseIssueData } from "./ReleaseIssues"
+import { daysFromToday, sampleReleaseStatuses } from "@/test/sample-data"
 import type { ListedRelease } from "./ReleasesList"
 import type { IssueRefData, ReadinessReason, ReleaseStatusData } from "./release-parts"
 import { releaseStatusData } from "./release-statuses-data"
@@ -70,41 +67,4 @@ export const sampleReasons: ReadinessReason[] = [
         sub_issue: issueRef("i13", "MOB-13", "Verify store screenshots"),
     },
     { kind: "open_epic", epic_id: "e1", title: "Offline sync", issues: outsideIssues },
-]
-
-const [, grace, alan] = samplePeople
-
-const appIds = (names: string[]) => sampleApps.filter((app) => names.includes(app.name)).map((app) => app.app_id)
-
-const issue = (
-    issue_id: string,
-    title: string,
-    type: IssueType,
-    status: StatusIconData,
-    apps: string[],
-    assignee?: PersonData,
-): ReleaseIssueData => ({
-    issue_id,
-    issue_key: `MOB-${issue_id.slice(1)}`,
-    title,
-    type,
-    status,
-    priority: 2,
-    assignee,
-    updated: "2h",
-    app_ids: appIds(apps),
-    link: sampleLink(issue_id),
-})
-
-const done: StatusIconData = { name: "Done", category: "completed" }
-const started: StatusIconData = { name: "In progress", category: "started" }
-const todo: StatusIconData = { name: "Todo", category: "unstarted" }
-
-export const longIssue = issue("i40", LONG_TEXT, "task", done, [], grace)
-
-export const sampleIssues = [
-    issue("i12", "Update the release checklist", "task", done, [], grace),
-    issue("i14", "Fix crash on cold start", "bug", started, ["Android"], alan),
-    issue("i18", "Send the version handshake header", "task", done, ["Android", "iOS"], grace),
-    issue("i21", "Show the release banner on the landing page", "task", todo, ["Web"]),
 ]
