@@ -48,16 +48,26 @@ pub struct ReleaseView {
     stage: ReleaseStage,
     target_date: Option<Date>,
     released_on: Option<Date>,
-    apps: db::Json<Vec<ReleaseApp>>,
+    apps: db::Json<Vec<ReleaseAppView>>,
     created_at: Timestamp,
     updated_at: Timestamp,
     deleted_at: Option<Timestamp>,
 }
 
-#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, db::FromRow)]
 pub struct ReleaseApp {
     pub app_id: Uuid,
     pub version: String,
+}
+
+// Apart from ReleaseApp: an edit compares that one, and its activity must not list delivery changes.
+#[derive(Deserialize, Serialize)]
+struct ReleaseAppView {
+    #[serde(flatten)]
+    app: ReleaseApp,
+    delivery_status_id: Uuid,
+    delivery_url: Option<String>,
+    delivered_at: Option<Timestamp>,
 }
 
 #[derive(Serialize)]
@@ -154,7 +164,9 @@ pub async fn release_rows(
     db::query!(
         "SELECT r.id AS release_id, r.project_id, r.version, r.name, r.status_id, r.stage,
                 r.target_date, r.released_on, r.created_at, r.updated_at, r.deleted_at,
-                COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id', app_id, 'version', version) ORDER BY app_id)
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('app_id', app_id, 'version', version,
+                              'delivery_status_id', delivery_status_id, 'delivery_url', delivery_url,
+                              'delivered_at', delivered_at AT TIME ZONE 'UTC') ORDER BY app_id)
                           FROM release_apps WHERE release_id = r.id), '[]'::jsonb) AS apps
          FROM releases r
          WHERE r.workspace_id = {workspace_id}
@@ -194,7 +206,10 @@ async fn live_release_apps(release: &Release) -> laravel::Result<Vec<ReleaseApp>
         .await?
         .ok_or_else(|| laravel::abort(404))?
         .apps
-        .0)
+        .0
+        .into_iter()
+        .map(|row| row.app)
+        .collect())
 }
 
 pub async fn release_with_notes(release: &Release) -> laravel::Result<ReleaseWithNotes> {
@@ -299,14 +314,24 @@ async fn checked_apps(project_id: Uuid, input: &[ReleaseAppInput], version: &str
 }
 
 async fn replace_apps(release: &Release, apps: &[ReleaseApp]) -> laravel::Result<()> {
-    db::query!("DELETE FROM release_apps WHERE project_id = {release.project_id} AND release_id = {release.id}")
-        .statement()
-        .await?;
+    let kept = db::Json(apps);
+    db::query!(
+        "DELETE FROM release_apps WHERE project_id = {release.project_id} AND release_id = {release.id}
+         AND app_id NOT IN (SELECT app_id FROM jsonb_to_recordset({kept}::jsonb) AS app(app_id uuid))"
+    )
+    .statement()
+    .await?;
     let apps = db::Json(apps);
     db::query!(
-        "INSERT INTO release_apps (project_id, release_id, app_id, version)
-         SELECT {release.project_id}, {release.id}, app_id, version
-         FROM jsonb_to_recordset({apps}::jsonb) AS app(app_id uuid, version text)"
+        "INSERT INTO release_apps (project_id, release_id, app_id, version, delivery_status_id)
+         SELECT {release.project_id}, {release.id}, app_id, version,
+                (SELECT id FROM delivery_statuses s WHERE s.app_id = app.app_id AND s.category = 'pending'
+                 ORDER BY s.sort_order, s.id LIMIT 1)
+         FROM jsonb_to_recordset({apps}::jsonb) AS app(app_id uuid, version text)
+         ON CONFLICT (release_id, app_id) DO UPDATE
+         SET version = EXCLUDED.version, delivery_status_id = EXCLUDED.delivery_status_id,
+             delivery_url = NULL, delivered_at = NULL
+         WHERE release_apps.version <> EXCLUDED.version"
     )
     .statement()
     .await?;
@@ -783,7 +808,19 @@ async fn release_in(
     if let Some(target_id) = move_to {
         ensure_move_target(release, target_id).await?;
     }
-    let apps = live_release_apps(release).await?;
+    let now: Timestamp = laravel::now().into();
+    // An app that is already live has its version row.
+    let apps = db::query!(
+        tx,
+        "UPDATE release_apps SET delivered_at = {now}, delivery_status_id =
+             (SELECT id FROM delivery_statuses s WHERE s.app_id = release_apps.app_id AND s.category = 'live'
+              ORDER BY s.sort_order, s.id LIMIT 1)
+         WHERE project_id = {project_id} AND release_id = {release_id} AND delivery_status_id NOT IN
+             (SELECT id FROM delivery_statuses WHERE project_id = {project_id} AND category = 'live')
+         RETURNING app_id, version"
+    )
+    .insert_returning_all_as::<ReleaseApp>()
+    .await?;
     let stage = ReleaseStage::Released;
     let status_id = first_status(&release_status_rows(project_id).await?, stage)?.status_id;
     let released_on = Some(day);
