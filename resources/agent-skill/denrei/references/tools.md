@@ -16,6 +16,7 @@ Parameters, enums, limits, return shapes and errors for the Denrei tools. A `?` 
 - Pages
 - Memory
 - Webhooks
+- Overview
 - Errors
 
 ## Conventions
@@ -320,6 +321,18 @@ A webhook posts the events of a workspace to an address as signed JSON. Every we
 | `webhook_resend {webhook_id, delivery_id}` | `{queued: true}`. Sends the same body and idempotency key again. |
 
 The address must be public and use https. A workspace holds at most 20 webhooks. `webhook_test` and `webhook_resend` share a limit of 10 calls a minute. No later reply holds the secret, so give it to the receiver at once, and never write it in an issue, comment or page.
+
+## Overview
+
+A page an agent writes for a busy owner: one for the workspace and one for each project. Leave out `project` for the workspace one, which needs an API key for all projects. Call `overview_get` first, then `overview_write` once.
+
+- **`overview_get {project?}`** returns `{title, blocks, written_at, since, finished_issues, epics, pull_requests, releases, waiting}`. `since` is `written_at`, at most 7 days back. `waiting` is what waits for the person who set up the Overview.
+- **`overview_write {project?, title, blocks}`** replaces the page and returns `{written: true}`. Only the agent chosen on the Overview page may write.
+  - `title`: one sentence, up to 256 characters.
+  - `blocks`: up to 30. `{type: "text", text}` (4,000 characters), `{type: "news", heading?, items: [{text, at?}]}` (20 items of 300 characters), `{type: "goals", heading?, epic_ids}`, `{type: "pull_requests", heading?, pull_request_ids}` and `{type: "releases", heading?, release_ids}`. A heading has up to 80 characters and a list up to 50 ids. `aside: true` puts a block in the side column.
+  - Links in `text`: `[label](issue:ABC-12)`, `(epic:<id>)`, `(release:<id>)` or `(pull_request:<id>)`. No web addresses.
+  - Every id and link must name a live thing, in that project for a project Overview.
+- **Write** plain words, only what changed or matters now. Start with one to three short text blocks, and write little on a quiet day. Say each thing once: news adds only what the text leaves out. Finished work is not live until its release is out. Do not list what waits for the reader: Denrei shows it.
 
 ## Errors
 

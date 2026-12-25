@@ -343,6 +343,12 @@ fn outside_calls(
             "Unknown project 'WEB'.",
         ),
         ("memory_list", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        ("overview_get", json!({ "project": "WEB" }), "Unknown project 'WEB'."),
+        (
+            "overview_write",
+            json!({ "project": "WEB", "title": "New", "blocks": [] }),
+            "Unknown project 'WEB'.",
+        ),
         (
             "relation_remove",
             json!({ "key": "PAY-1", "kind": "blocks", "other": "WEB-1" }),
