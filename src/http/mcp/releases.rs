@@ -191,6 +191,7 @@ impl Denrei {
             release.id,
             caller.user_id,
             change,
+            false,
         )
         .await?;
         reply_detail(release.project_id, detail).await

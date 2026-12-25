@@ -2,7 +2,7 @@ import { DatePicker } from "@denrei/kit/components/app/pickers"
 import { PropGroup, PropRow } from "@denrei/kit/components/app/properties"
 import { Button } from "@denrei/kit/components/ui/button"
 import { formatShortDay } from "@denrei/kit/lib/dates"
-import { Boxes, CalendarCheck, CalendarDays, Pencil } from "lucide-react"
+import { Boxes, CalendarCheck, CalendarDays, Lock, Pencil } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
 import { StatusIcon } from "@/features/issues"
 import { isOpenRelease } from "./release-parts"
@@ -38,6 +38,11 @@ export function ReleaseProperties({
                 ) : (
                     <PropRow render={<div />} icon={<StatusIcon status={status} />} className={PLAIN_ROW}>
                         {status.name}
+                    </PropRow>
+                )}
+                {release.stage === "stabilizing" && (
+                    <PropRow render={<div />} icon={<Lock />} className={PLAIN_ROW}>
+                        Scope locked
                     </PropRow>
                 )}
                 <DatePicker

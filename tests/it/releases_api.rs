@@ -76,7 +76,7 @@ async fn release_statuses_are_scoped_to_their_project(app: Application) {
 }
 
 // GIVEN a planned release
-// WHEN an agent sets "staging", then "planning"
+// WHEN an agent sets "staging", then a member sets "Planned"
 // THEN the release is in Staging with the stage stabilizing, and is then in Planned
 // AND the timeline holds both moves with the status names
 #[laravel::test]
@@ -101,7 +101,11 @@ async fn release_status_is_set_by_name_or_category(app: Application) {
     );
     let read = app.get(&path).acting_as(&owner).await.assert_ok().json();
     assert_eq!(read["release"]["stage"], "stabilizing");
-    update("planning").await;
+    app.patch(&path)
+        .json(json!({ "status_id": status_id(&app, &owner, &project, "Planned").await }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
 
     let listed = mcp::tool(&app, &token, "release_list", json!({"project": "WEB"})).await;
     assert_eq!(
@@ -315,6 +319,82 @@ async fn shipping_is_idempotent_and_reopen_retains_the_shipped_date(app: Applica
         .assert_unprocessable()
         .assert_invalid(&["status_id"]);
     app.delete(&path).acting_as(&owner).await.assert_status(409);
+}
+
+// A key or MCP cannot unlock a release, or change what a frozen one ships.
+// GIVEN release 2.0 in Code freeze with an app, a released release and a canceled one
+// WHEN an API key or MCP moves each to Planned, or changes the frozen version or apps
+// THEN the reply is 422 and nothing changes
+// AND a person may move it back to Planned
+#[laravel::test]
+async fn only_a_person_unlocks_a_release(app: Application) {
+    let (owner, project) = project(&app).await;
+    let row = app
+        .post(format!("{project}/apps"))
+        .json(json!({ "name": "Web" }))
+        .acting_as(&owner)
+        .await
+        .assert_created()
+        .json();
+    let apps = |version: &str| json!([{ "app_id": row["app_id"], "version": version }]);
+    let frozen = create(
+        &app,
+        &owner,
+        &project,
+        json!({ "version": "2.0", "apps": apps("web-2") }),
+    )
+    .await;
+    let released = create(&app, &owner, &project, json!({ "version": "1.0" })).await;
+    let canceled = create(&app, &owner, &project, json!({ "version": "3.0" })).await;
+    let planned = status_id(&app, &owner, &project, "Planned").await;
+    let token = an_api_key(&app, &owner, "write").await;
+    app.patch(&frozen)
+        .json(json!({ "status_id": status_id(&app, &owner, &project, "Code freeze").await }))
+        .token(&token)
+        .await
+        .assert_ok();
+    app.post(format!("{released}/ship"))
+        .json(json!({}))
+        .token(&token)
+        .await
+        .assert_ok();
+    app.patch(&canceled)
+        .json(json!({ "status_id": status_id(&app, &owner, &project, "Canceled").await }))
+        .token(&token)
+        .await
+        .assert_ok();
+    let before = app.get(&frozen).acting_as(&owner).await.assert_ok().json();
+
+    for (path, field, change) in [
+        (&frozen, "status_id", json!({ "status_id": planned })),
+        (&released, "status_id", json!({ "status_id": planned })),
+        (&canceled, "status_id", json!({ "status_id": planned })),
+        (&frozen, "version", json!({ "version": "2.1" })),
+        (&frozen, "apps", json!({ "apps": apps("web-3") })),
+        (&frozen, "apps", json!({ "apps": [] })),
+    ] {
+        app.patch(path)
+            .json(change.clone())
+            .token(&token)
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&[field]);
+        let mut arguments = change;
+        arguments["release_id"] = json!(path.rsplit('/').next());
+        if arguments["status_id"].is_string() {
+            arguments = json!({ "release_id": arguments["release_id"], "status": "Planned" });
+        }
+        let refused = mcp::tool(&app, &token, "release_update", arguments).await;
+        assert!(mcp::failure_text(&refused).contains("Only a person can"), "{refused}");
+    }
+    let after = app.get(&frozen).acting_as(&owner).await.assert_ok().json();
+    assert_eq!(after["release"], before["release"]);
+
+    app.patch(&frozen)
+        .json(json!({ "status_id": planned, "apps": apps("web-3") }))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
 }
 
 // GIVEN a canceled release whose version a different release has taken

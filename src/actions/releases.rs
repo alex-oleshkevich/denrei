@@ -586,6 +586,7 @@ pub async fn update_release(
     release_id: Uuid,
     actor_id: Uuid,
     change: ReleaseChange,
+    by_person: bool,
 ) -> laravel::Result<ReleaseWrite> {
     db::transaction(async |tx| {
         lock_workspace(workspace_id).await?;
@@ -606,6 +607,9 @@ pub async fn update_release(
             None => old_apps.clone(),
         };
         check_frozen_changes(release.stage, version != release.version, apps != old_apps)?;
+        if !by_person {
+            check_locked_scope(&release, &statuses, stage, version != release.version, apps != old_apps)?;
+        }
         if stage != ReleaseStage::Canceled && (version != release.version || release.stage == ReleaseStage::Canceled) {
             ensure_version_is_free(project_id, Some(release_id), &version).await?;
         }
@@ -679,6 +683,33 @@ fn check_frozen_changes(stage: ReleaseStage, version_changed: bool, apps_changed
             .into()),
         (false, false) => Ok(()),
     }
+}
+
+// A token that could reopen the scope, or change what a locked release deploys, would undo the lock.
+fn check_locked_scope(
+    release: &Release,
+    statuses: &[ReleaseStatusView],
+    stage: ReleaseStage,
+    version_changed: bool,
+    apps_changed: bool,
+) -> laravel::Result<()> {
+    let version = &release.version;
+    if release.stage != ReleaseStage::Planning && stage == ReleaseStage::Planning {
+        let message = format!("Only a person can move release {version} back to planning.");
+        return Err(InvalidInput::new().with("status_id", message).into());
+    }
+    if release.stage != ReleaseStage::Stabilizing || !(version_changed || apps_changed) {
+        return Ok(());
+    }
+
+    let status = statuses.iter().find(|status| status.status_id == release.status_id);
+    let status = status.ok_or_else(|| laravel::Error::msg("the release has no status"))?;
+    let field = if version_changed { "version" } else { "apps" };
+    let message = format!(
+        "Release {version} is in {}. Only a person can change its version and apps.",
+        status.name
+    );
+    Err(InvalidInput::new().with(field, message).into())
 }
 
 fn changed_status(
