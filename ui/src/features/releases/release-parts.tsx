@@ -37,8 +37,9 @@ export function releaseLabel({ version, name }: Pick<ReleaseData, "version" | "n
     return trimmed ? `${version} · ${trimmed}` : version
 }
 
-export const releaseStatusLabel = (release: Pick<ReleaseData, "version" | "name" | "status">) =>
-    `${releaseLabel(release)} · ${release.status.name}`
+// The status goes before the name, so that truncation cuts the name.
+export const releaseStatusLabel = ({ version, name, status }: Pick<ReleaseData, "version" | "name" | "status">) =>
+    releaseLabel({ version: `${version} · ${status.name}`, name })
 
 /** The day a release shipped once it is released, otherwise the day it aims for. */
 export function releaseDate({ stage, target_date, released_on }: ReleaseData) {
@@ -56,7 +57,7 @@ export type IssueRefData = {
 
 type IssueRefProps = { issue: IssueRefData }
 
-function IssueRef({ issue }: IssueRefProps) {
+export function IssueRef({ issue }: IssueRefProps) {
     const link = useRender({
         render: issue.link,
         props: {

@@ -84,10 +84,17 @@ export function PickerPopover({
     // The popup is a dialog named by its trigger, so the id must sit on the trigger element whatever component renders it.
     const generatedId = useId()
     const popup = useRef<HTMLDivElement>(null)
+    const opener = useRef<HTMLElement | null>(null)
+    useLayoutEffect(() => {
+        if (open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }, [open])
     useEffect(() => {
         if (open) return
         const focused = document.activeElement
-        if (focused instanceof HTMLElement && popup.current?.contains(focused)) focused.blur()
+        if (!(focused instanceof HTMLElement) || !popup.current?.contains(focused)) return
+        focused.blur()
+        // A dialog that the choice opens returns focus to what has it now.
+        opener.current?.focus({ preventScroll: true })
     }, [open])
     const triggerElement = isValidElement<{ id?: string }>(trigger) ? trigger : undefined
     const ownId = triggerElement?.props.id
@@ -95,10 +102,6 @@ export function PickerPopover({
     const [byTrigger, setByTrigger] = useState(false)
     if (!open && byTrigger) setByTrigger(false)
     const centered = open && !byTrigger
-    const opener = useRef<HTMLElement | null>(null)
-    useLayoutEffect(() => {
-        if (centered) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    }, [centered])
     const changeFromTrigger = (next: boolean) => {
         if (next) setByTrigger(true)
         onOpenChange(next)

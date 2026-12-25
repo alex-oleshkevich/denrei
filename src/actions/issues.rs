@@ -18,6 +18,7 @@ use crate::actions::members::lock_workspace;
 use crate::actions::projects::{ProjectScope, find_project, find_project_by_key};
 use crate::actions::pull_requests::delete_orphaned_pull_requests;
 use crate::actions::relations::related_issue_changes;
+use crate::actions::releases::release_scope_activity;
 use crate::actions::trash::TRASH_RETENTION_DAYS;
 use crate::models::{
     App, Epic, Issue, IssueApp, IssueLabel, IssueRelation, IssueType, Label, Project, Release, ReleaseStage, Status,
@@ -785,6 +786,7 @@ async fn replace_issue_apps(
 struct MovedSubIssue {
     issue_id: Uuid,
     activity_id: Uuid,
+    previous_release_id: Option<Uuid>,
 }
 
 async fn move_sub_issues(
@@ -819,7 +821,7 @@ async fn move_sub_issues(
                 jsonb_build_object('field', 'release_id', 'from', previous_release_id, 'to', {release_id}::uuid),
                 {updated_at}
          FROM moved
-         RETURNING issue_id, id AS activity_id"
+         RETURNING issue_id, id AS activity_id, (data->>'from')::uuid AS previous_release_id"
     )
     .insert_returning_all_as::<MovedSubIssue>()
     .await
@@ -869,9 +871,15 @@ async fn change_issue_release_and_apps(
         if let Some(previous_id) = issue.release_id {
             ensure_can_leave_release(issue, previous_id).await?;
         }
+        let mut joined_ids = vec![issue.id];
+        let mut left_ids = vec![issue.id];
         if let Some(release_id) = release_id {
             ensure_open_release(workspace_id, issue.project_id, release_id).await?;
             for sub_issue in move_sub_issues(tx, issue, release_id, user_id).await? {
+                joined_ids.push(sub_issue.issue_id);
+                if sub_issue.previous_release_id == issue.release_id {
+                    left_ids.push(sub_issue.issue_id);
+                }
                 changes.push(Change {
                     model: "issues",
                     id: sub_issue.issue_id,
@@ -883,6 +891,14 @@ async fn change_issue_release_and_apps(
                     action: Action::Insert,
                 });
             }
+            let data = json!({ "late": false, "reason": null, "from": issue.release_id, "cause": null });
+            let kind = "release.issues_added";
+            changes.push(release_scope_activity(workspace_id, release_id, user_id, kind, &joined_ids, data).await?);
+        }
+        if let Some(previous_id) = issue.release_id {
+            let data = json!({ "to": release_id, "cause": null });
+            let kind = "release.issues_removed";
+            changes.push(release_scope_activity(workspace_id, previous_id, user_id, kind, &left_ids, data).await?);
         }
         let data = json!({ "field": "release_id", "from": issue.release_id, "to": release_id });
         changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.changed", data, None).await?);
@@ -985,6 +1001,11 @@ pub async fn create_issue(
             action: Action::Insert,
         }];
         changes.extend(record_activity(workspace_id, issue.id, user_id, None, "issue.created", json!({}), None).await?);
+        if let Some(release_id) = release_id {
+            let data = json!({ "late": false, "reason": null, "from": null, "cause": null });
+            let kind = "release.issues_added";
+            changes.push(release_scope_activity(workspace_id, release_id, user_id, kind, &[issue.id], data).await?);
+        }
         changes.extend(epic_updates);
         changes.extend(start_delegated_session(workspace_id, user_id, issue.delegate_id, &issue).await?);
         record_change(tx, workspace_id, &changes).await?;

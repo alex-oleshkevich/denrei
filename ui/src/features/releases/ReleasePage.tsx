@@ -1,29 +1,33 @@
-import { DocumentEditor } from "@denrei/editor"
-import { CollapsibleSection } from "@denrei/kit/components/app/collapsible-section"
-import { CollapsibleLabel } from "@denrei/kit/components/app/responsive"
+import { EmptyState } from "@denrei/kit/components/app/chrome"
+import { CollapsibleLabel, SplitView } from "@denrei/kit/components/app/responsive"
 import { ErrorState, NotFoundState } from "@denrei/kit/components/app/route-states"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
 import { Button } from "@denrei/kit/components/ui/button"
 import { Skeleton } from "@denrei/kit/components/ui/skeleton"
 import { toast } from "@denrei/kit/components/ui/toast"
+import { formatShortDay } from "@denrei/kit/lib/dates"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { Rocket, Trash2 } from "lucide-react"
-import { useCallback } from "react"
+import { CircleDot, Rocket } from "lucide-react"
+import { type ReactElement, type ReactNode, useCallback } from "react"
 import { commandActions, commandIdsOf, usePageCommandContext } from "@/commands"
 import { useProjectApps } from "@/features/apps"
-import { useProjectIssues, useReferenceChips, useReferenceSources, useWorkspacePeople } from "@/features/issues"
+import {
+    ProjectIssues,
+    StatusIcon,
+    useProjectIssues,
+    useReferenceChips,
+    useReferenceSources,
+    useWorkspacePeople,
+} from "@/features/issues"
 import { type ProjectData, useWorkspaceProjects } from "@/features/projects"
 import { ShellHeader } from "@/layouts/PanelLayout"
 import { ApiError } from "@/lib/api"
-import { compactAgo } from "@/lib/dates"
 import { ReleaseActivityFeed } from "./ReleaseActivityFeed"
-import { ReleaseApps } from "./ReleaseApps"
 import { ReleaseEpics } from "./ReleaseEpics"
-import { ReleaseHeader, type ReleaseHeaderProps } from "./ReleaseHeader"
-import { ReleaseIssues } from "./ReleaseIssues"
-import { ReleaseReadiness } from "./ReleaseReadiness"
-import { isOpenRelease } from "./release-parts"
-import { toIssueRef, toReadinessReason } from "./release-refs"
+import { ReleaseMain } from "./ReleaseMain"
+import { ReleaseProperties } from "./ReleaseProperties"
+import { isOpenRelease, releaseDate } from "./release-parts"
+import { toIssueRef } from "./release-refs"
 import { type ReleaseChange, useProjectReleases, useRelease, useReleaseActivity } from "./releases-data"
 import { useReleaseCommands } from "./use-release-commands"
 
@@ -150,6 +154,7 @@ function ProjectReleasePage({ workspace, project, release_id }: ProjectReleasePa
                 detail={detail}
                 wrapStatus={commands.isTrashed ? undefined : (trigger) => statusPicker(detail.release, trigger)}
                 onRestore={commands.restore}
+                onChangeApps={() => commands.openDialog("apps")}
             />
             {dialogs}
         </>
@@ -160,15 +165,16 @@ type ReleaseBodyProps = {
     workspace: string
     project: ProjectData
     detail: NonNullable<ReturnType<typeof useRelease>["detail"]>
-    wrapStatus: ReleaseHeaderProps["wrapStatus"]
+    wrapStatus: ((trigger: ReactElement) => ReactNode) | undefined
     onRestore: () => void
+    onChangeApps: () => void
 }
 
-function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore }: ReleaseBodyProps) {
-    const { release, readiness, epics, issues } = detail
+function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore, onChangeApps }: ReleaseBodyProps) {
+    const { release, epics, issues } = detail
     const { release_id } = release
     const { project_id } = project
-    const { updateRelease } = useProjectReleases(workspace, project_id)
+    const { releases, updateRelease } = useProjectReleases(workspace, project_id)
     const { apps } = useProjectApps(workspace, project_id)
     const { people, assignable } = useWorkspacePeople(workspace)
     const projectIssues = useProjectIssues(workspace, project_id)
@@ -177,6 +183,8 @@ function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore }: Rele
     const { renderLinkedReference } = useReferenceChips(workspace, project, projectIssues.issues, statuses, people)
     const activity = useReleaseActivity(workspace, project_id, release_id)
     const isTrashed = release.deleted_at !== null
+    const categories = issues.map((issue) => statuses.find(({ status_id }) => status_id === issue.status_id)?.category)
+    const date = releaseDate(release)
 
     const change = (next: ReleaseChange) =>
         updateRelease(release_id, next).catch((failure) => {
@@ -187,92 +195,87 @@ function ReleaseBody({ workspace, project, detail, wrapStatus, onRestore }: Rele
             throw failure
         })
 
-    const editor = (field: "notes" | "release_notes", label: string, placeholder: string) => (
-        <CollapsibleSection title={label} storageKey={`release-section:${field}`}>
-            <DocumentEditor
-                key={`${release_id}:${field}`}
-                value={release[field]}
-                onCommit={(value) => change({ [field]: value })}
-                editable={!isTrashed}
-                aria-label={label}
-                placeholder={placeholder}
-                references={references}
-                renderReference={renderLinkedReference}
-            />
-        </CollapsibleSection>
-    )
-
     return (
-        <div className="@container/main min-h-0 flex-1 overflow-auto">
-            <article className="doc-column flex flex-col gap-3 pt-8 pb-12">
-                <ReleaseHeader release={release} wrapStatus={wrapStatus} />
-                {isTrashed && (
-                    <div className="flex flex-wrap items-center gap-3 rounded-lg bg-band p-3 text-fg-secondary text-ui">
-                        <Trash2 aria-hidden className="size-3.5 shrink-0 text-fg-tertiary" />
-                        <p className="min-w-0 flex-1">This release is in the trash.</p>
-                        <Button variant="outline" onClick={onRestore}>
-                            Restore
-                        </Button>
-                    </div>
-                )}
-                <div className="mt-3 flex flex-col">
-                    {editor("notes", "Notes", "Add the goal and plan for the team…")}
-                    {editor("release_notes", "Release notes", "Describe what ships, for users…")}
-                    {readiness && (
-                        <ReleaseReadiness
-                            reasons={readiness.reasons.map((reason) => toReadinessReason(workspace, reason))}
-                            passed_target_date={readiness.is_target_date_past ? release.target_date : null}
-                        />
-                    )}
-                    <ReleaseApps
-                        apps={release.apps.flatMap(({ app_id, version }) => {
-                            const app = apps.find((candidate) => candidate.app_id === app_id)
-                            return app ? [{ app_id, version, name: app.name, live_version: app.live_version }] : []
-                        })}
-                    />
+        <SplitView
+            asideLabel="Properties"
+            asideFirstWhenStacked
+            storageKey="denrei.release.properties"
+            asideSummary={
+                <>
+                    <StatusIcon status={release.status} />
+                    <span className="truncate">{release.status.name}</span>
+                    {date && <span className="shrink-0">{formatShortDay(date.day)}</span>}
+                </>
+            }
+            main={
+                <ReleaseMain
+                    release={release}
+                    completed={categories.filter((category) => category === "completed").length}
+                    counted={
+                        categories.filter((category) => category !== "canceled" && category !== "duplicate").length
+                    }
+                    references={references}
+                    renderReference={renderLinkedReference}
+                    onChange={change}
+                    onRestore={onRestore}
+                >
                     {!isTrashed && (
                         <>
-                            <ReleaseEpics
-                                epics={epics.map((epic) => ({
-                                    ...epic,
-                                    outside_open_issues: epic.outside_open_issues.map((issue) =>
-                                        toIssueRef(workspace, issue),
-                                    ),
-                                    link: (
-                                        <Link
-                                            to="/$workspace/projects/$key/epics/$epic_id"
-                                            params={{ workspace, key: project.key, epic_id: epic.epic_id }}
+                            <div className="mt-6 flex max-h-[70vh] min-h-0 flex-col">
+                                <ProjectIssues
+                                    workspace={workspace}
+                                    project={project}
+                                    releaseId={release_id}
+                                    empty={
+                                        <EmptyState
+                                            icon={<CircleDot />}
+                                            title="No issues in this release"
+                                            description="Set an issue's release to plan it here."
                                         />
-                                    ),
-                                }))}
-                            />
-                            <CollapsibleSection title="Issues" storageKey="release-section:issues">
-                                <div className="flex max-h-[70vh] min-h-0 flex-col">
-                                    <ReleaseIssues
-                                        apps={apps}
-                                        issues={issues.map((issue) => ({
-                                            ...toIssueRef(workspace, issue),
-                                            type: issue.type,
-                                            status: statuses.find((status) => status.status_id === issue.status_id),
-                                            priority: issue.priority,
-                                            assignee: people.find((person) => person.id === issue.assignee_id),
-                                            updated: compactAgo(issue.updated_at),
-                                            app_ids: issue.app_ids,
-                                        }))}
-                                    />
-                                </div>
-                            </CollapsibleSection>
+                                    }
+                                />
+                            </div>
+                            <div className="mt-6">
+                                <ReleaseEpics
+                                    epics={epics.map((epic) => ({
+                                        ...epic,
+                                        outside_open_issues: epic.outside_open_issues.map((issue) =>
+                                            toIssueRef(workspace, issue),
+                                        ),
+                                        link: (
+                                            <Link
+                                                to="/$workspace/projects/$key/epics/$epic_id"
+                                                params={{ workspace, key: project.key, epic_id: epic.epic_id }}
+                                            />
+                                        ),
+                                    }))}
+                                />
+                            </div>
                         </>
                     )}
-                </div>
-                <ReleaseActivityFeed
-                    activity={activity.data ?? []}
-                    people={people}
-                    isLoading={activity.isLoading}
-                    error={activity.error?.message}
-                    onRetry={() => void activity.refetch()}
+                    <ReleaseActivityFeed
+                        activity={activity.data ?? []}
+                        people={people}
+                        releases={releases}
+                        linkTo={(key) => <Link to="/$workspace/issue/$key" params={{ workspace, key }} />}
+                        isLoading={activity.isLoading}
+                        error={activity.error?.message}
+                        onRetry={() => void activity.refetch()}
+                    />
+                </ReleaseMain>
+            }
+            aside={
+                <ReleaseProperties
+                    release={release}
+                    apps={release.apps.flatMap(({ app_id, version }) => {
+                        const app = apps.find((candidate) => candidate.app_id === app_id)
+                        return app ? [{ app_id, version, name: app.name, live_version: app.live_version }] : []
+                    })}
+                    wrapStatus={wrapStatus}
+                    onTargetDateChange={(target_date) => void change({ target_date }).catch(() => {})}
+                    onChangeApps={onChangeApps}
                 />
-            </article>
-        </div>
+            }
+        />
     )
 }

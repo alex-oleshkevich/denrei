@@ -4,11 +4,11 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useMemo } from "react"
 import { useAuthAdapter } from "@/auth/adapter"
 import type { ActivityData, IssueType } from "@/features/issues"
+import { queryErrorOf } from "@/features/issues/issues-data"
 import { ApiError, api, type TokenGetter } from "@/lib/api"
 import { collectionCache, createWorkspaceCollection, deleteSynced, useLiveFetch } from "@/lib/live"
 import { createSaveQueue } from "@/lib/live/save-queue"
 import { workspaceQueryKey } from "@/lib/live/sync"
-import { queryClient } from "@/lib/query-client"
 import type { ReleaseData } from "./release-parts"
 import { useReleaseStatuses, withStatus } from "./release-statuses-data"
 
@@ -58,7 +58,7 @@ export type ReleaseEpic = {
 }
 
 export type ReleaseDetail = {
-    release: ReleaseRecord & { notes: string; release_notes: string }
+    release: ReleaseRecord & { release_notes: string }
     readiness: Readiness | null
     epics: ReleaseEpic[]
     issues: ReleaseIssue[]
@@ -70,14 +70,25 @@ export type ReleaseInput = {
     version?: string
     name?: string | null
     target_date?: string | null
-    notes?: string
     release_notes?: string
     apps?: { app_id: string; version?: string }[]
 }
 
 export type ReleaseChange = ReleaseInput & { status_id?: string }
 
-export type ReleaseActivity = Omit<ActivityData, "issue_id"> & { release_id: string }
+export type ScopeIssue = { issue_id: string; key: string; title: string; is_trashed: boolean }
+
+/** The data of a `release.issues_added` or `release.issues_removed` row; `from` and `to` are release ids. */
+export type ScopeData = {
+    issue_ids: string[]
+    count: number
+    late?: boolean
+    from?: string | null
+    to?: string | null
+    cause?: string | null
+}
+
+export type ReleaseActivity = Omit<ActivityData, "issue_id"> & { release_id: string; issues?: ScopeIssue[] }
 
 export type VersionBump = "patch" | "minor" | "major"
 
@@ -136,17 +147,22 @@ export function useProjectReleases(slug: string, project_id: string) {
     )
     const query = useLiveQuery(collection.releases)
 
-    const { statuses, isLoading: areStatusesLoading } = useReleaseStatuses(slug, project_id)
+    const {
+        statuses,
+        isLoading: areStatusesLoading,
+        error: statusError,
+        retry: retryStatuses,
+    } = useReleaseStatuses(slug, project_id)
 
     const releases = useMemo(
-        () => [...query.data].sort(releaseOrder).map((release) => withStatus(release, statuses)),
+        () => [...query.data].sort(releaseOrder).flatMap((release) => withStatus(release, statuses) ?? []),
         [query.data, statuses],
     )
     const actions = useMemo(() => {
         const { releases: releaseCollection, saveInOrder, isLatestSave } = collection
         const path = releasesPath(slug, project_id)
         const save = (reply: ReleaseReply) => {
-            const { notes, release_notes, ...row } = reply.release
+            const { release_notes, ...row } = reply.release
             releaseCollection.utils.writeUpsert(row)
             const { version_hint, ...detail } = reply
             client.setQueryData(workspaceQueryKey(slug, RELEASES_MODEL, row.release_id), detail)
@@ -191,29 +207,41 @@ export function useProjectReleases(slug: string, project_id: string) {
         releases,
         statuses,
         isLoading: query.isLoading || areStatusesLoading,
-        error:
-            query.isSyncError || query.isLoadingError
-                ? queryClient.getQueryState(workspaceQueryKey(slug, RELEASES_MODEL, project_id))?.error
-                : undefined,
-        retry: () => void collection.releases.utils.refetch(),
+        error: queryErrorOf(slug, project_id, RELEASES_MODEL, query.isSyncError || query.isLoadingError) ?? statusError,
+        retry: () => {
+            retryStatuses()
+            void collection.releases.utils.refetch()
+        },
         ...actions,
     }
 }
 
 export function useTrashedReleases(slug: string, project_id: string, isShown: boolean) {
     const { getToken } = useAuthAdapter()
-    const { statuses } = useReleaseStatuses(slug, project_id)
+    const { statuses, isLoading: areStatusesLoading, error: statusError, retry } = useReleaseStatuses(slug, project_id)
     const query = useLiveFetch(slug, RELEASES_MODEL, isShown ? `trashed:${project_id}` : undefined, () =>
         api<ReleaseRecord[]>("GET", `${releasesPath(slug, project_id)}?trashed=only`, undefined, getToken),
     )
-    const data = useMemo(() => query.data?.map((release) => withStatus(release, statuses)), [query.data, statuses])
+    const data = useMemo(
+        () => query.data?.flatMap((release) => withStatus(release, statuses) ?? []),
+        [query.data, statuses],
+    )
 
-    return { ...query, data }
+    return {
+        data,
+        isLoading: query.isLoading || areStatusesLoading,
+        error: query.error ?? statusError,
+        refetch: () => {
+            retry()
+            void query.refetch()
+        },
+    }
 }
 
 export function useRelease(slug: string, project_id: string, release_id: string) {
     const { getToken } = useAuthAdapter()
-    const { releases, statuses } = useProjectReleases(slug, project_id)
+    const { releases } = useProjectReleases(slug, project_id)
+    const { statuses, error: statusError, retry } = useReleaseStatuses(slug, project_id)
     const query = useLiveFetch(
         slug,
         [RELEASES_MODEL, "issues", "epics", "apps"],
@@ -226,10 +254,19 @@ export function useRelease(slug: string, project_id: string, release_id: string)
     const detail = useMemo(() => {
         if (!query.data) return undefined
         const { status_id, stage } = row ?? query.data.release
-        return { ...query.data, release: withStatus({ ...query.data.release, status_id, stage }, statuses) }
+        const release = withStatus({ ...query.data.release, status_id, stage }, statuses)
+        return release && { ...query.data, release }
     }, [query.data, row, statuses])
 
-    return { detail, isLoading: query.isLoading, error: query.error, retry: () => void query.refetch() }
+    return {
+        detail,
+        isLoading: query.isLoading,
+        error: query.error ?? statusError,
+        retry: () => {
+            retry()
+            void query.refetch()
+        },
+    }
 }
 
 export function useReleaseActivity(slug: string, project_id: string, release_id: string) {

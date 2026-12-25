@@ -1,10 +1,8 @@
-import type { PersonData } from "@denrei/kit/components/app/people"
-import type { IssueType, StatusIconData } from "@/features/issues"
-import { daysFromToday, sampleApps, samplePeople, sampleReleaseStatuses } from "@/test/sample-data"
-import type { ReleaseIssueData } from "./ReleaseIssues"
+import { daysFromToday, sampleReleaseStatuses } from "@/test/sample-data"
 import type { ListedRelease } from "./ReleasesList"
 import type { IssueRefData, ReadinessReason, ReleaseStatusData } from "./release-parts"
 import { releaseStatusData } from "./release-statuses-data"
+import type { ReleaseActivity, ScopeIssue } from "./releases-data"
 
 // biome-ignore lint/a11y/useAnchorContent: the block renders the anchor's text
 export const sampleLink = (id: string) => <a href={`#${id}`} />
@@ -72,39 +70,28 @@ export const sampleReasons: ReadinessReason[] = [
     { kind: "open_epic", epic_id: "e1", title: "Offline sync", issues: outsideIssues },
 ]
 
-const [, grace, alan] = samplePeople
+export const sampleScopeReleases = sampleReleases.map(({ release_id, version }) => ({ release_id, version }))
 
-const appIds = (names: string[]) => sampleApps.filter((app) => names.includes(app.name)).map((app) => app.app_id)
-
-const issue = (
-    issue_id: string,
-    title: string,
-    type: IssueType,
-    status: StatusIconData,
-    apps: string[],
-    assignee?: PersonData,
-): ReleaseIssueData => ({
-    issue_id,
-    issue_key: `MOB-${issue_id.slice(1)}`,
+export const sampleScopeIssue = (number: number, title: string, is_trashed = false): ScopeIssue => ({
+    issue_id: `i${number}`,
+    key: `MOB-${number}`,
     title,
-    type,
-    status,
-    priority: 2,
-    assignee,
-    updated: "2h",
-    app_ids: appIds(apps),
-    link: sampleLink(issue_id),
+    is_trashed,
 })
 
-const done: StatusIconData = { name: "Done", category: "completed" }
-const started: StatusIconData = { name: "In progress", category: "started" }
-const todo: StatusIconData = { name: "Todo", category: "unstarted" }
-
-export const longIssue = issue("i40", LONG_TEXT, "task", done, [], grace)
-
-export const sampleIssues = [
-    issue("i12", "Update the release checklist", "task", done, [], grace),
-    issue("i14", "Fix crash on cold start", "bug", started, ["Android"], alan),
-    issue("i18", "Send the version handshake header", "task", done, ["Android", "iOS"], grace),
-    issue("i21", "Show the release banner on the landing page", "task", todo, ["Web"]),
-]
+export const sampleScopeEvent = (
+    activity_id: string,
+    actor_id: string,
+    change: "added" | "removed",
+    issues: ScopeIssue[],
+    data: Record<string, unknown> = {},
+    created_at = "2026-02-01T10:00:00Z",
+): ReleaseActivity => ({
+    activity_id,
+    release_id: "r1",
+    actor_id,
+    kind: `release.issues_${change}`,
+    data: { issue_ids: issues.map(({ issue_id }) => issue_id), count: issues.length, ...data },
+    issues,
+    created_at,
+})
