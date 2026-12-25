@@ -1,5 +1,5 @@
 import { hueFor } from "@denrei/kit/components/app/initial-mark"
-import { ListHeader, ListRow } from "@denrei/kit/components/app/list"
+import { ListHeader, ListRow, type ListRowProps } from "@denrei/kit/components/app/list"
 import { Person } from "@denrei/kit/components/app/people"
 import { RowColumn } from "@denrei/kit/components/app/responsive"
 import { RowMenu } from "@denrei/kit/components/app/row-menu"
@@ -53,7 +53,7 @@ export const LoopColumnsHeader = memo(function LoopColumnsHeader() {
 export type LoopRowProps = Omit<ComponentProps<"div">, "children"> & {
     loop: LoopSummary
     workspace: string
-    focused: boolean
+    focused: ListRowProps["focused"]
     getCommands: (loop: LoopSummary) => LoopCommands
 }
 
